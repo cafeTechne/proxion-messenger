@@ -1,6 +1,6 @@
 # MVP work and evidence ledger
 
-2026-11-26: rounds 151–155 are authorized. Round 151 is complete; 152 and the remaining 153 funnel are in progress. This ledger
+2026-11-26: rounds 151–155 are authorized. Rounds 151–152 are complete; the remaining 153 funnel is in progress. This ledger
 records current findings; it does not reopen old rounds or certify deployment.
 
 | ID | Finding / severity | State | Owner |
@@ -8,7 +8,7 @@ records current findings; it does not reopen old rounds or certify deployment.
 | GATE-001 | Expanded native journey exceeds old local 10-minute runner budget; aggregate shared CI budget is fragile | Closed locally: references 492 s, transfers 333 s, combined 712 s; all required groups passed | 151 |
 | GATE-002 | A child timeout can leave detached gateway/browser processes | Closed locally: timeout/cleanup regressions and detached-server socket closure passed; Windows remains a separate platform check | 151 |
 | SURFACE-001 | Public all-history-on-pod wording does not describe native device-local data | Closed: current capability/storage matrix, English README and reliability roadmap reconciled | 151 |
-| FWD-001 | Exposed generic Forward lacks native attachment and pod-text dispatch; P1 source-level mismatch | Unsupported routes temporarily gated; actual working copy paths and browser acceptance remain open | 152 |
+| FWD-001 | Exposed generic Forward lacks native attachment and pod-text dispatch; P1 source-level mismatch | Closed locally: scoped text/native copies, exact retry/reload/hash/playback and existing pod-media forwarding passed; unsupported migration routes remain gated | 152 |
 | ACCESS-001 | Offline queued DM disappears after thread switch until delivery; P1 browser reproduction in required session gate | Offline-bubble repair verified by all three real session/account journeys; wider 153 funnel pending | 153 |
 | NOTIF-001 | SW can choose a non-app same-origin tab; P1 source-level defect | Browser reproduction/fix pending | 154 |
 | NOTIF-002 | Cold notification navigation can expire before auth/sidebar readiness and replay its URL | Scoped intent/readiness repair pending | 154 |

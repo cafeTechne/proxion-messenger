@@ -1,6 +1,6 @@
 # Supported MVP surface and storage
 
-Revision context: Round 151 implementation, 2026-11-26. This is a current support
+Revision context: Round 152 implementation, 2026-11-26. This is a current support
 and verification record; closed-round historical matrices are not rewritten.
 Round 151 required-runner measurements and acceptance passed locally; see
 `ROUND_151_CLOSEOUT.md`. This is not MVP release signoff
@@ -15,18 +15,21 @@ and does not certify a deployment, physical device or external Solid provider.
 | Edit / delete for everyone | Existing ownership rules | Text and author-only native attachment actions | Signed room changes; ownership/roles apply | Gated; no equivalent protocol advertised |
 | Reactions / pins | Supported | Supported for text and native attachments | Supported signed operations; pin ownership applies | Gated |
 | Files / voice notes | Existing gateway route | Negotiated native recovery on original primaries | Shared pod assets with verified membership/permissions | Private encrypted pod assets |
-| Forward | Existing text-to-room path | Text-to-room path; native file copy unavailable pending 152 | Unavailable pending supported dispatch in 152 | Existing verified private-media copy; text copy unavailable pending 152 |
+| Forward | Text to listed rooms or encrypted DMs | Text to listed rooms/encrypted DMs; native file/voice copies to supported native DM primaries | Verified text to listed rooms/encrypted DMs; shared assets gated | Verified text to listed rooms/encrypted DMs; existing private-media copies within supported pod DM destinations |
 | Polls / scheduling / disappearing | Existing gateway paths and permissions | Existing ordinary conversation paths; not native file mutation | Polls supported; scheduling/disappearing gated | Gated |
 | Room administration | Existing owner/moderator rules | Not applicable | Close/delete/member leave/removal supported; broader bans/transfer gated | Not applicable |
 | One-to-one calls | Not applicable | Existing signed peer calls | Not applicable | Existing signed peer calls |
 | Room voice | Existing gateway room voice | Not applicable | Gated | Not applicable |
 
 Forward availability is checked both before opening its picker and in the menu.
-Native local ids and unsupported pod text/file routes are temporarily unavailable;
-this does not complete their Round 152 implementation. Valid pod-private-media
-forwarding and ordinary gateway text-to-room copying remain available. A shared
-room is not a private DM destination. Do not label an unavailable combination as
-success after it discards an unsupported command.
+Text copies use the selected destination sender and a fresh message id. Private
+copies require encryption; plaintext DM opt-in is insufficient. Native file and
+voice copies verify the actual local source, create fresh encryption and retain
+exact prepared-copy retries. Native files cannot migrate into pod asset protocols
+or rooms; shared pod room assets remain unavailable. Pod-private-media copies
+keep their existing verified/re-encrypted destination path. Picker labels identify
+private peers and shared rooms explicitly; unavailable sources cannot fall back
+to gateway lookup.
 
 Room controls additionally require current membership, verified access and the
 applicable owner/author role. Removed members and closed-room readers remain

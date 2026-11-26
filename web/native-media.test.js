@@ -190,7 +190,8 @@ it('scopes bounded feedback subscriptions and detaches them at connection stop',
 
 it('does not reuse another account’s feedback when local transfer ids coincide', async () => {
     const h = harness(); h.engine.start(1); await h.engine.recover(); await h.enqueue();
-    const attempt = h.engine.sender.retry('file-1'); await h.settle();
+    const attempt = h.engine.sender.retry('file-1');
+    await vi.waitFor(() => expect(h.sent.some(row => row.cmd === 'native_media_capability')).toBe(true));
     const request = h.sent.find(row => row.cmd === 'native_media_capability');
     await h.engine.handleEvent({ ...h.reply(request), supported: false }); await attempt;
     expect((await h.engine.inspect())[0].state).toBe('nativePeer');

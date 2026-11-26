@@ -54,7 +54,7 @@ export function searchAction(raw, online) {
 }
 
 export function createModals({ getSocket, getActiveView, sendCmd, showToast, getMessageContent, openSearchResult,
-    getMediaForwardTargets, forwardMedia, canForward = () => true, localSearch = null, getScope = () => '' }) {
+    getMediaForwardTargets, forwardMedia, canForward = () => true, prepareForward = null, localSearch = null, getScope = () => '' }) {
     const state = { forwardingMsgId: null };
     let forwardGeneration = 0;
 
@@ -66,14 +66,16 @@ export function createModals({ getSocket, getActiveView, sendCmd, showToast, get
             showToast(t('error.transportUnsupported'), 'error');
             return;
         }
+        const selection = !privateMedia && prepareForward ? prepareForward(msgId) : null;
+        if (prepareForward && !privateMedia && !selection) { showToast(t('forward.failed'), 'error'); return; }
         state.forwardingMsgId = msgId;
         const generation = ++forwardGeneration;
         const socket = getSocket();
         const modal = document.getElementById('forward-modal');
         const list = document.getElementById('forward-thread-list');
         if (!modal || !list) return;
-        const threads = privateMedia ? getMediaForwardTargets() : forwardTargets(document);
-        if (!threads.length) { list.innerHTML = inlineNotice(t(privateMedia ? 'dmMedia.noForwardTargets' : 'modal.noRoomsToForward')); }
+        const threads = selection ? selection.targets : privateMedia ? getMediaForwardTargets() : forwardTargets(document);
+        if (!threads.length) { list.innerHTML = inlineNotice(t(selection ? 'forward.noTargets' : privateMedia ? 'dmMedia.noForwardTargets' : 'modal.noRoomsToForward')); }
         else {
             list.innerHTML = '';
             threads.forEach(thr => {
@@ -81,10 +83,29 @@ export function createModals({ getSocket, getActiveView, sendCmd, showToast, get
                 item.type = 'button';
                 item.className = 'forward-thread-item picker-item';
                 item.dataset.forwardThreadId = thr.id;
-                const label = privateMedia && thr.peerWebId ? `${thr.name} · ${thr.peerWebId}` : thr.name;
+                const label = thr.label || (privateMedia && thr.peerWebId ? `${thr.name} · ${thr.peerWebId}` : thr.name);
                 item.textContent = label;
                 item.addEventListener('click', async () => {
                     if (generation !== forwardGeneration || item.disabled) return;
+                    if (selection) {
+                        const scope = getScope();
+                        const current = () => generation === forwardGeneration && scope === getScope() && modal.style.display === 'flex';
+                        list.querySelectorAll('button').forEach(button => { button.disabled = true; });
+                        item.disabled = true; item.textContent = t('forward.preparing');
+                        try {
+                            const result = await selection.send(thr.id, current);
+                            if (!current()) return;
+                            if (result.queued || result.navigated) modal.style.display = 'none';
+                            if (!result.queued) showToast(t('forward.failed'), 'error');
+                        } catch { if (current()) showToast(t('forward.failed'), 'error'); }
+                        finally {
+                            if (current()) {
+                                list.querySelectorAll('button').forEach(button => { button.disabled = false; });
+                                item.disabled = false; item.textContent = label;
+                            }
+                        }
+                        return;
+                    }
                     if (privateMedia) {
                         const current = () => generation === forwardGeneration && modal.style.display === 'flex';
                         list.querySelectorAll('button').forEach(button => { button.disabled = true; });

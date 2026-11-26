@@ -300,4 +300,18 @@ export async function dmMediaJourney({ sender, receiver, openSender, openReceive
     await sender.waitForFunction(id => document.querySelector(`#msg-${id} audio`)?.readyState >= 1, { timeout: 20000 }, voiceCopy);
     await sender.$eval(`#msg-${voiceCopy} audio`, async audio => { await audio.play(); audio.pause(); });
     console.log(`  ✓ ${label}: a forwarded voice note decrypts and plays`);
+
+    await openSender(); await sender.bringToFront();
+    const forwardText = 'private-text-forward-' + label + '-' + Date.now();
+    await sender.focus('#message-input'); await sender.type('#message-input', forwardText); await sender.keyboard.press('Enter');
+    await openReceiver();
+    await until(receiver, text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].some(row => row.textContent.includes(text)), forwardText);
+    const textSource = await receiver.evaluate(text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].find(row => row.textContent.includes(text)).id.slice(4), forwardText);
+    await receiver.bringToFront(); await chooseForward(textSource);
+    await receiver.waitForSelector('#forward-modal', { hidden: true });
+    await openSender();
+    await until(sender, ({ text, originalId }) => [...document.querySelectorAll('#message-feed [id^="msg-"]')]
+        .some(row => row.id !== 'msg-' + originalId && row.textContent.includes(text)), { text: forwardText, originalId: textSource });
+    console.log(`  ✓ ${label}: verified private text Forward returns one readable encrypted copy through the destination sender`);
+
 }

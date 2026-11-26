@@ -1226,5 +1226,10 @@
   "nativeMedia.declined": "The recipient declined this file. Its saved source is retained; prepared files cannot be safely cancelled.",
   "nativeMedia.rateLimited": "The gateway is busy. Your pending file is retained; wait a moment, then retry.",
   "nativeMedia.refused": "The gateway did not accept this transfer. Your pending file is retained. Check gateway storage or availability, then retry.",
-  "nativeMedia.historyPreferences": "History preferences"
+  "nativeMedia.historyPreferences": "History preferences",
+  "forward.private": "Private chat: {name} · {peer}",
+  "forward.room": "Room: #{name}",
+  "forward.noTargets": "No compatible conversations are available for this copy.",
+  "forward.failed": "Could not prepare the copy. Check the destination and try again.",
+  "forward.preparing": "Preparing copy…"
 }

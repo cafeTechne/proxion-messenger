@@ -54,6 +54,8 @@ function make(over = {}) {
     getMediaForwardTargets: over.getMediaForwardTargets,
     forwardMedia: over.forwardMedia,
     canForward: over.canForward,
+    prepareForward: over.prepareForward,
+    getScope: over.getScope,
     renderMessage: over.renderMessage ?? (() => {}),
   });
   return { modals, sent, sendCmdCalls };
@@ -372,4 +374,29 @@ it('keeps unsupported file and pod-text routes unavailable while preserving gate
     { ...message, deleted: true }, { ...message, thread_id: 'other' }]) expect(canForwardExisting(patched, { view })).toBe(false);
   expect(canForwardExisting(message, { view, podDm: true })).toBe(false);
   expect(canForwardExisting(message, { view, podRoom: true })).toBe(false);
+});
+
+
+it('uses a scoped copy selection instead of the raw gateway forward command and locks double activation', async () => {
+  let finish;
+  const send = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+  const h = make({ prepareForward: () => ({ targets: [{ id: 'carol', name: 'Carol', label: 'Private chat: Carol' }], send }) });
+  h.modals.openForwardModal('source');
+  const item = els['forward-thread-list']._children[0]; expect(item.textContent).toBe('Private chat: Carol');
+  const task = item.click(); await item.click(); expect(send).toHaveBeenCalledTimes(1); expect(h.sent).toEqual([]);
+  finish({ queued: true, navigated: true }); await task;
+  expect(els['forward-modal'].style.display).toBe('none');
+});
+it('does not fall back to gateway forwarding when scoped source classification refuses', () => {
+  const h = make({ prepareForward: () => null }); h.modals.openForwardModal('unavailable');
+  expect(els['forward-modal']).toBeUndefined(); expect(h.sent).toEqual([]);
+});
+it('does not overwrite a replacement-account modal when its old copy operation finishes late', async () => {
+  let scope = 'alice', finish;
+  const h = make({ getScope: () => scope, prepareForward: () => ({ targets: [{ id: 'carol', name: 'Carol' }],
+    send: () => new Promise(resolve => { finish = resolve; }) }) });
+  h.modals.openForwardModal('source'); const task = els['forward-thread-list']._children[0].click();
+  scope = 'eve'; els['forward-modal'].style.display = 'new-account';
+  finish({ queued: true, navigated: true }); await task;
+  expect(els['forward-modal'].style.display).toBe('new-account');
 });

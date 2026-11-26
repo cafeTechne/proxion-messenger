@@ -24,7 +24,7 @@ export const GROUPS = {
   // Two gateways talking to each other: friend requests, E2E DMs, reactions,
   // linked devices, calls, two tabs of one account.
   'cross-gateway': ['smoke_federation.mjs', 'smoke_dm_history.mjs', 'smoke_dm_reaction.mjs',
-                    'smoke_call.mjs', 'smoke_pairing.mjs', 'smoke_tabs.mjs'],
+                    'smoke_call.mjs', 'smoke_pairing.mjs', 'smoke_tabs.mjs', 'smoke_native_forward.mjs'],
   // Independent required native tiers, plus the full interaction gate.
   'native-references': ['native-references'],
   'native-transfers': ['native-transfers'],

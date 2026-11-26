@@ -1,7 +1,7 @@
 # Planned rounds 151–155: functional MVP
 
 Created 2026-11-26 from `MVP_GAP_AUDIT_151_155.md`, baseline `9e5b420`.
-Round 151 is complete. Round 152 is in progress; 153 has an early verified
+Rounds 151–152 are complete. Round 153 has an early verified
 offline-message repair but its integrated funnel remains open. Rounds 154–155
 remain planned. Closeout evidence is recorded separately for each round. Planning does not
 reopen or enlarge rounds 130–150. Execute 151 first, then 152–154, then 155's
@@ -55,7 +55,7 @@ provider certification, automatic release publication.
 
 ## Round 152 — Make exposed Forward controls work safely
 
-Status: in progress. Depends on 151's supported-source/destination matrix.
+Status: complete (2026-11-26). See `ROUND_152_CLOSEOUT.md`.
 
 Problem: generic Forward uses a gateway message lookup for native local ids and
 has no pod-text command route. It cannot forward native attachment bytes this
@@ -63,19 +63,19 @@ way, and its room picker is not a general encrypted DM destination picker.
 
 Bounded work:
 
-- [ ] Reproduce the actual text/native-file/pod-media picker behavior and record
+- [x] Reproduce the actual text/native-file/pod-media picker behavior and record
   supported source/destination pairs before changing dispatch.
-- [ ] Bind the original source record, account, view/session and destination at
+- [x] Bind the original source record, account, view/session and destination at
   selection. Reject deleted/unavailable/unverified sources and stale picker work.
-- [ ] Forward text through existing destination send adapters and durable send
+- [x] Forward text through existing destination send adapters and durable send
   paths where applicable. Private destinations retain E2E; an explicitly selected
   shared room is clearly identified as a room. Never reuse source ciphertext or
   let an absent local record fall back to unrelated gateway content.
-- [ ] For native DM files/voice, create a fresh copy through the existing native
+- [x] For native DM files/voice, create a fresh copy through the existing native
   media sender to supported native DM destinations: new id/key/header and exact
   verified file bytes. Preserve the existing pod-private-media copy path. Gate
   other combinations unless their existing adapter is demonstrably sufficient.
-- [ ] Show pending/error/success from actual destination outcomes, keep retries
+- [x] Show pending/error/success from actual destination outcomes, keep retries
   bound to the copy, prevent double activation and preserve normal room Forward.
 
 Acceptance: a user forwards supported text and a native attachment using actual

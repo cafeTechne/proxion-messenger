@@ -54,9 +54,9 @@ import { createOnboarding, obReopenStep } from './onboarding.js';
 import { createReactions } from './reactions.js';
 import { createPins } from './pins.js';
 import { createMedia, captureMediaTarget } from './media.js';
-import { createRoomAttachments, parseRoomAttachment } from './room-attachments.js';
+import { createRoomAttachments, parseRoomAttachment, ROOM_ASSET_PREFIX } from './room-attachments.js';
 import { createRoomMedia } from './room-media.js';
-import { createDmAttachments, parseDmAttachment, DM_ASSET_MAX } from './dm-attachments.js';
+import { createDmAttachments, parseDmAttachment, DM_ASSET_MAX, DM_ASSET_PREFIX } from './dm-attachments.js';
 import { createDmMedia, createDmMediaStore, deliverDmMedia, forwardDmMedia } from './dm-media.js';
 import { createDmReceiptStore } from './dm-receipts.js';
 import { createGatewayDmReceiver, isGatewayDmReceive } from './gateway-dm-receive.js';
@@ -72,6 +72,7 @@ import { createNativeReferences } from './native-references.js';
 import { createDmOutbox } from './dm-outbox.js';
 import { createDmOutboxUi } from './dm-outbox-ui.js';
 import { createAssetInventoryUi } from './asset-inventory-ui.js';
+import { createForwarding } from './forwarding.js';
 import { createModals, canForwardExisting } from './modals.js';
 import { createProfile } from './profile.js';
 import { createEdit } from './edit.js';
@@ -491,7 +492,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _referenceViewRevision = 0, _resetReferencePanels = () => {};
+        let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
         let unreadCounts = {}; // id -> count
         const unreadMentions = new Set(); // ids with an unread @mention (distinct sidebar badge)
@@ -795,6 +796,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 localSearch: (query, current) => _searchWithLocalDms({ query, results: [], local_scope: true }, current),
                 getScope: () => _referenceScope(),
                 canForward: id => _canForwardMessage(messageMap[id]),
+                prepareForward: id => _forwarding.begin(id),
                 getMediaForwardTargets: () => Object.entries(localDmPeers)
                     .filter(([id, peer]) => isDmPeerWebId(peer.peer_webid) && !blocks.isBlocked(peer.peer_webid) && !hiddenDms.has(id))
                     .map(([id, peer]) => ({ id, peerWebId: peer.peer_webid, name: peer.display_name || dmFallbackName(peer.peer_webid) })),
@@ -1219,7 +1221,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         window.addEventListener('pagehide', () => _pendingSendsUi.reset());
         for (const event of ['login', 'logout', 'sessionExpired', 'sessionRestore']) {
-            solidSession.events?.on(event, () => _pendingSendsUi.reset());
+            solidSession.events?.on(event, () => { _pendingSendsUi.reset(); _resetForwardPanel(); });
         }
         function _confirmDmSend(id, evidence) {
             if (!_dmOutbox.has(id)) {
@@ -1703,10 +1705,101 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Resolve capabilities against this conversation protocol. Pod rooms
         // support signed changes; pod-backed DMs support encrypted media.
         function _canForwardMessage(message) {
-            return !!message && !isUndecryptable(message.content) && !isSealedCopy(message) && canForwardExisting(message, {
+            if (!message || isUndecryptable(message.content) || isSealedCopy(message)) return false;
+            if (String(message.content || '').startsWith(DM_ASSET_PREFIX)) return canForwardExisting(message, {
                 view: activeView, podDm: _isPodDmView(activeView), podRoom: _isPodRoomView(activeView),
                 own: message.own === true || (!!selfWebId && message.from_webid === selfWebId) || (!!selfPubHex && message.from_pub_hex === selfPubHex),
             });
+            return !!_forwardSource(message.message_id, activeView);
+        }
+        function _forwardSource(id, view) {
+            const message = messageMap[id];
+            if (!view || !message || message.message_id !== id || message.thread_id !== view.id || message.deleted
+                || isSealedCopy(message) || isUndecryptable(message.content)) return null;
+            const own = message.own === true || message.from_webid === selfWebId || (!!selfPubHex && message.from_pub_hex === selfPubHex);
+            if ((_isPodDmView(view) || _isPodRoomView(view)) && !own && !message.sender_verified) return null;
+            const text = String(message.content || '');
+            if (text.startsWith(DM_ASSET_PREFIX) || text.startsWith(ROOM_ASSET_PREFIX)) return null;
+            const base = { messageId: id, threadId: view.id, viewType: view.type, peerWebId: view.peerWebid || view.peerDid || '', text };
+            if (id.startsWith('native:')) {
+                const context = _nativeEditContext(view), ref = context && nativeMessageRef(message, context);
+                return ref && !message.file?.unavailable && dmHistoryEnabled() && _nativeMedia.available()
+                    ? { ...base, kind: 'native-file', ref } : null;
+            }
+            if (message.file || !text.trim() || new TextEncoder().encode(text).length > 16384) return null;
+            return { ...base, kind: 'text' };
+        }
+        function _forwardTargets(source) {
+            const targets = [];
+            for (const row of document.querySelectorAll('#room-list li, #dm-list li')) {
+                const id = row.id?.startsWith('nav-') ? row.id.slice(4) : null;
+                const target = id && _referenceConversation({ thread_id: id });
+                if (!target) continue;
+                const peer = localDmPeers[id], dm = ['dm', 'local_dm'].includes(target.type);
+                if (dm) {
+                    const peerWebId = peer?.peer_webid || Object.keys(peerDidToCertId).find(actor => peerDidToCertId[actor] === id);
+                    if (!peerWebId || hiddenDms.has(id) || blocks.isBlocked(peerWebId)
+                        || source.kind === 'native-file' && !peerWebId.startsWith('did:key:')) continue;
+                    const name = peer?.display_name || resolvePeerName(peerWebId) || dmFallbackName(peerWebId);
+                    targets.push({ ...target, peerWebId, name, label: t('forward.private', { name, peer: peerWebId }) });
+                } else if (source.kind === 'text') {
+                    const name = _threadNames[id] || row.dataset.name || id;
+                    targets.push({ ...target, name, label: t('forward.room', { name }) });
+                }
+            }
+            return targets;
+        }
+        async function _loadForwardSource(source, current) {
+            if (!current()) return null;
+            if (source.kind === 'text') return { text: source.text };
+            const message = await _loadNativeReplyParent(source.messageId);
+            const context = _nativeEditContext(activeView), ref = message && context && nativeMessageRef(message, context);
+            if (!current() || !message || JSON.stringify(ref) !== JSON.stringify(source.ref) || message.content !== source.text
+                || message.file?.unavailable || typeof message.file?.data_b64 !== 'string') return null;
+            const file = message.file, bytes = _b64ToU8(file.data_b64);
+            if (bytes.length !== file.size || !FILE_MIMES.has(file.mime_type)) return null;
+            return { blob: new Blob([bytes], { type: file.mime_type }), metadata: { name: file.filename, mime: file.mime_type,
+                spoiler: file.spoiler === true, ...(file.width ? { width: file.width, height: file.height } : {}) } };
+        }
+        async function _sendForwardCopy({ id, source, payload, target, current, onAdmitted }) {
+            if (!current()) return;
+            const view = { ...activeView };
+            if (view.id !== target.id || view.type !== target.type
+                || target.peerWebId && (view.peerWebid || view.peerDid) !== target.peerWebId) return;
+            if (source.kind === 'native-file') {
+                if (!_nativeEditContext(view) || !dmHistoryEnabled() || !_nativeMedia.available()) return;
+                const row = await _nativeMedia.sender.enqueue(payload.blob, view, payload.metadata, id);
+                onAdmitted();
+                await _nativeMedia.sender.retry(row.id);
+                return { queued: true };
+            }
+            if (!['dm', 'local_dm'].includes(target.type)) {
+                return _sendComposed(payload.text, { id, reply: null, current, onAdmitted });
+            }
+            const peer = target.peerWebId, scope = _outgoingScope(), generation = _outgoingGeneration();
+            await _requireDmKey(peer, peer);
+            const peers = identity.devicesForPeer(peer).filter(device => device.device_id && device.pub_b64u);
+            if (!isE2EEnabled(peer) && peers.length < 2) throw Error('Forward destination requires encryption');
+            const own = (await _ownDevicesForSend(peer)).filter(device => device.device_id && device.pub_b64u);
+            if (!current() || scope !== _outgoingScope() || generation !== _outgoingGeneration()) return;
+            const mode = peers.length >= 2 ? 'fanout' : 'single';
+            const entries = mode === 'fanout' ? peers.map(device => ({ peerId: peer + '#' + device.device_id,
+                account: peer, device: device.device_id, pub: device.pub_b64u }))
+                : [{ peerId: peer, account: peer, primary: true, pub: cachedPeerPub(peer) }];
+            for (const device of own) entries.push({ peerId: selfWebId + '#' + device.device_id,
+                account: selfWebId, device: device.device_id, pub: device.pub_b64u });
+            const record = { message_id: id, thread_id: view.id, from_webid: selfWebId,
+                from_display_name: localStorage.getItem('proxion_display_name') || '', content: payload.text,
+                timestamp: new Date().toISOString() };
+            await _dmOutbox.queue({ id, actor: selfWebId, peer, device: clientDid, pub: myX25519PubB64u(),
+                podActor: _bridgeActorForSend(peer), mode, entries,
+                route: view.type === 'dm' ? { cmd: 'send_dm', cert_id: view.id } : { cmd: 'local_dm', target_webid: peer, thread_id: view.id },
+                record });
+            onAdmitted();
+            sendStatus.track(id, () => _dmOutbox.send(id));
+            renderMessage({ ...record, local: true, own: true, outbox_id: id, delivery: 'pending' }, { live: true });
+            await _dmOutbox.send(id);
+            return { queued: true };
         }
         function _conversationSupports(feature) {
             const view = activeView;
@@ -1833,6 +1926,20 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             },
             focusMessage: element => jumpToMessage(element, scrollBehavior()),
             onUnavailable: () => showToast(t('file.unavailable')) });
+        _forwarding = createForwarding({ getScope: _referenceScope, getSocket: () => socket,
+            getView: () => activeView, getViewRevision: () => _referenceViewRevision, sourceFor: _forwardSource,
+            getTargets: _forwardTargets, loadSource: _loadForwardSource,
+            openDestination: target => {
+                const row = document.getElementById('nav-' + target.id);
+                (row?.querySelector('[data-roving-target]') || row)?.click();
+                return activeView?.id === target.id && activeView?.type === target.type;
+            },
+            sendCopy: _sendForwardCopy, onUnavailable: () => showToast(t('forward.failed'), 'error') });
+        function _resetForwardPanel() {
+            _forwarding?.cancel();
+            const modal = document.getElementById('forward-modal'); if (modal) modal.style.display = 'none';
+            const list = document.getElementById('forward-thread-list'); if (list) list.innerHTML = '';
+        }
         // Invite-link carry-through (A4): capture now (survives reload/first-run),
         // consume on the "registered" event via the deep-link confirm modal.
         const invite = createInvite({
@@ -6798,15 +6905,16 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             }
         }
 
-        async function _sendComposed(content) {
+        async function _sendComposed(content, request = {}) {
             if (content) {
+                if (request.current && !request.current()) return;
                 const _sendView = { ...activeView }, _sendActor = selfWebId, _sendDevice = clientDid;
-                const _sendScope = _outgoingScope(), _sendGeneration = _outgoingGeneration(), _sendReply = replyingTo ? { ...replyingTo } : null;
+                const _sendScope = _outgoingScope(), _sendGeneration = _outgoingGeneration(), _sendReply = (request.reply === undefined ? replyingTo : request.reply) ? { ...(request.reply === undefined ? replyingTo : request.reply) } : null;
                 let payload, _nativeReply = null;
                 let _e2ePlainTarget = null; // peer to ratchet-encrypt for, ONLY if the plain path actually sends
-                const clientMsgId = (typeof crypto !== 'undefined' && crypto.randomUUID)
+                const clientMsgId = request.id || ((typeof crypto !== 'undefined' && crypto.randomUUID)
                     ? crypto.randomUUID()
-                    : Math.random().toString(36).slice(2);
+                    : Math.random().toString(36).slice(2));
                 // One client timestamp for this send: it is the pod day-file partition
                 // key the room message is written under, so the optimistic render
                 // carries it as pod_ts and later edit/delete/seq address the SAME day
@@ -6853,7 +6961,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                 }
 
-                if (_sendScope !== _outgoingScope() || _sendGeneration !== _outgoingGeneration()) throw Error('Send context changed');
+                if (_sendScope !== _outgoingScope() || _sendGeneration !== _outgoingGeneration() || request.current && !request.current()) throw Error('Send context changed');
                 if (_sendReply) {
                     if (_sendReply.id.startsWith('native:') && ['dm', 'local_dm'].includes(_sendView.type)) {
                         const original = await dmHistoryGet(_sendReply.id);
@@ -6875,7 +6983,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     if (_nativeReply) peerDevs = [{ device_id: _nativeReply.primaryDeviceId, pub_b64u: _nativeReply.peerPub },
                         ...peerDevs.filter(dev => dev.device_id !== _nativeReply.primaryDeviceId)];
                     const ownDevs = (await _ownDevicesForSend(_dmPeer)).filter(dev => dev.device_id && dev.pub_b64u);
-                    if (_sendScope !== _outgoingScope() || _sendGeneration !== _outgoingGeneration()) throw Error('Send context changed');
+                    if (_sendScope !== _outgoingScope() || _sendGeneration !== _outgoingGeneration() || request.current && !request.current()) throw Error('Send context changed');
                     const mode = _nativeReply || peerDevs.length >= 2 ? 'fanout' : 'single';
                     const entries = mode === 'fanout' ? peerDevs.map(dev => ({
                         peerId: _dmPeer + '#' + dev.device_id, account: _dmPeer, device: dev.device_id, pub: dev.pub_b64u,
@@ -6899,6 +7007,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     _resendPayload = payload;
                 }
 
+                request.onAdmitted?.();
                 // Optimistic render: show the message instantly instead of waiting for
                 // the server echo. The echo carries the same message_id, so renderMessage
                 // dedups (allMessages + DOM both key on message_id). Plaintext `content`
@@ -6952,8 +7061,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         from_webid: selfWebId,
                         from_display_name: localStorage.getItem('proxion_display_name') || '',
                         timestamp: _clientTs,   // same key the optimistic render carries as pod_ts
-                        reply_to_id: replyingTo?.id || null,
-                        reply_to_timestamp: replyingTo?.ts || null,   // R101.1
+                        reply_to_id: _sendReply?.id || null,
+                        reply_to_timestamp: _sendReply?.ts || null,   // R101.1
                     };
                     const _remoteRoom = _remoteRooms[_roomId];
                     if (_remoteRoom) {
@@ -7007,6 +7116,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         }).catch(() => {});
                     }
                 }
+                return { queued: true, id: clientMsgId };
             }
         }
 
@@ -7820,7 +7930,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         composerEmoji.attach(document.getElementById("message-input"));
         // R59E: saved messages (private bookmarks)
         const savedMsgs = createSaved({ showToast, getScope: _referenceScope, navigateReference: reference => _referenceNavigation.navigate(reference) });
-        _resetReferencePanels = () => { _referenceNavigation.cancel(); savedMsgs.reset(); closeSearch(); };
+        _resetReferencePanels = () => { _referenceNavigation.cancel(); _resetForwardPanel(); savedMsgs.reset(); closeSearch(); };
         savedMsgs.wireSaved();
         // Re-render the Saved list after a deleted/expired message took its bookmark.
         function _refreshSavedPanel(removed) {
@@ -8577,7 +8687,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
             // Round 68: Forward modal close
             attachListener('#forward-modal-close', 'click', () => {
-                document.getElementById('forward-modal').style.display = 'none';
+                _resetForwardPanel();
             });
 
             // Round 69: Schedule button and picker

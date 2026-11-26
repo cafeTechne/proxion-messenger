@@ -15,7 +15,7 @@ budget. Root summaries report elapsed seconds and keep skips distinct from passe
 | Group | Script/tier budget | Separate CI job budget | Scope |
 | --- | --- | --- | --- |
 | ui | Existing scripts, 10 minutes each | 30 minutes | Boot, rooms, room voice, media controls, a11y/keyboard, first run/recovery, SW update, owner claim |
-| cross-gateway | Existing scripts, 10 minutes each | 30 minutes | Federation, ordinary DM history/reactions, signed call lifecycle, pairing, tabs |
+| cross-gateway | Existing scripts, 10 minutes each | 30 minutes | Federation, ordinary DM history/reactions, signed call lifecycle, pairing, tabs; Round 152 three-primary forwarding |
 | native-references | Required reference tier, 12 minutes | 30 minutes | 146–150 actions and navigation plus preserved device assertions |
 | native-transfers | Required transfer tier, 12 minutes | 30 minutes | 142–143 custody/large transfer/decline/policy plus preserved device assertions |
 | native-combined | Required complete integration tier, 20 minutes | 30 minutes | The original complete sequence, including interactions across all feature journeys |
@@ -90,3 +90,14 @@ integration 1/1 in 712 s; WAC 6/6; ACP 5/5; returning sessions 3/3. The longest
 WAC mixed-room child took 277 s; the ACP mixed-room child took 259 s. The new
 required session cases took 19, 39 and 15 seconds. These local observations
 justify the configured budgets; remote CI timing remains to be observed.
+
+## Round 152 forwarding additions
+
+`cross-gateway` now also requires `smoke_native_forward.mjs` (10-minute child
+budget). It checks actual keyboard picker controls, encrypted text admission
+failure/retry, fresh file id/key/IV/ciphertext with exact plaintext bytes, original
+local deletion, gateway/browser lost-ACK recovery with unchanged prepared copy,
+recorded playable voice, later text and confirmed ordinary room-copy reload.
+`smoke_web_dm.mjs` and `smoke_cross_mode_dm.mjs` retain their existing pod file/voice
+forwarding failures/reload/bytes checks and now also exercise verified text Forward.
+Round 151's historical group counts remain its original recorded results.
