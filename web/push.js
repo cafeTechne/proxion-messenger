@@ -48,7 +48,7 @@ export function closedAppPushStatus({ origin, permission } = {}) {
 
 export function createPush({ getSocket }) {
     let generation = 0, enabling = null, enablingGeneration = null, disabling = null;
-    let expired = null, lastRegistration = null, lastRecovery = null;
+    let expired = null, lastRegistration = null, lastRecovery = null, acknowledged = null;
     // VAPID public key is base64url; PushManager wants a Uint8Array.
     function _urlB64ToUint8Array(b64) {
         const padding = "=".repeat((4 - (b64.length % 4)) % 4);
@@ -163,7 +163,13 @@ export function createPush({ getSocket }) {
     // The gateway's id for this browser's subscription (push_subscribed), so
     // turning notifications off can remove it there too.
     const SUB_ID_KEY = "proxion_push_sub_id";
-    function rememberSubscription(id) {
+    function isRegistered() {
+        return !!lastRegistration && acknowledged === lastRegistration && lastRegistration.generation === generation
+            && lastRegistration.socket === getSocket() && getSocket()?.readyState === WebSocket.OPEN;
+    }
+    function rememberSubscription(id, proof) {
+        if (id && lastRegistration && proof?.endpoint === lastRegistration.endpoint
+            && proof.p256dh_b64 === lastRegistration.p256dh_b64 && proof.auth_b64 === lastRegistration.auth_b64) acknowledged = lastRegistration;
         try { if (id) localStorage.setItem(SUB_ID_KEY, id); } catch { /* storage blocked */ }
     }
 
@@ -193,5 +199,5 @@ export function createPush({ getSocket }) {
         } catch { /* nothing to undo */ }
     }
 
-    return { enablePush, disablePush, rememberSubscription, recoverExpiredSubscription, _urlB64ToUint8Array };
+    return { enablePush, disablePush, isRegistered, rememberSubscription, recoverExpiredSubscription, _urlB64ToUint8Array };
 }

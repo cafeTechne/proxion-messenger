@@ -2003,6 +2003,7 @@ class MiscHandlerMixin:
         await websocket.send(json.dumps({
             "type": "push_subscribed",
             "subscription_id": subscription_id,
+            "endpoint": endpoint, "p256dh_b64": p256dh_b64, "auth_b64": auth_b64,
         }))
 
     async def _handle_unsubscribe_push(self, websocket, data: dict) -> None:
@@ -2087,7 +2088,7 @@ class MiscHandlerMixin:
         if now - last < self._INBOX_PUSH_MIN_INTERVAL:
             return False
         self._last_inbox_push[webid] = now
-        from .webpush import send_web_push, is_safe_push_endpoint
+        from .webpush import send_web_push, is_safe_push_endpoint, bind_push_recipient
         sent = False
         for sub in subs:
             # Defense in depth: skip a stored endpoint that no longer validates.
@@ -2100,7 +2101,7 @@ class MiscHandlerMixin:
                         "keys": {"p256dh": sub["p256dh_b64"], "auth": sub["auth_b64"]},
                     },
                     # Privacy-preserving: type only, no sender or content.
-                    payload={"type": "invite", "thread_id": ""},
+                    payload=bind_push_recipient({"type": "invite", "thread_id": ""}, webid),
                     vapid_private_pem=vpk,
                     vapid_subject=vsub,
                     on_expired=lambda sub=sub: self._store.expire_push_subscription(sub),

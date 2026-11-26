@@ -84,3 +84,13 @@ describe('push subscription recovery', () => {
     });
 
 });
+
+it('distinguishes permission/subscription attempts from a current gateway registration acknowledgement', async () => {
+    const h = setup(); expect(h.push.isRegistered()).toBe(false);
+    await h.push.enablePush(); expect(h.push.isRegistered()).toBe(false);
+    h.push.rememberSubscription('one', { endpoint: 'wrong', p256dh_b64: 'p', auth_b64: 'a' });
+    expect(h.push.isRegistered()).toBe(false);
+    h.push.rememberSubscription('one', { endpoint: h.fresh.endpoint, p256dh_b64: 'p', auth_b64: 'a' });
+    expect(h.push.isRegistered()).toBe(true); h.switchSocket(); expect(h.push.isRegistered()).toBe(false);
+    await h.push.disablePush(); expect(h.push.isRegistered()).toBe(false);
+});

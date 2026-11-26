@@ -332,14 +332,14 @@ class VoiceHandlerMixin:
         vsub = getattr(self, "_vapid_subject", None)
         if not (subs and vpk and vsub):
             return False
-        from .webpush import send_web_push
+        from .webpush import send_web_push, bind_push_recipient
         sent = False
         for sub in subs:
             try:
                 ok = send_web_push(
                     subscription={"endpoint": sub["endpoint"],
                                   "keys": {"p256dh": sub["p256dh_b64"], "auth": sub["auth_b64"]}},
-                    payload={"type": "missed_call", "thread_id": ""},
+                    payload=bind_push_recipient({"type": "missed_call", "thread_id": ""}, to_webid),
                     vapid_private_pem=vpk, vapid_subject=vsub,
                     on_expired=lambda sub=sub: self._store.expire_push_subscription(sub),
                 )

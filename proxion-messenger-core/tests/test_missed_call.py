@@ -1,6 +1,7 @@
 """R82 W2 — missed-call Web Push for an offline callee."""
 from __future__ import annotations
 
+import hashlib
 from unittest.mock import patch
 
 import pytest
@@ -28,6 +29,8 @@ def test_missed_call_pushes_content_free(gw):
         sp.return_value = True
         assert gw._push_missed_call(CALLEE, CALLER) is True
     payload = sp.call_args.kwargs["payload"]
+    assert payload["recipient_tag"] == hashlib.sha256(CALLEE.encode()).hexdigest()
+    assert CALLEE not in str(payload) and CALLER not in str(payload)
     assert payload["type"] == "missed_call"
     assert "content" not in payload and not payload.get("thread_id")   # privacy
 

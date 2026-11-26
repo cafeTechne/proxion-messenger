@@ -35,7 +35,7 @@
   "kbd.cancelClose": "Cancel reply / edit / close modal or menu",
   "push.newMessage": "New message",
   "push.newInvite": "New chat invitation",
-  "push.bgOn": "Background notifications: on",
+  "push.bgOn": "Background notifications: registered (delivery depends on your gateway and push service)",
   "push.bgInAppOnly": "Notifications arrive only while Proxion is open (this gateway is not reachable from your pod)",
   "push.bgOff": "Background notifications: off (allow notifications to enable)",
   "push.newMessageFrom": "New message from {name}",
@@ -1231,5 +1231,10 @@
   "forward.room": "Room: #{name}",
   "forward.noTargets": "No compatible conversations are available for this copy.",
   "forward.failed": "Could not prepare the copy. Check the destination and try again.",
-  "forward.preparing": "Preparing copy…"
+  "forward.preparing": "Preparing copy…",
+  "notification.review": "Review your conversations, invitations and missed calls.",
+  "notification.account": "This notification belongs to a different account. Open the intended account to review it.",
+  "notification.unavailable": "This notification has expired or its conversation is unavailable. Review your conversations and requests.",
+  "push.bgPending": "Notification permission is allowed; gateway registration is not confirmed.",
+  "push.foregroundOnly": "This browser-only connection receives notifications while Proxion is open."
 }

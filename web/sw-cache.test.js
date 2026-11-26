@@ -4,7 +4,7 @@
 // navigations. sw.js is a classic worker script (top-level self.addEventListener,
 // no exports), so we evaluate it under a mocked ServiceWorkerGlobalScope and
 // drive its captured "fetch" listener.
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -13,7 +13,7 @@ const ORIGIN = 'https://app.example.com';
 
 // Load sw.js into a fresh mocked scope, returning the captured listeners plus the
 // cache mock so a test can inspect what was persisted.
-function loadSW() {
+function loadSW({ scope = ORIGIN + '/', windows = [] } = {}) {
     const listeners = {};
     const puts = [];       // { name, key }
     const deleted = [];
@@ -28,15 +28,15 @@ function loadSW() {
         location: new URL(ORIGIN + '/'),
         addEventListener: (type, fn) => { listeners[type] = fn; },
         skipWaiting: () => {},
-        clients: { claim: () => {}, matchAll: async () => [] },
-        registration: { showNotification: async () => {} },
+        clients: { claim: () => {}, matchAll: async () => windows, openWindow: vi.fn() },
+        registration: { scope, showNotification: async () => {} },
     };
     const fetchStub = async () => ({ ok: true, clone: () => ({}) });
     // eslint-disable-next-line no-new-func
     new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
         self, caches, fetchStub, URL, Request, undefined,
     );
-    return { listeners, puts, deleted };
+    return { listeners, puts, deleted, self };
 }
 
 // Build a fake FetchEvent and run the handler; returns whether respondWith was
@@ -60,8 +60,8 @@ describe('service worker fetch handler', () => {
     let sw;
     beforeEach(() => { sw = loadSW(); });
 
-    it('bumps the cache name to v336 (evicts stale caches on upgrade)', () => {
-        expect(SRC).toContain('proxion-shell-v336');
+    it('bumps the cache name to v337 (evicts stale caches on upgrade)', () => {
+        expect(SRC).toContain('proxion-shell-v337');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 
@@ -139,8 +139,8 @@ describe('service worker install', () => {
             location: new URL(ORIGIN + '/'),
             addEventListener: (type, fn) => { listeners[type] = fn; },
             skipWaiting: () => { skipped = true; },
-            clients: { claim: () => {}, matchAll: async () => [] },
-            registration: { showNotification: async () => {} },
+            clients: { claim: () => {}, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => {} },
         };
         new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
             self, { open: async () => cache }, async () => ({}), URL, Request, undefined,
@@ -203,8 +203,8 @@ describe('service worker version consistency', () => {
         const self = {
             location: new URL(ORIGIN + '/'),
             addEventListener: (type, fn) => { listeners[type] = fn; },
-            skipWaiting: () => {}, clients: { claim: () => {}, matchAll: async () => [] },
-            registration: { showNotification: async () => {} },
+            skipWaiting: () => {}, clients: { claim: () => {}, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => {} },
         };
         new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
             self, caches, fetchStub, URL, Request, undefined,
@@ -265,8 +265,8 @@ describe('service worker responses', () => {
         const self = {
             location: new URL(ORIGIN + '/'),
             addEventListener: (type, fn) => { listeners[type] = fn; },
-            skipWaiting: () => {}, clients: { claim: () => {}, matchAll: async () => [] },
-            registration: { showNotification: async () => {} },
+            skipWaiting: () => {}, clients: { claim: () => {}, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => {} },
         };
         new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
             self, caches, async () => { throw new Error('no network'); }, URL, Request, undefined,
@@ -281,5 +281,34 @@ describe('service worker responses', () => {
         expect(r.headers.get('Cache-Control')).toBe('no-cache');
         expect(r.headers.get('Content-Type')).toBe('text/javascript');
         expect(await r.text()).toBe('js-v1');
+    });
+});
+
+
+describe('notification client selection', () => {
+    const client = url => ({ url, focus: vi.fn(), postMessage: vi.fn() });
+    async function click(sw) {
+        let pending;
+        sw.listeners.notificationclick({ notification: { close: vi.fn(), data: {
+            thread_id: 'room', recipient_tag: 'a'.repeat(64), created_at: 123, id: 'notice' } },
+        waitUntil: value => { pending = value; } });
+        await pending;
+    }
+    it('ignores a landing page and a deceptive origin containing the app origin', async () => {
+        const landing = client(ORIGIN + '/landing'), deceptive = client('https://evil.example/?url=' + ORIGIN), app = client(ORIGIN + '/?keep=1');
+        const sw = loadSW({ windows: [landing, deceptive, app] }); await click(sw);
+        expect(app.focus).toHaveBeenCalledOnce(); expect(landing.focus).not.toHaveBeenCalled(); expect(deceptive.focus).not.toHaveBeenCalled();
+        expect(app.postMessage).toHaveBeenCalledWith({ type: 'notification-navigation', intent: expect.objectContaining({ thread_id: 'room', recipient_tag: 'a'.repeat(64) }) });
+    });
+    it('selects the exact app entry under a subpath registration', async () => {
+        const outside = client(ORIGIN + '/'), nearby = client(ORIGIN + '/chat/landing'), app = client(ORIGIN + '/chat/index.html');
+        const sw = loadSW({ scope: ORIGIN + '/chat/', windows: [outside, nearby, app] }); await click(sw);
+        expect(app.focus).toHaveBeenCalledOnce(); expect(outside.focus).not.toHaveBeenCalled(); expect(nearby.focus).not.toHaveBeenCalled();
+    });
+    it('opens a scoped cold URL carrying only the bound reference when no app client exists', async () => {
+        const sw = loadSW({ scope: ORIGIN + '/chat/', windows: [client(ORIGIN + '/landing')] }); await click(sw);
+        const url = new URL(sw.self.clients.openWindow.mock.calls[0][0]);
+        expect(url.pathname).toBe('/chat/'); expect(url.searchParams.has('thread')).toBe(false);
+        expect(JSON.parse(url.searchParams.get('notification'))).toMatchObject({ id: 'notice', thread_id: 'room', recipient_tag: 'a'.repeat(64) });
     });
 });

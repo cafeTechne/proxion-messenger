@@ -1,6 +1,6 @@
 # MVP work and evidence ledger
 
-2026-11-26: rounds 151–155 are authorized. Rounds 151–153 are complete; notification/navigation and final call/signoff work remain. This ledger
+2026-11-26: rounds 151–155 are authorized. Rounds 151–154 are complete; final call/signoff work remains. This ledger
 records current findings; it does not reopen old rounds or certify deployment.
 
 | ID | Finding / severity | State | Owner |
@@ -10,8 +10,8 @@ records current findings; it does not reopen old rounds or certify deployment.
 | SURFACE-001 | Public all-history-on-pod wording does not describe native device-local data | Closed: current capability/storage matrix, English README and reliability roadmap reconciled | 151 |
 | FWD-001 | Exposed generic Forward lacks native attachment and pod-text dispatch; P1 source-level mismatch | Closed locally: scoped text/native copies, exact retry/reload/hash/playback and existing pod-media forwarding passed; unsupported migration routes remain gated | 152 |
 | ACCESS-001 | Offline queued DM disappears after thread switch until delivery; P1 browser reproduction in required session gate | Closed locally: offline repair/session/account gates and automatic OIDC invite→room→friend→DM funnel passed, including unavailable subscription fallback | 153 |
-| NOTIF-001 | SW can choose a non-app same-origin tab; P1 source-level defect | Browser reproduction/fix pending | 154 |
-| NOTIF-002 | Cold notification navigation can expire before auth/sidebar readiness and replay its URL | Scoped intent/readiness repair pending | 154 |
+| NOTIF-001 | SW can choose a non-app same-origin tab; P1 source-level defect | Closed locally: exact app/scope client selection and real worker/subpath navigation passed | 154 |
+| NOTIF-002 | Cold notification navigation can expire before auth/sidebar readiness and replay its URL | Closed locally: recipient-bound readiness, 12-second sidebar restore, consumed URLs, wrong-account refusal and explicit expiry passed | 154 |
 | CALL-001 | Required cross-mode/device fault and physical-platform evidence incomplete; not a newly reproduced call defect | Existing gateway call/room-voice gates retained; additional acceptance pending | 155 |
 
 Use P0 for data loss/exposure/account-boundary failures and P1 for a supported

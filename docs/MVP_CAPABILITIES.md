@@ -1,6 +1,6 @@
 # Supported MVP surface and storage
 
-Revision context: Round 152 implementation, 2026-11-26. This is a current support
+Revision context: Round 154 implementation, 2026-11-26. This is a current support
 and verification record; closed-round historical matrices are not rewritten.
 Round 151 required-runner measurements and acceptance passed locally; see
 `ROUND_151_CLOSEOUT.md`. This is not MVP release signoff
@@ -61,8 +61,9 @@ MAX_SKIP remains 20. Existing file, source-byte and queue limits remain unchange
 Foreground messages, requests, presence and calls use their implemented live
 subscription/poll/socket paths. Closed-app push requires permission, a registered
 subscription and supported gateway infrastructure. It is not guaranteed live
-ringing or universal OS background delivery. Current warm/cold navigation gaps
-are assigned to Round 154; no new provider was introduced in 151.
+ringing or universal OS background delivery. Account-bound warm/cold navigation and subpath/slow-sidebar behavior passed
+Round 154 locally. Settings report actual registration separately from permission.
+Injected worker coverage does not certify physical OS focus or provider delivery.
 
 Gateway call smoke tests already check real remote tracks and signed identities;
 existing browser/cross-mode call journeys are assigned to the required call gate

@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v336";
+const CACHE = "proxion-shell-v337";
 const SHELL = [
   "./",
   "index.html",
@@ -42,6 +42,7 @@ const SHELL = [
   "media.js",
   "modals.js",
   "forwarding.js",
+  "notification-navigation.js",
   "profile.js",
   "edit.js",
   "mute.js",
@@ -351,25 +352,36 @@ self.addEventListener("push", (event) => {
         // invitations get their own tag so they never merge with messages.
         tag: isMissedCall ? "proxion-missed-call" : isInvite ? "proxion-invite" : (threadId ? ("proxion-" + threadId) : "proxion-msg"),
         renotify: true,
-        data: { thread_id: threadId, type: data.type || "message" },
+        data: { thread_id: threadId, type: data.type || "message", recipient_tag: data.recipient_tag || "",
+          created_at: Date.now(), id: crypto.randomUUID() },
       }
     );
   })());
 });
 
-self.addEventListener("notificationclick", (event) => {
+function _handleNotificationClick(event) {
   event.notification.close();
-  const threadId = (event.notification.data && event.notification.data.thread_id) || "";
+  const data = event.notification.data || {};
+  const intent = { thread_id: typeof data.thread_id === "string" ? data.thread_id : "",
+    kind: data.type || "message", recipient_tag: data.recipient_tag || "",
+    created_at: data.created_at, id: data.id };
+  const app = new URL(self.registration.scope || "./", self.location.href);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {
-      const c = clients.find((c) => c.url.includes(self.location.origin) && "focus" in c);
-      if (c) {
-        // Focus the open app and tell it which conversation to open.
-        if (threadId) { try { c.postMessage({ type: "navigate-thread", thread_id: threadId }); } catch (_) {} }
-        return c.focus();
+      const eligible = clients.filter(client => {
+        try {
+          const url = new URL(client.url);
+          return url.origin === app.origin && (url.pathname === app.pathname || url.pathname === app.pathname + "index.html") && "focus" in client;
+        } catch (_) { return false; }
+      });
+      const client = eligible.find(client => client.focused) || eligible[0];
+      if (client) {
+        client.postMessage({ type: "notification-navigation", intent });
+        return client.focus();
       }
-      // Cold start: carry the thread in the URL so the app opens it on load.
-      if (self.clients.openWindow) return self.clients.openWindow(threadId ? ("./?thread=" + encodeURIComponent(threadId)) : "./");
+      app.searchParams.set("notification", JSON.stringify(intent));
+      if (self.clients.openWindow) return self.clients.openWindow(app.href);
     })
   );
-});
+}
+self.addEventListener("notificationclick", _handleNotificationClick);

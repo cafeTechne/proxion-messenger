@@ -1,7 +1,7 @@
 # Planned rounds 151–155: functional MVP
 
 Created 2026-11-26 from `MVP_GAP_AUDIT_151_155.md`, baseline `9e5b420`.
-Rounds 151–153 are complete. Rounds 154–155 remain planned. Closeout evidence is recorded separately for each round. Planning does not
+Rounds 151–154 are complete. Round 155 remains planned. Closeout evidence is recorded separately for each round. Planning does not
 reopen or enlarge rounds 130–150. Execute 151 first, then 152–154, then 155's
 call checks and final signoff. Freeze new feature scope during this sequence.
 
@@ -131,7 +131,8 @@ new friendship features, broader room administration or reopening round 130.
 
 ## Round 154 — Reliable notification and cold/warm navigation
 
-Status: planned. Depends on 151 and 153's session readiness contract.
+Status: complete (2026-11-26). See `ROUND_154_CLOSEOUT.md`.
+Depends on 151 and 153's session readiness contract.
 
 Problem: the service worker can focus a non-app same-origin page; cold `?thread=`
 navigation silently expires after about 10 seconds and is not consumed here.
@@ -139,18 +140,18 @@ Warm notification navigation is also separate from guarded restore/readiness.
 
 Bounded work:
 
-- [ ] Reproduce landing-page/app multi-tab, installed/subpath PWA, warm message
+- [x] Reproduce landing-page/app multi-tab, installed/subpath PWA, warm message
   and cold notification entry. Select only an eligible app client within the
   actual registration/app scope; otherwise open the correct app URL.
-- [ ] Bind a content-free navigation intent to the applicable account/session or
+- [x] Bind a content-free navigation intent to the applicable account/session or
   safely refuse ambiguous old-account notifications. Wait for actual auth/sidebar
   readiness with bounded lifetime and explicit expiry/unavailable UI.
-- [ ] Consume handled URL intents so reload does not repeat an old navigation.
+- [x] Consume handled URL intents so reload does not repeat an old navigation.
   Reuse guarded conversation selection; never invent a thread or silently open
   a same-id conversation belonging to a replacement account.
-- [ ] Validate supported message/invite/missed-call notification actions against
+- [x] Validate supported message/invite/missed-call notification actions against
   actual product destinations. Prevent duplicate navigation and stale callbacks.
-- [ ] Preserve permission-denied, unavailable-service-worker and gateway-free
+- [x] Preserve permission-denied, unavailable-service-worker and gateway-free
   foreground-only behavior. Settings must distinguish supported capability from
   registration success; do not imply closed-app push works without its backend.
 

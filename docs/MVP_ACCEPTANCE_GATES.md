@@ -101,3 +101,13 @@ recorded playable voice, later text and confirmed ordinary room-copy reload.
 `smoke_web_dm.mjs` and `smoke_cross_mode_dm.mjs` retain their existing pod file/voice
 forwarding failures/reload/bytes checks and now also exercise verified text Forward.
 Round 151's historical group counts remain its original recorded results.
+
+## Round 153–154 funnel and notification additions
+
+`pod-required` retains the now-extended `smoke_web_join_link.mjs`: actual OIDC
+invite→approval→reload→room message→member friendship→DM, automatic polling only,
+with notification-channel requests deliberately unavailable. `ui` now also runs
+`smoke_notification_navigation.mjs` with an actual subpath app/worker, unrelated
+page, 12-second delayed sidebar, consumed cold URL, denied permission and wrong
+account. Synthetic handler activation is not physical OS notification focus or
+external Web Push delivery. Both children retain the existing 10-minute budget.

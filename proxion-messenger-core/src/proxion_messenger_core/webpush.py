@@ -18,6 +18,7 @@ Usage
 """
 from __future__ import annotations
 
+import hashlib
 import base64
 import json
 import logging
@@ -162,3 +163,12 @@ def vapid_public_key_from_pem(private_pem: str) -> str:
         serialization.PublicFormat.UncompressedPoint,
     )
     return base64.urlsafe_b64encode(pub_bytes).rstrip(b"=").decode()
+
+
+def bind_push_recipient(payload: dict, account: str) -> dict:
+    """Bind navigation metadata to the subscription owner, without a raw WebID."""
+    result = dict(payload)
+    result.pop("recipient_tag", None)
+    if account:
+        result["recipient_tag"] = hashlib.sha256(account.encode("utf-8")).hexdigest()
+    return result

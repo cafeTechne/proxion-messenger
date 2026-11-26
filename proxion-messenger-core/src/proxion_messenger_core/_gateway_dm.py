@@ -1311,7 +1311,7 @@ class DmHandlerMixin:
         """
         if not subs:
             return
-        from .webpush import send_web_push
+        from .webpush import send_web_push, bind_push_recipient
 
         def _fanout():
             for s in subs:
@@ -1321,7 +1321,7 @@ class DmHandlerMixin:
                             "endpoint": s["endpoint"],
                             "keys": {"p256dh": s["p256dh_b64"], "auth": s["auth_b64"]},
                         },
-                        payload=payload,
+                        payload=bind_push_recipient(payload, s.get("owner_webid", "")),
                         vapid_private_pem=vpk,
                         vapid_subject=vsub,
                         on_expired=lambda s=s: self._store.expire_push_subscription(s),

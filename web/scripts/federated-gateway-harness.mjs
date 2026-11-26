@@ -17,13 +17,14 @@ const up = port => new Promise(resolve => {
     socket.once('connect', () => { socket.destroy(); resolve(true); });
     socket.once('error', () => { socket.destroy(); resolve(false); });
 });
-export async function federatedGateway(label) {
+export async function federatedGateway(label, { allowedOrigins } = {}) {
     const httpPort = await freePort(), wsPort = await freePort();
     const dir = await mkdtemp(join(tmpdir(), 'proxion-forward-' + label + '-'));
     const env = { ...process.env, PROXION_DATA_DIR: dir, PROXION_HOST: '127.0.0.1',
         PROXION_HTTP_PORT: String(httpPort), PROXION_WS_PORT: String(wsPort), PROXION_REQUIRE_AUTH: '0',
         PROXION_PUBLIC_URL: '', PROXION_WEB_DIR: join(REPO, 'web'), PROXION_CSS_URL: '', PROXION_CSS_EMAIL: '', PROXION_CSS_PASSWORD: '',
-        PROXION_ALLOW_PRIVATE_RELAY: '1', PROXION_ALLOW_INSECURE_FEDERATION: '1' };
+        PROXION_ALLOW_PRIVATE_RELAY: '1', PROXION_ALLOW_INSECURE_FEDERATION: '1',
+        ...(allowedOrigins ? { PROXION_ALLOWED_ORIGINS: allowedOrigins } : {}) };
     let processHandle, log = '';
     async function stopProcess() {
         const child = processHandle;

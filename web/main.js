@@ -1,3 +1,4 @@
+import { createNotificationNavigation, consumeNotificationUrl } from './notification-navigation.js';
 import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
@@ -4867,7 +4868,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     push.recoverExpiredSubscription(event).catch(() => {});
                     break;
                 case "push_subscribed":
-                    push.rememberSubscription(event.subscription_id);
+                    push.rememberSubscription(event.subscription_id, event);
+                    updatePushStatus();
                     break;
                 case "push_unsubscribed":
                     break;
@@ -8378,7 +8380,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const el = document.getElementById('settings-push-status');
             if (!el) return;
             const state = closedAppPushStatus();
-            const key = state === 'on' ? 'push.bgOn'
+            const key = transport.mode === 'web' ? 'push.foregroundOnly'
+                : state === 'on' ? (push.isRegistered() ? 'push.bgOn' : 'push.bgPending')
                 : state === 'in-app-only' ? 'push.bgInAppOnly' : 'push.bgOff';
             el.textContent = t(key);
         }
@@ -9591,26 +9594,24 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         setupEventListeners();
 
-        // Web-push notification click → open that conversation. When the app is
-        // already open the SW postMessages us; on cold start it carries ?thread=.
+        const notificationNavigation = createNotificationNavigation({
+            getAccount: () => transport.mode === 'web'
+                ? solidSession.info.isLoggedIn && selfWebId || null
+                : socket?.readyState === WebSocket.OPEN && selfWebId || null,
+            findConversation: id => _referenceConversation({ thread_id: id }),
+            openConversation: target => _navigateToThread(target.id),
+            review: () => { showToast(t('notification.review')); document.getElementById('room-approval-status')?.querySelector('button')?.focus(); },
+            onUnavailable: reason => showToast(t(reason === 'account' ? 'notification.account' : 'notification.unavailable'), 'error'),
+        });
         if (navigator.serviceWorker) {
-            navigator.serviceWorker.addEventListener('message', (e) => {
-                if (e.data && e.data.type === 'navigate-thread' && e.data.thread_id) {
-                    _navigateToThread(e.data.thread_id);
-                }
+            navigator.serviceWorker.addEventListener('message', event => {
+                if (event.source !== navigator.serviceWorker.controller) return;
+                if (event.data?.type === 'notification-navigation') notificationNavigation.receive(event.data.intent);
             });
         }
-        (function _consumePushThreadParam() {
-            let thread;
-            try { thread = new URLSearchParams(location.search).get('thread'); } catch (_) { return; }
-            if (!thread) return;
-            let tries = 0;
-            const tryNav = () => {
-                if (document.getElementById('nav-' + thread)) { _navigateToThread(thread); return; }
-                if (++tries < 20) setTimeout(tryNav, 500); // wait for the sidebar to populate
-            };
-            setTimeout(tryNav, 1000);
-        })();
+        window.addEventListener('pagehide', () => notificationNavigation.cancel());
+        for (const event of ['logout', 'sessionExpired']) solidSession.events?.on(event, () => notificationNavigation.cancel());
+        notificationNavigation.receive(consumeNotificationUrl(location, history));
         if (window.__TAURI__?.event?.listen) {
             window.__TAURI__.event.listen("gateway-crashed", () => {
                 showToast(t('app.gatewayCrashed'), "error");
