@@ -1,3 +1,5 @@
+Superseded by `ROUND_153_CLOSEOUT.md`; the integrated funnel is now complete.
+
 # Round 153 implementation checkpoint
 
 Status: in progress. The integrated returning-user room/friend/DM acceptance is

@@ -59,6 +59,18 @@ try {
   const ctxB = await browser.createBrowserContext();
   const pageA = await ctxA.newPage();   // owner (Alice)
   const pageB = await ctxB.newPage();   // joiner (Bob)
+  // Force advertised notification-channel setup to fail. The app must discover
+  // requests and room changes via its normal polling fallback, including while
+  // the owner is an idle/background tab during the joiner's OIDC round-trip.
+  let unavailableChannels = 0;
+  for (const page of [pageA, pageB]) {
+    await page.setRequestInterception(true);
+    page.on('request', request => {
+      if (request.url().includes('/.notifications/')) {
+        unavailableChannels++; request.abort('failed').catch(() => {});
+      } else request.continue().catch(() => {});
+    });
+  }
   const errsA = [], errsB = [];
   pageA.on('pageerror', (e) => errsA.push('A: ' + e.message));
   pageB.on('pageerror', (e) => errsB.push('B: ' + e.message));
@@ -106,30 +118,64 @@ try {
     else fail('the join request was never sent after sign-in');
   }
 
-  // Force a drain + check, so the test does not depend on notification timing
-  // (the live-subscription-vs-poll behaviour is exercised by the other smokes).
-  const drainUntil = async (page, check, tries = 12) => {
-    for (let i = 0; i < tries; i++) {
-      try { await page.evaluate(() => { if (window.proxionWebJoin) window.proxionWebJoin.drainOnce(); }); } catch { /**/ }
-      if (await page.evaluate(check).catch(() => false)) return true;
-      await new Promise((r) => setTimeout(r, 1500));
-    }
-    return false;
-  };
+  // Use the actual subscription/poll lifecycle. Neither account is re-signed in
+  // or manually drained to make the pending request or membership appear.
+  const automatic = (page, check, arg) => page.waitForFunction(check, { timeout: 45000, polling: 300 }, arg)
+    .then(() => true, () => false);
 
-  // ── Owner drains the request, is prompted, and approves ──
+  // ── Owner discovers the request automatically, is prompted, and approves ──
   step = 'approve';
-  const prompted = await drainUntil(pageA, () => { const m = document.getElementById('confirm-modal'); return !!m && getComputedStyle(m).display !== 'none'; });
+  const prompted = await automatic(pageA, () => { const m = document.getElementById('confirm-modal'); return !!m && getComputedStyle(m).display !== 'none'; });
   if (prompted) { await pageA.click('#confirm-ok'); ok('owner got the join prompt and approved'); }
   else fail('owner was never prompted to approve the join');
 
-  // ── The joiner drains the approval and the room appears ──
+  // ── The joiner discovers the approval automatically and the room appears ──
   step = 'joined';
   await pageB.evaluate((n) => { window.__roomName = n; }, roomName);
-  const joined = await drainUntil(pageB, () => Array.from(document.querySelectorAll('#room-list li, nav li')).some((el) => (el.textContent || '').includes(window.__roomName)), 16);
+  const joined = await automatic(pageB, () => Array.from(document.querySelectorAll('#room-list li, nav li')).some((el) => (el.textContent || '').includes(window.__roomName)));
   if (joined) ok('the room appeared in the joiner\'s sidebar');
   else fail('the room never appeared for the joiner');
 
+  if (!prompted || !joined) throw Error('Automatic invite/approval funnel did not complete');
+  step = 'returning-room-chat';
+  await pageA.evaluate(() => document.getElementById('room-create-done-btn')?.click());
+  const roomId = await pageB.evaluate(name => [...document.querySelectorAll('#room-list li')].find(row => row.textContent.includes(name)).id.slice(4), roomName);
+  const openRoom = async page => { await page.bringToFront(); await page.evaluate(id => document.getElementById('nav-' + id)?.click(), roomId); };
+  for (const page of [pageA, pageB]) {
+    await page.reload({ waitUntil: 'load' });
+    if (!await automatic(page, id => !!document.getElementById('nav-' + id), roomId)) throw Error('Room missing after reload');
+    await openRoom(page);
+  }
+  const hello = 'returning-room-' + Date.now();
+  await pageB.focus('#message-input'); await pageB.type('#message-input', hello); await pageB.keyboard.press('Enter');
+  if (!await automatic(pageA, text => document.getElementById('message-feed')?.innerText.includes(text), hello)) throw Error('Restored room message did not arrive automatically');
+  ok('owner/joiner reload restores the same room and real room messages arrive automatically');
+  step = 'member-friend-and-dm';
+  if (!await pageA.$eval('#members-panel', element => !!element.getClientRects().length)) await pageA.click('#members-toggle');
+  if (!await automatic(pageA, peer => [...document.querySelectorAll('#members-list .member-item')].some(row => row.dataset.webid === peer), bob.webId)) throw Error('Joined member missing');
+  const member = `.member-item[data-webid="${bob.webId}"]`;
+  await pageA.waitForSelector('#members-list ' + member, { visible: true });
+  await pageA.locator('#members-list ' + member).click({ button: 'right' });
+  await pageA.waitForSelector('[data-member-add-friend]', { visible: true }); await pageA.click('[data-member-add-friend]');
+  await pageA.waitForSelector('#add-peer-modal', { visible: true });
+  if (await pageA.$eval('#add-peer-input', input => input.value) !== bob.webId) throw Error('Member Add friend selected another person');
+  await pageA.click('#add-peer-submit-btn');
+  await pageA.waitForSelector('#add-peer-modal', { hidden: true });
+  if (!await automatic(pageB, peer => window.proxionWebFriends?.stateFor(peer).state === 'incoming', alice.webId)) throw Error('Member Add friend request did not appear');
+  await pageB.evaluate(peer => [...document.querySelectorAll('[data-bf-action="accept"]')].find(row => row.dataset.peer === peer)?.click(), alice.webId);
+  if (!await automatic(pageA, peer => window.proxionWebFriends?.stateFor(peer).state === 'friends', bob.webId)) throw Error('Accepted member friendship did not settle');
+  await openRoom(pageA);
+  if (!await pageA.$eval('#members-panel', element => !!element.getClientRects().length)) await pageA.click('#members-toggle');
+  await pageA.waitForSelector('#members-list ' + member, { visible: true });
+  await pageA.locator('#members-list ' + member).click();
+  await pageA.waitForSelector('#profile-dm-btn', { visible: true }); await pageA.click('#profile-dm-btn');
+  const dm = 'member-dm-' + Date.now(); await pageA.focus('#message-input'); await pageA.type('#message-input', dm); await pageA.keyboard.press('Enter');
+  if (!await automatic(pageB, peer => !!document.getElementById('nav-' + peer), alice.webId)) throw Error('Member DM conversation missing');
+  await pageB.evaluate(peer => document.getElementById('nav-' + peer).click(), alice.webId);
+  if (!await automatic(pageB, text => document.getElementById('message-feed')?.innerText.includes(text), dm)) throw Error('Member-to-DM text did not arrive');
+  ok('room member Add friend, live acceptance and profile Send DM complete without another sign-in');
+
+  ok(`automatic polling fallback completed with ${unavailableChannels} unavailable notification-channel requests`);
   if (errsA.length || errsB.length) fail('page errors:\n    ' + [...errsA, ...errsB].slice(0, 6).join('\n    '));
   else ok('no uncaught page errors on either side');
 

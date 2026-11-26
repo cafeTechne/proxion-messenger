@@ -1,6 +1,6 @@
 # MVP work and evidence ledger
 
-2026-11-26: rounds 151–155 are authorized. Rounds 151–152 are complete; the remaining 153 funnel is in progress. This ledger
+2026-11-26: rounds 151–155 are authorized. Rounds 151–153 are complete; notification/navigation and final call/signoff work remain. This ledger
 records current findings; it does not reopen old rounds or certify deployment.
 
 | ID | Finding / severity | State | Owner |
@@ -9,7 +9,7 @@ records current findings; it does not reopen old rounds or certify deployment.
 | GATE-002 | A child timeout can leave detached gateway/browser processes | Closed locally: timeout/cleanup regressions and detached-server socket closure passed; Windows remains a separate platform check | 151 |
 | SURFACE-001 | Public all-history-on-pod wording does not describe native device-local data | Closed: current capability/storage matrix, English README and reliability roadmap reconciled | 151 |
 | FWD-001 | Exposed generic Forward lacks native attachment and pod-text dispatch; P1 source-level mismatch | Closed locally: scoped text/native copies, exact retry/reload/hash/playback and existing pod-media forwarding passed; unsupported migration routes remain gated | 152 |
-| ACCESS-001 | Offline queued DM disappears after thread switch until delivery; P1 browser reproduction in required session gate | Offline-bubble repair verified by all three real session/account journeys; wider 153 funnel pending | 153 |
+| ACCESS-001 | Offline queued DM disappears after thread switch until delivery; P1 browser reproduction in required session gate | Closed locally: offline repair/session/account gates and automatic OIDC invite→room→friend→DM funnel passed, including unavailable subscription fallback | 153 |
 | NOTIF-001 | SW can choose a non-app same-origin tab; P1 source-level defect | Browser reproduction/fix pending | 154 |
 | NOTIF-002 | Cold notification navigation can expire before auth/sidebar readiness and replay its URL | Scoped intent/readiness repair pending | 154 |
 | CALL-001 | Required cross-mode/device fault and physical-platform evidence incomplete; not a newly reproduced call defect | Existing gateway call/room-voice gates retained; additional acceptance pending | 155 |

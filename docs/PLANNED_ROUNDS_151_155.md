@@ -1,9 +1,7 @@
 # Planned rounds 151–155: functional MVP
 
 Created 2026-11-26 from `MVP_GAP_AUDIT_151_155.md`, baseline `9e5b420`.
-Rounds 151–152 are complete. Round 153 has an early verified
-offline-message repair but its integrated funnel remains open. Rounds 154–155
-remain planned. Closeout evidence is recorded separately for each round. Planning does not
+Rounds 151–153 are complete. Rounds 154–155 remain planned. Closeout evidence is recorded separately for each round. Planning does not
 reopen or enlarge rounds 130–150. Execute 151 first, then 152–154, then 155's
 call checks and final signoff. Freeze new feature scope during this sequence.
 
@@ -95,8 +93,7 @@ private keys/author claims, recalls or prepared retirement/reset.
 
 ## Round 153 — Complete the returning-user room/friend/DM journey
 
-Status: in progress: the newly required session gate exposed and verified an
-offline pending-bubble repair. The integrated funnel below is not yet complete.
+Status: complete (2026-11-26). See `ROUND_153_CLOSEOUT.md`.
 Depends on 151. Existing implementations are the starting point.
 
 Problem: approval and persistence were repaired, but the MVP must pass the actual
@@ -105,17 +102,17 @@ of the original invitation bug has been established by this planning audit.
 
 Bounded work:
 
-- [ ] Run fresh browser/browser sign-in, owned-room restore, invite link, live
+- [x] Run fresh browser/browser sign-in, owned-room restore, invite link, live
   pending approval, accepted membership, friends and room-member-to-DM entry.
   Use real auth/ACL storage and automatic subscription/poll fallback; no forced
   drains, injected membership success or extra re-login to trigger visibility.
-- [ ] Cover existing-tab invite handoff, sign-in-required invitation carry-through,
+- [x] Cover existing-tab invite handoff, sign-in-required invitation carry-through,
   owner/joiner reload, offline return, failed membership write and later retry.
-- [ ] Verify notification/pending request discovery within a documented normal
+- [x] Verify notification/pending request discovery within a documented normal
   polling bound, with subscription failure, idle tabs and duplicate requests.
-- [ ] Verify private friend/request state, account A→B replacement and sign-out;
+- [x] Verify private friend/request state, account A→B replacement and sign-out;
   wrong-account delayed work must not display or mutate the former account.
-- [ ] Fix only concrete failures found in this bounded funnel. Keep explicit
+- [x] Fix only concrete failures found in this bounded funnel. Keep explicit
   retryable stages until actual membership/ACL/intent writes complete.
 
 Acceptance: two browser users can create/invite/approve, see the same room,
