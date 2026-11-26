@@ -6129,15 +6129,22 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         // R81 R2: pre-join camera/mic preview. Shows your camera, a live mic meter,
         // and device pickers before the call connects. `onJoin` starts the actual call.
-        let _previewStream = null, _previewAC = null, _previewRAF = 0, _previewOnJoin = null, _previewOpener = null;
+        let _previewStream = null, _previewAC = null, _previewRAF = 0, _previewOnJoin = null, _previewOpener = null, _previewEpoch = 0;
         async function _previewAcquire() {
+            const stamp = ++_previewEpoch, scope = _referenceScope(), revision = _referenceViewRevision;
             const camId = (() => { try { return localStorage.getItem('proxion_cam_id') || ''; } catch { return ''; } })();
             const micId = (() => { try { return localStorage.getItem('proxion_mic_id') || ''; } catch { return ''; } })();
             _previewStopStream();
-            _previewStream = await navigator.mediaDevices.getUserMedia(mediaConstraints({ cameraId: camId, micId, video: true }));
+            const stream = await navigator.mediaDevices.getUserMedia(mediaConstraints({ cameraId: camId, micId, video: true }));
+            if (stamp !== _previewEpoch || scope !== _referenceScope() || revision !== _referenceViewRevision
+                || document.getElementById('call-preview')?.style.display !== 'flex') {
+                stream.getTracks().forEach(track => track.stop()); return false;
+            }
+            _previewStream = stream;
             const v = document.getElementById('preview-video');
             if (v) { v.srcObject = _previewStream; v.play?.().catch(() => {}); }
             _previewMeter(_previewStream);
+            return true;
         }
         function _previewMeter(stream) {
             try {
@@ -6181,6 +6188,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             fill(document.getElementById('preview-mic'), mics, 'proxion_mic_id');
         }
         function closeCallPreview() {
+            _previewEpoch++;
             _previewStopStream();
             const d = document.getElementById('call-preview'); if (d) d.style.display = 'none';
             _previewOnJoin = null;
@@ -6195,10 +6203,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (!d) { onJoin?.(); return; }              // no dialog: just call
             d.style.display = 'flex';
             try {
-                await _previewAcquire();
+                if (!await _previewAcquire() || _previewOnJoin !== onJoin) return;
                 await _previewPopulateDevices();          // labels populate after permission
-                document.getElementById('preview-join')?.focus();
+                if (_previewOnJoin === onJoin) document.getElementById('preview-join')?.focus();
             } catch (_) {
+                if (_previewOnJoin !== onJoin) return;
                 closeCallPreview(); onJoin?.();            // preview failed: call directly
             }
         }
@@ -6210,6 +6219,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             try { localStorage.setItem('proxion_mic_id', e.target.value); } catch { /* ignore */ }
             try { await _previewAcquire(); } catch (_) { /* ignore */ }
         });
+        window.addEventListener('pagehide', closeCallPreview);
         document.getElementById('preview-cancel')?.addEventListener('click', closeCallPreview);
         document.getElementById('preview-join')?.addEventListener('click', () => {
             const go = _previewOnJoin;
@@ -7932,7 +7942,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         composerEmoji.attach(document.getElementById("message-input"));
         // R59E: saved messages (private bookmarks)
         const savedMsgs = createSaved({ showToast, getScope: _referenceScope, navigateReference: reference => _referenceNavigation.navigate(reference) });
-        _resetReferencePanels = () => { _referenceNavigation.cancel(); _resetForwardPanel(); savedMsgs.reset(); closeSearch(); };
+        _resetReferencePanels = () => { _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); };
         savedMsgs.wireSaved();
         // Re-render the Saved list after a deleted/expired message took its bookmark.
         function _refreshSavedPanel(removed) {

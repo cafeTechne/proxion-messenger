@@ -42,6 +42,7 @@ export function audioLevel(data) {
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
         getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange } = deps;
+    let _cameraEpoch = 0;
     const state = {
             currentCall: null,
             localStream: null,
@@ -221,6 +222,7 @@ export function createVoice(deps) {
         }
 
         function leaveVoiceChannel() {
+            _cameraEpoch++;
             if (!state._inVoiceChannel) return;
             getSocket().send(JSON.stringify({cmd: "leave_voice_channel", room_id: state._inVoiceChannel}));
             state._inVoiceChannel = null;
@@ -533,6 +535,8 @@ export function createVoice(deps) {
         }
 
         async function toggleCamera() {
+            const stamp = ++_cameraEpoch, actor = getSelfWebId?.(), pc = state.pc, channel = state._inVoiceChannel;
+            const current = () => stamp === _cameraEpoch && actor === getSelfWebId?.() && pc === state.pc && channel === state._inVoiceChannel;
             const senders = _allVideoSenders();
             if (!senders.length) return state.videoEnabled;
             // Group calls show the self-view in the channel grid; 1:1 in the call widget.
@@ -555,15 +559,17 @@ export function createVoice(deps) {
                     const camId = _dev('proxion_cam_id');
                     cam = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { exact: camId } } : true, audio: false });
                 } catch (err) { showToast(t('voice.cameraError', { error: (err && err.name) || err }), 'error'); return false; }
+                if (!current()) { cam.getTracks().forEach(track => track.stop()); return false; }
                 const track = cam.getVideoTracks()[0];
-                if (!track) return false;
+                if (!track) { cam.getTracks().forEach(candidate => candidate.stop()); return false; }
                 state._cameraTrack = track;
                 for (const s of senders) { try { await s.replaceTrack(track); } catch (_) {} }
+                if (!current()) { track.stop(); if (state._cameraTrack === track) state._cameraTrack = null; return false; }
                 state.videoEnabled = true;
                 _renderVideo(selfView, cam, { mirror: true, muted: true });
                 const grid = document.getElementById('voice-channel-videos');
                 if (state._inVoiceChannel && grid) grid.style.display = 'flex';
-                track.onended = () => { if (state.videoEnabled) toggleCamera(); };
+                track.onended = () => { if (state._cameraTrack === track && state.videoEnabled) toggleCamera(); };
             }
             _updateCallUI();
             return state.videoEnabled;
@@ -1305,6 +1311,7 @@ export function createVoice(deps) {
         }
 
         function hangupCleanup() {
+            _cameraEpoch++;
             if (state.pc) { state.pc.close(); state.pc = null; }
             if (state._remoteAudio) { try { state._remoteAudio.pause(); state._remoteAudio.srcObject = null; } catch (_) {} state._remoteAudio = null; }
             if (state.localStream) { state.localStream.getTracks().forEach(tr => tr.stop()); state.localStream = null; }

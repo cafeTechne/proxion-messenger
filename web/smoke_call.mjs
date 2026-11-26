@@ -85,6 +85,33 @@ async function openClient(browser, url, label) {
   await page.evaluateOnNewDocument((n) => {
     try { localStorage.setItem('proxion_display_name', n); localStorage.setItem('proxion_pod_setup_skipped', '1'); } catch { /* storage off */ }
   }, label);
+  await page.evaluateOnNewDocument(() => {
+    if (!navigator.mediaDevices?.getUserMedia) return;
+    const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+    window.__callTracks = [];
+    const display = navigator.mediaDevices.getDisplayMedia?.bind(navigator.mediaDevices);
+    if (display) navigator.mediaDevices.getDisplayMedia = async options => {
+      const stream = await display(options); window.__callScreenTracks = stream.getTracks();
+      if (window.__holdNextDisplay) {
+        window.__holdNextDisplay = false; window.__heldDisplay = stream;
+        return new Promise(resolve => { window.__releaseDisplay = () => resolve(stream); });
+      }
+      return stream;
+    };
+
+    navigator.mediaDevices.getUserMedia = async constraints => {
+      if (window.__callMediaFault) {
+        const name = window.__callMediaFault; window.__callMediaFault = null;
+        throw new DOMException('call acceptance device fault', name);
+      }
+      const stream = await acquire(constraints); window.__callTracks.push(...stream.getTracks());
+      if (window.__holdNextCallMedia) {
+        window.__holdNextCallMedia = false; window.__heldCallMedia = stream;
+        return new Promise(resolve => { window.__releaseCallMedia = () => resolve(stream); });
+      }
+      return stream;
+    };
+  });
   // Keep every toast text, since toasts expire before a slow check reads them.
   await page.evaluateOnNewDocument(() => {
     window.__toasts = [];
@@ -98,7 +125,7 @@ async function openClient(browser, url, label) {
   });
   await page.goto(url, { waitUntil: 'load', timeout: 20000 });
   await page.evaluate(() => { const m = document.getElementById('onboarding-modal'); if (m) m.style.display = 'none'; });
-  await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'), { timeout: 15000 });
+  await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'), { timeout: 15000, polling: 200 });
   return page;
 }
 
@@ -128,40 +155,62 @@ try {
   });
 
   step = 'connect-both';
-  const alice = await openClient(browser, A.url, 'alice');
+  const alice = await openClient(browser, A.url, 'alice'); global.__a = alice;
   const bob = await openClient(browser, B.url, 'bob');
 
   step = 'befriend';
   await bob.evaluate(() => document.getElementById('settings-btn')?.click());
   const bobAddr = await bob.waitForFunction(
     () => window.proxionAddress || localStorage.getItem('proxion_my_address'),
-    { timeout: 10000 }).then(h => h.jsonValue()).catch(() => null);
+    { timeout: 10000, polling: 200 }).then(h => h.jsonValue()).catch(() => null);
   await bob.evaluate(() => { const m = document.getElementById('settings-modal'); if (m) m.style.display = 'none'; });
   if (!bobAddr || !bobAddr.includes('@')) { fail(`could not read Bob's address (${bobAddr})`); throw new Error('stop'); }
   await alice.evaluate(() => document.getElementById('add-peer-btn').click());
-  await alice.waitForFunction(() => { const m = document.getElementById('add-peer-modal'); return m && getComputedStyle(m).display !== 'none'; }, { timeout: 5000 });
+  await alice.waitForFunction(() => { const m = document.getElementById('add-peer-modal'); return m && getComputedStyle(m).display !== 'none'; }, { timeout: 5000, polling: 200 });
   await alice.type('#add-peer-input', bobAddr);
   await alice.evaluate(() => document.getElementById('add-peer-submit-btn').click());
-  await bob.waitForFunction(() => document.querySelector('#friend-request-list li [data-fr-action="accept"]'), { timeout: 20000 })
+  await bob.waitForFunction(() => document.querySelector('#friend-request-list li [data-fr-action="accept"]'), { timeout: 20000, polling: 200 })
     .catch(() => fail('friend request never arrived at Bob'));
   if (process.exitCode) throw new Error('stop');
   await bob.evaluate(() => document.querySelector('#friend-request-list li [data-fr-action="accept"]').click());
 
   step = 'open-dms';
   for (const [pg, who] of [[bob, 'bob'], [alice, 'alice']]) {
-    await pg.waitForFunction(() => document.querySelector('#dm-list li.dm-item'), { timeout: 20000 })
+    await pg.waitForFunction(() => document.querySelector('#dm-list li.dm-item'), { timeout: 20000, polling: 200 })
       .catch(() => fail(`contact never appeared for ${who}`));
     if (process.exitCode) throw new Error('stop');
     await sleep(400);
     await pg.evaluate(() => document.querySelector('#dm-list li.dm-item').click());
-    await pg.waitForFunction(() => { const h = document.getElementById('chat-header-name'); return h && !/welcome/i.test(h.textContent || ''); }, { timeout: 8000 })
+    await pg.waitForFunction(() => { const h = document.getElementById('chat-header-name'); return h && !/welcome/i.test(h.textContent || ''); }, { timeout: 8000, polling: 200 })
       .catch(() => fail(`${who} could not open the DM thread`));
     if (process.exitCode) throw new Error('stop');
   }
 
+  step = 'device-failures'; await alice.bringToFront();
+  for (const name of ['NotAllowedError', 'NotFoundError', 'NotReadableError']) {
+    step = 'device-' + name + '-error';
+    await alice.evaluate(name => { window.__callMediaFault = name; window.__toasts = []; }, name);
+    await alice.evaluate(() => document.getElementById('start-call-btn').click());
+    await alice.waitForFunction(name => window.__toasts.some(text => text.includes(name)), { timeout: 15000, polling: 200 }, name);
+    step = 'device-' + name + '-teardown';
+    await alice.waitForFunction(() => getComputedStyle(document.getElementById('voice-widget')).display === 'none', { timeout: 15000, polling: 200 });
+    if (await bob.evaluate(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none')) throw Error('Device failure rang the peer');
+    if (await alice.evaluate(() => window.__callTracks.some(track => track.readyState === 'live'))) throw Error('Device failure retained capture tracks');
+  }
+  console.log('  ✓ microphone denial, missing device and busy-device errors leave no ringing UI or capture tracks');
+  step = 'late-preview-cancel';
+  await alice.evaluate(() => { window.__holdNextCallMedia = true; });
+  await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
+  await alice.waitForFunction(() => !!window.__releaseCallMedia, { timeout: 10000, polling: 200 });
+  await alice.evaluate(() => document.getElementById('preview-cancel').click());
+  await alice.evaluate(() => window.__releaseCallMedia());
+  await alice.waitForFunction(() => window.__heldCallMedia.getTracks().every(track => track.readyState === 'ended'), { timeout: 5000, polling: 200 });
+  if (await alice.evaluate(() => document.getElementById('call-preview')?.style.display !== 'none')) throw Error('Late acquisition reopened cancelled preview');
+  console.log('  ✓ cancelling preview during capture acquisition stops late tracks and does not call the peer');
+
   step = 'alice-video-call';
   // Alice starts a video call; the pre-join preview opens, then Join.
-  await alice.waitForFunction(() => { const b = document.getElementById('start-video-call-btn'); return b && b.offsetParent !== null; }, { timeout: 8000 })
+  await alice.waitForFunction(() => { const b = document.getElementById('start-video-call-btn'); return b && b.offsetParent !== null; }, { timeout: 8000, polling: 200 })
     .catch(async () => {
       const diag = await alice.evaluate(() => {
         const cb = document.getElementById('start-call-btn');
@@ -176,7 +225,7 @@ try {
     });
   if (process.exitCode) throw new Error('stop');
   await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
-  await alice.waitForFunction(() => { const d = document.getElementById('call-preview'); return d && getComputedStyle(d).display !== 'none'; }, { timeout: 8000 })
+  await alice.waitForFunction(() => { const d = document.getElementById('call-preview'); return d && getComputedStyle(d).display !== 'none'; }, { timeout: 8000, polling: 200 })
     .catch(() => fail('call preview did not open'));
   if (process.exitCode) throw new Error('stop');
   await sleep(700);   // let the preview acquire the fake camera
@@ -199,7 +248,7 @@ try {
   await alice.evaluate(() => document.getElementById('preview-join').click());
 
   step = 'bob-answer';
-  await bob.waitForFunction(() => { const b = document.getElementById('voice-banner'); return b && getComputedStyle(b).display !== 'none'; }, { timeout: 20000 })
+  await bob.waitForFunction(() => { const b = document.getElementById('voice-banner'); return b && getComputedStyle(b).display !== 'none'; }, { timeout: 20000, polling: 200 })
     .catch(() => fail('incoming call never rang on Bob (cross-gateway voice signaling)'));
   if (process.exitCode) throw new Error('stop');
   await bob.evaluate(() => document.getElementById('voice-answer').click());
@@ -209,8 +258,8 @@ try {
   step = 'assert-media';
   // Both sides must receive a live remote VIDEO track within the ICE/negotiation window.
   const ok = await Promise.all([
-    bob.waitForFunction(() => { const v = document.getElementById('vw-remote-video'); return v && v.srcObject && v.srcObject.getVideoTracks && v.srcObject.getVideoTracks().length > 0; }, { timeout: 20000 }).then(() => true).catch(() => false),
-    alice.waitForFunction(() => { const v = document.getElementById('vw-remote-video'); return v && v.srcObject && v.srcObject.getVideoTracks && v.srcObject.getVideoTracks().length > 0; }, { timeout: 20000 }).then(() => true).catch(() => false),
+    bob.waitForFunction(() => { const v = document.getElementById('vw-remote-video'); return v && v.srcObject && v.srcObject.getVideoTracks && v.srcObject.getVideoTracks().length > 0; }, { timeout: 20000, polling: 200 }).then(() => true).catch(() => false),
+    alice.waitForFunction(() => { const v = document.getElementById('vw-remote-video'); return v && v.srcObject && v.srcObject.getVideoTracks && v.srcObject.getVideoTracks().length > 0; }, { timeout: 20000, polling: 200 }).then(() => true).catch(() => false),
   ]);
   const notRefused = await Promise.all([
     bob.evaluate(() => !/could not verify/i.test(document.body.textContent || '')),
@@ -298,10 +347,27 @@ try {
     if (!(await until(alice, () => document.getElementById('screenshare-btn')?.getAttribute('aria-pressed') === 'false', null, 3000))) fail('screen share did not stop');
   }
 
-  step = 'callee-hangs-up';
+  step = 'screen-track-ended';
+  await click(alice, 'screenshare-btn');
+  if (!(await until(alice, () => document.getElementById('screenshare-btn')?.getAttribute('aria-pressed') === 'true', null, 5000))) throw Error('Second screen share did not start');
+  await alice.evaluate(() => { const track = window.__callScreenTracks.find(track => track.kind === 'video'); track.stop(); track.dispatchEvent(new Event('ended')); });
+  if (!(await until(alice, () => document.getElementById('screenshare-btn')?.getAttribute('aria-pressed') === 'false', null, 5000))) throw Error('OS screen-track end did not clear sharing state');
+
+  step = 'callee-hangs-up-during-capture';
+  await bob.evaluate(() => { window.__holdNextCallMedia = true; }); await click(bob, 'camera-btn');
+  if (!(await until(bob, () => !!window.__releaseCallMedia, null, 10000))) throw Error('Held camera was not acquired');
+  await alice.evaluate(() => { window.__holdNextDisplay = true; }); await click(alice, 'screenshare-btn');
+  if (!(await until(alice, () => !!window.__releaseDisplay, null, 10000))) throw Error('Held screen was not acquired');
   await click(bob, 'end-call');
   if (!(await hidden(alice, 'voice-widget'))) fail('Bob hung up but Alice stayed in the call');
   if (!(await toasted(alice, 'call ended'))) fail('Alice was not told the call ended');
+
+  await bob.evaluate(() => window.__releaseCallMedia()); await alice.evaluate(() => window.__releaseDisplay());
+  if (!(await until(bob, () => window.__heldCallMedia.getTracks().every(track => track.readyState === 'ended'), null, 5000))) throw Error('Camera acquired after hangup retained live tracks');
+  if (!(await until(alice, () => window.__heldDisplay.getTracks().every(track => track.readyState === 'ended'), null, 5000))) throw Error('Screen acquired after hangup retained live tracks');
+  if (await alice.evaluate(() => window.__callTracks.some(track => track.readyState === 'live'))
+      || await bob.evaluate(() => window.__callTracks.some(track => track.readyState === 'live'))) throw Error('Hangup retained microphone/camera tracks');
+  console.log('  ✓ screen-track end clears sharing; hangup stops delayed camera/screen capture and all microphone tracks');
 
   step = 'redial-after-call';
   // The call connected, so the redial is not throttled.
@@ -367,6 +433,7 @@ try {
   if (e.message !== 'stop') console.error(`  ✗ [${step}] threw: ${e.message}`);
   if (!process.exitCode) process.exitCode = 1;
   if (process.exitCode) {
+    try { console.error('  · call diagnostics:', await global.__a?.evaluate(() => ({ toasts: window.__toasts, mediaFault: window.__callMediaFault, tracks: window.__callTracks?.map(track => track.readyState), preview: document.getElementById('call-preview')?.style.display, widget: document.getElementById('voice-widget')?.style.display }))); } catch { /* page closed */ }
     try { console.error('  · alice console tail:\n' + (global.__a?._console?.slice(-8).map(l => '    ' + l).join('\n') || '')); } catch {}
   }
 } finally {

@@ -240,3 +240,21 @@ describe('stopScreenShare', () => {
     expect(sent).toContainEqual({ cmd: 'screenshare_stopped', session_id: 's1' });
   });
 });
+
+describe('pending screen capture teardown', () => {
+  it.each(['account', 'call', 'stop'])('stops late capture after %s changes without replacing a stale sender', async change => {
+    let release, session = 'alice';
+    const track = { stop: vi.fn() }, stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+    global.navigator = { mediaDevices: { getDisplayMedia: () => new Promise(resolve => { release = resolve; }) } };
+    const sender = { replaceTrack: vi.fn() }, state = { pc: {}, _videoSender: sender, currentCallSessionId: 'one' };
+    const { media, sent } = make({ voiceState: state, getSessionId: () => session });
+    const pending = media.startScreenShare();
+    if (change === 'account') session = 'bob';
+    if (change === 'call') { state.pc = null; state._videoSender = null; state.currentCallSessionId = null; }
+    if (change === 'stop') media.stopScreenShare();
+    sender.replaceTrack.mockClear(); sent.length = 0;
+    release(stream); await pending;
+    expect(track.stop).toHaveBeenCalledOnce(); expect(sender.replaceTrack).not.toHaveBeenCalled();
+    expect(media.state.isSharing).toBe(false); expect(media.state.screenStream).toBeNull(); expect(sent).toEqual([]);
+  });
+});

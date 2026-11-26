@@ -21,3 +21,8 @@ passing helper are distinct from actual browser reproduction and final acceptanc
 MVP signoff remains open while required rounds/known core blockers are open.
 Physical mobile, packaged desktop, remote NAT/TURN and external provider/push
 checks must be reported separately; no local fake-media or CSS test implies them.
+
+Round 155 reproduced and repaired late preview/camera/screen capture surviving
+cancel/hangup (P1 recording-lifecycle defect). Real browser failure and passing
+recovery evidence is in `ROUND_155_IMPLEMENTATION_NOTES.md`. Required final
+groups are running; signoff remains open until they finish.

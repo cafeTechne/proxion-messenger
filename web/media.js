@@ -24,6 +24,7 @@ export function captureMediaTarget({ getSocket, getActiveView, getSessionId = ()
 
 export function createMedia({ getSocket, getActiveView, showToast, getVoiceState, getVoice = () => null,
     getSessionId = () => '', canRecord = () => true, sendRecording = () => null }) {
+    let screenEpoch = 0;
     const capture = () => captureMediaTarget({ getSocket, getActiveView, getSessionId, canSend: canRecord });
     const state = {
         mediaRecorder: null,
@@ -166,12 +167,25 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
         const voiceState = getVoiceState();
         const senders = _videoSenders(voiceState);
         if (state.isSharing || !senders.length) return;
-        try {
-            state.screenStream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: 'always' }, audio: false });
-        } catch { showToast(t('media.screenShareCancelled')); return; }
+        const stamp = ++screenEpoch, session = getSessionId(), captureSocket = getSocket(), pc = voiceState.pc, channel = voiceState._inVoiceChannel;
+        const call = voiceState.currentCallSessionId || voiceState.currentCall?.session_id || '';
+        const current = () => {
+            const live = getVoiceState();
+            return stamp === screenEpoch && session === getSessionId() && captureSocket === getSocket()
+                && pc === live.pc && channel === live._inVoiceChannel
+                && call === (live.currentCallSessionId || live.currentCall?.session_id || '')
+                && senders.every(sender => _videoSenders(live).includes(sender));
+        };
+        let stream;
+        try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: 'always' }, audio: false }); }
+        catch { if (current()) showToast(t('media.screenShareCancelled')); return; }
+        if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
+        state.screenStream = stream;
         state.isSharing = true;
-        const screenTrack = state.screenStream.getVideoTracks()[0];
-        for (const s of senders) { try { s.replaceTrack(screenTrack); } catch (_) {} }
+        const screenTrack = stream.getVideoTracks()[0];
+        if (!screenTrack) { stopScreenShare(); return; }
+        for (const s of senders) { try { await s.replaceTrack(screenTrack); } catch (_) {} }
+        if (!current()) { stream.getTracks().forEach(track => track.stop()); if (state.screenStream === stream) { state.screenStream = null; state.isSharing = false; } return; }
         try { getVoice()?.recapSenders?.(); } catch (_) {}   // apply the screen-share profile
         screenTrack.onended = () => stopScreenShare();
         // Reflect the sharing state on both the 1:1 and the channel screenshare
@@ -186,6 +200,7 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
     }
 
     function stopScreenShare() {
+        screenEpoch++;
         state.isSharing = false;
         state.screenStream?.getTracks().forEach(tr => tr.stop());
         state.screenStream = null;
@@ -193,7 +208,7 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
         // Restore every video sender to the camera track (if the camera is on) or to
         // nothing. No renegotiation, since the m-lines already exist.
         const restore = voiceState.videoEnabled ? (voiceState._cameraTrack || null) : null;
-        for (const s of _videoSenders(voiceState)) { try { s.replaceTrack(restore); } catch (_) {} }
+        for (const s of _videoSenders(voiceState)) { try { Promise.resolve(s.replaceTrack(restore)).catch(() => {}); } catch (_) {} }
         try { getVoice()?.recapSenders?.(); } catch (_) {}   // back to the camera profile
         for (const _id of ['screenshare-btn', 'voice-channel-screenshare-btn']) {
             const b = document.getElementById(_id);

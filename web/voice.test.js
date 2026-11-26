@@ -730,3 +730,18 @@ describe('call layout (F3)', () => {
     expect(css).toMatch(/\.vw-controls\s*>\s*#vw-quality\s*\{[^}]*flex:\s*1 0 100%/);
   });
 });
+
+it('stops a camera acquired after its peer connection has been torn down', async () => {
+  let release;
+  const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: () => new Promise(resolve => { release = resolve; }) } } });
+  const track = { stop: vi.fn() }, stream = { getTracks: () => [track], getVideoTracks: () => [track] };
+  const { voice } = makeVoice(), sender = { replaceTrack: vi.fn() };
+  voice.state.pc = {}; voice.state._videoSender = sender;
+  const pending = voice.toggleCamera();
+  voice.state.pc = null; voice.state._videoSender = null;
+  release(stream); expect(await pending).toBe(false);
+  expect(track.stop).toHaveBeenCalledOnce(); expect(sender.replaceTrack).not.toHaveBeenCalled();
+  expect(voice.state.videoEnabled).toBe(false);
+  if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator;
+});

@@ -1,7 +1,7 @@
 # Planned rounds 151–155: functional MVP
 
 Created 2026-11-26 from `MVP_GAP_AUDIT_151_155.md`, baseline `9e5b420`.
-Rounds 151–154 are complete. Round 155 remains planned. Closeout evidence is recorded separately for each round. Planning does not
+Rounds 151–154 are complete. Round 155 is in progress. Closeout evidence is recorded separately for each round. Planning does not
 reopen or enlarge rounds 130–150. Execute 151 first, then 152–154, then 155's
 call checks and final signoff. Freeze new feature scope during this sequence.
 
@@ -172,7 +172,8 @@ backfill, notification redesign or weakening account checks.
 
 ## Round 155 — Call lifecycle, device failures and MVP signoff
 
-Status: planned. Depends on 151–154; final signoff also depends on their closeouts.
+Status: in progress. Call capture repairs verified; final required gates running.
+See `ROUND_155_IMPLEMENTATION_NOTES.md`. Depends on 151–154.
 
 Problem: gateway call media/lifecycle checks already exist, but a working chat MVP
 needs verified supported call failures and honest hardware/network evidence.
