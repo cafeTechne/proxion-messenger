@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { createModals, forwardTargets, searchAction } from './modals.js';
+import { createModals, forwardTargets, searchAction, canForwardExisting } from './modals.js';
 
 describe('forwardTargets', () => {
   const ctl = (id, name) => ({
@@ -53,6 +53,7 @@ function make(over = {}) {
     getMessageContent: over.getMessageContent,
     getMediaForwardTargets: over.getMediaForwardTargets,
     forwardMedia: over.forwardMedia,
+    canForward: over.canForward,
     renderMessage: over.renderMessage ?? (() => {}),
   });
   return { modals, sent, sendCmdCalls };
@@ -357,4 +358,18 @@ describe('search panel', () => {
     account = 'b'; button.listeners.click(); expect(navigate).toHaveBeenCalledOnce();
   });
 
+});
+
+
+it('does not open or send an unsupported Forward operation', () => {
+  const h = make({ canForward: () => false }); h.modals.openForwardModal('native:source:file');
+  expect(els['forward-modal']).toBeUndefined(); expect(h.sent).toEqual([]);
+});
+it('keeps unsupported file and pod-text routes unavailable while preserving gateway text', () => {
+  const view = { id: 'thread', type: 'dm' }, message = { message_id: 'text', thread_id: 'thread', content: 'hello' };
+  expect(canForwardExisting(message, { view })).toBe(true);
+  for (const patched of [{ ...message, file: { filename: 'file.txt' } }, { ...message, message_id: 'native:actor:id' },
+    { ...message, deleted: true }, { ...message, thread_id: 'other' }]) expect(canForwardExisting(patched, { view })).toBe(false);
+  expect(canForwardExisting(message, { view, podDm: true })).toBe(false);
+  expect(canForwardExisting(message, { view, podRoom: true })).toBe(false);
 });

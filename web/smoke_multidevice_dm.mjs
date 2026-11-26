@@ -39,6 +39,12 @@ import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
 
+const nativeTier = process.env.PROXION_NATIVE_TIER || 'combined';
+if (!['references', 'transfers', 'combined'].includes(nativeTier)) throw Error('Invalid PROXION_NATIVE_TIER');
+const focusedRun = ['CAPTION', 'REFERENCE', 'ACTION', 'NAV', 'FEEDBACK'].some(flag => process.env['PROXION_NATIVE_' + flag + '_ONLY']);
+if (process.env.PROXION_NATIVE_TIER && focusedRun) throw Error('A required native tier cannot use focused-run flags');
+const runReferences = nativeTier !== 'transfers', runTransfers = nativeTier !== 'references';
+
 const CHROME = [
   process.env.PROXION_CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -390,6 +396,12 @@ try {
   await b.waitForFunction(async () => (await (await import('./dmhistory.js')).dmHistorySearch('voice.webm')).some(row => row.file?.mime_type === 'audio/webm'),
     { timeout: 20000, polling: 250 });
   console.log('  ✓ native DM voice records and sends through the sealed attachment route');
+  if (runTransfers && !process.env.PROXION_NATIVE_CAPTION_ONLY && !focusedRun) {
+    step = 'native-inline-durable-recovery';
+    await nativeMediaJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
+      openSender: () => openFirstDm(ap, 'native inline sender'), openReceiver: () => openFirstDm(b, 'native inline recipient'), online });
+  }
+  if (runReferences) {
   if (process.env.PROXION_NATIVE_FEEDBACK_ONLY) {
     step = 'native-live-feedback';
     await nativeFeedbackJourney({ sender: ap, receiver: b, sourceGateway: A,
@@ -413,13 +425,10 @@ try {
       openSender: () => openFirstDm(ap, 'action sender'), openReceiver: () => openFirstDm(b, 'action recipient'),
       openLinked: () => openFirstDm(ad, 'action linked reader'), online });
   } else {
-  step = 'native-inline-durable-recovery';
-  if (!process.env.PROXION_NATIVE_CAPTION_ONLY) await nativeMediaJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-    openSender: () => openFirstDm(ap, 'native inline sender'), openReceiver: () => openFirstDm(b, 'native inline recipient'), online });
   step = 'native-caption-edits';
   await nativeCaptionJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
     openSender: () => openFirstDm(ap, 'caption sender'), openReceiver: () => openFirstDm(b, 'caption recipient'), online,
-    fixtureQuery: process.env.PROXION_NATIVE_CAPTION_ONLY ? 'native-history-' : 'native-durable-' });
+    fixtureQuery: (!runTransfers || process.env.PROXION_NATIVE_CAPTION_ONLY) ? 'native-history-' : 'native-durable-' });
   if (!process.env.PROXION_NATIVE_CAPTION_ONLY || process.env.PROXION_NATIVE_REFERENCE_ONLY) {
     step = 'native-reply-references';
     await nativeReplyJourney({ sender: ap, receiver: b, linked: ad, sourceGateway: A,
@@ -438,7 +447,8 @@ try {
       openSender: () => openFirstDm(ap, 'feedback sender'), openReceiver: () => openFirstDm(b, 'feedback recipient'), online });
   }
   }
-  if (!process.env.PROXION_NATIVE_CAPTION_ONLY) {
+  } // Reference tier.
+  if (runTransfers && !process.env.PROXION_NATIVE_CAPTION_ONLY) {
   step = 'native-accepted-inline-adaptation';
   await nativeInlineAdaptationJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
     openSender: () => openFirstDm(ap, 'adapted inline sender'), openReceiver: () => openFirstDm(b, 'adapted inline recipient'), online });
@@ -456,6 +466,8 @@ try {
   await nativeDeclineJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
     openSender: () => openFirstDm(ap, 'decline sender'), openReceiver: () => openFirstDm(b, 'decline recipient'), online });
 
+  } // Transfer custody/decline tier.
+  if (!process.env.PROXION_NATIVE_CAPTION_ONLY) {
   // E5 slice 2: A-primary's SENT message self-synced to A-device. Check A-device's
   // local plaintext store (robust to which thread is active).
   step = 'a-device-self-sync';
@@ -612,14 +624,17 @@ try {
   step = 'native-voice-byte-audit';
   await auditNativeVoiceHistory([ap, b]);
 
+  if (runTransfers) {
   step = 'native-policy-block';
   await nativeBlockJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
     openSender: () => openFirstDm(ap, 'blocked sender'), online });
 
+  } // Transfer policy check.
   } // Full acceptance suite; focused caption runs still use both real gateways and primary browsers.
   step = 'done';
   if (pageErrors.length) fail(`uncaught page errors: ${pageErrors.join(' | ')}`);
   if (!process.exitCode) {
+    if (!focusedRun) console.log('SMOKE TIER PASSED: native-' + nativeTier);
     console.log(`  ✓ multi-device DM OK — A-device paired to account A; B's cross-gateway E2E DM`);
     console.log(`    decrypted on BOTH A-primary AND A-device (cross-gateway device fanout);`);
     console.log(`    A-primary's REPLY reached B; self-synced to A-device; history survived reload.`);

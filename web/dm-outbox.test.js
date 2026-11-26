@@ -506,3 +506,26 @@ describe('native delete/pin outbox proof', () => {
         }
     });
 });
+
+
+it('restores a scoped pending bubble before any offline transmission/history write and removes cancelled intents', async () => {
+    const h = harness(); h.options.canSend = () => false; const engine = h.engine();
+    await engine.queue(input); expect(await engine.send(input.id)).toBe(false);
+    expect(h.options.persistMessage).not.toHaveBeenCalled(); expect(h.frames).toEqual([]);
+    const rows = engine.pendingRecords('thread');
+    expect(rows).toEqual([{ ...input.record, outbox_id: input.id, delivery: 'pending' }]);
+    rows[0].content = 'mutated presentation';
+    expect(engine.pendingRecords('thread')[0].content).toBe('hello');
+    expect(engine.pendingRecords('other')).toEqual([]);
+    h.scope('other-account'); expect(engine.pendingRecords('thread')).toEqual([]);
+    h.scope('alice/device'); expect(await engine.cancel(input.id)).toBe(true);
+    expect(engine.pendingRecords('thread')).toEqual([]); expect(h.e2e.ratchetEncrypt).not.toHaveBeenCalled();
+});
+it('does not recreate pending text after peer acceptance or controller teardown', async () => {
+    const h = harness(), engine = h.engine(); await engine.queue(input); await engine.send(input.id);
+    expect(await engine.confirm(input.id)).toBe(false);
+    expect(engine.pendingRecords('thread')).toHaveLength(1);
+    expect(await engine.confirm(input.id, { kind: 'echo', from: 'alice' })).toBe(true);
+    expect(engine.pendingRecords('thread')).toEqual([]);
+    h.active(false); expect(engine.pendingRecords('thread')).toEqual([]);
+});

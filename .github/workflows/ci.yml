@@ -70,9 +70,13 @@ jobs:
         run: npm run check:js-colors
 
   browser-smokes:
-    name: Browser smokes (real gateways + Chrome)
+    name: Browser smokes (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [ui, cross-gateway, native-references, native-transfers, native-combined]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -92,12 +96,25 @@ jobs:
         working-directory: web
         env:
           PROXION_CHROME: /usr/bin/google-chrome
-        run: npm run smoke:ci
+          PROXION_SMOKE_REQUIRED: "1"
+          PROXION_SMOKE_LOG_DIR: .smoke-logs
+        run: node scripts/run-smokes.mjs ${{ matrix.group }}
+      - name: Upload smoke phase logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-smokes-${{ matrix.group }}
+          path: web/.smoke-logs
+          if-no-files-found: error
 
   pod-room-smokes:
-    name: Required WAC and ACP pod journeys
+    name: Required pod journeys (${{ matrix.group }})
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [pod-required, pod-acp, pod-session]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -124,15 +141,18 @@ jobs:
           PROXION_CHROME: /usr/bin/google-chrome
           PROXION_CSS_EXECUTABLE: ${{ runner.temp }}/proxion-css/node_modules/.bin/community-solid-server
           PROXION_SMOKE_REQUIRED: "1"
+          PROXION_SMOKE_LOG_DIR: .smoke-logs
         run: |
           set -o pipefail
-          node scripts/run-smokes.mjs pod-required pod-acp | tee pod-room-smokes.log
+          node scripts/run-smokes.mjs ${{ matrix.group }} | tee pod-room-smokes.log
       - name: Upload room journey results
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: pod-room-smokes
-          path: web/pod-room-smokes.log
+          name: pod-room-smokes-${{ matrix.group }}
+          path: |
+            web/pod-room-smokes.log
+            web/.smoke-logs
           if-no-files-found: ignore
 
   test:

@@ -53,8 +53,9 @@
     "smoke:firstrun": "node smoke_firstrun.mjs",
     "smoke:ui": "node scripts/run-smokes.mjs ui",
     "smoke:cross-gateway": "node scripts/run-smokes.mjs cross-gateway",
-    "smoke:ci": "node scripts/run-smokes.mjs ui cross-gateway",
-    "smoke:all": "node scripts/run-smokes.mjs all"
+    "smoke:ci": "node scripts/run-smokes.mjs ui cross-gateway native-references native-transfers native-combined",
+    "smoke:all": "node scripts/run-smokes.mjs all",
+    "smoke:mvp-session": "node scripts/run-smokes.mjs pod-session"
   },
   "keywords": [],
   "author": "",

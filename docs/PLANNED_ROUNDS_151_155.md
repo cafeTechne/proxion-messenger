@@ -1,7 +1,9 @@
 # Planned rounds 151–155: functional MVP
 
 Created 2026-11-26 from `MVP_GAP_AUDIT_151_155.md`, baseline `9e5b420`.
-All five rounds are **planned, not implemented or verified**. Planning does not
+Round 151 is complete. Round 152 is in progress; 153 has an early verified
+offline-message repair but its integrated funnel remains open. Rounds 154–155
+remain planned. Closeout evidence is recorded separately for each round. Planning does not
 reopen or enlarge rounds 130–150. Execute 151 first, then 152–154, then 155's
 call checks and final signoff. Freeze new feature scope during this sequence.
 
@@ -13,7 +15,7 @@ a gateway-served Chrome run for real Solid login or a packaged desktop check.
 
 ## Round 151 — Dependable MVP gates and an honest supported surface
 
-Status: planned. Priority: release prerequisite.
+Status: complete (2026-11-26). See `ROUND_151_CLOSEOUT.md`.
 
 Problem: the growing native browser script exceeds its default 10-minute runner
 budget locally. Required CI coverage omits some existing session/call journeys,
@@ -21,20 +23,20 @@ and capability/history claims are spread across stale and current documents.
 
 Bounded work:
 
-- [ ] Inventory exposed core controls by conversation mode, role and device;
+- [x] Inventory exposed core controls by conversation mode, role and device;
   publish a current MVP capability/storage matrix, using closed-round evidence.
   Label verification gaps separately from intentional protocol limits.
-- [ ] Measure the existing runner path and partition the long native suite into
+- [x] Measure the existing runner path and partition the long native suite into
   bounded required tiers/jobs with explicit measured budgets. Preserve one
   combined integration gate and every original crash/replay/history assertion;
   document which tier owns each case so splitting cannot omit it.
-- [ ] Isolate fixtures and guarantee browser/gateway cleanup when a tier fails or
+- [x] Isolate fixtures and guarantee browser/gateway cleanup when a tier fails or
   times out. Retain failure logs and exact phase names. Do not turn required
   prerequisites, timeouts or partial-tier skips into passes.
-- [ ] Add required MVP sign-in/session/call coverage to appropriate bounded jobs
+- [x] Add required MVP sign-in/session/call coverage to appropriate bounded jobs
   or clearly assign the call gate to 155; provision the existing local CSS/Chrome
   prerequisites instead of relying on an optional local run.
-- [ ] Reconcile current README/reliability-roadmap claims with the new matrix.
+- [x] Reconcile current README/reliability-roadmap claims with the new matrix.
   Gate only demonstrably unsupported/broken combinations pending their fix;
   do not remove required core features merely to declare MVP success.
 
@@ -53,7 +55,7 @@ provider certification, automatic release publication.
 
 ## Round 152 — Make exposed Forward controls work safely
 
-Status: planned. Depends on 151's supported-source/destination matrix.
+Status: in progress. Depends on 151's supported-source/destination matrix.
 
 Problem: generic Forward uses a gateway message lookup for native local ids and
 has no pod-text command route. It cannot forward native attachment bytes this
@@ -93,7 +95,9 @@ private keys/author claims, recalls or prepared retirement/reset.
 
 ## Round 153 — Complete the returning-user room/friend/DM journey
 
-Status: planned. Depends on 151. Existing implementations are the starting point.
+Status: in progress: the newly required session gate exposed and verified an
+offline pending-bubble repair. The integrated funnel below is not yet complete.
+Depends on 151. Existing implementations are the starting point.
 
 Problem: approval and persistence were repaired, but the MVP must pass the actual
 website workflow as a whole after auth delay, idle time and return. No recurrence
@@ -219,5 +223,5 @@ reasons and retained limits. New requests or unrelated discoveries go into a
 separate future backlog; they do not silently enlarge these five rounds.
 
 Do not publish a release or push on the user's behalf as part of these plans.
-The user is handling the current push. This planning batch starts no application
-implementation and makes no claim about the live deployment or current CI result.
+The user handles pushes. Implementation was authorized after the planning batch;
+record local verification separately from deployed behavior or remote CI results.

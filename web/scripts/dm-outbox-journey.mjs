@@ -2,7 +2,7 @@
 // real delivery acknowledgement and reload again. Every retry must reuse bytes.
 export async function dmOutboxJourney({ sender, receiver, openSender, openReceiver, label }) {
     const text = label + '-durable-send-' + Date.now();
-    await openSender(); await openReceiver();
+    await openSender(); await openReceiver(); await sender.bringToFront();
     const bridge = await sender.evaluate(() => !!window.proxionCrossMode?.isReady());
     await receiver.evaluate(async () => {
         localStorage.setItem('dmHistoryEnabled', 'true');
@@ -10,6 +10,7 @@ export async function dmOutboxJourney({ sender, receiver, openSender, openReceiv
     });
     // Failure before the intent commit must leave the composer intact and
     // must not create an encrypted job or spend a message key.
+    console.log(`  · ${label}: checking interrupted intent admission`);
     const probe = text + '-unsaved-intent';
     await sender.evaluate(() => {
         const original = Storage.prototype.setItem;
@@ -31,6 +32,7 @@ export async function dmOutboxJourney({ sender, receiver, openSender, openReceiv
         });
     }
     async function reviewPending(id, { retry = false } = {}) {
+        await sender.bringToFront();
         await sender.evaluate(() => document.getElementById('settings-btn').click());
         await sender.evaluate(() => document.querySelector('[data-settings-target="settings-sec-pending"]').click());
         await sender.waitForFunction(id => document.querySelector(`[data-outbox-id="${id}"]`), { timeout: 10000 }, id);
@@ -78,6 +80,7 @@ export async function dmOutboxJourney({ sender, receiver, openSender, openReceiv
         const jobs = await (await import('./e2e.js')).listDmSendJobs();
         return jobs.some(job => job.record.content === text) && window.__outboxWrites > 1;
     }, { timeout: 20000 }, text);
+    console.log(`  · ${label}: prepared-frame write interrupted; reviewing pending intent`);
     const before = await sender.evaluate(async text => {
         const e2e = await import('./e2e.js');
         const job = (await e2e.listDmSendJobs()).find(row => row.record.content === text);

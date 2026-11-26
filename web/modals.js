@@ -30,6 +30,17 @@ export function forwardTargets(doc) {
     return out;
 }
 
+// Existing forwarding adapters only cover gateway text-to-room copies and
+// authenticated pod-DM private media. Round 152 extends this dispatch; until
+// then, do not expose file-caption-only or unsupported pod-text commands.
+export function canForwardExisting(message, { view, podDm = false, podRoom = false, own = false } = {}) {
+    if (!message || !view || message.thread_id !== view.id || message.deleted || message.e2e === true) return false;
+    if (String(message.content || '').startsWith(DM_ASSET_PREFIX)) {
+        return podDm && !!parseDmAttachment(message.content) && (own || message.sender_verified === true);
+    }
+    return !podDm && !podRoom && !message.file && !String(message.message_id || '').startsWith('native:');
+}
+
 // What the sidebar search box should do with the current text: close the
 // results (empty), ask for more characters, explain that search is offline, or
 // run the search.
@@ -43,11 +54,12 @@ export function searchAction(raw, online) {
 }
 
 export function createModals({ getSocket, getActiveView, sendCmd, showToast, getMessageContent, openSearchResult,
-    getMediaForwardTargets, forwardMedia, localSearch = null, getScope = () => '' }) {
+    getMediaForwardTargets, forwardMedia, canForward = () => true, localSearch = null, getScope = () => '' }) {
     const state = { forwardingMsgId: null };
     let forwardGeneration = 0;
 
     function openForwardModal(msgId) {
+        if (!canForward(msgId)) { showToast(t('error.transportUnsupported'), 'error'); return; }
         const content = getMessageContent?.(msgId), privateMedia = content?.startsWith(DM_ASSET_PREFIX);
         // Even a malformed private manifest must never fall back to plaintext.
         if (privateMedia && (!parseDmAttachment(content) || !forwardMedia || !getMediaForwardTargets)) {

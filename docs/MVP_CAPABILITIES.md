@@ -1,0 +1,76 @@
+# Supported MVP surface and storage
+
+Revision context: Round 151 implementation, 2026-11-26. This is a current support
+and verification record; closed-round historical matrices are not rewritten.
+Round 151 required-runner measurements and acceptance passed locally; see
+`ROUND_151_CLOSEOUT.md`. This is not MVP release signoff
+and does not certify a deployment, physical device or external Solid provider.
+
+## Conversation protocols and controls
+
+| Surface | Gateway room | Native gateway DM | Pod room (browser or desktop bridge) | WebID DM (browser or desktop bridge) |
+| --- | --- | --- | --- | --- |
+| Text / retained history / reload | Supported | Supported; device plaintext history matters | Supported on accessible owner storage | Supported; device plaintext history matters |
+| Reply / original-message navigation | Supported | Supported, including native attachments | Supported with verified room readers | Existing text reply/navigation path |
+| Edit / delete for everyone | Existing ownership rules | Text and author-only native attachment actions | Signed room changes; ownership/roles apply | Gated; no equivalent protocol advertised |
+| Reactions / pins | Supported | Supported for text and native attachments | Supported signed operations; pin ownership applies | Gated |
+| Files / voice notes | Existing gateway route | Negotiated native recovery on original primaries | Shared pod assets with verified membership/permissions | Private encrypted pod assets |
+| Forward | Existing text-to-room path | Text-to-room path; native file copy unavailable pending 152 | Unavailable pending supported dispatch in 152 | Existing verified private-media copy; text copy unavailable pending 152 |
+| Polls / scheduling / disappearing | Existing gateway paths and permissions | Existing ordinary conversation paths; not native file mutation | Polls supported; scheduling/disappearing gated | Gated |
+| Room administration | Existing owner/moderator rules | Not applicable | Close/delete/member leave/removal supported; broader bans/transfer gated | Not applicable |
+| One-to-one calls | Not applicable | Existing signed peer calls | Not applicable | Existing signed peer calls |
+| Room voice | Existing gateway room voice | Not applicable | Gated | Not applicable |
+
+Forward availability is checked both before opening its picker and in the menu.
+Native local ids and unsupported pod text/file routes are temporarily unavailable;
+this does not complete their Round 152 implementation. Valid pod-private-media
+forwarding and ordinary gateway text-to-room copying remain available. A shared
+room is not a private DM destination. Do not label an unavailable combination as
+success after it discards an unsupported command.
+
+Room controls additionally require current membership, verified access and the
+applicable owner/author role. Removed members and closed-room readers remain
+denied. An old cached message, guessed room id or client-only menu does not grant
+permission. CSS WAC and ACP have existing real integration coverage; that does
+not establish compatibility with every provider's access-control implementation.
+
+## Devices and storage
+
+| Data / role | Actual storage and availability |
+| --- | --- |
+| Pod rooms and shared room assets | Owner's pod; current access/permissions still required |
+| Native gateway traffic and custody | Gateway SQLite stores protocol state/ciphertext; local history retains readable DM content |
+| DM plaintext history, Saved snapshots and drafts | Account-scoped device IndexedDB; not automatically a cross-device pod archive |
+| Optional DM archive / bookmark sync | Explicit existing opt-in pod facilities; do not assume enabled |
+| Native attachment bytes | Delivered to the original primaries, not linked-device media fanout; mirrors may retain unavailable reference metadata |
+| Linked gateway device text | Existing delegated identity, durable fanout/receive-commit paths and revocation checks |
+| Gateway-free WebID receiving role | Existing active signer/receiver ownership; not gateway device pairing |
+| Prepared sources and ambiguous sends | Retained for exact original retry; no prepared cancellation/reset or guessed orphan cleanup |
+
+The app supports offline work only to the extent of retained local state and the
+specific protocol's queue/recovery path. Local-only data is not a provider backup.
+Clearing device storage or resetting identity can remove history/keys; room data
+remaining on a pod does not recreate missing DM plaintext or original private keys.
+MAX_SKIP remains 20. Existing file, source-byte and queue limits remain unchanged.
+
+## Notifications and call evidence
+
+Foreground messages, requests, presence and calls use their implemented live
+subscription/poll/socket paths. Closed-app push requires permission, a registered
+subscription and supported gateway infrastructure. It is not guaranteed live
+ringing or universal OS background delivery. Current warm/cold navigation gaps
+are assigned to Round 154; no new provider was introduced in 151.
+
+Gateway call smoke tests already check real remote tracks and signed identities;
+existing browser/cross-mode call journeys are assigned to the required call gate
+in 155. Keep gateway room-voice regression required. Fake capture devices/local
+WebRTC links do not certify actual microphones, camera permissions, remote NAT,
+TURN reachability, mobile background behavior or a packaged desktop WebView.
+Physical/platform evidence and outstanding limitations belong in 155's signoff.
+
+## Required gate ownership
+
+The authoritative execution/timeout/phase map is `MVP_ACCEPTANCE_GATES.md`.
+Open defects and evidence gaps are tracked in `MVP_STATUS.md`. Historical local
+verification of 142–150 remains in its individual closeouts; current remote CI or
+deployment success must be reported from actual runs rather than inferred here.

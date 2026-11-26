@@ -381,6 +381,13 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
     }
     return {
         queue, send: transmit, confirm, restore, inspect, cancel, find, peerConfirmed, waitForPeer, releaseMedia,
+        pendingRecords(threadId) {
+            if (!isActive()) return [];
+            const scope = getScope();
+            return [...jobs.values()].filter(job => job.scope === scope && !job.confirmed && !job.peerConfirmed
+                && !job.nativeControl && !job.media && job.record?.thread_id === threadId && job.record.from_webid === job.actor)
+                .map(job => ({ ...JSON.parse(JSON.stringify(job.record)), outbox_id: job.id, delivery: 'pending' }));
+        },
         has: id => jobs.has(id) && jobs.get(id).scope === getScope(),
         record: id => jobs.get(id)?.scope === getScope() ? jobs.get(id).record : null,
         start() {

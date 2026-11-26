@@ -82,7 +82,7 @@ async function openClient(browser, url, label) {
   const page = await browser.newPage();
   page._console = [];
   page.on('console', m => page._console.push(`${m.type()}: ${m.text()}`));
-  page.on('pageerror', e => { pageErrors.push(`${label}: ${e.message}`); page._console.push('PAGEERR: ' + e.message); console.error(`  [${label}] pageerror: ${e.message}`); });
+  page.on('pageerror', e => { pageErrors.push(`${label}: ${e.stack || e.message}`); page._console.push('PAGEERR: ' + e.message); console.error(`  [${label}] pageerror: ${e.stack || e.message}`); });
   // Start as an onboarded user. Hiding the onboarding dialog is not enough:
   // the app reopens it on connect, and the page behind an open dialog is inert.
   await page.evaluateOnNewDocument((n) => {
@@ -378,7 +378,7 @@ try {
     console.log('    AND with DM history off an unsaved DM reloads as the notice, not ciphertext.');
   }
 } catch (e) {
-  if (e.message !== 'stop' && e.message !== 'no bob addr') console.error(`  ✗ [${step}] threw: ${e.message}`);
+  if (e.message !== 'stop' && e.message !== 'no bob addr') console.error(`  ✗ [${step}] threw: ${e.stack || e.message}`);
   if (!process.exitCode) process.exitCode = 1;
 } finally {
   if (browser) await browser.close();

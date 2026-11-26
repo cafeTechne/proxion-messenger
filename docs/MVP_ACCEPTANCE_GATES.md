@@ -1,0 +1,92 @@
+# Required MVP acceptance gates
+
+Round 151 implementation, 2026-11-26. The local tier measurements and acceptance passed;
+`ROUND_151_CLOSEOUT.md` records their completed results. A configured job is
+not evidence that it ran. Use the final revision's results at Round 155 signoff.
+
+## Runner and budgets
+
+Run each named group through `node scripts/run-smokes.mjs <group>` from `web`.
+Set `PROXION_CHROME`, and for pod groups set `PROXION_CSS_EXECUTABLE` to the pinned
+CSS 7.3.0 binary. CI provisions it before execution. Set
+`PROXION_SMOKE_LOG_DIR` to retain each child's phase output, start/end times and
+budget. Root summaries report elapsed seconds and keep skips distinct from passes.
+
+| Group | Script/tier budget | Separate CI job budget | Scope |
+| --- | --- | --- | --- |
+| ui | Existing scripts, 10 minutes each | 30 minutes | Boot, rooms, room voice, media controls, a11y/keyboard, first run/recovery, SW update, owner claim |
+| cross-gateway | Existing scripts, 10 minutes each | 30 minutes | Federation, ordinary DM history/reactions, signed call lifecycle, pairing, tabs |
+| native-references | Required reference tier, 12 minutes | 30 minutes | 146–150 actions and navigation plus preserved device assertions |
+| native-transfers | Required transfer tier, 12 minutes | 30 minutes | 142–143 custody/large transfer/decline/policy plus preserved device assertions |
+| native-combined | Required complete integration tier, 20 minutes | 30 minutes | The original complete sequence, including interactions across all feature journeys |
+| pod-required | Existing scripts, 10 minutes each | 40 minutes | WAC room/DM media, friends, membership, mixed room path and invite handoff |
+| pod-acp | Existing scripts, 10 minutes each | 40 minutes | Explicit ACP server configuration, inbox access and room/DM media/mixed paths |
+| pod-session | Existing scripts, 10 minutes each | 40 minutes | Real OIDC signed-in boot, offline/expired session recovery and account replacement |
+
+Native profiles clear focused debug flags, select the actual tier explicitly and
+require its exact completion marker as well as exit zero. A focused caption-only
+run cannot satisfy a required tier. Failure/timeout/missing required prerequisites
+are never success. The full combined gate remains required, not an optional
+replacement for the shorter jobs. Future budget changes require measured evidence.
+
+`npm run smoke:ci` runs all gateway/native groups sequentially for local parity;
+CI splits the same groups into independent jobs so the aggregate cannot silently
+exhaust one shared 30-minute budget. Pod WAC, ACP and returning-session groups
+also have independent jobs. Call coverage added in 155 must use these same strict
+prerequisite and completion rules; a CSS simulation is not provider certification.
+
+## Native assertion ownership — no cases removed
+
+Both split tiers have isolated, newly created two-gateway/three-browser fixtures.
+The combined tier retains the original interaction order. Each tier retains base
+pairing, peer DM/reply/self-sync, failed receiver history through gateway SIGKILL,
+a real 600 KiB native file/reload/hash, and real microphone-recording send.
+
+| Existing journey/assertions | References | Transfers | Combined |
+| --- | --- | --- | --- |
+| Base delegated device, cross-gateway encryption and durable receive commit | Required | Required | Required |
+| `nativeMediaJourney`: interrupted preparation, own/receiver history failure, exact header hold, lost full ACK and gateway/browser restarts | — | Required | Required |
+| `nativeCaptionJourney`: both authors, ownership, exact retries/history/hash/later text | Required | — | Required |
+| `nativeReplyJourney`: both authors, exact original quote/jump, legacy/upgraded mirrors | Required | — | Required |
+| `nativeReactionJourney`: add/remove/re-add, failed state, lost FULL ACK, exact frames | Required | — | Required |
+| `nativeActionJourney`: pins, mixed ordinary pins, local/author deletion, atomic Blob cleanup, delayed replay | Required | — | Required |
+| `nativeNavigationJourney`: Saved/search/room jumps, focus, older offline Blob, stale/missing/deleted originals | Required | — | Required |
+| `nativeFeedbackJourney`: live progress/focus, rate error, real reconnect, exact source, history failure/preferences/retry | Required | — | Required |
+| `nativeInlineAdaptationJourney`: accepted inline queue/envelope/header preserved after upgrade | — | Required | Required |
+| `nativeGifJourney`: actual keyboard GIF route and exact bytes after reload | — | Required | Required |
+| `nativeChunkJourney`, both 2 MiB and maximum-size plaintext (25 MiB ciphertext limit) | — | Required | Required |
+| All chunk crash checkpoints: partial source/gateway upload, zero-part offer/header, eight-part download, complete ciphertext before history, lost full ACK and final restart | — | Required | Required |
+| `nativeDeclineJourney`: keyboard decline, protected distinct receipt, lost ACK/restarts, unchanged prepared source, later text | — | Required | Required |
+| Original sent-message self-sync, original received-message history after reload | Required | Required | Required |
+| `dmOutboxJourney`, independent lost-ack mirror, relayed/offline and local self-sync SIGKILL recovery | Required | Required | Required |
+| Revocation denies reconnection; voice history exact non-empty byte audit | Required | Required | Required |
+| `nativeBlockJourney`: actual sidebar block purges partial custody, keeps exact prepared source and refuses unsafe cancellation | — | Required | Required |
+| No uncaught page errors / final tier completion marker | Required | Required | Required |
+
+Native reference tests remove only their 550 synthetic cache rows after proving
+older-message lookup; they do not weaken the original history assertion. No
+prepared cancellation, ratchet reset, MAX_SKIP increase, capacity increase or
+media fanout is part of this partition.
+
+## Timeout cleanup and artifacts
+
+The runner owns a process group and snapshots descendant process identities on
+POSIX, including independently grouped Chrome/server children. Timeout cleanup
+sends TERM, waits a bounded grace period and kills surviving original identities;
+Windows uses taskkill /T. Cleanup failures are reported as failures, not success.
+The live POSIX regression verifies a detached descendant's listening port closes.
+Windows termination is configured but requires its own platform evidence.
+
+Preserve per-child phase logs and job summaries as CI artifacts. A missing tier
+marker, signalled process, required skip or killed run must not be described as
+full acceptance. Job-level cancellation still relies on the CI host's process
+cleanup; do not claim an arbitrarily killed host can execute JavaScript finally.
+
+## Completed local measurements (round 151)
+
+All eight groups completed with no skips: UI 13/13; cross-gateway 6/6;
+native references 1/1 in 492 s; native transfers 1/1 in 333 s; complete native
+integration 1/1 in 712 s; WAC 6/6; ACP 5/5; returning sessions 3/3. The longest
+WAC mixed-room child took 277 s; the ACP mixed-room child took 259 s. The new
+required session cases took 19, 39 and 15 seconds. These local observations
+justify the configured budgets; remote CI timing remains to be observed.

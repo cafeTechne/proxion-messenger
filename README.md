@@ -30,9 +30,10 @@ No install. Open the app, sign in with your Solid pod, and start messaging.
 Proxion is a messenger like the ones you already use, with one difference that changes
 everything: your data belongs to you.
 
-Your messages, files, and call history live in your own **Solid pod**, a personal storage
-space you control, instead of being locked inside a company's app. Pick a free pod
-provider, bring your own, or run one yourself, and move any time. Your identity is created
+Keep room data and optional archives in your own **Solid pod**, a personal storage
+space you control. Pick a pod provider, bring your own, or run one yourself.
+Some direct-message history and pending files stay on your device; availability
+on another device depends on the conversation and your archive settings. Your identity is created
 on your device, so there is no account to sign up for and nothing to leak.
 
 It is a real, everyday messenger: rooms and direct messages, voice and video calls with
@@ -57,8 +58,9 @@ on earlier macOS, *right-click then Open*. Linux has no prompt.
 
 - **Message and call.** Group rooms and private one-to-one chats, plus peer-to-peer voice
   and video calls with screen sharing.
-- **Keep your history.** Everything lives in your pod, in an open format, so it is yours to
-  keep, read with other tools, and take with you.
+- **Keep your history.** Pod rooms use an open format that other tools can read.
+  Direct messages also rely on saved device history, with optional pod archives.
+  See the [current capability and storage matrix](docs/MVP_CAPABILITIES.md).
 - **Truly private conversations.** Direct messages are end-to-end encrypted, and you can
   confirm you are really talking to your contact by comparing a 30-digit safety number.
   Calls are encrypted by WebRTC, and each side signs its call keys with its identity, so

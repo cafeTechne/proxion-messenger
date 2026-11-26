@@ -7,8 +7,10 @@
 // Each smoke starts its own gateway(s), so nothing needs to be running first.
 // Exit 1 if any smoke fails. Output of a failing smoke is printed in full.
 import { spawn } from 'child_process';
+import { mkdirSync, appendFileSync } from 'node:fs';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { terminateSmokeTree } from './smoke-process-tree.mjs';
 import { SMOKE_SKIP_EXIT } from './smoke-status.mjs';
 
 const WEB = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -22,7 +24,12 @@ export const GROUPS = {
   // Two gateways talking to each other: friend requests, E2E DMs, reactions,
   // linked devices, calls, two tabs of one account.
   'cross-gateway': ['smoke_federation.mjs', 'smoke_dm_history.mjs', 'smoke_dm_reaction.mjs',
-                    'smoke_multidevice_dm.mjs', 'smoke_call.mjs', 'smoke_pairing.mjs', 'smoke_tabs.mjs'],
+                    'smoke_call.mjs', 'smoke_pairing.mjs', 'smoke_tabs.mjs'],
+  // Independent required native tiers, plus the full interaction gate.
+  'native-references': ['native-references'],
+  'native-transfers': ['native-transfers'],
+  'native-combined': ['native-combined'],
+  'pod-session': ['smoke_web_signedin.mjs', 'smoke_web_session.mjs', 'smoke_web_account.mjs'],
   // The gateway-less web build against a local Solid server (fetched with npx).
   pod: ['smoke_web_nogw.mjs', 'smoke_web_signedin.mjs', 'smoke_web_join.mjs', 'smoke_web_join_link.mjs',
         'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_asset_inventory.mjs', 'smoke_web_dm.mjs', 'smoke_web_friends.mjs', 'smoke_web_account.mjs', 'smoke_web_rooms.mjs', 'smoke_web_session.mjs',
@@ -43,6 +50,15 @@ export function selectGroups(names) {
   return [...new Set(wanted)];
 }
 
+const focusedFlags = ['CAPTION', 'REFERENCE', 'ACTION', 'NAV', 'FEEDBACK'];
+export const SMOKE_PROFILES = Object.fromEntries([
+  ['references', 12], ['transfers', 12], ['combined', 20],
+].map(([tier, minutes]) => ['native-' + tier, {
+  file: 'smoke_multidevice_dm.mjs', timeoutMs: minutes * 60000,
+  marker: 'SMOKE TIER PASSED: native-' + tier,
+  env: { PROXION_NATIVE_TIER: tier, ...Object.fromEntries(focusedFlags.map(flag => ['PROXION_NATIVE_' + flag + '_ONLY', ''])) },
+}]));
+
 const TIMEOUT_MS = 10 * 60 * 1000;   // the two-direction pod room smoke alone runs about 6 minutes
 export function classifySmokeResult({ code, out = '', timedOut = false, error = null, signal = null }) {
   if (timedOut || error || signal || (code !== 0 && code !== SMOKE_SKIP_EXIT)) return 'failed';
@@ -52,35 +68,51 @@ export function classifySmokeResult({ code, out = '', timedOut = false, error = 
   return 'passed';
 }
 
-export function runSmoke(file, { required = false, spawnProcess = spawn, timeoutMs = TIMEOUT_MS, env = process.env } = {}) {
+export function runSmoke(file, { required = false, spawnProcess = spawn, timeoutMs, env = process.env, terminate = terminateSmokeTree } = {}) {
   return new Promise((res) => {
+    const profile = SMOKE_PROFILES[file];
+    const budget = timeoutMs ?? profile?.timeoutMs ?? TIMEOUT_MS;
     const started = Date.now();
     let out = '';
-    let timedOut = false, finished = false, timer;
+    const logFile = env.PROXION_SMOKE_LOG_DIR ? resolve(env.PROXION_SMOKE_LOG_DIR, file.replace(/[^a-zA-Z0-9_.-]/g, '_') + '.log') : null;
+    if (logFile) { mkdirSync(resolve(env.PROXION_SMOKE_LOG_DIR), { recursive: true }); appendFileSync(logFile, `\nSTART ${new Date().toISOString()} ${file} budget=${budget}ms\n`); }
+    let logError = null;
+    const persistLog = data => {
+      if (!logFile || logError) return;
+      try { appendFileSync(logFile, data); }
+      catch (error) { logError = Error('Phase log write failed: ' + error.message); }
+    };
+    const capture = data => { out += data; persistLog(data); };
+    let timedOut = false, finished = false, terminating = false, timer;
     const finish = (code, signal = null, error = null) => {
       if (finished) return;
       finished = true;
       clearTimeout(timer);
       if (error) out += `\n${error.message}`;
+      if (profile && code === 0 && !out.split(/\r?\n/).includes(profile.marker)) {
+        error = Error('Missing required tier completion marker'); out += `\n${error.message}`;
+      }
+      persistLog(`\nEND ${new Date().toISOString()} code=${code} signal=${signal} timedOut=${timedOut}\n`);
+      if (logError) { error = logError; out += `\n${error.message}`; }
       res({ file, status: classifySmokeResult({ code, signal, out, timedOut, error }),
         required, secs: Math.round((Date.now() - started) / 1000), out });
     };
     let p;
     try {
-      p = spawnProcess(process.execPath, [file], { cwd: WEB,
-        env: { ...env, ...(required ? { PROXION_SMOKE_REQUIRED: '1' } : {}) } });
+      p = spawnProcess(process.execPath, [profile?.file || file], { cwd: WEB, detached: process.platform !== 'win32',
+        env: { ...env, ...profile?.env, ...(required ? { PROXION_SMOKE_REQUIRED: '1' } : {}) } });
     } catch (error) { finish(null, null, error); return; }
-    p.stdout?.on('data', (d) => { out += d; });
-    p.stderr?.on('data', (d) => { out += d; });
+    p.stdout?.on('data', capture);
+    p.stderr?.on('data', capture);
     p.on('error', (error) => finish(null, null, error));
-    p.on('close', (code, signal) => finish(code, signal));
-    timer = setTimeout(() => {
-      timedOut = true;
-      out += `\n(timed out after ${timeoutMs / 1000}s)`;
-      p.kill();
-      // A stuck child must not keep the runner waiting for its close event.
+    p.on('close', (code, signal) => { if (!terminating) finish(code, signal); });
+    timer = setTimeout(async () => {
+      timedOut = true; terminating = true;
+      out += `\n(timed out after ${budget / 1000}s)`;
+      try { await terminate(p); }
+      catch (error) { out += `\n(process cleanup failed: ${error.message})`; }
       finish(null);
-    }, timeoutMs);
+    }, budget);
   });
 }
 
@@ -90,8 +122,9 @@ export async function runGroups(wanted, { run = runSmoke, write = (s) => process
   for (const group of wanted) {
     for (const file of GROUPS[group]) {
       write(`${group.padEnd(14)} ${file.padEnd(28)} `);
-      const r = await run(file, { required: required || group === 'pod-required' || group === 'pod-acp',
-        ...(group === 'pod-acp' ? { env: { ...process.env, PROXION_CSS_ACP: '1' } } : {}) });
+      const mustRun = required || group === 'pod-required' || group === 'pod-acp' || group === 'pod-session' || group.startsWith('native-');
+      const r = { ...await run(file, { required: mustRun,
+        ...(group === 'pod-acp' ? { env: { ...process.env, PROXION_CSS_ACP: '1' } } : {}) }), required: mustRun };
       results.push(r);
       const label = r.status === 'passed' ? 'pass' : (r.status === 'skipped' ? 'SKIP' : 'FAIL');
       write(`${label}${r.required && r.status === 'skipped' ? ' (required)' : ''}  ${r.secs}s\n`);

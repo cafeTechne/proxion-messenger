@@ -72,7 +72,7 @@ import { createNativeReferences } from './native-references.js';
 import { createDmOutbox } from './dm-outbox.js';
 import { createDmOutboxUi } from './dm-outbox-ui.js';
 import { createAssetInventoryUi } from './asset-inventory-ui.js';
-import { createModals } from './modals.js';
+import { createModals, canForwardExisting } from './modals.js';
 import { createProfile } from './profile.js';
 import { createEdit } from './edit.js';
 import { createMute } from './mute.js';
@@ -794,6 +794,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 openSearchResult: (threadId, msgId, reference) => _openSearchResult(threadId, msgId, reference),
                 localSearch: (query, current) => _searchWithLocalDms({ query, results: [], local_scope: true }, current),
                 getScope: () => _referenceScope(),
+                canForward: id => _canForwardMessage(messageMap[id]),
                 getMediaForwardTargets: () => Object.entries(localDmPeers)
                     .filter(([id, peer]) => isDmPeerWebId(peer.peer_webid) && !blocks.isBlocked(peer.peer_webid) && !hiddenDms.has(id))
                     .map(([id, peer]) => ({ id, peerWebId: peer.peer_webid, name: peer.display_name || dmFallbackName(peer.peer_webid) })),
@@ -1701,6 +1702,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         // Resolve capabilities against this conversation protocol. Pod rooms
         // support signed changes; pod-backed DMs support encrypted media.
+        function _canForwardMessage(message) {
+            return !!message && !isUndecryptable(message.content) && !isSealedCopy(message) && canForwardExisting(message, {
+                view: activeView, podDm: _isPodDmView(activeView), podRoom: _isPodRoomView(activeView),
+                own: message.own === true || (!!selfWebId && message.from_webid === selfWebId) || (!!selfPubHex && message.from_pub_hex === selfPubHex),
+            });
+        }
         function _conversationSupports(feature) {
             const view = activeView;
             const podRoom = _isPodRoomView(view);
@@ -5471,6 +5478,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             let local;
             try { local = await dmHistoryLoad(threadId); } catch (_) { return; }
             if (!local || !current()) return;
+            // An offline intent is durable before transmission/history writes.
+            // Reopening its thread must still show that exact pending record.
+            const pendingIds = new Set(local.map(row => row.message_id));
+            for (const record of _dmOutbox.pendingRecords(threadId)) if (!pendingIds.has(record.message_id)) local.push(record);
             const context = _nativeEditContext(view);
             if (context) for (const row of local) if (row.native_reply_ref) {
                 const resolved = await dmHistoryResolveNativeReply(row.message_id, { ...context, actorWebId: row.native_reply_actor }, { current });
@@ -7877,8 +7888,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             updateFriendAction(friendButton, msg.from_webid);
             if (isOwn) friendButton.hidden = true;
             const isImage = _isImageAttachment(msg);
-            document.getElementById('ctx-forward').style.display = parseDmAttachment(msg.content)
-                && (!_isPodDmView(activeView) || (!msg.sender_verified && !isOwn)) ? 'none' : '';
+            document.getElementById('ctx-forward').style.display = _canForwardMessage(msg) ? '' : 'none';
             document.getElementById("ctx-pin").style.display = (!_isPodRoomView(activeView) || roomCreatorOf.has(activeView.id)) ? "" : "none";
             document.getElementById("ctx-edit").style.display  = isOwn ? "" : "none";
             document.getElementById("ctx-delete").style.display = (isOwn || (_isPodRoomView(activeView) && roomCreatorOf.has(activeView.id))) ? "" : "none";
