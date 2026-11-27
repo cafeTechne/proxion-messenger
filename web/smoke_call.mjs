@@ -382,6 +382,20 @@ try {
   if ((await pressed(alice, 'mute-btn')) !== 'false') fail('mute button did not unmute');
   await click(bob, 'camera-btn');   // Bob's camera was on: turn it off
   if (!(await until(bob, () => document.getElementById('camera-btn')?.getAttribute('aria-pressed') === 'false', null, 3000))) fail('camera button did not turn the camera off');
+  step = 'screen-sender-rejection';
+  await alice.evaluate(() => {
+    const original = RTCRtpSender.prototype.replaceTrack;
+    RTCRtpSender.prototype.replaceTrack = function(track) {
+      RTCRtpSender.prototype.replaceTrack = original;
+      window.__rejectedScreen = track;
+      return Promise.reject(new Error('injected sender admission failure'));
+    };
+  });
+  await click(alice, 'screenshare-btn');
+  if (!(await until(alice, () => window.__rejectedScreen?.readyState === 'ended', null, 5000))) throw Error('Rejected screen capture remained live');
+  if ((await pressed(alice, 'screenshare-btn')) === 'true') throw Error('Rejected screen share was announced as active');
+  console.log('  ✓ rejected screen sender stops capture without announcing success');
+  step = 'normal-screen-share';
   await click(alice, 'screenshare-btn');
   if (!(await until(alice, () => document.getElementById('screenshare-btn')?.getAttribute('aria-pressed') === 'true', null, 5000))) fail('screen share did not start');
   else {

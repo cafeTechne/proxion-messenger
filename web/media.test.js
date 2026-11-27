@@ -23,7 +23,7 @@ function make(over = {}) {
     getActiveView: () => (over.activeView === undefined ? { type: 'dm', id: 'cert-1' } : over.activeView),
     showToast: over.showToast ?? (() => {}),
     getVoiceState: () => voiceState,
-    getSessionId: over.getSessionId, canRecord: over.canRecord,
+    getSessionId: over.getSessionId, canRecord: over.canRecord, sendRecording: over.sendRecording,
   });
   return { media, sent, voiceState };
 }
@@ -257,4 +257,66 @@ describe('pending screen capture teardown', () => {
     expect(track.stop).toHaveBeenCalledOnce(); expect(sender.replaceTrack).not.toHaveBeenCalled();
     expect(media.state.isSharing).toBe(false); expect(media.state.screenStream).toBeNull(); expect(sent).toEqual([]);
   });
+});
+
+
+describe('recording request ownership', () => {
+  it.each(['resolve', 'reject'])('ignores a cancelled permission request that later %ss', async outcome => {
+    const requests = [], toast = vi.fn(), stop = vi.fn();
+    global.navigator = { mediaDevices: { getUserMedia: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) } };
+    const { media } = make({ showToast: toast });
+    media.startVoiceRecording(); media.stopVoiceRecording(false); media.startVoiceRecording();
+    expect(requests).toHaveLength(2);
+    const replacement = media.state.pending;
+    if (outcome === 'resolve') requests[0].resolve({ getTracks: () => [{ stop }] });
+    else requests[0].reject(new Error('denied'));
+    await Promise.resolve(); await Promise.resolve();
+    expect(media.state.pending).toBe(replacement);
+    expect(toast).not.toHaveBeenCalled();
+    if (outcome === 'resolve') expect(stop).toHaveBeenCalledOnce();
+    media.stopVoiceRecording(false); requests[1].reject(new Error('cancelled'));
+    await Promise.resolve(); await Promise.resolve();
+  });
+});
+
+describe('screen-share admission', () => {
+  it('rolls back a partial group admission without signaling success', async () => {
+    const camera = { kind: 'video' }, screen = { kind: 'video', stop: vi.fn() };
+    global.navigator = { mediaDevices: { getDisplayMedia: async () => ({ getTracks: () => [screen], getVideoTracks: () => [screen] }) } };
+    const first = { track: camera, replaceTrack: vi.fn().mockResolvedValue(undefined) };
+    const second = { replaceTrack: vi.fn().mockRejectedValue(new Error('closed')) };
+    const toast = vi.fn();
+    const { media, sent } = make({ showToast: toast, voiceState: { _peerVideoSenders: { first, second }, currentCall: { session_id: 'one' } } });
+    await media.startScreenShare();
+    expect(first.replaceTrack.mock.calls).toEqual([[screen], [camera]]);
+    expect(screen.stop).toHaveBeenCalledOnce();
+    expect(media.state.isSharing).toBe(false); expect(media.state.screenStream).toBeNull();
+    expect(sent).toEqual([]); expect(toast).toHaveBeenCalledWith('roomMedia.failed', 'error');
+  });
+  it('an old screen ended callback cannot stop the replacement share', async () => {
+    const tracks = [0, 1].map(() => ({ kind: 'video', stop: vi.fn() })); let index = 0;
+    global.navigator = { mediaDevices: { getDisplayMedia: async () => {
+      const track = tracks[index++]; return { getTracks: () => [track], getVideoTracks: () => [track] };
+    } } };
+    const { media } = make({ voiceState: { _videoSender: { replaceTrack: vi.fn() }, currentCall: null } });
+    await media.startScreenShare(); const ended = tracks[0].onended;
+    media.stopScreenShare(); await media.startScreenShare(); ended();
+    expect(media.state.isSharing).toBe(true); expect(tracks[1].stop).not.toHaveBeenCalled();
+    media.stopScreenShare();
+  });
+});
+it('screen ended still stops a group share after a participant leaves', async () => {
+  const screen = { kind: 'video', stop: vi.fn() };
+  global.navigator = { mediaDevices: { getDisplayMedia: async () => ({ getTracks: () => [screen], getVideoTracks: () => [screen] }) } };
+  const voiceState = { _peerVideoSenders: { first: { replaceTrack: vi.fn() }, leaving: { replaceTrack: vi.fn() } } };
+  const { media } = make({ voiceState }); await media.startScreenShare();
+  delete voiceState._peerVideoSenders.leaving; screen.onended();
+  expect(media.state.isSharing).toBe(false); expect(screen.stop).toHaveBeenCalledOnce();
+});
+it('reports a synchronous microphone failure and releases the pending control', async () => {
+  const showToast = vi.fn();
+  global.navigator = { mediaDevices: { getUserMedia: () => { throw Error('unsupported'); } } };
+  const { media } = make({ showToast }); media.startVoiceRecording();
+  await Promise.resolve(); await Promise.resolve();
+  expect(media.state.pending).toBeNull(); expect(showToast).toHaveBeenCalledWith('media.micDenied', 'error');
 });

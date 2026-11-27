@@ -13,6 +13,7 @@ const wait = (fn, arg) => page.waitForFunction(fn, { polling: 100, timeout: 2000
 const click = selector => page.evaluate(selector => document.querySelector(selector).click(), selector);
 const ok = message => console.log('  ✓ ' + message);
 async function open(id) {
+    await wait(id => !!document.getElementById('nav-' + id)?.querySelector('.room-item-body'), id);
     await page.evaluate(id => document.getElementById('nav-' + id).querySelector('.room-item-body').click(), id);
     await wait(id => document.getElementById('nav-' + id)?.classList.contains('active'), id);
     await sleep(250);
@@ -82,6 +83,28 @@ try {
     await open(first);
     if (await page.evaluate(() => !!document.querySelector('#message-feed .audio-message'))) throw Error('Changed-conversation recording was sent');
     ok('a recording cannot move into another room');
+    step = 'cancel-pending-recording';
+    await page.evaluate(() => {
+        const original = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async options => {
+            const stream = await original(options);
+            if (!window.__heldRecording) {
+                window.__heldRecording = stream;
+                return new Promise(resolve => { window.__resumeRecording = () => resolve(stream); });
+            }
+            window.__replacementRecording = stream; return stream;
+        };
+    });
+    await page.click('#voice-record-btn'); await wait(() => !!window.__resumeRecording);
+    await page.click('#voice-record-cancel'); await page.click('#voice-record-btn');
+    await wait(() => document.getElementById('voice-recording-bar')?.classList.contains('active'));
+    await page.evaluate(() => window.__resumeRecording());
+    await wait(() => window.__heldRecording.getTracks().every(track => track.readyState === 'ended'));
+    if (!await page.evaluate(() => window.__replacementRecording.getTracks().some(track => track.readyState === 'live')
+        && document.getElementById('voice-recording-bar').classList.contains('active'))) throw Error('Old permission result stopped the replacement recorder');
+    await click('#voice-record-cancel');
+    await wait(() => window.__replacementRecording.getTracks().every(track => track.readyState === 'ended'));
+    ok('cancelled pending microphone capture cannot block or stop its replacement');
     step = 'normal-recording'; await page.click('#voice-record-btn');
     await wait(() => document.getElementById('voice-recording-bar')?.classList.contains('active'));
     await sleep(800); await page.click('#voice-record-btn');

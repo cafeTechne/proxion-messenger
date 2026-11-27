@@ -236,7 +236,7 @@ class HttpEndpointsMixin:
         if tickets is None:
             tickets = self._export_tickets = {}
         now = time.monotonic()
-        for k in [k for k, (_w, exp) in tickets.items() if exp <= now]:
+        for k in [k for k, entry in tickets.items() if entry[1] <= now]:
             tickets.pop(k, None)
         purpose = (data or {}).get("purpose") or "export"
         if purpose not in self._TICKET_PURPOSES:
@@ -244,7 +244,8 @@ class HttpEndpointsMixin:
             return
         ticket = _secrets.token_urlsafe(24)
         tickets[ticket] = (webid, now + self._EXPORT_TICKET_TTL, purpose)
-        await websocket.send(json.dumps({"type": "export_ticket", "ticket": ticket, "purpose": purpose}))
+        correlation = {"request_id": data["request_id"]} if isinstance((data or {}).get("request_id"), str) and len(data["request_id"]) <= 128 else {}
+        await websocket.send(json.dumps({"type": "export_ticket", "ticket": ticket, "purpose": purpose, **correlation}))
 
     def _take_export_ticket(self, ticket: str, purpose: str = "export"):
         """The account a valid ticket for *purpose* was minted for (consumed), else None."""

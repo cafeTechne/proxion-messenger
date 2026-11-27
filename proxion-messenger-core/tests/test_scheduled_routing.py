@@ -158,3 +158,16 @@ async def test_schedule_save_failure_keeps_the_request_retryable(gateway, monkey
     assert _reply(ws)["cmd"] == "schedule_message"
     assert _reply(ws)["message"] == "schedule_store_unavailable"
     assert gateway._store.get_scheduled_messages_for_user("did:key:zAlice") == []
+
+
+@pytest.mark.asyncio
+async def test_schedule_ack_and_rejection_echo_request_id(gateway):
+    actor = 'did:key:zAlice'
+    ws = _ws(gateway, actor)
+    gateway._local_rooms['room-1'] = {'members': {actor}, 'messages': [], 'history_mode': 'none'}
+    await _schedule(gateway, ws, 'room-1', request_id='request-new')
+    assert _reply(ws)['type'] == 'message_scheduled'
+    assert _reply(ws)['request_id'] == 'request-new'
+    await _schedule(gateway, ws, 'room-1', request_id='request-bad', send_at='bad')
+    assert _reply(ws)['type'] == 'error'
+    assert _reply(ws)['request_id'] == 'request-bad'

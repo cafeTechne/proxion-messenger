@@ -24,7 +24,7 @@ export function captureMediaTarget({ getSocket, getActiveView, getSessionId = ()
 
 export function createMedia({ getSocket, getActiveView, showToast, getVoiceState, getVoice = () => null,
     getSessionId = () => '', canRecord = () => true, sendRecording = () => null }) {
-    let screenEpoch = 0;
+    let screenEpoch = 0, recordingEpoch = 0;
     const capture = () => captureMediaTarget({ getSocket, getActiveView, getSessionId, canSend: canRecord });
     const state = {
         mediaRecorder: null,
@@ -56,13 +56,19 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
         if (state.pending || (state.mediaRecorder && state.mediaRecorder.state !== 'inactive')) return;
         const target = capture();
         if (!target) return;
+        const stamp = ++recordingEpoch;
         const pending = state.pending = { stop: null };
+        _setRecordingUi(true); // Keep Cancel available during the permission prompt.
         let acquiredStream = null;
-        navigator.mediaDevices.getUserMedia({ audio: true }).then(stream => {
+        let request;
+        try { request = navigator.mediaDevices.getUserMedia({ audio: true }); }
+        catch (error) { request = Promise.reject(error); }
+        request.then(stream => {
             acquiredStream = stream;
+            if (stamp !== recordingEpoch || state.pending !== pending) { stream.getTracks().forEach(tr => tr.stop()); return; }
             state.pending = null;
             if (pending.stop === false) { stream.getTracks().forEach(tr => tr.stop()); return; }
-            if (!target.current()) { stream.getTracks().forEach(tr => tr.stop()); showToast(t('media.conversationChanged'), 'error'); return; }
+            if (!target.current()) { stream.getTracks().forEach(tr => tr.stop()); _setRecordingUi(false); showToast(t('media.conversationChanged'), 'error'); return; }
             state.recordingChunks = []; state.recordingSeconds = 0; state.durationMs = 0;
             const rec = state.mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
             const recording = state.recordingContext = { target, rec, chunks: state.recordingChunks, durationMs: 0 };
@@ -84,13 +90,20 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
             if (pending.stop === true) stopVoiceRecording(true);
         }).catch(() => {
             acquiredStream?.getTracks().forEach(track => track.stop());
+            if (stamp !== recordingEpoch) return;
             state.pending = null; _setRecordingUi(false);
+            if (!target.current()) return;
             showToast(t(acquiredStream ? 'voiceMsg.recordFailed' : 'media.micDenied'), 'error');
         });
     }
 
     function stopVoiceRecording(send = true) {
-        if (state.pending) { state.pending.stop = send; return; }
+        if (!send) recordingEpoch++;
+        if (state.pending) {
+            state.pending.stop = send;
+            if (!send) { state.pending = null; state.pressAt = 0; _setRecordingUi(false); }
+            return;
+        }
         clearInterval(state.recordingTimerInterval);
         _setRecordingUi(false);
         const timerEl = document.getElementById('recording-timer');
@@ -130,7 +143,7 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
         if (!target.current()) { showToast(t('media.conversationChanged'), 'error'); return; }
         const blob = new Blob(chunks, { type: 'audio/webm' });
         const routed = sendRecording(blob, durationMs, target);
-        if (routed) { Promise.resolve(routed).catch(() => showToast(t('roomMedia.failed'), 'error')); return; }
+        if (routed) { Promise.resolve(routed).catch(() => { if (target.current()) showToast(t('roomMedia.failed'), 'error'); }); return; }
         const voiceMsgId = crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36));
         const reader2 = new FileReader();
         reader2.onloadend = () => {
@@ -166,28 +179,48 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
     async function startScreenShare() {
         const voiceState = getVoiceState();
         const senders = _videoSenders(voiceState);
-        if (state.isSharing || !senders.length) return;
+        if (state.screenStream || state.isSharing || !senders.length) return;
         const stamp = ++screenEpoch, session = getSessionId(), captureSocket = getSocket(), pc = voiceState.pc, channel = voiceState._inVoiceChannel;
         const call = voiceState.currentCallSessionId || voiceState.currentCall?.session_id || '';
-        const current = () => {
+        const callCurrent = () => {
             const live = getVoiceState();
             return stamp === screenEpoch && session === getSessionId() && captureSocket === getSocket()
                 && pc === live.pc && channel === live._inVoiceChannel
-                && call === (live.currentCallSessionId || live.currentCall?.session_id || '')
-                && senders.every(sender => _videoSenders(live).includes(sender));
+                && call === (live.currentCallSessionId || live.currentCall?.session_id || '');
         };
+        const current = () => callCurrent() && senders.every(sender => _videoSenders(getVoiceState()).includes(sender));
         let stream;
         try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { cursor: 'always' }, audio: false }); }
         catch { if (current()) showToast(t('media.screenShareCancelled')); return; }
         if (!current()) { stream.getTracks().forEach(track => track.stop()); return; }
         state.screenStream = stream;
-        state.isSharing = true;
         const screenTrack = stream.getVideoTracks()[0];
-        if (!screenTrack) { stopScreenShare(); return; }
-        for (const s of senders) { try { await s.replaceTrack(screenTrack); } catch (_) {} }
+        const admitted = [];
+        try {
+            if (!screenTrack) throw new Error('missing_screen_track');
+            for (const sender of senders) {
+                if (!current()) break;
+                const previous = sender.track || (voiceState.videoEnabled ? voiceState._cameraTrack : null) || null;
+                await sender.replaceTrack(screenTrack);
+                admitted.push({ sender, previous });
+            }
+        } catch {
+            // Roll back only while this capture still owns the call's senders.
+            if (current()) {
+                for (const { sender, previous } of admitted) {
+                    try { await sender.replaceTrack(previous); } catch (_) { /* best effort */ }
+                    if (!current()) break;
+                }
+                if (current()) showToast(t('roomMedia.failed'), 'error');
+            }
+            stream.getTracks().forEach(track => track.stop());
+            if (state.screenStream === stream) { state.screenStream = null; state.isSharing = false; }
+            return;
+        }
         if (!current()) { stream.getTracks().forEach(track => track.stop()); if (state.screenStream === stream) { state.screenStream = null; state.isSharing = false; } return; }
+        state.isSharing = true;
         try { getVoice()?.recapSenders?.(); } catch (_) {}   // apply the screen-share profile
-        screenTrack.onended = () => stopScreenShare();
+        screenTrack.onended = () => { if (callCurrent() && state.screenStream === stream) stopScreenShare(); };
         // Reflect the sharing state on both the 1:1 and the channel screenshare
         // buttons (aria-pressed + class), so "am I sharing?" is visible and exposed
         // to assistive tech in group calls too (was 1:1-class-only).

@@ -96,6 +96,7 @@ import { createCrossRooms, webAppUrl } from './crossrooms.js';
 import { createMessageRequests } from './msgrequests.js';
 import { createOwnerMembership } from './room-membership.js';
 import { createRoomAccessMonitor } from './room-access.js';
+import { createAccountTransfer } from './account-transfer.js';
 import { createScheduledComposer } from './schedule.js';
 import { createPodSocket, searchLoadedRooms } from './podtransport.js';
 import { purgeWebAccount, adoptWebAccount, shouldPromptForName, markNamePrompted } from './web-account.js';
@@ -311,7 +312,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             connect_css:      new Set(["cmd","css_url","email","password"]),
             create_webhook:   new Set(["cmd","thread_id","direction","url","bot_name"]),
             send_file:        new Set(["cmd","cert_id","room_id","filename","mime_type","data_b64","spoiler","width","height","native_media_v","message_id","media_digest", ...SEALED_FIELDS]),
-            schedule_message: new Set(["cmd","thread_id","content","send_at","plaintext_ok"]),
+            schedule_message: new Set(["cmd","thread_id","content","send_at","plaintext_ok","request_id"]),
             file_offer:       new Set(["cmd","to_webid","file_id","filename","mime_type","size_bytes","total_chunks", ...SEALED_FIELDS]),
             file_accept:      new Set(["cmd","to_webid","file_id"]),
             file_reject:      new Set(["cmd","to_webid","file_id","reason"]),
@@ -493,6 +494,13 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {};
+        function _resetTransientOperations() {
+            scheduledComposer.reset();
+            media.stopVoiceRecording(false);
+            _resetAccountTransfers();
+            _resetLegacyTransfers();
+        }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
         let unreadCounts = {}; // id -> count
@@ -806,6 +814,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             });
         const scheduledComposer = createScheduledComposer({
             send: (command) => sendCmd('schedule_message', command),
+            getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration()]),
+            getSocket: () => socket,
             getDraft: () => document.getElementById('message-input')?.value || '',
             getThreadId: () => activeView?.id,
             clearDraft: () => { document.getElementById('message-input').value = ''; },
@@ -1221,9 +1231,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             reviewUnknown: id => { const record = _dmOutbox.record(id); if (record) _resendStoredDm(record, 'outbox.actorReviewConfirm'); },
             reviewMedia: id => { const record = _dmOutbox.record(id); if (record) { _closeSettings(); _navigateToThread(record.thread_id); _dmMedia?.refresh(); } },
         });
-        window.addEventListener('pagehide', () => _pendingSendsUi.reset());
+        window.addEventListener('pagehide', () => { _pendingSendsUi.reset(); _resetTransientOperations(); });
         for (const event of ['login', 'logout', 'sessionExpired', 'sessionRestore']) {
-            solidSession.events?.on(event, () => { _pendingSendsUi.reset(); _resetForwardPanel(); });
+            solidSession.events?.on(event, () => { _pendingSendsUi.reset(); _resetForwardPanel(); _resetTransientOperations(); });
         }
         function _confirmDmSend(id, evidence) {
             if (!_dmOutbox.has(id)) {
@@ -1492,8 +1502,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         } = createConnection({
             wsUrl: WS_URL,
             getSocket: () => socket, setSocket: (s) => {
+                _resetTransientOperations();
                 _dmCommitV = 0; _nativeMedia.stop(); socket = _withPodRooms(s);
-                s?.addEventListener?.('close', () => { if (socket === s) _nativeMedia.stop(); });
+                s?.addEventListener?.('close', () => { if (socket === s) { _nativeMedia.stop(); _resetTransientOperations(); } });
             },
             getClientDid: () => clientDid,
             generateOrLoadIdentity, handleEventAsync: _handleEventAsync,
@@ -1547,6 +1558,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // its state, hand the unsent commands to the new tab, then reload into
         // the "open in another tab" notice so no timer or watcher keeps running.
         tabLock.onStepDown(async () => {
+            _resetTransientOperations();
             _pendingSendsUi.reset();
             _resetReferencePanels();
             _gatewayReceives.stop();
@@ -2276,32 +2288,32 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             renderDmSidebar();
         }
 
-        // Resolves the pending import's ticket request (see the import button).
-        let _importTicketWaiter = null;
-
-        async function downloadExport(ticket) {
-            const path = ticket ? '/export?ticket=' + encodeURIComponent(ticket) : '/export';
-            const a = document.createElement('a');
-            a.download = `proxion-export-${new Date().toISOString().slice(0,10)}.json`;
-            if (!gatewayHttpBase()) {
-                a.href = path;
-                a.click();
-                return;
-            }
-            // Desktop: the gateway is another origin, where a link would navigate
-            // the webview away instead of downloading. Fetch it and save a blob.
-            try {
-                const resp = await fetch(gatewayUrl(path));
-                if (!resp.ok) throw new Error('HTTP ' + resp.status);
-                const url = URL.createObjectURL(await resp.blob());
-                a.href = url;
-                a.click();
-                setTimeout(() => URL.revokeObjectURL(url), 10000);
-            } catch (e) {
-                console.warn('[Proxion] export failed:', e);
-                showToast(t('common.exportFailed'), 'error');
-            }
-        }
+        const accountTransfer = createAccountTransfer({
+            getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration(), gatewayHttpBase()]),
+            getSocket: () => socket, getUrl: gatewayUrl,
+            getHeaders: () => {
+                const token = document.querySelector('meta[name="x-api-token"]')?.content;
+                return token ? { Authorization: 'Bearer ' + token } : {};
+            },
+            saveBlob: blob => {
+                const url = URL.createObjectURL(blob);
+                try {
+                    const a = document.createElement('a');
+                    a.download = `proxion-export-${new Date().toISOString().slice(0,10)}.json`;
+                    a.href = url; a.click();
+                } finally { setTimeout(() => URL.revokeObjectURL(url), 10000); }
+            },
+            onPending: pending => {
+                for (const id of ['export-data-btn', 'import-data-btn']) {
+                    const button = document.getElementById(id);
+                    if (button) button.disabled = pending;
+                }
+            },
+            onFailure: (purpose, status, error) => showToast(t(purpose === 'export'
+                ? 'common.exportFailed' : importErrorKey(status, error)), 'error'),
+            onImported: result => showToast(t('import.complete', { count: result.counts?.messages || 0 })),
+        });
+        _resetAccountTransfers = () => accountTransfer.reset();
 
         // An existing DM thread with this peer, if the sidebar already has one.
         function dmThreadIdForPeer(peerDid) {
@@ -3889,9 +3901,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     _accountDeleteWaiter?.(true);
                     break;
                 case "export_ticket":
-                    if (event.purpose === 'import') {
-                        if (_importTicketWaiter) _importTicketWaiter(event.ticket || '');
-                    } else if (event.ticket) downloadExport(event.ticket);
+                    accountTransfer.handleTicket(event);
                     break;
                 case "did_resolved": {
                     const peerDid = event.did;
@@ -7174,6 +7184,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 return { threadId: certId || '', name: contactName || peer?.display_name || '' };
             },
         });
+        _resetLegacyTransfers = () => fileTransfer.reset();
 
         function _roomMediaContext(target = null) {
             target ||= captureMediaTarget({ getSocket: () => socket, getActiveView: () => activeView,
@@ -9204,13 +9215,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             // The export is this account's data only: ask the gateway for a
             // one-time ticket over our socket, then download with it (the
             // "export_ticket" event below).
-            if (exportBtn) exportBtn.onclick = () => {
-                if (socket && socket.readyState === WebSocket.OPEN) {
-                    socket.send(JSON.stringify({ cmd: "export_ticket" }));
-                } else {
-                    downloadExport('');
-                }
-            };
+            if (exportBtn) exportBtn.onclick = () => accountTransfer.exportData();
             const importInput = document.getElementById('import-file-input');
             // Import Data is now a real button (was a <label>, which isn't
             // keyboard-focusable) that opens the hidden file input, like Restore.
@@ -9225,30 +9230,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (!file) return;
                 showToast(t('import.importing'));
                 importInput.value = '';
-                const headers = { 'Content-Type': 'application/json' };
-                const apiToken = document.querySelector('meta[name="x-api-token"]')?.content || '';
-                if (apiToken) headers['Authorization'] = 'Bearer ' + apiToken;
-                // Restore into this account: a one-time ticket from our socket
-                // tells the gateway whose data the file is.
-                let ticket = '';
-                if (socket && socket.readyState === WebSocket.OPEN) {
-                    ticket = await new Promise((resolve) => {
-                        _importTicketWaiter = resolve;
-                        socket.send(JSON.stringify({ cmd: 'export_ticket', purpose: 'import' }));
-                        setTimeout(() => resolve(''), 5000);
-                    });
-                    _importTicketWaiter = null;
-                }
-                const importPath = ticket ? '/import?ticket=' + encodeURIComponent(ticket) : '/import';
-                let resp = null, result = {};
-                try {
-                    resp = await fetch(gatewayUrl(importPath), { method: 'POST', body: await file.text(), headers });
-                    result = await resp.json().catch(() => ({}));
-                } catch (err) {
-                    console.warn('[Proxion] import failed:', err);
-                }
-                if (resp?.ok && result.status === 'ok') showToast(t('import.complete', { count: result.counts?.messages || 0 }));
-                else showToast(t(importErrorKey(resp ? resp.status : null, result.error)), 'error');
+                await accountTransfer.importData(file);
             };
 
             initPodSettingsPanel();

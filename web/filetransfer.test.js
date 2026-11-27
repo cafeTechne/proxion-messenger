@@ -18,7 +18,7 @@ function makeFT(overrides = {}) {
   const calls = [];
   const toasts = [];
   const ft = createFileTransfer({
-    sendCmd: (cmd, payload) => { calls.push({ cmd, payload }); overrides.onCmd?.(cmd, payload); },
+    sendCmd: (cmd, payload) => { calls.push({ cmd, payload }); return overrides.onCmd?.(cmd, payload); },
     showToast: (m) => toasts.push(m),
     renderMessage: overrides.renderMessage || (() => {}),
     getActiveView: overrides.getActiveView || (() => null),
@@ -393,4 +393,58 @@ describe('file history commit before receipt', () => {
     account = 'replacement'; release(true); expect(await first).toBe(false);
     expect(rendered).toHaveLength(0); expect(calls.some(call => call.cmd === 'file_received')).toBe(false);
   });
+});
+
+
+describe('outgoing lifecycle', () => {
+  it('settles an old-account offer without sending chunks or showing failure in the new account', async () => {
+    let scope = 'alice'; const { ft, calls, toasts } = makeFT({ getContext: () => scope });
+    const sending = ft.sendFileChunked(fileOf(1), 'did:bob'); await tick();
+    const id = calls[0].payload.file_id; const count = toasts.length; scope = 'carol';
+    ft.handleFileAccept({ file_id: id, from_webid: 'did:bob' });
+    expect(await sending).toBe(false); expect(calls.map(c => c.cmd)).toEqual(['file_offer']);
+    expect(toasts).toHaveLength(count);
+  });
+  it.each(['offer', 'sending', 'complete'])('reset settles the %s wait and clears its timer', async stage => {
+    vi.useFakeTimers();
+    try {
+      const { ft, calls } = makeFT(); const sending = ft.sendFileChunked(fileOf(1), 'did:bob');
+      await Promise.resolve(); const id = calls[0].payload.file_id;
+      if (stage !== 'offer') {
+        ft.handleFileAccept({ file_id: id, from_webid: 'did:bob' }); await Promise.resolve();
+        if (stage === 'complete') { ft.handleFileChunkAck({ file_id: id, seq: 0 }); await Promise.resolve(); }
+      }
+      ft.reset(); expect(await sending).toBe(false); expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it.each(['file_offer', 'file_chunk', 'file_complete'])('settles a failed %s send', async failing => {
+    const { ft, calls } = makeFT({ onCmd: cmd => cmd === failing ? false : true });
+    const sending = ft.sendFileChunked(fileOf(1), 'did:bob'); await tick();
+    const id = calls[0].payload.file_id;
+    if (failing !== 'file_offer') {
+      ft.handleFileAccept({ file_id: id, from_webid: 'did:bob' }); await tick();
+      if (failing === 'file_complete') ft.handleFileChunkAck({ file_id: id, seq: 0 });
+    }
+    expect(await sending).toBe(false);
+  });
+});
+it('successful delivery clears acceptance, chunk and receipt timers', async () => {
+  vi.useFakeTimers();
+  try {
+    const { ft, calls } = makeFT(); const sent = ft.sendFileChunked(fileOf(1), 'did:bob');
+    await Promise.resolve(); const id = calls[0].payload.file_id;
+    ft.handleFileAccept({ file_id: id, from_webid: 'did:bob' }); await Promise.resolve();
+    ft.handleFileChunkAck({ file_id: id, seq: 0 }); await Promise.resolve();
+    ft.handleFileReceived({ file_id: id, from_webid: 'did:bob' });
+    expect(await sent).toBe(true); expect(vi.getTimerCount()).toBe(0);
+  } finally { vi.useRealTimers(); }
+});
+it('reset during incoming persistence suppresses the late receipt and render', async () => {
+  let persist; const renderMessage = vi.fn();
+  const { ft, calls } = makeFT({ renderMessage, persistMessage: () => new Promise(resolve => { persist = resolve; }) });
+  ft.handleFileOffer({ file_id: 'reset-incoming', from_webid: 'did:bob', size_bytes: 1, total_chunks: 1, filename: 'one' });
+  ft.handleFileChunk({ file_id: 'reset-incoming', from_webid: 'did:bob', seq: 0, data: 'AA==' });
+  const finishing = ft.handleFileComplete({ file_id: 'reset-incoming', from_webid: 'did:bob' });
+  await Promise.resolve(); ft.reset(); persist(true); await finishing;
+  expect(renderMessage).not.toHaveBeenCalled(); expect(calls.some(row => row.cmd === 'file_received')).toBe(false);
 });

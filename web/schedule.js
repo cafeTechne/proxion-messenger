@@ -1,11 +1,13 @@
 // A scheduled message stays in the composer until the gateway acknowledges it.
 // A late reply must never clear text typed since submitting or in another chat.
 export function createScheduledComposer({
-    send, getDraft, getThreadId, clearDraft, onPending = () => {},
+    send, getDraft, getThreadId, clearDraft, getScope = () => '', getSocket = () => null, onPending = () => {},
     onFailure = () => {}, onConfirmed = () => {},
     timeoutMs = 15000, setTimer = setTimeout, clearTimer = clearTimeout,
 }) {
     let pending = null;
+    let serial = 0;
+    const instance = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random()}`;
 
     function finish() {
         const current = pending;
@@ -17,15 +19,17 @@ export function createScheduledComposer({
     }
 
     function submit(command) {
+        if (pending && (pending.scope !== getScope() || pending.socket !== getSocket())) finish();
         if (pending) return false;
-        const current = { ...command, draft: getDraft(), timer: null };
+        const request = { ...command, request_id: `${instance}-${++serial}` };
+        const current = { ...request, scope: getScope(), socket: getSocket(), draft: getDraft(), timer: null };
         pending = current;
         onPending(true);
         current.timer = setTimer(() => {
-            if (pending === current) { finish(); onFailure('unconfirmed'); }
+            if (pending === current) { finish(); if (current.scope === getScope() && current.socket === getSocket()) onFailure('unconfirmed'); }
         }, timeoutMs);
         try {
-            if (send(command) === false) {
+            if (send(request) === false) {
                 if (pending === current) { finish(); onFailure('offline'); }
                 return false;
             }
@@ -37,7 +41,8 @@ export function createScheduledComposer({
     }
 
     function handleEvent(event) {
-        if (!pending || !event) return false;
+        if (pending && (pending.scope !== getScope() || pending.socket !== getSocket())) finish();
+        if (!pending || !event || event.request_id !== pending.request_id) return false;
         if (event.type === 'error') {
             if (event.cmd !== 'schedule_message' && event.code !== 'E_SCHEDULE_E2E') return false;
             if (event.thread_id && event.thread_id !== pending.thread_id) return false;
@@ -53,5 +58,5 @@ export function createScheduledComposer({
         return true;
     }
 
-    return { submit, handleEvent, isPending: () => !!pending };
+    return { submit, handleEvent, reset: finish, isPending: () => !!pending };
 }

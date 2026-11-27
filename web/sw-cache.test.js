@@ -32,7 +32,6 @@ function loadSW({ scope = ORIGIN + '/', windows = [] } = {}) {
         registration: { scope, showNotification: async () => {} },
     };
     const fetchStub = async () => ({ ok: true, clone: () => ({}) });
-    // eslint-disable-next-line no-new-func
     new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
         self, caches, fetchStub, URL, Request, undefined,
     );
@@ -60,8 +59,8 @@ describe('service worker fetch handler', () => {
     let sw;
     beforeEach(() => { sw = loadSW(); });
 
-    it('bumps the cache name to v340 (evicts stale caches on upgrade)', () => {
-        expect(SRC).toContain('proxion-shell-v340');
+    it('bumps the cache name to v341 (evicts stale caches on upgrade)', () => {
+        expect(SRC).toContain('proxion-shell-v341');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 

@@ -38,6 +38,7 @@ import { announce } from './a11y.js';
 
 export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiveView, resolveSender,
     persistMessage = null, getContext = () => '' }) {
+    let transferEpoch = 0;
     const _outgoingFiles = Object.create(null);   // file_id -> {resolve, reject, onAck, onFail, onReceived}
     const _incomingFiles = Object.create(null);   // file_id -> {meta, chunks[], received, total, fromWebid}
 
@@ -102,8 +103,10 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
     // the file and seals its key (e2e-secondary.js). The chunks then carry only
     // ciphertext and the offer only the sealed header; a throw aborts the send.
     async function sendFileChunked(file, toWebid, opts = {}) {
-        const current = opts.isCurrent || (() => true);
-        const aborted = () => { showToast(t('media.conversationChanged'), 'error'); return false; };
+        const context = getContext();
+        const epoch = transferEpoch;
+        const current = () => epoch === transferEpoch && context === getContext() && (opts.isCurrent?.() ?? true);
+        const aborted = () => { if (epoch === transferEpoch && context === getContext()) showToast(t('media.conversationChanged'), 'error'); return false; };
         if (!current()) return aborted();
         const fileId = (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)).replace(/-/g, "").slice(0, 16);
         let buf = new Uint8Array(await file.arrayBuffer());
@@ -119,15 +122,19 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
             offer = { filename: SEALED_FILE_NAME, mime_type: SEALED_FILE_MIME, size_bytes: buf.length, ...sealed.hdr };
         }
         const total = Math.ceil(buf.length / CHUNK_BYTES) || 1;
-        const rec = { stage: "offer", toWebid };
+        const rec = { stage: "offer", toWebid, current };
         _outgoingFiles[fileId] = rec;
         const acceptP = new Promise((resolve, reject) => {
             rec.resolve = resolve; rec.reject = reject;
-            setTimeout(() => reject(new Error("accept_timeout")), 30000);
+            rec.acceptTimer = setTimeout(() => reject(new Error("accept_timeout")), 30000);
         });
-        sendCmd("file_offer", { to_webid: toWebid, file_id: fileId, ...offer, total_chunks: total });
+        try {
+            if (sendCmd("file_offer", { to_webid: toWebid, file_id: fileId, ...offer, total_chunks: total }) === false) rec.reject(new Error("offline"));
+        } catch (error) { rec.reject(error); }
         showToast(t('file.offering', { filename: file.name }));
-        try { await acceptP; } catch (e) { delete _outgoingFiles[fileId]; _clearTransferProgress(fileId); showToast(t('file.notAccepted')); return false; }
+        try { await acceptP; } catch (e) { delete _outgoingFiles[fileId]; _clearTransferProgress(fileId); if (current()) showToast(t('file.notAccepted')); return false; }
+        finally { clearTimeout(rec.acceptTimer); }
+        if (!current()) { delete _outgoingFiles[fileId]; return false; }
 
         // Chunks, paced by acks. `wake` is resolved by every ack or failure.
         rec.stage = "sending";
@@ -143,14 +150,16 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
         const fail = () => {
             delete _outgoingFiles[fileId];
             _clearTransferProgress(fileId);
-            showToast(t('file.deliveryFailed', { filename: file.name }), "error");
+            if (current()) showToast(t('file.deliveryFailed', { filename: file.name }), "error");
             return false;
         };
         for (let seq = 0; seq < total; seq++) {
             while (!failure && seq - acked.size >= CHUNK_WINDOW) await waitForProgress();
             if (failure || !current()) return fail();
             const slice = buf.subarray(seq * CHUNK_BYTES, (seq + 1) * CHUNK_BYTES);
-            sendCmd("file_chunk", { to_webid: toWebid, file_id: fileId, seq, data: u8ToB64(slice) });
+            try {
+                if (sendCmd("file_chunk", { to_webid: toWebid, file_id: fileId, seq, data: u8ToB64(slice) }) === false) return fail();
+            } catch { return fail(); }
             _showTransferProgress(fileId, file.name, Math.round(((seq + 1) / total) * 100), "sending");
         }
         while (!failure && acked.size < total) await waitForProgress();
@@ -163,7 +172,9 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
             rec.onReceived = (ok) => { clearTimeout(timer); resolve(ok); };
             rec.onFail = () => { clearTimeout(timer); resolve(false); };
         });
-        sendCmd("file_complete", { to_webid: toWebid, file_id: fileId });
+        try {
+            if (sendCmd("file_complete", { to_webid: toWebid, file_id: fileId }) === false) rec.onFail();
+        } catch { rec.onFail(); }
         const ok = await receiptP;
         if (!ok || !current()) return fail();
         _clearTransferProgress(fileId);
@@ -279,16 +290,16 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
                 file: { filename: rec.meta.filename, mime_type: rec.meta.mime_type, size: bytes.length, data_b64: u8ToB64(bytes), ...extra },
             };
             const finish = () => {
-                if (getContext() !== rec.context) return false;
+                if (getContext() !== rec.context || _incomingFiles[event.file_id] !== rec) return false;
                 delete _incomingFiles[event.file_id];
                 sendCmd("file_received", { to_webid: fromWebid, file_id: event.file_id });
                 try { renderMessage(message); } catch (error) { console.warn('[filetransfer] committed file UI:', error); }
                 return true;
             };
             if (!persistMessage) return finish();
-            if (getContext() !== rec.context) return false;
+            if (getContext() !== rec.context || _incomingFiles[event.file_id] !== rec) return false;
             return Promise.resolve().then(() => {
-                if (getContext() !== rec.context) return false;
+                if (getContext() !== rec.context || _incomingFiles[event.file_id] !== rec) return false;
                 return persistMessage(message);
             }).then(saved => {
                 if (saved !== false) return finish();
@@ -310,21 +321,44 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
         return rememberFinalization(openFileBytes(full, s)
             .then((bytes) => render(bytes, { spoiler: s.spoiler === true, ...dims }))
             .catch(() => {
-                if (getContext() !== rec.context) return false;
+                if (getContext() !== rec.context || _incomingFiles[event.file_id] !== rec) return false;
                 _dropIncoming(event.file_id);
                 sendCmd("file_reject", { to_webid: fromWebid, file_id: event.file_id, reason: "decrypt_failed" });
                 showToast(t('file.decryptFailed', { filename: rec.meta.filename }), "error");
             }));
     }
 
+    function outgoing(fileId) {
+        const rec = _outgoingFiles[fileId];
+        if (rec && !rec.current()) {
+            clearTimeout(rec.acceptTimer);
+            rec.reject?.(new Error('context_changed'));
+            rec.onFail?.('context_changed');
+            delete _outgoingFiles[fileId];
+            _clearTransferProgress(fileId);
+            return null;
+        }
+        return rec;
+    }
+    function reset() {
+        transferEpoch++;
+        for (const [id, rec] of Object.entries(_outgoingFiles)) {
+            clearTimeout(rec.acceptTimer);
+            rec.reject?.(new Error('cancelled'));
+            rec.onFail?.('cancelled');
+            delete _outgoingFiles[id];
+            _clearTransferProgress(id);
+        }
+        for (const id of Object.keys(_incomingFiles)) _dropIncoming(id);
+    }
     function handleFileAccept(event) {
-        const rec = _outgoingFiles[event.file_id];
+        const rec = outgoing(event.file_id);
         if (rec && rec.resolve && event.from_webid === rec.toWebid) rec.resolve();
     }
     // Once accepted, a reject means the receiver could not assemble or open
     // the file; the sending loop reports that as a failed delivery.
     function handleFileReject(event) {
-        const rec = _outgoingFiles[event.file_id];
+        const rec = outgoing(event.file_id);
         if (!rec || event.from_webid !== rec.toWebid) return;
         if (rec.stage !== "offer") { rec.onFail?.(event.reason || "rejected"); return; }
         rec.reject(new Error(event.reason || "rejected"));
@@ -333,7 +367,7 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
         showToast(t('file.declined'));
     }
     function handleFileUnreachable(event) {
-        const rec = _outgoingFiles[event.file_id];
+        const rec = outgoing(event.file_id);
         if (!rec) return;
         if (rec.stage !== "offer") { rec.onFail?.("unreachable"); return; }
         rec.reject(new Error("unreachable"));
@@ -342,19 +376,19 @@ export function createFileTransfer({ sendCmd, showToast, renderMessage, getActiv
         showToast(t('file.recipientOffline'));
     }
     function handleFileChunkAck(event) {
-        _outgoingFiles[event.file_id]?.onAck?.(event.seq);
+        outgoing(event.file_id)?.onAck?.(event.seq);
     }
     function handleFileSendFailed(event) {
-        _outgoingFiles[event.file_id]?.onFail?.(event.reason || "relay_failed");
+        outgoing(event.file_id)?.onFail?.(event.reason || "relay_failed");
     }
     function handleFileReceived(event) {
-        const rec = _outgoingFiles[event.file_id];
+        const rec = outgoing(event.file_id);
         if (rec && event.from_webid === rec.toWebid) rec.onReceived?.(true);
     }
 
     return {
         MAX_FILE_BYTES, MAX_CONCURRENT_INCOMING, TRANSFER_IDLE_TIMEOUT_MS,
-        sendFileChunked,
+        sendFileChunked, reset,
         handleFileOffer, handleFileChunk, handleFileComplete,
         handleFileAccept, handleFileReject, handleFileUnreachable,
         handleFileChunkAck, handleFileSendFailed, handleFileReceived,

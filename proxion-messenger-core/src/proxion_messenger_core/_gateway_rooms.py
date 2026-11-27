@@ -3655,10 +3655,11 @@ class RoomHandlerMixin:
         content = data.get("content", "").strip()
         send_at_iso = data.get("send_at", "")
         actor = self._client_webids.get(websocket)
+        correlation = {"request_id": data["request_id"]} if isinstance(data.get("request_id"), str) and len(data["request_id"]) <= 128 else {}
 
         async def reject(message, code=None):
             event = {"type": "error", "cmd": "schedule_message", "thread_id": thread_id,
-                     "message": message}
+                     "message": message, **correlation}
             if code:
                 event["code"] = code
             await websocket.send(json.dumps(event))
@@ -3712,6 +3713,7 @@ class RoomHandlerMixin:
             return
         await websocket.send(json.dumps({
             "type": "message_scheduled",
+            **correlation,
             "id": sched_id,
             "thread_id": thread_id,
             "send_at": send_at_iso,

@@ -164,6 +164,44 @@ try {
     [...document.querySelectorAll('#message-feed .message.msg-pending')].some(el => (el.textContent || '').includes(text)), MSG);
   if (stillPending) fail(`message "${MSG}" stuck in pending state — echo never cleared .msg-pending`);
 
+  step = 'schedule-message';
+  await page.type('#message-input', 'scheduled-' + MSG);
+  await page.evaluate(() => {
+    document.getElementById('schedule-btn').click();
+    const date = new Date(Date.now() + 3600000);
+    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    document.getElementById('schedule-datetime-input').value = local;
+    document.getElementById('schedule-confirm-btn').click();
+  });
+  await page.waitForFunction(() => document.getElementById('message-input').value === ''
+    && document.getElementById('schedule-picker').style.display === 'none', { timeout: 10000 });
+
+  step = 'account-export';
+  // Observe the real downloaded blob without reading or writing user files.
+  await page.evaluate(() => {
+    const original = URL.createObjectURL;
+    URL.createObjectURL = function(blob) {
+      window.__exportPayload = blob.text().then(text => JSON.parse(text));
+      return original.call(this, blob);
+    };
+    document.getElementById('export-data-btn').click();
+  });
+  await page.waitForFunction(() => !!window.__exportPayload, { timeout: 10000 });
+  const exported = await page.evaluate(() => window.__exportPayload);
+  if (!exported.messages?.some(message => message.content === MSG)) throw Error('Export omitted the sent message');
+  if (!exported.scheduled?.some(message => message.content === 'scheduled-' + MSG)) throw Error('Export omitted the acknowledged scheduled message');
+  await page.waitForFunction(() => !document.getElementById('export-data-btn').disabled);
+
+  step = 'account-import';
+  await page.evaluate(data => {
+    const input = document.getElementById('import-file-input');
+    const transfer = new DataTransfer(); transfer.items.add(new File([JSON.stringify(data)], 'journey-export.json', { type: 'application/json' }));
+    input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
+  }, exported);
+  await page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(el => /import complete/i.test(el.textContent)), { timeout: 10000 });
+  await page.waitForFunction(() => !document.getElementById('import-data-btn').disabled);
+  console.log('  ✓ correlated scheduling, account export blob and ticketed import completed through the UI');
+
   step = 'done';
   if (fatal.length) { console.error('  page/console errors:\n   - ' + fatal.join('\n   - ')); process.exitCode = 1; }
   if (!process.exitCode) {
