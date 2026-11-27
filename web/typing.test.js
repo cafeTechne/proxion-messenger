@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import en from './locales/en.json';
 
 // Interpolate real English strings so assertions read like the UI.
@@ -21,8 +21,10 @@ beforeEach(() => {
   vi.useFakeTimers();
 });
 
-function make() {
-  return createTyping({ getSocket: () => socket, getActiveView: () => view });
+afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); });
+
+function make(over = {}) {
+  return createTyping({ getSocket: () => socket, getActiveView: () => view, ...over });
 }
 
 describe('handleTyping / updateTypingDisplay', () => {
@@ -153,5 +155,30 @@ describe('typing text', () => {
     expect(writes).toBe(before);
     t.handleTyping({ room_id: 'room-1', from_webid: 'did:key:z6MkBob' });
     expect(text).toBe('Alice and Bob are typing…');
+  });
+});
+
+
+describe('typing lifecycle', () => {
+  function input() {
+    const handlers = new Set(); return { addEventListener: (name, fn) => handlers.add(fn), removeEventListener: (name, fn) => handlers.delete(fn), fire: () => { for (const fn of handlers) fn(); }, handlers };
+  }
+  it('does not throttle the first input in a newly selected conversation', () => {
+    const el = input(), typing = make(); typing.attach(el); el.fire(); view = { type: 'room', id: 'two' }; el.fire();
+    expect(sent.map(row => row.room_id)).toEqual(['room-1', 'two']);
+  });
+  it('attach is idempotent and disposal releases its listeners and timers', () => {
+    const el = input(), typing = make(); typing.attach(el); typing.attach(el);
+    expect(el.handlers.size).toBe(1); expect(vi.getTimerCount()).toBe(1);
+    el.fire(); typing.dispose(); expect(el.handlers.size).toBe(0); expect(vi.getTimerCount()).toBe(0);
+  });
+  it('clears old-account typists even when the new view has the same ID', () => {
+    let account = 'alice'; const typing = make({ getScope: () => account }); els['typing-indicator'] = mkEl();
+    typing.handleTyping({ room_id: 'room-1', from_webid: 'bob' }); account = 'carol'; typing.updateTypingDisplay();
+    expect(els['typing-indicator'].innerText).toBe('');
+  });
+  it('treats a send race as best effort without blocking the next keystroke', () => {
+    const el = input(), typing = make(); typing.attach(el); socket.send = () => { throw Error('closed'); };
+    expect(() => el.fire()).not.toThrow(); socket.send = m => sent.push(JSON.parse(m)); el.fire(); expect(sent).toHaveLength(1);
   });
 });

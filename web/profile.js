@@ -10,8 +10,21 @@
 import { t } from './i18n.js';
 import { webidColor, timeAgo, escHtml, avatarInitial, dmFallbackName, gatewayUrl } from './util.js';
 
-export function createProfile({ getSocket, showToast, getUserPresence, getMessageMap, isBlocked, isSelf, isContact, openContactByDid, openDirectMessage, addFriend = () => {}, isSavedContact = isContact, getFriendship = () => null }) {
+export function createProfile({ getSocket, showToast, getUserPresence, getMessageMap, isBlocked, isSelf, isContact, openContactByDid, openDirectMessage, addFriend = () => {}, isSavedContact = isContact, getFriendship = () => null, getScope = () => '' }) {
     const state = { profileCardActive: null };
+    let revision = 0, cardContext = null;
+    const capture = () => { const scope = getScope(), socket = getSocket(); return () => scope === getScope() && socket === getSocket(); };
+    function closeContactProfile() {
+        revision++;
+        state._contactProfileDid = null;
+        const panel = document.getElementById('contact-profile-panel');
+        if (panel) panel.style.display = 'none';
+        const dm = document.getElementById('contact-profile-dm-btn');
+        if (dm) dm.dataset.webid = '';
+        const did = document.getElementById('contact-profile-did');
+        if (did) did.onclick = null;
+    }
+    function reset() { closeContactProfile(); hideProfileCard(); }
 
     function handlePresenceUpdate(event) {
         const { webid, status, updated_at, status_message } = event;
@@ -43,6 +56,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
     function showProfileCard(webid, displayName, x, y) {
         if (!webid) return;
         state.profileCardActive = webid;
+        cardContext = capture();
 
         // Get presence status for this user
         const presenceData = getUserPresence()[webid] || { status: "offline" };
@@ -106,7 +120,8 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
 
     function profileCardOpenDM() {
         const webid = state.profileCardActive;
-        if (!webid) return;
+        if (!webid || (cardContext && !cardContext())) { hideProfileCard(); return; }
+        const current = capture();
         hideProfileCard();
         if (openDirectMessage?.(webid)) return;
 
@@ -129,7 +144,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
                 // The resolve_did handler will add it to sidebar and we can click it
                 setTimeout(() => {
                     const newLi = document.getElementById(`nav-${navId}`);
-                    if (newLi) newLi.click();
+                    if (newLi && current()) newLi.click();
                 }, 100);
             }
         }
@@ -149,6 +164,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
 
     function profileCardAddFriend() {
         const webid = state.profileCardActive;
+        if (cardContext && !cardContext()) { hideProfileCard(); return; }
         hideProfileCard();
         const relation = getFriendship(webid);
         const available = relation ? !['friends', 'outgoing', 'loading'].includes(relation.state) : !isSavedContact?.(webid);
@@ -159,6 +175,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
         const card = document.getElementById("profile-card");
         card.classList.remove("show");
         state.profileCardActive = null;
+        cardContext = null;
     }
 
     // displayName is what the caller already shows for this person (the
@@ -168,6 +185,8 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
         if (!webid) return;
         const panel = document.getElementById("contact-profile-panel");
         if (!panel) return;
+        const stamp = ++revision, scopeCurrent = capture();
+        const current = () => stamp === revision && scopeCurrent() && state._contactProfileDid === webid;
         const live = getUserPresence?.()[webid] || {};
         const cached = {
             did: webid,
@@ -179,13 +198,17 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
         };
         _renderContactProfile(cached);
         panel.style.display = '';
-        fetch(gatewayUrl(`/profile/${encodeURIComponent(webid)}`))
+        let response;
+        try { response = fetch(gatewayUrl(`/profile/${encodeURIComponent(webid)}`)); } catch { return; }
+        return Promise.resolve(response)
             .then(r => r.ok ? r.json() : null)
             .then(d => {
-                if (!d || state._contactProfileDid !== webid) return;
+                if (!d || !current() || (d.did && d.did !== webid)) return;
+                const latest = getUserPresence?.()[webid] || {};
                 _renderContactProfile({ ...cached, ...d,
                     display_name: d.display_name || displayName,
-                    status: live.status || d.status || 'offline' });
+                    did: webid, status: latest.status || d.status || 'offline',
+                    status_message: latest.status_message ?? d.status_message ?? cached.status_message });
             })
             .catch(() => {});
     }
@@ -233,12 +256,19 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
         }
         const didEl = document.getElementById('contact-profile-did');
         if (didEl) {
-            didEl.onclick = () => navigator.clipboard.writeText(d.did || '').then(() => showToast(t('profile.didCopied')));
+            const current = capture(), stamp = revision;
+            didEl.onclick = async () => {
+                if (!current() || stamp !== revision) return;
+                try {
+                    await navigator.clipboard.writeText(d.did || '');
+                    if (current() && stamp === revision) showToast(t('profile.didCopied'));
+                } catch { if (current() && stamp === revision) showToast(t('common.updateFailed')); }
+            };
         }
     }
 
     return {
         handlePresenceUpdate, updatePresence, showProfileCard, profileCardOpenDM,
-        hideProfileCard, showContactProfile, _renderContactProfile, state, updateFriendAction, profileCardAddFriend,
+        hideProfileCard, showContactProfile, closeContactProfile, reset, _renderContactProfile, state, updateFriendAction, profileCardAddFriend,
     };
 }

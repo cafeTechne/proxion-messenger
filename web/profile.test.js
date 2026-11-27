@@ -38,7 +38,7 @@ function make(over = {}) {
     openContactByDid: over.openContactByDid,
     openDirectMessage: over.openDirectMessage,
     addFriend: over.addFriend, isSelf: over.isSelf, isBlocked: over.isBlocked, isContact: over.isContact,
-    getFriendship: over.getFriendship,
+    getFriendship: over.getFriendship, getScope: over.getScope,
   });
   return { profile, sent, userPresence, messageMap };
 }
@@ -196,5 +196,35 @@ describe('Add friend entry points', () => {
     profile.updateFriendAction(button, 'new');
     expect(button.disabled).toBe(false);
     expect(button.textContent).toBe('btn.addFriend');
+  });
+});
+
+
+describe('contact profile request ownership', () => {
+  const flush = async () => { for (let n = 0; n < 6; n++) await Promise.resolve(); };
+  it('keeps the newest response for repeated opens of the same DID', async () => {
+    const requests = []; global.fetch = vi.fn(() => new Promise(resolve => requests.push(resolve)));
+    const { profile } = make(); profile.showContactProfile('bob', 'First'); profile.showContactProfile('bob', 'Second');
+    requests[1]({ ok: true, json: async () => ({ did: 'bob', display_name: 'New' }) }); await flush();
+    requests[0]({ ok: true, json: async () => ({ did: 'bob', display_name: 'Old' }) }); await flush();
+    expect(els['contact-profile-name'].textContent).toBe('New');
+  });
+  it.each(['account', 'socket', 'close'])('rejects a late response after %s replacement', async kind => {
+    let resolve, scope = 'alice'; global.fetch = vi.fn(() => new Promise(r => { resolve = r; }));
+    const options = { getScope: () => scope }; const { profile } = make(options);
+    profile.showContactProfile('bob', 'Visible');
+    if (kind === 'account') scope = 'carol';
+    if (kind === 'socket') options.socket = { readyState: 1, send: vi.fn() };
+    if (kind === 'close') profile.closeContactProfile();
+    resolve({ ok: true, json: async () => ({ did: 'bob', display_name: 'Late' }) }); await flush();
+    expect(els['contact-profile-name'].textContent).not.toBe('Late');
+  });
+  it('uses presence received while the profile request was pending', async () => {
+    let resolve; global.fetch = vi.fn(() => new Promise(r => { resolve = r; }));
+    const userPresence = { bob: { status: 'away' } }; const { profile } = make({ userPresence });
+    profile.showContactProfile('bob', 'Bob'); userPresence.bob = { status: 'online', status_message: 'Here' };
+    resolve({ ok: true, json: async () => ({ did: 'bob', status: 'offline' }) }); await flush();
+    expect(els['contact-profile-status'].innerHTML).toContain('online');
+    expect(els['contact-profile-status-msg'].textContent).toBe('Here');
   });
 });

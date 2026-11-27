@@ -253,3 +253,41 @@ describe('shared pin reference navigation', () => {
             timestamp: '2026-11-26T00:00:00.000Z', reference_target: 'https://pod.example/room/2026/11/26/chat.ttl#m' });
     });
 });
+
+
+describe('pin failure admission and access', () => {
+  it('turns a synchronous read failure into a retryable panel error', async () => {
+    const readPins = vi.fn().mockImplementationOnce(() => { throw Error('offline'); }).mockResolvedValue({ ok: true, pins: [] });
+    const { pins, sent } = make({ readPins }); const rows = [];
+    document.getElementById('pin-list').appendChild = row => rows.push(row);
+    await pins.showPinPanel(); expect(rows[0].textContent).toBe('btn.retry');
+    await rows[0].onclick(); expect(document.getElementById('pin-list').innerHTML).toContain('pin.noneP');
+    expect(sent).toEqual([]); pins.closePinPanel();
+  });
+  it('reports a synchronous save failure without falling through to gateway commands', async () => {
+    const onSaveFailed = vi.fn(); const { pins, sent } = make({ onSaveFailed, savePin: () => { throw Error('offline'); } });
+    await pins.pinMsg('one'); expect(onSaveFailed).toHaveBeenCalledOnce(); expect(sent).toEqual([]);
+  });
+  it('closes and cleans up when access is revoked during a read', async () => {
+    let resolve, allowed = true; const unwatch = vi.fn(), clearTimer = vi.fn();
+    const { pins } = make({ readPins: () => new Promise(r => { resolve = r; }), canRead: () => allowed, watchPins: () => unwatch, clearTimer });
+    const done = pins.showPinPanel(); allowed = false; resolve({ ok: true, pins: [{ message_id: 'one', content: 'private' }] }); await done;
+    expect(document.getElementById('pin-panel').style.display).toBe('none');
+    expect(unwatch).toHaveBeenCalledOnce(); expect(clearTimer).toHaveBeenCalledOnce();
+  });
+  it('refuses unpin controls bound to another thread', () => {
+    const onUnavailable = vi.fn(); const { pins, sent } = make({ onUnavailable });
+    pins.unpinMsg('one', 'room:other-room'); expect(sent).toEqual([]); expect(onUnavailable).toHaveBeenCalledOnce();
+  });
+});
+it('offers retry for an offline gateway pin panel and requests the same thread after reconnect', async () => {
+  const socket = { readyState: 3, send: vi.fn() }, { pins } = make({ socket });
+  const rows = []; document.getElementById('pin-list').appendChild = row => rows.push(row);
+  pins.showPinPanel(); expect(rows[0].textContent).toBe('btn.retry'); expect(socket.send).not.toHaveBeenCalled();
+  socket.readyState = 1; rows[0].onclick();
+  expect(JSON.parse(socket.send.mock.calls[0][0])).toEqual({ cmd: 'get_pins', thread_id: 'room:room-1' }); pins.closePinPanel();
+});
+it('reports failed gateway pin admission without throwing from the menu handler', () => {
+  const onSaveFailed = vi.fn(), { pins } = make({ socket: { readyState: 1, send: () => { throw Error('closed'); } }, onSaveFailed });
+  expect(() => pins.pinMsg('one')).not.toThrow(); expect(onSaveFailed).toHaveBeenCalledWith({ reason: 'offline' });
+});

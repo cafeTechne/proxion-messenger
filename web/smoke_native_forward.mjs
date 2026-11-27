@@ -64,6 +64,9 @@ async function forward(page, id, destination) {
     await page.waitForSelector('#ctx-forward', { visible: true });
     await wait(page, () => document.getElementById('ctx-menu')?.contains(document.activeElement));
     await page.focus('#ctx-forward'); await page.keyboard.press('Enter'); await page.waitForSelector('#forward-modal', { visible: true });
+    // The modal schedules initial focus on animation frame. Wait for it before
+    // selecting a destination, so it cannot steal the fixture's Enter key.
+    await wait(page, () => document.getElementById('forward-modal')?.contains(document.activeElement));
     const selector = `[data-forward-thread-id="${destination}"]`;
     await page.waitForSelector(selector, { visible: true }); await page.focus(selector); await page.keyboard.press('Enter');
     await page.waitForSelector('#forward-modal', { hidden: true });
@@ -162,8 +165,12 @@ try {
     await wait(a, text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].some(row => row.textContent.includes(text)), roomText);
     const roomSource = await a.evaluate(text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].find(row => row.textContent.includes(text)).id.slice(4), roomText);
     await forward(a, roomSource, room2);
-    await wait(a, text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].some(row => row.textContent.includes(text)), roomText);
-    await wait(a, text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].some(row => row.textContent.includes(text) && !row.classList.contains('msg-pending')), roomText);
+    // Closing the picker is not admission. Require the fresh copy in the
+    // destination before reload; the source row has identical text already.
+    await wait(a, ({ destination, source, text }) => document.getElementById('nav-' + destination)?.classList.contains('active')
+        && [...document.querySelectorAll('#message-feed [id^="msg-"]')].some(row => row.id !== 'msg-' + source
+            && row.textContent.includes(text) && !row.classList.contains('msg-pending')),
+    { destination: room2, source: roomSource, text: roomText });
     step = 'ordinary-room-forward-reload';
     await a.reload({ waitUntil: 'load' }); await online(a); await open(a, room2);
     await wait(a, text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].filter(row => row.textContent.includes(text)).length === 1, roomText);
@@ -177,6 +184,6 @@ try {
     console.log('  ✓ real recorded voice remains playable after Forward; later text decrypts and no private source uses forward_message/plaintext metadata');
     console.log('SMOKE PASSED');
 } catch (error) { console.error(`  ✗ [${step}] ${error.stack}`);
-    for (const page of await browser?.pages() || []) console.error('browser diagnostics', await page.evaluate(() => ({ feed: document.getElementById('message-feed')?.innerText, frames: window.__forwardFrames?.slice(-8) })).catch(() => null));
+    for (const page of await browser?.pages() || []) console.error('browser diagnostics', await page.evaluate(() => ({ feed: document.getElementById('message-feed')?.innerText, active: document.activeElement?.outerHTML, toasts: [...document.querySelectorAll('.toast')].map(el => el.textContent), console: window.__forwardErrors, frames: window.__forwardFrames?.slice(-8) })).catch(() => null));
     process.exitCode = 1; }
 finally { if (browser) await browser.close(); for (const gateway of gateways.reverse()) await gateway.stop(); }

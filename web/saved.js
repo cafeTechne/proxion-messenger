@@ -43,7 +43,10 @@ function _open() {
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
-    return _dbPromise;
+    const opening = _dbPromise;
+    // Retire only this failed open; a newer account may already be opening.
+    opening.catch(() => { if (_dbPromise === opening) { _dbPromise = null; _openName = null; } });
+    return opening;
 }
 function accountContext() {
     const name = accountDbName(DB_NAME);
@@ -92,7 +95,7 @@ async function putSaved(snapshot, toggle, context = accountContext()) {
         });
     });
 }
-export function toggleSaved(snapshot) { return putSaved(snapshot, true); }
+export function toggleSaved(snapshot, context = accountContext()) { return putSaved(snapshot, true, context); }
 export function removeSaved(id, context = accountContext()) {
     return transaction('readwrite', context, (store, finish, safe) => {
         safe(() => { store.delete(id); finish(true); });
@@ -227,10 +230,17 @@ export function createSaved({ showToast, jumpToMsg, navigateReference = null, ge
             rm.textContent = t('saved.remove');
             rm.className = 'link-btn';
             rm.addEventListener('click', async () => {
+                if (rm.disabled) return;
                 if (!current()) { if (stamp === epoch) reset(); return; }
-                await removeSaved(row.id).catch(() => {});
+                const storageContext = accountContext();
+                rm.disabled = true;
+                try { await removeSaved(row.id, storageContext); }
+                catch {
+                    if (current()) { rm.disabled = false; showToast(t('common.updateFailed')); }
+                    return;
+                }
+                if (storageContext.current()) podSyncRemoveSavedMessage(row.id).catch(() => {});
                 if (!current()) { if (stamp === epoch) reset(); return; }
-                podSyncRemoveSavedMessage(row.id).catch(() => {});   // R62
                 renderSaved();
             });
             actions.appendChild(jump);
@@ -248,11 +258,13 @@ export function createSaved({ showToast, jumpToMsg, navigateReference = null, ge
         const current = () => scope === getScope() && stamp === epoch;
         try {
             const snapshot = snapshotFromMessage(msg, view);
-            const r = await toggleSaved(snapshot);
-            if (!current()) { if (stamp === epoch) reset(); return; }
+            const storageContext = accountContext();
+            const r = await toggleSaved(snapshot, storageContext);
+            if (!storageContext.current()) return;
             // R62: mirror the change to the pod (no-op unless sync opted in)
             if (r === 'saved') podSyncSavedMessage({ ...snapshot, addedAt: Date.now() }).catch(() => {});
             else podSyncRemoveSavedMessage(snapshot.id).catch(() => {});
+            if (!current()) { if (stamp === epoch) reset(); return; }
             showToast(t(r === 'saved' ? 'saved.added' : 'saved.removedToast'));
             if (document.getElementById('saved-panel')?.style.display !== 'none') renderSaved();
         } catch (_) {

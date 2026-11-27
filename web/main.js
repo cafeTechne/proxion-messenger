@@ -494,12 +494,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
             _resetAccountTransfers();
             _resetLegacyTransfers();
+            _resetProfile();
+            _resetEditing();
+            _resetTyping();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -852,9 +855,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // dispatch and renderer also touch them) and are injected by reference.
         const {
             handlePresenceUpdate, updatePresence, showProfileCard, profileCardOpenDM,
-            hideProfileCard, showContactProfile, state: profileState, updateFriendAction, profileCardAddFriend,
+            hideProfileCard, showContactProfile, closeContactProfile, reset: resetProfile, state: profileState, updateFriendAction, profileCardAddFriend,
         } = createProfile({
             getSocket: () => socket, showToast,
+            getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration(), gatewayHttpBase()]),
             getUserPresence: () => userPresence, getMessageMap: () => messageMap,
             isBlocked: (webid) => blocks.isBlocked(webid),
             isSelf: (webid) => !!webid && (webid === selfWebId || webid === clientDid),
@@ -866,6 +870,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             addFriend: (webid) => _openAddFriend(webid),
             getFriendship: webid => transport.mode === 'web' ? _browserFriends?.stateFor(webid) || { state: 'loading' } : null,
         });
+        _resetProfile = resetProfile;
         // R66: optimistic-send failure tracking (mark unconfirmed messages failed + retry).
         // Browser build: the pod session and network state (podhealth.js), set
         // once the pod socket is installed. Null in gateway mode.
@@ -1372,6 +1377,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const edit = createEdit({
             getSocket: () => socket, getActiveView: () => activeView,
             getClientDid: () => clientDid, getMessageMap: () => messageMap,
+            getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration(), _referenceViewRevision]),
             sealEdit: (view, mid, text) => secondary.sealEdit(view, mid, text),
             onSealFailed: _onSealFailed,
             send: _sendOrQueue,
@@ -1386,6 +1392,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             onEditFailed: result => { if (result?.reason !== 'cancelled') showToast(t(result?.reason === 'conflict' ? 'msg.editConflict' : 'msg.changeFailed')); },
         });
         const { startEdit, commitEdit, cancelEdit, handleMessageEdited } = edit;
+        _resetEditing = () => edit.reset();
         // Mute: mutedThreads is a host-owned Set (read by renderer/dispatch),
         // injected by reference and mutated in place.
         const { muteThread, unmuteThread } = createMute({
@@ -1422,7 +1429,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             createAddress({ showToast, showCopyModal });
         // Typing indicators: owns typingUsers + outgoing throttle; call
         // typing.attach(inputEl) once the message input exists.
-        const typing = createTyping({ getSocket: () => socket, getActiveView: () => activeView, resolveName: resolvePeerName });
+        const typing = createTyping({ getSocket: () => socket, getActiveView: () => activeView, resolveName: resolvePeerName, getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration()]) });
+        _resetTyping = () => typing.reset();
+        window.addEventListener('pagehide', () => typing.dispose());
+        window.addEventListener('pageshow', () => typing.attach(document.getElementById('message-input')));
         const { handleTyping } = typing;
         // Room members panel (no host state). requestRoomMembers comes from rooms.js.
         const { toggleMembersPanel, renderMembersPanel } = createMembers({
@@ -1855,7 +1865,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             addRoomToSidebar, renameRoomInSidebar, populateSidebar, _navigateToThread,
         } = createView({
             getSocket: () => socket,
-            setActiveView: (v) => { _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
+            setActiveView: (v) => { _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
             setMessageMap: (m) => { messageMap = m; },
             setAllMessages: (a) => { allMessages = a; },
             setCurrentRoomMembers: (c) => { currentRoomMembers = c; },
@@ -7981,7 +7991,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         composerEmoji.attach(document.getElementById("message-input"));
         // R59E: saved messages (private bookmarks)
         const savedMsgs = createSaved({ showToast, getScope: _referenceScope, navigateReference: reference => _referenceNavigation.navigate(reference) });
-        _resetReferencePanels = () => { _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); };
+        _resetReferencePanels = () => { _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); edit.reset(); closeContactProfile(); typing.reset(); };
         savedMsgs.wireSaved();
         // Re-render the Saved list after a deleted/expired message took its bookmark.
         function _refreshSavedPanel(removed) {
@@ -8524,10 +8534,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             attachListener('#pin-panel-btn', 'click', showPinPanel);
 
             // Contact profile panel: Close button
-            attachListener('#contact-profile-close', 'click', () => {
-                const p = document.getElementById('contact-profile-panel');
-                if (p) p.style.display = 'none';
-            });
+            attachListener('#contact-profile-close', 'click', closeContactProfile);
 
             // Contact profile panel: Send DM button
             // (It used to fill the Add contact dialog, whose opener clears the
@@ -8535,8 +8542,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             attachListener('#contact-profile-dm-btn', 'click', () => {
                 const webid = document.getElementById('contact-profile-dm-btn')?.dataset.webid;
                 if (webid) {
-                    const p = document.getElementById('contact-profile-panel');
-                    if (p) p.style.display = 'none';
+                    closeContactProfile();
                     if (!_openDirectMessage(webid) && socket?.readyState === WebSocket.OPEN) {
                         socket.send(JSON.stringify({ cmd: "resolve_did", did: webid }));
                     }
@@ -8546,9 +8552,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             // Fix: remove/revoke a contact (revoke_contact had no UI).
             attachListener('#contact-profile-remove-btn', 'click', () => {
                 const webid = document.getElementById('contact-profile-dm-btn')?.dataset.webid;
-                _confirmRemoveContact(webid, () => {
-                    document.getElementById('contact-profile-panel').style.display = 'none';
-                });
+                _confirmRemoveContact(webid, closeContactProfile);
             });
 
             // Message feed: Scroll to bottom button

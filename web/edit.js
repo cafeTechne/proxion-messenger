@@ -15,8 +15,22 @@ import { supportsFieldSizing } from './util.js';
 // sent and onSealFailed() is called.
 // send (optional): queues the command while offline (connection.js
 // socketSendOrQueue) instead of dropping it into a closed socket.
-export function createEdit({ getSocket, getActiveView, getClientDid, getMessageMap, sealEdit, onSealFailed, send = null, saveEdit = null, canEdit = () => true, onEditFailed = () => {}, refreshEditedMessage = null }) {
+export function createEdit({ getSocket, getActiveView, getClientDid, getMessageMap, sealEdit, onSealFailed, send = null, saveEdit = null, canEdit = () => true, onEditFailed = () => {}, refreshEditedMessage = null, getScope = () => '' }) {
     const state = { editingMsgId: null };
+    let epoch = 0;
+    function capture() {
+        const view = { ...getActiveView() }, scope = getScope(), socket = getSocket(), actor = getClientDid(), stamp = epoch;
+        return { view, current: () => stamp === epoch && scope === getScope() && socket === getSocket()
+            && actor === getClientDid() && view.id === getActiveView()?.id && view.type === getActiveView()?.type
+            && (view.peerWebid || '') === (getActiveView()?.peerWebid || '') && canEdit() };
+    }
+    function reset() {
+        if (state.editingMsgId && state._context?.current()) cancelEdit(state.editingMsgId);
+        else {
+            epoch++; state.editingMsgId = null; state._input = null;
+            state._saving = null; state._origTextEl = null; state._context = null;
+        }
+    }
 
     // Grow the edit box with its content, up to about 40% of the viewport.
     // Where CSS field-sizing: content is supported, style.css does it.
@@ -44,6 +58,7 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
         }
         const textEl = msgEl.querySelector(".msg-text") || msgEl.querySelector(".poll-card");
         if (!textEl) return;
+        epoch++;
         const original = getMessageMap()[msgId]?.content ?? textEl.innerText;
         state.editingMsgId = msgId;
         // Multi-line editor: Enter saves, Shift+Enter adds a newline, Escape
@@ -93,7 +108,8 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
         inp.oninput = () => _autoGrow(inp);
         state._origTextEl = textEl;
         state._original = original;
-        state._view = { ...getActiveView() };
+        state._context = capture();
+        state._view = state._context.view;
         state._revision = getMessageMap()[msgId]?.revision_id || "";
         state._input = inp;
         state._saving = null;
@@ -105,75 +121,72 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
     }
 
     async function commitEdit(msgId, newContent) {
-        const socket = getSocket();
-        const activeView = getActiveView();
-        if ((!socket && !send) || !activeView || !newContent.trim()) return;
-        if (state._saving) return;
-        if (saveEdit) {
-            const input = state._input;
-            const pending = saveEdit(state._view || activeView, msgId, newContent.trim(), state._revision || '');
-            if (pending) {
-                state._saving = input;
-                if (input) input.disabled = true;
-                let result;
-                try { result = await pending; } catch { result = { ok: false }; }
-                if (state._saving === input) state._saving = null;
-                if (state.editingMsgId !== msgId || state._input !== input) return;
-                if (input) input.disabled = false;
-                const view = getActiveView();
-                if (view?.id !== state._view?.id || view?.type !== state._view?.type) return;
-                if (!result?.ok) { onEditFailed(result); return; }
-                cancelEdit(msgId);
-                handleMessageEdited({ message_id: msgId, new_content: result.message.content,
-                    edited_at: result.message.edited_at, revision_id: result.message.revision_id });
-                return;
+        const socket = getSocket(), activeView = getActiveView();
+        if ((!socket && !send) || !activeView || !newContent.trim() || !canEdit()) return false;
+        if (state._saving || (state.editingMsgId && state.editingMsgId !== msgId)) return false;
+        const context = state._context || capture();
+        if (!context.current()) return false;
+        const view = context.view, input = state._input, token = {};
+        const current = () => context.current() && state._saving === token;
+        state._saving = token;
+        if (input) input.disabled = true;
+        try {
+            if (saveEdit) {
+                const pending = saveEdit(view, msgId, newContent.trim(), state._revision || '');
+                if (pending) {
+                    let result;
+                    try { result = await pending; } catch { result = { ok: false }; }
+                    if (!current()) return false;
+                    if (!result?.ok || !result.message) { onEditFailed(result || { ok: false }); return false; }
+                    cancelEdit(msgId);
+                    handleMessageEdited({ message_id: msgId, new_content: result.message.content,
+                        edited_at: result.message.edited_at, revision_id: result.message.revision_id });
+                    return true;
+                }
             }
-        }
-        const _send = send || ((p) => socket.send(JSON.stringify(p)));
-        const original = state._original;
-        const isLocal = activeView.local || activeView.type === "local_room" || activeView.type === "local_dm";
-        let payload;
-        if (isLocal) {
-            payload = { cmd: "edit_local_message", message_id: msgId, thread_id: activeView.id, content: newContent.trim(), from_webid: getClientDid() };
-        } else {
-            payload = { cmd: "edit_message", message_id: msgId, content: newContent.trim() };
-            if (activeView.type === "dm") payload.cert_id = activeView.id;
-            else payload.room_id = activeView.id;
-        }
-        const isDm = activeView.type === "dm" || activeView.type === "local_dm";
-        if (isDm && sealEdit) {
-            // Sealed send is async; a failure puts the old text back.
-            Promise.resolve().then(() => sealEdit(activeView, msgId, payload.content))
-                .then((sealed) => { _send(sealed ? { ...payload, ...sealed } : payload); })
-                .catch(() => {
-                    const el = document.getElementById(`msg-${msgId}`)?.querySelector(".msg-text");
-                    if (el && original != null) el.innerText = original;
-                    if (onSealFailed) onSealFailed();
-                });
-        } else {
-            _send(payload);
-        }
-        state.editingMsgId = null;
-        // Immediately restore UI — server will confirm via message_edited event
-        const msgEl = document.getElementById(`msg-${msgId}`);
-        if (msgEl) {
-            const inp = msgEl.querySelector(".edit-input");
-            if (inp) {
-                _refocusComposerIf(inp);
-                const span = document.createElement("span");
-                span.className = "msg-text";
-                span.setAttribute("dir", "auto");
-                span.innerText = newContent.trim();
-                inp.replaceWith(span);
+            const local = view.local || view.type === 'local_room' || view.type === 'local_dm';
+            let payload = local
+                ? { cmd: 'edit_local_message', message_id: msgId, thread_id: view.id, content: newContent.trim(), from_webid: getClientDid() }
+                : { cmd: 'edit_message', message_id: msgId, content: newContent.trim(),
+                    ...(view.type === 'dm' ? { cert_id: view.id } : { room_id: view.id }) };
+            if ((view.type === 'dm' || view.type === 'local_dm') && sealEdit) {
+                let sealed;
+                try { sealed = await sealEdit(view, msgId, payload.content); }
+                catch { if (current()) onSealFailed?.(); return false; }
+                if (!current()) return false;
+                if (sealed) payload = { ...payload, ...sealed };
             }
-            msgEl.querySelector(".edit-actions")?.remove();
+            if (!current()) return false;
+            if (!send && socket.readyState !== 1) { onEditFailed({ reason: 'offline' }); return false; }
+            const admitted = send ? send(payload) : socket.send(JSON.stringify(payload));
+            if (admitted === false) { onEditFailed({ reason: 'offline' }); return false; }
+            // Optimistic display follows successful send/queue admission only.
+            state.editingMsgId = null;
+            const msgEl = document.getElementById(`msg-${msgId}`);
+            if (msgEl) {
+                const inp = msgEl.querySelector('.edit-input');
+                if (inp) {
+                    _refocusComposerIf(inp);
+                    const span = document.createElement('span');
+                    span.className = 'msg-text'; span.setAttribute('dir', 'auto');
+                    span.innerText = newContent.trim(); inp.replaceWith(span);
+                }
+                msgEl.querySelector('.edit-actions')?.remove();
+            }
+            state._origTextEl = null; state._input = null; state._context = null;
+            return true;
+        } catch {
+            if (current()) onEditFailed({ ok: false });
+            return false;
+        } finally {
+            if (state._saving === token) { state._saving = null; if (input) input.disabled = false; }
         }
-        state._origTextEl = null;
     }
 
     // Put the message text back as it was. `original` is only used when the
     // rendered element was not kept (it normally is, markdown intact).
     function cancelEdit(msgId, original) {
+        epoch++;
         const msgEl = document.getElementById(`msg-${msgId}`);
         if (msgEl) {
             const inp = msgEl.querySelector(".edit-input");
@@ -194,6 +207,7 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
         state._origTextEl = null;
         state.editingMsgId = null;
         state._input = null;
+        state._context = null;
         state._saving = null;
         refreshEditedMessage?.(msgId);
     }
@@ -228,5 +242,5 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
         tag.innerText = editedTime ? t('msg.editedAt', { time: editedTime }) : t('msg.edited');
     }
 
-    return { startEdit, commitEdit, cancelEdit, handleMessageEdited, state };
+    return { startEdit, commitEdit, cancelEdit, handleMessageEdited, reset, state };
 }

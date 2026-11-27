@@ -2,7 +2,7 @@
 // "typing" command on keystroke. All state (who's typing, the outgoing
 // throttle) is cluster-owned and lives in `state`.
 //
-// createTyping({ getSocket, getActiveView, resolveName }): getters return the
+// createTyping({ getSocket, getActiveView, resolveName, getScope = () => '' }): getters return the
 // reassignable host socket / activeView; resolveName(webid) returns a display
 // name or a falsy value. Call attach(inputEl) once the message input exists;
 // it wires the keystroke listener and starts the staleness sweep interval.
@@ -29,14 +29,29 @@ export function typingText(webids, resolveName) {
     return t("typing.several");
 }
 
-export function createTyping({ getSocket, getActiveView, resolveName }) {
+export function createTyping({ getSocket, getActiveView, resolveName, getScope = () => '' }) {
     const state = {
         typingUsers: {},      // webid -> timestamp of last "typing" event
         typingViewId: null,   // the view typingUsers belongs to
         typingThrottled: false,
     };
 
+    let context = null, input = null, sweep = null, throttleTimer = null;
+    function reset() {
+        context = null; state.typingUsers = {}; state.typingViewId = null; state.typingThrottled = false;
+        if (throttleTimer !== null) { clearTimeout(throttleTimer); throttleTimer = null; }
+        const el = document.getElementById('typing-indicator');
+        if (el && el.innerText !== '') el.innerText = '';
+    }
+    function synchronize() {
+        const scope = getScope(), socket = getSocket(), view = getActiveView();
+        if (!context || context.scope !== scope || context.socket !== socket || context.id !== view?.id || context.type !== view?.type) {
+            reset(); context = { scope, socket, id: view?.id, type: view?.type };
+        }
+    }
     function handleTyping(event) {
+        synchronize();
+        if (typeof event.from_webid !== 'string' || !event.from_webid) return;
         const id = event.room_id || event.cert_id;
         const activeView = getActiveView();
         if (!activeView || activeView.id !== id) return;
@@ -46,6 +61,7 @@ export function createTyping({ getSocket, getActiveView, resolveName }) {
     }
 
     function updateTypingDisplay() {
+        synchronize();
         // Typists belong to one view: switching rooms must not carry the
         // previous room's "X is typing" over for the rest of its 4 s.
         if (state.typingViewId !== (getActiveView()?.id ?? null)) {
@@ -64,25 +80,28 @@ export function createTyping({ getSocket, getActiveView, resolveName }) {
         if (el.innerText !== text) el.innerText = text;
     }
 
+    function outgoing() {
+        synchronize();
+        const socket = getSocket(), view = getActiveView();
+        if (!socket || socket.readyState !== 1 || !view || state.typingThrottled) return;
+        const payload = { cmd: 'typing',
+            ...(view.type === 'dm' || view.type === 'local_dm' ? { cert_id: view.id } : { room_id: view.id }) };
+        try { if (socket.send(JSON.stringify(payload)) === false) return; }
+        catch { return; } // A ready socket can close between the check and send.
+        state.typingThrottled = true;
+        throttleTimer = setTimeout(() => { state.typingThrottled = false; throttleTimer = null; }, 3000);
+    }
+    function dispose() {
+        input?.removeEventListener?.('input', outgoing); input = null;
+        if (sweep !== null) { clearInterval(sweep); sweep = null; }
+        reset();
+    }
     function attach(inputEl) {
-        setInterval(updateTypingDisplay, 1000);
-        if (!inputEl) return;
-        inputEl.addEventListener("input", () => {
-            const socket = getSocket();
-            const activeView = getActiveView();
-            // send() throws while the socket is CONNECTING; typing is best-effort.
-            if (!socket || socket.readyState !== 1 || !activeView || state.typingThrottled) return;
-            const payload = { cmd: "typing" };
-            if (activeView.type === "dm" || activeView.type === "local_dm") {
-                payload.cert_id = activeView.id;
-            } else {
-                payload.room_id = activeView.id;
-            }
-            socket.send(JSON.stringify(payload));
-            state.typingThrottled = true;
-            setTimeout(() => { state.typingThrottled = false; }, 3000);
-        });
+        if (input === inputEl && sweep !== null) return;
+        dispose(); input = inputEl;
+        sweep = setInterval(updateTypingDisplay, 1000);
+        input?.addEventListener('input', outgoing);
     }
 
-    return { handleTyping, updateTypingDisplay, attach, state };
+    return { handleTyping, updateTypingDisplay, attach, reset, dispose, state };
 }

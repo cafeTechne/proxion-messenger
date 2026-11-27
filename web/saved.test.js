@@ -14,6 +14,8 @@ vi.mock('./auth.js', () => ({
     podStorageRoot: () => _h.root,
 }));
 
+import * as pod from './pod.js';
+
 import {
     toggleSaved, listSaved, removeSaved, snapshotFromMessage, MAX_SAVED,
     forgetSavedMessage, forgetSavedExpired, upsertSaved, createSaved,
@@ -195,4 +197,49 @@ describe('Saved account-bound transactions and reference UI', () => {
         _h.acct = crypto.randomUUID(); await jump.listeners.click();
         expect(navigateReference).toHaveBeenCalledOnce(); expect(panel.style.display).toBe('none'); expect(list.children).toEqual([]);
     });
+});
+
+
+describe('Saved failure recovery', () => {
+    it('retries a database open after a transient failure', async () => {
+        _h.acct = crypto.randomUUID();
+        const spy = vi.spyOn(indexedDB, 'open').mockImplementationOnce(() => { throw Error('temporary open failure'); });
+        try { await expect(listSaved()).rejects.toThrow(); } finally { spy.mockRestore(); }
+        expect(await listSaved()).toEqual([]);
+    });
+    it('does not delete the pod copy when local Remove fails, and retries successfully', async () => {
+        _h.acct = crypto.randomUUID(); await toggleSaved(snapshotFromMessage(msg('keep-me'), view));
+        const element = () => ({ style: {}, dataset: {}, children: [], listeners: {}, appendChild(row) { this.children.push(row); },
+            addEventListener(type, fn) { this.listeners[type] = fn; }, set innerHTML(value) { this.html = value; this.children = []; }, get innerHTML() { return this.html || ''; } });
+        const list = element(), panel = element(); panel.style.display = 'block';
+        global.document = { getElementById: id => id === 'saved-list' ? list : panel, createElement: element };
+        const showToast = vi.fn(), mirror = vi.spyOn(pod, 'podSyncRemoveSavedMessage').mockResolvedValue(undefined);
+        const controller = createSaved({ showToast }); await controller.renderSaved();
+        const remove = list.children[0].children[2].children[1];
+        const deletion = vi.spyOn(IDBObjectStore.prototype, 'delete').mockImplementationOnce(() => { throw Error('storage failure'); });
+        try {
+            await remove.listeners.click(); expect(mirror).not.toHaveBeenCalled();
+            expect(showToast).toHaveBeenCalledWith('common.updateFailed');
+            expect((await listSaved()).map(row => row.id)).toEqual(['keep-me']);
+            deletion.mockRestore(); await remove.listeners.click();
+            expect(await listSaved()).toEqual([]); expect(mirror).toHaveBeenCalledOnce();
+        } finally { deletion.mockRestore(); mirror.mockRestore(); }
+    });
+});
+it('mirrors a committed bookmark change even when its panel closes during the transaction', async () => {
+    _h.acct = crypto.randomUUID();
+    const panel = { style: { display: 'none' } }, list = { innerHTML: '' };
+    global.document = { getElementById: id => id === 'saved-list' ? list : panel };
+    const showToast = vi.fn(), controller = createSaved({ showToast });
+    const mirror = vi.spyOn(pod, 'podSyncSavedMessage').mockResolvedValue(undefined);
+    const put = IDBObjectStore.prototype.put;
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (...args) {
+        const request = put.apply(this, args); request.addEventListener('success', () => controller.reset(), { once: true }); return request;
+    });
+    try {
+        await controller.toggleBookmark(msg('closed-panel'), view);
+        expect((await listSaved()).map(row => row.id)).toEqual(['closed-panel']);
+        expect(mirror).toHaveBeenCalledOnce(); expect(showToast).not.toHaveBeenCalled();
+        expect(panel.style.display).toBe('none');
+    } finally { spy.mockRestore(); mirror.mockRestore(); }
 });

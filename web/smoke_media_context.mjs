@@ -98,6 +98,8 @@ try {
     await page.click('#voice-record-btn'); await wait(() => !!window.__resumeRecording);
     await page.click('#voice-record-cancel'); await page.click('#voice-record-btn');
     await wait(() => document.getElementById('voice-recording-bar')?.classList.contains('active'));
+    await wait(() => window.__replacementRecording?.getTracks().some(track => track.readyState === 'live')
+        && document.getElementById('voice-recording-bar')?.classList.contains('active'));
     await page.evaluate(() => window.__resumeRecording());
     await wait(() => window.__heldRecording.getTracks().every(track => track.readyState === 'ended'));
     if (!await page.evaluate(() => window.__replacementRecording.getTracks().some(track => track.readyState === 'live')

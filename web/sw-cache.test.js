@@ -59,8 +59,8 @@ describe('service worker fetch handler', () => {
     let sw;
     beforeEach(() => { sw = loadSW(); });
 
-    it('bumps the cache name to v341 (evicts stale caches on upgrade)', () => {
-        expect(SRC).toContain('proxion-shell-v341');
+    it('bumps the cache name to v342 (evicts stale caches on upgrade)', () => {
+        expect(SRC).toContain('proxion-shell-v342');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 

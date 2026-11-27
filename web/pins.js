@@ -25,7 +25,7 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
     const saves = new Map();
     const sameView = view => getActiveView()?.id === view.id && getActiveView()?.type === view.type;
     function current() {
-        return context && sameView(context.view) && context.session === getSessionId()
+        return context && canRead(context.view) && sameView(context.view) && context.session === getSessionId()
             && document.getElementById('pin-panel').style.display !== 'none';
     }
     function closePinPanel() {
@@ -33,6 +33,12 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
         if (unwatch) { try { unwatch(); } catch { /* cleanup continues */ } unwatch = null; }
         if (timer !== null) { clearTimer(timer); timer = null; }
         document.getElementById('pin-panel').style.display = 'none';
+        const list = document.getElementById('pin-list');
+        if (list) list.innerHTML = '';
+    }
+    function read(adapter, view) {
+        try { return adapter?.(view); }
+        catch { return Promise.reject(Error('pin_read_failed')); }
     }
     function loadFailed() {
         const list = document.getElementById('pin-list');
@@ -47,10 +53,11 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
         busy = true;
         try {
             const result = await pending;
-            if (gen !== generation || !current()) return;
+            if (gen !== generation) return;
+            if (!current()) { closePinPanel(); return; }
             if (result?.ok) renderPins(result.pins);
             else { shownPins = new Map(); loadFailed(); }
-        } catch { if (gen === generation && current()) loadFailed(); }
+        } catch { if (gen === generation) { if (current()) loadFailed(); else closePinPanel(); } }
         finally {
             if (gen === generation) {
                 busy = false;
@@ -61,25 +68,36 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
     function refresh() {
         if (!current()) { closePinPanel(); return; }
         if (busy) { again = true; return; }
-        return context.extra ? loadExtra() : load(readPins(context.view));
+        if (context.legacy) {
+            const socket = getSocket();
+            if (!socket || socket.readyState !== 1) { loadFailed(); return; }
+            try {
+                socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: (['dm', 'local_dm'].includes(context.view.type) ? 'dm:' : 'room:') + context.view.id }));
+            } catch { loadFailed(); }
+            return;
+        }
+        return context.extra ? loadExtra() : load(read(readPins, context.view));
     }
     async function loadExtra() {
         if (!current() || !context.extra) return;
         const gen = generation;
         busy = true;
         try {
-            const result = await readExtraPins(context.view);
-            if (gen !== generation || !current()) return;
+            const result = await read(readExtraPins, context.view);
+            if (gen !== generation) return;
+            if (!current()) { closePinPanel(); return; }
             if (!result?.ok) { loadFailed(); return; }
             renderPinRows([...basePins.filter(pin => !String(pin.message_id).startsWith('native:')), ...result.pins]);
-        } catch { if (gen === generation && current()) loadFailed(); }
+        } catch { if (gen === generation) { if (current()) loadFailed(); else closePinPanel(); } }
         finally { if (gen === generation) { busy = false; if (again) { again = false; refresh(); } } }
     }
     function persist(view, id, add, pin) {
         if (!savePin) return null;
         const session = getSessionId(), key = JSON.stringify([session, view.type, view.id, id, add]);
         if (saves.has(key)) return saves.get(key);
-        const pending = savePin(view, id, add, pin);
+        let pending;
+        try { pending = savePin(view, id, add, pin); }
+        catch { pending = Promise.resolve({ ok: false }); }
         if (!pending) return null;
         const task = Promise.resolve(pending).catch(() => ({ ok: false })).then(result => {
             if (session !== getSessionId() || !sameView(view)) return result;
@@ -92,8 +110,11 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
     }
 
     function _send(socket, payload) {
-        if (send) send(payload);
-        else socket.send(JSON.stringify(payload));
+        try {
+            const result = send ? send(payload) : socket.send(JSON.stringify(payload));
+            if (result === false) onSaveFailed({ reason: 'offline' });
+            return result;
+        } catch { onSaveFailed({ reason: 'offline' }); return false; }
     }
 
     function pinMsg(msgId) {
@@ -116,7 +137,7 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
             if (context.extra && socket?.readyState === 1) socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: 'dm:' + view.id }));
             return refresh();
         }
-        const pending = readPins?.({ ...view });
+        const pending = read(readPins, { ...view });
         if (pending) {
             closePinPanel();
             context = { view: { ...view }, session: getSessionId() };
@@ -126,7 +147,7 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
             timer = setTimer(refresh, pollMs); timer?.unref?.();
             return load(pending);
         }
-        const extra = readExtraPins?.({ ...view });
+        const extra = read(readExtraPins, { ...view });
         if (extra) {
             closePinPanel(); context = { view: { ...view }, session: getSessionId(), extra: true };
             document.getElementById('pin-panel').style.display = 'block';
@@ -136,20 +157,22 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
             // promise, then use readExtraPins only for subsequent refreshes.
             const gen = generation; busy = true;
             const run = Promise.resolve(extra).then(result => {
+                if (gen === generation && !current()) { closePinPanel(); return; }
                 if (gen === generation && current()) {
                     if (result?.ok) renderPinRows([...basePins.filter(pin => !String(pin.message_id).startsWith('native:')), ...result.pins]);
                     else loadFailed();
                 }
-            }).catch(() => { if (gen === generation && current()) loadFailed(); }).finally(() => {
+            }).catch(() => { if (gen === generation) { if (current()) loadFailed(); else closePinPanel(); } }).finally(() => {
                 if (gen === generation) { busy = false; if (again) { again = false; refresh(); } }
             });
             if (socket?.readyState === 1) socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: 'dm:' + view.id }));
             return run;
         }
-        if (!socket) return;
-        const threadId = (view.type === 'dm' || view.type === 'local_dm' ? 'dm:' : 'room:') + view.id;
-        socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: threadId }));
+        closePinPanel();
+        context = { view: { ...view }, session: getSessionId(), legacy: true };
         document.getElementById('pin-panel').style.display = 'block';
+        document.getElementById('pin-list').innerHTML = inlineNotice(t('pin.loading'));
+        return refresh();
     }
 
     function renderPins(pins) {
@@ -160,6 +183,7 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
         return renderPinRows(pins);
     }
     function renderPinRows(pins) {
+        if (!canRead(getActiveView())) { closePinPanel(); return; }
         const list = document.getElementById("pin-list");
         shownPins = new Map((pins || []).map(pin => [pin.message_id, pin]));
         list.innerHTML = "";
@@ -204,6 +228,8 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
         const view = getActiveView();
         if (!view) return;
         if (!canManage(view)) { onUnavailable(); return; }
+        const expectedThread = (view.type === 'dm' || view.type === 'local_dm' ? 'dm:' : 'room:') + view.id;
+        if (threadId !== expectedThread) { onUnavailable(); return; }
         const saved = persist({ ...view }, msgId, false, shownPins.get(msgId));
         if (saved) return saved;
         const socket = getSocket();

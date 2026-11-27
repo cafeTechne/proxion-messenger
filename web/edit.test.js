@@ -24,10 +24,11 @@ function make(over = {}) {
   const socket = { readyState: 1, send: (s) => sent.push(JSON.parse(s)) };
   const messageMap = over.messageMap ?? {};
   const edit = createEdit({
-    getSocket: () => (over.socket === undefined ? socket : over.socket),
+    getSocket: over.getSocket || (() => (over.socket === undefined ? socket : over.socket)),
     getActiveView: () => (over.activeView === undefined ? { type: 'local_room', id: 'room-1' } : over.activeView),
     getClientDid: () => over.clientDid ?? 'did:key:zSelf',
     getMessageMap: () => messageMap,
+    getScope: over.getScope, sealEdit: over.sealEdit, send: over.send, onSealFailed: over.onSealFailed,
     saveEdit: over.saveEdit, onEditFailed: over.onEditFailed, canEdit: over.canEdit, refreshEditedMessage: over.refreshEditedMessage,
   });
   return { edit, sent, messageMap };
@@ -223,4 +224,62 @@ describe('poll edit structure', () => {
     h.edit.cancelEdit('m1');
     expect(refreshEditedMessage).toHaveBeenCalledWith('m1');
   });
+});
+
+
+describe('edit admission and ownership', () => {
+  function editor(over = {}) {
+    let current;
+    const original = mkEl({ innerText: 'Original', replaceWith: el => { current = el; } }); current = original;
+    els['msg-m1'] = mkEl({ querySelector: sel => sel === '.msg-text' && current === original ? original : sel === '.edit-input' && current !== original ? current : null });
+    const h = make({ ...over, messageMap: { m1: { content: 'Original' } } }); h.edit.startEdit('m1');
+    return { ...h, input: h.edit.state._input };
+  }
+  it('refuses to route an editor opened in a different conversation', async () => {
+    const options = { activeView: { type: 'local_room', id: 'one' } }; const h = editor(options);
+    // make reads its own options object: replace the existing view in place.
+    options.activeView.id = 'two'; await h.edit.commitEdit('m1', 'Draft'); expect(h.sent).toEqual([]);
+  });
+  it.each(['account', 'socket', 'cancel'])('does not send a seal completed after %s replacement', async kind => {
+    let resolve, scope = 'alice'; const socket = { readyState: 1, send: vi.fn() }; let liveSocket = socket;
+    const options = { activeView: { type: 'dm', id: 'bob' }, getSocket: () => liveSocket, getScope: () => scope,
+      sealEdit: () => new Promise(r => { resolve = r; }) };
+    const h = editor(options); const done = h.edit.commitEdit('m1', 'Draft'); await Promise.resolve();
+    if (kind === 'account') scope = 'carol';
+    if (kind === 'socket') liveSocket = { readyState: 1, send: vi.fn() };
+    if (kind === 'cancel') h.edit.cancelEdit('m1');
+    resolve({ content: 'sealed' }); await done; await Promise.resolve(); await Promise.resolve();
+    expect(socket.send).not.toHaveBeenCalled();
+  });
+  it('retains the editable draft when send admission fails', async () => {
+    const onEditFailed = vi.fn(), h = editor({ send: () => false, onEditFailed }); h.input.value = 'Draft';
+    await h.edit.commitEdit('m1', 'Draft'); expect(h.edit.state.editingMsgId).toBe('m1');
+    expect(h.input.value).toBe('Draft'); expect(h.input.disabled).not.toBe(true); expect(onEditFailed).toHaveBeenCalledOnce();
+  });
+  it('checks edit capability again at submit time', async () => {
+    let allowed = true; const h = editor({ canEdit: () => allowed }); allowed = false;
+    await h.edit.commitEdit('m1', 'Draft'); expect(h.sent).toEqual([]);
+  });
+});
+it('coalesces a pending sealed edit and keeps the draft on encryption failure', async () => {
+  let reject;
+  const sealEdit = vi.fn(() => new Promise((resolve, fail) => { reject = fail; })), onSealFailed = vi.fn();
+  const text = mkEl({ innerText: 'Original' });
+  els['msg-m1'] = mkEl({ querySelector: sel => sel === '.msg-text' ? text : null });
+  const { edit, sent } = make({ activeView: { type: 'dm', id: 'bob' }, sealEdit, onSealFailed });
+  edit.startEdit('m1'); const input = edit.state._input; input.value = 'Draft';
+  const pending = edit.commitEdit('m1', 'Draft'); expect(await edit.commitEdit('m1', 'Draft')).toBe(false);
+  expect(sealEdit).toHaveBeenCalledOnce(); reject(Error('failed')); expect(await pending).toBe(false);
+  expect(sent).toEqual([]); expect(input.value).toBe('Draft'); expect(input.disabled).toBe(false);
+  expect(edit.state.editingMsgId).toBe('m1'); expect(onSealFailed).toHaveBeenCalledOnce();
+});
+it('ignores an adapter save completed in a replacement account with identical view and message IDs', async () => {
+  let scope = 'alice', resolve;
+  const text = mkEl({ innerText: 'Original' });
+  els['msg-m1'] = mkEl({ querySelector: sel => sel === '.msg-text' ? text : null });
+  const onEditFailed = vi.fn(); const { edit, messageMap } = make({ getScope: () => scope, onEditFailed,
+    messageMap: { m1: { content: 'Original' } }, saveEdit: () => new Promise(r => { resolve = r; }) });
+  edit.startEdit('m1'); const pending = edit.commitEdit('m1', 'Draft'); scope = 'bob';
+  resolve({ ok: true, message: { content: 'Draft' } }); expect(await pending).toBe(false);
+  expect(messageMap.m1.content).toBe('Original'); expect(onEditFailed).not.toHaveBeenCalled();
 });
