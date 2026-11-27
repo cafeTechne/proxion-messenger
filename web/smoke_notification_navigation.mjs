@@ -9,7 +9,7 @@ import { federatedGateway } from './scripts/federated-gateway-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 const chrome = [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome'].find(path => path && existsSync(path));
 if (!chrome) skipSmoke('Set PROXION_CHROME for notification navigation.');
-let browser, gateway, proxy, step = 'boot';
+let browser, gateway, friendGateway, proxy, step = 'boot';
 const wait = (page, fn, value) => page.waitForFunction(fn, { timeout: 30000, polling: 200 }, value);
 try {
     proxy = createServer((incoming, response) => {
@@ -44,6 +44,7 @@ try {
             set(listener) {
                 handler.set.call(this, typeof listener !== 'function' ? listener : event => {
                     let packet; try { packet = JSON.parse(event.data); } catch { /* non-JSON */ }
+                    if (packet?.type === 'relationships') window.__notificationRelationships = packet.contacts;
                     if (sessionStorage.getItem('notification_test_slow_sidebar') && packet?.type === 'rooms') {
                         setTimeout(() => listener.call(this, event), 12000);
                     } else listener.call(this, event);
@@ -97,6 +98,32 @@ try {
     await wait(page, ids => ids.every(id => !!document.getElementById('nav-' + id)), rooms);
     if (await page.evaluate(id => document.getElementById('nav-' + id)?.classList.contains('active'), rooms[1])) throw Error('Consumed notification replayed after reload');
     console.log('  ✓ cold bound URL waits for actual sidebar restore, is consumed, and cannot replay after a later reload');
+    step = 'dm-peer-reference';
+    friendGateway = await federatedGateway('notification-friend');
+    const friend = await (await browser.createBrowserContext()).newPage();
+    friend.on('pageerror', error => errors.push(error.message));
+    await friend.evaluateOnNewDocument(() => { localStorage.setItem('proxion_pod_setup_skipped', '1'); localStorage.setItem('proxion_display_name', 'Notification friend'); });
+    await friend.goto(friendGateway.url, { waitUntil: 'load' }); await wait(friend, () => document.querySelector('.dot')?.classList.contains('online'));
+    await friend.click('#settings-btn'); await wait(friend, () => !!localStorage.getItem('proxion_my_address'));
+    const address = await friend.evaluate(() => localStorage.getItem('proxion_my_address'));
+    await friend.click('#settings-cancel-btn'); await page.bringToFront();
+    await page.click('#add-peer-btn'); await page.waitForSelector('#add-peer-input', { visible: true });
+    await page.type('#add-peer-input', address); await page.click('#add-peer-submit-btn');
+    await friend.bringToFront(); await friend.waitForSelector('[data-fr-action="accept"]', { visible: true }); await friend.click('[data-fr-action="accept"]');
+    await wait(page, () => !!document.querySelector('#dm-list li.dm-item'));
+    const peer = await page.evaluate(() => window.__notificationRelationships?.[0]?.peer_did);
+    if (!peer) throw Error('Authenticated relationship peer reference missing');
+    const dmId = await page.$eval('#dm-list li.dm-item', row => row.id.slice(4));
+    await page.evaluate(id => document.getElementById('nav-' + id).click(), rooms[0]);
+    await wait(page, id => document.getElementById('nav-' + id)?.classList.contains('active'), rooms[0]);
+    await worker.evaluate(async intent => {
+        let completion;
+        _handleNotificationClick({ notification: { data: { ...intent, type: 'message' }, close() {} }, waitUntil(value) { completion = value; } });
+        try { await completion; } catch (error) { if (error.name !== 'InvalidAccessError') throw error; }
+    }, { ...intent, id: 'peer-' + intent.id, thread_id: peer });
+    await wait(page, id => document.getElementById('nav-' + id)?.classList.contains('active'), dmId);
+    await friend.close(); await friendGateway.stop(); friendGateway = null;
+    console.log('  ✓ recipient-bound peer references resolve through the existing contact to the actual DM thread');
     step = 'wrong-account';
     const wrong = new URL(appUrl); wrong.searchParams.set('notification', JSON.stringify({ ...intent, id: 'wrong', recipient_tag: '0'.repeat(64), thread_id: rooms[1] }));
     await page.goto(wrong.href, { waitUntil: 'load' });
@@ -106,5 +133,5 @@ try {
     if (errors.length) throw Error(errors.join(' | '));
     console.log('  ✓ wrong-account notification refuses navigation with an explicit outcome; permission denial does not prevent normal chat');
     console.log('SMOKE PASSED');
-} catch (error) { console.error(`  ✗ [${step}] ${error.stack}`); process.exitCode = 1; }
-finally { await browser?.close(); await new Promise(resolve => proxy ? proxy.close(resolve) : resolve()); await gateway?.stop(); }
+} catch (error) { console.error(`  ✗ [${step}] ${error.stack}`); for (const page of await browser?.pages() || []) console.error('navigation diagnostics', await page.evaluate(() => ({ url: location.href, toasts: document.getElementById('toast-container')?.innerText, active: [...document.querySelectorAll('li.active')].map(row => row.id) })).catch(() => null)); process.exitCode = 1; }
+finally { await browser?.close(); await new Promise(resolve => proxy ? proxy.close(resolve) : resolve()); await gateway?.stop(); await friendGateway?.stop(); }

@@ -12,6 +12,7 @@ records current findings; it does not reopen old rounds or certify deployment.
 | ACCESS-001 | Offline queued DM disappears after thread switch until delivery; P1 browser reproduction in required session gate | Closed locally: offline repair/session/account gates and automatic OIDC invite→room→friend→DM funnel passed, including unavailable subscription fallback | 153 |
 | NOTIF-001 | SW can choose a non-app same-origin tab; P1 source-level defect | Closed locally: exact app/scope client selection and real worker/subpath navigation passed | 154 |
 | NOTIF-002 | Cold notification navigation can expire before auth/sidebar readiness and replay its URL | Closed locally: recipient-bound readiness, 12-second sidebar restore, consumed URLs, wrong-account refusal and explicit expiry passed | 154 |
+| NOTIF-003 | Native push peer reference differs from sidebar certificate id | Closed locally: current-contact mapping and actual worker→DM browser test passed | 155 final audit |
 | CALL-001 | Required cross-mode/device fault and physical-platform evidence incomplete; not a newly reproduced call defect | Existing gateway call/room-voice gates retained; additional acceptance pending | 155 |
 
 Use P0 for data loss/exposure/account-boundary failures and P1 for a supported

@@ -1867,6 +1867,16 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const row = document.getElementById('nav-' + ref.thread_id), type = row?.dataset.viewType;
             return row && ['dm', 'local_dm', 'room', 'local_room'].includes(type) ? { id: ref.thread_id, type } : null;
         }
+        function _notificationConversation(id) {
+            const direct = _referenceConversation({ thread_id: id });
+            if (direct) return direct;
+            // Native push routes can name the peer DID; the sidebar instead
+            // names the existing relationship certificate. Resolve only through
+            // this account's current contact mapping, never create a new thread.
+            const cert = peerDidToCertId[id] || contactByDid(id)?.certificate_id;
+            const target = cert && _referenceConversation({ thread_id: cert });
+            return target?.type === 'dm' ? { ...target, peer_reference: id } : null;
+        }
         async function _resolveReference(ref, view, current) {
             const id = ref.message_id;
             if (!current() || messageMap[id]?.deleted) return null;
@@ -9608,7 +9618,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             getAccount: () => transport.mode === 'web'
                 ? solidSession.info.isLoggedIn && selfWebId || null
                 : socket?.readyState === WebSocket.OPEN && selfWebId || null,
-            findConversation: id => _referenceConversation({ thread_id: id }),
+            findConversation: _notificationConversation,
             openConversation: target => _navigateToThread(target.id),
             review: () => { showToast(t('notification.review')); document.getElementById('room-approval-status')?.querySelector('button')?.focus(); },
             onUnavailable: reason => showToast(t(reason === 'account' ? 'notification.account' : 'notification.unavailable'), 'error'),

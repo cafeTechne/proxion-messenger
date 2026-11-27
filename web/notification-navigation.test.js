@@ -42,3 +42,11 @@ it.each(['invite', 'missed_call'])('sends a bound %s without a thread to review,
     const h = fixture(); h.account('alice'); h.list(); h.receive({ ...h.intent, kind, thread_id: '' });
     await vi.advanceTimersByTimeAsync(1); expect(h.review).toHaveBeenCalledWith(kind); expect(h.openConversation).not.toHaveBeenCalled();
 });
+
+it('accepts a peer alias only when the current resolver binds it to an existing DM', async () => {
+    vi.useFakeTimers(); const openConversation = vi.fn(), onUnavailable = vi.fn();
+    const controller = createNotificationNavigation({ getAccount: () => 'alice', accountTag: async () => 'a'.repeat(64),
+        findConversation: peer => ({ id: 'certificate', type: 'dm', peer_reference: peer }), openConversation, review: vi.fn(), onUnavailable });
+    controller.receive({ id: 'alias', recipient_tag: 'a'.repeat(64), thread_id: 'did:key:bob', created_at: Date.now() });
+    await vi.advanceTimersByTimeAsync(1); expect(openConversation).toHaveBeenCalledWith({ id: 'certificate', type: 'dm', peer_reference: 'did:key:bob' });
+});

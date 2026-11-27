@@ -26,3 +26,19 @@ Final groups retain their per-child logs in `/tmp/r155-{ui-cross,native,pod}-log
 All eight required groups must finish before closing the round. No skipped
 required child may count as a pass. Local verification does not certify remote
 CI, deployment, physical notification activation or packaged desktop platforms.
+
+Final review found that a native notification's authenticated relationship peer
+DID differs from the sidebar certificate id. The follow-up resolves it only
+through the current account's live listed-contact mapping. Unknown device DIDs
+remain unavailable; the browser fixture now uses the actual relationship route,
+not a device identity. `r155-notification-peer-route.log` passed actual worker
+navigation to the mapped DM, subpath/slow cold restore and wrong-account refusal.
+`r155-final-full-web-alias.log`: 2,895 passed, 64 skipped.
+
+The first final pod run retained two failures: one ACP blocked-inbox cleanup
+assertion and one room-asset byte assertion. Both exact assertions passed in
+`r155-acp-recheck.log` (DM 144 s, rooms 277 s). The room helper now waits for an
+enabled verified asset control before clicking; no expected bytes changed.
+The blocked-inbox case passed unchanged; its one-run cause was not established,
+and failure-only diagnostics are retained. A clean complete ACP group is running
+before final signoff, alongside updated UI/session gates.

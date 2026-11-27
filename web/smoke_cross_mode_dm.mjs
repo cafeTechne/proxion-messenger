@@ -370,7 +370,16 @@ try {
   let blockedGone = false;
   for (let i = 0; i < 15 && !blockedGone; i++) { blockedGone = await inboxEmpty(); if (!blockedGone) await sleep(1000); }
   if (!blockedShown && blockedGone) ok('after Alice blocks Bob his DM is deleted unread');
-  else fail(`blocked DM: shown=${blockedShown} deleted=${blockedGone}`);
+  else {
+    const listing = await (await aliceSession.fetch(alice.storageRoot + 'proxion/dm-inbox/', { headers: { Accept: 'text/turtle' } })).text();
+    console.error('blocked inbox diagnostics', listing, await pageA.evaluate(() => ({ device: localStorage.getItem('proxion_identity_did'), bridge: window.proxionCrossMode?.state(), blocked: document.getElementById('settings-blocked-list')?.innerText })));
+    console.error('retained envelope diagnostics', await pageA.evaluate(async () => {
+      const rows = await window.proxionCrossMode.bridge.io.podReadDmDrops();
+      return rows.map(({ envelope }) => ({ kind: envelope?.kind, from: envelope?.from_webid,
+        to: envelope?.to_device_id, id: envelope?.message_id, keys: Object.keys(envelope || {}) }));
+    }).catch(error => ({ error: error.message })));
+    fail(`blocked DM: shown=${blockedShown} deleted=${blockedGone}`);
+  }
 
   step = 'external-device-takeover';
   const signerUrl = alice.storageRoot + 'proxion/identity/signer.json';

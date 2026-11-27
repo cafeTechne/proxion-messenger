@@ -186,9 +186,9 @@ async function transferAsset(sender, receiver, name) {
     input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
   }, name);
   await sender.waitForSelector('#file-confirm-modal', { visible: true }); await sender.click('#file-confirm-ok');
-  if (!(await waitFor(receiver, name => [...document.querySelectorAll('[data-room-asset]')].some(button => button.parentElement.textContent.includes(name)), name, 45000))) throw Error('Missing asset ' + name);
-  await receiver.evaluate(name => [...document.querySelectorAll('[data-room-asset]')].find(button => button.parentElement.textContent.includes(name)).click(), name);
-  if (!(await waitFor(receiver, name => document.querySelector(`a[download="${name}"]`)?.href === 'data:application/octet-stream;base64,' + btoa('cross-mode asset'.repeat(2500)), name, 45000))) throw Error('Asset bytes mismatch ' + name);
+  if (!(await waitFor(receiver, name => [...document.querySelectorAll('[data-room-asset]:not([disabled])')].some(button => button.parentElement.textContent.includes(name)), name, 45000))) throw Error('Missing asset ' + name);
+  await receiver.evaluate(name => [...document.querySelectorAll('[data-room-asset]:not([disabled])')].find(button => button.parentElement.textContent.includes(name)).click(), name);
+  if (!(await waitFor(receiver, name => document.querySelector(`a[download="${name}"]`)?.href === 'data:application/octet-stream;base64,' + btoa('cross-mode asset'.repeat(2500)), name, 45000))) throw Error('Asset bytes mismatch ' + name + ': ' + JSON.stringify(await receiver.evaluate(name => ({ buttons: [...document.querySelectorAll('[data-room-asset]')].filter(button => button.parentElement.textContent.includes(name)).map(button => ({ disabled: button.disabled, text: button.textContent })), href: document.querySelector(`a[download="${name}"]`)?.href?.slice(0, 100), toasts: document.getElementById('toast-container')?.innerText }), name)));
 }
 async function transferVoice(sender, receiver) {
   await sender.click('#voice-record-btn');

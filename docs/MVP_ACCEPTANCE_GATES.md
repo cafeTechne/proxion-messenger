@@ -111,3 +111,14 @@ with notification-channel requests deliberately unavailable. `ui` now also runs
 page, 12-second delayed sidebar, consumed cold URL, denied permission and wrong
 account. Synthetic handler activation is not physical OS notification focus or
 external Web Push delivery. Both children retain the existing 10-minute budget.
+
+## Round 155 final call gate
+
+`cross-gateway` retains `smoke_call.mjs`, now also checking denied/missing/busy
+microphones, cancelled late preview capture, actual screen-track end and camera/
+screen acquisition completing after hangup. Existing remote video/fingerprint,
+controls, reload/disconnect, decline/cancel/redial and rate-limit assertions remain.
+`pod-session` now additionally requires `smoke_cross_mode_call.mjs` and
+`smoke_web_dm.mjs`, preserving real signed cross-mode call and two-browser private
+Forward coverage. Its existing 40-minute CI job and 10-minute child budgets remain.
+Physical/platform evidence is separated in `MVP_PLATFORM_CHECKS.md`.

@@ -42,7 +42,7 @@ export function createNotificationNavigation({ getAccount, findConversation, ope
                 boundAccount = account;
                 if (typeof intent.thread_id !== 'string' || !intent.thread_id || intent.thread_id.length > 4096) { review(intent.kind); return; }
                 const target = findConversation(intent.thread_id);
-                if (target && target.id === intent.thread_id) { openConversation(target); return; }
+                if (target && (target.id === intent.thread_id || target.peer_reference === intent.thread_id && ['dm', 'local_dm'].includes(target.type))) { openConversation(target); return; }
             }
             if (stamp === epoch) timer = setTimer(() => { attempt().catch(() => { if (stamp === epoch) onUnavailable('unavailable'); }); }, 500);
         }
