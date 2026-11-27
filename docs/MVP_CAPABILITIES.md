@@ -1,10 +1,10 @@
 # Supported MVP surface and storage
 
-Revision context: Round 154 implementation, 2026-11-26. This is a current support
+Revision context: Round 155 closeout, 2026-11-27. This is a current support
 and verification record; closed-round historical matrices are not rewritten.
 Round 151 required-runner measurements and acceptance passed locally; see
-`ROUND_151_CLOSEOUT.md`. This is not MVP release signoff
-and does not certify a deployment, physical device or external Solid provider.
+`ROUND_151_CLOSEOUT.md`. Round 155 records bounded local MVP signoff and all 40 required browser cases.
+It does not certify a deployment, physical device or external Solid provider.
 
 ## Conversation protocols and controls
 
@@ -66,8 +66,9 @@ Round 154 locally. Settings report actual registration separately from permissio
 Injected worker coverage does not certify physical OS focus or provider delivery.
 
 Gateway call smoke tests already check real remote tracks and signed identities;
-existing browser/cross-mode call journeys are assigned to the required call gate
-in 155. Keep gateway room-voice regression required. Fake capture devices/local
+browser/cross-mode call journeys are required and passed in 155. Pending
+preview/camera/screen capture is released on cancel/hangup, with browser faults
+and redial verified. Keep gateway room-voice regression required. Fake capture devices/local
 WebRTC links do not certify actual microphones, camera permissions, remote NAT,
 TURN reachability, mobile background behavior or a packaged desktop WebView.
 Physical/platform evidence and outstanding limitations belong in 155's signoff.

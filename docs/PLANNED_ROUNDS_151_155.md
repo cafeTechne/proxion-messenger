@@ -1,7 +1,8 @@
 # Planned rounds 151–155: functional MVP
 
 Created 2026-11-26 from `MVP_GAP_AUDIT_151_155.md`, baseline `9e5b420`.
-Rounds 151–154 are complete. Round 155 is in progress. Closeout evidence is recorded separately for each round. Planning does not
+Rounds 151–155 are complete. See the individual closeouts and
+`MVP_PLATFORM_CHECKS.md` for evidence and platform boundaries. Planning does not
 reopen or enlarge rounds 130–150. Execute 151 first, then 152–154, then 155's
 call checks and final signoff. Freeze new feature scope during this sequence.
 
@@ -172,8 +173,8 @@ backfill, notification redesign or weakening account checks.
 
 ## Round 155 — Call lifecycle, device failures and MVP signoff
 
-Status: in progress. Call capture repairs verified; final required gates running.
-See `ROUND_155_IMPLEMENTATION_NOTES.md`. Depends on 151–154.
+Status: complete (2026-11-27). See `ROUND_155_CLOSEOUT.md`.
+Depends on 151–154.
 
 Problem: gateway call media/lifecycle checks already exist, but a working chat MVP
 needs verified supported call failures and honest hardware/network evidence.
@@ -181,20 +182,20 @@ This audit has not reproduced a new call defect.
 
 Bounded work:
 
-- [ ] Run existing gateway and browser/cross-mode one-to-one call journeys with
+- [x] Run existing gateway and browser/cross-mode one-to-one call journeys with
   real remote tracks and verified identities; wire their supported paths into
   required bounded jobs. Retain the existing gateway room-voice regression.
-- [ ] Exercise microphone/camera permission denial, absent/busy media device,
+- [x] Exercise microphone/camera permission denial, absent/busy media device,
   preview cancellation, decline, peer reload/disconnect and subsequent redial.
   UI must leave ringing/connecting and release tracks/timers on both ends.
-- [ ] Verify supported camera/mute/device changes and screen-share end/stop;
+- [x] Verify supported camera/mute/device changes and screen-share end/stop;
   context/account loss cannot leave recording tracks or a stale call overlay.
   Fix only reproduced existing-feature failures in this lifecycle.
-- [ ] Record physical browser/mobile and packaged-desktop checks separately
+- [x] Record physical browser/mobile and packaged-desktop checks separately
   where claimed; fake media and a local WebRTC link do not prove remote NAT,
   TURN reachability, OS permissions or every platform. Missing evidence remains
   explicit; it is not converted to a pass or a new relay implementation task.
-- [ ] Run the 151 required gate set against the final revision, including 152–154
+- [x] Run the 151 required gate set against the final revision, including 152–154
   cases and preserved 142–150 recovery/policy gates. Reconcile the MVP matrix,
   release-facing limitations and a zero-open-P0/P1 core-journey defect ledger.
 

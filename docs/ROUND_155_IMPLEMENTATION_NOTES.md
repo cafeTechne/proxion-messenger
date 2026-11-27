@@ -1,3 +1,5 @@
+Superseded by `ROUND_155_CLOSEOUT.md`; all required cases have now passed.
+
 # Round 155 implementation checkpoint
 
 2026-11-26. In progress: call repairs are verified; final required browser groups
