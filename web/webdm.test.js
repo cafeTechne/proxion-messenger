@@ -37,7 +37,7 @@ describe('envelopeFromDmPayload', () => {
     });
 });
 
-function harness({ drops = [], myDevice = 'dev-me', persistMessage, signEnvelope, verifySender, isBlocked, handleEvent } = {}) {
+function harness({ drops = [], myDevice = 'dev-me', persistMessage, signEnvelope, verifySender, isBlocked, handleEvent, setTimer, clearTimer, reconcileMs, getSelfWebId, getGeneration } = {}) {
     const events = [];
     const dropped = [];
     const deleted = [];
@@ -55,7 +55,7 @@ function harness({ drops = [], myDevice = 'dev-me', persistMessage, signEnvelope
     const notify = { watchResource: vi.fn(() => () => {}) };
     const dm = createWebDm({
         pod, e2e, notify, handleEvent: handleEvent || ((e) => events.push(e)),
-        getSelfWebId: () => 'https://me/profile/card#me', getDisplayName: () => 'Me',
+        getSelfWebId: getSelfWebId || (() => 'https://me/profile/card#me'), getGeneration, setTimer, clearTimer, reconcileMs, getDisplayName: () => 'Me',
         getMyDeviceId: () => myDevice,
         persistMessage: persistMessage && ((m) => { persisted.push(m); return persistMessage(m); }),
         signEnvelope, verifySender, isBlocked,
@@ -535,4 +535,33 @@ it('reports own-device and peer pod acceptance separately, including partial suc
     ] }, { onAccepted: rows => accepted.push(...rows) });
     expect(ok).toBe(false);
     expect(accepted).toEqual([{ to_webid: 'https://me', to_device_id: 'sibling' }, { to_webid: 'https://bob', to_device_id: 'b2' }]);
+});
+
+
+describe('silent watcher reconciliation', () => {
+    const encryptedDrop = () => ({ url: 'https://me/inbox/silent', envelope: {
+        from_webid: 'https://bob', message_id: 'silent', content: 'CT-silent', e2e: true,
+        nonce: 'N', msg_num: 0, pn: 0, ratchet_pub: 'RP',
+    } });
+    it('discovers missed drops and retries acknowledgement without decrypting twice', async () => {
+        const ticks = [], setTimer = vi.fn(fn => { ticks.push(fn); return 123; }), clearTimer = vi.fn();
+        const h = harness({ verifySender: async () => true, setTimer, clearTimer });
+        h.pod.podReadDmDrops.mockResolvedValueOnce([]).mockResolvedValue([encryptedDrop()]);
+        h.pod.podDeleteDmDrop.mockResolvedValueOnce(false).mockResolvedValue(true);
+        await h.dm.start(); expect(setTimer).toHaveBeenCalledOnce();
+        await ticks[0](); expect(h.events).toHaveLength(1); expect(h.e2e.ratchetDecrypt).toHaveBeenCalledOnce();
+        await ticks[0](); expect(h.pod.podDeleteDmDrop).toHaveBeenCalledTimes(2);
+        expect(h.events).toHaveLength(1); expect(h.e2e.ratchetDecrypt).toHaveBeenCalledOnce();
+        h.dm.stop(); const reads = h.pod.podReadDmDrops.mock.calls.length; await ticks[0]();
+        expect(h.pod.podReadDmDrops).toHaveBeenCalledTimes(reads); expect(clearTimer).toHaveBeenCalledWith(123);
+    });
+    it('coalesces repeated starts and retires its timer after an account change', async () => {
+        let actor = 'alice', generation = 1; const ticks = [], clearTimer = vi.fn();
+        const setTimer = vi.fn(fn => { ticks.push(fn); return 123; });
+        const h = harness({ setTimer, clearTimer, getSelfWebId: () => actor, getGeneration: () => generation });
+        await h.dm.start(); await h.dm.start(); expect(setTimer).toHaveBeenCalledOnce();
+        const reads = h.pod.podReadDmDrops.mock.calls.length; actor = 'bob'; generation++;
+        await ticks[0](); expect(h.pod.podReadDmDrops).toHaveBeenCalledTimes(reads); expect(clearTimer).toHaveBeenCalledWith(123);
+        h.dm.stop();
+    });
 });

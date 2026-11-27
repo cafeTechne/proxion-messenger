@@ -93,13 +93,14 @@ export function createSenderVerifier({ verifyDmSig, verifyFanoutSig, fetchSigner
 // as a message request (left in the inbox, not decrypted) until the user
 // accepts; strictSender also refuses an unverified unencrypted drop instead of
 // showing it. The browser build passes none of these and behaves as before.
-export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDisplayName, getMyDeviceId, persistMessage, signEnvelope, verifySender, onUnverifiedDrop, isBlocked, isKnownSender, onMessageRequest, strictSender = false, receipts = null, getGeneration = () => 0 }) {
+export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDisplayName, getMyDeviceId, persistMessage, signEnvelope, verifySender, onUnverifiedDrop, isBlocked, isKnownSender, onMessageRequest, strictSender = false, receipts = null, getGeneration = () => 0, reconcileMs = 15000,
+    setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = handle => clearInterval(handle) }) {
     let _unsub = null;
     let _draining = null;
     let _drainingGeneration = 0;
     let _drainAgain = false;
     let _starting = null;
-    let _generation = 0;
+    let _generation = 0, _reconciliation = null;
     // A decrypt spends its ratchet key even if deleting the drop fails. Remember
     // exact envelopes in memory and, when available, in device-scoped receipts.
     // Retain failed acknowledgements; evict successful ones first at the cap.
@@ -460,6 +461,27 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         return _draining;
     }
 
+    // A live watcher can miss an event, and a failed DELETE need not change the
+    // inbox ETag. Independently reconcile through the same serialized reader.
+    function stopReconciliation() {
+        if (_reconciliation) clearTimer(_reconciliation.handle);
+        _reconciliation = null;
+    }
+    function startReconciliation(generation) {
+        if (_reconciliation) return;
+        const accountScope = scope(), session = getGeneration();
+        const timer = { handle: null };
+        _reconciliation = timer;
+        timer.handle = setTimer(() => {
+            if (_reconciliation !== timer) return;
+            if (generation !== _generation || accountScope !== scope() || session !== getGeneration()) {
+                stopReconciliation(); return;
+            }
+            return drainOnce().catch(() => {});
+        }, reconcileMs);
+        timer.handle?.unref?.();
+    }
+
     // Subscribe before the initial listing so arrivals during startup trigger
     // another scan. Concurrent starts share initialization and one subscription.
     function start() {
@@ -473,6 +495,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                     if (generation === _generation) drainOnce().catch(() => {});
                 });
             }
+            if (inbox) startReconciliation(generation);
             await drainOnce();
             return generation === _generation ? inbox : null;
         }).finally(() => { if (_starting === starting) _starting = null; });
@@ -482,6 +505,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
 
     function stop() {
         _generation++;
+        stopReconciliation();
         _drainAgain = false;
         _starting = null;
         if (_unsub) { try { _unsub(); } catch { /* ignore */ } _unsub = null; }

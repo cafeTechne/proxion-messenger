@@ -38,11 +38,20 @@ export function createNotificationNavigation({ getAccount, findConversation, ope
                 const tag = await accountTag(account);
                 if (stamp !== epoch) return;
                 if (getAccount() !== account) { onUnavailable('account'); return; }
+                if (now() - created >= lifetimeMs) { onUnavailable('expired'); return; }
                 if (tag !== intent.recipient_tag) { onUnavailable('account'); return; }
                 boundAccount = account;
                 if (typeof intent.thread_id !== 'string' || !intent.thread_id || intent.thread_id.length > 4096) { review(intent.kind); return; }
                 const target = findConversation(intent.thread_id);
-                if (target && (target.id === intent.thread_id || target.peer_reference === intent.thread_id && ['dm', 'local_dm'].includes(target.type))) { openConversation(target); return; }
+                if (target) {
+                    const valid = typeof target.id === 'string' && target.id.length > 0 && target.id.length <= 4096
+                        && ['dm', 'local_dm', 'room', 'local_room'].includes(target.type)
+                        && (target.id === intent.thread_id || target.peer_reference === intent.thread_id && ['dm', 'local_dm'].includes(target.type));
+                    if (!valid) { onUnavailable('unavailable'); return; }
+                    const opened = openConversation(target);
+                    if (opened === false && stamp === epoch && getAccount() === account) onUnavailable('unavailable');
+                    return;
+                }
             }
             if (stamp === epoch) timer = setTimer(() => { attempt().catch(() => { if (stamp === epoch) onUnavailable('unavailable'); }); }, 500);
         }

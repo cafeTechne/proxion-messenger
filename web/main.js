@@ -679,6 +679,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         const voice = createVoice({
             showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare,
+            getSessionId: () => _outgoingGeneration(),
             getSocket: () => _voiceSocket(), getActiveView: () => activeView, getSelfWebId: () => selfWebId,
             getTurnUrl: () => turnUrl, getTurnSecret: () => turnSecret,
             // R91: a relay the user added in Settings > Calls (no env vars needed).
@@ -6140,8 +6141,13 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // R81 R2: pre-join camera/mic preview. Shows your camera, a live mic meter,
         // and device pickers before the call connects. `onJoin` starts the actual call.
         let _previewStream = null, _previewAC = null, _previewRAF = 0, _previewOnJoin = null, _previewOpener = null, _previewEpoch = 0;
+        function _previewSetReady(ready) {
+            const button = document.getElementById('preview-join');
+            if (button) button.disabled = !ready;
+        }
         async function _previewAcquire() {
             const stamp = ++_previewEpoch, scope = _referenceScope(), revision = _referenceViewRevision;
+            _previewSetReady(false);
             const camId = (() => { try { return localStorage.getItem('proxion_cam_id') || ''; } catch { return ''; } })();
             const micId = (() => { try { return localStorage.getItem('proxion_mic_id') || ''; } catch { return ''; } })();
             _previewStopStream();
@@ -6154,6 +6160,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const v = document.getElementById('preview-video');
             if (v) { v.srcObject = _previewStream; v.play?.().catch(() => {}); }
             _previewMeter(_previewStream);
+            _previewSetReady(true);
             return true;
         }
         function _previewMeter(stream) {
@@ -6179,9 +6186,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (_previewAC) { try { _previewAC.close(); } catch (_) {} _previewAC = null; }
             if (_previewStream) { _previewStream.getTracks().forEach(tr => tr.stop()); _previewStream = null; }
         }
-        async function _previewPopulateDevices() {
+        async function _previewPopulateDevices(current = () => true) {
             let infos = [];
             try { infos = await navigator.mediaDevices.enumerateDevices(); } catch (_) { return; }
+            if (!current()) return;
             const { cameras, mics } = mapDevices(infos);
             const fill = (sel, list, savedKey) => {
                 if (!sel) return;
@@ -6199,6 +6207,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         function closeCallPreview() {
             _previewEpoch++;
+            _previewSetReady(false);
             _previewStopStream();
             const d = document.getElementById('call-preview'); if (d) d.style.display = 'none';
             _previewOnJoin = null;
@@ -6206,32 +6215,41 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             try { _previewOpener?.focus?.(); } catch (_) { /* ignore */ }
             _previewOpener = null;
         }
+        async function _refreshCallPreview() {
+            const stamp = _previewEpoch + 1, scope = _referenceScope(), revision = _referenceViewRevision;
+            const current = () => stamp === _previewEpoch && scope === _referenceScope()
+                && revision === _referenceViewRevision && document.getElementById('call-preview')?.style.display === 'flex';
+            try {
+                if (!await _previewAcquire() || !current()) return;
+                await _previewPopulateDevices(current);
+                if (current()) document.getElementById('preview-join')?.focus();
+            } catch (_) {
+                if (!current()) return;
+                _previewSetReady(false);
+                showToast(t('voice.previewError'), 'error');
+                await _previewPopulateDevices(current);
+            }
+        }
         async function openCallPreview(onJoin) {
             _previewOnJoin = onJoin;
             _previewOpener = document.activeElement;
             const d = document.getElementById('call-preview');
-            if (!d) { onJoin?.(); return; }              // no dialog: just call
+            if (!d) { onJoin?.(); return; }
             d.style.display = 'flex';
-            try {
-                if (!await _previewAcquire() || _previewOnJoin !== onJoin) return;
-                await _previewPopulateDevices();          // labels populate after permission
-                if (_previewOnJoin === onJoin) document.getElementById('preview-join')?.focus();
-            } catch (_) {
-                if (_previewOnJoin !== onJoin) return;
-                closeCallPreview(); onJoin?.();            // preview failed: call directly
-            }
+            await _refreshCallPreview();
         }
         document.getElementById('preview-camera')?.addEventListener('change', async (e) => {
             try { localStorage.setItem('proxion_cam_id', e.target.value); } catch { /* ignore */ }
-            try { await _previewAcquire(); } catch (_) { /* keep dialog open */ }
+            await _refreshCallPreview();
         });
         document.getElementById('preview-mic')?.addEventListener('change', async (e) => {
             try { localStorage.setItem('proxion_mic_id', e.target.value); } catch { /* ignore */ }
-            try { await _previewAcquire(); } catch (_) { /* ignore */ }
+            await _refreshCallPreview();
         });
         window.addEventListener('pagehide', closeCallPreview);
         document.getElementById('preview-cancel')?.addEventListener('click', closeCallPreview);
-        document.getElementById('preview-join')?.addEventListener('click', () => {
+        document.getElementById('preview-join')?.addEventListener('click', event => {
+            if (event.currentTarget.disabled) return;
             const go = _previewOnJoin;
             closeCallPreview();
             go?.();
@@ -9619,7 +9637,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 ? solidSession.info.isLoggedIn && selfWebId || null
                 : socket?.readyState === WebSocket.OPEN && selfWebId || null,
             findConversation: _notificationConversation,
-            openConversation: target => _navigateToThread(target.id),
+            openConversation: target => {
+                _navigateToThread(target.id);
+                return activeView?.id === target.id && activeView?.type === target.type;
+            },
             review: () => { showToast(t('notification.review')); document.getElementById('room-approval-status')?.querySelector('button')?.focus(); },
             onUnavailable: reason => showToast(t(reason === 'account' ? 'notification.account' : 'notification.unavailable'), 'error'),
         });

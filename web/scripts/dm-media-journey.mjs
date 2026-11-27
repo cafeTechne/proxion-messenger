@@ -253,6 +253,8 @@ export async function dmMediaJourney({ sender, receiver, openSender, openReceive
         receiver.on('request', forwardInterceptor);
     }
     async function chooseForward(sourceId) {
+        await receiver.bringToFront();
+        await receiver.waitForSelector('#msg-' + sourceId, { visible: true, timeout: 30000 });
         await receiver.$$eval('.toast__close', buttons => buttons.forEach(button => button.click()));
         await receiver.click('#msg-' + sourceId, { button: 'right' });
         await receiver.waitForSelector('#ctx-forward', { visible: true }); await receiver.click('#ctx-forward');

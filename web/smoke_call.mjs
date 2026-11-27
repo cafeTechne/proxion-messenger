@@ -89,6 +89,18 @@ async function openClient(browser, url, label) {
     if (!navigator.mediaDevices?.getUserMedia) return;
     const acquire = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     window.__callTracks = [];
+    const enumerate = navigator.mediaDevices.enumerateDevices.bind(navigator.mediaDevices);
+    navigator.mediaDevices.enumerateDevices = async () => {
+      const devices = await enumerate(); window.__callEnumerationCount = (window.__callEnumerationCount || 0) + 1;
+      if (window.__holdNextCallDevices) {
+        window.__holdNextCallDevices = false;
+        return new Promise(resolve => { window.__releaseCallDevices = () => resolve(devices.map(device => ({
+          deviceId: device.deviceId, groupId: device.groupId, kind: device.kind, label: 'stale preview ' + device.label,
+        }))); });
+      }
+      return devices;
+    };
+
     const display = navigator.mediaDevices.getDisplayMedia?.bind(navigator.mediaDevices);
     if (display) navigator.mediaDevices.getDisplayMedia = async options => {
       const stream = await display(options); window.__callScreenTracks = stream.getTracks();
@@ -186,6 +198,16 @@ try {
     if (process.exitCode) throw new Error('stop');
   }
 
+  step = 'pending-microphone-cancel'; await alice.bringToFront();
+  await alice.evaluate(() => { window.__holdNextCallMedia = true; window.__releaseCallMedia = null; });
+  await alice.evaluate(() => document.getElementById('start-call-btn').click());
+  await alice.waitForFunction(() => !!window.__releaseCallMedia, { timeout: 10000, polling: 200 });
+  await alice.waitForSelector('#voice-widget', { visible: true }); await alice.click('#end-call');
+  await alice.evaluate(() => window.__releaseCallMedia());
+  await alice.waitForFunction(() => window.__heldCallMedia.getTracks().every(track => track.readyState === 'ended'), { timeout: 5000, polling: 200 });
+  if (await bob.evaluate(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none')) throw Error('Cancelled microphone acquisition rang the peer');
+  console.log('  ✓ a pending microphone request exposes Cancel; late capture ends without placing the call');
+
   step = 'device-failures'; await alice.bringToFront();
   for (const name of ['NotAllowedError', 'NotFoundError', 'NotReadableError']) {
     step = 'device-' + name + '-error';
@@ -199,14 +221,35 @@ try {
   }
   console.log('  ✓ microphone denial, missing device and busy-device errors leave no ringing UI or capture tracks');
   step = 'late-preview-cancel';
-  await alice.evaluate(() => { window.__holdNextCallMedia = true; });
+  await alice.evaluate(() => { window.__holdNextCallMedia = true; window.__releaseCallMedia = null; });
   await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
   await alice.waitForFunction(() => !!window.__releaseCallMedia, { timeout: 10000, polling: 200 });
+  if (!await alice.$eval('#preview-join', button => button.disabled)) throw Error('Preview Join enabled before capture readiness');
   await alice.evaluate(() => document.getElementById('preview-cancel').click());
   await alice.evaluate(() => window.__releaseCallMedia());
   await alice.waitForFunction(() => window.__heldCallMedia.getTracks().every(track => track.readyState === 'ended'), { timeout: 5000, polling: 200 });
   if (await alice.evaluate(() => document.getElementById('call-preview')?.style.display !== 'none')) throw Error('Late acquisition reopened cancelled preview');
   console.log('  ✓ cancelling preview during capture acquisition stops late tracks and does not call the peer');
+
+  step = 'preview-device-generation';
+  await alice.evaluate(() => { window.__holdNextCallDevices = true; window.__releaseCallDevices = null; });
+  await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
+  await alice.waitForFunction(() => !!window.__releaseCallDevices, { timeout: 10000, polling: 200 });
+  await alice.click('#preview-cancel');
+  await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
+  await alice.waitForFunction(() => document.activeElement?.id === 'preview-join' && !document.getElementById('preview-join').disabled
+      && document.getElementById('preview-camera').options.length > 0, { timeout: 10000, polling: 200 });
+  await alice.evaluate(async () => { window.__releaseCallDevices(); await new Promise(resolve => setTimeout(resolve, 0)); });
+  if (await alice.$eval('#preview-camera', select => [...select.options].some(option => option.textContent.startsWith('stale preview')))) throw Error('Former preview enumeration replaced the current camera list');
+  await alice.click('#preview-cancel');
+  step = 'preview-capture-failure';
+  await alice.evaluate(() => { window.__callMediaFault = 'NotReadableError'; window.__toasts = []; });
+  await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
+  await alice.waitForFunction(() => window.__toasts.some(text => text.includes('Could not start the preview')), { timeout: 10000, polling: 200 });
+  if (!await alice.$eval('#preview-join', button => button.disabled)) throw Error('Failed preview enabled Join');
+  if (await bob.evaluate(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none')) throw Error('Preview failure placed an unreviewed call');
+  await alice.click('#preview-cancel');
+  console.log('  ✓ preview readiness, late enumeration after reopen and capture failure preserve explicit call entry');
 
   step = 'alice-video-call';
   // Alice starts a video call; the pre-join preview opens, then Join.
@@ -354,7 +397,7 @@ try {
   if (!(await until(alice, () => document.getElementById('screenshare-btn')?.getAttribute('aria-pressed') === 'false', null, 5000))) throw Error('OS screen-track end did not clear sharing state');
 
   step = 'callee-hangs-up-during-capture';
-  await bob.evaluate(() => { window.__holdNextCallMedia = true; }); await click(bob, 'camera-btn');
+  await bob.evaluate(() => { window.__holdNextCallMedia = true; window.__releaseCallMedia = null; }); await click(bob, 'camera-btn');
   if (!(await until(bob, () => !!window.__releaseCallMedia, null, 10000))) throw Error('Held camera was not acquired');
   await alice.evaluate(() => { window.__holdNextDisplay = true; }); await click(alice, 'screenshare-btn');
   if (!(await until(alice, () => !!window.__releaseDisplay, null, 10000))) throw Error('Held screen was not acquired');

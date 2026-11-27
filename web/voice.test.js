@@ -66,12 +66,12 @@ function makeVoice(over = {}) {
     showToast: over.showToast ?? (() => {}), renderMessage: () => {}, showOsNotification: () => {},
     sendCmd: () => {}, playNotificationSound: () => {}, normalizeRelayThreadId: (e) => e,
     stopScreenShare: () => {},
-    getSocket: () => socket, getActiveView: () => over.activeView ?? null,
+    getSocket: () => socket, getActiveView: () => over.activeView ?? null, getSessionId: over.getSessionId,
     getSelfWebId: () => 'did:key:zSelf', getTurnUrl: () => null, getTurnSecret: () => null,
     getLocalDmPeers: () => over.localDmPeers ?? {}, getCurrentRoomMembers: () => over.members ?? [],
     getContactName: (did) => (over.contacts || {})[did] || '',
     getIsSharing: () => false,
-    getExpectedPeerDid: () => over.expectedPeerDid ?? '',
+    getExpectedPeerDid: over.getExpectedPeerDid || (() => over.expectedPeerDid ?? ''),
     getDeviceCert: () => over.deviceCert ?? null,
     getPeerBindsCalls: () => over.peerBindsCalls ?? false,
     onPeerVerified: over.onPeerVerified ?? (() => {}),
@@ -744,4 +744,166 @@ it('stops a camera acquired after its peer connection has been torn down', async
   expect(track.stop).toHaveBeenCalledOnce(); expect(sender.replaceTrack).not.toHaveBeenCalled();
   expect(voice.state.videoEnabled).toBe(false);
   if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator;
+});
+
+describe('microphone startup cancellation', () => {
+  it('stops microphone capture that resolves after hangup without sending an offer', async () => {
+    installRTC(); let release;
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+    Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: {
+      getUserMedia: () => new Promise(resolve => { release = resolve; }),
+    } } });
+    const track = { stop: vi.fn() }, stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+    const { voice, sent } = makeVoice({ activeView: { id: 'first', peerWebid: 'bob' } });
+    try {
+      const pending = voice.initWebRTC('first', 'old', true);
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+      voice.hangupCleanup(); release(stream); await pending;
+      expect(track.stop).toHaveBeenCalledOnce(); expect(voice.state.localStream).toBeNull();
+      expect(voice.state.pc).toBeNull(); expect(sent.some(event => event.cmd === 'voice_invite')).toBe(false);
+    } finally { if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator; }
+  });
+  it('does not recreate a peer connection after hangup during ICE discovery', async () => {
+    installRTC(); let release;
+    const fetcher = vi.spyOn(global, 'fetch').mockImplementation(() => new Promise(resolve => { release = resolve; }));
+    const { voice, sent } = makeVoice();
+    try {
+      voice.state.localStream = { getTracks: () => [{ stop() {} }] };
+      const pending = voice.initWebRTC('first', 'old', true);
+      await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+      voice.hangupCleanup(); release({ json: async () => ({}) }); await pending;
+      expect(voice.state.pc).toBeNull(); expect(sent).toEqual([]);
+    } finally { fetcher.mockRestore(); }
+  });
+});
+
+describe('camera transition replacement', () => {
+  it('does not let an old disable overwrite a replacement call camera', async () => {
+    let release;
+    const { voice } = makeVoice();
+    voice.state.pc = { close() {} }; voice.state.videoEnabled = true;
+    voice.state._cameraTrack = { stop: vi.fn() };
+    voice.state._videoSender = { replaceTrack: () => new Promise(resolve => { release = resolve; }) };
+    const disabling = voice.toggleCamera();
+    voice.hangupCleanup();
+    const fresh = { stop: vi.fn() };
+    voice.state.pc = { close() {} }; voice.state.videoEnabled = true; voice.state._cameraTrack = fresh;
+    release(); await disabling;
+    expect(voice.state.videoEnabled).toBe(true); expect(voice.state._cameraTrack).toBe(fresh);
+    expect(fresh.stop).not.toHaveBeenCalled();
+  });
+  it('does not report an old capture error after its call ends', async () => {
+    let reject;
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+    Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: {
+      getUserMedia: () => new Promise((resolve, fail) => { reject = fail; }),
+    } } });
+    const showToast = vi.fn(), { voice } = makeVoice({ showToast });
+    voice.state.pc = { close() {} }; voice.state._videoSender = { replaceTrack: vi.fn() };
+    try {
+      const enabling = voice.toggleCamera(); voice.hangupCleanup(); reject(new Error('former call camera'));
+      expect(await enabling).toBe(false); expect(showToast).not.toHaveBeenCalled();
+    } finally { if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator; }
+  });
+});
+
+it('ignores a former answer whose identity lookup finishes during a replacement call', async () => {
+  let release;
+  const { voice } = makeVoice({ getExpectedPeerDid: () => new Promise(resolve => { release = resolve; }) });
+  voice.state.pc = { close() {} }; voice.state.currentCallSessionId = 'old';
+  const pending = voice.handleVoiceAnswer({ _fromGateway: true, sdp_answer: 'old answer', session_id: 'old' });
+  await vi.waitFor(() => expect(release).toBeTypeOf('function')); voice.hangupCleanup();
+  const fresh = { setRemoteDescription: vi.fn(), close: vi.fn() }; voice.state.pc = fresh; voice.state.currentCallSessionId = 'new';
+  release(''); await pending;
+  expect(fresh.setRemoteDescription).not.toHaveBeenCalled(); expect(fresh.close).not.toHaveBeenCalled();
+  expect(voice.state.currentCallSessionId).toBe('new'); voice.hangupCleanup();
+});
+
+describe('microphone ownership and routing', () => {
+  async function withMedia(run) {
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator'), pending = [];
+    const acquire = vi.fn(() => new Promise(resolve => { pending.push(resolve); }));
+    Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: acquire } } });
+    try { await run(pending, acquire); }
+    finally { if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator; }
+  }
+  const stream = () => { const track = { stop: vi.fn() }; return { track, getTracks: () => [track], getAudioTracks: () => [track] }; };
+  it('coalesces capture and keeps an old completion from clearing a newer request', async () => {
+    await withMedia(async (pending, acquire) => {
+      const { voice } = makeVoice(), first = voice.getMedia(), same = voice.getMedia();
+      await vi.waitFor(() => expect(acquire).toHaveBeenCalledOnce()); voice.hangupCleanup();
+      const next = voice.getMedia(); await vi.waitFor(() => expect(acquire).toHaveBeenCalledTimes(2));
+      const old = stream(); pending[0](old); expect(await first).toBeNull(); expect(await same).toBeNull();
+      const shared = voice.getMedia(); expect(acquire).toHaveBeenCalledTimes(2);
+      const fresh = stream(); pending[1](fresh); expect(await next).toBe(fresh); expect(await shared).toBe(fresh);
+      expect(old.track.stop).toHaveBeenCalledOnce(); expect(voice.state.localStream).toBe(fresh); voice.hangupCleanup();
+    });
+  });
+  it('does not send a group offer after leaving during microphone capture', async () => {
+    installRTC(); await withMedia(async (pending, acquire) => {
+      const { voice, sent } = makeVoice(); voice.state._inVoiceChannel = 'room';
+      const starting = voice.initWebRTCForPeer('bob', 'group', true);
+      await vi.waitFor(() => expect(acquire).toHaveBeenCalledOnce()); voice.leaveVoiceChannel();
+      const late = stream(); pending[0](late); expect(await starting).toBeNull();
+      expect(late.track.stop).toHaveBeenCalledOnce(); expect(sent.some(event => event.cmd === 'voice_invite')).toBe(false);
+      expect(voice.state.peerConnections).toEqual({});
+    });
+  });
+  it('keeps the originally selected destination through microphone discovery', async () => {
+    installRTC(); await withMedia(async (pending, acquire) => {
+      const options = { activeView: { id: 'first', peerWebid: 'bob' } }, { voice, sent } = makeVoice(options);
+      const starting = voice.initWebRTC('first', 'session', true);
+      await vi.waitFor(() => expect(acquire).toHaveBeenCalledOnce()); options.activeView = { id: 'other', peerWebid: 'mallory' };
+      pending[0](stream()); await starting;
+      expect(sent.find(event => event.cmd === 'voice_invite')).toMatchObject({ cert_id: 'first', target_webid: 'bob' });
+      voice.state._pendingCandidates = [{ candidate: 'buffered' }];
+      await voice._setRemoteAndDrainCandidates('answer', 'answer');
+      expect(sent.find(event => event.cmd === 'ice_candidate')).toMatchObject({ cert_id: 'first', target_webid: 'bob' });
+      voice.hangupCleanup();
+    });
+  });
+});
+
+it('stops a microphone completing under replaced credentials even with the same device identity', async () => {
+  let scope = 'first', release;
+  const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: () => new Promise(resolve => { release = resolve; }) } } });
+  try {
+    const { voice } = makeVoice({ getSessionId: () => scope }), track = { stop: vi.fn() };
+    const pending = voice.getMedia(); await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    scope = 'replacement'; release({ getTracks: () => [track] });
+    expect(await pending).toBeNull(); expect(track.stop).toHaveBeenCalledOnce(); expect(voice.state.localStream).toBeNull();
+  } finally { if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator; }
+});
+
+it('retries microphone permission on a new direct call after a failed room join', async () => {
+  installRTC(); const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+  const acquire = vi.fn().mockRejectedValueOnce(new Error('mic unavailable'))
+    .mockResolvedValueOnce({ getTracks: () => [{ stop() {} }] });
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: acquire } } });
+  const { voice, sent } = makeVoice({ activeView: { id: 'cert', peerWebid: 'bob' } });
+  try {
+    await voice.joinVoice('room'); await voice.initWebRTC('cert', 'retry', true);
+    expect(acquire).toHaveBeenCalledTimes(2); expect(sent.some(event => event.cmd === 'voice_invite')).toBe(true);
+  } finally { voice.hangupCleanup(); if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator; }
+});
+
+it('retires a pending startup when credentials change without signalling the former peer', async () => {
+  installRTC(); let scope = 'first', release;
+  const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: () => new Promise(resolve => { release = resolve; }) } } });
+  const { voice, sent } = makeVoice({ getSessionId: () => scope, activeView: { id: 'cert', peerWebid: 'bob' } });
+  try {
+    const pending = voice.initWebRTC('cert', 'old', true); await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    scope = 'replacement'; release({ getTracks: () => [{ stop() {} }] }); await pending;
+    expect(voice.state.pc).toBeNull(); expect(voice.state._callState).toBe(CallState.IDLE); expect(sent).toEqual([]);
+  } finally { voice.hangupCleanup(); if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator; }
+});
+it('does not signal an old call when its timeout fires under replaced credentials', async () => {
+  vi.useFakeTimers(); let scope = 'first'; const { voice, sent } = makeVoice({ getSessionId: () => scope });
+  try {
+    voice.setCallState(CallState.CALLING); voice.state.currentCallSessionId = 'old'; voice.state._callPeerWebid = 'bob';
+    voice._startCallTimeout(); scope = 'replacement'; await vi.advanceTimersByTimeAsync(30000);
+    expect(sent).toEqual([]); expect(voice.state._callState).toBe(CallState.IDLE);
+  } finally { voice.hangupCleanup(); vi.useRealTimers(); }
 });

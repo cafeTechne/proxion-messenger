@@ -1,6 +1,7 @@
 # Planned rounds 156–160
 
-2026-11-27, baseline `655d913`. Authorized for implementation.
+2026-11-27, baseline `655d913`. Complete locally. See [the closeout](ROUND_156_160_CLOSEOUT.md) for implementation,
+validation, the retained initial ACP fixture failure and platform boundaries.
 
 - [156: Microphone startup and teardown](../PLAN_ROUND_156.md)
 - [157: Camera transition ordering](../PLAN_ROUND_157.md)

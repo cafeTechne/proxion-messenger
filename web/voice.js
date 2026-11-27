@@ -41,8 +41,9 @@ export function audioLevel(data) {
 
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
-        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange } = deps;
-    let _cameraEpoch = 0;
+        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange, getSessionId = () => '' } = deps;
+    let _cameraEpoch = 0, _lifecycleEpoch = 0, _startupEpoch = 0, _pendingMedia = null, _mediaOwner = null;
+    const _peerStarts = new Map();
     const state = {
             currentCall: null,
             localStream: null,
@@ -203,10 +204,14 @@ export function createVoice(deps) {
             if (state._inVoiceChannel) return;
             const sock = getSocket();
             if (!sock || sock.readyState !== 1) return;  // 1 = WebSocket.OPEN
+            const epoch = _lifecycleEpoch, actor = getSelfWebId?.(), scope = getSessionId();
+            const current = () => epoch === _lifecycleEpoch && sock === getSocket() && actor === getSelfWebId?.() && scope === getSessionId();
             // Ask for the microphone now, so a refusal is explained here rather
             // than leaving the user in a channel nobody can hear.
             state._mediaDenied = false;
-            if (!(await getMedia())) {
+            const stream = await getMedia();
+            if (!current()) return;
+            if (!stream) {
                 showToast(t('voice.micRequired'), "error");
                 return;
             }
@@ -222,7 +227,7 @@ export function createVoice(deps) {
         }
 
         function leaveVoiceChannel() {
-            _cameraEpoch++;
+            _cameraEpoch++; _lifecycleEpoch++; _pendingMedia = null; _mediaOwner = null; _peerStarts.clear();
             if (!state._inVoiceChannel) return;
             getSocket().send(JSON.stringify({cmd: "leave_voice_channel", room_id: state._inVoiceChannel}));
             state._inVoiceChannel = null;
@@ -405,23 +410,32 @@ export function createVoice(deps) {
         }
 
         async function getMedia() {
-            if (state.localStream) return state.localStream;
-            // If the mic was already denied this session, don't re-prompt or
-            // re-toast on every peer connection (group calls call this per peer).
-            if (state._mediaDenied) return null;
-            try {
-                // D1: browser-native call-quality DSP (noise suppression, echo
-                // cancellation, auto gain). Falls back gracefully if a browser
-                // ignores unknown constraints. Audio only here — video is captured
-                // separately via enableCamera and attached to the pre-negotiated
-                // video sender, so it can be toggled without renegotiation.
-                state.localStream = await navigator.mediaDevices.getUserMedia(
-                    mediaConstraints({ micId: _dev('proxion_mic_id'), video: false }));
-            } catch (err) {
-                state._mediaDenied = true;
-                showToast(t('voice.micError', { error: (err && err.name ? err.name : err) }), "error");
+            const epoch = _lifecycleEpoch, actor = getSelfWebId?.(), socket = getSocket(), scope = getSessionId();
+            const current = () => epoch === _lifecycleEpoch && actor === getSelfWebId?.() && socket === getSocket() && scope === getSessionId();
+            if (state.localStream && _mediaOwner && (_mediaOwner.actor !== actor || _mediaOwner.socket !== socket || _mediaOwner.scope !== scope)) {
+                state.localStream.getTracks().forEach(track => track.stop()); state.localStream = null;
             }
-            return state.localStream;
+            if (state.localStream) return state.localStream;
+            if (state._mediaDenied) return null;
+            if (_pendingMedia?.epoch === epoch && _pendingMedia.actor === actor && _pendingMedia.socket === socket && _pendingMedia.scope === scope) return _pendingMedia.promise;
+            const request = { epoch, actor, socket, scope };
+            request.promise = Promise.resolve().then(async () => {
+                try {
+                    const stream = await navigator.mediaDevices.getUserMedia(
+                        mediaConstraints({ micId: _dev('proxion_mic_id'), video: false }));
+                    if (!current()) { stream.getTracks().forEach(track => track.stop()); return null; }
+                    state.localStream = stream; _mediaOwner = { actor, socket, scope };
+                    return stream;
+                } catch (err) {
+                    if (current()) {
+                        state._mediaDenied = true;
+                        showToast(t('voice.micError', { error: (err && err.name ? err.name : err) }), "error");
+                    }
+                    return null;
+                } finally { if (_pendingMedia === request) _pendingMedia = null; }
+            });
+            _pendingMedia = request;
+            return request.promise;
         }
 
         // Attach a media stream to a <video> element in the call widget. `mirror`
@@ -476,9 +490,10 @@ export function createVoice(deps) {
 
         // Verify a received offer/answer SDP against the expected contact identity.
         // Returns true to proceed, false if the call must be refused (MitM).
-        async function _verifyPeerSdp(sdp, role, event) {
+        async function _verifyPeerSdp(sdp, role, event, current = () => true, view = getActiveView()) {
             // May be async: a WebID contact's signer is read from their pod.
-            const _exp = (await getExpectedPeerDid?.(getActiveView(), event)) || '';
+            const _exp = (await getExpectedPeerDid?.(view, event)) || '';
+            if (!current()) return false;
             const verdict = await classifyPeerSdp({
                 sdp,
                 role,
@@ -495,6 +510,7 @@ export function createVoice(deps) {
                 // form) (R110 FIND-10).
                 recipientDid: _ownRecipientDids(),
             });
+            if (!current()) return false;
             if (verdict === 'mismatch' || verdict === 'downgrade') {
                 // Both refuse. 'mismatch' is a tampered media channel (a swapped DTLS
                 // fingerprint); 'downgrade' is a capable peer whose binding proof was
@@ -535,8 +551,8 @@ export function createVoice(deps) {
         }
 
         async function toggleCamera() {
-            const stamp = ++_cameraEpoch, actor = getSelfWebId?.(), pc = state.pc, channel = state._inVoiceChannel;
-            const current = () => stamp === _cameraEpoch && actor === getSelfWebId?.() && pc === state.pc && channel === state._inVoiceChannel;
+            const stamp = ++_cameraEpoch, actor = getSelfWebId?.(), pc = state.pc, channel = state._inVoiceChannel, scope = getSessionId();
+            const current = () => stamp === _cameraEpoch && actor === getSelfWebId?.() && pc === state.pc && channel === state._inVoiceChannel && scope === getSessionId();
             const senders = _allVideoSenders();
             if (!senders.length) return state.videoEnabled;
             // Group calls show the self-view in the channel grid; 1:1 in the call widget.
@@ -544,9 +560,11 @@ export function createVoice(deps) {
             if (state.videoEnabled) {
                 try { state._cameraTrack?.stop(); } catch (_) {}
                 state._cameraTrack = null;
-                for (const s of senders) { try { await s.replaceTrack(null); } catch (_) {} }
                 state.videoEnabled = false;
                 _renderVideo(selfView, null);
+                _updateCallUI();
+                for (const s of senders) { try { await s.replaceTrack(null); } catch (_) {} }
+                if (!current()) return false;
             } else {
                 // R83: in a group call, cap how many people share video at once so a
                 // large mesh call stays within bandwidth. Audio is unaffected.
@@ -558,7 +576,7 @@ export function createVoice(deps) {
                 try {
                     const camId = _dev('proxion_cam_id');
                     cam = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { exact: camId } } : true, audio: false });
-                } catch (err) { showToast(t('voice.cameraError', { error: (err && err.name) || err }), 'error'); return false; }
+                } catch (err) { if (current()) showToast(t('voice.cameraError', { error: (err && err.name) || err }), 'error'); return false; }
                 if (!current()) { cam.getTracks().forEach(track => track.stop()); return false; }
                 const track = cam.getVideoTracks()[0];
                 if (!track) { cam.getTracks().forEach(candidate => candidate.stop()); return false; }
@@ -654,12 +672,18 @@ export function createVoice(deps) {
 
         function _startCallTimeout() {
             if (state._callTimeoutId) clearTimeout(state._callTimeoutId);
-            state._callTimeoutId = setTimeout(() => {
+            const actor = getSelfWebId?.(), socket = getSocket(), scope = getSessionId(), lifecycle = _lifecycleEpoch;
+            const handle = setTimeout(() => {
+                if (state._callTimeoutId !== handle) return;
                 if (state._callState === CallState.CALLING) {
+                    if (actor !== getSelfWebId?.() || socket !== getSocket() || scope !== getSessionId() || lifecycle !== _lifecycleEpoch) {
+                        hangupCleanup(); return;
+                    }
                     showToast(t('voice.callNotAnswered'));
                     _doHangup();
                 }
             }, CALL_TIMEOUT_MS);
+            state._callTimeoutId = handle;
         }
 
         function _clearCallTimeout() {
@@ -667,13 +691,15 @@ export function createVoice(deps) {
             state._callTimeoutId = null;
         }
 
-        async function _setRemoteAndDrainCandidates(sdp, type) {
-            await state.pc.setRemoteDescription({ type, sdp });
+        async function _setRemoteAndDrainCandidates(sdp, type, current = () => true) {
+            const pc = state.pc;
+            await pc.setRemoteDescription({ type, sdp });
+            if (!current() || state.pc !== pc) return;
             state._remoteDescSet = true;
             for (const c of state._pendingCandidates) {
                 getSocket().send(JSON.stringify({
                     cmd: "ice_candidate",
-                    cert_id: getActiveView()?.id,
+                    cert_id: pc._proxionCertId || getActiveView()?.id,
                     session_id: state.currentCallSessionId,
                     target_webid: state._callPeerWebid || undefined,
                     candidate: c.candidate,
@@ -689,12 +715,13 @@ export function createVoice(deps) {
             const buffered = state._pendingRemoteCandidates;
             state._pendingRemoteCandidates = [];
             for (const c of buffered) {
-                try { await state.pc.addIceCandidate(c); }
+                if (!current() || state.pc !== pc) return;
+                try { await pc.addIceCandidate(c); }
                 catch (e) { console.warn("buffered ICE error", e); }
             }
         }
 
-        async function _getIceServers() {
+        async function _getIceServers(current = () => true) {
             // Multiple STUN (so STUN is not a single point of failure), the free default
             // public relay unless the user disabled it, plus any relay the user configured
             // in-app (R91). Gateway-pushed coturn creds are added below.
@@ -705,6 +732,7 @@ export function createVoice(deps) {
             if (!state._turnIceServer) {
                 try {
                     const _tc = await fetch(gatewayUrl('/turn-credentials')).then(r => r.json());
+                    if (!current()) return [];
                     if (_tc && _tc.urls && _tc.urls.length > 0) {
                         state._turnIceServer = { urls: _tc.urls, username: _tc.username, credential: _tc.credential };
                     }
@@ -739,16 +767,24 @@ export function createVoice(deps) {
         }
 
         async function initWebRTCForPeer(targetWebid, sessionId, isCaller = false, sdpOffer = null, offerMeta = null) {
+            const stamp = {}, lifecycle = _lifecycleEpoch, actor = getSelfWebId?.(), socket = getSocket(), channel = state._inVoiceChannel, scope = getSessionId();
+            _peerStarts.set(targetWebid, stamp);
+            let peerPc = null;
+            const current = () => _peerStarts.get(targetWebid) === stamp && lifecycle === _lifecycleEpoch
+                && actor === getSelfWebId?.() && socket === getSocket() && scope === getSessionId() && channel === state._inVoiceChannel
+                && (!peerPc || state.peerConnections[targetWebid] === peerPc);
             if (state.peerConnections[targetWebid]) {
                 try { state.peerConnections[targetWebid].close(); } catch (_) {}
                 delete state.peerConnections[targetWebid];
             }
-            const iceServers = await _getIceServers();
-            const peerPc = new RTCPeerConnection({ iceServers });
+            const iceServers = await _getIceServers(current);
+            if (!current()) return null;
+            peerPc = new RTCPeerConnection({ iceServers });
             state.peerConnections[targetWebid] = peerPc;
             if (sessionId) state._channelSessionIds[targetWebid] = sessionId;
 
             const stream = await getMedia();
+            if (!current()) return null;
             if (stream) stream.getTracks().forEach(tr => peerPc.addTrack(tr, stream));
             // Per-peer video m-line up front so camera/screen fan out via replaceTrack
             // with no renegotiation (R80 C1). The transceiver is idle and free until
@@ -759,10 +795,12 @@ export function createVoice(deps) {
             _capSender(vt.sender);
             // If our camera is already live, send it to this peer immediately.
             if (state.videoEnabled && state._cameraTrack) {
-                try { vt.sender.replaceTrack(state._cameraTrack); } catch (_) {}
+                try { await vt.sender.replaceTrack(state._cameraTrack); } catch (_) {}
+                if (!current()) return null;
             }
 
             peerPc.ontrack = (event) => {
+                if (!current()) return;
                 // Accumulate tracks per peer: replaceTrack-added video/screen tracks
                 // carry no MediaStream, so event.streams is empty for them.
                 let s = state._peerRemoteStreams[targetWebid];
@@ -774,6 +812,7 @@ export function createVoice(deps) {
             };
 
             peerPc.onicecandidate = (e) => {
+                if (!current()) return;
                 if (!e.candidate) return;
                 getSocket()?.send(JSON.stringify({
                     cmd: "ice_candidate",
@@ -786,6 +825,7 @@ export function createVoice(deps) {
             };
 
             peerPc.oniceconnectionstatechange = () => {
+                if (!current()) return;
                 const _st = peerPc.iceConnectionState;
                 _updateChannelParticipantUI(targetWebid, _st);  // updates the status dot
                 if (_st === "failed") {
@@ -823,8 +863,11 @@ export function createVoice(deps) {
 
             if (isCaller) {
                 const offer = await peerPc.createOffer();
+                if (!current()) return null;
                 await peerPc.setLocalDescription(offer);
+                if (!current()) return null;
                 const fp = await _signPeerFingerprint(peerPc, sessionId || state._channelSessionIds[targetWebid] || '', 'offer', targetWebid);
+                if (!current()) return null;
                 getSocket()?.send(JSON.stringify({
                     cmd: "voice_invite",
                     target_webid: targetWebid,
@@ -834,20 +877,26 @@ export function createVoice(deps) {
                 }));
             } else if (sdpOffer) {
                 // Authenticate the co-member's media channel where we know their identity.
-                if (!(await _verifyGroupSdp(targetWebid, sdpOffer, 'offer', offerMeta || {}))) {
+                const verified = await _verifyGroupSdp(targetWebid, sdpOffer, 'offer', offerMeta || {}, current);
+                if (!current()) return null;
+                if (!verified) {
                     try { peerPc.close(); } catch (_) {}
                     delete state.peerConnections[targetWebid];
                     return null;
                 }
                 await peerPc.setRemoteDescription({ type: "offer", sdp: sdpOffer });
+                if (!current()) return null;
                 const answer = await peerPc.createAnswer();
+                if (!current()) return null;
                 await peerPc.setLocalDescription(answer);
+                if (!current()) return null;
                 // Bind the answer to the offerer's ACCOUNT WebID, not the routable
                 // targetWebid: cross-gateway a channel offer arrives keyed by the relaying
                 // gateway did, but the offerer verifies our answer against its own WebID, so
                 // the recipient binding must be its account identity (offerMeta.caller_webid)
                 // to match on the far side (CF1).
                 const fp = await _signPeerFingerprint(peerPc, sessionId || '', 'answer', (offerMeta && offerMeta.caller_webid) || targetWebid);
+                if (!current()) return null;
                 getSocket()?.send(JSON.stringify({
                     cmd: "voice_answer",
                     target_webid: targetWebid,
@@ -876,11 +925,12 @@ export function createVoice(deps) {
 
         // Verify a group co-member's SDP against their known identity, if we have one.
         // Refuse on a proven mismatch; allow (unverified) when the identity is unknown.
-        async function _verifyGroupSdp(peerWebid, sdp, role, event) {
+        async function _verifyGroupSdp(peerWebid, sdp, role, event, current = () => true) {
             // A group co-member is identified on the wire by their account did (their
             // caller_webid), which is what getExpectedPeerDid resolves to a contact.
             const acctWebid = event?.caller_webid || peerWebid;
             const expectedDid = (await getExpectedPeerDid?.(null, { caller_webid: acctWebid, from_webid: acctWebid })) || '';
+            if (!current()) return false;
             const verdict = await classifyPeerSdp({
                 sdp,
                 role,
@@ -893,6 +943,7 @@ export function createVoice(deps) {
                 // are known by verifies, with a legacy unbound fallback (R110 FIND-10).
                 recipientDid: _ownRecipientDids(),
             });
+            if (!current()) return false;
             const refuse = verdict === 'mismatch' || verdict === 'downgrade';
             // Per-peer, so one tile can read Verified while another reads Unverified.
             const st = verdict === 'verified' ? 'verified' : (refuse ? 'mismatch' : 'unverified');
@@ -1095,12 +1146,30 @@ export function createVoice(deps) {
         }
 
         async function initWebRTC(certId, sessionId, isCaller = false, sdpOffer = null, withVideo = false) {
+            if (isCaller && state._callState !== CallState.IDLE) return;
+            state._mediaDenied = false;
+            if (isCaller) { setCallState(CallState.CALLING); _startCallTimeout(); }
+            const stamp = ++_startupEpoch, lifecycle = _lifecycleEpoch, actor = getSelfWebId?.(), callSocket = getSocket(), scope = getSessionId();
+            const view = getActiveView() && { ...getActiveView() }, invite = state.currentCall;
+            let pc = null;
+            const current = () => stamp === _startupEpoch && lifecycle === _lifecycleEpoch
+                && actor === getSelfWebId?.() && callSocket === getSocket() && scope === getSessionId() && (!pc || state.pc === pc);
+            const retire = () => {
+                if (stamp === _startupEpoch && (!pc || state.pc === pc)) hangupCleanup();
+            };
             // The caller names the session, so its own hangup and the peer's
             // answer can be matched to it (the gateway used to mint one the
             // caller never learned).
             if (isCaller && !sessionId) sessionId = newCallSessionId();
-            const iceServers = await _getIceServers();
-            state.pc = new RTCPeerConnection({ iceServers: iceServers });
+            const iceServers = await _getIceServers(current);
+            if (!current()) { retire(); return; }
+            if (state.pc) {
+                state.pc.close(); _cameraEpoch++;
+                state._cameraTrack?.stop(); state._cameraTrack = null; state.videoEnabled = false;
+            }
+            pc = new RTCPeerConnection({ iceServers: iceServers });
+            pc._proxionCertId = certId;
+            state.pc = pc;
             state._pendingCandidates = [];
             state._pendingRemoteCandidates = [];
             state._remoteDescSet = false;
@@ -1113,9 +1182,9 @@ export function createVoice(deps) {
             // verification only and is NOT routable on this gateway. Same-gateway calls
             // have no caller_gateway and fall back to the (locally routable) account did.
             state._callPeerWebid = isCaller
-                ? (getActiveView() ? getActiveView().peerWebid : null)
-                : ((state.currentCall && (state.currentCall.caller_gateway || state.currentCall.caller_webid))
-                    || (getActiveView() ? getActiveView().peerWebid : null));
+                ? (view?.peerWebid || null)
+                : ((invite && (invite.caller_gateway || invite.caller_webid))
+                    || (view?.peerWebid || null));
             // The peer's ACCOUNT WebID, used ONLY to bind the DTLS-fingerprint signature
             // to its recipient (identity, not routing). Unlike _callPeerWebid above, this
             // never carries the caller_gateway did: cross-gateway the callee must bind its
@@ -1124,11 +1193,12 @@ export function createVoice(deps) {
             // which is what the callee verifies against as its self WebID. Same-gateway
             // both collapse to the account did, so 1:1 and pod paths are unchanged (CF1).
             state._callPeerIdentity = isCaller
-                ? (getActiveView() ? getActiveView().peerWebid : null)
-                : ((state.currentCall && state.currentCall.caller_webid)
-                    || (getActiveView() ? getActiveView().peerWebid : null));
+                ? (view?.peerWebid || null)
+                : ((invite && invite.caller_webid)
+                    || (view?.peerWebid || null));
 
             const stream = await getMedia();
+            if (!current()) { retire(); return; }
             // A caller with no microphone would start a call the other side can't
             // hear — abort cleanly instead of silently establishing a dead call.
             if (isCaller && !stream) {
@@ -1145,7 +1215,8 @@ export function createVoice(deps) {
             state._cameraTrack = null;
             state.remoteStream = null;
 
-            state.pc.ontrack = (event) => {
+            pc.ontrack = (event) => {
+                if (!current()) return;
                 // Build the remote stream from individual tracks: a track put in via
                 // replaceTrack (camera, screen) carries NO MediaStream, so event.streams
                 // is empty for it. Accumulating event.track ourselves is the robust path.
@@ -1165,7 +1236,8 @@ export function createVoice(deps) {
                 if (pn) pn.textContent = peerName || "";
             };
 
-            state.pc.onicecandidate = (e) => {
+            pc.onicecandidate = (e) => {
+                if (!current()) return;
                 if (e.candidate) {
                     if (state._remoteDescSet) {
                         getSocket().send(JSON.stringify({
@@ -1190,7 +1262,8 @@ export function createVoice(deps) {
             // the reliable signal — unlike the often-transient "disconnected" — that
             // it will not self-recover, so surface it and end the call cleanly.
             // _doHangup also signals the peer, so both sides tear down.
-            state.pc.oniceconnectionstatechange = () => {
+            pc.oniceconnectionstatechange = () => {
+                if (!current()) return;
                 if (state.pc && state.pc.iceConnectionState === "failed") {
                     // No relay + a failed call almost always means a restrictive network
                     // (symmetric NAT / firewall) with no direct path. Tell the user the
@@ -1208,23 +1281,29 @@ export function createVoice(deps) {
                 state._videoSender = vt.sender;
                 _capSender(vt.sender);
                 if (withVideo) { try { await toggleCamera(); } catch (_) {} }
-                const offer = await state.pc.createOffer();
-                await state.pc.setLocalDescription(offer);
+                if (!current()) { retire(); return; }
+                const offer = await pc.createOffer();
+                if (!current()) { retire(); return; }
+                await pc.setLocalDescription(offer);
+                if (!current()) { retire(); return; }
                 state.currentCallSessionId = sessionId;
                 setCallState(CallState.CALLING);
                 _startCallTimeout();
                 const fp = await _signLocalFingerprint('offer');
+                if (!current()) { retire(); return; }
                 getSocket().send(JSON.stringify({
                     cmd: "voice_invite",
                     cert_id: certId,
                     session_id: sessionId,
-                    target_webid: getActiveView() ? getActiveView().peerWebid : null,
+                    target_webid: view?.peerWebid || null,
                     sdp_offer: offer.sdp,
                     ...fp,
                 }));
             } else if (sdpOffer) {
                 // Authenticate the media channel; refuse a proven identity mismatch (MitM).
-                if (!(await _verifyPeerSdp(sdpOffer, 'offer', state.currentCall || {}))) {
+                const verified = await _verifyPeerSdp(sdpOffer, 'offer', invite || {}, current, view);
+                if (!current()) { retire(); return; }
+                if (!verified) {
                     _doHangup();
                     return;
                 }
@@ -1232,7 +1311,8 @@ export function createVoice(deps) {
                 // transceivers via replaceTrack (addTrack can spawn a new m-line the
                 // caller never offered, leaving that transceiver recvonly so our media
                 // never reaches the caller). Force each to sendrecv.
-                await _setRemoteAndDrainCandidates(sdpOffer, 'offer');
+                await _setRemoteAndDrainCandidates(sdpOffer, 'offer', current);
+                if (!current()) { retire(); return; }
                 const txs = state.pc.getTransceivers();
                 const audioTx = txs.find(tt => tt.receiver && tt.receiver.track && tt.receiver.track.kind === 'audio');
                 const videoTx = txs.find(tt => tt.receiver && tt.receiver.track && tt.receiver.track.kind === 'video');
@@ -1240,6 +1320,7 @@ export function createVoice(deps) {
                 if (audioTx) {
                     try { audioTx.direction = 'sendrecv'; } catch (_) { /* older browsers */ }
                     if (audioTrack) { try { await audioTx.sender.replaceTrack(audioTrack); } catch (_) {} }
+                    if (!current()) { retire(); return; }
                 } else if (stream) {
                     stream.getTracks().forEach(track => state.pc.addTrack(track, stream));
                 }
@@ -1250,10 +1331,13 @@ export function createVoice(deps) {
                     state._videoSender = videoTx.sender;
                     _capSender(videoTx.sender);
                 }
-                const answer = await state.pc.createAnswer();
-                await state.pc.setLocalDescription(answer);
+                const answer = await pc.createAnswer();
+                if (!current()) { retire(); return; }
+                await pc.setLocalDescription(answer);
+                if (!current()) { retire(); return; }
                 state.currentCallSessionId = sessionId;
                 const fp = await _signLocalFingerprint('answer');
+                if (!current()) { retire(); return; }
                 getSocket().send(JSON.stringify({
                     cmd: "voice_answer",
                     cert_id: certId,
@@ -1311,7 +1395,7 @@ export function createVoice(deps) {
         }
 
         function hangupCleanup() {
-            _cameraEpoch++;
+            _cameraEpoch++; _lifecycleEpoch++; _startupEpoch++; _pendingMedia = null; _mediaOwner = null; _peerStarts.clear();
             if (state.pc) { state.pc.close(); state.pc = null; }
             if (state._remoteAudio) { try { state._remoteAudio.pause(); state._remoteAudio.srcObject = null; } catch (_) {} state._remoteAudio = null; }
             if (state.localStream) { state.localStream.getTracks().forEach(tr => tr.stop()); state.localStream = null; }
@@ -1462,6 +1546,7 @@ export function createVoice(deps) {
         }
 
         function handleVoicePeerLeft(event) {
+            _peerStarts.delete(event.peer_webid);
             showToast(t('voice.peerLeft', { peer: _callerDisplayName(event.peer_webid) }), "info");
             const peerPc = state.peerConnections[event.peer_webid];
             if (peerPc) { try { peerPc.close(); } catch (_) {} delete state.peerConnections[event.peer_webid]; }
@@ -1494,12 +1579,16 @@ export function createVoice(deps) {
                 }
             }
             if (state.pc) {
+                const pc = state.pc, lifecycle = _lifecycleEpoch, session = state.currentCallSessionId;
+                const actor = getSelfWebId?.(), socket = getSocket(), scope = getSessionId();
+                const current = () => pc === state.pc && lifecycle === _lifecycleEpoch && session === state.currentCallSessionId
+                    && actor === getSelfWebId?.() && socket === getSocket() && scope === getSessionId();
                 // Authenticate the answerer's media channel before accepting it.
-                if (!(await _verifyPeerSdp(event.sdp_answer, 'answer', event))) {
-                    _doHangup();
-                    return;
-                }
-                await _setRemoteAndDrainCandidates(event.sdp_answer, 'answer');
+                const verified = await _verifyPeerSdp(event.sdp_answer, 'answer', event, current);
+                if (!current()) return;
+                if (!verified) { _doHangup(); return; }
+                await _setRemoteAndDrainCandidates(event.sdp_answer, 'answer', current);
+                if (!current()) return;
                 _clearCallTimeout();
                 setCallState(CallState.CONNECTED);
                 startCallTimer();
@@ -1543,8 +1632,13 @@ export function createVoice(deps) {
         async function handleGroupVoiceAnswer(event) {
             const peerPc = state.peerConnections[event.from_webid];
             if (!peerPc) return;
+            const lifecycle = _lifecycleEpoch, actor = getSelfWebId?.(), socket = getSocket(), scope = getSessionId();
+            const current = () => peerPc === state.peerConnections[event.from_webid] && lifecycle === _lifecycleEpoch
+                && actor === getSelfWebId?.() && socket === getSocket() && scope === getSessionId();
             // Authenticate the answerer's media channel where identity is known.
-            if (!(await _verifyGroupSdp(event.from_webid, event.sdp_answer, 'answer', event))) {
+            const verified = await _verifyGroupSdp(event.from_webid, event.sdp_answer, 'answer', event, current);
+            if (!current()) return;
+            if (!verified) {
                 try { peerPc.close(); } catch (_) {}
                 delete state.peerConnections[event.from_webid];
                 _removeChannelParticipant(event.from_webid);
@@ -1552,6 +1646,7 @@ export function createVoice(deps) {
             }
             try {
                 await peerPc.setRemoteDescription({ type: "answer", sdp: event.sdp_answer });
+                if (!current()) return;
                 _updateChannelParticipantUI(event.from_webid, "connected");
             } catch (e) { console.warn("group answer error", e); }
         }

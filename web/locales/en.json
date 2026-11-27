@@ -1236,5 +1236,6 @@
   "notification.account": "This notification belongs to a different account. Open the intended account to review it.",
   "notification.unavailable": "This notification has expired or its conversation is unavailable. Review your conversations and requests.",
   "push.bgPending": "Notification permission is allowed; gateway registration is not confirmed.",
-  "push.foregroundOnly": "This browser-only connection receives notifications while Proxion is open."
+  "push.foregroundOnly": "This browser-only connection receives notifications while Proxion is open.",
+  "voice.previewError": "Could not start the preview. Choose another device or cancel and try again."
 }

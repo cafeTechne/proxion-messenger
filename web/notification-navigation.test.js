@@ -50,3 +50,28 @@ it('accepts a peer alias only when the current resolver binds it to an existing 
     controller.receive({ id: 'alias', recipient_tag: 'a'.repeat(64), thread_id: 'did:key:bob', created_at: Date.now() });
     await vi.advanceTimersByTimeAsync(1); expect(openConversation).toHaveBeenCalledWith({ id: 'certificate', type: 'dm', peer_reference: 'did:key:bob' });
 });
+
+it('rechecks expiry when account-tag validation settles after the lifetime', async () => {
+    vi.useFakeTimers(); let release;
+    const openConversation = vi.fn(), onUnavailable = vi.fn();
+    const nav = createNotificationNavigation({ getAccount: () => 'alice',
+        accountTag: () => new Promise(resolve => { release = resolve; }),
+        findConversation: id => ({ id, type: 'dm' }), openConversation, review: vi.fn(), onUnavailable });
+    nav.receive({ id: 'delayed-expiry', recipient_tag: 'a'.repeat(64), thread_id: 'room', created_at: Date.now() });
+    await vi.advanceTimersByTimeAsync(300001); release('a'.repeat(64)); await vi.advanceTimersByTimeAsync(0);
+    expect(openConversation).not.toHaveBeenCalled(); expect(onUnavailable).toHaveBeenCalledWith('expired');
+});
+it('reports a refused destination instead of silently consuming it as success', async () => {
+    vi.useFakeTimers(); const onUnavailable = vi.fn();
+    const nav = createNotificationNavigation({ getAccount: () => 'alice', accountTag: async () => 'a'.repeat(64),
+        findConversation: id => ({ id, type: 'dm' }), openConversation: () => false, review: vi.fn(), onUnavailable });
+    nav.receive({ id: 'refused', recipient_tag: 'a'.repeat(64), thread_id: 'room', created_at: Date.now() });
+    await vi.advanceTimersByTimeAsync(0); expect(onUnavailable).toHaveBeenCalledWith('unavailable');
+});
+it('rejects an alias without a real destination id', async () => {
+    vi.useFakeTimers(); const openConversation = vi.fn(), onUnavailable = vi.fn();
+    const nav = createNotificationNavigation({ getAccount: () => 'alice', accountTag: async () => 'a'.repeat(64),
+        findConversation: peer => ({ id: '', type: 'dm', peer_reference: peer }), openConversation, review: vi.fn(), onUnavailable });
+    nav.receive({ id: 'empty-alias', recipient_tag: 'a'.repeat(64), thread_id: 'peer', created_at: Date.now() });
+    await vi.advanceTimersByTimeAsync(0); expect(openConversation).not.toHaveBeenCalled(); expect(onUnavailable).toHaveBeenCalledWith('unavailable');
+});

@@ -165,6 +165,17 @@ try {
   step = 'alice-open';
   await pageA.evaluateOnNewDocument(() => {
     try { localStorage.setItem('proxion_display_name', 'Alice'); localStorage.setItem('proxion_pod_setup_skipped', '1'); } catch { /**/ }
+    const descriptor = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
+    Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, get: descriptor.get,
+      set(listener) { descriptor.set.call(this, typeof listener !== 'function' ? listener : event => {
+        let packet; try { packet = JSON.parse(event.data); } catch { /* other frame */ }
+        if (window.__silenceDmWatch && packet?.type === 'pod_changed' && packet.url?.includes('/dm-inbox/')) {
+          window.__mutedDmWatchEvents = (window.__mutedDmWatchEvents || 0) + 1; return;
+        }
+        listener.call(this, event);
+      }); }
+    });
+
   });
   await pageA.goto(A.url, { waitUntil: 'load', timeout: 30000 });
   await pageA.evaluate(() => { const m = document.getElementById('onboarding-modal'); if (m) m.style.display = 'none'; });
@@ -242,6 +253,28 @@ try {
   for (let i = 0; i < 10 && !drained; i++) { drained = await inboxEmpty(); if (!drained) await sleep(1000); }
   if (drained) ok('Alice\'s DM inbox is empty after the drain');
   else fail('Alice\'s DM inbox still holds drops');
+
+  step = 'silent-watch-reconciliation';
+  await pageA.evaluate(() => {
+    window.__silenceDmWatch = true; window.__mutedDmWatchEvents = 0;
+    const io = window.proxionCrossMode.bridge.io, original = io.podDeleteDmDrop;
+    window.__restoreSilentDelete = () => { io.podDeleteDmDrop = original; window.__silenceDmWatch = false; };
+    io.podDeleteDmDrop = async (...args) => {
+      if (!window.__silentDeleteRejected) { window.__silentDeleteRejected = true; return false; }
+      return original(...args);
+    };
+  });
+  await pageB.bringToFront(); const silentText = 'silent-watch-' + Date.now();
+  if (await send(pageB, silentText) !== true) throw Error('Silent-watch probe did not send');
+  await pageA.bringToFront();
+  if (!await waitFor(pageA, text => document.getElementById('message-feed')?.innerText.includes(text), silentText, 35000)) throw Error('Missed notification stranded DM delivery');
+  let silentClean = false;
+  for (let attempt = 0; attempt < 30 && !silentClean; attempt++) { silentClean = await inboxEmpty(); if (!silentClean) await sleep(1000); }
+  if (!silentClean || !await pageA.evaluate(() => window.__silentDeleteRejected)) throw Error('Silent watcher did not retry the rejected acknowledgement');
+  const copies = await pageA.evaluate(text => [...document.querySelectorAll('#message-feed [id^="msg-"]')].filter(row => row.innerText.includes(text)).length, silentText);
+  if (copies !== 1) throw Error('Silent reconciliation duplicated history');
+  const muted = await pageA.evaluate(() => window.__mutedDmWatchEvents || 0); await pageA.evaluate(() => window.__restoreSilentDelete());
+  ok(`silent DM watcher (${muted} suppressed events): automatic delivery and rejected-delete retry preserve one readable message without drain hooks`);
 
   step = 'durable-receipt';
   const receiptErrors = [];
