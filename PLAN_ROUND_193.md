@@ -11,6 +11,9 @@ Discard stale store reads and queue restoration after account changes, shutdown 
 
 - [x] Reproduce the bounded failure with meaningful regression evidence.
 - [x] Implement and verify the fix.
-- [ ] Record acceptance and remaining evidence boundaries.
+- [x] Record acceptance and remaining evidence boundaries.
 
 Implementation and targeted checks passed. Full evidence is recorded by round 196.
+
+Complete locally. See [batch closeout](docs/ROUND_187_196_CLOSEOUT.md) and the
+frozen-candidate acceptance manifest for exact evidence and deferred checks.

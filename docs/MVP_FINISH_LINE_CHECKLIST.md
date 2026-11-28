@@ -8,10 +8,10 @@ read-only public probes are recorded separately; they do not pass the manual cas
 
 | Field | Actual value to record |
 | --- | --- |
-| Candidate product commit/tree | `e6869820ecda6ffab4ce60547630158fdaabcf11`; round 186 software acceptance passed; old round-173 evidence belongs to 269073d |
-| Round-173 acceptance manifest and artifact location | `docs/acceptance/MVP_e686982.json`; `artifacts/mvp-rc-e686982.tar.gz` |
+| Candidate product commit/tree | `bcb83edfb66b43694d521335cf02580259fb8b3a`; round 196 software acceptance passed; older candidate evidence is historical |
+| Round-173 acceptance manifest and artifact location | `docs/acceptance/MVP_bcb83ed.json`; `artifacts/mvp-rc-bcb83ed.tar.gz` |
 | Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
-| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v346; actual client versions not recorded |
+| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v347; actual client versions not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
 | B: browser/version, OS/version, physical devices | Not recorded |
@@ -74,7 +74,7 @@ by a local simulated browser test, a checked configuration box or an absent erro
 | Requirement | State |
 | --- | --- |
 | Supported surface and exact environments recorded | NOT DONE |
-| All required round-173 software checks passed for the candidate | DONE locally — current e686982 passed full round-186 software acceptance |
+| All required round-173 software checks passed for the candidate | DONE locally — current bcb83ed passed full round-196 acceptance |
 | All required deployment and two-person checks above passed | NOT DONE |
 | All required selected physical/provider checks above passed | NOT DONE |
 | No known unresolved supported-function failures remain | NOT DONE |

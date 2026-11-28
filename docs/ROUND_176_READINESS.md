@@ -1,5 +1,10 @@
 # Round 176 readiness review — working record
 
+Current update (2026-11-28): candidate `bcb83ed` (v347) passed round-196
+software acceptance after the next ten authorized autonomous rounds. Manual
+deployment/device/provider signoff remains deferred; earlier candidate tables
+below are historical evidence.
+
 2026-11-27. **NOT READY for final MVP signoff yet.**
 This is a preliminary status, not a completed round-176 closeout.
 
@@ -38,3 +43,6 @@ beyond this finish line.
 Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
 and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
 manual/deployment signoff remains deferred.
+
+Current candidate software evidence: [rounds 187–196](ROUND_187_196_CLOSEOUT.md).
+Manual/deployed readiness remains deferred and is not inferred from these passes.

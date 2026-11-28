@@ -1,5 +1,13 @@
 # Required MVP acceptance gates
 
+## Current autonomous candidate — 2026-11-28
+
+Rounds 187–195 are implemented on `bcb83ed` (shell cache v347); round 196
+full software acceptance passed. Deployment and physical/provider checks
+remain deferred. The earlier candidate records below are historical and do not
+certify this new revision.
+
+
 Current product candidate: `e686982`, shell cache v346. Round 186 completed full
 software acceptance after authorized autonomous fixes; manual checks are deferred.
 
@@ -134,4 +142,8 @@ Physical/platform evidence is separated in `MVP_PLATFORM_CHECKS.md`.
 
 Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
 and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.
+
+Current candidate: [rounds 187–196 closeout](ROUND_187_196_CLOSEOUT.md) and
+[manifest](acceptance/MVP_bcb83ed.json). All 41 required case entries passed;
 manual/deployment signoff remains deferred.

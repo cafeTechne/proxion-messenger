@@ -27,5 +27,9 @@ gateway review ownership and exact-URL decisions, connectivity warning races,
 durable queue transaction/replay isolation, popup focus and media metadata
 teardown. Baselines retain 23 distinct failing frontend regressions and two
 backend URL-review failures. Targeted checks and Chromium/Firefox control
-journeys pass; round 196 will repeat full acceptance on a frozen revision.
+journeys pass; round 196 completed full acceptance on frozen candidate bcb83ed.
 Deployment and physical/provider evidence remain deferred.
+
+All ten rounds 187–196 are complete locally. See the
+[closeout](ROUND_187_196_CLOSEOUT.md) and [manifest](acceptance/MVP_bcb83ed.json).
+No deployment or device signoff is claimed.
