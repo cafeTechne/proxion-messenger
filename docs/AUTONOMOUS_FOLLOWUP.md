@@ -76,3 +76,18 @@ Round 216 complete locally: candidate `8aa95d1` (v350), 3110 frontend and
 4942 backend passes, all 41 required case entries passed, Linux Firefox
 supplement and all static checks passed. See [closeout](ROUND_207_216_CLOSEOUT.md).
 Deployment and physical/provider checks remain deferred.
+
+
+## Rounds 217–226 — modal, call and control recovery
+
+Authorized 2026-11-28. This bounded batch addresses socket-bound control replay,
+nested/removed/hidden modal wrappers and deferred focus, mixed ICE URL entries,
+probe teardown, transfer setup failures and gateway proposal revision identity.
+No new feature category or push/deployment requirement is added.
+
+Original code reproduced eight failing logic regressions and five real-browser
+focus failures. Nine added unit tests include an unchanged-review positive case;
+the browser journey retains all five focus assertions. Full frontend preflight
+passed 3119 tests (64 optional skips), lint and Chromium/Linux Firefox journeys
+passed. Round 226 will verify the frozen product candidate. Deployment and
+physical/provider signoff remain deferred.

@@ -21,7 +21,9 @@ export function createAccountTransfer({ getScope, getSocket, getUrl, getHeaders 
         operation.current = () => active === operation && scope === getScope()
             && socket === getSocket() && socket.readyState === 1;
         // Freeze the destination and headers before any await.
-        const baseUrl = getUrl('/' + purpose), headers = { ...getHeaders() };
+        let baseUrl, headers;
+        try { baseUrl = getUrl('/' + purpose); headers = { ...getHeaders() }; }
+        catch { onFailure(purpose, null, 'setup'); return false; }
         active = operation;
         onPending(true);
         let status = null;

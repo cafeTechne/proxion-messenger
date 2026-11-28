@@ -75,6 +75,42 @@ try {
         document.getElementById('prompt-cancel').click();
         if (await second !== null) throw Error('Prompt Cancel did not settle');
     });
+    step = 'nested-dialog-focus-lifecycle';
+    await page.evaluate(async () => {
+        const { closeDialog } = await import('./focus-trap.js');
+        const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const failures = [];
+        const check = (value, message) => { if (!value) failures.push(message); };
+        const outside = document.createElement('button'); outside.textContent = 'Focus lifecycle opener';
+        document.body.append(outside);
+        const fixture = () => {
+            const wrapper = document.createElement('section'), modal = document.createElement('div');
+            modal.setAttribute('role', 'dialog'); modal.style.cssText = 'display:flex;position:fixed;z-index:9999';
+            const button = document.createElement('button'); button.textContent = 'Dialog action'; modal.append(button);
+            outside.focus(); return { wrapper, modal, button };
+        };
+        let f = fixture(); f.wrapper.append(f.modal); document.body.append(f.wrapper); await tick();
+        check(outside.inert && document.activeElement === f.button, 'nested dialog insertion was not trapped');
+        closeDialog(f.modal); f.wrapper.remove(); await tick();
+        f = fixture(); document.body.append(f.wrapper); await tick(); f.wrapper.append(f.modal); await tick();
+        f.wrapper.remove(); await tick();
+        check(!outside.inert && document.activeElement === outside, 'removed dialog wrapper retained inert background/focus');
+        closeDialog(f.modal); await tick();
+        f = fixture(); document.body.append(f.wrapper); await tick(); f.wrapper.append(f.modal); await tick();
+        f.wrapper.hidden = true; await tick();
+        check(!outside.inert && document.activeElement === outside, 'hidden dialog ancestor retained focus ownership');
+        f.wrapper.hidden = false; await tick();
+        check(outside.inert && document.activeElement === f.button, 'reshown dialog ancestor was not trapped');
+        closeDialog(f.modal); f.wrapper.remove(); await tick();
+        f = fixture(); document.body.append(f.wrapper); await tick(); f.wrapper.append(f.modal);
+        await Promise.resolve();
+        const replacement = document.createElement('button'); replacement.textContent = 'Replacement control';
+        f.modal.replaceChildren(replacement); await tick();
+        check(document.activeElement === replacement, 'deferred focus targeted a detached control');
+        closeDialog(f.modal); f.wrapper.remove(); outside.remove(); await tick();
+        if (failures.length) throw Error(failures.join('; '));
+    });
+    console.log('  ✓ nested/removed/hidden dialog wrappers and current deferred focus');
     step = 'owner-and-block-lifecycle';
     await page.evaluate(async () => {
         const { createOwnerClaim } = await import('./ownerclaim.js');

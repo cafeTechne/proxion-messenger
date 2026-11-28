@@ -81,3 +81,12 @@ it.each(['throw', 'false'])('settles ticket send failure: %s', async failure => 
     expect(await stable.transfer.exportData()).toBe(false);
     expect(stable.onFailure).toHaveBeenCalledOnce(); expect(stable.onPending).toHaveBeenLastCalledWith(false);
 });
+
+it.each(['getUrl', 'getHeaders'])('contains %s setup failure and permits retry', async key => {
+    let fail = true;
+    const h = harness({ [key]: () => { if (fail) throw Error('storage denied'); return key === 'getUrl' ? 'https://gateway.test/export' : {}; } });
+    await expect(h.transfer.exportData()).resolves.toBe(false);
+    expect(h.sent).toEqual([]); expect(h.onFailure).toHaveBeenCalledOnce();
+    fail = false; const retry = h.transfer.exportData(); h.ticket();
+    expect(await retry).toBe(true); expect(h.onPending).toHaveBeenLastCalledWith(false);
+});

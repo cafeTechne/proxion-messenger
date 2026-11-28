@@ -438,6 +438,17 @@ describe('heartbeat', () => {
 });
 
 describe('send pacing', () => {
+  it('does not replay reviewed or ticket-bound controls on a replacement connection', async () => {
+    const c = make(); c.connect(); await openCurrent();
+    for (let i = 0; i < 60; i++) c.socketSendOrQueue({ cmd: 'send_room', room_id: 'r', content: String(i) });
+    const controls = ['claim_gateway', 'remove_owner_device', 'approve_peer_gateway_change',
+      'reject_peer_gateway_change', 'export_ticket', 'schedule_message'];
+    for (const cmd of controls) c.socketSendOrQueue({ cmd, request_id: 'old-socket' });
+    dropCurrent();
+    expect(c.state._pendingOnConnect.filter(p => controls.includes(p.payload.cmd))).toEqual([]);
+    expect(c.state._pendingOnConnect.some(p => p.payload.cmd === 'send_room')).toBe(true);
+  });
+
   it('drops held pairing controls on disconnect while preserving durable messages', async () => {
     const c = make(); c.connect(); await openCurrent();
     for (let i = 0; i < 60; i++) c.socketSendOrQueue({ cmd: 'send_room', room_id: 'r', content: String(i) });

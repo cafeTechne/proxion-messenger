@@ -148,13 +148,12 @@ export function installFocusTrap() {
         if (i >= 0) _stack.splice(i, 1);
         _stack.push({ modal, opener: document.activeElement });
         syncBackgroundInert(document.body, modal);
-        const items = focusableWithin(modal);
-        const target = initialFocusTarget(items) || modal;
-        // Give a container tabindex so it can hold focus if it has no controls.
-        if (target === modal && !modal.hasAttribute('tabindex')) modal.tabIndex = -1;
-        // Defer to let any open-time innerHTML settle before focusing.
+        // Controls may be replaced between the observer and the animation frame.
         requestAnimationFrame(() => {
-            if (top() === modal) _focus(target);
+            if (top() !== modal || !isVisible(modal, undefined, { inert: false })) return;
+            const target = initialFocusTarget(focusableWithin(modal)) || modal;
+            if (target === modal && !modal.hasAttribute('tabindex')) modal.tabIndex = -1;
+            _focus(target);
         });
     }
 
@@ -185,24 +184,28 @@ export function installFocusTrap() {
         // Cheap check first: a closing dialog has an inline display:none, and
         // reading it does not force a style recalc before focus moves.
         if (_isDisplayNone(modal) || !isVisible(modal, undefined, { inert: false })) release(modal);
-        else trap(modal);
+        else if (!_stack.some(entry => entry.modal === modal)) trap(modal);
     }
 
     const observer = new MutationObserver(mutations => {
-        for (const m of mutations) {
-            if (m.type === 'attributes' && m.target.matches?.(MODAL_SEL)) {
-                sync(m.target);
-            }
-            if (m.type === 'childList') {
-                m.addedNodes.forEach(n => {
-                    if (n.nodeType === 1 && n.matches?.(MODAL_SEL)) sync(n);
-                });
-                m.removedNodes.forEach(n => {
-                    if (n.nodeType === 1 && _stack.some(e => e.modal === n)) release(n);
-                });
-            }
+        // Removing/hiding a wrapper also removes the ownership of its dialogs.
+        // Release older entries first so nested dialogs inherit a usable opener.
+        for (const { modal } of [..._stack]) {
+            if (!isVisible(modal, undefined, { inert: false })) release(modal);
         }
+        const candidates = new Set();
+        const collect = node => {
+            if (node.nodeType !== 1) return;
+            if (node.matches?.(MODAL_SEL)) candidates.add(node);
+            node.querySelectorAll?.(MODAL_SEL).forEach(modal => candidates.add(modal));
+        };
+        for (const m of mutations) {
+            if (m.type === 'attributes') collect(m.target);
+            if (m.type === 'childList') m.addedNodes.forEach(collect);
+        }
+        for (const modal of candidates) sync(modal);
     });
+
     observer.observe(document.body, {
         subtree: true, childList: true,
         attributes: true, attributeFilter: ['style', 'class', 'hidden'],

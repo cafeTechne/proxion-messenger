@@ -25,7 +25,7 @@ export function createGatewayChanges({ getSocket, showConfirm, showToast, getAct
     function capture(c) {
         const owner = getScope(), socket = getSocket(), stamp = epoch;
         return () => owner === getScope() && socket === getSocket() && stamp === epoch
-            && get(c.peer_did)?.old_url === c.old_url && get(c.peer_did)?.new_url === c.new_url;
+            && get(c.peer_did) === c;
     }
     function _nameOf(c) {
         return c.display_name || (c.peer_did.slice(0, 20) + '…');
@@ -45,15 +45,20 @@ export function createGatewayChanges({ getSocket, showConfirm, showToast, getAct
     // The gateway's peer_gateway_changes list is authoritative.
     function handleChangesEvent(changes) {
         ensureScope();
+        if (!Array.isArray(changes)) return;
+        const previous = new Map(pending);
         pending.clear();
-        for (const c of Array.isArray(changes) ? changes : []) {
+        for (const c of changes) {
             if (!c || typeof c.peer_did !== 'string' || !c.peer_did) continue;
-            pending.set(c.peer_did, {
+            const proposal = {
                 peer_did: c.peer_did,
                 display_name: typeof c.display_name === 'string' ? c.display_name : '',
                 old_url: String(c.old_url || ''),
                 new_url: String(c.new_url || ''),
-            });
+            };
+            const old = previous.get(c.peer_did);
+            pending.set(c.peer_did, old && old.old_url === proposal.old_url
+                && old.new_url === proposal.new_url && old.display_name === proposal.display_name ? old : proposal);
         }
         for (const did of announced.keys()) if (!pending.has(did)) announced.delete(did);
         for (const [did, c] of pending) {

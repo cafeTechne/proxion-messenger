@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
     buildIceServers, candidateType, classifyConnectivity, probeIceCandidates,
     DEFAULT_STUN, DEFAULT_TURN,
@@ -120,4 +120,44 @@ describe('probeIceCandidates', () => {
         const counts = await probeIceCandidates([], { PC: null, timeoutMs: 10 });
         expect(counts).toEqual({ host: 0, srflx: 0, relay: 0, prflx: 0 });
     });
+});
+
+it('filters every raw ICE URL without mutating saved configuration', () => {
+    const urls = ['turn:relay.example:3478', 'https://invalid.example', 'stun:stun.example:3478'];
+    const raw = [{ urls, username: 'u', credential: 'p' }, { urls: 'ftp://bad' }];
+    const result = buildIceServers({ stun: [], includeDefaultRelay: false, turn: { raw } });
+    expect(result).toEqual([{ urls: ['turn:relay.example:3478', 'stun:stun.example:3478'], username: 'u', credential: 'p' }]);
+    expect(raw[0].urls).toEqual(urls); expect(result[0]).not.toBe(raw[0]);
+});
+it('cleans a failed probe timer and ignores candidates after completion', async () => {
+    vi.useFakeTimers();
+    try {
+        let pc;
+        class PC {
+            constructor() { pc = this; }
+            createDataChannel() {}
+            createOffer() { return Promise.reject(Error('unavailable')); }
+            close() {}
+        }
+        const counts = await probeIceCandidates([], { PC, timeoutMs: 5000 });
+        expect(vi.getTimerCount()).toBe(0);
+        pc.onicecandidate?.({ candidate: { type: 'relay', candidate: 'candidate' } });
+        expect(counts.relay).toBe(0);
+    } finally { vi.useRealTimers(); }
+});
+it('a timed out probe cannot receive late candidate changes', async () => {
+    vi.useFakeTimers();
+    try {
+        let pc;
+        class PC {
+            constructor() { pc = this; }
+            createOffer() { return new Promise(() => {}); }
+            close() {}
+        }
+        const done = probeIceCandidates([], { PC, timeoutMs: 100 });
+        const late = pc.onicecandidate;
+        await vi.advanceTimersByTimeAsync(100); const counts = await done;
+        late({ candidate: { type: 'relay', candidate: 'candidate' } });
+        expect(counts.relay).toBe(0);
+    } finally { vi.useRealTimers(); }
 });

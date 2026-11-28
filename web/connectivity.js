@@ -74,7 +74,8 @@ export function buildIceServers({ stun = DEFAULT_STUN, turn = null, includeDefau
         for (const s of turn.raw) {
             if (!s || (typeof s !== 'object')) continue;
             const urls = Array.isArray(s.urls) ? s.urls : [s.urls];
-            if (urls.some((u) => _isTurn(u) || _isStun(u))) servers.push(s);
+            const valid = urls.filter(u => _isTurn(u) || _isStun(u));
+            if (valid.length) servers.push({ ...s, urls: Array.isArray(s.urls) ? valid : valid[0] });
         }
     } else if (turn && _isTurn(turn.url)) {
         const s = { urls: turn.url };
@@ -130,16 +131,22 @@ export async function probeIceCandidates(iceServers, deps = {}) {
         if (pc.createDataChannel) pc.createDataChannel('probe');
         await new Promise((resolve) => {
             let done = false;
-            const finish = () => { if (!done) { done = true; resolve(); } };
-            const timer = setTimeout(finish, timeoutMs);
+            let timer = null;
+            const finish = () => {
+                if (done) return;
+                done = true; clearTimeout(timer); pc.onicecandidate = null;
+                resolve();
+            };
+            timer = setTimeout(finish, timeoutMs);
             pc.onicecandidate = (e) => {
-                if (!e || !e.candidate || !e.candidate.candidate) { clearTimeout(timer); finish(); return; }
+                if (done) return;
+                if (!e || !e.candidate || !e.candidate.candidate) { finish(); return; }
                 const t = candidateType(e.candidate);
                 if (t && counts[t] != null) counts[t] += 1;
             };
             Promise.resolve()
                 .then(() => pc.createOffer())
-                .then((offer) => pc.setLocalDescription(offer))
+                .then((offer) => { if (!done) return pc.setLocalDescription(offer); })
                 .catch(finish);
         });
     } catch (_) {

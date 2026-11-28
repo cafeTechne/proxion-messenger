@@ -147,3 +147,19 @@ describe('gateway review reset',()=>{
         expect(cancel).toHaveBeenCalledOnce();expect(review.get(ALICE)).toBeNull();
     });
 });
+
+it('ignores malformed discovery snapshots without losing a valid proposal', () => {
+    const g = make(); g.handleChangesEvent([CHANGE]);
+    g.handleChangesEvent({ peer_did: ALICE }); expect(g.get(ALICE)).toEqual(CHANGE);
+});
+it('an intervening proposal change invalidates an old confirmation even if the URL changes back', () => {
+    const g = make(); g.handleChangesEvent([CHANGE]); g.approve(ALICE); const stale = confirms[0].onOk;
+    g.handleChangesEvent([{ ...CHANGE, new_url: 'https://intervening.example' }]);
+    g.handleChangesEvent([CHANGE]); stale(); expect(sent).toEqual([]);
+    g.approve(ALICE); confirms[1].onOk(); expect(sent).toHaveLength(1);
+});
+
+it('keeps an unchanged review valid across a repeated authoritative snapshot', () => {
+    const g = make(); g.handleChangesEvent([CHANGE]); g.approve(ALICE);
+    g.handleChangesEvent([{ ...CHANGE }]); confirms[0].onOk(); expect(sent).toHaveLength(1);
+});
