@@ -8,7 +8,7 @@ physical iOS/macOS evidence. Packaged desktop was not selected. PWA installation
 has not been selected separately from the iOS browser.
 
 Use P01–P11 in [the acceptance record](MVP_FINISH_LINE_CHECKLIST.md) on the same
-candidate that passes round 196 and is actually deployed in round 174. Record
+candidate that passes round 206 and is actually deployed in round 174. Record
 browser/OS versions and which person/device performed each case.
 
 1. On each required browser/OS, test microphone/camera allow, deny and delayed

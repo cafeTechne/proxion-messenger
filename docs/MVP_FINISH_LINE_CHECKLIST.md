@@ -8,10 +8,10 @@ read-only public probes are recorded separately; they do not pass the manual cas
 
 | Field | Actual value to record |
 | --- | --- |
-| Candidate product commit/tree | `bcb83edfb66b43694d521335cf02580259fb8b3a`; round 196 software acceptance passed; older candidate evidence is historical |
-| Round-173 acceptance manifest and artifact location | `docs/acceptance/MVP_bcb83ed.json`; `artifacts/mvp-rc-bcb83ed.tar.gz` |
+| Candidate product commit/tree | `b77c04202691fe05c19b3030b04ab3dca62b85b1`; round 206 software acceptance passed; earlier candidate evidence is historical |
+| Current software acceptance manifest and artifact location | `docs/acceptance/MVP_b77c042.json`; `artifacts/mvp-rc-b77c042.tar.gz` |
 | Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
-| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v347; actual client versions not recorded |
+| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v349; actual client versions not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
 | B: browser/version, OS/version, physical devices | Not recorded |
@@ -74,7 +74,7 @@ by a local simulated browser test, a checked configuration box or an absent erro
 | Requirement | State |
 | --- | --- |
 | Supported surface and exact environments recorded | NOT DONE |
-| All required round-173 software checks passed for the candidate | DONE locally — current bcb83ed passed full round-196 acceptance |
+| All required software checks passed for the current candidate | DONE locally — current 542d2c6 passed full round-206 acceptance |
 | All required deployment and two-person checks above passed | NOT DONE |
 | All required selected physical/provider checks above passed | NOT DONE |
 | No known unresolved supported-function failures remain | NOT DONE |

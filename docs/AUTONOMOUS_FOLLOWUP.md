@@ -42,12 +42,16 @@ address sharing, profile autosave, foreground notifications and toast/audio
 cleanup. Retained baselines show 32 frontend and three backend regression
 failures. Real pairing preflight exposed an overly broad transport-dependent
 guard; a narrower account/session guard passed three fresh complete linking
-journeys. Round 206 will run full acceptance on the frozen candidate.
+journeys. Round 206 completed full acceptance on frozen candidate b77c042.
 Deployment and physical/provider checks remain deferred.
 
 The intermediate candidate 542d2c6 was superseded after four deterministic
 event-order regressions showed completed linking could lose its reload. The
 terminal-state guard passed targeted checks and real-certificate reproductions;
-round 206 restarts full acceptance on the new frozen revision. Initial WAC
+round 206 restarted and completed full acceptance on the final frozen revision. Initial WAC
 attachment and ACP inbox-cleanup failures remain retained with that superseded
 run; the unchanged WAC child recheck passed.
+
+All ten rounds 197–206 are complete locally. See
+[closeout](ROUND_197_206_CLOSEOUT.md) and [manifest](acceptance/MVP_b77c042.json).
+No deployment or physical/provider signoff is claimed.

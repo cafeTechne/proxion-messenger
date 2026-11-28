@@ -11,7 +11,7 @@ Verify incoming certificates for this device, require successful certificate per
 
 - [x] Reproduce the bounded failure with meaningful regression evidence.
 - [x] Implement and verify the fix.
-- [ ] Record full acceptance and evidence boundaries.
+- [x] Record full acceptance and evidence boundaries.
 
 Targeted checks passed. Full acceptance and retained initial failures are recorded
 by round 206 before completion.
@@ -19,3 +19,6 @@ by round 206 before completion.
 Additional event-order regressions found during implementation: completed linking
 is terminal to late submitted/cancelled/invalid/error frames. The intermediate
 542d2c6 run is superseded; full acceptance must use the final revision.
+
+Complete locally. See [closeout](docs/ROUND_197_206_CLOSEOUT.md) and the
+frozen-candidate manifest for retained failures, passes and deferred checks.

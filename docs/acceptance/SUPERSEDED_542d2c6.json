@@ -1,0 +1,26 @@
+{
+  "candidate": "542d2c682aaac72f7d476d4dd8f92f6c5f795210",
+  "accepted": false,
+  "reason": "Additional deterministic pairing event-order regressions discovered during acceptance; completed linking was reverted by late submitted/cancelled/invalid/error events. Source/tests changed after this run began; retain as superseded evidence only.",
+  "source_unchanged": false,
+  "original_failed_cases": [
+    {
+      "group": "pod-required",
+      "case": "smoke_cross_mode_rooms.mjs",
+      "initial_status": "failed",
+      "recheck_status": "passed"
+    },
+    {
+      "group": "pod-acp",
+      "case": "smoke_cross_mode_dm.mjs",
+      "initial_status": "failed",
+      "recheck_status": null
+    }
+  ],
+  "archive": {
+    "path": "artifacts/superseded-542d2c6.tar.gz",
+    "sha256": "5b3f12044f067c1f53428c155481d4f6cf4bfdebbe6a5f6292d7df4c9f9db45b",
+    "bytes": 69768
+  },
+  "replacement_product_candidate": "b77c04202691fe05c19b3030b04ab3dca62b85b1"
+}

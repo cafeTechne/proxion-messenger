@@ -1,6 +1,13 @@
 # Supported MVP surface and storage
 
-## Current autonomous candidate — 2026-11-28
+## Current autonomous candidate — rounds 197–206
+
+2026-11-28: product candidate `b77c042`, shell cache v349. Rounds 197–205
+are implemented; full round-206 software acceptance passed. Deployment and
+physical/provider signoff remain deferred. Earlier candidate records below are
+historical evidence.
+
+## Historical candidate — rounds 187–196
 
 Rounds 187–195 are implemented on `bcb83ed` (shell cache v347); round 196
 full software acceptance passed. Deployment and physical/provider checks
@@ -110,6 +117,10 @@ Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOS
 and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
 manual/deployment signoff remains deferred.
 
-Current candidate: [rounds 187–196 closeout](ROUND_187_196_CLOSEOUT.md) and
+Earlier candidate: [rounds 187–196 closeout](ROUND_187_196_CLOSEOUT.md) and
 [manifest](acceptance/MVP_bcb83ed.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.
+
+Current candidate: [rounds 197–206 closeout](ROUND_197_206_CLOSEOUT.md) and
+[manifest](acceptance/MVP_b77c042.json). All 41 required case entries passed;
 manual/deployment signoff remains deferred.

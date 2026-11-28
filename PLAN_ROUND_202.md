@@ -11,7 +11,10 @@ Handle unavailable/throwing clipboard APIs, discard stale copy completions and t
 
 - [x] Reproduce the bounded failure with meaningful regression evidence.
 - [x] Implement and verify the fix.
-- [ ] Record full acceptance and evidence boundaries.
+- [x] Record full acceptance and evidence boundaries.
 
 Targeted checks passed. Full acceptance and retained initial failures are recorded
 by round 206 before completion.
+
+Complete locally. See [closeout](docs/ROUND_197_206_CLOSEOUT.md) and the
+frozen-candidate manifest for retained failures, passes and deferred checks.

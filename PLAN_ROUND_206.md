@@ -9,10 +9,13 @@ Retain before/after evidence, run full frontend/backend and all required browser
 
 ## Completion
 
-- [ ] Reproduce the bounded failure with meaningful regression evidence.
-- [ ] Implement and verify the fix.
-- [ ] Record full acceptance and evidence boundaries.
+- [x] Reproduce the bounded failure with meaningful regression evidence.
+- [x] Implement and verify the fix.
+- [x] Record full acceptance and evidence boundaries.
 
 Additional event-order regressions found during implementation: completed linking
 is terminal to late submitted/cancelled/invalid/error frames. The intermediate
 542d2c6 run is superseded; full acceptance must use the final revision.
+
+Complete locally. See [closeout](docs/ROUND_197_206_CLOSEOUT.md) and the
+frozen-candidate manifest for retained failures, passes and deferred checks.
