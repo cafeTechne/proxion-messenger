@@ -15,3 +15,7 @@ Match pairing events to active roles/codes/start requests and echo correlation f
 
 Targeted checks passed. Full acceptance and retained initial failures are recorded
 by round 206 before completion.
+
+Additional event-order regressions found during implementation: completed linking
+is terminal to late submitted/cancelled/invalid/error frames. The intermediate
+542d2c6 run is superseded; full acceptance must use the final revision.

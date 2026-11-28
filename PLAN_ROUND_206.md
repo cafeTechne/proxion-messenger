@@ -12,3 +12,7 @@ Retain before/after evidence, run full frontend/backend and all required browser
 - [ ] Reproduce the bounded failure with meaningful regression evidence.
 - [ ] Implement and verify the fix.
 - [ ] Record full acceptance and evidence boundaries.
+
+Additional event-order regressions found during implementation: completed linking
+is terminal to late submitted/cancelled/invalid/error frames. The intermediate
+542d2c6 run is superseded; full acceptance must use the final revision.

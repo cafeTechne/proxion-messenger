@@ -120,7 +120,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
     }
     async function onSubmitted(ev) {
         const ctx = state.active;
-        if (!matches(ev,ctx,true)) return;
+        if (!matches(ev,ctx,true) || ctx.busy || ctx.phase === 'complete') return;
         ctx.phase = 'submitted'; text('pair-device-status','Waiting for approval. Confirm this code matches your other device:');
         text('pair-device-safety','');
         try { const code = await safetyCode(ctx.actor); if (current(ctx) && ctx.phase === 'submitted') text('pair-device-safety',code); }
@@ -160,13 +160,14 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
                 return true;
             case 'pairing_invalid':
             case 'pairing_cancelled':
-                if (!current(ctx) || (ev.pairing_code && ev.pairing_code !== ctx.code)) return true;
+                if (!current(ctx) || ctx.phase === 'complete' || (ev.pairing_code && ev.pairing_code !== ctx.code)) return true;
                 if (ev.request_id && ev.request_id !== ctx.requestId) return true;
                 if (ev.reason === 'device_revoked') text('pair-device-status',t('pairing.deviceRevoked'));
                 else if (ev.type === 'pairing_invalid') fail();
                 closeAll(); return true;
             case 'error':
                 if (!ev.cmd?.startsWith('pair_')) return false;
+                if (current(ctx) && ctx.phase === 'complete') return true;
                 if (current(ctx) && (!ev.request_id || ev.request_id === ctx.requestId)) { starts.delete(ctx.requestId); fail(); deny(); }
                 return true;
             default: return false;

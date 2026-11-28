@@ -44,3 +44,10 @@ failures. Real pairing preflight exposed an overly broad transport-dependent
 guard; a narrower account/session guard passed three fresh complete linking
 journeys. Round 206 will run full acceptance on the frozen candidate.
 Deployment and physical/provider checks remain deferred.
+
+The intermediate candidate 542d2c6 was superseded after four deterministic
+event-order regressions showed completed linking could lose its reload. The
+terminal-state guard passed targeted checks and real-certificate reproductions;
+round 206 restarts full acceptance on the new frozen revision. Initial WAC
+attachment and ACP inbox-cleanup failures remain retained with that superseded
+run; the unchanged WAC child recheck passed.

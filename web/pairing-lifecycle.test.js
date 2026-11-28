@@ -28,3 +28,8 @@ it('rejects an invalid certificate before storage/import',async()=>{mocks.verify
 it('does not claim success or reload when cert storage fails',async()=>{global.localStorage.setItem=()=>{throw Error('quota');};const p=fixture();submitted(p);await p.handleEvent({type:'pairing_approved',pairing_code:'one',delegation_cert:{id:'valid'},history_bundle:[1]});await vi.runAllTimersAsync();expect(history).not.toHaveBeenCalled();expect(reload).not.toHaveBeenCalled();expect(toast).not.toHaveBeenCalledWith('pairing.thisDeviceLinked','success');});
 it('cancels delayed reload after account replacement',async()=>{const p=fixture();submitted(p);await p.handleEvent({type:'pairing_approved',pairing_code:'one',delegation_cert:{id:'valid'}});scope='b';await vi.runAllTimersAsync();expect(reload).not.toHaveBeenCalled();});
 it('does not render an old safety digest after cancellation',async()=>{const d=defer();vi.stubGlobal('crypto',{subtle:{digest:()=>d.promise}});const p=fixture();primary(p);p.deny();d.resolve(new Uint8Array(32).buffer);await Promise.resolve();await Promise.resolve();expect(elements['device-link-safety'].textContent).toBe('');});
+
+for(const event of [{type:'pairing_submitted'},{type:'pairing_cancelled'},{type:'pairing_invalid'},{type:'error',cmd:'pair_submit'}]) it(`preserves committed pairing after late ${event.type}`,async()=>{
+ const p=fixture();submitted(p);await p.handleEvent({type:'pairing_approved',pairing_code:'one',delegation_cert:{id:'valid'}});
+ await p.handleEvent({...event,pairing_code:'one'});await vi.runAllTimersAsync();expect(reload).toHaveBeenCalledTimes(1);
+});
