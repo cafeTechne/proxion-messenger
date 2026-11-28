@@ -9,6 +9,9 @@ Trap a dialog inserted inside a newly attached wrapper.
 ## Completion
 
 - [x] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and frozen candidate acceptance.
+- [x] Verify regression coverage and frozen candidate acceptance.
 
 Deployment, real-account interactions and physical/provider signoff remain deferred.
+
+Real Chromium/Firefox nested wrapper insertion focuses the dialog and marks background inert.
+See [closeout](docs/ROUND_217_226_CLOSEOUT.md).

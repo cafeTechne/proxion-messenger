@@ -9,6 +9,9 @@ Release/reopen modal focus ownership when an enclosing wrapper is hidden/shown.
 ## Completion
 
 - [x] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and frozen candidate acceptance.
+- [x] Verify regression coverage and frozen candidate acceptance.
 
 Deployment, real-account interactions and physical/provider signoff remain deferred.
+
+Real browser hide/show releases and restores modal focus ownership.
+See [closeout](docs/ROUND_217_226_CLOSEOUT.md).

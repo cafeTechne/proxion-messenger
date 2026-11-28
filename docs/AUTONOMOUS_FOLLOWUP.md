@@ -89,5 +89,10 @@ Original code reproduced eight failing logic regressions and five real-browser
 focus failures. Nine added unit tests include an unchanged-review positive case;
 the browser journey retains all five focus assertions. Full frontend preflight
 passed 3119 tests (64 optional skips), lint and Chromium/Linux Firefox journeys
-passed. Round 226 will verify the frozen product candidate. Deployment and
+passed. Round 226 verified the frozen product candidate. Deployment and
 physical/provider signoff remain deferred.
+
+Rounds 217–226 complete locally: candidate `eafee7c` (v351), 3119 frontend
+and 4942 backend passes; all 41 required browser entries and Linux Firefox
+supplement passed. See [closeout](ROUND_217_226_CLOSEOUT.md). Deployment and
+physical/provider checks remain deferred.

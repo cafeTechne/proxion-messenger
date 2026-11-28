@@ -1,6 +1,6 @@
 # Round 176 readiness review — working record
 
-Current candidate update (2026-11-28): `8aa95d1` (v350) passed round-216
+Current candidate update (2026-11-28): `eafee7c` (v351) passed round-226
 software acceptance. Manual deployment/device/provider signoff remains deferred;
 earlier candidate results below are historical.
 
@@ -51,5 +51,5 @@ manual/deployment signoff remains deferred.
 Current candidate software evidence: [rounds 187–196](ROUND_187_196_CLOSEOUT.md).
 Manual/deployed readiness remains deferred and is not inferred from these passes.
 
-Current software results: [rounds 207–216](ROUND_207_216_CLOSEOUT.md).
+Current software results: [rounds 217–226](ROUND_217_226_CLOSEOUT.md).
 Manual/deployed readiness remains deferred.

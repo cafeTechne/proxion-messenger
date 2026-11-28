@@ -9,6 +9,9 @@ Do not replay owner, gateway-review, export-ticket or composer schedule intents 
 ## Completion
 
 - [x] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and frozen candidate acceptance.
+- [x] Verify regression coverage and frozen candidate acceptance.
 
 Deployment, real-account interactions and physical/provider signoff remain deferred.
+
+Transport regression covers all six control commands and preserved message recovery.
+See [closeout](docs/ROUND_217_226_CLOSEOUT.md).

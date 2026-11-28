@@ -1,6 +1,13 @@
 # MVP platform evidence boundaries
 
-## Current autonomous candidate — rounds 207–216
+## Current autonomous candidate — rounds 217–226
+
+2026-11-28: product candidate `eafee7c`, shell cache v351. Rounds 217–225
+are implemented; round-226 frozen software acceptance passed. Deployment
+and physical/provider signoff remain deferred. Earlier records are historical.
+
+
+## Historical candidate — rounds 207–216
 
 2026-11-28: product candidate `8aa95d1`, shell cache v350. Rounds 207–215
 are implemented; round-216 frozen software acceptance passed. Deployment
