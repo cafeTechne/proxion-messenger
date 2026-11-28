@@ -9,6 +9,9 @@ Allow unread badge rendering to retry after image loading or canvas failures.
 ## Completion
 
 - [x] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Unread-icon image failure permits a subsequent drawing attempt.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).

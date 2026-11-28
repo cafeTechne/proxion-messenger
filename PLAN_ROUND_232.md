@@ -9,6 +9,9 @@ Allow a cancelled or refused notification to be retried without duplicating succ
 ## Completion
 
 - [x] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Cancelled/refused notifications retry while successful opens remain deduplicated.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).

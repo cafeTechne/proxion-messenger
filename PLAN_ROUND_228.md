@@ -9,6 +9,9 @@ Preserve manual-only retry policy and avoid resurrecting a rate retry after conf
 ## Completion
 
 - [x] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Rate confirmation and manual-only retry-policy regressions pass.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).

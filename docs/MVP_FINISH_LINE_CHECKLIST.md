@@ -8,10 +8,10 @@ read-only public probes are recorded separately; they do not pass the manual cas
 
 | Field | Actual value to record |
 | --- | --- |
-| Candidate product commit/tree | `eafee7c47db6a659b17b5880c94211442891f7a9`; round 226 software acceptance passed; earlier candidate evidence is historical |
-| Current software acceptance manifest and artifact location | `docs/acceptance/MVP_eafee7c.json`; `artifacts/mvp-rc-eafee7c.tar.gz` |
+| Candidate product commit/tree | `5bb2a72089992fe5308ee7d5b422739830390cca`; round 236 software acceptance passed; earlier candidate evidence is historical |
+| Current software acceptance manifest and artifact location | `docs/acceptance/MVP_5bb2a72.json`; `artifacts/mvp-rc-5bb2a72.tar.gz` |
 | Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
-| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v351; actual client versions not recorded |
+| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v352; actual client versions not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
 | B: browser/version, OS/version, physical devices | Not recorded |
@@ -74,7 +74,7 @@ by a local simulated browser test, a checked configuration box or an absent erro
 | Requirement | State |
 | --- | --- |
 | Supported surface and exact environments recorded | NOT DONE |
-| All required software checks passed for the current candidate | DONE locally — current eafee7c passed full round-226 acceptance |
+| All required software checks passed for the current candidate | DONE locally — current 5bb2a72 passed full round-236 acceptance |
 | All required deployment and two-person checks above passed | NOT DONE |
 | All required selected physical/provider checks above passed | NOT DONE |
 | No known unresolved supported-function failures remain | NOT DONE |

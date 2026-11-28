@@ -9,6 +9,9 @@ Bound image metadata decoding and close late bitmaps without blocking attachment
 ## Completion
 
 - [x] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Timed-out metadata returns null and closes a late bitmap.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).

@@ -8,7 +8,10 @@ Retain before/after evidence and run full frontend/backend, all required browser
 
 ## Completion
 
-- [ ] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Freeze the implementation and retain before/after evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Full frozen acceptance and Linux Firefox passed; deployment and physical/provider signoff deferred.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).

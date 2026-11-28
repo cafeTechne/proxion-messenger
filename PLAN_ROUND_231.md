@@ -9,6 +9,9 @@ Contain blocked history rewriting while preserving valid notification intents an
 ## Completion
 
 - [x] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Blocked history replacement retains valid notification navigation intent.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).

@@ -109,5 +109,10 @@ Thirteen new regressions failed on the original code and pass after correction.
 Focused checks pass 70 frontend cases; full frontend preflight passes 3132 tests
 with 64 optional skips. Lint and a real Chromium journey passed, including actual
 Retry controls, notification retry and PNG signature/MIME/filename agreement.
-Round 236 will verify the frozen candidate. Deployment and physical/provider
+Round 236 verified the frozen candidate. Deployment and physical/provider
 signoff remain deferred.
+
+Rounds 227–236 complete locally: candidate `5bb2a72` (v352), 3132 frontend
+and 4942 backend passes; all 41 required browser entries and Linux Firefox
+supplement passed. See [closeout](ROUND_227_236_CLOSEOUT.md). Deployment and
+physical/provider checks remain deferred.

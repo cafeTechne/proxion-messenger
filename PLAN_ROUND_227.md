@@ -9,6 +9,9 @@ A retry confirmed synchronously must remain confirmed rather than rearming pendi
 ## Completion
 
 - [x] Implement and verify the bounded correction.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment, physical-device and real-provider signoff remain deferred.
+
+Synchronous confirmation regression and real Retry button remain settled.
+See [closeout](docs/ROUND_227_236_CLOSEOUT.md).
