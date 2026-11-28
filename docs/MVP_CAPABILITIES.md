@@ -1,6 +1,10 @@
 # Supported MVP surface and storage
 
-Current execution status: round 172 repaired the final-audit image controls;
+Current execution status: autonomous rounds 177–185 are implemented; candidate
+`e686982` (v346) passed full round-186 software acceptance. Manual checks remain
+deferred. No new conversation protocol was added.
+
+Historical execution status: round 172 repaired the final-audit image controls;
 [round 173](ROUND_173_CLOSEOUT.md) completed local acceptance on candidate `269073d`. The protocol
 matrix below is retained; no new protocol support was added. The release target
 is browser on iOS, macOS and Linux, with physical evidence still pending.
@@ -93,3 +97,7 @@ provider sign-in and physical-device journeys remain pending. A supplemental Lin
 Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
 foreground/in-app notifications remain required. See the round-173 closeout and
 round-174/175 handoffs for the evidence boundaries.
+
+Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
+and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.

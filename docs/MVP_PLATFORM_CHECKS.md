@@ -1,6 +1,10 @@
 # MVP platform evidence boundaries
 
-Updated 2026-11-27 for candidate `269073d`: the user selected browser on iOS,
+Current product candidate is `e686982` (v346), with round-186 software acceptance passed.
+Physical/device/provider signoff remains deferred. The earlier public probe below
+is historical and does not identify the deployment of this new candidate.
+
+Historical record, updated 2026-11-27 for candidate `269073d`: the user selected browser on iOS,
 macOS and Linux. Linux Chromium is automated locally; iOS/macOS versions and
 physical results remain unverified. Packaged desktop is outside this release.
 The supplied public app reports cache v334 versus candidate v344; deployment
@@ -36,3 +40,7 @@ provider sign-in and physical-device journeys remain pending. A supplemental Lin
 Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
 foreground/in-app notifications remain required. See the round-173 closeout and
 round-174/175 handoffs for the evidence boundaries.
+
+Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
+and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.

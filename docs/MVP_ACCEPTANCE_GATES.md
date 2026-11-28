@@ -1,6 +1,9 @@
 # Required MVP acceptance gates
 
-Current candidate acceptance: [round 173](ROUND_173_CLOSEOUT.md), product
+Current product candidate: `e686982`, shell cache v346. Round 186 completed full
+software acceptance after authorized autonomous fixes; manual checks are deferred.
+
+Historical candidate acceptance: [round 173](ROUND_173_CLOSEOUT.md), product
 `269073d`. The current runner has 41 required entries, all with passing evidence;
 the initial WAC failure and unchanged recheck are retained. Historical counts
 and timings below remain their original dated results. Required groups/budgets
@@ -128,3 +131,7 @@ controls, reload/disconnect, decline/cancel/redial and rate-limit assertions rem
 `smoke_web_dm.mjs`, preserving real signed cross-mode call and two-browser private
 Forward coverage. Its existing 40-minute CI job and 10-minute child budgets remain.
 Physical/platform evidence is separated in `MVP_PLATFORM_CHECKS.md`.
+
+Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
+and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.

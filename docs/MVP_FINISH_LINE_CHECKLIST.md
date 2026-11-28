@@ -1,17 +1,17 @@
 # MVP deployment and physical acceptance record
 
 Prepared 2026-11-27 for [rounds 172–176](PLANNED_ROUNDS_172_176.md).
-**Manual and physical acceptance not executed.** Local software acceptance and
+**Manual and physical acceptance deferred by the user.** Local software acceptance and
 read-only public probes are recorded separately; they do not pass the manual cases.
 
 ## Candidate and environment
 
 | Field | Actual value to record |
 | --- | --- |
-| Candidate product commit/tree | `269073d8a2dd85087e3005d832605072b34b07d8`; round 173 passed locally; see acceptance manifest |
-| Round-173 acceptance manifest and artifact location | `docs/acceptance/MVP_269073d.json`; `artifacts/mvp-rc-269073d.tar.gz` |
+| Candidate product commit/tree | `e6869820ecda6ffab4ce60547630158fdaabcf11`; round 186 software acceptance passed; old round-173 evidence belongs to 269073d |
+| Round-173 acceptance manifest and artifact location | `docs/acceptance/MVP_e686982.json`; `artifacts/mvp-rc-e686982.tar.gz` |
 | Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
-| Service-worker/cache version on both clients | Public GET: v334; candidate: v344; actual client versions not recorded |
+| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v346; actual client versions not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
 | B: browser/version, OS/version, physical devices | Not recorded |
@@ -30,7 +30,7 @@ revision. Avoid committing credentials, private message bodies or personal media
 
 | ID | Required observation | Result |
 | --- | --- | --- |
-| D01 | Existing cached browser and clean session both load the validated frontend/gateway revision through normal update behavior | FAIL public asset parity probe; actual client update NOT RUN |
+| D01 | Existing cached browser and clean session both load the validated frontend/gateway revision through normal update behavior | Prior candidate parity probe failed; current candidate/client update NOT RUN |
 | D02 | A creates a room and invites B; owner sees the pending request without reload or another sign-in | NOT RUN |
 | D03 | Owner approves once; B gains the room/sidebar/history automatically and can chat | NOT RUN |
 | D04 | Repeat D02–D03 with B as owner and A joining | NOT RUN |
@@ -65,7 +65,7 @@ For each failure record: case ID; revision/environment; minimal reproduction;
 expected/actual result; sanitized evidence location; severity/owner; fix revision;
 and retest result. Link the issue or round-172 finding where applicable.
 
-A product fix creates a new candidate: repeat round 173 and affected deployed/
+A product fix creates a new candidate: repeat full software acceptance and affected deployed/
 physical checks. Preserve the original failure. A manual step cannot be passed
 by a local simulated browser test, a checked configuration box or an absent error.
 
@@ -74,7 +74,7 @@ by a local simulated browser test, a checked configuration box or an absent erro
 | Requirement | State |
 | --- | --- |
 | Supported surface and exact environments recorded | NOT DONE |
-| All required round-173 software checks passed for the candidate | DONE locally — initial WAC failure and unchanged recheck retained |
+| All required round-173 software checks passed for the candidate | DONE locally — current e686982 passed full round-186 software acceptance |
 | All required deployment and two-person checks above passed | NOT DONE |
 | All required selected physical/provider checks above passed | NOT DONE |
 | No known unresolved supported-function failures remain | NOT DONE |

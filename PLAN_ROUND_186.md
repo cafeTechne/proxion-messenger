@@ -8,6 +8,10 @@ Run before/after regressions, full frontend, lint, locale/static build, and disp
 
 ## Completion
 
-- [ ] Reproduce a concrete failure.
-- [ ] Implement the bounded fix.
-- [ ] Verify and retain the results.
+- [x] Reproduce a concrete failure.
+- [x] Implement the bounded fix.
+- [x] Verify and retain the results.
+
+Complete locally: 3,025 frontend, 4,931 backend tests and all 41 required browser
+case entries passed; supplemental Linux Firefox controls passed. See
+[closeout](docs/ROUND_182_186_CLOSEOUT.md) for logs and release boundaries.

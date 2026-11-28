@@ -3,6 +3,11 @@
 2026-11-27. **NOT READY for final MVP signoff yet.**
 This is a preliminary status, not a completed round-176 closeout.
 
+User update: manual checks were deferred for autonomous follow-up. Rounds
+177–185 changed the product; candidate `e686982` (v346) passed round-186
+software acceptance. The older candidate results in the table below remain
+historical evidence. See [autonomous follow-up](AUTONOMOUS_FOLLOWUP.md).
+
 | Requirement | State |
 | --- | --- |
 | Final bounded audit and confirmed fixes | Complete locally, round 172 |
@@ -29,3 +34,7 @@ rollback/recovery notes, then record a concrete go/no-go decision in
 `ROUND_176_CLOSEOUT.md`. Missing evidence is not proof of a defect, and it is not
 a passing result. Do not mark rounds 174–176 complete or automatically add rounds
 beyond this finish line.
+
+Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
+and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.

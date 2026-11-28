@@ -8,7 +8,7 @@ physical iOS/macOS evidence. Packaged desktop was not selected. PWA installation
 has not been selected separately from the iOS browser.
 
 Use P01–P11 in [the acceptance record](MVP_FINISH_LINE_CHECKLIST.md) on the same
-candidate that passes round 173 and is actually deployed in round 174. Record
+candidate that passes round 186 and is actually deployed in round 174. Record
 browser/OS versions and which person/device performed each case.
 
 1. On each required browser/OS, test microphone/camera allow, deny and delayed
@@ -37,5 +37,5 @@ browser/OS versions and which person/device performed each case.
 Do not send private media, credentials or private account contents to this record.
 Use disposable test messages/files, sanitized errors and browser/OS versions.
 The user coordinates the second participant. No invitations or production messages
-have been sent by this work. A product fix restarts round 173 on a new candidate
+have been sent by this work. A product fix restarts full software acceptance on a new candidate
 and requires the affected deployment/physical checks again.

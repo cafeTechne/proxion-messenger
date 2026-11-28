@@ -2,17 +2,17 @@
 
 2026-11-27. **Pending user deployment and actual two-person results.**
 
-- Candidate being validated: `269073d8a2dd85087e3005d832605072b34b07d8`.
+- Candidate being validated: `e6869820ecda6ffab4ce60547630158fdaabcf11`.
 - User-supplied app: https://cafetechne.github.io/proxion-messenger/app/.
 - Required browser targets: Firefox on iOS, macOS and Linux. Record actual browser/OS versions
   and each participant's device before testing. Packaged desktop is not selected.
-- Public read-only probe: HTML and worker returned HTTP 200; worker cache v334
-  differs from candidate v344. A cache number does not establish the deployed SHA.
+- Prior public read-only probe (before autonomous follow-up): HTML and worker returned HTTP 200; worker cache v334
+  differed from old candidate v344; current candidate is v346. A cache number does not establish the deployed SHA.
 - The repository Pages workflow builds the gateway-less browser app using
   `web/scripts/build-web.mjs`. Source changes under `web/` trigger it when pushed.
   No push, workflow dispatch, deployment or messages were performed here.
 
-After round 173 passes, the user should push the candidate-bearing branch and
+After current-candidate round 186 passes, the user should push the candidate-bearing branch and
 check the Pages workflow's actual deployed revision. Verify the new worker/build
 on both an existing tab and a clean browser session before claiming parity.
 Do not replace ordinary update behavior with an undocumented hard-refresh ritual.
@@ -34,4 +34,4 @@ If rollback is needed, identify the previously deployed working revision and its
 matching assets/configuration first, then redeploy that revision through the
 existing workflow under user control. Do not reset identity, clear private history,
 reset ratchets or delete retained prepared sends to troubleshoot an update.
-A product fix after acceptance returns to round 173 on the new candidate.
+A product fix after acceptance requires full software acceptance on the new candidate.

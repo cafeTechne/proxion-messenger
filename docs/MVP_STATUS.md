@@ -1,6 +1,15 @@
 # MVP work and evidence ledger
 
-## Current finish-line status — 2026-11-27
+## Autonomous follow-up — 2026-11-27
+
+The user deferred manual checks and authorized autonomous follow-up. Rounds
+177–185 repaired composer/dialog and pod-sync/action failures. Current product
+candidate is `e686982`, shell cache v346; round 186 full software acceptance passed.
+Round-173 results below belong to the older candidate and do not certify these
+changes. No deployment or physical acceptance is claimed. See
+[AUTONOMOUS_FOLLOWUP.md](AUTONOMOUS_FOLLOWUP.md).
+
+## Historical finish-line status — 2026-11-27
 
 Rounds 172–173 are complete locally on candidate `269073d`: 3,002 frontend
 tests, 4,931 backend tests and passing evidence for 41 required browser cases.
@@ -48,3 +57,7 @@ provider sign-in and physical-device journeys remain pending. A supplemental Lin
 Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
 foreground/in-app notifications remain required. See the round-173 closeout and
 round-174/175 handoffs for the evidence boundaries.
+
+Current frozen-candidate results: [rounds 182–186 closeout](ROUND_182_186_CLOSEOUT.md)
+and [manifest](acceptance/MVP_e686982.json). All 41 required case entries passed;
+manual/deployment signoff remains deferred.
