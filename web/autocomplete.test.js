@@ -31,6 +31,7 @@ class El {
   appendChild(c) { this.children.push(c); return c; }
   addEventListener(t, fn) { (this.listeners[t] ||= []).push(fn); }
   fire(t, ev = {}) { (this.listeners[t] || []).forEach((fn) => fn({ preventDefault() {}, ...ev })); }
+  dispatchEvent(ev) { this.fire(ev.type, ev); return true; }
   querySelectorAll(sel) {
     if (sel === '.mention-option') return this.children.filter((c) => c.classList.contains('mention-option'));
     return [];

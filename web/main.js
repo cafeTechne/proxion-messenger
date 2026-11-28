@@ -8017,8 +8017,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // R60B: meme generator (GIF-tray button + image-message caption action)
         const meme = createMeme({ showToast, sendAttachmentFile, getScope: () => JSON.stringify([_referenceScope(), _referenceViewRevision]),
             canSend: () => !!activeView && _conversationSupports('files') });
-        _closeImageTools = () => { roomEmoji.close(); gifTray.closeTray(); meme.closeMeme(); };
-        _resetImageTools = () => { roomEmoji.reset(); gifTray.closeTray(); meme.closeMeme(); };
+        const closeComposerTools = () => { polls.closePollModal(); composerEmoji.closePanel(); composerEmoji.closeEmojiDropdown(); mentions.closeMentionDropdown(); };
+        _closeImageTools = () => { closeComposerTools(); roomEmoji.close(); gifTray.closeTray(); meme.closeMeme(); };
+        _resetImageTools = () => { closeComposerTools(); roomEmoji.reset(); gifTray.closeTray(); meme.closeMeme(); };
         meme.wireMeme();
         // R59G: custom room emoji management modal
         roomEmoji.wireRoomEmoji();

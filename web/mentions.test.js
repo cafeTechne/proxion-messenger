@@ -9,7 +9,7 @@ function mkEl(over = {}) {
     dataset: {}, _children: children, selectionStart: 0,
     appendChild: (c) => children.push(c),
     addEventListener(type, fn) { this[`_on_${type}`] = fn; },
-    setSelectionRange() {}, focus() {},
+    setSelectionRange() {}, focus() {}, dispatchEvent: vi.fn(),
     querySelectorAll: () => [],
     classList: { toggle() {} },
     ...over,

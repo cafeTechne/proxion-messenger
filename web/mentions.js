@@ -73,8 +73,10 @@ export function createMentions({ getCurrentRoomMembers }) {
     }
 
     function _selectMention(name) {
+        if (!inputEl || state.mentionStart < 0) return;
         const val = inputEl.value;
         const caret = inputEl.selectionStart;
+        if (val[state.mentionStart] !== '@' || caret <= state.mentionStart) { closeMentionDropdown(); return; }
         const before = val.slice(0, state.mentionStart);
         const after  = val.slice(caret);
         inputEl.value = `${before}@${name} ${after}`;
@@ -82,6 +84,7 @@ export function createMentions({ getCurrentRoomMembers }) {
         inputEl.setSelectionRange(newPos, newPos);
         closeMentionDropdown();
         inputEl.focus();
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     function closeMentionDropdown() {
@@ -93,7 +96,8 @@ export function createMentions({ getCurrentRoomMembers }) {
         inputEl = el;
         keepInputFocus(document.getElementById("mention-dropdown"));
 
-        el.addEventListener("input", () => {
+        el.addEventListener("input", (e) => {
+            if (e?.isComposing) { closeMentionDropdown(); return; }
             const val = inputEl.value;
             const caret = inputEl.selectionStart;
             let atPos = -1;
@@ -112,6 +116,7 @@ export function createMentions({ getCurrentRoomMembers }) {
         el.addEventListener("blur", () => closeMentionDropdown());
 
         el.addEventListener("keydown", e => {
+            if (e.isComposing || e.keyCode === 229) return;
             const dd = document.getElementById("mention-dropdown");
             if (!dd || dd.style.display === "none") return;
             const items = dd.querySelectorAll(".mention-option");

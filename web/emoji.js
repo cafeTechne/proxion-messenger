@@ -169,6 +169,8 @@ export function createEmoji({ getCustomEmoji } = {}) {
     }
 
     function _selectEmoji(emoji) {
+        if (!inputEl || state.colonStart < 0) return;
+        if (inputEl.value[state.colonStart] !== ':' || inputEl.selectionStart <= state.colonStart) { closeEmojiDropdown(); return; }
         const r = applyShortcode(inputEl.value, inputEl.selectionStart, state.colonStart, emoji);
         inputEl.value = r.text;
         inputEl.setSelectionRange(r.caret, r.caret);
@@ -180,10 +182,12 @@ export function createEmoji({ getCustomEmoji } = {}) {
     function _insertAtCaret(emoji) {
         const caret = inputEl?.selectionStart ?? 0;
         const val = inputEl?.value ?? '';
-        inputEl.value = val.slice(0, caret) + emoji + val.slice(caret);
+        const end = inputEl?.selectionEnd ?? caret;
+        inputEl.value = val.slice(0, caret) + emoji + val.slice(end);
         const pos = caret + emoji.length;
         inputEl.setSelectionRange(pos, pos);
         inputEl.focus();
+        inputEl.dispatchEvent(new Event('input', { bubbles: true }));
     }
 
     // ── Composer insert-picker panel ────────────────────────────────────────
@@ -238,12 +242,13 @@ export function createEmoji({ getCustomEmoji } = {}) {
     function attach(el) {
         inputEl = el;
 
-        el.addEventListener('input', () => {
+        el.addEventListener('input', (e) => {
+            if (e?.isComposing) { closeEmojiDropdown(); return; }
             const val = inputEl.value;
             const caret = inputEl.selectionStart;
             // Exact `:name:` just closed → expand immediately.
             const exact = /(^|\s):([a-z0-9_+-]{2,}):$/.exec(val.slice(0, caret));
-            if (exact && EMOJI_MAP[exact[2]]) {
+            if (exact && EMOJI_MAP[exact[2]] && !getCustomEmoji?.()?.[exact[2]]) {
                 state.colonStart = caret - exact[2].length - 2;
                 _selectEmoji(EMOJI_MAP[exact[2]]);
                 return;
@@ -257,6 +262,7 @@ export function createEmoji({ getCustomEmoji } = {}) {
         });
 
         el.addEventListener('keydown', (e) => {
+            if (e.isComposing || e.keyCode === 229) return;
             const dd = _dd();
             if (!dd || dd.style.display === 'none') return;
             const items = dd.querySelectorAll('.mention-option');

@@ -17,6 +17,11 @@
 import { t } from './i18n.js';
 import { closeDialog } from './focus-trap.js';
 
+// Each shared DOM dialog has one owner. Replacing it settles the displaced
+// caller as cancellation and makes any captured event handlers inert.
+const confirmations = new WeakMap();
+const prompts = new WeakMap();
+
 export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = document) {
     const { title, confirmLabel, cancelLabel, danger = false, checkLabel } = opts || {};
     const $ = (id) => doc.getElementById(id);
@@ -24,6 +29,7 @@ export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = docum
     const okBtn = $('confirm-ok');
     const cancelBtn = $('confirm-cancel');
     if (!modal || !okBtn || !cancelBtn) return;
+    confirmations.get(modal)?.(false);
     const titleEl = $('confirm-title');
     if (titleEl) titleEl.textContent = title || t('confirm.title');
     const msgEl = $('confirm-msg');
@@ -44,13 +50,20 @@ export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = docum
     }
     okBtn.disabled = !!(checkLabel && check);
 
-    const close = () => { closeDialog(modal); };
-    cancelBtn.onclick = () => { close(); if (onCancel) onCancel(); };
-    okBtn.onclick = () => {
-        if (okBtn.disabled) return;
-        close();
-        if (onConfirm) onConfirm();
+    let active = true;
+    const finish = (confirmed) => {
+        if (!active) return;
+        active = false;
+        confirmations.delete(modal);
+        okBtn.onclick = null; cancelBtn.onclick = null;
+        if (check) check.onchange = null;
+        closeDialog(modal);
+        if (confirmed) onConfirm?.();
+        else onCancel?.();
     };
+    confirmations.set(modal, finish);
+    cancelBtn.onclick = () => finish(false);
+    okBtn.onclick = () => { if (!okBtn.disabled) finish(true); };
     modal.style.display = 'flex';
 }
 
@@ -80,6 +93,7 @@ export function showPromptModal(message, opts = {}, doc = document) {
     const { type = 'text', placeholder = '', title = '', confirmLabel = '', value = '', required = false } = opts || {};
     return new Promise((resolve) => {
         const modal = doc.getElementById('prompt-modal') || _buildPromptModal(doc);
+        prompts.get(modal)?.(null);
         const $ = (id) => doc.getElementById(id);
         const input = $('prompt-input');
         const titleEl = $('prompt-title');
@@ -93,13 +107,19 @@ export function showPromptModal(message, opts = {}, doc = document) {
         input.type = type; input.placeholder = placeholder; input.value = value;
         input.required = !!required;   // drives :user-invalid; the form is novalidate
         const form = $('prompt-form');
+        let active = true, focusTimer = null;
         const done = (val) => {
+            if (!active) return;
+            active = false;
+            prompts.delete(modal);
+            if (focusTimer !== null) clearTimeout(focusTimer);
             closeDialog(modal);
             input.onkeydown = null;
             form.onsubmit = null;
             $('prompt-cancel').onclick = null;
             resolve(val);
         };
+        prompts.set(modal, done);
         $('prompt-cancel').onclick = () => done(null);
         // Enter submits the form; this is the only submit path, so it cannot fire twice.
         form.onsubmit = (e) => { e.preventDefault(); done(input.value); };
@@ -107,7 +127,9 @@ export function showPromptModal(message, opts = {}, doc = document) {
             if (e.key === 'Escape') { e.stopPropagation(); done(null); }
         };
         modal.style.display = 'flex';
-        setTimeout(() => input.focus(), 50);
+        focusTimer = setTimeout(() => {
+            if (active && modal.style.display !== 'none') input.focus();
+        }, 50);
     });
 }
 

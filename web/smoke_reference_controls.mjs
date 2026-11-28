@@ -2,11 +2,15 @@
 import { existsSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
 import { smokeGateway } from './scripts/gw-harness.mjs';
+import { federatedGateway } from './scripts/federated-gateway-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
-const chrome = [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome'].find(path => path && existsSync(path));
-if (!chrome) skipSmoke('Set PROXION_CHROME to Chromium.');
+const firefox = process.env.PROXION_BROWSER === 'firefox';
+const executable = (firefox ? [process.env.PROXION_FIREFOX] : [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome'])
+    .find(path => path && existsSync(path));
+if (!executable) skipSmoke(firefox ? 'Set PROXION_FIREFOX to Firefox.' : 'Set PROXION_CHROME to Chromium.');
 let gateway, browser, page, step = 'start';
 const wire = [], emojiWire = [], errors = [];
+const observed = async cmd => firefox ? page.evaluate(cmd => window.__referenceWire.filter(row => row.cmd === cmd), cmd) : cmd === 'typing' ? wire : emojiWire;
 const wait = (fn, arg) => page.waitForFunction(fn, { polling: 50, timeout: 15000 }, arg);
 const click = selector => page.evaluate(selector => document.querySelector(selector).click(), selector);
 async function open(id) {
@@ -29,13 +33,70 @@ async function menu(id, action) {
     await page.waitForSelector('#' + action, { visible: true }); await click('#' + action);
 }
 try {
-    gateway = await smokeGateway(); browser = await puppeteer.launch({ executablePath: chrome, headless: 'new', args: ['--no-sandbox', '--ignore-certificate-errors'] });
+    gateway = firefox ? await federatedGateway('reference-firefox') : await smokeGateway();
+    browser = await puppeteer.launch(firefox ? { browser: 'firefox', executablePath: executable, headless: true }
+        : { executablePath: executable, headless: 'new', args: ['--no-sandbox', '--ignore-certificate-errors'] });
     page = await (await browser.createBrowserContext()).newPage(); page.on('pageerror', error => errors.push(error.message));
-    const cdp = await page.createCDPSession(); await cdp.send('Network.enable');
-    cdp.on('Network.webSocketFrameSent', event => { try { const data = JSON.parse(event.response.payloadData); if (data.cmd === 'typing') wire.push(data); if (data.cmd === 'add_room_emoji') emojiWire.push(data); } catch { /* other frames */ } });
-    await page.evaluateOnNewDocument(() => { localStorage.setItem('proxion_display_name', 'Reference Tester'); localStorage.setItem('proxion_pod_setup_skipped', '1'); });
+    if (!firefox) {
+        const cdp = await page.createCDPSession(); await cdp.send('Network.enable');
+        cdp.on('Network.webSocketFrameSent', event => { try { const data = JSON.parse(event.response.payloadData); if (data.cmd === 'typing') wire.push(data); if (data.cmd === 'add_room_emoji') emojiWire.push(data); } catch { /* other frames */ } });
+    }
+    await page.evaluateOnNewDocument(firefox => {
+        // Firefox BiDi also runs preload scripts on opaque about:blank, where
+        // localStorage is unavailable. Seed only the actual HTTP(S) test page.
+        if (!['http:', 'https:'].includes(location.protocol)) return;
+        localStorage.setItem('proxion_display_name', 'Reference Tester'); localStorage.setItem('proxion_pod_setup_skipped', '1');
+        if (firefox) {
+            window.__referenceWire = []; const send = WebSocket.prototype.send;
+            WebSocket.prototype.send = function(raw) {
+                try { const data = JSON.parse(raw); if (['typing', 'add_room_emoji'].includes(data.cmd)) window.__referenceWire.push({ cmd: data.cmd, room_id: data.room_id }); } catch { /* other frames */ }
+                return send.call(this, raw);
+            };
+        }
+    }, firefox);
     await page.goto(gateway.url, { waitUntil: 'load' }); await wait(() => document.querySelector('.dot')?.classList.contains('online'));
     const first = await room('reference-first'), second = await room('reference-second'); await open(first);
+    step = 'dialog-replacement';
+    await page.evaluate(async () => {
+        const { showPromptModal, showConfirm } = await import('./dialogs.js');
+        let cancelled = 0, actions = 0;
+        showConfirm('Old confirm', () => { actions++; }, () => { cancelled++; });
+        const oldAction = document.getElementById('confirm-ok').onclick;
+        showConfirm('New confirm', () => { actions++; }); oldAction();
+        if (cancelled !== 1 || actions || document.getElementById('confirm-modal').style.display !== 'flex') throw Error('Confirmation replacement retained stale ownership');
+        const action = document.getElementById('confirm-ok').onclick; action(); action();
+        if (actions !== 1) throw Error('Confirmation repeated its action');
+        const first = showPromptModal('Old prompt');
+        const oldSubmit = document.getElementById('prompt-form').onsubmit;
+        const second = showPromptModal('New prompt');
+        if (await first !== null) throw Error('Replaced prompt did not cancel');
+        oldSubmit({ preventDefault() {} });
+        if (document.getElementById('prompt-modal').style.display !== 'flex') throw Error('Old prompt closed new prompt');
+        document.getElementById('prompt-cancel').click();
+        if (await second !== null) throw Error('Prompt Cancel did not settle');
+    });
+    step = 'poll-cancel-and-navigation';
+    await click('#poll-btn'); await page.waitForSelector('#poll-modal', { visible: true });
+    await page.type('#poll-question', 'Cancelled poll'); await page.type('#poll-opt-1', 'One'); await page.type('#poll-opt-2', 'Two');
+    await click('#poll-cancel');
+    await page.evaluate(() => document.getElementById('poll-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+    if (await page.$('#message-feed .message') || await page.$eval('#message-input', input => input.value)) throw Error('Cancelled poll was submitted');
+    await click('#poll-btn'); await page.waitForSelector('#poll-modal', { visible: true });
+    await open(second);
+    if (await page.$eval('#poll-modal', modal => modal.style.display !== 'none')) throw Error('Poll survived navigation');
+    await open(first);
+    step = 'emoji-picker-input';
+    await page.evaluate(() => {
+        const input = document.getElementById('message-input'); input.value = 'before replace after'; input.setSelectionRange(7, 14);
+        window.__insertEvents = []; input.addEventListener('input', () => window.__insertEvents.push(input.value));
+    });
+    await click('#composer-emoji-btn'); await page.waitForSelector('#composer-emoji-panel', { visible: true });
+    await click('#composer-emoji-panel button');
+    if (!await page.evaluate(() => document.getElementById('message-input').value === 'before 😀 after' && window.__insertEvents.includes('before 😀 after'))) throw Error('Emoji picker failed selection/input notification');
+    await open(second);
+    if (await page.$eval('#composer-emoji-panel', panel => panel.style.display !== 'none')) throw Error('Emoji panel survived navigation');
+    await open(first); await page.evaluate(() => { document.getElementById('message-input').value = ''; });
+    console.log('  ✓ dialog replacement, cancelled poll and emoji picker selection/input/navigation');
     step = 'emoji-cancel';
     async function manage(id) {
         await page.evaluate(id => {
@@ -56,7 +117,7 @@ try {
     }
     await manage(first); await imageInput('room-emoji-upload-input'); await page.waitForSelector('#prompt-modal', { visible: true });
     await click('#prompt-cancel'); await page.waitForSelector('#prompt-modal', { hidden: true });
-    if (emojiWire.length) throw Error('Cancelled emoji prompt uploaded an image');
+    if ((await observed('add_room_emoji')).length) throw Error('Cancelled emoji prompt uploaded an image');
     step = 'emoji-upload-delete'; await imageInput('room-emoji-upload-input'); await page.waitForSelector('#prompt-modal', { visible: true });
     await page.type('#prompt-input', 'custom_one'); await click('#prompt-ok');
     await wait(() => document.getElementById('room-emoji-list')?.textContent.includes(':custom_one:'));
@@ -83,9 +144,10 @@ try {
     await click('#gif-tray-btn'); await wait(() => !!document.querySelector('#gif-tray-grid .gif-remove'));
     await click('#gif-tray-grid .gif-remove'); await wait(() => !document.querySelector('#gif-tray-grid .gif-send')); await click('#gif-tray-btn');
     console.log('  ✓ emoji Cancel/upload/delete and cancelled/normal meme encoding use their original context');
-    step = 'typing-switch'; const start = wire.length;
+    step = 'typing-switch'; const start = (await observed('typing')).length;
     await page.type('#message-input', 'first'); await open(second); await page.type('#message-input', 'second');
-    if (!wire.slice(start).some(row => row.room_id === first) || !wire.slice(start).some(row => row.room_id === second)) throw Error('Typing throttle blocked the new conversation');
+    const typing = (await observed('typing')).slice(start);
+    if (!typing.some(row => row.room_id === first) || !typing.some(row => row.room_id === second)) throw Error('Typing throttle blocked the new conversation');
     await open(first); await page.evaluate(() => { document.getElementById('message-input').value = ''; });
     step = 'send-and-edit'; await page.type('#message-input', 'reference-original'); await page.keyboard.press('Enter');
     await wait(() => [...document.querySelectorAll('#message-feed .message')].some(el => el.textContent.includes('reference-original') && !el.classList.contains('msg-pending')));

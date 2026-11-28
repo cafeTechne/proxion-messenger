@@ -110,3 +110,25 @@ describe('poll creation context', () => {
         expect(els['message-form'].dispatchEvent).not.toHaveBeenCalled();
     });
 });
+
+describe('poll modal completion', () => {
+    function fixture() {
+        const els = Object.fromEntries(['poll-modal', 'poll-question', 'message-input', 'message-form', ...Array.from({length: 5}, (_,i) => `poll-opt-${i+1}`)]
+            .map(id => [id, {value:'', style:{display:'none'}, focus:vi.fn(), dispatchEvent:vi.fn()}]));
+        global.document = {getElementById:id => els[id] || null};
+        const polls = createPolls({showToast:vi.fn()});
+        polls.openPollModal(); els['poll-question'].value='Dinner?'; els['poll-opt-1'].value='Pizza'; els['poll-opt-2'].value='Soup';
+        return {els,polls};
+    }
+    it('does not submit cancelled poll fields', () => {
+        const {els,polls}=fixture(); polls.closePollModal(); polls.submitPoll();
+        expect(els['message-form'].dispatchEvent).not.toHaveBeenCalled();
+        expect(els['message-input'].value).toBe('');
+    });
+    it('consumes the modal context before a synchronous composer clears the draft', () => {
+        const {els,polls}=fixture();
+        els['message-form'].dispatchEvent.mockImplementation(() => {els['message-input'].value='';});
+        polls.submitPoll(); polls.submitPoll();
+        expect(els['message-form'].dispatchEvent).toHaveBeenCalledTimes(1);
+    });
+});

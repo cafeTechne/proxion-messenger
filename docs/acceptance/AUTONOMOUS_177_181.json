@@ -1,0 +1,24 @@
+{
+  "base": "0391f58",
+  "frontend": {
+    "passed": 3015,
+    "skipped": 64
+  },
+  "baseline_regressions": 12,
+  "browsers": [
+    "Linux Chromium 158",
+    "Linux Firefox 160.0.1"
+  ],
+  "release_signoff": "pending; previous candidate acceptance does not certify new product changes",
+  "logs": {
+    "r177-180-after.log": "4110d2001f84d6aabaee51c25161e75eac5bb1357acaa1481fde41ebc8b03667",
+    "r177-180-before-valid.log": "ae0efd34e36658f5c34497fa239e8f4399c3471006dda99c2d2b06b5ea667870",
+    "r181-build.log": "81438ab13e85325675b991a0cc03ef586b789a6863bffdcf55a7dab701e6171b",
+    "r181-chromium.log": "1f5df42a70c40212dbfab7b2034318d6c41c41782d6602822a39aa79905f9a52",
+    "r181-firefox.log": "1f5df42a70c40212dbfab7b2034318d6c41c41782d6602822a39aa79905f9a52",
+    "r181-frontend-correct-root.log": "0eae86a1ddedd2c2213198a650a7c773e665d93315ae1f64fcd41ce547683de4",
+    "r181-frontend-recheck.log": "ccbf0115aa7c3894ec739b5f5a1ce1debac63f98f0862219e86576adab900706",
+    "r181-frontend.log": "a6d5d80fb15824e460fc92a29807d678983d779a95b44cc23614161fcc90db95",
+    "r181-full-lint.log": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+  }
+}

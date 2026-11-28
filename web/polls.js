@@ -55,14 +55,14 @@ export function parsePoll(content) {
 export function createPolls({ showToast, canCreatePoll = () => true, onUnavailable = () => {}, getActiveView = () => null, getSessionId = () => '' }) {
 
     let context = null;
-    const current = () => !context || (context.session === getSessionId()
+    const current = () => !!context && (context.session === getSessionId()
         && context.view?.id === getActiveView()?.id && context.view?.type === getActiveView()?.type);
     function openPollModal() {
         if (!canCreatePoll()) { onUnavailable(); return; }
         if (document.getElementById('message-input')?.value?.trim()) { showToast(t('poll.draftPending')); return; }
-        context = { view: getActiveView() ? { ...getActiveView() } : null, session: getSessionId() };
         const modal = document.getElementById('poll-modal');
         if (!modal) return;
+        context = { view: getActiveView() ? { ...getActiveView() } : null, session: getSessionId() };
         document.getElementById('poll-question').value = '';
         for (let i = 1; i <= MAX_POLL_OPTIONS; i++) {
             const el = document.getElementById(`poll-opt-${i}`);
@@ -75,13 +75,15 @@ export function createPolls({ showToast, canCreatePoll = () => true, onUnavailab
     }
 
     function closePollModal() {
+        context = null;
         const modal = document.getElementById('poll-modal');
         if (modal) modal.style.display = 'none';
     }
 
     function submitPoll() {
-        if (!canCreatePoll() || !current()) { onUnavailable(); return; }
+        if (!canCreatePoll()) { onUnavailable(); return; }
         if (document.getElementById('message-input')?.value?.trim()) { showToast(t('poll.draftPending')); return; }
+        if (!current()) { onUnavailable(); return; }
         const question = document.getElementById('poll-question')?.value || '';
         const options = [];
         for (let i = 1; i <= MAX_POLL_OPTIONS; i++) {

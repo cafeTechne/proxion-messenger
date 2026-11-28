@@ -190,3 +190,53 @@ describe('showPromptModal required option', () => {
     expect(b.m['prompt-input'].required).toBe(false);
   });
 });
+
+describe('shared dialog completion lifecycle', () => {
+  it('does not repeat a destructive action through a captured handler after close', () => {
+    const action = vi.fn(), cancel = vi.fn();
+    showConfirm('Delete?', action, cancel, {}, doc);
+    const ok = els['confirm-ok'].onclick, no = els['confirm-cancel'].onclick;
+    ok(); ok(); no();
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(cancel).not.toHaveBeenCalled();
+  });
+  it('settles a replaced confirmation as cancellation and invalidates its old action', () => {
+    const action = vi.fn(), cancel = vi.fn(), next = vi.fn();
+    showConfirm('Old?', action, cancel, {}, doc);
+    const stale = els['confirm-ok'].onclick;
+    showConfirm('New?', next, null, {}, doc);
+    stale();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(action).not.toHaveBeenCalled();
+    expect(els['confirm-modal'].style.display).toBe('flex');
+    els['confirm-ok'].onclick(); expect(next).toHaveBeenCalledTimes(1);
+  });
+  function promptFixture() {
+    const ids = ['prompt-modal', 'prompt-input', 'prompt-title', 'prompt-msg', 'prompt-cancel', 'prompt-ok', 'prompt-form'];
+    const m = Object.fromEntries(ids.map(id => [id, el({ setAttribute() {}, focus: vi.fn() })]));
+    return { m, doc: { getElementById: id => m[id] || null } };
+  }
+  it('cancels the previous prompt promise when another caller replaces it', async () => {
+    const f = promptFixture();
+    const first = showPromptModal('Old?', {}, f.doc);
+    const oldSubmit = f.m['prompt-form'].onsubmit;
+    const settled = vi.fn(); first.then(settled);
+    const second = showPromptModal('New?', {}, f.doc);
+    await Promise.resolve(); expect(settled).toHaveBeenCalledWith(null);
+    oldSubmit({ preventDefault() {} });
+    expect(f.m['prompt-modal'].style.display).toBe('flex');
+    f.m['prompt-input'].value = 'new answer';
+    f.m['prompt-form'].onsubmit({ preventDefault() {} });
+    expect(await second).toBe('new answer');
+  });
+  it('does not focus a cancelled prompt after its delayed focus timer', async () => {
+    vi.useFakeTimers();
+    try {
+      const f = promptFixture(), result = showPromptModal('Name?', {}, f.doc);
+      f.m['prompt-cancel'].onclick();
+      await vi.runAllTimersAsync();
+      expect(await result).toBeNull();
+      expect(f.m['prompt-input'].focus).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+});
