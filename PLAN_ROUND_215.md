@@ -9,6 +9,9 @@ Reject non-integer certificate timestamps consistently in browser and gateway.
 ## Completion
 
 - [x] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and final candidate acceptance.
+- [x] Verify regression coverage and final candidate acceptance.
 
 No deployment, real-account messages or physical-device signoff is implied.
+
+Cross-language integer timestamp validation preserves existing signed vectors.
+See [closeout](docs/ROUND_207_216_CLOSEOUT.md).

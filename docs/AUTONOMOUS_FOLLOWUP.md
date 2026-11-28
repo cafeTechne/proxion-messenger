@@ -70,4 +70,9 @@ Implementation preflight: 20 new frontend regressions failed against original
 code; four malformed timestamp variants were accepted by the original Python
 verifier. Focused final checks pass 149 frontend and 17 certificate backend cases.
 Real Chromium DOM preflight also passed, including stale owner confirmation and
-unblock controls. Full acceptance is pending the frozen revision.
+unblock controls. Full acceptance completed on the frozen revision; see the closeout below.
+
+Round 216 complete locally: candidate `8aa95d1` (v350), 3110 frontend and
+4942 backend passes, all 41 required case entries passed, Linux Firefox
+supplement and all static checks passed. See [closeout](ROUND_207_216_CLOSEOUT.md).
+Deployment and physical/provider checks remain deferred.

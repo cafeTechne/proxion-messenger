@@ -8,7 +8,10 @@ Run full frontend/backend, all required smoke groups, Linux Firefox and retain e
 
 ## Completion
 
-- [ ] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and final candidate acceptance.
+- [x] Reproduce and implement the bounded correction.
+- [x] Verify regression coverage and final candidate acceptance.
 
 No deployment, real-account messages or physical-device signoff is implied.
+
+Full frozen software acceptance and Linux Firefox passed; manual signoff deferred.
+See [closeout](docs/ROUND_207_216_CLOSEOUT.md).

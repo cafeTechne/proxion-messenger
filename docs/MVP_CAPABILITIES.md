@@ -1,6 +1,13 @@
 # Supported MVP surface and storage
 
-## Current autonomous candidate — rounds 197–206
+## Current autonomous candidate — rounds 207–216
+
+2026-11-28: product candidate `8aa95d1`, shell cache v350. Rounds 207–215
+are implemented; round-216 frozen software acceptance passed. Deployment
+and physical/provider signoff remain deferred. Earlier records are historical.
+
+
+## Historical candidate — rounds 197–206
 
 2026-11-28: product candidate `b77c042`, shell cache v349. Rounds 197–205
 are implemented; full round-206 software acceptance passed. Deployment and

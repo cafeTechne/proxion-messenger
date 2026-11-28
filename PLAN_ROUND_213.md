@@ -9,6 +9,9 @@ Do not replay held socket-bound pairing controls onto a replacement connection.
 ## Completion
 
 - [x] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and final candidate acceptance.
+- [x] Verify regression coverage and final candidate acceptance.
 
 No deployment, real-account messages or physical-device signoff is implied.
+
+Held pairing controls drop on disconnect while durable messages remain queued.
+See [closeout](docs/ROUND_207_216_CLOSEOUT.md).

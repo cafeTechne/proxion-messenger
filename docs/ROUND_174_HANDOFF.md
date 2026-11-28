@@ -2,17 +2,17 @@
 
 2026-11-27. **Pending user deployment and actual two-person results.**
 
-- Candidate being validated: `b77c04202691fe05c19b3030b04ab3dca62b85b1`.
+- Candidate being validated: `8aa95d1568a79caaa30394189d6d4b20d6cb2151`.
 - User-supplied app: https://cafetechne.github.io/proxion-messenger/app/.
 - Required browser targets: Firefox on iOS, macOS and Linux. Record actual browser/OS versions
   and each participant's device before testing. Packaged desktop is not selected.
 - Prior public read-only probe (before autonomous follow-up): HTML and worker returned HTTP 200; worker cache v334
-  differed from old candidate v344; current candidate is v349. A cache number does not establish the deployed SHA.
+  differed from old candidate v344; current candidate is v350. A cache number does not establish the deployed SHA.
 - The repository Pages workflow builds the gateway-less browser app using
   `web/scripts/build-web.mjs`. Source changes under `web/` trigger it when pushed.
   No push, workflow dispatch, deployment or messages were performed here.
 
-After current-candidate round 206 passes, the user should push the candidate-bearing branch and
+After current-candidate round 216 passes, the user should push the candidate-bearing branch and
 check the Pages workflow's actual deployed revision. Verify the new worker/build
 on both an existing tab and a clean browser session before claiming parity.
 Do not replace ordinary update behavior with an undocumented hard-refresh ritual.

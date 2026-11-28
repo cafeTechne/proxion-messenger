@@ -9,6 +9,9 @@ Invalidate stale owner rows and self-removal confirmations after refresh or loss
 ## Completion
 
 - [x] Reproduce and implement the bounded correction.
-- [ ] Verify regression coverage and final candidate acceptance.
+- [x] Verify regression coverage and final candidate acceptance.
 
 No deployment, real-account messages or physical-device signoff is implied.
+
+Stale self-removal and revoked-owner list regressions pass; real DOM covered.
+See [closeout](docs/ROUND_207_216_CLOSEOUT.md).
