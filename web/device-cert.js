@@ -108,13 +108,13 @@ export async function verifyDeviceCert(cert, opts = {}) {
         const accountDid = cert.account_did || "";
         const deviceDid = cert.device_did || "";
         const signature = cert.signature || "";
-        const issued = parseInt(cert.issued_at, 10);
-        const expires = parseInt(cert.expires_at, 10);
+        const issued = cert.issued_at;
+        const expires = cert.expires_at;
         if (!accountDid || !deviceDid || !signature) return null;
         if (!accountDid.startsWith("did:key:") || !deviceDid.startsWith("did:key:")) return null;
         if (opts.expectedDeviceDid && deviceDid !== opts.expectedDeviceDid) return null;
         if (opts.expectedAccountDid && accountDid !== opts.expectedAccountDid) return null;
-        if (!Number.isFinite(issued) || !Number.isFinite(expires)) return null;
+        if (!Number.isSafeInteger(issued) || !Number.isSafeInteger(expires)) return null;
         const nowI = Math.floor(opts.now == null ? Date.now() / 1000 : opts.now);
         if (expires <= issued || expires <= nowI) return null;
         if (expires - issued > MAX_TTL_DAYS * 86400) return null;

@@ -55,3 +55,19 @@ run; the unchanged WAC child recheck passed.
 All ten rounds 197–206 are complete locally. See
 [closeout](ROUND_197_206_CLOSEOUT.md) and [manifest](acceptance/MVP_b77c042.json).
 No deployment or physical/provider signoff is claimed.
+
+
+## Rounds 207–216 — bounded browser MVP recovery
+
+Authorized 2026-11-28. Plans 207–215 address gateway claim/removal lifecycle,
+failed claim sends, invite storage/handoff recovery, navigation preservation,
+account-isolated block lists, socket-bound pairing controls, account sync storage
+failures and strict cross-language certificate timestamps. Round 216 freezes and
+verifies that product revision. Deployment and physical/provider checks remain
+deferred. This batch adds no new feature category or closed-app push requirement.
+
+Implementation preflight: 20 new frontend regressions failed against original
+code; four malformed timestamp variants were accepted by the original Python
+verifier. Focused final checks pass 149 frontend and 17 certificate backend cases.
+Real Chromium DOM preflight also passed, including stale owner confirmation and
+unblock controls. Full acceptance is pending the frozen revision.

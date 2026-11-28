@@ -27,10 +27,23 @@ export function takeClaimFragment(loc, hist) {
 }
 
 export function createOwnerClaim({ send, showToast, showConfirm, showPromptModal, t, escHtml,
-    initialCode = '', doc = document } = {}) {
+    initialCode = '', doc = document, getScope = () => '' } = {}) {
     let pending = initialCode || '';
     let owner = false;
     let selfId = '';
+    let revision = 0, listRevision = 0, prompting = null;
+    let scope = getScope();
+    function reset() {
+        revision++; listRevision++; prompting = null;
+        scope = getScope(); selfId = ''; setOwner(false); setBanner(false);
+        const list = doc.getElementById('settings-owner-devices-list');
+        if (list) list.innerHTML = '';
+    }
+    function syncScope() { if (scope !== getScope()) reset(); }
+    function transmit(payload) {
+        try { if (send(payload) !== false) return true; } catch { /* disconnected */ }
+        showToast(t('common.updateFailed')); return false;
+    }
 
     const banner = () => doc.getElementById('owner-claim-banner');
     const setBanner = (on) => banner()?.classList.toggle('visible', !!on);
@@ -45,6 +58,7 @@ export function createOwnerClaim({ send, showToast, showConfirm, showPromptModal
     /** On every `registered`: an owner needs nothing; a pending link claims;
      *  otherwise an unclaimed gateway offers the banner. */
     function onRegistered(event) {
+        syncScope(); revision++; listRevision++; prompting = null;
         selfId = event?.webid || '';
         setOwner(event?.owner);
         if (owner) {
@@ -54,19 +68,27 @@ export function createOwnerClaim({ send, showToast, showConfirm, showPromptModal
         }
         if (pending) {
             const code = pending;
-            pending = '';
-            send({ cmd: 'claim_gateway', code });
+            if (transmit({ cmd: 'claim_gateway', code })) pending = '';
+            else setBanner(true);
             return;
         }
         setBanner(!!event?.claimable);
     }
 
     async function promptForCode() {
-        const value = await showPromptModal(t('claim.prompt'), {
-            title: t('claim.title'), confirmLabel: t('claim.verb'), type: 'password', required: true,
-        });
-        const code = String(value || '').trim();
-        if (code) send({ cmd: 'claim_gateway', code });
+        syncScope();
+        if (prompting) return;
+        const token = {}, capturedScope = scope, capturedRevision = revision;
+        prompting = token;
+        try {
+            const value = await showPromptModal(t('claim.prompt'), {
+                title: t('claim.title'), confirmLabel: t('claim.verb'), type: 'password', required: true,
+            });
+            if (getScope() !== capturedScope || revision !== capturedRevision || prompting !== token) return;
+            const code = String(value || '').trim();
+            if (code) transmit({ cmd: 'claim_gateway', code });
+        } catch { /* cancelled or replaced modal */ }
+        finally { if (prompting === token) prompting = null; }
     }
 
     function onClaimed() {
@@ -85,43 +107,56 @@ export function createOwnerClaim({ send, showToast, showConfirm, showPromptModal
     }
 
     function requestOwnerDevices() {
-        if (owner) send({ cmd: 'list_owner_devices' });
+        syncScope();
+        if (owner) return transmit({ cmd: 'list_owner_devices' });
+        return false;
     }
 
     function renderOwnerDevices(event) {
+        syncScope();
+        if (!owner || !Array.isArray(event?.devices)) return;
         const list = doc.getElementById('settings-owner-devices-list');
-        setOwner(true);   // only an owner is sent the list
+        const listToken = ++listRevision, capturedScope = scope, capturedRevision = revision;
         if (!list) return;
         const devices = Array.isArray(event?.devices) ? event.devices : [];
         list.innerHTML = devices.map((d) => {
-            const did = String(d.did || '');
-            const name = escHtml(d.display_name || did.slice(0, 24));
-            const meta = d.self ? t('owners.thisDevice') : escHtml(did.slice(0, 24));
+            const did = String(d?.did || '');
+            const name = escHtml(d?.display_name || did.slice(0, 24));
+            const meta = d?.self ? t('owners.thisDevice') : escHtml(did.slice(0, 24));
             return `<div class="list-row">
                 <span class="list-row__main">${name}<br><span class="list-row__meta">${meta}</span></span>
                 <button data-owner-did="${escHtml(did)}" class="link-btn link-btn--danger">${escHtml(t('owners.remove'))}</button>
             </div>`;
         }).join('');
         list.querySelectorAll('[data-owner-did]').forEach((btn) => {
-            btn.addEventListener('click', () => removeOwner(btn.dataset.ownerDid, devices.length));
+            btn.addEventListener('click', () => {
+                const current = () => owner && scope === getScope() && scope === capturedScope
+                    && revision === capturedRevision && listRevision === listToken;
+                if (current()) removeOwner(btn.dataset.ownerDid, devices.length, current);
+            });
         });
     }
 
-    function removeOwner(did, count) {
+    function removeOwner(did, count, current) {
+        if (!did || !current()) return;
         const self = did === selfId;
         if (!self) {
-            send({ cmd: 'remove_owner_device', did });
+            transmit({ cmd: 'remove_owner_device', did });
             return;
         }
         // Removing yourself takes away your own owner rights; as the last owner
         // it leaves the gateway unclaimed.
         showConfirm(t(count <= 1 ? 'owners.removeSelfLast' : 'owners.removeSelf'), () => {
-            send({ cmd: 'remove_owner_device', did, confirm: true });
+            if (current() && transmit({ cmd: 'remove_owner_device', did, confirm: true })) listRevision++;
         }, null, { title: t('owners.removeSelfTitle'), confirmLabel: t('owners.remove'), danger: true });
     }
 
     function onOwnerDeviceRemoved(event) {
-        if (event?.did && event.did === selfId) setOwner(false);
+        if (event?.did && event.did === selfId) {
+            revision++; listRevision++; setOwner(false);
+            const list = doc.getElementById('settings-owner-devices-list');
+            if (list) list.innerHTML = '';
+        }
     }
 
     doc.getElementById('owner-claim-btn')?.addEventListener('click', () => { promptForCode(); });
@@ -129,6 +164,6 @@ export function createOwnerClaim({ send, showToast, showConfirm, showPromptModal
     return {
         onRegistered, onClaimed, onClaimFailed, promptForCode,
         requestOwnerDevices, renderOwnerDevices, onOwnerDeviceRemoved,
-        isOwner: () => owner, hasPending: () => !!pending,
+        reset, isOwner: () => { syncScope(); return owner; }, hasPending: () => !!pending,
     };
 }

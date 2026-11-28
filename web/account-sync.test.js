@@ -119,3 +119,32 @@ describe('account sync (linked devices)', () => {
         expect(d.storage.getItem('proxion_locale')).toBe('fr');
     });
 });
+
+describe('account sync persistence recovery', () => {
+    it('does not mark a failed preference write synced and still applies independent mutes', () => {
+        const d = setup({ proxion_theme: 'light' });
+        const write = d.storage.setItem;
+        d.storage.setItem = (key, value) => { if (key === 'proxion_theme') throw Error('quota'); return write(key, value); };
+        expect(() => d.sync.apply({ webid: ACCOUNT, full: true, prefs: { proxion_theme: 'dark' }, muted_threads: ['room'] })).not.toThrow();
+        expect(d.storage.getItem(`proxion_account_sync_last:${ACCOUNT}:proxion_theme`)).toBeNull();
+        expect(d.mutedThreads.has('room')).toBe(true);
+        d.storage.setItem = write;
+        d.sync.apply({ webid: ACCOUNT, prefs: { proxion_theme: 'dark' } });
+        expect(d.storage.getItem('proxion_theme')).toBe('dark');
+    });
+    it('continues applying mutes when all storage reads and writes are denied', () => {
+        const d = setup();
+        for (const method of ['getItem', 'setItem', 'removeItem']) d.storage[method] = () => { throw Error('denied'); };
+        expect(() => d.sync.apply({ webid: ACCOUNT, full: true, display_name: 'Alice', prefs: { proxion_theme: 'dark' }, muted_threads: ['room'] })).not.toThrow();
+        expect(d.mutedThreads.has('room')).toBe(true);
+    });
+    it('does not send preferences before an account is registered', () => {
+        const d = setup(); d.sync.setAccount(null); d.sync.pushPref('proxion_theme'); expect(d.sent).toEqual([]);
+    });
+    it('does not acknowledge a preference whose send was refused', () => {
+        const storage = memStorage({ proxion_theme: 'dark' });
+        const sync = createAccountSync({ storage, send: () => false }); sync.setAccount(ACCOUNT);
+        sync.pushPref('proxion_theme');
+        expect(storage.getItem(`proxion_account_sync_last:${ACCOUNT}:proxion_theme`)).toBeNull();
+    });
+});

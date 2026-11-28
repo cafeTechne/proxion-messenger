@@ -15,6 +15,7 @@ import { isDmPeerWebId } from './webdm.js';
 const KEY = 'proxion_pending_invite';
 
 export function createInvite({ getSocket, onPendingInvite }) {
+    let pending = null, consumed = null, consuming = false;
     function _readUrlInvite() {
         try {
             const params = new URLSearchParams(window.location.search);
@@ -31,8 +32,15 @@ export function createInvite({ getSocket, onPendingInvite }) {
     function capturePendingInvite() {
         const from = _readUrlInvite();
         if (!from) return null;
+        pending = from; consumed = null;
         try { localStorage.setItem(KEY, from); } catch { /* private mode */ }
-        try { history.replaceState({}, '', window.location.pathname); } catch { /* noop */ }
+        try {
+            const params = new URLSearchParams(window.location.search);
+            params.delete('from');
+            const query = params.toString();
+            history.replaceState(history.state ?? null, '', window.location.pathname
+                + (query ? '?' + query : '') + (window.location.hash || ''));
+        } catch { /* noop */ }
         return from;
     }
 
@@ -41,14 +49,22 @@ export function createInvite({ getSocket, onPendingInvite }) {
     // address, or null if nothing to do / not yet connected (will retry on the
     // next registered event).
     function consumePendingInvite() {
-        let addr = null;
-        try { addr = localStorage.getItem(KEY); } catch { /* private mode */ }
-        if (!addr) return null;
+        if (consuming) return null;
+        let addr = pending;
+        if (!addr) try { addr = localStorage.getItem(KEY); } catch { /* memory fallback */ }
+        if (!addr || addr === consumed) return null;
         const socket = getSocket();
         if (!socket || socket.readyState !== WebSocket.OPEN) return null;
-        try { localStorage.removeItem(KEY); } catch { /* noop */ }
-        onPendingInvite(addr);
-        return addr;
+        pending = addr; consuming = true;
+        try {
+            // The host synchronously opens the existing confirmation flow.
+            // Only an accepted handoff clears the carry-through state.
+            if (onPendingInvite(addr) === false) return null;
+            consumed = addr; pending = null;
+            try { localStorage.removeItem(KEY); } catch { /* consumed in memory */ }
+            return addr;
+        } catch { return null; }
+        finally { consuming = false; }
     }
 
     return { capturePendingInvite, consumePendingInvite };

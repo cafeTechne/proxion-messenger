@@ -10,10 +10,13 @@
 import { t } from './i18n.js';
 import { podWriteBlocks } from './pod.js';
 
-export function createBlocks({ getSocket, showToast, onAfterChange }) {
+export function createBlocks({ getSocket, showToast, onAfterChange, getScope = () => '' }) {
     const blocked = new Set();
+    let scope = getScope();
+    function reset() { scope = getScope(); blocked.clear(); }
+    function syncScope() { if (scope !== getScope()) reset(); }
 
-    function isBlocked(webid) { return !!webid && blocked.has(webid); }
+    function isBlocked(webid) { syncScope(); return !!webid && blocked.has(webid); }
 
     function _send(cmd, webid) {
         const s = getSocket();
@@ -23,6 +26,7 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
     }
 
     function block(webid) {
+        syncScope();
         if (!webid || blocked.has(webid)) return;
         if (!_send('block', webid)) { showToast?.(t('common.updateFailed')); return false; }
         blocked.add(webid);
@@ -32,6 +36,7 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
     }
 
     function unblock(webid) {
+        syncScope();
         if (!webid || !blocked.has(webid)) return;
         if (!_send('unblock', webid)) { showToast?.(t('common.updateFailed')); return false; }
         blocked.delete(webid);
@@ -46,8 +51,10 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
 
     // The gateway's list_blocks response is authoritative for this device.
     function handleBlocksEvent(webids) {
+        syncScope();
+        if (!Array.isArray(webids)) return;
         blocked.clear();
-        for (const w of webids || []) if (typeof w === 'string') blocked.add(w);
+        for (const w of webids) if (typeof w === 'string') blocked.add(w);
         onAfterChange?.();
     }
 
@@ -59,11 +66,13 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
     // NOT auto-unblock local-only blocks (keeping a block is the safe default;
     // removals propagate through explicit unblock).
     function reconcileFromPod(podWebids) {
+        syncScope();
         if (!Array.isArray(podWebids)) return;
         for (const w of podWebids) if (typeof w === 'string' && !blocked.has(w)) block(w);
     }
 
     function renderBlockedList() {
+        syncScope();
         const list = document.getElementById('settings-blocked-list');
         if (!list) return;
         list.innerHTML = '';
@@ -83,7 +92,11 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
             const btn = document.createElement('button');
             btn.textContent = t('blocks.unblock');
             btn.className = 'btn btn--outline btn--sm';
-            btn.addEventListener('click', () => { unblock(webid); renderBlockedList(); });
+            const capturedScope = scope;
+            btn.addEventListener('click', () => {
+                if (capturedScope !== getScope()) return;
+                unblock(webid); renderBlockedList();
+            });
             row.appendChild(label);
             row.appendChild(btn);
             list.appendChild(row);
@@ -91,10 +104,11 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
     }
 
     // R65: push the current block set to the pod (on enabling sync).
-    function pushToPod() { podWriteBlocks([...blocked]).catch(() => {}); }
+    function pushToPod() {
+        syncScope(); podWriteBlocks([...blocked]).catch(() => {}); }
 
     return {
-        isBlocked, block, unblock, toggle, handleBlocksEvent, requestBlocks,
+        reset, isBlocked, block, unblock, toggle, handleBlocksEvent, requestBlocks,
         reconcileFromPod, renderBlockedList, pushToPod,
     };
 }

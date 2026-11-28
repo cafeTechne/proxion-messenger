@@ -68,6 +68,8 @@ function make(over = {}) {
         t: (k) => k,
         escHtml,
         initialCode: over.initialCode || '',
+        getScope: over.getScope,
+        ...(over.send ? { send: over.send } : {}),
         doc,
     });
     const bannerOn = () => doc.els['owner-claim-banner'].classList.contains('visible');
@@ -194,5 +196,49 @@ describe('createOwnerClaim', () => {
         oc.renderOwnerDevices({ devices: [{ did: 'did:key:zMe', self: true }] });
         btn.click();
         expect(confirm.mock.calls[0][0]).toBe('owners.removeSelfLast');
+    });
+});
+
+describe('owner operation lifecycle', () => {
+    it('deduplicates prompts and discards a result from an old scope', async () => {
+        let scope = 'a', resolve;
+        const prompt = vi.fn(() => new Promise(r => { resolve = r; }));
+        const { oc, sent } = make({ getScope: () => scope, showPromptModal: prompt });
+        const first = oc.promptForCode(); const second = oc.promptForCode();
+        expect(prompt).toHaveBeenCalledTimes(1);
+        scope = 'b'; resolve(CODE); await Promise.all([first, second]);
+        expect(sent).toEqual([]);
+    });
+    it('contains rejected prompts and permits a fresh attempt', async () => {
+        const prompt = vi.fn().mockRejectedValueOnce(Error('closed')).mockResolvedValueOnce(CODE);
+        const { oc, sent } = make({ showPromptModal: prompt });
+        await expect(oc.promptForCode()).resolves.toBeUndefined();
+        await oc.promptForCode(); expect(sent).toEqual([{ cmd: 'claim_gateway', code: CODE }]);
+    });
+    it('keeps an initial code when the transport refuses and retries after register', () => {
+        const send = vi.fn().mockReturnValueOnce(false).mockReturnValue(true);
+        const { oc, toasts } = make({ initialCode: CODE, send });
+        oc.onRegistered({ webid: 'me', claimable: true });
+        expect(oc.hasPending()).toBe(true); expect(toasts).toContain('common.updateFailed');
+        oc.onRegistered({ webid: 'me', claimable: true });
+        expect(send).toHaveBeenCalledTimes(2); expect(oc.hasPending()).toBe(false);
+    });
+    it('cannot grant owner rights from a late list after rights are revoked', () => {
+        const { oc, doc } = make(); oc.onRegistered({ webid: 'me', owner: true });
+        oc.onOwnerDeviceRemoved({ did: 'me' });
+        oc.renderOwnerDevices({ devices: [{ did: 'someone' }] });
+        expect(oc.isOwner()).toBe(false);
+        expect(doc.els['settings-owner-devices-list'].innerHTML).toBe('');
+    });
+    it('invalidates a self-removal confirmation when the owner list changes', () => {
+        let confirm;
+        const doc = fakeDoc();
+        const btn = { dataset: { ownerDid: 'me' }, addEventListener(_, fn) { this.click = fn; } };
+        doc.els['settings-owner-devices-list'].querySelectorAll = () => [btn];
+        const { oc, sent } = make({ doc, showConfirm: (_, ok) => { confirm = ok; } });
+        oc.onRegistered({ webid: 'me', owner: true });
+        oc.renderOwnerDevices({ devices: [{ did: 'me' }] }); btn.click();
+        oc.renderOwnerDevices({ devices: [{ did: 'me' }, { did: 'other' }] });
+        confirm(); expect(sent).toEqual([]);
     });
 });

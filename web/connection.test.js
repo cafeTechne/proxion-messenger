@@ -438,6 +438,15 @@ describe('heartbeat', () => {
 });
 
 describe('send pacing', () => {
+  it('drops held pairing controls on disconnect while preserving durable messages', async () => {
+    const c = make(); c.connect(); await openCurrent();
+    for (let i = 0; i < 60; i++) c.socketSendOrQueue({ cmd: 'send_room', room_id: 'r', content: String(i) });
+    for (const cmd of ['pair_start', 'pair_submit', 'pair_approve', 'pair_cancel']) c.socketSendOrQueue({ cmd, code: '12345678' });
+    dropCurrent();
+    expect(c.state._pendingOnConnect.some(p => p.payload.cmd.startsWith('pair_'))).toBe(false);
+    expect(c.state._pendingOnConnect.some(p => p.payload.cmd === 'send_room')).toBe(true);
+  });
+
   it('holds writes past the gateway budget and sends them when the window allows', async () => {
     const c = make();
     c.connect();

@@ -106,3 +106,16 @@ def test_manually_forged_expiry_extension_rejected(account, device):
     cert = issue_device_cert(account, _did(device), ttl_days=1)
     cert["expires_at"] = cert["issued_at"] + MAX_TTL_DAYS * 86400
     assert verify_device_cert(cert) is None
+
+
+@pytest.mark.parametrize("field", ["issued_at", "expires_at"])
+@pytest.mark.parametrize("representation", ["string", "fraction", "boolean"])
+def test_reject_timestamp_coercion(account, device, field, representation):
+    cert = issue_device_cert(account, _did(device), now=1700000000)
+    if representation == "string":
+        cert[field] = str(cert[field])
+    elif representation == "fraction":
+        cert[field] += 0.5
+    else:
+        cert[field] = True
+    assert verify_device_cert(cert, now=1700000001) is None

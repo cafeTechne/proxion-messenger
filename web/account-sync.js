@@ -31,6 +31,9 @@ const MAX_PREF_LEN = 32;
  */
 export function createAccountSync({ send, storage, getMutedThreads, applyMute, sendMute, onName, onPrefs }) {
     let account = null;
+    const UNAVAILABLE = Symbol('storage unavailable');
+    function read(key) { try { return storage.getItem(key); } catch { return UNAVAILABLE; } }
+    function transmit(payload) { try { return send(payload) !== false; } catch { return false; } }
 
     const seededKey = (webid) => `proxion_account_sync_seeded:${webid}`;
     // The value this device last exchanged with the account, per pref. A local
@@ -49,37 +52,41 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
     }
 
     function request() {
-        if (account) send({ cmd: 'get_account_sync' });
+        if (account) return transmit({ cmd: 'get_account_sync' });
+        return false;
     }
 
     function pushPref(key) {
-        if (!SYNCED_PREFS.includes(key)) return;
-        const v = storage.getItem(key);
+        if (!account || !SYNCED_PREFS.includes(key)) return false;
+        const v = read(key);
+        if (v === UNAVAILABLE) return false;
         const value = v === null ? '' : String(v);
-        send({ cmd: 'set_account_pref', key, value });
+        if (!transmit({ cmd: 'set_account_pref', key, value })) return false;
         _markSynced(key, value);
+        return true;
     }
 
     // Write one pref locally; true when the stored value changed.
     function _setPref(key, value) {
         if (!SYNCED_PREFS.includes(key) || typeof value !== 'string' || value.length > MAX_PREF_LEN) return false;
+        const cur = read(key);
+        if (cur === UNAVAILABLE) return false;
+        const changed = (cur === null ? '' : cur) !== value;
+        try {
+            if (changed) {
+                if (value === '') storage.removeItem(key);
+                else storage.setItem(key, value);
+            }
+        } catch { return false; }
         _markSynced(key, value);
-        const cur = storage.getItem(key);
-        if (value === '') {
-            if (cur === null) return false;
-            storage.removeItem(key);
-            return true;
-        }
-        if (cur === value) return false;
-        storage.setItem(key, value);
-        return true;
+        return changed;
     }
 
     function _applyName(name) {
         if (typeof name !== 'string') return;
-        const n = name.trim().slice(0, 100);
-        if (!n || n === storage.getItem('proxion_display_name')) return;
-        storage.setItem('proxion_display_name', n);
+        const n = name.trim().slice(0, 100), current = read('proxion_display_name');
+        if (!n || current === UNAVAILABLE || n === current) return;
+        try { storage.setItem('proxion_display_name', n); } catch { return; }
         onName?.(n);
     }
 
@@ -88,8 +95,8 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
         // account that has none.
         if (event.display_name) _applyName(event.display_name);
         else {
-            const local = storage.getItem('proxion_display_name');
-            if (local) send({ cmd: 'set_identity', display_name: local });
+            const local = read('proxion_display_name');
+            if (local !== UNAVAILABLE && local) transmit({ cmd: 'set_identity', display_name: local });
         }
         // Prefs: synced values win, except a local change made since this
         // device last synced; a local value the account lacks seeds it.
@@ -97,12 +104,13 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
         const changed = [];
         for (const key of SYNCED_PREFS) {
             const last = _readSynced(key);
-            const cur = storage.getItem(key);
+            const cur = read(key);
+            if (cur === UNAVAILABLE) continue;
             if (last !== null && (cur === null ? '' : cur) !== last) {
                 pushPref(key);
             } else if (Object.prototype.hasOwnProperty.call(prefs, key)) {
                 if (_setPref(key, prefs[key])) changed.push(key);
-            } else if (storage.getItem(key) !== null) {
+            } else if (cur !== null) {
                 pushPref(key);
             }
         }

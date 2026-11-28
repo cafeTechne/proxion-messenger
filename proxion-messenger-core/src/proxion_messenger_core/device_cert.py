@@ -100,8 +100,11 @@ def verify_device_cert(
             return None
         account_did = cert.get("account_did", "")
         device_did = cert.get("device_did", "")
-        issued_at = int(cert.get("issued_at", 0))
-        expires_at = int(cert.get("expires_at", 0))
+        issued_at = cert.get("issued_at")
+        expires_at = cert.get("expires_at")
+        # JSON integers within the browser's exact range; never truncate or coerce.
+        if any(type(v) is not int or abs(v) > 2**53 - 1 for v in (issued_at, expires_at)):
+            return None
         sig_b64 = cert.get("signature", "")
         if not account_did or not device_did or not sig_b64:
             return None

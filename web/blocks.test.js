@@ -12,6 +12,7 @@ function make(over = {}) {
     sent = [];
     const socket = { readyState: 1, send: (s) => sent.push(JSON.parse(s)) };
     const b = createBlocks({
+        getScope: over.getScope,
         getSocket: () => (over.socket === undefined ? socket : over.socket),
         showToast: () => {},
         onAfterChange: over.onAfterChange || (() => {}),
@@ -132,4 +133,15 @@ describe('unavailable block transport', () => {
         const b=createBlocks({getSocket:()=>({readyState:1,send:()=>false})});
         b.block('peer');expect(b.isBlocked('peer')).toBe(false);
     });
+});
+
+it('isolates blocked identities when the account scope changes', () => {
+    let scope = 'a'; const b = make({ getScope: () => scope });
+    b.block('bob'); scope = 'b'; expect(b.isBlocked('bob')).toBe(false);
+    b.block('alice'); scope = 'a'; expect(b.isBlocked('alice')).toBe(false);
+});
+it('ignores malformed authoritative snapshots without clearing existing blocks', () => {
+    const b = make(); b.block('bob');
+    expect(() => b.handleBlocksEvent({ webid: 'wrong-shape' })).not.toThrow();
+    expect(b.isBlocked('bob')).toBe(true);
 });

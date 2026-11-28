@@ -174,6 +174,7 @@ export const PERSIST_CMDS = new Set([
 ]);
 // Never carried over from a dropped socket: they belong to that connection.
 const _SOCKET_ONLY_CMDS = new Set(['register', 'auth_response', 'ping', 'pong', 'typing',
+    'pair_start', 'pair_submit', 'pair_approve', 'pair_cancel',
     'native_ref_capability', 'native_ref_send', 'native_edit_capability', 'native_edit_send', 'native_media_capability', 'native_media_begin', 'native_media_part', 'native_media_fetch',
     'native_media_commit', 'native_media_header_commit', 'native_media_recover', 'native_media_decline']);
 

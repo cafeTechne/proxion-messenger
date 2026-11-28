@@ -75,6 +75,34 @@ try {
         document.getElementById('prompt-cancel').click();
         if (await second !== null) throw Error('Prompt Cancel did not settle');
     });
+    step = 'owner-and-block-lifecycle';
+    await page.evaluate(async () => {
+        const { createOwnerClaim } = await import('./ownerclaim.js');
+        const { showConfirm, showPromptModal } = await import('./dialogs.js');
+        const { escHtml } = await import('./util.js');
+        let scope = 'first'; const sent = [];
+        const owner = createOwnerClaim({ getScope: () => scope, send: payload => sent.push(payload),
+            showToast: () => {}, showConfirm, showPromptModal, t: key => key, escHtml });
+        owner.onRegistered({ webid: 'self', owner: true });
+        owner.renderOwnerDevices({ devices: [{ did: 'self', self: true }] });
+        document.querySelector('[data-owner-did="self"]').click();
+        const staleConfirm = document.getElementById('confirm-ok').onclick;
+        owner.renderOwnerDevices({ devices: [{ did: 'self' }, { did: 'other' }] });
+        staleConfirm();
+        if (sent.length) throw Error('Refreshed owner list retained self-removal authority');
+        const prompt = owner.promptForCode(); scope = 'second'; owner.reset();
+        document.getElementById('prompt-input').value = 'abcdefghijklmnop';
+        document.getElementById('prompt-form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await prompt;
+        if (sent.length || owner.isOwner()) throw Error('Old owner prompt crossed account reset');
+        const { createBlocks } = await import('./blocks.js');
+        const blocks = createBlocks({ getScope: () => scope, getSocket: () => ({ readyState: WebSocket.OPEN,
+            send: raw => sent.push(JSON.parse(raw)) }) });
+        blocks.handleBlocksEvent(['old-peer']); blocks.renderBlockedList();
+        const oldUnblock = document.querySelector('#settings-blocked-list button');
+        scope = 'third'; blocks.renderBlockedList(); oldUnblock.click();
+        if (sent.length || blocks.isBlocked('old-peer')) throw Error('Old unblock control crossed account scope');
+    });
     step = 'review-and-connectivity-lifecycle';
     await page.evaluate(async () => {
         const { createGatewayChanges } = await import('./gateway-change.js');

@@ -506,7 +506,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -524,6 +524,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetAddress();
             _resetProfileSavers();
             _resetNotifications();
+            _resetOwnerClaim();
+            _resetBlocks();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -1283,9 +1285,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         // R65: user blocking (the gateway enforces; this is the client feature).
         const blocks = createBlocks({
+            getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]),
             getSocket: () => socket, showToast,
             onAfterChange: () => { blocks.renderBlockedList(); },
         });
+        _resetBlocks = () => { blocks.isBlocked(''); blocks.renderBlockedList(); };
         // A contact seen at a new, unproven gateway address: approve or reject
         // the move on their DM (the gateway keeps the old route until then).
         const gatewayChanges = createGatewayChanges({
@@ -2078,10 +2082,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         _resetPairing = () => pairing.deny();
         // Gateway ownership: claim banner / link and the Settings owner list.
         const ownerClaim = createOwnerClaim({
-            send: (msg) => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); },
+            send: (msg) => {
+                if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+                return socket.send(JSON.stringify(msg)) !== false;
+            },
+            getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]),
             showToast, showConfirm, showPromptModal, t, escHtml,
             initialCode: _ownerClaimCode,
         });
+        _resetOwnerClaim = () => ownerClaim.reset();
         let roomCreatorOf = new Set(); // room_ids this user owns
         // room_ids where the owner made this user an admin (room_roles).
         const roomAdminOf = new Set();

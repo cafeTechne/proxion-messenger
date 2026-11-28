@@ -141,3 +141,26 @@ describe('isLoopbackUrl', () => {
     expect(isLoopbackUrl('abc')).toBe(false);
   });
 });
+
+describe('invite recovery and navigation', () => {
+  it('delivers once in memory when all local storage access is denied', () => {
+    search = '?from=bob';
+    for (const method of ['getItem', 'setItem', 'removeItem']) localStorage[method] = () => { throw Error('denied'); };
+    const inv = make(); inv.capturePendingInvite();
+    expect(inv.consumePendingInvite()).toBe('bob'); expect(inv.consumePendingInvite()).toBeNull();
+    expect(captured).toEqual(['bob']);
+  });
+  it('retains a failed handoff and consumes once after retry even when removal fails', () => {
+    store.proxion_pending_invite = 'bob'; let fail = true;
+    localStorage.removeItem = () => { throw Error('denied'); };
+    const inv = createInvite({ getSocket: () => ({ readyState: 1 }), onPendingInvite: () => { if (fail) throw Error('retry'); } });
+    expect(() => inv.consumePendingInvite()).not.toThrow();
+    fail = false; expect(inv.consumePendingInvite()).toBe('bob'); expect(inv.consumePendingInvite()).toBeNull();
+  });
+  it('preserves other query parameters, fragment and history state', () => {
+    search = '?join=room&from=bob&lang=es'; window.location.hash = '#thread';
+    history.state = { route: 'kept' }; history.replaceState = vi.fn();
+    make().capturePendingInvite();
+    expect(history.replaceState).toHaveBeenCalledWith({ route: 'kept' }, '', '/?join=room&lang=es#thread');
+  });
+});

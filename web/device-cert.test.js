@@ -145,3 +145,12 @@ describe('device cert lifetime cap', () => {
         expect(ok.expires_at - ok.issued_at).toBe(400 * DAY);
     });
 });
+
+it.each(['junk', '.5', 'e0', ''])('rejects non-integer certificate timestamp representation %s', async suffix => {
+    const cert = vectorCert(); cert.issued_at = String(cert.issued_at) + suffix;
+    expect(await verifyDeviceCert(cert, { now: VEC.issued_at + 1 })).toBeNull();
+});
+it('rejects fractional signed timestamp coercion', async () => {
+    const cert = vectorCert(); cert.expires_at += 0.5;
+    expect(await verifyDeviceCert(cert, { now: VEC.issued_at + 1 })).toBeNull();
+});
