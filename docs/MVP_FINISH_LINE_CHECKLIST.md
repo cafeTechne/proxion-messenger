@@ -10,7 +10,7 @@ with actual observations, not evidence of completed acceptance.
 | --- | --- |
 | Candidate product commit/tree | Not recorded |
 | Round-173 acceptance manifest and artifact location | Not recorded |
-| Deployed app URL, frontend and gateway/backend revision | Not recorded |
+| Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
 | Service-worker/cache version on both clients | Not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
@@ -18,7 +18,8 @@ with actual observations, not evidence of completed acceptance.
 | Networks and expected direct/relay call routes | Not recorded; omit credentials |
 | Selected Solid provider and authorization mode | Not recorded, or explicitly outside support claim |
 | Selected push service and notification support claim | Not recorded, or explicitly outside support claim |
-| Additional supported desktop/mobile/PWA targets | Not selected; no certification inferred |
+| Selected browser targets | User: iOS, macOS, Linux; exact browsers/versions and results pending |
+| Packaged desktop | Not selected for this browser MVP |
 
 Use PASS, FAIL or NOT RUN for required cases. OUT OF SCOPE needs an explicit
 support decision and reason; never use it to disguise a failed required case.

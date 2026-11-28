@@ -42,11 +42,26 @@ function _open() {
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
     });
-    return _dbPromise;
+    const opening = _dbPromise;
+    opening.catch(() => { if (_dbPromise === opening) { _dbPromise = null; _openName = null; } });
+    return opening;
 }
 
-function _tx(db, mode) {
-    return db.transaction(STORE, mode).objectStore(STORE);
+function accountContext() {
+    const name = accountDbName(DB_NAME);
+    return { current: () => name === accountDbName(DB_NAME) };
+}
+async function transaction(mode, context, operation) {
+    const db = await _open();
+    if (!context.current()) throw Error('GIF account changed');
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, mode), store = tx.objectStore(STORE);
+        let result;
+        const safe = fn => { try { if (!context.current()) tx.abort(); else fn(); } catch { try { tx.abort(); } catch { /* settled */ } } };
+        tx.oncomplete = () => context.current() ? resolve(result) : reject(Error('GIF account changed'));
+        tx.onabort = tx.onerror = () => reject(tx.error || Error('GIF transaction aborted'));
+        try { operation(store, value => { result = value; }, safe); } catch (error) { tx.abort(); reject(error); }
+    });
 }
 
 // Content-addressed id: sha256 of the base64 payload, so the same image
@@ -82,109 +97,78 @@ export function sortByRecency(rows) {
         String(a.id).localeCompare(String(b.id)));
 }
 
-export async function listFavorites() {
-    const db = await _open();
-    return new Promise((resolve, reject) => {
-        const req = _tx(db, 'readonly').getAll();
-        req.onsuccess = () => resolve(sortByRecency(req.result || []));
-        req.onerror = () => reject(req.error);
-    });
+export async function listFavorites(context = accountContext()) {
+    try {
+        return await transaction('readonly', context, (store, finish, safe) => {
+            const req = store.getAll(); req.onsuccess = () => safe(() => finish(sortByRecency(req.result || [])));
+        });
+    } catch (error) { if (!context.current()) return []; throw error; }
 }
 
-// Returns 'saved' or 'exists'.
 export async function saveFavorite({ filename, mime, data_b64 }) {
-    const id = await contentId(data_b64);
-    const db = await _open();
-    const existing = await new Promise((res, rej) => {
-        const req = _tx(db, 'readonly').get(id);
-        req.onsuccess = () => res(req.result);
-        req.onerror = () => rej(req.error);
-    });
-    if (existing) return 'exists';
-    const rows = await listFavorites();
-    const evict = evictOverCap(rows, MAX_FAVORITES);
+    const context = accountContext(), id = await contentId(data_b64);
+    if (!context.current()) throw Error('GIF account changed');
     const row = { id, filename: filename || 'image', mime, data_b64, addedAt: Date.now(), lastUsedAt: 0, useCount: 0 };
-    await new Promise((res, rej) => {
-        const store = _tx(db, 'readwrite');
-        for (const eid of evict) store.delete(eid);
-        store.put(row);
-        store.transaction.oncomplete = () => res();
-        store.transaction.onerror = () => rej(store.transaction.error);
+    const result = await transaction('readwrite', context, (store, finish, safe) => {
+        const existing = store.get(id); existing.onsuccess = () => safe(() => {
+            if (existing.result) { finish('exists'); return; }
+            const all = store.getAll(); all.onsuccess = () => safe(() => {
+                for (const key of evictOverCap(all.result || [], MAX_FAVORITES)) store.delete(key);
+                store.put(row); finish('saved');
+            });
+        });
     });
-    // R63: mirror to the pod (no-op unless sync opted in)
-    podSyncGifFavorite(row).catch(() => {});
-    return 'saved';
+    if (result === 'saved' && context.current()) podSyncGifFavorite(row).catch(() => {});
+    return result;
 }
 
-export async function removeFavorite(id) {
-    const db = await _open();
-    podSyncRemoveGifFavorite(id).catch(() => {});   // R63
-    return new Promise((res, rej) => {
-        const req = _tx(db, 'readwrite').delete(id);
-        req.onsuccess = () => res();
-        req.onerror = () => rej(req.error);
-    });
+export async function removeFavorite(id, context = accountContext()) {
+    await transaction('readwrite', context, (store, finish, safe) => safe(() => { store.delete(id); finish(true); }));
+    if (context.current()) podSyncRemoveGifFavorite(id).catch(() => {});
 }
 
-// R63: put a favorite without dedup/eviction side effects (merging pod-synced
-// favorites into the local store). Returns true if newly added.
-export async function upsertFavorite(row) {
+export async function upsertFavorite(row, context = accountContext()) {
     if (!row?.id) return false;
-    const db = await _open();
-    const existing = await new Promise((res) => {
-        const req = _tx(db, 'readonly').get(row.id);
-        req.onsuccess = () => res(req.result);
-        req.onerror = () => res(null);
+    return transaction('readwrite', context, (store, finish, safe) => {
+        const req = store.get(row.id); req.onsuccess = () => safe(() => {
+            if (req.result) { finish(false); return; } store.put(row); finish(true);
+        });
     });
-    if (existing) return false;
-    await new Promise((res, rej) => {
-        const req = _tx(db, 'readwrite').put(row);
-        req.onsuccess = () => res();
-        req.onerror = () => rej(req.error);
-    });
-    return true;
 }
 
-// R63: pull pod-synced favorites into the local store (opt-in + logged-in gated
-// inside podReadGifFavorites). Returns how many were newly added.
 export async function syncGifsFromPod() {
-    let rows = [];
-    try { rows = await podReadGifFavorites(); } catch (_) { return 0; }
+    const context = accountContext(); let rows;
+    try { rows = await podReadGifFavorites(); } catch { return 0; }
     let added = 0;
     for (const row of rows) {
-        try { if (await upsertFavorite(row)) added++; } catch (_) { /* skip */ }
+        if (!context.current()) return 0;
+        try { if (await upsertFavorite(row, context)) added++; } catch { /* invalid or unavailable */ }
     }
-    return added;
+    return context.current() ? added : 0;
 }
-
-// R63: push every local favorite to the pod (on enabling sync).
 export async function pushAllGifsToPod() {
-    let rows = [];
-    try { rows = await listFavorites(); } catch (_) { return; }
+    const context = accountContext(); let rows;
+    try { rows = await listFavorites(context); } catch { return; }
     for (const row of rows) {
-        try { await podSyncGifFavorite(row); } catch (_) { /* skip */ }
+        if (!context.current()) return;
+        try { await podSyncGifFavorite(row); } catch { /* best effort */ }
     }
 }
-
-export async function touchFavorite(id) {
-    const db = await _open();
-    const row = await new Promise((res, rej) => {
-        const req = _tx(db, 'readonly').get(id);
-        req.onsuccess = () => res(req.result);
-        req.onerror = () => rej(req.error);
-    });
-    if (!row) return;
-    row.lastUsedAt = Date.now();
-    row.useCount = (row.useCount || 0) + 1;
-    await new Promise((res, rej) => {
-        const req = _tx(db, 'readwrite').put(row);
-        req.onsuccess = () => res();
-        req.onerror = () => rej(req.error);
+export async function touchFavorite(id, context = accountContext()) {
+    return transaction('readwrite', context, (store, finish, safe) => {
+        const req = store.get(id); req.onsuccess = () => safe(() => {
+            if (req.result) store.put({ ...req.result, lastUsedAt: Date.now(), useCount: (req.result.useCount || 0) + 1 });
+            finish(true);
+        });
     });
 }
 
-export function createGifTray({ showToast, sendAttachmentFile }) {
-    let _open_ = false;
+export function createGifTray({ showToast, sendAttachmentFile, getScope = () => accountDbName(DB_NAME), getView = () => null, getViewRevision = () => 0, canSend = () => true }) {
+    let _open_ = false, epoch = 0, renderVersion = 0;
+    function capture() {
+        const scope = getScope(), stamp = epoch, view = getView(), revision = getViewRevision();
+        return () => scope === getScope() && stamp === epoch && view?.id === getView()?.id && view?.type === getView()?.type && revision === getViewRevision();
+    }
     // One play/pause control for the whole tray (WCAG 2.2.2); starts paused
     // under prefers-reduced-motion. Paused previews show a still frame.
     let _gifState = initialGifState();
@@ -225,6 +209,7 @@ export function createGifTray({ showToast, sendAttachmentFile }) {
     }
 
     async function _render() {
+        const current = capture(), version = ++renderVersion;
         const panel = _panel();
         if (!panel) return;
         const grid = panel.querySelector('#gif-tray-grid');
@@ -233,7 +218,8 @@ export function createGifTray({ showToast, sendAttachmentFile }) {
         _ensureMotionButton(panel);
         _applyGifState(panel);
         let rows = [];
-        try { rows = await listFavorites(); } catch (_) { /* no IDB — empty tray */ }
+        try { rows = await listFavorites(); } catch (_) { if (current()) showToast(t('common.updateFailed')); }
+        if (!current() || version !== renderVersion || !_open_) return;
         const motionBtn = panel.querySelector('.gif-tray-motion');
         if (motionBtn) motionBtn.hidden = !rows.length;
         if (!rows.length) {
@@ -256,13 +242,15 @@ export function createGifTray({ showToast, sendAttachmentFile }) {
             img.loading = 'lazy';
             sendBtn.appendChild(img);
             sendBtn.addEventListener('click', async () => {
+                if (!current()) return;
+                if (!canSend()) { showToast(t('error.transportUnsupported')); return; }
+                const context = accountContext(), scope = getScope();
+                const file = fileFromFavorite(row);
                 closeTray();
                 try {
-                    await sendAttachmentFile(fileFromFavorite(row));
-                    touchFavorite(row.id).catch(() => {});
-                } catch (_) {
-                    showToast(t('file.sendFailed'));
-                }
+                    const result = await sendAttachmentFile(file);
+                    if (result !== false && context.current()) touchFavorite(row.id, context).catch(() => {});
+                } catch (_) { if (scope === getScope()) showToast(t('file.sendFailed')); }
             });
             const rmBtn = document.createElement('button');
             rmBtn.type = 'button';
@@ -271,8 +259,11 @@ export function createGifTray({ showToast, sendAttachmentFile }) {
             rmBtn.setAttribute('aria-label', t('gif.removeNamed', { name: row.filename }));
             rmBtn.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                await removeFavorite(row.id).catch(() => {});
-                _render();
+                if (!current() || rmBtn.disabled) return;
+                rmBtn.disabled = true;
+                try { await removeFavorite(row.id); }
+                catch { if (current()) { rmBtn.disabled = false; showToast(t('common.updateFailed')); } return; }
+                if (current()) _render();
             });
             cell.appendChild(sendBtn);
             cell.appendChild(rmBtn);
@@ -287,18 +278,22 @@ export function createGifTray({ showToast, sendAttachmentFile }) {
         _open_ = true;
         panel.style.display = 'block';
         btn?.setAttribute('aria-expanded', 'true');
+        const current = capture();
         _render().then(() => {
+            if (!current() || !_open_) return;
             panel.querySelector('.gif-send, .gif-tray-empty')?.focus?.();
         });
         // R63: pull pod-synced favorites from other devices, re-render if any new.
-        syncGifsFromPod().then((n) => { if (n > 0 && _open_) _render(); }).catch(() => {});
+        syncGifsFromPod().then((n) => { if (n > 0 && _open_ && current()) _render(); }).catch(() => {});
     }
 
     function closeTray() {
+        epoch++; renderVersion++;
         const panel = _panel();
         if (!panel) return;
         _open_ = false;
         panel.style.display = 'none';
+        const grid = panel.querySelector('#gif-tray-grid'); if (grid) grid.innerHTML = '';
         document.getElementById('gif-tray-btn')?.setAttribute('aria-expanded', 'false');
     }
 

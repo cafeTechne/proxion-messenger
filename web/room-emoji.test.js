@@ -1,6 +1,6 @@
 // room-emoji.js — R59G: token replacement safety, map hygiene.
-import { describe, it, expect } from 'vitest';
-import { applyRoomEmoji, setRoomEmoji, getRoomEmoji, EMOJI_NAME_RE } from './room-emoji.js';
+import { describe, it, expect, vi } from 'vitest';
+import { applyRoomEmoji, setRoomEmoji, getRoomEmoji, EMOJI_NAME_RE, createRoomEmoji } from './room-emoji.js';
 
 const MAP = {
     partyparrot: { mime: 'image/gif', data_b64: 'QUJD' },
@@ -51,4 +51,49 @@ describe('setRoomEmoji / getRoomEmoji', () => {
         expect(EMOJI_NAME_RE.test('UPPER')).toBe(false);
         expect(EMOJI_NAME_RE.test('has-dash')).toBe(false);
     });
+});
+
+function manager(over = {}) {
+    const elements = {};
+    const element = () => ({ style: {}, children: [], listeners: {}, value: '', setAttribute() {},
+        addEventListener(key, fn) { this.listeners[key] = fn; }, appendChild(el) { this.children.push(el); },
+        set innerHTML(value) { this.html = value; this.children = []; } });
+    global.document = { getElementById: id => elements[id] ||= element(), createElement: element };
+    global.WebSocket = { OPEN: 1 };
+    global.FileReader = class { readAsDataURL() { this.result = 'data:image/png;base64,QUJD'; this.onload(); } };
+    const socket = { readyState: 1, send: vi.fn() };
+    let scope = 'alice'; const options = { getSocket: () => socket, getScope: () => scope,
+        showToast: vi.fn(), showPromptModal: vi.fn(async () => 'image'), ...over };
+    const controller = createRoomEmoji(options); controller.wireRoomEmoji(); controller.openManageModal('first');
+    const file = { name: 'image.png', type: 'image/png', size: 3 };
+    return { controller, elements, socket, options, change: () => { scope = 'bob'; },
+        upload: () => elements['room-emoji-upload-input'].listeners.change({ target: { files: [file], value: 'selected' } }) };
+}
+it('Cancel in emoji name prompt admits no upload', async () => {
+    const h = manager({ showPromptModal: async () => null }); await h.upload();
+    expect(h.socket.send.mock.calls.map(([wire]) => JSON.parse(wire).cmd)).toEqual(['list_room_emoji']);
+});
+it.each(['account', 'room', 'socket', 'close'])('does not upload after pending emoji prompt %s changes', async kind => {
+    let resolve; const h = manager({ showPromptModal: () => new Promise(r => { resolve = r; }) }); const done = h.upload();
+    if (kind === 'account') h.change();
+    if (kind === 'room') h.controller.openManageModal('second');
+    if (kind === 'socket') h.socket.readyState = 3;
+    if (kind === 'close') h.elements['room-emoji-close'].listeners.click();
+    resolve('image'); await done;
+    expect(h.socket.send.mock.calls.map(([wire]) => JSON.parse(wire)).filter(row => row.cmd === 'add_room_emoji')).toEqual([]);
+});
+it('ignores a different room list while a manager is open', () => {
+    const h = manager(); h.controller.handleRoomEmojiEvent({ room_id: 'second', emoji: [{ name: 'other', mime: 'image/png', data_b64: 'QUJD' }] });
+    expect(h.elements['room-emoji-list'].children[0].textContent).toBe('roomEmoji.none');
+});
+it('reports a failed emoji file read instead of rejecting the input listener', async () => {
+    const h = manager(); global.FileReader = class { readAsDataURL() { this.onerror(Error('read')); } };
+    await h.upload(); expect(h.options.showToast).toHaveBeenCalled();
+});
+it('does not retarget an emoji whose file read completes in another manager', async () => {
+    const h = manager(); let reader;
+    global.FileReader = class { readAsDataURL() { reader = this; } };
+    const done = h.upload(); await vi.waitFor(() => expect(reader).toBeDefined()); h.controller.openManageModal('second');
+    reader.result = 'data:image/png;base64,QUJD'; reader.onload(); await done;
+    expect(h.socket.send.mock.calls.map(([wire]) => JSON.parse(wire)).filter(row => row.cmd === 'add_room_emoji')).toEqual([]);
 });

@@ -78,8 +78,9 @@ export function renderMeme(bitmap, { top = '', bottom = '' } = {}, canvas = null
     return cv;
 }
 
-export function createMeme({ showToast, sendAttachmentFile }) {
-    let _bitmap = null;
+export function createMeme({ showToast, sendAttachmentFile, getScope = () => '', canSend = () => true }) {
+    let _bitmap = null, epoch = 0, context = null, sending = false;
+    const capture = () => { const scope = getScope(), stamp = epoch; return () => scope === getScope() && stamp === epoch && canSend(); };
 
     function _els() {
         return {
@@ -96,22 +97,24 @@ export function createMeme({ showToast, sendAttachmentFile }) {
     }
 
     async function openWithBlob(blob) {
-        try {
-            _bitmap = await createImageBitmap(blob);
-        } catch (_) {
-            showToast(t('meme.badImage'));
-            return;
-        }
+        closeMeme();
+        if (!canSend()) { showToast(t('error.transportUnsupported')); return; }
+        const current = capture();
+        let bitmap;
+        try { bitmap = await createImageBitmap(blob); }
+        catch { if (current()) showToast(t('meme.badImage')); return; }
+        if (!current()) { bitmap.close?.(); return; }
         const { modal, top, bottom } = _els();
-        if (!modal) return;
+        if (!modal) { bitmap.close?.(); return; }
+        _bitmap = bitmap; context = current;
         if (top) top.value = '';
         if (bottom) bottom.value = '';
-        modal.style.display = 'flex';
-        _repaint();
-        setTimeout(() => top?.focus(), 50);
+        modal.style.display = 'flex'; _repaint();
+        setTimeout(() => { if (current()) top?.focus(); }, 50);
     }
 
     function closeMeme() {
+        epoch++; context = null; sending = false;
         const { modal } = _els();
         if (modal) modal.style.display = 'none';
         _bitmap?.close?.();
@@ -119,13 +122,20 @@ export function createMeme({ showToast, sendAttachmentFile }) {
     }
 
     async function sendMeme() {
-        const { canvas } = _els();
-        if (!canvas || !_bitmap) return;
-        _repaint();
-        const blob = await new Promise(res => canvas.toBlob(res, 'image/webp', 0.9));
-        if (!blob) { showToast(t('meme.badImage')); return; }
-        closeMeme();
-        await sendAttachmentFile(new File([blob], 'meme.webp', { type: 'image/webp' }));
+        const { canvas } = _els(), current = context;
+        if (!canvas || !_bitmap || sending || !current?.()) return;
+        sending = true;
+        const scope = getScope(); let admitted = false;
+        try {
+            _repaint();
+            const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.9));
+            if (!current()) return;
+            if (!blob) { showToast(t('meme.badImage')); return; }
+            const accepted = sendAttachmentFile(new File([blob], 'meme.webp', { type: 'image/webp' }));
+            admitted = true; closeMeme();
+            await accepted;
+        } catch { if (current() || admitted && scope === getScope()) showToast(t('file.sendFailed')); }
+        finally { if (context === current) sending = false; }
     }
 
     function wireMeme() {

@@ -49,19 +49,32 @@ export function applyRoomEmoji(escapedHtml, emojiMap) {
     });
 }
 
-export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromptModal }) {
+export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromptModal, getScope = () => '', canManage = () => true }) {
 
+    let generation = 0, context = null, uploading = false;
+    function capture(roomId) {
+        const socket = getSocket(), scope = getScope(), stamp = generation;
+        return { roomId, socket, current: () => stamp === generation && scope === getScope()
+            && socket === getSocket() && socket?.readyState === 1 && canManage(roomId) };
+    }
+    function send(action, payload) {
+        if (!action?.current()) return false;
+        try { if (action.socket.send(JSON.stringify(payload)) === false) throw Error('offline'); return true; }
+        catch { if (action.current()) showToast(t('common.updateFailed')); return false; }
+    }
+    function reset() { _closeModal(); for (const key of Object.keys(_map)) delete _map[key]; }
     function requestList(roomId) {
         const socket = getSocket();
         if (socket?.readyState === WebSocket.OPEN) {
-            socket.send(JSON.stringify({ cmd: 'list_room_emoji', room_id: roomId }));
+            try { socket.send(JSON.stringify({ cmd: 'list_room_emoji', room_id: roomId })); }
+            catch { showToast(t('common.updateFailed')); }
         }
     }
 
     // WS "room_emoji" event → update map (+ modal list if open).
     function handleRoomEmojiEvent(data) {
         setRoomEmoji(data.room_id, data.emoji);
-        if (document.getElementById('room-emoji-modal')?.style.display === 'flex') {
+        if (context?.current() && data.room_id === _modalRoomId && document.getElementById('room-emoji-modal')?.style.display === 'flex') {
             _renderList(data.room_id);
         }
     }
@@ -69,7 +82,9 @@ export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromp
     let _modalRoomId = null;
 
     function openManageModal(roomId) {
-        _modalRoomId = roomId;
+        if (!canManage(roomId)) { showToast(t('error.transportUnsupported')); return; }
+        _closeModal();
+        _modalRoomId = roomId; context = capture(roomId);
         const modal = document.getElementById('room-emoji-modal');
         if (!modal) return;
         modal.style.display = 'flex';
@@ -78,14 +93,17 @@ export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromp
     }
 
     function _closeModal() {
+        generation++; context = null; uploading = false;
         const modal = document.getElementById('room-emoji-modal');
         if (modal) modal.style.display = 'none';
         _modalRoomId = null;
+        const list = document.getElementById('room-emoji-list'); if (list) list.innerHTML = '';
     }
 
     function _renderList(roomId) {
         const list = document.getElementById('room-emoji-list');
         if (!list) return;
+        const action = context;
         const emoji = getRoomEmoji(roomId);
         list.innerHTML = '';
         const names = Object.keys(emoji).sort();
@@ -111,7 +129,7 @@ export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromp
             del.setAttribute('aria-label', t('roomEmoji.removeNamed', { name }));
             del.className = 'btn btn--icon btn--sm btn--danger-text';
             del.addEventListener('click', () => {
-                getSocket()?.send(JSON.stringify({ cmd: 'remove_room_emoji', room_id: roomId, name }));
+                send(action, { cmd: 'remove_room_emoji', room_id: roomId, name });
             });
             row.appendChild(img);
             row.appendChild(label);
@@ -121,35 +139,30 @@ export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromp
     }
 
     async function _uploadEmoji(file) {
-        if (!_modalRoomId || !file) return;
-        const rawName = (file.name || '').replace(/\.[a-z0-9]+$/i, '')
-            .toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 32);
-        const name = await showPromptModal(t('roomEmoji.namePrompt'), { placeholder: rawName });
-        const finalName = (name || rawName).toLowerCase().trim();
-        if (!EMOJI_NAME_RE.test(finalName)) { showToast(t('roomEmoji.badName')); return; }
-
-        let out = file;
-        const type = (file.type || '').toLowerCase();
-        const okAsIs = file.size <= EMOJI_MAX_BYTES && ['image/png', 'image/webp', 'image/gif'].includes(type);
-        if (!okAsIs) {
-            if (type === 'image/gif') { showToast(t('roomEmoji.gifTooLarge')); return; }
-            try {
+        const action = context;
+        if (uploading || !file || !action?.current()) return;
+        uploading = true;
+        try {
+            const rawName = (file.name || '').replace(/\.[a-z0-9]+$/i, '').toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 32);
+            const name = await showPromptModal(t('roomEmoji.namePrompt'), { placeholder: rawName });
+            if (name == null || !action.current()) return;
+            const finalName = (name || rawName).toLowerCase().trim();
+            if (!EMOJI_NAME_RE.test(finalName)) { showToast(t('roomEmoji.badName')); return; }
+            let out = file;
+            const type = (file.type || '').toLowerCase();
+            if (!(file.size <= EMOJI_MAX_BYTES && _EMOJI_MIMES.has(type))) {
+                if (type === 'image/gif') { showToast(t('roomEmoji.gifTooLarge')); return; }
                 out = await downscaleImage(file, { maxBytes: 60 * 1024, maxDim: 128 });
-            } catch (_) {
-                showToast(t('roomEmoji.badImage'));
-                return;
             }
-        }
-        const b64 = await new Promise((res, rej) => {
-            const r = new FileReader();
-            r.onload = () => res(r.result.split(',')[1]);
-            r.onerror = rej;
-            r.readAsDataURL(out);
-        });
-        getSocket()?.send(JSON.stringify({
-            cmd: 'add_room_emoji', room_id: _modalRoomId,
-            name: finalName, mime: out.type, data_b64: b64,
-        }));
+            if (!action.current()) return;
+            const b64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result.split(',')[1]) : reject(Error('read_failed'));
+                reader.onerror = reject; reader.readAsDataURL(out);
+            });
+            send(action, { cmd: 'add_room_emoji', room_id: action.roomId, name: finalName, mime: out.type, data_b64: b64 });
+        } catch { if (action.current()) showToast(t('roomEmoji.badImage')); }
+        finally { if (context === action) uploading = false; }
     }
 
     function wireRoomEmoji() {
@@ -159,10 +172,10 @@ export function createRoomEmoji({ getSocket, getActiveView, showToast, showPromp
         });
         document.getElementById('room-emoji-upload-input')?.addEventListener('change', async (e) => {
             const file = e.target.files?.[0];
-            if (file) await _uploadEmoji(file);
             e.target.value = '';
+            if (file) await _uploadEmoji(file);
         });
     }
 
-    return { requestList, handleRoomEmojiEvent, openManageModal, wireRoomEmoji };
+    return { requestList, handleRoomEmojiEvent, openManageModal, wireRoomEmoji, close: _closeModal, reset };
 }

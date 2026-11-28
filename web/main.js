@@ -494,7 +494,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -504,6 +504,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetEditing();
             _resetTyping();
             _resetReactions();
+            _resetImageTools();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -1412,6 +1413,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const roomEmoji = createRoomEmoji({
             getSocket: () => socket,
             getActiveView: () => activeView,
+            getScope: () => _referenceScope(),
+            canManage: id => transport.mode !== 'web' && !_isPodRoomView({ id, type: 'local_room' }) && (roomCreatorOf.has(id) || roomAdminOf.has(id)),
             showToast,
             showPromptModal: (...a) => showPromptModal(...a),
         });
@@ -1869,7 +1872,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             addRoomToSidebar, renameRoomInSidebar, populateSidebar, _navigateToThread,
         } = createView({
             getSocket: () => socket,
-            setActiveView: (v) => { _closeReactionPicker(); _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
+            setActiveView: (v) => { _closeImageTools(); _closeReactionPicker(); _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
             setMessageMap: (m) => { messageMap = m; },
             setAllMessages: (a) => { allMessages = a; },
             setCurrentRoomMembers: (c) => { currentRoomMembers = c; },
@@ -7583,7 +7586,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         };
 
         // R58: GIF/meme tray — starred images, re-sent through the normal path.
-        const gifTray = createGifTray({ showToast, sendAttachmentFile });
+        const gifTray = createGifTray({ showToast, sendAttachmentFile, getScope: _referenceScope,
+            getView: () => activeView, getViewRevision: () => _referenceViewRevision, canSend: () => !!activeView && _conversationSupports('files') });
         gifTray.wireGifTray();
 
         // R58: paste an image into the composer → confirm → send as attachment.
@@ -7884,7 +7888,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             document.getElementById("sctx-unmute").style.display = threadMutedFlag ? "" : "none";
             // R59G: custom emoji is a room feature — hide for DM threads
             const _sctxEmoji = document.getElementById("sctx-emoji");
-            if (_sctxEmoji) _sctxEmoji.style.display = localDmPeers[threadId] ? "none" : "";
+            if (_sctxEmoji) _sctxEmoji.style.display = localDmPeers[threadId] || _isPodRoomView({ id: threadId, type: 'local_room' })
+                || !(roomCreatorOf.has(threadId) || roomAdminOf.has(threadId)) ? "none" : "";
             _sctxTargetLi = e.currentTarget instanceof Element ? e.currentTarget : null;
             const peer = localDmPeers[threadId]?.peer_webid || null;
             const isLocalRoom = _sctxTargetLi?.dataset.viewType === "local_room";
@@ -7995,7 +8000,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         composerEmoji.attach(document.getElementById("message-input"));
         // R59E: saved messages (private bookmarks)
         const savedMsgs = createSaved({ showToast, getScope: _referenceScope, navigateReference: reference => _referenceNavigation.navigate(reference) });
-        _resetReferencePanels = () => { _closeReactionPicker(); _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); edit.reset(); closeContactProfile(); typing.reset(); };
+        _resetReferencePanels = () => { _closeImageTools(); _closeReactionPicker(); _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); edit.reset(); closeContactProfile(); typing.reset(); };
         savedMsgs.wireSaved();
         // Re-render the Saved list after a deleted/expired message took its bookmark.
         function _refreshSavedPanel(removed) {
@@ -8010,7 +8015,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         polls.wirePolls();
         // R60B: meme generator (GIF-tray button + image-message caption action)
-        const meme = createMeme({ showToast, sendAttachmentFile });
+        const meme = createMeme({ showToast, sendAttachmentFile, getScope: () => JSON.stringify([_referenceScope(), _referenceViewRevision]),
+            canSend: () => !!activeView && _conversationSupports('files') });
+        _closeImageTools = () => { roomEmoji.close(); gifTray.closeTray(); meme.closeMeme(); };
+        _resetImageTools = () => { roomEmoji.reset(); gifTray.closeTray(); meme.closeMeme(); };
         meme.wireMeme();
         // R59G: custom room emoji management modal
         roomEmoji.wireRoomEmoji();
@@ -8037,10 +8045,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         function _saveGifFromMsg(msgId) {
             const m = messageMap[msgId];
             if (!m?.file?.data_b64) return;
+            const scope = _referenceScope();
             saveFavorite({
                 filename: m.file.filename, mime: m.file.mime_type, data_b64: m.file.data_b64,
-            }).then((r) => showToast(t(r === 'exists' ? 'gif.alreadySaved' : 'gif.saved')))
-              .catch(() => showToast(t('common.updateFailed')));
+            }).then((r) => { if (scope === _referenceScope()) showToast(t(r === 'exists' ? 'gif.alreadySaved' : 'gif.saved')); })
+              .catch(() => { if (scope === _referenceScope()) showToast(t('common.updateFailed')); });
         }
 
         let _ctxTarget = null; // { msgId, fromWebid, content, isOwn }

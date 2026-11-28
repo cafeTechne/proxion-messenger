@@ -1,6 +1,6 @@
 // meme.js — R60B: caption layout math (pure parts).
-import { describe, it, expect } from 'vitest';
-import { wrapCaption, captionFontPx, MEME_MAX_DIM } from './meme.js';
+import { describe, it, expect, vi } from 'vitest';
+import { wrapCaption, captionFontPx, MEME_MAX_DIM, createMeme } from './meme.js';
 
 describe('wrapCaption', () => {
     it('wraps greedily at the character budget', () => {
@@ -35,4 +35,24 @@ describe('captionFontPx', () => {
     it('sane max dimension export', () => {
         expect(MEME_MAX_DIM).toBeGreaterThanOrEqual(512);
     });
+});
+
+function composer() {
+    let scope = 'first'; const ctx = { drawImage() {}, strokeText() {}, fillText() {} };
+    const elements = { 'meme-modal': { style: {} }, 'meme-top': { value: '', focus() {} }, 'meme-bottom': { value: '' },
+        'meme-canvas': { getContext: () => ctx, toBlob: callback => { elements.finish = callback; } } };
+    global.document = { getElementById: id => elements[id] }; global.createImageBitmap = vi.fn(async () => ({ width: 10, height: 10, close: vi.fn() }));
+    const sendAttachmentFile = vi.fn(async () => {}), controller = createMeme({ showToast: vi.fn(), sendAttachmentFile, getScope: () => scope });
+    return { controller, elements, sendAttachmentFile, change: () => { scope = 'second'; } };
+}
+it.each(['scope', 'close'])('does not send a meme encoded after %s changes', async kind => {
+    const h = composer(); await h.controller.openWithBlob(new Blob(['image'])); const done = h.controller.sendMeme();
+    if (kind === 'scope') h.change(); else h.controller.closeMeme();
+    h.elements.finish(new Blob(['encoded'])); await done; expect(h.sendAttachmentFile).not.toHaveBeenCalled();
+});
+it('discards a bitmap whose load completes after the composer closes', async () => {
+    const h = composer(); let resolve; const bitmap = { width: 10, height: 10, close: vi.fn() };
+    global.createImageBitmap = () => new Promise(r => { resolve = r; });
+    const done = h.controller.openWithBlob(new Blob()); h.controller.closeMeme(); resolve(bitmap); await done;
+    expect(bitmap.close).toHaveBeenCalled(); expect(h.elements['meme-modal'].style.display).toBe('none');
 });

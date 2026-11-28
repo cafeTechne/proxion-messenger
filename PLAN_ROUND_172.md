@@ -1,6 +1,6 @@
 # Round 172 — Final supported-feature audit and fixes
 
-Created 2026-11-27. Planning baseline `a5b218e`. Status: planned, not executed.
+Created 2026-11-27. Planning baseline `a5b218e`. Status: complete locally; full-candidate acceptance is round 173.
 
 ## Objective
 
@@ -21,20 +21,20 @@ modal. These are source findings to reproduce, not completed runtime findings.
 
 ## Bounded work
 
-- [ ] List the advertised controls in supported room/DM modes and their existing
+- [x] List the advertised controls in supported room/DM modes and their existing
   capability gates. Record the target browser/OS and selected deployment services;
   browser website is the provisional MVP target based on the current user setup.
-- [ ] Make one pass through create/invite/approve/reload, friendship/DM entry,
+- [x] Make one pass through create/invite/approve/reload, friendship/DM entry,
   composer and attachments, edit/delete/reactions/pins/Saved/search/Forward,
   room management/settings, recording/calls and notifications.
-- [ ] Reproduce the room-emoji lead, including Cancel and account/room/socket
+- [x] Reproduce the room-emoji lead, including Cancel and account/room/socket
   replacement. Repair it if confirmed; preserve existing size/format limits.
-- [ ] Log each other finding with reproduction, affected supported surface,
+- [x] Log each other finding with reproduction, affected supported surface,
   severity, owner and disposition. A source suspicion alone is not a blocker
   reproduction. Fix confirmed supported-function failures with appropriate tests.
-- [ ] Keep unrelated redesigns and new protocols outside this audit. Optional
+- [x] Keep unrelated redesigns and new protocols outside this audit. Optional
   follow-up ideas do not become new MVP requirements.
-- [ ] Freeze the candidate product revision and record the exact remaining
+- [x] Freeze the candidate product revision and record the exact remaining
   deployment/platform evidence required by rounds 174–175.
 
 ## Exit criteria
@@ -48,3 +48,11 @@ supported feature claim. Unknown behavior is not described as guaranteed working
 Deliver `docs/ROUND_172_CLOSEOUT.md` with the audit inventory, findings and exact
 candidate revision. Then proceed to round 173; do not start another open-ended
 audit or create additional rounds automatically.
+
+## Completion
+
+One bounded audit repaired the emoji, meme and GIF-account lifecycle failures.
+The user selected browser on iOS/macOS/Linux and supplied the deployed Pages URL.
+Exact browser versions/provider settings and physical results remain manual
+evidence, not inferred passes. See [the closeout](docs/ROUND_172_CLOSEOUT.md)
+for inventory, reproduced findings, candidate-freeze rule and deployment mismatch.
