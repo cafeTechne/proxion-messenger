@@ -75,6 +75,37 @@ try {
         document.getElementById('prompt-cancel').click();
         if (await second !== null) throw Error('Prompt Cancel did not settle');
     });
+    step = 'review-and-connectivity-lifecycle';
+    await page.evaluate(async () => {
+        const { createGatewayChanges } = await import('./gateway-change.js');
+        const { showConfirm } = await import('./dialogs.js');
+        let scope = 'first', actions = [];
+        const socket = { readyState: WebSocket.OPEN, send: raw => actions.push(JSON.parse(raw)) };
+        const review = createGatewayChanges({ getSocket: () => socket, getScope: () => scope, showConfirm,
+            getActivePeer: () => 'did:key:review-test' });
+        const change = { peer_did: 'did:key:review-test', old_url: 'https://old.example', new_url: 'https://reviewed.example' };
+        review.handleChangesEvent([change]); review.approve(change.peer_did);
+        const stale = document.getElementById('confirm-ok').onclick;
+        review.handleChangesEvent([{ ...change, new_url: 'https://replacement.example' }]); stale();
+        if (actions.length) throw Error('Stale gateway confirmation sent a command');
+        review.approve(change.peer_did); document.getElementById('confirm-ok').click();
+        if (actions.length !== 1 || actions[0].expected_new_url !== 'https://replacement.example') throw Error('Gateway decision omitted the reviewed URL');
+        review.approve(change.peer_did); scope = 'replacement-account'; review.reset();
+        if (document.getElementById('confirm-modal').style.display !== 'none' || review.get(change.peer_did)) throw Error('Gateway review survived account reset');
+        const { createStatusBanners } = await import('./status-banners.js');
+        const originalFetch = window.fetch; let release, requests = 0;
+        window.fetch = () => { requests++; return new Promise(resolve => { release = resolve; }); };
+        try {
+            const status = createStatusBanners({ getScope: () => scope });
+            status.resetConnectivityWarnings();
+            const first = status._showNatWarning(), same = status._showNatWarning();
+            if (requests !== 1 || first !== same) throw Error('Connectivity requests were not coalesced');
+            scope = 'third-account'; status.resetConnectivityWarnings();
+            release({ ok: true, json: async () => ({ public_url_set: false }) }); await first;
+            if (document.getElementById('nat-warning-banner')) throw Error('Old connectivity response crossed account reset');
+        } finally { window.fetch = originalFetch; }
+    });
+    console.log('  ✓ gateway review binds its proposal and resets ownership; connectivity coalesces and cancels stale results');
     step = 'poll-cancel-and-navigation';
     await click('#poll-btn'); await page.waitForSelector('#poll-modal', { visible: true });
     await page.type('#poll-question', 'Cancelled poll'); await page.type('#poll-opt-1', 'One'); await page.type('#poll-opt-2', 'Two');

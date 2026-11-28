@@ -132,3 +132,29 @@ describe('openMenu / closeMenu', () => {
     expect(closeMenu(menu)).toBe(false);
   });
 });
+
+describe('menu lifecycle edge cases',()=>{
+  it('skips a button inside a hidden or inert ancestor',()=>{
+    const hidden=fakeButton('hidden'),inert=fakeButton('inert'),shown=fakeButton('shown');
+    hidden.parentElement={hidden:true};inert.parentElement={inert:true};
+    expect(menuItems(fakeMenu([hidden,inert,shown]))).toEqual([shown]);
+  });
+  it('ignores focus scheduled by a previous opening of the same menu',()=>{
+    const frames=[];global.requestAnimationFrame=fn=>frames.push(fn);
+    const item=fakeButton('item'),menu=fakeMenu([item]);openMenu(menu);closeMenu(menu,{restoreFocus:false});
+    openMenu(menu,{focus:false});const outside={};doc.activeElement=outside;frames[0]();expect(doc.activeElement).toBe(outside);
+  });
+});
+
+describe('menu CSS visibility and reentrant close',()=>{
+  it('skips a CSS-hidden ancestor even when the child computes to block',()=>{
+    const item=fakeButton('css-hidden');item.nodeType=1;item.parentElement={nodeType:1,cssHidden:true};
+    vi.stubGlobal('getComputedStyle',node=>({display:node.cssHidden?'none':'block',visibility:'visible'}));
+    try {expect(menuItems(fakeMenu([item]))).toEqual([]);} finally {vi.unstubAllGlobals();}
+  });
+  it('does not restore old focus over a control opened by onClose',()=>{
+    const opener={focus:vi.fn()},other={};const menu=fakeMenu([fakeButton('item')]);
+    openMenu(menu,{opener,onClose:()=>{doc.activeElement=other;}});closeMenu(menu,{restoreFocus:true});
+    expect(doc.activeElement).toBe(other);expect(opener.focus).not.toHaveBeenCalled();
+  });
+});

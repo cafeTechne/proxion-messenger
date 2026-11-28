@@ -17,29 +17,49 @@ export const SEND_QUEUE_DB = DB_NAME;
 
 let _dbPromise = null;
 let _openName = null;
-function _open() {
-    const name = accountDbName(DB_NAME);
+function _open(name) {
     if (_dbPromise && _openName === name) return _dbPromise;
     _openName = name;
-    _dbPromise = new Promise((resolve, reject) => {
+    let opening;
+    opening = new Promise((resolve, reject) => {
         if (typeof indexedDB === 'undefined') { reject(new Error('no-indexeddb')); return; }
         const req = indexedDB.open(name, 1);
         req.onupgradeneeded = () => {
             const db = req.result;
             if (!db.objectStoreNames.contains(SEND_QUEUE_STORE)) db.createObjectStore(SEND_QUEUE_STORE, { keyPath: 'key' });
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+            const db = req.result;
+            db.onversionchange = () => {
+                db.close();
+                if (_dbPromise === opening) { _dbPromise = null; _openName = null; }
+            };
+            resolve(db);
+        };
         req.onerror = () => reject(req.error);
-    }).catch((err) => { _dbPromise = null; throw err; });
+    }).catch((err) => {
+        if (_dbPromise === opening) { _dbPromise = null; _openName = null; }
+        throw err;
+    });
+    _dbPromise = opening;
     return _dbPromise;
 }
 
 function _run(mode, fn) {
-    return _open().then((db) => new Promise((resolve, reject) => {
+    const name = accountDbName(DB_NAME);
+    const current = () => name === accountDbName(DB_NAME);
+    return _open(name).then((db) => new Promise((resolve, reject) => {
+        if (!current()) { reject(new Error('queue_account_changed')); return; }
         const tx = db.transaction(SEND_QUEUE_STORE, mode);
-        const out = fn(tx.objectStore(SEND_QUEUE_STORE));
-        tx.oncomplete = () => resolve(out && 'result' in out ? out.result : undefined);
-        tx.onerror = () => reject(tx.error);
+        let out;
+        tx.oncomplete = () => current() ? resolve(out && 'result' in out ? out.result : undefined) : reject(new Error('queue_account_changed'));
+        tx.onabort = () => reject(tx.error || new Error('queue_transaction_aborted'));
+        tx.onerror = () => reject(tx.error || new Error('queue_transaction_failed'));
+        try { out = fn(tx.objectStore(SEND_QUEUE_STORE)); }
+        catch (error) {
+            try { tx.abort(); } catch { /* already inactive */ }
+            reject(error);
+        }
     }));
 }
 

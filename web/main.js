@@ -506,7 +506,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -517,6 +517,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetTyping();
             _resetReactions();
             _resetImageTools();
+            _resetGatewayReviews();
+            _resetConnectivityStatus();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -751,8 +753,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         // Pod / connectivity status banners (no deps). Instantiated before
         // onboarding because setPodBanner is injected into createOnboarding below.
-        const { _updateSettingsPodDot, setPodSyncIndicator, setPodBanner, setWebPodConnected, _showNatWarning } =
-            createStatusBanners();
+        const { _updateSettingsPodDot, setPodSyncIndicator, setPodBanner, setWebPodConnected, _showNatWarning, resetConnectivityWarnings: statusWarningsReset } =
+            createStatusBanners({ getScope: () => _referenceScope() });
+        _resetConnectivityStatus = () => statusWarningsReset();
         // Onboarding wizard: destructured into same-named bindings so the
         // setupEventListeners wiring + handleEvent calls keep working unchanged.
         // socket is read live via the getter; showCopyModal is a hoisted
@@ -1273,10 +1276,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // A contact seen at a new, unproven gateway address: approve or reject
         // the move on their DM (the gateway keeps the old route until then).
         const gatewayChanges = createGatewayChanges({
-            getSocket: () => socket, showConfirm, showToast,
+            getSocket: () => socket, getScope: () => _referenceScope(), showConfirm, showToast,
             getActivePeer: () => (activeView && (activeView.type === "dm" || activeView.type === "local_dm"))
                 ? (activeView.peerWebid || activeView.peerDid || null) : null,
         });
+        _resetGatewayReviews = () => gatewayChanges.reset();
         // Solid conversations: cross-app shared chats (SolidOS / POD-CHAT). A
         // distinct plaintext mode, separate from E2E DMs and gateway rooms.
         const solidChat = createSolidChat({ showToast });
@@ -1530,6 +1534,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             socketSendOrQueue: _wsSendOrQueue, sendOnce, restorePersisted, probe: probeConnection,
             forceReconnect, connect, flushPending, shutdown: stopConnection,
         } = createConnection({
+            getScope: () => _referenceScope(),
             wsUrl: WS_URL,
             getSocket: () => socket, setSocket: (s) => {
                 _resetTransientOperations();

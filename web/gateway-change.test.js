@@ -62,7 +62,7 @@ describe('gateway address change review', () => {
         expect(confirms).toHaveLength(1);
         expect(confirms[0].opts.danger).toBe(true);
         confirms[0].onOk();
-        expect(sent).toEqual([{ cmd: 'approve_peer_gateway_change', peer_did: ALICE }]);
+        expect(sent).toEqual([{ cmd: 'approve_peer_gateway_change', peer_did: ALICE, expected_new_url: CHANGE.new_url }]);
     });
 
     it('reject sends the command for that contact', () => {
@@ -70,7 +70,7 @@ describe('gateway address change review', () => {
         active = ALICE;
         g.handleChangesEvent([CHANGE]);
         all(bar).find(n => n.dataset.action === 'reject').click();
-        expect(sent).toEqual([{ cmd: 'reject_peer_gateway_change', peer_did: ALICE }]);
+        expect(sent).toEqual([{ cmd: 'reject_peer_gateway_change', peer_did: ALICE, expected_new_url: CHANGE.new_url }]);
     });
 
     it('the gateway list is authoritative: a resolved change disappears', () => {
@@ -100,5 +100,50 @@ describe('gateway address change review', () => {
         g.handleResult({ type: 'peer_gateway_change_rejected', rejected: true });
         g.handleResult({ type: 'peer_gateway_change_approved', approved: false });
         expect(toasts).toEqual(['gwchange.approved', 'gwchange.rejected']);
+    });
+});
+
+describe('deferred gateway review ownership', () => {
+    function fixture() {
+        let scope='a',socket={readyState:1,send:vi.fn()};
+        const callbacks=[],toast=vi.fn();const doc={getElementById:()=>null};
+        const changes=createGatewayChanges({getSocket:()=>socket,getScope:()=>scope,showConfirm:(_,ok)=>callbacks.push(ok),showToast:toast,doc});
+        changes.handleChangesEvent([CHANGE]);
+        return {changes,callbacks,toast,socket,changeScope:()=>{scope='b';},replaceSocket:()=>{socket={readyState:1,send:vi.fn()};return socket;}};
+    }
+    it('never sends a confirmation in a replacement account',()=>{
+        const f=fixture();f.changes.approve(ALICE);f.changeScope();f.callbacks[0]();expect(f.socket.send).not.toHaveBeenCalled();
+    });
+    it('never sends a confirmation through a replacement socket',()=>{
+        const f=fixture();f.changes.approve(ALICE);const socket=f.replaceSocket();f.callbacks[0]();expect(socket.send).not.toHaveBeenCalled();
+    });
+    it('does not approve a different proposal that arrived during confirmation',()=>{
+        const f=fixture();f.changes.approve(ALICE);f.changes.handleChangesEvent([{...CHANGE,new_url:'https://third.example'}]);
+        f.callbacks[0]();expect(f.socket.send).not.toHaveBeenCalled();
+    });
+    it('includes the reviewed URL in an accepted command',()=>{
+        const f=fixture();f.changes.approve(ALICE);f.callbacks[0]();
+        expect(JSON.parse(f.socket.send.mock.calls[0][0])).toMatchObject({expected_new_url:CHANGE.new_url});
+    });
+    it('reports offline rejection and allows retry',()=>{
+        const f=fixture();f.toast.mockClear();f.socket.readyState=3;f.changes.reject(ALICE);
+        expect(f.toast).toHaveBeenCalledWith('common.updateFailed');expect(f.changes.get(ALICE)).toBeTruthy();
+        f.socket.readyState=1;f.changes.reject(ALICE);expect(f.socket.send).toHaveBeenCalledOnce();
+    });
+    it('contains a synchronous send failure',()=>{
+        const f=fixture();f.socket.send.mockImplementation(()=>{throw Error('closed');});
+        expect(()=>f.changes.reject(ALICE)).not.toThrow();expect(f.toast).toHaveBeenCalledWith('common.updateFailed');
+    });
+    it('reports an unapproved result for a pending contact',()=>{
+        const f=fixture();f.changes.handleResult({type:'peer_gateway_change_approved',peer_did:ALICE,approved:false});
+        expect(f.toast).toHaveBeenCalledWith('common.updateFailed');
+    });
+});
+
+describe('gateway review reset',()=>{
+    it('cancels its own open confirmation and clears retained account data',()=>{
+        const cancel=vi.fn();const review=createGatewayChanges({getSocket:()=>null,showConfirm:()=>cancel,doc:{getElementById:()=>null}});
+        review.handleChangesEvent([CHANGE]);review.approve(ALICE);review.reset();
+        expect(cancel).toHaveBeenCalledOnce();expect(review.get(ALICE)).toBeNull();
     });
 });

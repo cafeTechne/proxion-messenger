@@ -6,23 +6,45 @@
 
 import { t } from './i18n.js';
 
-export function createGatewayChanges({ getSocket, showConfirm, showToast, getActivePeer, doc = document }) {
+export function createGatewayChanges({ getSocket, showConfirm, showToast, getActivePeer, getScope = () => '', doc = document }) {
     const pending = new Map();      // peer did -> { peer_did, display_name, old_url, new_url }
-    const announced = new Set();    // peers already toasted on this page
+    const announced = new Map();    // peers already toasted on this page
 
+    let scope, epoch = 0, cancelReview = null;
+    function reset() {
+        epoch++; pending.clear(); announced.clear();
+        if (typeof cancelReview === 'function') cancelReview();
+        cancelReview = null;
+        const bar = doc.getElementById('gateway-change-bar');
+        if (bar) { bar.replaceChildren(); bar.hidden = true; }
+    }
+    function ensureScope() {
+        const next = getScope();
+        if (scope !== next) { reset(); scope = next; }
+    }
+    function capture(c) {
+        const owner = getScope(), socket = getSocket(), stamp = epoch;
+        return () => owner === getScope() && socket === getSocket() && stamp === epoch
+            && get(c.peer_did)?.old_url === c.old_url && get(c.peer_did)?.new_url === c.new_url;
+    }
     function _nameOf(c) {
         return c.display_name || (c.peer_did.slice(0, 20) + '…');
     }
 
-    function _send(cmd, peerDid) {
+    function _send(cmd, c) {
         const s = getSocket();
-        if (s?.readyState === WebSocket.OPEN) s.send(JSON.stringify({ cmd, peer_did: peerDid }));
+        try {
+            if (s?.readyState === WebSocket.OPEN && s.send(JSON.stringify({ cmd, peer_did: c.peer_did, expected_new_url: c.new_url })) !== false) return true;
+        } catch { /* keep the proposal available for retry */ }
+        showToast?.(t('common.updateFailed'));
+        return false;
     }
 
-    function get(peerDid) { return (peerDid && pending.get(peerDid)) || null; }
+    function get(peerDid) { ensureScope(); return (peerDid && pending.get(peerDid)) || null; }
 
     // The gateway's peer_gateway_changes list is authoritative.
     function handleChangesEvent(changes) {
+        ensureScope();
         pending.clear();
         for (const c of Array.isArray(changes) ? changes : []) {
             if (!c || typeof c.peer_did !== 'string' || !c.peer_did) continue;
@@ -33,9 +55,11 @@ export function createGatewayChanges({ getSocket, showConfirm, showToast, getAct
                 new_url: String(c.new_url || ''),
             });
         }
+        for (const did of announced.keys()) if (!pending.has(did)) announced.delete(did);
         for (const [did, c] of pending) {
-            if (announced.has(did)) continue;
-            announced.add(did);
+            const proposal = JSON.stringify([c.old_url, c.new_url]);
+            if (announced.get(did) === proposal) continue;
+            announced.set(did, proposal);
             showToast?.(t('gwchange.toast', { name: _nameOf(c) }));
         }
         renderBar(getActivePeer?.());
@@ -44,16 +68,23 @@ export function createGatewayChanges({ getSocket, showConfirm, showToast, getAct
     function approve(peerDid) {
         const c = get(peerDid);
         if (!c) return;
-        showConfirm(t('gwchange.confirm.body', { name: _nameOf(c), url: c.new_url }),
-            () => _send('approve_peer_gateway_change', peerDid), null,
+        const current = capture(c);
+        cancelReview = showConfirm(t('gwchange.confirm.body', { name: _nameOf(c), url: c.new_url }),
+            () => { if (current()) _send('approve_peer_gateway_change', c); }, null,
             { title: t('gwchange.confirm.title'), confirmLabel: t('gwchange.approve'), danger: true });
     }
 
     function reject(peerDid) {
-        if (get(peerDid)) _send('reject_peer_gateway_change', peerDid);
+        const c = get(peerDid);
+        if (c) _send('reject_peer_gateway_change', c);
     }
 
     function handleResult(event) {
+        ensureScope();
+        if (event?.peer_did && get(event.peer_did) && ((event.type === 'peer_gateway_change_approved' && event.approved === false)
+            || (event.type === 'peer_gateway_change_rejected' && event.rejected === false))) {
+            showToast?.(t('common.updateFailed')); return;
+        }
         if (event?.type === 'peer_gateway_change_approved' && event.approved) {
             showToast?.(t('gwchange.approved'));
         } else if (event?.type === 'peer_gateway_change_rejected' && event.rejected) {
@@ -89,18 +120,19 @@ export function createGatewayChanges({ getSocket, showConfirm, showToast, getAct
         warn.textContent = t('gwchange.warning', { name: _nameOf(c) });
         const actions = doc.createElement('div');
         actions.className = 'gateway-change-bar__actions';
+        const current = capture(c);
         const ok = doc.createElement('button');
         ok.type = 'button';
         ok.className = 'btn btn--slate btn--sm';
         ok.dataset.action = 'approve';
         ok.textContent = t('gwchange.approve');
-        ok.addEventListener('click', () => approve(c.peer_did));
+        ok.addEventListener('click', () => { if (current()) approve(c.peer_did); });
         const no = doc.createElement('button');
         no.type = 'button';
         no.className = 'btn btn--outline btn--sm';
         no.dataset.action = 'reject';
         no.textContent = t('gwchange.reject');
-        no.addEventListener('click', () => reject(c.peer_did));
+        no.addEventListener('click', () => { if (current()) reject(c.peer_did); });
         actions.append(ok, no);
         bar.append(title, _urlRow(t('gwchange.oldUrl'), c.old_url),
             _urlRow(t('gwchange.newUrl'), c.new_url), warn, actions);
@@ -108,9 +140,10 @@ export function createGatewayChanges({ getSocket, showConfirm, showToast, getAct
     }
 
     function requestChanges() {
+        ensureScope();
         const s = getSocket();
-        if (s?.readyState === WebSocket.OPEN) s.send(JSON.stringify({ cmd: 'get_peer_gateway_changes' }));
+        try { if (s?.readyState === WebSocket.OPEN) s.send(JSON.stringify({ cmd: 'get_peer_gateway_changes' })); } catch { /* reconnect retries discovery */ }
     }
 
-    return { handleChangesEvent, handleResult, renderBar, approve, reject, get, requestChanges };
+    return { reset, handleChangesEvent, handleResult, renderBar, approve, reject, get, requestChanges };
 }

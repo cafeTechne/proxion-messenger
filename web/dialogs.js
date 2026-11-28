@@ -7,6 +7,8 @@
 //   confirmLabel  verb for the primary button (default "Confirm")
 //   cancelLabel   label for the secondary button (default "Cancel")
 //   danger        true paints the primary button as a solid destructive action
+// Returns a cancellation function bound to this confirmation only.
+//
 //   checkLabel    when set, shows a checkbox that must be ticked before the
 //                 primary button enables (e.g. "I have a backup")
 //
@@ -65,6 +67,7 @@ export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = docum
     cancelBtn.onclick = () => finish(false);
     okBtn.onclick = () => { if (!okBtn.disabled) finish(true); };
     modal.style.display = 'flex';
+    return () => finish(false);
 }
 
 function _buildPromptModal(doc) {

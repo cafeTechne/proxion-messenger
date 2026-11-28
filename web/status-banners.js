@@ -66,7 +66,20 @@ function _podBannerSnoozed() {
     } catch { return false; }
 }
 
-export function createStatusBanners() {
+export function createStatusBanners({ getScope = () => '' } = {}) {
+    let natPending = null, natEpoch = 0, natDismissed = false;
+    const dismissed = () => {
+        if (natDismissed) return true;
+        try { return !!sessionStorage.getItem("proxion_nat_dismissed"); } catch { return false; }
+    };
+    function dismissNat(banner) {
+        natDismissed = true; banner.remove();
+        try { sessionStorage.setItem("proxion_nat_dismissed", "1"); } catch { /* this session still remembers dismissal */ }
+    }
+    function resetConnectivityWarnings() {
+        natEpoch++; natPending = null;
+        document.getElementById("nat-warning-banner")?.remove();
+    }
     initBannerSlot();
 
     // R16.4.2: pod status dot in the settings modal header
@@ -132,9 +145,21 @@ export function createStatusBanners() {
 
     function _showNatWarning() {
         if (document.getElementById("nat-warning-banner")) return;
-        if (sessionStorage.getItem("proxion_nat_dismissed")) return;
+        if (dismissed()) return;
+        const scope = getScope(), url = gatewayUrl("/connectivity");
+        if (natPending && natPending.scope === scope && natPending.url === url) return natPending.promise;
+        const request = { scope, url, epoch: natEpoch, promise: null };
+        natPending = request;
+        const current = () => scope === getScope() && request.epoch === natEpoch && !dismissed()
+            && !document.getElementById("nat-warning-banner");
         // Fetch connectivity details to give actionable, user-friendly guidance
-        fetch(gatewayUrl("/connectivity")).then(r => r.json()).then(c => {
+        let response;
+        try { response = Promise.resolve(fetch(url)); } catch (error) { response = Promise.reject(error); }
+        request.promise = response.then(r => {
+            if (r.ok === false) throw new Error('connectivity_unavailable');
+            return r.json();
+        }).then(c => {
+            if (!current()) return;
             // Reachable directly OR via the sealed relay fallback → no warning.
             if (c.public_url_set || c.relay_fallback_active) return;
             const banner = document.createElement("div");
@@ -176,11 +201,11 @@ export function createStatusBanners() {
             banner.innerHTML = `<span class="banner__text">${guide}</span>
                 <button type="button" class="banner__close" aria-label="${t('common.dismiss')}" title="${t('common.dismiss')}">${icon('x-mark', { size: 14 })}</button>`;
             banner.querySelector("button").onclick = () => {
-                banner.remove();
-                sessionStorage.setItem("proxion_nat_dismissed", "1");
+                dismissNat(banner);
             };
             (document.getElementById("banner-slot") || document.body).prepend(banner);
         }).catch(() => {
+            if (!current()) return;
             // Fallback: minimal banner if /connectivity unreachable
             const banner = document.createElement("div");
             banner.id = "nat-warning-banner";
@@ -188,10 +213,11 @@ export function createStatusBanners() {
             banner.setAttribute?.("role", "status");
             banner.innerHTML = `<span class="banner__text">${t('nat.fallback', { env: '<code>PROXION_PUBLIC_URL</code>', file: '<code>.env</code>' })}</span><button type="button" class="banner__close" aria-label="${t('common.dismiss')}" title="${t('common.dismiss')}">${icon('x-mark', { size: 14 })}</button>`;
             // No inline onclick: the gateway CSP (script-src 'self') blocks it.
-            banner.querySelector("button").onclick = () => banner.remove();
+            banner.querySelector("button").onclick = () => dismissNat(banner);
             (document.getElementById("banner-slot") || document.body).prepend(banner);
-        });
+        }).finally(() => { if (natPending === request) natPending = null; });
+        return request.promise;
     }
 
-    return { _updateSettingsPodDot, setPodSyncIndicator, setPodBanner, setWebPodConnected, _showNatWarning };
+    return { resetConnectivityWarnings, _updateSettingsPodDot, setPodSyncIndicator, setPodBanner, setWebPodConnected, _showNatWarning };
 }

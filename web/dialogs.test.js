@@ -240,3 +240,14 @@ describe('shared dialog completion lifecycle', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('confirmation cancellation handle',()=>{
+  it('lets its owner cancel without cancelling a later shared confirmation',()=>{
+    const first=vi.fn(),cancel=vi.fn(),second=vi.fn();
+    const close=showConfirm('First?',first,cancel,{},doc);
+    expect(typeof close).toBe('function');
+    showConfirm('Second?',second,null,{},doc);close();
+    expect(cancel).toHaveBeenCalledOnce();expect(first).not.toHaveBeenCalled();
+    expect(els['confirm-modal'].style.display).toBe('flex');els['confirm-ok'].onclick();expect(second).toHaveBeenCalledOnce();
+  });
+});

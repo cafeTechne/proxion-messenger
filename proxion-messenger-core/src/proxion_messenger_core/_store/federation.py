@@ -542,29 +542,31 @@ class FederationStoreMixin(object):
                 (gateway_url.rstrip("/"), to_webid),
             )
 
-    def approve_peer_gateway_change(self, peer_did: str) -> bool:
+    def approve_peer_gateway_change(self, peer_did: str, expected_new_url: Optional[str] = None) -> bool:
         """Approve the pending gateway change for peer_did. Returns True if a pin was updated."""
         with self._conn() as conn:
             pin = conn.execute(
                 "SELECT * FROM peer_gateway_pins WHERE peer_did = ? AND pending_change = 1", (peer_did,)
             ).fetchone()
-            if not pin:
+            if not pin or (expected_new_url is not None and pin["last_seen_gateway_url"] != expected_new_url):
                 return False
-            conn.execute(
+            changed = conn.execute(
                 """UPDATE peer_gateway_pins SET
                    pinned_gateway_url = last_seen_gateway_url,
                    pinned_at = last_seen_at,
                    pending_change = 0
-                   WHERE peer_did = ?""",
-                (peer_did,),
+                   WHERE peer_did = ? AND pending_change = 1 AND last_seen_gateway_url = ?""",
+                (peer_did, pin["last_seen_gateway_url"]),
             )
+            if changed.rowcount != 1:
+                return False
             conn.execute(
                 "UPDATE peer_gateway_change_requests SET approved = 1, approved_at = ? WHERE peer_did = ? AND approved = 0",
                 (time.time(), peer_did),
             )
             return True
 
-    def reject_peer_gateway_change(self, peer_did: str) -> bool:
+    def reject_peer_gateway_change(self, peer_did: str, expected_new_url: Optional[str] = None) -> bool:
         """Drop the pending gateway change for peer_did and keep the pinned URL.
         Returns True if a pending change was cleared."""
         now = time.time()
@@ -572,16 +574,18 @@ class FederationStoreMixin(object):
             pin = conn.execute(
                 "SELECT * FROM peer_gateway_pins WHERE peer_did = ? AND pending_change = 1", (peer_did,)
             ).fetchone()
-            if not pin:
+            if not pin or (expected_new_url is not None and pin["last_seen_gateway_url"] != expected_new_url):
                 return False
-            conn.execute(
+            changed = conn.execute(
                 """UPDATE peer_gateway_pins SET
                    last_seen_gateway_url = pinned_gateway_url,
                    pending_change = 0
-                   WHERE peer_did = ?""",
-                (peer_did,),
+                   WHERE peer_did = ? AND pending_change = 1 AND last_seen_gateway_url = ?""",
+                (peer_did, pin["last_seen_gateway_url"]),
             )
             # approved = -1 marks a rejected request (0 pending, 1 approved).
+            if changed.rowcount != 1:
+                return False
             conn.execute(
                 "UPDATE peer_gateway_change_requests SET approved = -1, approved_at = ? "
                 "WHERE peer_did = ? AND approved = 0",

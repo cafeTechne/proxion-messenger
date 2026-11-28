@@ -219,3 +219,28 @@ describe('pod banner snooze', () => {
     expect(els['pod-connect-banner'].style.display).toBe('flex');
   });
 });
+
+describe('connectivity warning request lifecycle',()=>{
+  const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject};};
+  it('coalesces concurrent requests into one banner',async()=>{
+    const d=deferred();global.fetch=vi.fn(()=>d.promise);const s=make();s._showNatWarning();s._showNatWarning();
+    d.resolve({ok:true,json:async()=>({public_url_set:false})});await flush();
+    expect(global.fetch).toHaveBeenCalledTimes(1);expect(prepended).toHaveLength(1);
+  });
+  it('discards results after account replacement',async()=>{
+    let scope='a';const d=deferred();global.fetch=()=>d.promise;
+    const s=createStatusBanners({getScope:()=>scope});s._showNatWarning();scope='b';
+    d.resolve({ok:true,json:async()=>({})});await flush();expect(prepended).toHaveLength(0);
+  });
+  it('does not recreate a dismissed warning on late completion',async()=>{
+    const d=deferred();global.fetch=()=>d.promise;make()._showNatWarning();session.proxion_nat_dismissed='1';
+    d.resolve({ok:true,json:async()=>({})});await flush();expect(prepended).toHaveLength(0);
+  });
+  it('contains blocked session storage and still performs a diagnostic request',()=>{
+    global.sessionStorage.getItem=()=>{throw Error('denied');};global.fetch=vi.fn(async()=>({ok:true,json:async()=>({public_url_set:true})}));
+    expect(()=>make()._showNatWarning()).not.toThrow();expect(global.fetch).toHaveBeenCalled();
+  });
+  it('contains a synchronous fetch exception and provides fallback guidance',async()=>{
+    global.fetch=()=>{throw Error('offline');};expect(()=>make()._showNatWarning()).not.toThrow();await flush();expect(prepended).toHaveLength(1);
+  });
+});

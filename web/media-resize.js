@@ -90,21 +90,28 @@ export function normalizeMediaDims(width, height) {
 function _videoDims(file, timeoutMs) {
     return new Promise((resolve) => {
         if (typeof URL === 'undefined' || !URL.createObjectURL) { resolve(null); return; }
-        const url = URL.createObjectURL(file);
-        const v = document.createElement('video');
-        let timer = null;
+        let url = null, v = null, timer = null, finished = false;
         const done = (dims) => {
+            if (finished) return;
+            finished = true;
             clearTimeout(timer);
-            v.removeAttribute('src');
-            URL.revokeObjectURL(url);
+            if (v) {
+                v.onloadedmetadata = null; v.onerror = null;
+                try { v.removeAttribute('src'); } catch { /* cleanup is best effort */ }
+                try { v.load?.(); } catch { /* release decoder if available */ }
+            }
+            if (url !== null) { try { URL.revokeObjectURL(url); } catch { /* already revoked */ } }
             resolve(dims);
         };
-        v.preload = 'metadata';
-        v.muted = true;
-        v.onloadedmetadata = () => done(normalizeMediaDims(v.videoWidth, v.videoHeight));
-        v.onerror = () => done(null);
-        timer = setTimeout(() => done(null), timeoutMs);
-        v.src = url;
+        try {
+            url = URL.createObjectURL(file);
+            v = document.createElement('video');
+            v.preload = 'metadata'; v.muted = true;
+            v.onloadedmetadata = () => done(normalizeMediaDims(v.videoWidth, v.videoHeight));
+            v.onerror = () => done(null);
+            timer = setTimeout(() => done(null), timeoutMs);
+            v.src = url;
+        } catch { done(null); }
     });
 }
 

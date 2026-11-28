@@ -190,6 +190,7 @@ const PROBE_TIMEOUT_MS = 5000;
 export function createConnection({
     wsUrl, getSocket, setSocket, getClientDid, generateOrLoadIdentity, handleEventAsync,
     isActive = () => true,
+    getScope = () => '',
     persist = null,         // durable queue store (sendqueue.js): save/remove/load
 }) {
     const state = {
@@ -305,12 +306,18 @@ export function createConnection({
 
     // Replay the durable queue once per page load, after register. Only this
     // identity's rows: another account on this browser keeps its own.
+    let restoreSerial = 0, restoredScope, restoredOwner;
     async function restorePersisted() {
-        if (!persist || state._restored) return;
-        state._restored = true;
+        const scope = getScope(), me = getClientDid();
+        if (!persist || state._stopped || !isActive()) return;
+        if (state._restored && restoredScope === scope && restoredOwner === me) return;
+        state._restored = true; restoredScope = scope; restoredOwner = me;
+        const serial = ++restoreSerial;
         let rows = [];
-        try { rows = (await persist.load()) || []; } catch (_) { state._restored = false; return; }
-        const me = getClientDid();
+        try { rows = (await persist.load()) || []; }
+        catch (_) { if (serial === restoreSerial) state._restored = false; return; }
+        if (serial !== restoreSerial) return;
+        if (state._stopped || !isActive() || scope !== getScope() || me !== getClientDid()) { state._restored = false; return; }
         rows.filter(r => r && r.payload && r.owner === me)
             .sort((a, b) => (a.queued_at || 0) - (b.queued_at || 0))
             .forEach(r => sendOnce(r.payload));
@@ -605,6 +612,7 @@ export function createConnection({
     // never reached the gateway so the new tab can send them. The socket is
     // disowned before it closes so its onclose schedules no reconnect.
     function shutdown() {
+        restoreSerial++; state._restored = false;
         state._stopped = true;
         _stopHeartbeat();
         if (state._reconnectTimer) { clearInterval(state._reconnectTimer); state._reconnectTimer = null; }

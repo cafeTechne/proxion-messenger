@@ -562,3 +562,27 @@ it('leaves native recovery frames to their durable protocol when a paced socket 
     dropCurrent();
     expect(c.state._pendingOnConnect).toEqual([]);
 });
+
+describe('late durable restore',()=>{
+  it('does not restore commands after shutdown',async()=>{
+    let resolve;const persist={load:()=>new Promise(r=>{resolve=r;}),save:vi.fn(),remove:vi.fn()};
+    const c=make({persist});const restore=c.restorePersisted();c.shutdown();
+    resolve([{key:'old',owner:'did:key:zSelf',payload:{cmd:'send_room',room_id:'r',content:'old'}}]);await restore;
+    expect(c.state._pendingOnConnect).toHaveLength(0);expect(persist.save).not.toHaveBeenCalled();
+  });
+  it('does not restore same-device commands into a replacement account scope',async()=>{
+    let resolve,scope='a';const persist={load:()=>new Promise(r=>{resolve=r;}),save:vi.fn(),remove:vi.fn()};
+    const c=make({persist,getScope:()=>scope});const restore=c.restorePersisted();scope='b';
+    resolve([{key:'old',owner:'did:key:zSelf',payload:{cmd:'send_room',room_id:'r',content:'old'}}]);await restore;
+    expect(c.state._pendingOnConnect).toHaveLength(0);
+  });
+});
+
+describe('durable restore leadership',()=>{
+  it('leaves durable rows untouched when another tab takes over during the read',async()=>{
+    let resolve,active=true;const persist={load:()=>new Promise(r=>{resolve=r;}),save:vi.fn(),remove:vi.fn()};
+    const c=make({persist,isActive:()=>active});const restore=c.restorePersisted();active=false;
+    resolve([{key:'old',owner:'did:key:zSelf',payload:{cmd:'send_room',content:'keep queued'}}]);await restore;
+    expect(c.state._pendingOnConnect).toEqual([]);expect(persist.remove).not.toHaveBeenCalled();
+  });
+});

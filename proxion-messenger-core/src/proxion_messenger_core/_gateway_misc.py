@@ -1159,7 +1159,12 @@ class MiscHandlerMixin:
                 "type": "error", "code": "E_FORBIDDEN", "cmd": "approve_peer_gateway_change",
                 "message": "not_your_contact"}))
             return
-        approved = self._store.approve_peer_gateway_change(peer_did)
+        expected = data.get("expected_new_url")
+        if "expected_new_url" in data and (not isinstance(expected, str) or not expected):
+            await websocket.send(json.dumps({"type": "error", "code": "E_BAD_REQUEST",
+                "cmd": "approve_peer_gateway_change", "message": "expected_new_url required"}))
+            return
+        approved = self._store.approve_peer_gateway_change(peer_did, expected_new_url=expected)
         if approved:
             pin = self._store.get_peer_gateway_pin(peer_did)
             if pin:
@@ -1198,7 +1203,12 @@ class MiscHandlerMixin:
                 "type": "error", "code": "E_FORBIDDEN", "cmd": "reject_peer_gateway_change",
                 "message": "not_your_contact"}))
             return
-        rejected = self._store.reject_peer_gateway_change(peer_did)
+        expected = data.get("expected_new_url")
+        if "expected_new_url" in data and (not isinstance(expected, str) or not expected):
+            await websocket.send(json.dumps({"type": "error", "code": "E_BAD_REQUEST",
+                "cmd": "reject_peer_gateway_change", "message": "expected_new_url required"}))
+            return
+        rejected = self._store.reject_peer_gateway_change(peer_did, expected_new_url=expected)
         if rejected:
             try:
                 self._store.save_security_event(

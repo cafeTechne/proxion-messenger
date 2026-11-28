@@ -19,3 +19,13 @@ Ten concrete rounds (177–186) are complete locally. See the
 [182–186 closeout](ROUND_182_186_CLOSEOUT.md). No filler rounds or new feature
 protocols were added to meet a numerical target. Manual release evidence remains
 deferred, and no unattended scheduler was installed.
+
+## Rounds 187–196 (2026-11-28)
+
+The user authorized another ten autonomous rounds. Rounds 187–195 repair
+gateway review ownership and exact-URL decisions, connectivity warning races,
+durable queue transaction/replay isolation, popup focus and media metadata
+teardown. Baselines retain 23 distinct failing frontend regressions and two
+backend URL-review failures. Targeted checks and Chromium/Firefox control
+journeys pass; round 196 will repeat full acceptance on a frozen revision.
+Deployment and physical/provider evidence remain deferred.

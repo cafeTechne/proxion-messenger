@@ -168,3 +168,21 @@ def test_new_pending_change_is_pushed_to_the_account(gw):
             assert m and m["changes"][0]["old_url"] == OLD and m["changes"][0]["new_url"] == NEW
             assert g._resolve_peer_gateway(peer) == OLD
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("cmd", ["approve_peer_gateway_change", "reject_peer_gateway_change"])
+def test_reviewed_url_must_still_match_pending_proposal(gw, cmd):
+    g, port, h = gw
+    owner, peer = _did(), _did()
+    _seed(g, owner, peer)
+
+    async def run():
+        async with websockets.connect(f"ws://127.0.0.1:{port}") as mine:
+            await _reg(mine, owner)
+            result = await _ask(mine, cmd, peer_did=peer, expected_new_url="https://superseded.example")
+            assert result["approved" if cmd.startswith("approve") else "rejected"] is False
+            assert g._store.get_peer_gateway_pin(peer)["pending_change"] == 1
+            assert g._resolve_peer_gateway(peer) == OLD
+            accepted = await _ask(mine, cmd, peer_did=peer, expected_new_url=NEW)
+            assert accepted["approved" if cmd.startswith("approve") else "rejected"] is True
+    asyncio.run(run())

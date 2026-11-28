@@ -73,7 +73,7 @@ describe('main.js gateway-free pod-connected state (issue #7)', () => {
     expect(src).toContain('setWebPodConnected(false);');
   });
   it('pulls setWebPodConnected from the status-banners factory', () => {
-    expect(src).toMatch(/setWebPodConnected[^=]*=\s*[\s\S]*createStatusBanners\(\)/);
+    expect(src).toMatch(/setWebPodConnected[^=]*=\s*[\s\S]*createStatusBanners\(\{ getScope: \(\) => _referenceScope\(\) \}\)/);
   });
   it('leaves the gateway pod_status handler unchanged (own flag + dot path)', () => {
     // The gateway build still learns the pod state from the pod_status event and

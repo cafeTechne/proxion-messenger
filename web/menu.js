@@ -34,7 +34,17 @@ export function menuKeyAction(key, cur, count) {
 // ---- DOM wiring ----
 
 function isShownItem(b) {
-    return !b.disabled && !b.hidden && b.style.display !== 'none';
+    if (b.disabled) return false;
+    for (let node = b; node; node = node.parentElement) {
+        if (node.hidden || node.inert || node.style?.display === 'none') return false;
+        if (node.nodeType === 1 && typeof getComputedStyle === 'function' && getComputedStyle(node).display === 'none') return false;
+    }
+    // CSS-hidden controls must not participate in roving keyboard focus.
+    if (b.nodeType === 1 && typeof getComputedStyle === 'function') {
+        const style = getComputedStyle(b);
+        if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+    }
+    return true;
 }
 
 export function menuItems(menu) {
@@ -61,6 +71,7 @@ export function closeMenu(menu, { restoreFocus } = {}) {
     if (!isMenuOpen(menu)) return false;
     const doc = menu.ownerDocument || document;
     const hadFocus = menu.contains(doc.activeElement);
+    menu._menuGeneration = (menu._menuGeneration || 0) + 1;
     menu.style.display = 'none';
     const opener = menu._menuOpener;
     const onClose = menu._menuOnClose;
@@ -69,7 +80,10 @@ export function closeMenu(menu, { restoreFocus } = {}) {
     if (onClose) onClose();
     const restore = restoreFocus === undefined ? hadFocus : restoreFocus;
     if (restore && opener && doc.contains(opener) && typeof opener.focus === 'function') {
-        try { opener.focus(); } catch { /* gone */ }
+        try {
+            // onClose may have opened another menu/dialog; respect its focus.
+            if (!isMenuOpen(menu) && (!doc.activeElement || doc.activeElement === doc.body || menu.contains(doc.activeElement))) opener.focus();
+        } catch { /* gone */ }
     }
     return true;
 }
@@ -107,6 +121,7 @@ export function refreshMenu(menu, { focus = true } = {}) {
 // size. `opener` gets focus back on Escape/Tab; `onClose` runs on any close.
 export function openMenu(menu, { x, y, opener = null, onClose = null, focus = true } = {}) {
     if (!menu) return;
+    const generation = menu._menuGeneration = (menu._menuGeneration || 0) + 1;
     wireMenu(menu);
     applyRoles(menu);
     menu._menuOpener = opener;
@@ -122,7 +137,7 @@ export function openMenu(menu, { x, y, opener = null, onClose = null, focus = tr
     if (focus) {
         const raf = typeof requestAnimationFrame === 'function' ? requestAnimationFrame : (cb) => setTimeout(cb, 0);
         raf(() => {
-            if (!isMenuOpen(menu)) return;
+            if (!isMenuOpen(menu) || menu._menuGeneration !== generation) return;
             const first = menuItems(menu)[0];
             if (first) first.focus();
         });
