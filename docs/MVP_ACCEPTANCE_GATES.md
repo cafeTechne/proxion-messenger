@@ -1,5 +1,11 @@
 # Required MVP acceptance gates
 
+Current candidate acceptance: [round 173](ROUND_173_CLOSEOUT.md), product
+`269073d`. The current runner has 41 required entries, all with passing evidence;
+the initial WAC failure and unchanged recheck are retained. Historical counts
+and timings below remain their original dated results. Required groups/budgets
+and assertion ownership are unchanged. Physical/deployed/provider signoff is open.
+
 Round 151 implementation, 2026-11-26. The local tier measurements and acceptance passed;
 `ROUND_151_CLOSEOUT.md` records their completed results. A configured job is
 not evidence that it ran. Use the final revision's results at Round 155 signoff.

@@ -1,24 +1,24 @@
 # MVP deployment and physical acceptance record
 
 Prepared 2026-11-27 for [rounds 172–176](PLANNED_ROUNDS_172_176.md).
-**Not executed. All result rows below start as NOT RUN.** This is a record to fill
-with actual observations, not evidence of completed acceptance.
+**Manual and physical acceptance not executed.** Local software acceptance and
+read-only public probes are recorded separately; they do not pass the manual cases.
 
 ## Candidate and environment
 
 | Field | Actual value to record |
 | --- | --- |
-| Candidate product commit/tree | Not recorded |
-| Round-173 acceptance manifest and artifact location | Not recorded |
+| Candidate product commit/tree | `269073d8a2dd85087e3005d832605072b34b07d8`; round 173 passed locally; see acceptance manifest |
+| Round-173 acceptance manifest and artifact location | `docs/acceptance/MVP_269073d.json`; `artifacts/mvp-rc-269073d.tar.gz` |
 | Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
-| Service-worker/cache version on both clients | Not recorded |
+| Service-worker/cache version on both clients | Public GET: v334; candidate: v344; actual client versions not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
 | B: browser/version, OS/version, physical devices | Not recorded |
 | Networks and expected direct/relay call routes | Not recorded; omit credentials |
-| Selected Solid provider and authorization mode | Not recorded, or explicitly outside support claim |
-| Selected push service and notification support claim | Not recorded, or explicitly outside support claim |
-| Selected browser targets | User: iOS, macOS, Linux; exact browsers/versions and results pending |
+| Selected Solid provider and authorization mode | https://solidcommunity.net/; public OIDC discovery HTTP 200; authenticated mode/flow unverified |
+| Selected push service and notification support claim | Closed-app push optional for MVP; foreground/in-app notifications required |
+| Selected browser targets | User: Firefox on iOS, macOS, Linux; physical versions/results pending; Linux headless Firefox 160.0.1 supplemental controls passed |
 | Packaged desktop | Not selected for this browser MVP |
 
 Use PASS, FAIL or NOT RUN for required cases. OUT OF SCOPE needs an explicit
@@ -30,7 +30,7 @@ revision. Avoid committing credentials, private message bodies or personal media
 
 | ID | Required observation | Result |
 | --- | --- | --- |
-| D01 | Existing cached browser and clean session both load the validated frontend/gateway revision through normal update behavior | NOT RUN |
+| D01 | Existing cached browser and clean session both load the validated frontend/gateway revision through normal update behavior | FAIL public asset parity probe; actual client update NOT RUN |
 | D02 | A creates a room and invites B; owner sees the pending request without reload or another sign-in | NOT RUN |
 | D03 | Owner approves once; B gains the room/sidebar/history automatically and can chat | NOT RUN |
 | D04 | Repeat D02–D03 with B as owner and A joining | NOT RUN |
@@ -53,10 +53,10 @@ revision. Avoid committing credentials, private message bodies or personal media
 | P04 | Mute, camera toggle, screen share, OS Stop sharing, hangup and redial work on both sides | NOT RUN |
 | P05 | Disconnect/reconnect behavior is clear; direct/relay diagnostics support the claimed NAT/TURN reachability | NOT RUN |
 | P06 | Selected external Solid provider supports real sign-in/restore, invites/membership and supported retained/private/shared data | NOT RUN |
-| P07 | Trusted OS notification click selects/opens the correct account/conversation in warm, cold and background states | NOT RUN |
-| P08 | If external push is claimed, an actual remote message produces delivery through the registered subscription; permission alone does not pass | NOT RUN |
-| P09 | Selected mobile/PWA targets pass install/navigation, capture, sleep/resume and documented background behavior | NOT RUN |
-| P10 | Selected packaged desktop targets pass install/start, permissions, tray/background and OS notification behavior | NOT RUN |
+| P07 | Foreground/in-app notifications and supported trusted OS notification clicks select the correct account/conversation; cold delivery is optional | NOT RUN |
+| P08 | If external push is claimed, an actual remote message produces delivery through the registered subscription; permission alone does not pass | OUT OF SCOPE — closed-app push optional for this MVP |
+| P09 | Required iOS browser passes navigation, capture, sleep/resume and documented background behavior; PWA install only if separately selected | NOT RUN — iOS required; PWA install not selected |
+| P10 | Packaged desktop installation/tray/background | OUT OF SCOPE — browser release selected |
 | P11 | Any additionally claimed OS/browser engine passes its supported core journey; Linux Chromium does not stand in for it | NOT RUN |
 
 ## Failure and retest record
@@ -74,14 +74,14 @@ by a local simulated browser test, a checked configuration box or an absent erro
 | Requirement | State |
 | --- | --- |
 | Supported surface and exact environments recorded | NOT DONE |
-| All required round-173 software checks passed for the candidate | NOT DONE |
+| All required round-173 software checks passed for the candidate | DONE locally — initial WAC failure and unchanged recheck retained |
 | All required deployment and two-person checks above passed | NOT DONE |
 | All required selected physical/provider checks above passed | NOT DONE |
 | No known unresolved supported-function failures remain | NOT DONE |
 | Support/limitations, release/update/rollback/recovery notes prepared | NOT DONE |
 | Evidence-backed user go/no-go review recorded | NOT DONE |
 
-Current decision: **NOT ASSESSED — planning only**. Record READY only when all
+Current decision: **NOT READY for final signoff — deployed/manual evidence pending**. Record READY only when all
 required conditions are evidenced. Otherwise record NOT READY with exact remaining
 checks/failures and their owners. Missing physical/provider access is an evidence
 gap, not a passing result or proof of a software defect.

@@ -1,0 +1,31 @@
+# Round 176 readiness review — working record
+
+2026-11-27. **NOT READY for final MVP signoff yet.**
+This is a preliminary status, not a completed round-176 closeout.
+
+| Requirement | State |
+| --- | --- |
+| Final bounded audit and confirmed fixes | Complete locally, round 172 |
+| Full candidate software acceptance | Complete locally on `269073d`: 41 required case entries with passing evidence; initial WAC failure/recheck retained |
+| Selected target | Firefox on iOS, macOS, Linux; physical browser/OS versions pending |
+| Deployed candidate parity | Not established: supplied public worker v334 versus candidate v344 |
+| Actual two-person journey | Not executed/recorded |
+| Physical permissions/capture and real-network calls | Not executed/recorded |
+| Selected external Solid provider | Solid Community selected; public discovery HTTP 200; authenticated journey unverified |
+| Notifications | Foreground/in-app required and manual checks pending; closed-app push optional |
+| Packaged desktop | Outside selected browser release |
+
+Local automation cannot fill the missing manual results. The public app is
+https://cafetechne.github.io/proxion-messenger/app/; it has only been probed
+read-only. The candidate has not been pushed or deployed by this work.
+
+Next owners: local round-173 acceptance is complete; the user
+pushes/deploys the candidate when appropriate and coordinates D01–D12 and physical
+P01–P11 on the chosen browsers. See [174 handoff](ROUND_174_HANDOFF.md),
+[175 handoff](ROUND_175_HANDOFF.md) and [the checklist](MVP_FINISH_LINE_CHECKLIST.md).
+
+After all required evidence exists, reconcile the support matrix and release/
+rollback/recovery notes, then record a concrete go/no-go decision in
+`ROUND_176_CLOSEOUT.md`. Missing evidence is not proof of a defect, and it is not
+a passing result. Do not mark rounds 174–176 complete or automatically add rounds
+beyond this finish line.

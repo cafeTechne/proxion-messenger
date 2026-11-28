@@ -1,18 +1,25 @@
 # MVP platform evidence boundaries
 
-2026-11-26. Local automated browser evidence is distinct from deployment and
+Updated 2026-11-27 for candidate `269073d`: the user selected browser on iOS,
+macOS and Linux. Linux Chromium is automated locally; iOS/macOS versions and
+physical results remain unverified. Packaged desktop is outside this release.
+The supplied public app reports cache v334 versus candidate v344; deployment
+parity and actual Solid/push services remain unconfirmed. See
+[round 173](ROUND_173_CLOSEOUT.md) and [the handoff](ROUND_174_HANDOFF.md).
+
+Historical 2026-11-26 boundary record follows. Local automated browser evidence is distinct from deployment and
 physical-device evidence. This file does not add features or reopen old rounds.
 
 | Environment / claim | Evidence | Remaining check |
 | --- | --- | --- |
-| Linux Chromium, actual app/gateways and local Solid OIDC | Required browser gates and unit suites; final totals in `ROUND_155_CLOSEOUT.md` when complete | User deployment must run the same revision |
-| Actual WAC and ACP storage | Local CSS 7.3.0 access-control journeys | External Solid provider compatibility is not certified |
+| Linux Chromium, actual app/gateways and local Solid OIDC | Fresh candidate evidence in `ROUND_173_CLOSEOUT.md`, including retained initial failure/recheck | User deployment must run the same revision |
+| Actual WAC and ACP storage | Fresh candidate CSS 7.3.0 WAC/ACP journeys | External Solid provider compatibility is not certified |
 | Camera/microphone/screen lifecycle | Fake capture with real remote WebRTC tracks; injected denied/missing/busy API errors; delayed capture and track-ended teardown | Physical device/OS permission, actual device switching and capture indicators |
 | Notification navigation | Actual worker/app/subpath, injected handler call, slow sidebar, account refusal and denied browser notification permission | Trusted OS click focus/openWindow and external Web Push delivery |
 | Two real users on remote networks | Existing product routing and local signed-media coverage | Actual NAT/firewall/TURN reachability, audio/video quality |
 | Packaged desktop WebView | No packaged-device verification in these local browser runs | Build/install/start, permissions, background/tray and OS notifications |
-| Mobile browser / installed PWA | No physical mobile verification in these local browser runs | Camera/mic, installed navigation, sleep/resume and background restrictions |
-| Windows/macOS and other browser engines | Not inferred from Linux Chromium | Run supported-platform smoke/manual checks before making platform-specific release claims |
+| Required iOS browser / optional installed PWA | No physical iOS verification in these local browser runs; PWA install not selected | Camera/mic, installed navigation, sleep/resume and background restrictions |
+| Required macOS browser / other engines | macOS unverified; additional OS/engines not inferred from Linux Chromium | Run supported-platform smoke/manual checks before making platform-specific release claims |
 
 A useful physical two-person pass follows the existing MVP journey: create and
 invite; approve without another sign-in; reload both clients; room chat; member
@@ -22,3 +29,10 @@ cancel/hangup, including slow permission prompts. Then verify notification entry
 and sign-out/account replacement without exposing the former account's threads.
 Record actual browser/OS versions and failures. These are validation tasks, not
 new protocols, infrastructure work or a request to publish the application.
+
+Selected MVP environment clarification (2026-11-27): Firefox on iOS, macOS and
+Linux, using https://solidcommunity.net/. Public OIDC discovery succeeded; actual
+provider sign-in and physical-device journeys remain pending. A supplemental Linux
+Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
+foreground/in-app notifications remain required. See the round-173 closeout and
+round-174/175 handoffs for the evidence boundaries.

@@ -1,7 +1,8 @@
 # MVP finish line — rounds 172–176
 
 2026-11-27. Planning baseline `a5b218e` (round 171 complete). These five plans
-are written; their execution and acceptance are still outstanding.
+are written. Rounds 172–173 are complete locally on candidate
+`269073d`; [acceptance evidence](ROUND_173_CLOSEOUT.md) is recorded. Deployment and physical acceptance remain outstanding.
 
 | Round | Outcome | Depends on | Participation |
 | --- | --- | --- | --- |
@@ -13,7 +14,7 @@ are written; their execution and acceptance are still outstanding.
 
 ## Scope and definition of done
 
-The provisional target is the browser website used by the user and their wife.
+The user selected the browser website on iOS, macOS and Linux.
 Record the exact supported browser/OS and selected services during round 172;
 this does not silently certify all browsers, desktop packages, mobile/PWA or
 all Solid/push providers. Existing capability-gated unsupported protocols do not
@@ -40,3 +41,10 @@ messages are authorized by writing these plans. Do not mark manual work passed
 without the people/devices/services involved. Do not reopen rounds 130–171 or
 automatically add rounds after 176. Future feature ideas belong outside this MVP
 finish line.
+
+Selected MVP environment clarification (2026-11-27): Firefox on iOS, macOS and
+Linux, using https://solidcommunity.net/. Public OIDC discovery succeeded; actual
+provider sign-in and physical-device journeys remain pending. A supplemental Linux
+Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
+foreground/in-app notifications remain required. See the round-173 closeout and
+round-174/175 handoffs for the evidence boundaries.

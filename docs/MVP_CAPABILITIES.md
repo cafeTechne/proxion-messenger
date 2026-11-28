@@ -1,5 +1,11 @@
 # Supported MVP surface and storage
 
+Current execution status: round 172 repaired the final-audit image controls;
+[round 173](ROUND_173_CLOSEOUT.md) completed local acceptance on candidate `269073d`. The protocol
+matrix below is retained; no new protocol support was added. The release target
+is browser on iOS, macOS and Linux, with physical evidence still pending.
+The dated round-155 results below are historical, not fresh candidate signoff.
+
 Revision context: Round 155 closeout, 2026-11-27. This is a current support
 and verification record; closed-round historical matrices are not rewritten.
 Round 151 required-runner measurements and acceptance passed locally; see
@@ -44,6 +50,7 @@ not establish compatibility with every provider's access-control implementation.
 | Pod rooms and shared room assets | Owner's pod; current access/permissions still required |
 | Native gateway traffic and custody | Gateway SQLite stores protocol state/ciphertext; local history retains readable DM content |
 | DM plaintext history, Saved snapshots and drafts | Account-scoped device IndexedDB; not automatically a cross-device pod archive |
+| Personal GIF favorites | Account-scoped device IndexedDB; optional existing pod sync remains best effort |
 | Optional DM archive / bookmark sync | Explicit existing opt-in pod facilities; do not assume enabled |
 | Native attachment bytes | Delivered to the original primaries, not linked-device media fanout; mirrors may retain unavailable reference metadata |
 | Linked gateway device text | Existing delegated identity, durable fanout/receive-commit paths and revocation checks |
@@ -79,3 +86,10 @@ The authoritative execution/timeout/phase map is `MVP_ACCEPTANCE_GATES.md`.
 Open defects and evidence gaps are tracked in `MVP_STATUS.md`. Historical local
 verification of 142–150 remains in its individual closeouts; current remote CI or
 deployment success must be reported from actual runs rather than inferred here.
+
+Selected MVP environment clarification (2026-11-27): Firefox on iOS, macOS and
+Linux, using https://solidcommunity.net/. Public OIDC discovery succeeded; actual
+provider sign-in and physical-device journeys remain pending. A supplemental Linux
+Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
+foreground/in-app notifications remain required. See the round-173 closeout and
+round-174/175 handoffs for the evidence boundaries.

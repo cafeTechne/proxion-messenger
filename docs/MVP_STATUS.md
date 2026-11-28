@@ -1,5 +1,16 @@
 # MVP work and evidence ledger
 
+## Current finish-line status — 2026-11-27
+
+Rounds 172–173 are complete locally on candidate `269073d`: 3,002 frontend
+tests, 4,931 backend tests and passing evidence for 41 required browser cases.
+One initial WAC failure and its unchanged passing recheck remain recorded. See [the current acceptance record](ROUND_173_CLOSEOUT.md).
+The user requires browser on iOS, macOS and Linux. Deployment parity, the real
+two-person journey and physical/provider results remain open in rounds 174–175.
+MVP readiness has not been declared. No production push or deployment was made.
+
+## Historical round 151–155 ledger
+
 2026-11-26: rounds 151–155 are authorized. Rounds 151–155 are complete locally; see `ROUND_155_CLOSEOUT.md` and `MVP_PLATFORM_CHECKS.md`. This ledger
 records current findings; it does not reopen old rounds or certify deployment.
 
@@ -30,3 +41,10 @@ Round 155 reproduced and repaired late preview/camera/screen capture surviving
 cancel/hangup (P1 recording-lifecycle defect). Real browser failure and passing
 recovery evidence is in `ROUND_155_IMPLEMENTATION_NOTES.md`. Required final
 groups have completed; bounded local signoff is recorded in `ROUND_155_CLOSEOUT.md`.
+
+Selected MVP environment clarification (2026-11-27): Firefox on iOS, macOS and
+Linux, using https://solidcommunity.net/. Public OIDC discovery succeeded; actual
+provider sign-in and physical-device journeys remain pending. A supplemental Linux
+Firefox 160.0.1 reference-controls journey passed. Closed-app push is optional;
+foreground/in-app notifications remain required. See the round-173 closeout and
+round-174/175 handoffs for the evidence boundaries.
