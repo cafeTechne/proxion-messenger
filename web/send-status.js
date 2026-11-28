@@ -43,10 +43,24 @@ export function seenByText(readers, selfWebId) {
 //
 // The state lives here, not only on the bubble: switching threads or reloading
 // redraws the feed, and applyTo() paints each redrawn bubble from it.
-export function createSendStatus({ isUncertain = () => false, isOnline, onRetry, onState, resendFor, podNoteText, onPodRetry } = {}) {
+export function createSendStatus({ isUncertain = () => false, isOnline, onRetry, onState, resendFor, podNoteText, onPodRetry, getScope = () => '' } = {}) {
     const pending = new Map();      // msgId -> { timer, resend, waiting, failed }
     const podUnsaved = new Map();   // msgId -> pod write to retry (null: replay the queue)
+    const writes = new Map();
+    let scope = getScope(), epoch = 0;
     const settled = new Set();      // confirmed ids, so a stale stored flag is not repainted
+
+    function reset() {
+        epoch++;
+        for (const rec of pending.values()) clearTimeout(rec.timer);
+        pending.clear(); podUnsaved.clear(); writes.clear(); settled.clear();
+        scope = getScope();
+    }
+    function ensureScope() { if (scope !== getScope()) reset(); }
+    function context() {
+        const owner = scope, stamp = epoch;
+        return () => { ensureScope(); return owner === scope && stamp === epoch; };
+    }
 
     function _el(msgId) { return document.getElementById('msg-' + msgId); }
 
@@ -74,12 +88,14 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
             _paintWaiting(_el(msgId));
             return;
         }
-        const timer = setTimeout(() => _fail(msgId), CONFIRM_TIMEOUT_MS);
-        pending.set(msgId, { timer, resend, automatic, waiting: false, failed: false });
+        const valid = context(), rec = { timer: null, resend, automatic, waiting: false, failed: false };
+        rec.timer = setTimeout(() => { if (valid() && pending.get(msgId) === rec) _fail(msgId); }, CONFIRM_TIMEOUT_MS);
+        pending.set(msgId, rec);
     }
 
     // Register an optimistic send. `resend` re-sends the original bytes.
     function track(msgId, resend, { automatic = true } = {}) {
+        ensureScope();
         if (!msgId) return;
         const prior = pending.get(msgId);
         if (prior) clearTimeout(prior.timer);
@@ -91,16 +107,19 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     // The offline queue was just flushed: start the confirm timer for every
     // message that was waiting for the connection.
     function resumeWaiting() {
+        ensureScope();
         for (const [msgId, rec] of pending) {
             if (!rec.waiting) continue;
             _clearWaitNote(_el(msgId));
             rec.waiting = false;
-            rec.timer = setTimeout(() => _fail(msgId), CONFIRM_TIMEOUT_MS);
+            const valid = context();
+            rec.timer = setTimeout(() => { if (valid() && pending.get(msgId) === rec) _fail(msgId); }, CONFIRM_TIMEOUT_MS);
         }
     }
 
     // Success — the echo or fanout ack arrived.
     function confirm(msgId, { known = false } = {}) {
+        ensureScope();
         if (known) settled.add(msgId);
         const rec = pending.get(msgId);
         if (rec) { clearTimeout(rec.timer); pending.delete(msgId); settled.add(msgId); _state(msgId, null); }
@@ -127,13 +146,15 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
         retry.type = 'button';
         retry.className = 'msg-retry-btn';
         retry.textContent = t('send.retry');
-        retry.addEventListener('click', () => _retry(msgId));
+        const valid = context(), record = pending.get(msgId);
+        retry.addEventListener('click', () => { if (valid() && pending.get(msgId) === record) _retry(msgId); });
         note.appendChild(label);
         note.appendChild(retry);
         (el.querySelector('.msg-content') || el).appendChild(note);
     }
 
     function _fail(msgId) {
+        ensureScope();
         let rec = pending.get(msgId);
         const el = _el(msgId);
         _clearWaitNote(el);
@@ -162,14 +183,18 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     // `delayMs` and keep the bubble pending instead of failing it. After a
     // few refusals in a row it fails, with the usual Retry.
     function retryLater(msgId, delayMs) {
+        ensureScope();
         const rec = pending.get(msgId);
         if (!rec || !rec.resend || (rec.rateRetries || 0) >= 3) { _fail(msgId); return; }
         rec.rateRetries = (rec.rateRetries || 0) + 1;
         clearTimeout(rec.timer);
         rec.waiting = false;
+        const valid = context();
         rec.timer = setTimeout(() => {
-            try { rec.resend(); } catch (_) { /* the confirm timer below re-fails it */ }
-            _arm(msgId, rec.resend);
+            if (!valid() || pending.get(msgId) !== rec) return;
+            try { Promise.resolve(rec.resend()).catch(() => {}); } catch (_) { /* confirmation timeout reports failure */ }
+            if (!valid() || pending.get(msgId) !== rec) return;
+            _arm(msgId, rec.resend, rec.automatic !== false);
             const again = pending.get(msgId);
             if (again) again.rateRetries = rec.rateRetries;
         }, Math.max(0, delayMs));
@@ -188,18 +213,23 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     }
 
     function _resend(msgId) {
+        ensureScope();
+        const record = pending.get(msgId), valid = context();
+        if (!record) return;
         const resend = _resendOf(msgId);
         const el = _el(msgId);
         if (el) { el.classList.remove('msg-failed'); el.classList.add('msg-pending'); _clearNote(el); _clearWaitNote(el); }
         if (resend) {
-            try { resend(); } catch (_) { /* stays pending; timeout re-fails */ }
+            try { Promise.resolve(resend()).catch(() => {}); } catch (_) { /* confirmation timeout reports failure */ }
         }
-        _arm(msgId, resend, pending.get(msgId)?.automatic !== false);   // with nothing to resend it simply fails again on the timer
+        if (!valid() || pending.get(msgId) !== record) return;
+        _arm(msgId, resend, record.automatic !== false);   // with nothing to resend it simply fails again on the timer
     }
 
     // Connectivity is back: resend every send that failed or is still waiting.
     // Returns how many were resent.
     function retryUndelivered() {
+        ensureScope();
         let n = 0;
         for (const [msgId, rec] of [...pending]) {
             if (rec.automatic === false || (!rec.failed && !rec.waiting)) continue;
@@ -210,7 +240,7 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     }
 
     // Is this send still unconfirmed (pending, waiting or failed)?
-    function isUndelivered(msgId) { return pending.has(msgId); }
+    function isUndelivered(msgId) { ensureScope(); return pending.has(msgId); }
 
     function _paintPodNote(el, msgId) {
         if (!el) return;
@@ -223,11 +253,14 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
         retry.type = 'button';
         retry.className = 'msg-retry-btn';
         retry.textContent = t('send.retry');
+        const valid = context(), saved = podUnsaved.get(msgId);
+        let actionable = true;
         retry.addEventListener('click', () => {
-            note.remove();
+            if (!actionable || !valid() || !podUnsaved.has(msgId) || podUnsaved.get(msgId) !== saved) return;
+            actionable = false; note.remove();
             const writeFn = podUnsaved.get(msgId);
             if (writeFn) trackPodWrite(msgId, writeFn);
-            else if (onPodRetry) { try { onPodRetry(msgId); } catch (_) { /* best-effort */ } }
+            else if (onPodRetry) { try { Promise.resolve(onPodRetry(msgId)).catch(() => {}); } catch (_) { /* best-effort */ } }
         });
         note.appendChild(label);
         note.appendChild(retry);
@@ -239,21 +272,30 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     // (.msg-pending / "Not delivered", which is the gateway echo): a message can be
     // delivered to room members in real time yet not yet be durable in the pod. It
     // stops the old silent swallow of a failed pod write. Returns the write result.
-    async function trackPodWrite(msgId, writeFn) {
-        if (!msgId || typeof writeFn !== 'function') return false;
-        let ok = false;
-        try { ok = await writeFn(); } catch (_) { ok = false; }
-        if (ok) podUnsaved.delete(msgId); else podUnsaved.set(msgId, writeFn);
-        const el = _el(msgId);
-        if (!el) return ok;
-        el.querySelector('.msg-pod-note')?.remove();   // clear any prior failure note
-        if (ok) return true;
-        _paintPodNote(el, msgId);
-        return false;
+    function trackPodWrite(msgId, writeFn) {
+        ensureScope();
+        if (!msgId || typeof writeFn !== 'function') return Promise.resolve(false);
+        if (writes.has(msgId)) return writes.get(msgId).promise;
+        const valid = context(), operation = {};
+        writes.set(msgId, operation);
+        operation.promise = (async () => {
+            let ok = false;
+            try { ok = await writeFn(); } catch { ok = false; }
+            if (!valid() || writes.get(msgId) !== operation) return ok;
+            writes.delete(msgId);
+            if (ok) podUnsaved.delete(msgId); else podUnsaved.set(msgId, writeFn);
+            const el = _el(msgId);
+            if (!el) return ok;
+            el.querySelector('.msg-pod-note')?.remove();
+            if (!ok) _paintPodNote(el, msgId);
+            return !!ok;
+        })();
+        return operation.promise;
     }
 
     // A pod write restored from the durable queue (after a reload): show its note.
     function markPodUnsaved(msgId) {
+        ensureScope();
         if (!msgId || podUnsaved.has(msgId)) return;
         podUnsaved.set(msgId, null);
         _paintPodNote(_el(msgId), msgId);
@@ -261,7 +303,8 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
 
     // A queued pod write finally landed.
     function podSaved(msgId) {
-        podUnsaved.delete(msgId);
+        ensureScope();
+        writes.delete(msgId); podUnsaved.delete(msgId);
         _el(msgId)?.querySelector('.msg-pod-note')?.remove();
     }
 
@@ -269,6 +312,7 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     // `msg.delivery` is the flag a stored record carries for a send that was not
     // confirmed before the page went away.
     function applyTo(el, msg) {
+        ensureScope();
         const msgId = msg && msg.message_id;
         if (!el || !msgId) return;
         let rec = pending.get(msgId);
@@ -285,11 +329,12 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
     }
 
     function forget(msgId) {
-        clearTimeout(pending.get(msgId)?.timer); pending.delete(msgId); podUnsaved.delete(msgId);
+        ensureScope();
+        clearTimeout(pending.get(msgId)?.timer); pending.delete(msgId); podUnsaved.delete(msgId); writes.delete(msgId);
     }
 
     return {
-        track, confirm, forget, fail, retryLater, trackPodWrite, resumeWaiting,
+        reset, track, confirm, forget, fail, retryLater, trackPodWrite, resumeWaiting,
         applyTo, retryUndelivered, isUndelivered, markPodUnsaved, podSaved,
     };
 }

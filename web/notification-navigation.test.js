@@ -75,3 +75,20 @@ it('rejects an alias without a real destination id', async () => {
     nav.receive({ id: 'empty-alias', recipient_tag: 'a'.repeat(64), thread_id: 'peer', created_at: Date.now() });
     await vi.advanceTimersByTimeAsync(0); expect(openConversation).not.toHaveBeenCalled(); expect(onUnavailable).toHaveBeenCalledWith('unavailable');
 });
+
+it('keeps a valid URL intent when history rewriting is blocked', () => {
+    const history = { replaceState() { throw Error('denied'); } };
+    expect(() => consumeNotificationUrl({ href: 'https://app/?thread=room&keep=1#x' }, history)).not.toThrow();
+    expect(consumeNotificationUrl({ href: 'https://app/?thread=room' }, history)).toEqual({ kind: 'message', thread_id: 'room' });
+});
+it('allows a pending notification click again after explicit cancellation', async () => {
+    const h = fixture(); h.receive(h.intent); h.cancel(); h.account('alice'); h.list(); h.receive(h.intent);
+    await vi.advanceTimersByTimeAsync(1); expect(h.openConversation).toHaveBeenCalledOnce();
+});
+it('allows a refused destination to be retried while preserving success deduplication', async () => {
+    const h = fixture(); h.account('alice'); h.list(); h.openConversation.mockReturnValueOnce(false);
+    h.receive(h.intent); await vi.advanceTimersByTimeAsync(1);
+    h.receive(h.intent); await vi.advanceTimersByTimeAsync(1);
+    expect(h.openConversation).toHaveBeenCalledTimes(2);
+    h.receive(h.intent); await vi.advanceTimersByTimeAsync(1); expect(h.openConversation).toHaveBeenCalledTimes(2);
+});

@@ -370,3 +370,47 @@ it('requires a manual gesture for legacy history-only resend review, including a
     vi.advanceTimersByTime(18000); expect(ss.retryUndelivered()).toBe(0);
     ss.forget('legacy'); expect(ss.isUndelivered('legacy')).toBe(false);
 });
+
+describe('delivery callback ordering and isolation', () => {
+    it('keeps a retry confirmed when resend confirms synchronously', () => {
+        const ss = createSendStatus();
+        ss.track('sync', () => ss.confirm('sync')); ss.fail('sync');
+        ss.retryUndelivered(); expect(ss.isUndelivered('sync')).toBe(false);
+        expect(vi.getTimerCount()).toBe(0);
+    });
+    it('a confirmed rate retry cannot resurrect its pending record', () => {
+        const ss = createSendStatus(); ss.track('rate', () => ss.confirm('rate'));
+        ss.retryLater('rate', 10); vi.advanceTimersByTime(10);
+        expect(ss.isUndelivered('rate')).toBe(false); expect(vi.getTimerCount()).toBe(0);
+    });
+    it('rate retry preserves manual-only recovery after its timeout', () => {
+        const resend = vi.fn(), ss = createSendStatus(); ss.track('manual', resend, { automatic: false });
+        ss.retryLater('manual', 10); vi.advanceTimersByTime(18010);
+        expect(ss.retryUndelivered()).toBe(0); expect(resend).toHaveBeenCalledTimes(1);
+    });
+    it('does not restore a pod failure after a newer saved notification', async () => {
+        let release; const ss = createSendStatus();
+        const pending = ss.trackPodWrite('saved', () => new Promise(r => { release = r; }));
+        ss.podSaved('saved'); release(false); await pending;
+        els['msg-saved'] = mkMsgEl(); ss.applyTo(els['msg-saved'], { message_id: 'saved' });
+        expect(els['msg-saved']._children.some(c => c.className === 'msg-pod-note')).toBe(false);
+    });
+    it('coalesces concurrent pod writes for the same message', async () => {
+        let release; const write = vi.fn(() => new Promise(r => { release = r; })), ss = createSendStatus();
+        const a = ss.trackPodWrite('same', write), b = ss.trackPodWrite('same', write);
+        expect(write).toHaveBeenCalledTimes(1); release(true); await Promise.all([a, b]);
+    });
+    it('discarded account timers cannot retry or paint another account', () => {
+        let scope = 'a'; const resend = vi.fn(), ss = createSendStatus({ getScope: () => scope });
+        ss.track('old', resend); ss.retryLater('old', 10); scope = 'b';
+        vi.advanceTimersByTime(10);
+        expect(resend).not.toHaveBeenCalled(); expect(ss.isUndelivered('old')).toBe(false);
+    });
+    it('old pod completions cannot paint a new account', async () => {
+        let scope = 'a', release; const ss = createSendStatus({ getScope: () => scope });
+        const pending = ss.trackPodWrite('old', () => new Promise(r => { release = r; }));
+        scope = 'b'; release(false); await pending;
+        els['msg-old'] = mkMsgEl(); ss.applyTo(els['msg-old'], { message_id: 'old' });
+        expect(els['msg-old']._children.some(c => c.className === 'msg-pod-note')).toBe(false);
+    });
+});

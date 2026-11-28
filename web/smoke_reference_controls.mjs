@@ -75,6 +75,47 @@ try {
         document.getElementById('prompt-cancel').click();
         if (await second !== null) throw Error('Prompt Cancel did not settle');
     });
+    step = 'delivery-and-image-recovery';
+    await page.evaluate(async () => {
+        const { createSendStatus } = await import('./send-status.js');
+        const { createNotificationNavigation, notificationAccountTag } = await import('./notification-navigation.js');
+        const { downscaleImage } = await import('./media-resize.js');
+        let scope = 'first', actions = 0;
+        const status = createSendStatus({ getScope: () => scope });
+        const bubble = id => {
+            const el = document.createElement('div'); el.id = 'msg-' + id;
+            el.className = 'message msg-pending'; el.innerHTML = '<span class="msg-content">Fixture delivery</span>';
+            document.getElementById('message-feed').append(el); return el;
+        };
+        const first = bubble('fixture-confirm'); status.track('fixture-confirm', () => status.confirm('fixture-confirm'));
+        status.fail('fixture-confirm'); first.querySelector('.msg-retry-btn').click();
+        if (status.isUndelivered('fixture-confirm') || first.classList.contains('msg-pending')) throw Error('Synchronous confirmation was resurrected by Retry');
+        const old = bubble('fixture-old'); status.track('fixture-old', () => { actions++; }); status.fail('fixture-old');
+        const stale = old.querySelector('.msg-retry-btn'); scope = 'second'; stale.click();
+        if (actions || status.isUndelivered('fixture-old')) throw Error('Old delivery retry crossed account scope');
+        first.remove(); old.remove(); status.reset();
+        const recipient_tag = await notificationAccountTag('fixture-account');
+        let account = null, resolve, reject;
+        const opened = new Promise((yes, no) => { resolve = yes; reject = no; });
+        const timeout = setTimeout(() => reject(Error('Cancelled notification could not be retried')), 2000);
+        const nav = createNotificationNavigation({ getAccount: () => account,
+            findConversation: id => ({ id, type: 'dm' }), openConversation: resolve,
+            review: () => reject(Error('Unexpected review')), onUnavailable: reason => reject(Error(reason)) });
+        const intent = { id: 'fixture-retry', thread_id: 'fixture-thread', recipient_tag, created_at: Date.now() };
+        try { nav.receive(intent); nav.cancel(); account = 'fixture-account'; nav.receive(intent); await opened; }
+        finally { clearTimeout(timeout); nav.cancel(); }
+        const canvas = document.createElement('canvas'); canvas.width = canvas.height = 12;
+        canvas.getContext('2d').fillRect(0, 0, 12, 12);
+        const encode = HTMLCanvasElement.prototype.toBlob;
+        const original = new File([await new Promise(resolve => encode.call(canvas, resolve, 'image/png'))], 'fixture.jpg', { type: 'image/png' });
+        HTMLCanvasElement.prototype.toBlob = function(callback) { return encode.call(this, callback, 'image/png'); };
+        try {
+            const resized = await downscaleImage(original);
+            const header = [...new Uint8Array(await resized.arrayBuffer()).slice(0, 4)];
+            if (resized.type !== 'image/png' || resized.name !== 'fixture.png' || header.join(',') !== '137,80,78,71') throw Error('Fallback encoding mislabeled its actual bytes');
+        } finally { HTMLCanvasElement.prototype.toBlob = encode; }
+    });
+    console.log('  ✓ confirmed/stale retry controls, cancelled notification retry and real PNG fallback bytes');
     step = 'nested-dialog-focus-lifecycle';
     await page.evaluate(async () => {
         const { closeDialog } = await import('./focus-trap.js');

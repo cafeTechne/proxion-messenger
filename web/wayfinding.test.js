@@ -87,3 +87,16 @@ describe('createFaviconBadge', () => {
     expect(attrs.type).toBe('image/svg+xml');
   });
 });
+
+it('retries unread-icon drawing after an image load failure', async () => {
+    let images = [];
+    vi.stubGlobal('Image', class { constructor() { images.push(this); } });
+    const attrs = { href: 'icon.png', type: 'image/png' };
+    const link = { getAttribute: k => attrs[k], setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: k => { delete attrs[k]; } };
+    const badge = createFaviconBadge({ querySelector: () => link });
+    try {
+        badge.update(true); images[0].onerror();
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+        badge.update(true); expect(images).toHaveLength(2); images[1]?.onerror();
+    } finally { vi.unstubAllGlobals(); }
+});

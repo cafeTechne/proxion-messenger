@@ -88,7 +88,7 @@ export function createFaviconBadge(doc = (typeof document !== 'undefined' ? docu
             };
             img.onerror = () => resolve(null);
             img.src = ICON_SRC;
-        });
+        }).catch(() => null).finally(() => { drawing = null; });
         return drawing;
     }
 

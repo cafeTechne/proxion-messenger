@@ -1,8 +1,8 @@
 // media-resize.js — R59B: pure decision + plan logic (canvas path is
 // browser-only and covered by the live smoke).
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
-    needsDownscale, downscalePlan, DOWNSCALE_TARGET_BYTES, DOWNSCALE_MAX_DIM,
+    downscaleImage, needsDownscale, downscalePlan, DOWNSCALE_TARGET_BYTES, DOWNSCALE_MAX_DIM,
     normalizeMediaDims, measureMedia, MAX_MEDIA_DIM,
     inlineFileLimit, ROOM_FILE_BYTES, DM_INLINE_FILE_BYTES,
 } from './media-resize.js';
@@ -83,4 +83,24 @@ describe('normalizeMediaDims / measureMedia', () => {
             expect(await measureMedia({ type: 'image/jpeg' })).toBeNull();
         } finally { delete globalThis.createImageBitmap; }
     });
+});
+
+it('bounds image metadata decoding and closes a bitmap that arrives too late', async () => {
+    vi.useFakeTimers(); let release;
+    vi.stubGlobal('createImageBitmap', () => new Promise(r => { release = r; }));
+    try {
+        let result = 'pending'; const done = measureMedia({ type: 'image/png' }, { timeoutMs: 10 }).then(v => { result = v; });
+        await vi.advanceTimersByTimeAsync(10); expect(result).toBeNull();
+        const close = vi.fn(); release({ width: 100, height: 100, close });
+        await done; await Promise.resolve(); expect(close).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); vi.useRealTimers(); }
+});
+it('labels a fallback encoded file with its actual MIME and matching extension', async () => {
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 100, height: 100, close() {} }));
+    vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ clearRect() {}, drawImage() {} }),
+        toBlob: callback => callback(new Blob(['png'], { type: 'image/png' })) }) });
+    try {
+        const file = await downscaleImage({ name: 'photo.jpg' });
+        expect(file.type).toBe('image/png'); expect(file.name).toBe('photo.png');
+    } finally { vi.unstubAllGlobals(); }
 });

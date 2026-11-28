@@ -506,7 +506,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -526,6 +526,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetNotifications();
             _resetOwnerClaim();
             _resetBlocks();
+            _resetSendStatus();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -915,6 +916,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // from this session's sends and the cached records a reload restores.
         const _undeliveredDms = new Map();
         const sendStatus = createSendStatus({
+            getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]),
             isUncertain: id => _dmOutbox.has(id),
             isOnline: () => (_podHealth ? _podHealth.state() === 'ok'
                 : !!socket && socket.readyState === WebSocket.OPEN),
@@ -935,6 +937,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             podNoteText: () => t(transport.mode === 'web' ? 'send.notSent' : 'send.notSavedToPod'),
             onPodRetry: () => flushPodQueue(),
         });
+        _resetSendStatus = () => sendStatus.isUndelivered('');
         const _dmMediaStore = createDmMediaStore();
         const _mediaCleanup = new Map();
         const _outgoingGeneration = () => JSON.stringify([authContext().epoch, crossMode?.generation() || 0]);

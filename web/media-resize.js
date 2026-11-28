@@ -67,7 +67,9 @@ export async function downscaleImage(file, {
             const blob = await _toBlob(canvas, 'image/webp', q);
             if (blob && blob.size <= maxBytes) {
                 const base = (file.name || 'image').replace(/\.[a-z0-9]+$/i, '');
-                return new File([blob], `${base}.webp`, { type: 'image/webp' });
+                const ext = { 'image/webp': 'webp', 'image/png': 'png', 'image/jpeg': 'jpg' }[blob.type];
+                if (!ext) throw new Error('unsupported_encoding');
+                return new File([blob], `${base}.${ext}`, { type: blob.type });
             }
         }
     } finally {
@@ -122,10 +124,18 @@ export async function measureMedia(file, { timeoutMs = 2000 } = {}) {
     const type = (file && file.type || '').toLowerCase();
     try {
         if (type.startsWith('image/') && type !== 'image/svg+xml' && typeof createImageBitmap === 'function') {
-            const bmp = await createImageBitmap(file);
-            const dims = normalizeMediaDims(bmp.width, bmp.height);
-            bmp.close?.();
-            return dims;
+            return await new Promise(resolve => {
+                let finished = false;
+                const timer = setTimeout(() => { finished = true; resolve(null); }, timeoutMs);
+                Promise.resolve().then(() => createImageBitmap(file)).then(bmp => {
+                    let dims = null;
+                    try { dims = normalizeMediaDims(bmp.width, bmp.height); }
+                    finally { bmp.close?.(); }
+                    if (!finished) { finished = true; clearTimeout(timer); resolve(dims); }
+                }).catch(() => {
+                    if (!finished) { finished = true; clearTimeout(timer); resolve(null); }
+                });
+            });
         }
         if (type.startsWith('video/')) return await _videoDims(file, timeoutMs);
     } catch (_) { /* undecodable: send without a size */ }
