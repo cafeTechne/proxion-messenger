@@ -54,3 +54,15 @@ describe('_rerenderMuteIcon', () => {
     expect(() => mute._rerenderMuteIcon('nope')).not.toThrow();
   });
 });
+
+describe('mute storage failures',()=>{
+  it('updates the visible mute and remote callback even when storage is full',()=>{
+    const icon=mkEl(),badge=mkEl();els['nav-t1']=mkEl({querySelector:s=>s==='.badge'?badge:icon});
+    global.localStorage.setItem=()=>{throw Error('quota');};
+    const muted=new Set(), changes=[],failures=[];
+    const mute=createMute({getMutedThreads:()=>muted,onMutesChanged:()=>changes.push([...muted]),onPersistenceFailure:()=>failures.push(true)});
+    expect(()=>mute.muteThread('t1')).not.toThrow();
+    expect(icon.style.display).toBe('');expect(badge.style.display).toBe('none');expect(changes).toEqual([['t1']]);expect(failures).toHaveLength(1);
+    expect(()=>mute.unmuteThread('t1')).not.toThrow();expect(icon.style.display).toBe('none');expect(changes).toEqual([['t1'],[]]);
+  });
+});

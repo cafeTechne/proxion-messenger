@@ -203,17 +203,22 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         async function hydratePodSyncedData() {
             if (!podSyncEnabled()) return;
+            const scope = _referenceScope();
+            const current = () => podSyncEnabled() && scope === _referenceScope();
+            // An explicit local edit while the read is pending wins over the
+            // older pod snapshot; untouched preferences can still hydrate.
+            const initialPrefs = new Map(SYNCED_PREF_KEYS.map(k => [k, localStorage.getItem(k)]));
             // Bookmarks: merge pod-synced saved messages into the local store.
             syncSavedFromPod().catch(() => {});
             // R64: mutes — union pod-muted threads into the local set (non-destructive).
             podReadMutes().then((threads) => {
+                if (!current()) return;
                 if (!Array.isArray(threads) || !threads.length) return;
                 let changed = false;
                 for (const tid of threads) {
                     if (!mutedThreads.has(tid)) { mutedThreads.add(tid); changed = true; }
                 }
                 if (changed) {
-                    localStorage.setItem("proxion_muted_threads", JSON.stringify([...mutedThreads]));
                     for (const tid of threads) {
                         muteThread(tid);   // re-render icon + persist (idempotent)
                         _sendServerMute(tid, true);   // honor on this device's offline push
@@ -221,15 +226,16 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 }
             }).catch(() => {});
             // R65: blocks — reconcile pod-synced blocks into this device.
-            podReadBlocks().then((webids) => blocks.reconcileFromPod(webids)).catch(() => {});
+            podReadBlocks().then((webids) => { if (current()) blocks.reconcileFromPod(webids); }).catch(() => {});
             // Settings: apply pod values to localStorage before the toggles read
             // them; switch locale live if it changed.
             let prefs = null;
             try { prefs = await podReadSettings(); } catch (_) { return; }
-            if (!prefs || typeof prefs !== 'object') return;
-            let localeChanged = null;
+            if (!current() || !prefs || typeof prefs !== 'object') return;
+            let localeChanged = null, themeChanged = false;
             for (const k of SYNCED_PREF_KEYS) {
-                if (typeof prefs[k] !== 'string') continue;
+                if (typeof prefs[k] !== 'string' || localStorage.getItem(k) !== initialPrefs.get(k)) continue;
+                if (k === 'proxion_theme') themeChanged = true;
                 if (k === 'proxion_locale' && prefs[k] !== getLocale()) localeChanged = prefs[k];
                 localStorage.setItem(k, prefs[k]);
             }
@@ -238,6 +244,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (rt) rt.checked = localStorage.getItem('proxion_receipts_enabled') !== '0';
             const pt = document.getElementById('settings-link-previews-toggle');
             if (pt) pt.checked = localStorage.getItem('proxion_link_previews_enabled') === '1';
+            if (themeChanged) {
+                const theme = readThemePref();
+                applyTheme(theme);
+                const picker = document.getElementById('settings-theme');
+                if (picker) picker.value = theme;
+            }
             if (localeChanged) { try { setLocale(localeChanged); } catch (_) { /* stays on reload */ } }
         }
 
@@ -1403,6 +1415,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const { muteThread, unmuteThread } = createMute({
             getMutedThreads: () => mutedThreads,
             onMutesChanged: () => { podWriteMutes([...mutedThreads]).catch(() => {}); },   // R64
+            onPersistenceFailure: () => showToast(t('common.updateFailed')),
         });
         // @-mention autocomplete: owns its own cursor state + input listeners;
         // call mentions.attach(inputEl) once the input exists.

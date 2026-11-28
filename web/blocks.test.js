@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('./pod.js', () => ({ podWriteBlocks: vi.fn(async () => {}) }));
 
 import { createBlocks } from './blocks.js';
+import { podWriteBlocks } from './pod.js';
 
 let sent;
 function make(over = {}) {
@@ -19,6 +20,7 @@ function make(over = {}) {
 }
 
 beforeEach(() => {
+    vi.clearAllMocks();
     global.WebSocket = { OPEN: 1 };
     global.document = { getElementById: () => null };
 });
@@ -103,5 +105,31 @@ describe('reconcileFromPod', () => {
     it('ignores non-arrays', () => {
         const b = make();
         expect(() => b.reconcileFromPod(null)).not.toThrow();
+    });
+});
+
+describe('unavailable block transport', () => {
+    it('does not claim an offline block or mirror it to the pod', () => {
+        const toast=vi.fn(),changed=vi.fn();
+        const b=createBlocks({getSocket:()=>null,showToast:toast,onAfterChange:changed});
+        b.block('peer');
+        expect(b.isBlocked('peer')).toBe(false);expect(changed).not.toHaveBeenCalled();
+        expect(podWriteBlocks).not.toHaveBeenCalled();
+        expect(toast).toHaveBeenCalledWith('common.updateFailed');
+    });
+    it('keeps a block when unblock cannot be sent, then allows a retry', () => {
+        const socket={readyState:1,send:vi.fn()};
+        const b=createBlocks({getSocket:()=>socket});b.block('peer');
+        socket.readyState=3;b.unblock('peer');expect(b.isBlocked('peer')).toBe(true);
+        socket.readyState=1;b.unblock('peer');expect(b.isBlocked('peer')).toBe(false);
+    });
+    it('contains a synchronous send exception and keeps state retryable', () => {
+        const socket={readyState:1,send:()=>{throw Error('closed during send');}};
+        const b=createBlocks({getSocket:()=>socket});
+        expect(()=>b.block('peer')).not.toThrow();expect(b.isBlocked('peer')).toBe(false);
+    });
+    it('does not change state when a socket adapter explicitly rejects a send', () => {
+        const b=createBlocks({getSocket:()=>({readyState:1,send:()=>false})});
+        b.block('peer');expect(b.isBlocked('peer')).toBe(false);
     });
 });

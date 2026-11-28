@@ -17,13 +17,15 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
 
     function _send(cmd, webid) {
         const s = getSocket();
-        if (s?.readyState === WebSocket.OPEN) s.send(JSON.stringify({ cmd, webid }));
+        if (s?.readyState !== WebSocket.OPEN) return false;
+        try { return s.send(JSON.stringify({ cmd, webid })) !== false; }
+        catch { return false; }
     }
 
     function block(webid) {
         if (!webid || blocked.has(webid)) return;
+        if (!_send('block', webid)) { showToast?.(t('common.updateFailed')); return false; }
         blocked.add(webid);
-        _send('block', webid);
         podWriteBlocks([...blocked]).catch(() => {});   // opt-in (no-op unless synced)
         showToast?.(t('blocks.blocked'));
         onAfterChange?.();
@@ -31,8 +33,8 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
 
     function unblock(webid) {
         if (!webid || !blocked.has(webid)) return;
+        if (!_send('unblock', webid)) { showToast?.(t('common.updateFailed')); return false; }
         blocked.delete(webid);
-        _send('unblock', webid);
         podWriteBlocks([...blocked]).catch(() => {});
         showToast?.(t('blocks.unblocked'));
         onAfterChange?.();
@@ -50,8 +52,7 @@ export function createBlocks({ getSocket, showToast, onAfterChange }) {
     }
 
     function requestBlocks() {
-        const s = getSocket();
-        if (s?.readyState === WebSocket.OPEN) s.send(JSON.stringify({ cmd: 'list_blocks' }));
+        return _send('list_blocks');
     }
 
     // Pod hydrate: block anything the pod has that this device doesn't. We do
