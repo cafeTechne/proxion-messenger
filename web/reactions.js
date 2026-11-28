@@ -21,19 +21,38 @@ import { icon } from './icons.js';
 // emoji) names our own reaction for remove_reaction (its token, if sealed).
 // send (optional): queues reactions while offline (connection.js
 // socketSendOrQueue) so they go out on reconnect instead of being dropped.
-export function createReactions({ getSocket, getActiveView, getSelfWebId, getMessageReactions, getRoomEmojiMap, getMessageTs, getRemoteRoom, resolveName, sealReaction, wireEmoji, onSealFailed, send = null, canReact = () => true, onUnavailable = () => {}, saveReaction = null, getPodReactions = () => null, onSaveFailed = () => {}, getSessionId = getSelfWebId, canVotePoll = canReact, saveVote = null, getPollState = () => null, onVoteFailed = () => {} }) {
+export function createReactions({ getSocket = () => null, getActiveView, getSelfWebId, getMessageReactions, getRoomEmojiMap, getMessageTs, getRemoteRoom, resolveName, sealReaction, wireEmoji, onSealFailed, send = null, canReact = () => true, onUnavailable = () => {}, saveReaction = null, getPodReactions = () => null, onSaveFailed = () => {}, getSessionId = getSelfWebId, canVotePoll = canReact, saveVote = null, getPollState = () => null, onVoteFailed = () => {}, getViewRevision = () => 0 }) {
     const state = { lastEmojiMsgId: null };
     const pending = new Map();
+    let epoch = 0, pickerEpoch = 0;
+    function capture(permission = canReact) {
+        const view = { ...getActiveView() }, session = getSessionId(), actor = getSelfWebId();
+        const socket = getSocket(), revision = getViewRevision(), stamp = epoch;
+        return { view, session, current: () => stamp === epoch && session === getSessionId()
+            && actor === getSelfWebId() && socket === getSocket() && revision === getViewRevision()
+            && view.id === getActiveView()?.id && view.type === getActiveView()?.type
+            && (view.peerWebid || view.peerDid || '') === (getActiveView()?.peerWebid || getActiveView()?.peerDid || '') && permission() };
+    }
+    function closePicker() {
+        pickerEpoch++;
+        const picker = document.getElementById('emoji-picker');
+        if (picker) picker.style.display = 'none';
+        state.lastEmojiMsgId = null; state._pickerView = null; state._pickerContext = null;
+    }
+    function reset() { epoch++; closePicker(); state._emojiOpener = null; failedVotes.clear(); }
+
     function _savePodReaction(view, mid, emoji, add) {
         if (!saveReaction) return null;
-        const session = getSessionId();
+        const operation = capture(), session = operation.session;
         const key = JSON.stringify([session, view.type, view.id, mid, emoji, add]);
         if (pending.has(key)) return pending.get(key);
-        const saving = saveReaction(view, mid, emoji, add);
+        let saving;
+        try { saving = saveReaction(view, mid, emoji, add); }
+        catch { saving = Promise.resolve({ ok: false }); }
         if (!saving) return null;
         const task = Promise.resolve(saving).catch(() => ({ ok: false })).then(result => {
             const current = getActiveView();
-            if (!result?.ok && result?.reason !== 'account_changed' && getSessionId() === session && current?.id === view.id && current?.type === view.type) onSaveFailed(result);
+            if (!result?.ok && result?.reason !== 'account_changed' && operation.current() && current?.id === view.id && current?.type === view.type) onSaveFailed(result);
             return result;
         }).finally(() => { if (pending.get(key) === task) pending.delete(key); });
         pending.set(key, task);
@@ -44,12 +63,14 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
     const voteKey = (view, mid, session = getSessionId()) => JSON.stringify([session, view?.type, view?.id, mid]);
     function _savePodVote(view, mid, choice, expectedRevision = null) {
         if (!saveVote) return null;
-        const session = getSessionId(), key = voteKey(view, mid, session);
+        const operation = capture(canVotePoll), session = operation.session, key = voteKey(view, mid, session);
         if (pendingVotes.has(key)) return pendingVotes.get(key);
         const revision = expectedRevision || getPollState(mid)?.poll_revision;
-        const saving = revision ? saveVote(view, mid, choice, revision) : saveVote(view, mid, choice);
+        let saving;
+        try { saving = revision ? saveVote(view, mid, choice, revision) : saveVote(view, mid, choice); }
+        catch { saving = Promise.resolve({ ok: false }); }
         if (!saving) return null;
-        const current = () => session === getSessionId() && getActiveView()?.id === view.id && getActiveView()?.type === view.type;
+        const current = operation.current;
         const task = Promise.resolve(saving).catch(() => ({ ok: false })).then(result => {
             if (result?.ok) failedVotes.delete(key);
             else if (current() && result?.reason !== 'account_changed') {
@@ -268,9 +289,11 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
         if (!_canAct()) return;
         const picker = document.getElementById("emoji-picker");
         if (state.lastEmojiMsgId === msgId && picker.style.display === "grid") {
-            picker.style.display = "none";
+            closePicker();
             return;
         }
+        const stamp = ++pickerEpoch, operation = capture();
+        state._pickerContext = operation;
         state.lastEmojiMsgId = msgId;
         state._pickerView = { ...getActiveView() };
         state._pickerSession = getSessionId();
@@ -320,7 +343,7 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
                 else if (e.key === "End") next = btns.length - 1;
                 else if (e.key === "Escape") {
                     e.preventDefault();
-                    picker.style.display = "none";
+                    closePicker();
                     const opener = state._emojiOpener;
                     if (opener && document.contains(opener)) { try { opener.focus(); } catch { /* gone */ } }
                     return;
@@ -329,7 +352,7 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
             });
         }
         if (typeof requestAnimationFrame !== "undefined" && typeof picker.querySelector === "function") {
-            requestAnimationFrame(() => { picker.querySelector("button")?.focus(); });
+            requestAnimationFrame(() => { if (stamp === pickerEpoch && operation.current() && picker.style.display === "grid") picker.querySelector("button")?.focus(); });
         }
     }
 
@@ -338,7 +361,9 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
         const mid = msgId || state.lastEmojiMsgId;
         const picker = document.getElementById("emoji-picker");
         const _pickerWasOpen = picker.style.display !== "none";
-        picker.style.display = "none";
+        const pickerContext = state._pickerContext;
+        closePicker();
+        if (_pickerWasOpen && pickerContext && !pickerContext.current()) return;
         // Return focus to the message the picker was opened from (keyboard flow).
         if (_pickerWasOpen && state._emojiOpener && document.contains(state._emojiOpener)) {
             try { state._emojiOpener.focus(); } catch { /* gone */ }
@@ -348,8 +373,7 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
         // Guard like removeReaction — the thread may have closed while the picker
         // was open; without this activeView.type below throws.
         if (!activeView || !mid) return;
-        if (_pickerWasOpen && state._pickerView && (state._pickerSession !== getSessionId()
-            || state._pickerView.id !== activeView.id || state._pickerView.type !== activeView.type)) return;
+        const operation = capture();
         const saved = _savePodReaction({ ...activeView }, mid, emoji, true);
         if (saved) return saved;
         const payload = {
@@ -362,9 +386,9 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
         else payload.room_id = activeView.id;
 
         if (isDm && sealReaction) {
-            return Promise.resolve().then(() => sealReaction(activeView, mid, emoji))
-                .then((sealed) => { _safeSend(sealed ? { ...payload, ...sealed } : payload); })
-                .catch(() => { if (onSealFailed) onSealFailed(); });
+            return Promise.resolve().then(() => operation.current() ? sealReaction(operation.view, mid, emoji, { current: operation.current }) : null)
+                .then((sealed) => _safeSend(sealed ? { ...payload, ...sealed } : payload, operation.current))
+                .catch(() => { if (operation.current()) onSealFailed?.(); });
         }
         _safeSend(payload);
     }
@@ -372,13 +396,18 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
     // With a queueing send, hand it over (it waits for the connection).
     // Otherwise only send on an OPEN socket: a raw .send() on a CONNECTING
     // socket throws InvalidStateError and on CLOSING/CLOSED it is discarded.
-    function _safeSend(payload) {
-        if (send) { send(payload); return true; }
-        const s = getSocket();
-        const OPEN = (typeof WebSocket !== 'undefined' && WebSocket.OPEN) || 1;
-        if (!s || s.readyState !== OPEN) return false;
-        s.send(JSON.stringify(payload));
-        return true;
+    function _safeSend(payload, current = () => true) {
+        if (!current()) return false;
+        try {
+            if (send) {
+                if (send(payload) === false) throw Error('send_refused');
+            } else {
+                const socket = getSocket();
+                if (!socket || socket.readyState !== 1) throw Error('offline');
+                socket.send(JSON.stringify(payload));
+            }
+            return true;
+        } catch { if (current()) onSaveFailed({ reason: 'offline' }); return false; }
     }
 
     function removeReaction(emoji, msgId) {
@@ -397,5 +426,5 @@ export function createReactions({ getSocket, getActiveView, getSelfWebId, getMes
         _safeSend(payload);
     }
 
-    return { handleReactionEvent, renderReactions, togglePicker, addEmoji, removeReaction, votePoll, state };
+    return { handleReactionEvent, renderReactions, togglePicker, addEmoji, removeReaction, votePoll, closePicker, reset, state };
 }

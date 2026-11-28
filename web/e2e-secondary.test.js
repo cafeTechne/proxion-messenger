@@ -418,3 +418,20 @@ describe('durable secondary file preparation', () => {
         } finally { spy.mockRestore(); }
     });
 });
+
+it('does not persist an old reaction token into a replacement account after encryption', async () => {
+    let finish, account = 'alice'; const storage = memStore();
+    const tokens = createReactionTokens({ storage, key: () => 'tokens-' + account });
+    const secondary = createSecondaryCrypto({ tokens, isKeyed: () => true, isSelf: () => false,
+        decrypt: vi.fn(), encrypt: () => new Promise(resolve => { finish = resolve; }) });
+    const pending = secondary.sealReaction(viewAtAlice, 'private-message', '🔥', { current: () => account === 'alice' });
+    account = 'bob'; finish({ ciphertext: 'ct', nonce: 'nonce', msgNum: 1, pn: 0, ratchetPub: 'pub' });
+    await expect(pending).rejects.toThrow();
+    expect(storage.getItem('tokens-bob')).toBeNull(); expect(storage.getItem('tokens-alice')).toBeNull();
+});
+it('refuses a reaction before encryption when its caller context is already stale', async () => {
+    const encrypt = vi.fn(), tokens = createReactionTokens({ storage: memStore(), key: 'tokens' });
+    const secondary = createSecondaryCrypto({ encrypt, tokens, isKeyed: () => true, isSelf: () => false });
+    await expect(secondary.sealReaction(viewAtAlice, 'message', '🔥', { current: () => false })).rejects.toThrow();
+    expect(encrypt).not.toHaveBeenCalled();
+});

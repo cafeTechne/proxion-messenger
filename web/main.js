@@ -494,7 +494,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -503,6 +503,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetProfile();
             _resetEditing();
             _resetTyping();
+            _resetReactions();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -764,7 +765,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Reactions / emoji picker: destructured into same-named bindings.
         // messageReactions stays host-owned (the message loader populates it);
         // it is injected by reference and mutated in place, never reassigned.
-        const { handleReactionEvent, renderReactions, togglePicker, addEmoji, removeReaction, votePoll } =
+        const { handleReactionEvent, renderReactions, togglePicker, addEmoji, removeReaction, votePoll, reset: resetReactions, closePicker: closeReactionPicker } =
             createReactions({
                 getSocket: () => socket, getActiveView: () => activeView,
                 getSelfWebId: () => selfWebId, getMessageReactions: () => messageReactions,
@@ -778,7 +779,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 // { container } so the reaction mirror targets the right pod.
                 getRemoteRoom: (id) => _remoteRooms[id],
                 resolveName: (w) => resolvePeerName(w),
-                sealReaction: (view, mid, emoji) => secondary.sealReaction(view, mid, emoji),
+                sealReaction: (view, mid, emoji, options) => secondary.sealReaction(view, mid, emoji, options),
                 wireEmoji: (mid, emoji) => secondary.reactionWireEmoji(mid, emoji),
                 onSealFailed: _onSealFailed,
                 canReact: () => _conversationSupports('reactions'),
@@ -786,7 +787,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 saveVote: (view, id, choice, expected) => _isPodRoomView(view) ? _savePodVote(view, id, choice, expected) : null,
                 getPollState: id => messageMap[id],
                 onVoteFailed: result => showToast(t(result?.reason === 'poll_changed' ? 'poll.changedRetry' : 'poll.voteFailed')),
-                getSessionId: () => _webRoomSessionId(),
+                getSessionId: () => JSON.stringify([_webRoomSessionId(), _outgoingScope(), _outgoingGeneration()]),
+                getViewRevision: () => _referenceViewRevision,
                 saveReaction: (view, mid, emoji, add) => mid?.startsWith('native:') ? _nativeReactions.save(view, mid, emoji, add) : _isPodRoomView(view)
                     ? _changePodRoomMessage(view, mid, { kind: add ? 'react' : 'unreact', content: emoji }) : null,
                 getPodReactions: mid => _isPodRoomView(activeView) ? (messageMap[mid]?.reactions ?? null) : null,
@@ -794,6 +796,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 onUnavailable: () => showToast(t('error.transportUnsupported')),
                 send: _sendOrQueue,
             });
+        _resetReactions = resetReactions;
+        _closeReactionPicker = closeReactionPicker;
         // Standalone modals (forward / schedule / integrations / search results).
         const {
             openForwardModal, openSchedulePicker, openIntegrationsPanel, renderSearchResults,
@@ -1865,7 +1869,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             addRoomToSidebar, renameRoomInSidebar, populateSidebar, _navigateToThread,
         } = createView({
             getSocket: () => socket,
-            setActiveView: (v) => { _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
+            setActiveView: (v) => { _closeReactionPicker(); _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
             setMessageMap: (m) => { messageMap = m; },
             setAllMessages: (a) => { allMessages = a; },
             setCurrentRoomMembers: (c) => { currentRoomMembers = c; },
@@ -7991,7 +7995,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         composerEmoji.attach(document.getElementById("message-input"));
         // R59E: saved messages (private bookmarks)
         const savedMsgs = createSaved({ showToast, getScope: _referenceScope, navigateReference: reference => _referenceNavigation.navigate(reference) });
-        _resetReferencePanels = () => { _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); edit.reset(); closeContactProfile(); typing.reset(); };
+        _resetReferencePanels = () => { _closeReactionPicker(); _referenceNavigation.cancel(); _resetForwardPanel(); closeCallPreview(); savedMsgs.reset(); closeSearch(); edit.reset(); closeContactProfile(); typing.reset(); };
         savedMsgs.wireSaved();
         // Re-render the Saved list after a deleted/expired message took its bookmark.
         function _refreshSavedPanel(removed) {

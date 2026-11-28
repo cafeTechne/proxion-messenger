@@ -24,6 +24,8 @@ function make(over = {}) {
     getActiveView: () => (over.activeView === undefined ? { type: 'local_room', id: 'room-1' } : over.activeView),
     getSelfWebId: () => over.selfWebId ?? 'did:key:zSelf',
     getMessageReactions: () => messageReactions,
+    sealReaction: over.sealReaction, onSealFailed: over.onSealFailed, send: over.send,
+    canReact: over.canReact, getViewRevision: over.getViewRevision,
     saveVote: over.saveVote, onVoteFailed: over.onVoteFailed, getPollState: over.getPollState, canVotePoll: over.canVotePoll, onUnavailable: over.onUnavailable, getSessionId: over.getSessionId, saveReaction: over.saveReaction, onSaveFailed: over.onSaveFailed, getPodReactions: over.getPodReactions,
   });
   return { r, sent, messageReactions };
@@ -426,4 +428,63 @@ describe('retrying an uncertain vote response', () => {
     expect(saveVote).toHaveBeenLastCalledWith({ type: 'local_room', id: 'room-1' }, 'm1', '', 'version');
     expect(retry).toBe(null); expect(h.sent).toEqual([]);
   });
+});
+
+
+describe('deferred reaction ownership and admission', () => {
+  it.each(['account', 'socket', 'view', 'revision', 'capability', 'reset'])('does not send a seal completed after %s changes', async change => {
+    let resolve, session = 'alice', revision = 1, allowed = true;
+    const options = { activeView: { type: 'dm', id: 'bob' }, getSessionId: () => session,
+      getViewRevision: () => revision, canReact: () => allowed,
+      sealReaction: () => new Promise(r => { resolve = r; }) };
+    const { r, sent } = make(options); const done = r.addEmoji('👍', 'one'); await Promise.resolve();
+    if (change === 'account') session = 'carol';
+    if (change === 'socket') options.socket = { readyState: 1, send: vi.fn() };
+    if (change === 'view') options.activeView.id = 'someone-else';
+    if (change === 'revision') revision++;
+    if (change === 'capability') allowed = false;
+    if (change === 'reset') r.reset();
+    resolve({ emoji: 'sealed-token' }); await done;
+    expect(sent).toEqual([]); if (options.socket) expect(options.socket.send).not.toHaveBeenCalled();
+  });
+  it('suppresses an old-account seal rejection', async () => {
+    let reject, session = 'alice'; const onSealFailed = vi.fn();
+    const { r } = make({ activeView: { type: 'dm', id: 'bob' }, getSessionId: () => session, onSealFailed,
+      sealReaction: () => new Promise((resolve, fail) => { reject = fail; }) });
+    const done = r.addEmoji('👍', 'one'); await Promise.resolve(); session = 'carol'; reject(Error('failed')); await done;
+    expect(onSealFailed).not.toHaveBeenCalled();
+  });
+  it.each(['reaction', 'vote'])('handles a thrown %s adapter without gateway fallback and permits retry', async kind => {
+    const failure = vi.fn(), adapter = vi.fn().mockImplementationOnce(() => { throw Error('offline'); }).mockResolvedValue({ ok: true });
+    const { r, sent } = make(kind === 'vote' ? { saveVote: adapter, onVoteFailed: failure } : { saveReaction: adapter, onSaveFailed: failure });
+    await (kind === 'vote' ? r.votePoll('one', '1️⃣') : r.addEmoji('👍', 'one'));
+    expect(failure).toHaveBeenCalledOnce(); expect(sent).toEqual([]);
+    await (kind === 'vote' ? r.votePoll('one', '1️⃣') : r.addEmoji('👍', 'one'));
+    expect(adapter).toHaveBeenCalledTimes(2);
+  });
+  it.each(['false', 'throw'])('reports refused reaction send admission: %s', async kind => {
+    const onSaveFailed = vi.fn(); const { r } = make({ onSaveFailed, send: () => { if (kind === 'throw') throw Error('closed'); return false; } });
+    await r.addEmoji('👍', 'one'); expect(onSaveFailed).toHaveBeenCalledOnce();
+  });
+});
+it('does not steal focus when a picker animation frame runs after close', () => {
+  let frame; const focus = vi.fn(); const picker = { style: {}, offsetWidth: 160, offsetHeight: 100, querySelector: () => ({ focus }) };
+  global.document.getElementById = () => picker;
+  vi.stubGlobal('requestAnimationFrame', callback => { frame = callback; });
+  try {
+    const { r } = make(); r.togglePicker('one', 20, 20); r.closePicker(); frame();
+    expect(focus).not.toHaveBeenCalled(); expect(r.state.lastEmojiMsgId).toBeNull();
+  } finally { vi.unstubAllGlobals(); }
+});
+it('sends a completed current seal to the captured DM exactly once', async () => {
+  const sealReaction = vi.fn(async () => ({ emoji: 'sealed', e2e: true }));
+  const { r, sent } = make({ activeView: { type: 'dm', id: 'bob' }, sealReaction });
+  await r.addEmoji('👍', 'one');
+  expect(sent).toEqual([{ cmd: 'add_reaction', message_id: 'one', emoji: 'sealed', e2e: true, cert_id: 'bob' }]);
+});
+it('does not restore stale picker focus after an account change', () => {
+  let session = 'alice'; const focus = vi.fn(), opener = { focus }, picker = { style: {}, offsetWidth: 160, offsetHeight: 100 };
+  global.document.getElementById = () => picker; global.document.activeElement = opener; global.document.contains = () => true;
+  const { r, sent } = make({ getSessionId: () => session }); r.togglePicker('one', 20, 20); session = 'bob';
+  r.addEmoji('👍'); expect(focus).not.toHaveBeenCalled(); expect(sent).toEqual([]);
 });

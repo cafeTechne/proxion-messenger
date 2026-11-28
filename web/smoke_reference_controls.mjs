@@ -43,7 +43,11 @@ try {
     step = 'send-and-edit'; await page.type('#message-input', 'reference-original'); await page.keyboard.press('Enter');
     await wait(() => [...document.querySelectorAll('#message-feed .message')].some(el => el.textContent.includes('reference-original') && !el.classList.contains('msg-pending')));
     const id = await page.evaluate(() => [...document.querySelectorAll('#message-feed .message')].find(el => el.textContent.includes('reference-original')).dataset.messageId);
-    await menu(id, 'ctx-edit'); await page.waitForSelector('.edit-input');
+    step = 'reaction-picker-navigation'; await menu(id, 'ctx-react');
+    await wait(() => document.getElementById('emoji-picker')?.style.display === 'grid'); await open(second);
+    if (await page.evaluate(() => document.getElementById('emoji-picker')?.style.display !== 'none')) throw Error('Reaction picker survived conversation replacement');
+    await open(first);
+    step = 'edit'; await menu(id, 'ctx-edit'); await page.waitForSelector('.edit-input');
     await page.evaluate(() => { document.querySelector('.edit-input').value = 'reference-edited'; }); await click('.edit-confirm-btn');
     await wait(id => document.getElementById('msg-' + id)?.textContent.includes('reference-edited') && !document.querySelector('.edit-input'), id);
     step = 'pin'; await menu(id, 'ctx-pin'); await click('#pin-panel-btn');

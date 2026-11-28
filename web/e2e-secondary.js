@@ -384,11 +384,13 @@ export function createSecondaryCrypto({ encrypt, decrypt, isKeyed, isSelf, token
         return hdr;
     }
 
-    async function sealReaction(view, messageId, emoji) {
+    async function sealReaction(view, messageId, emoji, { current = () => true } = {}) {
+        if (!current()) throw new SealedError('reaction context changed');
         const peer = sealPeer(view);
         if (!peer) return null;
         const tok = newReactionToken();
-        const hdr = await sealSecondary(encrypt, peer, KIND_REACT, reactionBody(messageId, emoji, tok));
+        const hdr = await sealSecondary(encrypt, peer, KIND_REACT, reactionBody(messageId, emoji, tok), { current });
+        if (!current()) throw new SealedError('reaction context changed');
         tokens.put(tok, { e: emoji, m: messageId, own: true });
         return { ...hdr, emoji: tok };
     }
