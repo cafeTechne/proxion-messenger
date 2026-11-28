@@ -220,3 +220,15 @@ describe('delivery flag (undelivered sends survive a reload)', () => {
     expect(await dmHistoryUndelivered()).toHaveLength(0);
   });
 });
+
+describe('pairing history import account boundary',()=>{
+ it('does not import later records into a replacement account',async()=>{
+  _h.acct='import-a';const put=IDBObjectStore.prototype.put;
+  const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(function(...args){const req=put.apply(this,args);req.addEventListener('success',()=>{_h.acct='import-b';});return req;});
+  try {await dmHistoryImport([{message_id:'one',thread_id:'pair',content:'private-a'},{message_id:'two',thread_id:'pair',content:'private-a2'}]);expect(await dmHistoryLoad('pair')).toEqual([]);}finally{spy.mockRestore();}
+ });
+ it('does not count a failed durable write as an imported record',async()=>{
+  const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(()=>{throw Error('quota');});
+  try {expect(await dmHistoryImport([{message_id:'failed-import',thread_id:'pair',content:'x'}])).toBe(0);}finally{spy.mockRestore();}
+ });
+});

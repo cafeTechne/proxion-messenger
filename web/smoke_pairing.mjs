@@ -134,6 +134,8 @@ try {
   await pageP.waitForFunction(
     () => getComputedStyle(document.getElementById('device-link-approve-row')).display !== 'none',
     { timeout: 10000 }).catch(() => fail('primary never received the pairing request'));
+  await pageP.waitForFunction(() => /^\d{8}$/.test(document.getElementById('device-link-safety').textContent.trim()), { timeout:10000 });
+  await pageN.waitForFunction(() => /^\d{8}$/.test(document.getElementById('pair-device-safety').textContent.trim()), { timeout:10000 });
   const safetyP = await pageP.evaluate(() => document.getElementById('device-link-safety').textContent.trim());
   const safetyN = await pageN.evaluate(() => document.getElementById('pair-device-safety').textContent.trim());
   if (!safetyP || safetyP !== safetyN) fail(`safety codes mismatch: primary=${safetyP} newdevice=${safetyN}`);

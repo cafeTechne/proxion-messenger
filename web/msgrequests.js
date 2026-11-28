@@ -11,12 +11,12 @@ import { t } from './i18n.js';
 
 // A stable, id-safe key for a WebID (used in element ids).
 export function requestKey(webid) {
-    let h = 0;
-    for (let i = 0; i < webid.length; i++) h = (Math.imul(31, h) + webid.charCodeAt(i)) | 0;
-    return 'mrq-' + (h >>> 0).toString(36) + '-' + webid.length;
+    return 'mrq-' + String(webid).split('').map(c => c.charCodeAt(0).toString(16)).join('-');
 }
 
-export function createMessageRequests({ onAccept, onDecline, doc } = {}) {
+export function createMessageRequests({ onAccept, onDecline, doc, getScope = () => '', onFailure = () => {} } = {}) {
+    let scope, epoch = 0;
+    const running = new Map();
     const _pending = new Map();   // webid -> { from_webid, from_display_name }
     const _d = () => doc || (typeof document !== 'undefined' ? document : null);
 
@@ -48,8 +48,14 @@ export function createMessageRequests({ onAccept, onDecline, doc } = {}) {
         _refreshSection();
     }
 
+    function reset() {
+        epoch++; running.clear();
+        for (const webid of [..._pending.keys()]) remove(webid);
+    }
+    function syncScope() { const next = getScope(); if (scope !== next) { reset(); scope = next; } }
     // A request is shown once per sender, however many drops are waiting.
     function add(req) {
+        syncScope();
         if (!req || typeof req.from_webid !== 'string' || _pending.has(req.from_webid)) return false;
         _pending.set(req.from_webid, { from_webid: req.from_webid, from_display_name: req.from_display_name || '' });
         _render(_pending.get(req.from_webid));
@@ -64,16 +70,29 @@ export function createMessageRequests({ onAccept, onDecline, doc } = {}) {
     }
 
     function handleClick(e) {
-        const btn = e.target && e.target.closest && e.target.closest('[data-mr-action]');
-        if (!btn) return;
-        const card = btn.closest('[data-mr-webid]');
-        const webid = card && card.dataset.mrWebid;
+        syncScope();
+        const btn = e.target?.closest?.('[data-mr-action]');
+        if (!btn || !['accept', 'decline'].includes(btn.dataset.mrAction)) return;
+        const card = btn.closest('[data-mr-webid]'), webid = card?.dataset.mrWebid;
         const req = webid && _pending.get(webid);
         if (!req) return;
-        remove(webid);
-        if (btn.dataset.mrAction === 'accept') onAccept?.(req);
-        else onDecline?.(req);
+        if (running.has(webid)) return running.get(webid);
+        const owner = getScope(), stamp = epoch;
+        const current = () => owner === getScope() && stamp === epoch && _pending.get(webid) === req;
+        const finish = result => {
+            if (!current()) return false;
+            if (result === false || result?.ok === false) { onFailure(); return false; }
+            remove(webid); return true;
+        };
+        let result;
+        try { result = (btn.dataset.mrAction === 'accept' ? onAccept : onDecline)?.(req); }
+        catch { if (current()) onFailure(); return false; }
+        if (!result?.then) return finish(result);
+        const task = Promise.resolve(result).then(finish, () => { if (current()) onFailure(); return false; })
+            .finally(() => { if (running.get(webid) === task) running.delete(webid); });
+        running.set(webid, task);
+        return task;
     }
 
-    return { add, remove, handleClick, has: (w) => _pending.has(w), list: () => [..._pending.values()] };
+    return { reset, add, remove, handleClick, has: (w) => { syncScope(); return _pending.has(w); }, list: () => { syncScope(); return [..._pending.values()]; } };
 }

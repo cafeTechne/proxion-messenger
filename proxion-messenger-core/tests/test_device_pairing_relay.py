@@ -327,3 +327,32 @@ async def test_revoked_device_cannot_pair_again(gateway, noauth_env):
     assert _last(ws_device, "pairing_invalid")["reason"] == "device_revoked"
     assert _last(ws_primary, "pairing_request") is None
     assert device_did in gateway._revoked_dids
+
+
+@pytest.mark.asyncio
+async def test_pairing_start_echoes_its_request_id(gateway, noauth_env):
+    primary = _mock_ws()
+    await _register(gateway, primary, _did(Ed25519PrivateKey.generate()))
+    await gateway.process_command(primary, {"cmd": "pair_start", "request_id": "start-correlation"})
+    assert _last(primary, "pairing_started").get("request_id") == "start-correlation"
+
+
+@pytest.mark.asyncio
+async def test_pairing_approval_identifies_its_code(gateway, noauth_env):
+    account, device = Ed25519PrivateKey.generate(), Ed25519PrivateKey.generate()
+    primary, receiver = _mock_ws(), _mock_ws()
+    await _register(gateway, primary, _did(account))
+    await gateway.process_command(primary, {"cmd": "pair_start"})
+    code = _last(primary, "pairing_started")["pairing_code"]
+    await gateway.process_command(receiver, {"cmd": "pair_submit", "pairing_code": code, "device_did": _did(device)})
+    await gateway.process_command(primary, {"cmd": "pair_approve", "pairing_code": code, "delegation_cert": issue_device_cert(account, _did(device))})
+    assert _last(receiver, "pairing_approved").get("pairing_code") == code
+
+
+@pytest.mark.asyncio
+async def test_invalid_pair_submission_is_correlated(gateway, noauth_env):
+    receiver = _mock_ws()
+    await gateway.process_command(receiver, {"cmd": "pair_submit", "pairing_code": "missing", "device_did": _did(Ed25519PrivateKey.generate()), "request_id": "submit-correlation"})
+    event = _last(receiver, "pairing_invalid")
+    assert event.get("pairing_code") == "missing"
+    assert event.get("request_id") == "submit-correlation"

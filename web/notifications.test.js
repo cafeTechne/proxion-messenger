@@ -273,3 +273,12 @@ describe('notification permission is asked in context', () => {
     expect(src).toMatch(/_sendInFlight = true;[\s\S]{0,200}_askNotifInContext\(\);/);
   });
 });
+
+describe('foreground notification lifecycle',()=>{
+ it('contains constructor failure on platforms that require service-worker notifications',()=>{global.Notification=Object.assign(function(){throw Error('unsupported constructor');},{permission:'granted'});global.window.Notification=global.Notification;expect(()=>make().showOsNotification('a','b','c')).not.toThrow();});
+ it('does not navigate an old notification after account replacement',()=>{let scope='a',n;global.Notification=Object.assign(function(){n=this;this.close=vi.fn();},{permission:'granted'});global.window={Notification:global.Notification,focus:vi.fn()};const navigate=vi.fn(),notify=createNotifications({getSoundEnabled:()=>false,navigateToThread:navigate,getScope:()=>scope});notify.showOsNotification('a','b','thread');scope='b';n.onclick();expect(navigate).not.toHaveBeenCalled();});
+ it('keeps a repeated toast paused while the pointer remains over it',()=>{const n=make();n.showToast('repeat');const t=container.children[0];t.fire('mouseenter');n.showToast('repeat');vi.advanceTimersByTime(10000);expect(t.removed).toBe(false);});
+ it('does not merge identical text with different actions',()=>{const n=make();n.showToast('Retry','error',{action:{label:'One',onClick:vi.fn()}});n.showToast('Retry','error',{action:{label:'Two',onClick:vi.fn()}});expect(container.children).toHaveLength(2);});
+ it('does not run a retained action after its toast was removed',()=>{const action=vi.fn(),n=make();n.showToast('Retry','error',{action:{label:'Retry',onClick:action}});const t=container.children[0],button=t.children.find(c=>c.classes.has('toast__action'));closeOf(t).fire('click');button.fire('click');expect(action).not.toHaveBeenCalled();});
+ it('closes its AudioContext when the sound ends',()=>{let osc;const close=vi.fn(async()=>{});global.window.AudioContext=function(){this.state='running';this.currentTime=0;this.destination={};this.close=close;this.createGain=()=>({gain:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){}});this.createOscillator=()=>osc={frequency:{setValueAtTime(){},exponentialRampToValueAtTime(){}},connect(){},start(){},stop(){}};};make().playNotificationSound();osc.onended?.();expect(close).toHaveBeenCalledOnce();});
+});

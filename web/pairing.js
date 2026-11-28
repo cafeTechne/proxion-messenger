@@ -1,209 +1,176 @@
-// pairing.js — multi-device linking UX (delegation model).
-//
-// Primary device: "Link a device" -> pair_start -> show a QR/code. When a new
-// device submits, confirm its safety code, sign a delegation cert with the
-// primary's clientDid key, and pair_approve.
-//
-// New device: enter/scan the pairing code -> pair_submit its own freshly-minted
-// clientDid -> on approval, store the relayed cert and reload; on reconnect the
-// register path attaches the cert and the gateway admits it AS the account.
-//
-// A factory in the main.js idiom. Reassignable host state (socket, identity key)
-// is read live via getters; issueDeviceCert is imported directly.
+// Account-scoped device linking. Certificates never leave the primary until
+// signing/history export still match the code/device the user reviewed.
 import { t } from './i18n.js';
-import { issueDeviceCert } from './device-cert.js';
+import { issueDeviceCert, verifyDeviceCert } from './device-cert.js';
 
-export function createPairing({
-    getSocket, getClientDid, getIdentityPrivKey, getGatewayUrl,
-    showToast, refreshDevices,
-    // E5 slice 1: hand recent DM history to the new device over the pairing
-    // channel. getHistoryBundle (primary) returns an array of plaintext records;
-    // importHistoryBundle (new device) stores them before reload. Both optional.
-    getHistoryBundle, importHistoryBundle,
-}) {
-    // active pairing context: primary {code, deviceDid} | new device {asNew, code}
+export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, getGatewayUrl,
+    showToast, refreshDevices, getHistoryBundle, importHistoryBundle, getScope = () => '' }) {
     const state = { active: null };
-
-    const $ = (id) => document.getElementById(id);
-    function _show(id) { const el = $(id); if (el) el.style.display = 'flex'; }
-    function _hide(id) { const el = $(id); if (el) el.style.display = 'none'; }
-    function _text(id, text) { const el = $(id); if (el) el.textContent = text; }
-
-    // Safety code, computed LOCALLY from a DID — never trusted from the relay.
-    // Matches the gateway's _pairing_safety_code: first 8 hex chars of the
-    // sha256 digest as an int, mod 1e6, zero-padded to 6 digits. Each endpoint
-    // derives it from the DID it can vouch for (the new device from its own
-    // clientDid, the primary from the device_did it is about to sign), so a
-    // relay that substitutes the device_did makes the two codes disagree.
-    async function _safetyCode(did) {
-        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(did || ''));
-        const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
-        // 8 digits (must stay identical to the Python _pairing_safety_code).
-        return String(parseInt(hex.slice(0, 8), 16) % 100000000).padStart(8, '0');
+    let serial = 0, reloadTimer = null;
+    const starts = new Map();
+    const $ = id => document.getElementById(id);
+    const text = (id, value) => { const el = $(id); if (el) el.textContent = value; };
+    const display = (id, value) => { const el = $(id); if (el) el.style.display = value; };
+    const fail = () => showToast(t('common.updateFailed'), 'error');
+    function context(asNew, code = null) {
+        return { asNew, code, deviceDid: null, socket: getSocket(), actor: getClientDid(),
+            scope: getScope(), requestId: `pair-${Date.now()}-${++serial}`, phase: 'starting', busy: false };
     }
-
-    // ---- Primary side --------------------------------------------------------
+    function current(ctx) {
+        return !!ctx && state.active === ctx && ctx.scope === getScope()
+            && ctx.actor === getClientDid() && ctx.socket === getSocket();
+    }
+    function matches(ev, ctx, asNew) {
+        return current(ctx) && !!ctx.asNew === asNew && (!ev.pairing_code || ev.pairing_code === ctx.code);
+    }
+    function send(ctx, cmd, fields = {}) {
+        try {
+            if (ctx?.socket?.readyState === WebSocket.OPEN)
+                return ctx.socket.send(JSON.stringify({ cmd, ...fields })) !== false;
+        } catch { /* leave the flow retryable */ }
+        return false;
+    }
+    function closeAll() {
+        clearTimeout(reloadTimer); reloadTimer = null;
+        display('device-link-modal', 'none'); display('pair-device-modal', 'none');
+        text('device-link-safety', ''); text('pair-device-safety', '');
+        state.active = null;
+    }
+    function deny() {
+        const ctx = state.active;
+        if (ctx?.code && ctx.phase !== 'complete') send(ctx, 'pair_cancel', { pairing_code: ctx.code });
+        closeAll();
+    }
     function startLinking() {
-        const socket = getSocket();
-        if (!socket) { showToast(t('pairing.notConnected'), 'error'); return; }
-        state.active = { code: null, deviceDid: null };
-        _show('device-link-modal');
-        _text('device-link-status', 'Generating a pairing code…');
-        _hide('device-link-approve-row');
+        if (state.active) deny();
+        const ctx = context(false); state.active = ctx; starts.set(ctx.requestId, ctx);
+        if (!send(ctx, 'pair_start', { request_id: ctx.requestId })) {
+            starts.delete(ctx.requestId); closeAll(); showToast(t('pairing.notConnected'), 'error'); return false;
+        }
+        display('device-link-modal', 'flex'); display('device-link-approve-row', 'none');
+        text('device-link-status', 'Generating a pairing code…'); text('device-link-code', '');
         const qr = $('device-link-qr'); if (qr) qr.innerHTML = '';
-        _text('device-link-code', '');
-        socket.send(JSON.stringify({ cmd: 'pair_start' }));
+        return true;
     }
-
-    function _onStarted(ev) {
-        if (!state.active) return;
-        state.active.code = ev.pairing_code;
-        const payload = JSON.stringify({ v: 1, gw: getGatewayUrl() || '', code: ev.pairing_code });
+    function onStarted(ev) {
+        // Legacy gateways answer in request order; updated ones echo request_id.
+        const ctx = ev.request_id ? starts.get(ev.request_id) : starts.values().next().value;
+        if (!ctx) return;
+        starts.delete(ctx.requestId);
+        if (typeof ev.pairing_code !== 'string' || !ev.pairing_code) return;
+        if (!current(ctx)) { send(ctx, 'pair_cancel', { pairing_code: ev.pairing_code }); return; }
+        ctx.code = ev.pairing_code; ctx.phase = 'waiting';
         const qr = $('device-link-qr');
         if (qr && typeof QRCode !== 'undefined') {
             qr.innerHTML = '';
-            new QRCode(qr, {
-                text: payload, width: 200, height: 200,
-                colorDark: '#0f172a', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M,
-            });
+            try { new QRCode(qr, { text: JSON.stringify({v:1,gw:getGatewayUrl()||'',code:ctx.code}),
+                width:200,height:200,colorDark:'#0f172a',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M }); } catch { /* code entry still works */ }
         }
-        _text('device-link-code', ev.pairing_code);
-        _text('device-link-status', 'Scan this on your other device, or enter the code. Expires in 5 min.');
+        text('device-link-code', ctx.code);
+        text('device-link-status', 'Scan this on your other device, or enter the code. Expires in 5 min.');
     }
-
-    function _onRequest(ev) {
-        if (!state.active) return;
-        state.active.deviceDid = ev.device_did;
-        _text('device-link-status', 'A device wants to link. Confirm this code matches:');
-        _text('device-link-safety', '');
-        _safetyCode(ev.device_did).then(code => _text('device-link-safety', code));
-        _show('device-link-approve-row');
+    async function safetyCode(did) {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(did || ''));
+        const hex = [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join('');
+        return String(parseInt(hex.slice(0,8),16)%100000000).padStart(8,'0');
     }
-
+    async function onRequest(ev) {
+        const ctx = state.active;
+        if (!matches(ev,ctx,false) || !ctx.code || typeof ev.device_did !== 'string') return;
+        if (ctx.phase === 'approving' || (ctx.deviceDid === ev.device_did && (ctx.busy || ctx.safetyReady))) return;
+        if (ctx.deviceDid && ctx.deviceDid !== ev.device_did) { deny(); fail(); return; }
+        ctx.deviceDid = ev.device_did; ctx.safetyReady = false;
+        const device = ctx.deviceDid;
+        text('device-link-status','A device wants to link. Confirm this code matches:');
+        text('device-link-safety',''); display('device-link-approve-row','none');
+        try {
+            const code = await safetyCode(device);
+            if (!current(ctx) || ctx.deviceDid !== device) return;
+            text('device-link-safety',code); ctx.safetyReady = true;
+            display('device-link-approve-row','flex');
+        } catch { if (current(ctx)) fail(); }
+    }
     async function approve() {
-        const socket = getSocket();
-        const priv = getIdentityPrivKey();
-        const accountDid = getClientDid();
-        if (!socket || !priv || !state.active || !state.active.deviceDid) return;
-        let cert;
+        const ctx = state.active, priv = getIdentityPrivKey();
+        if (!current(ctx) || ctx.asNew || !ctx.deviceDid || !ctx.safetyReady || !priv || ctx.busy) return false;
+        const device = ctx.deviceDid, code = ctx.code;
+        const valid = () => current(ctx) && ctx.deviceDid === device && ctx.code === code;
+        ctx.busy = true;
         try {
-            cert = await issueDeviceCert(priv, accountDid, state.active.deviceDid);
-        } catch (e) {
-            showToast(t('pairing.certSignFailed'), 'error');
-            return;
-        }
-        // Bundle recent DM history (best-effort, bounded) so the new device
-        // starts populated. The gateway relays it on the same authenticated
-        // channel as the cert; oversized bundles are dropped server-side so the
-        // cert always gets through.
-        let historyBundle = null;
-        if (getHistoryBundle) {
-            try { historyBundle = await getHistoryBundle(); } catch (e) { historyBundle = null; }
-        }
-        socket.send(JSON.stringify({
-            cmd: 'pair_approve', pairing_code: state.active.code, delegation_cert: cert,
-            history_bundle: historyBundle || undefined,
-        }));
-        _text('device-link-status', 'Approving…');
-        _hide('device-link-approve-row');
+            const cert = await issueDeviceCert(priv,ctx.actor,device);
+            if (!valid()) return false;
+            let bundle;
+            if (getHistoryBundle) { try { bundle = await getHistoryBundle(); } catch { /* best effort */ } }
+            if (!valid()) return false;
+            if (!send(ctx,'pair_approve',{pairing_code:code,delegation_cert:cert,history_bundle:bundle||undefined,request_id:ctx.requestId})) { fail(); return false; }
+            ctx.phase = 'approving'; text('device-link-status','Approving…'); display('device-link-approve-row','none');
+            return true;
+        } catch { if (valid()) showToast(t('pairing.certSignFailed'),'error'); return false; }
+        finally { if (valid() && ctx.phase !== 'approving') ctx.busy = false; }
     }
-
-    // Cancel any in-progress pairing on the gateway, then close. Used by Deny,
-    // the primary's Close button, and the new device's Cancel — all must release
-    // the gateway session rather than leave it live until its TTL.
-    function deny() {
-        const socket = getSocket();
-        if (socket && socket.readyState === WebSocket.OPEN && state.active && state.active.code) {
-            socket.send(JSON.stringify({ cmd: 'pair_cancel', pairing_code: state.active.code }));
-        }
-        _closeAll();
-    }
-
-    function _onApproveAck() {
-        showToast(t('pairing.deviceLinked'), 'success');
-        _closeAll();
-        if (refreshDevices) refreshDevices();
-    }
-
-    // ---- New-device side -----------------------------------------------------
     function beginAsNewDevice(code) {
-        const socket = getSocket();
-        const deviceDid = getClientDid();
-        if (!socket || !deviceDid) { showToast(t('pairing.notConnectedYet'), 'error'); return; }
-        if (!code) { showToast(t('pairing.enterCode'), 'error'); return; }
-        state.active = { asNew: true, code };
-        _text('pair-device-status', 'Contacting the other device…');
-        socket.send(JSON.stringify({ cmd: 'pair_submit', pairing_code: code, device_did: deviceDid }));
+        if (state.active) deny();
+        if (typeof code !== 'string' || !code.trim()) { showToast(t('pairing.enterCode'),'error'); return false; }
+        const ctx = context(true,code.trim()); state.active = ctx;
+        if (!ctx.actor || !send(ctx,'pair_submit',{pairing_code:ctx.code,device_did:ctx.actor,request_id:ctx.requestId})) {
+            closeAll(); showToast(t('pairing.notConnectedYet'),'error'); return false;
+        }
+        text('pair-device-status','Contacting the other device…');
+        return true;
     }
-
-    function _onSubmitted() {
-        _text('pair-device-status', 'Waiting for approval. Confirm this code matches your other device:');
-        _text('pair-device-safety', '');
-        _safetyCode(getClientDid()).then(code => _text('pair-device-safety', code));
+    async function onSubmitted(ev) {
+        const ctx = state.active;
+        if (!matches(ev,ctx,true)) return;
+        ctx.phase = 'submitted'; text('pair-device-status','Waiting for approval. Confirm this code matches your other device:');
+        text('pair-device-safety','');
+        try { const code = await safetyCode(ctx.actor); if (current(ctx) && ctx.phase === 'submitted') text('pair-device-safety',code); }
+        catch { if (current(ctx)) fail(); }
     }
-
-    async function _onApproved(ev) {
+    async function onApproved(ev) {
+        const ctx = state.active;
+        if (!matches(ev,ctx,true) || ctx.busy || ctx.phase === 'complete') return;
+        ctx.busy = true;
         try {
-            localStorage.setItem('proxion_delegation_cert', JSON.stringify(ev.delegation_cert));
-        } catch (e) { /* storage full — cert lost, user retries */ }
-        // Import the handed-over DM history (if any) BEFORE reload — it persists
-        // in IndexedDB across the reload. Best-effort; never blocks linking.
-        if (ev.history_bundle && importHistoryBundle) {
-            try { await importHistoryBundle(ev.history_bundle); } catch (e) { /* ignore */ }
-        }
-        // This device now belongs to an existing account: the first-run wizard
-        // is done for it, so the reload must not walk it through setup again.
-        try { localStorage.setItem('proxion_wizard_done', '1'); } catch (e) { /* ignore */ }
-        const _ob = document.getElementById('onboarding-modal');
-        if (_ob) _ob.style.display = 'none';
-        _text('pair-device-status', 'Linked! Reloading…');
-        _text('pair-device-safety', '');
-        showToast(t('pairing.thisDeviceLinked'), 'success');
-        setTimeout(() => { location.reload(); }, 1200);
+            const account = await verifyDeviceCert(ev.delegation_cert,{expectedDeviceDid:ctx.actor,expectedAccountDid:ev.account_did});
+            if (!current(ctx)) return;
+            if (!account) { fail(); return; }
+            const cert = JSON.stringify(ev.delegation_cert);
+            localStorage.setItem('proxion_delegation_cert',cert);
+            if (localStorage.getItem('proxion_delegation_cert') !== cert) throw Error('certificate_not_persisted');
+            if (ev.history_bundle && importHistoryBundle) {
+                try { await importHistoryBundle(ev.history_bundle, () => current(ctx)); } catch { /* cert is durable; history is best effort */ }
+            }
+            if (!current(ctx)) return;
+            try { localStorage.setItem('proxion_wizard_done','1'); } catch { /* cert remains durable */ }
+            display('onboarding-modal','none'); text('pair-device-status','Linked! Reloading…'); text('pair-device-safety','');
+            ctx.phase = 'complete'; showToast(t('pairing.thisDeviceLinked'),'success');
+            reloadTimer = setTimeout(() => { reloadTimer = null; if (current(ctx) && ctx.phase === 'complete') location.reload(); },1200);
+        } catch { if (current(ctx)) fail(); }
+        finally { if (current(ctx)) ctx.busy = false; }
     }
-
-    function _onInvalid(ev) {
-        const reason = ev.reason || 'unknown';
-        if (reason === 'device_revoked') {
-            // This browser's key was unlinked before and stays refused.
-            _text('pair-device-status', t('pairing.deviceRevoked'));
-            state.active = null;
-            return;
-        }
-        if (state.active && state.active.asNew) {
-            _text('pair-device-status', 'Pairing failed: ' + reason);
-        } else {
-            _text('device-link-status', 'Pairing failed: ' + reason);
-        }
-        state.active = null;
-    }
-
-    function _onCancelled() {
-        if (state.active && state.active.asNew) {
-            _text('pair-device-status', 'Pairing was cancelled on the other device.');
-        }
-        state.active = null;
-    }
-
-    function _closeAll() {
-        _hide('device-link-modal');
-        _hide('pair-device-modal');
-        state.active = null;
-    }
-
-    // ---- Event routing (called from the main dispatch) -----------------------
     function handleEvent(ev) {
+        const ctx = state.active;
         switch (ev.type) {
-            case 'pairing_started': _onStarted(ev); return true;
-            case 'pairing_request': _onRequest(ev); return true;
-            case 'pairing_approve_ack': _onApproveAck(ev); return true;
-            case 'pairing_submitted': _onSubmitted(ev); return true;
-            case 'pairing_approved': _onApproved(ev); return true;
-            case 'pairing_invalid': _onInvalid(ev); return true;
-            case 'pairing_cancelled': _onCancelled(ev); return true;
+            case 'pairing_started': onStarted(ev); return true;
+            case 'pairing_request': return onRequest(ev);
+            case 'pairing_submitted': return onSubmitted(ev);
+            case 'pairing_approved': return onApproved(ev);
+            case 'pairing_approve_ack':
+                if (matches(ev,ctx,false) && ctx.phase === 'approving') { showToast(t('pairing.deviceLinked'),'success'); closeAll(); refreshDevices?.(); }
+                return true;
+            case 'pairing_invalid':
+            case 'pairing_cancelled':
+                if (!current(ctx) || (ev.pairing_code && ev.pairing_code !== ctx.code)) return true;
+                if (ev.request_id && ev.request_id !== ctx.requestId) return true;
+                if (ev.reason === 'device_revoked') text('pair-device-status',t('pairing.deviceRevoked'));
+                else if (ev.type === 'pairing_invalid') fail();
+                closeAll(); return true;
+            case 'error':
+                if (!ev.cmd?.startsWith('pair_')) return false;
+                if (current(ctx) && (!ev.request_id || ev.request_id === ctx.requestId)) { starts.delete(ctx.requestId); fail(); deny(); }
+                return true;
             default: return false;
         }
     }
-
-    return { startLinking, approve, deny, beginAsNewDevice, handleEvent, closeAll: _closeAll, _safetyCode, state };
+    return { startLinking,approve,deny,beginAsNewDevice,handleEvent,closeAll,_safetyCode:safetyCode,state };
 }

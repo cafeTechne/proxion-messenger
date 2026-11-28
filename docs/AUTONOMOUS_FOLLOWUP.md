@@ -33,3 +33,14 @@ Deployment and physical/provider evidence remain deferred.
 All ten rounds 187–196 are complete locally. See the
 [closeout](ROUND_187_196_CLOSEOUT.md) and [manifest](acceptance/MVP_bcb83ed.json).
 No deployment or device signoff is claimed.
+
+## Rounds 197–206 (2026-11-28)
+
+The next ten authorized rounds address pairing cancellation/signing/certificate
+persistence and event correlation, scoped history import, request-card recovery,
+address sharing, profile autosave, foreground notifications and toast/audio
+cleanup. Retained baselines show 32 frontend and three backend regression
+failures. Real pairing preflight exposed an overly broad transport-dependent
+guard; a narrower account/session guard passed three fresh complete linking
+journeys. Round 206 will run full acceptance on the frozen candidate.
+Deployment and physical/provider checks remain deferred.

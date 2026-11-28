@@ -9,7 +9,7 @@ import { announce } from './a11y.js';
 import { t } from './i18n.js';
 import { icon } from './icons.js';
 
-export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, navigateToThread }) {
+export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, navigateToThread, getScope = () => '' }) {
     // Desktop notifications default to enabled if the host doesn't inject a
     // getter (keeps older call sites / tests working). They are INDEPENDENT of
     // the sound chime — muting sound must not silence visible notifications.
@@ -20,6 +20,7 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
     // walls off the composer or a dialog. A repeat of a toast that is still on
     // screen bumps a "x2" counter on it instead of stacking a copy.
     const MAX_TOASTS = 3;
+    const osNotifications = new Set(), audioContexts = new Set();
     const _toasts = [];   // live entries, oldest first
 
     function _kindOf(type) {
@@ -65,7 +66,9 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         announce(text, kind === "error");
         positionToasts();
 
-        const dup = _toasts.find(e => e.text === text && e.kind === kind);
+        const scope = getScope();
+        const dup = _toasts.find(e => e.text === text && e.kind === kind && e.scope === scope
+            && e.action?.label === action?.label && e.action?.onClick === action?.onClick);
         if (dup) {
             dup.count++;
             dup.countEl.textContent = t('toast.count', { count: dup.count });
@@ -92,7 +95,12 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
             actBtn.textContent = action.label;
             actBtn.addEventListener("click", (e) => {
                 e.stopPropagation?.();
-                try { action.onClick?.(); } finally { entry.remove(); }
+                if (entry.removed || scope !== getScope()) return;
+                try {
+                    const result = action.onClick?.();
+                    Promise.resolve(result).catch(() => { if (scope === getScope()) showToast(t('common.updateFailed'), 'error'); });
+                } catch { if (scope === getScope()) showToast(t('common.updateFailed'), 'error'); }
+                finally { entry.remove(); }
             });
             el.appendChild(actBtn);
         }
@@ -106,7 +114,7 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         el.appendChild(closeBtn);
         container.appendChild(el);
 
-        let hideTimer = null;
+        let hideTimer = null, hovered = false, focused = false;
         // Errors linger longer (they may need reading or acting on), and an
         // error that offers an action stays until the user deals with it.
         // Hovering or focusing pauses the countdown so a toast never vanishes
@@ -114,9 +122,9 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         const sticky = kind === "error" && !!action;
         const dwell = kind === "error" ? 8000 : 3500;
         const disarm = () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; } };
-        const arm = () => { disarm(); if (!sticky) hideTimer = setTimeout(() => entry.remove(), dwell); };
+        const arm = () => { disarm(); if (!sticky && !hovered && !focused && !entry.removed) hideTimer = setTimeout(() => entry.remove(), dwell); };
         const entry = {
-            el, text, kind, count: 1, countEl, removed: false,
+            el, text, kind, scope, action, count: 1, countEl, removed: false,
             rearm: arm,
             remove(immediate = false) {
                 if (entry.removed) return;
@@ -132,22 +140,29 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
             },
         };
         _toasts.push(entry);
-        el.addEventListener("mouseenter", disarm);
-        el.addEventListener("mouseleave", arm);
-        el.addEventListener("focusin", disarm);
-        el.addEventListener("focusout", arm);
+        el.addEventListener("mouseenter", () => { hovered = true; disarm(); });
+        el.addEventListener("mouseleave", () => { hovered = false; arm(); });
+        el.addEventListener("focusin", () => { focused = true; disarm(); });
+        el.addEventListener("focusout", e => { if (e.relatedTarget && el.contains?.(e.relatedTarget)) return; focused = false; arm(); });
         el.addEventListener("click", () => entry.remove());
         arm();
     }
 
     function playNotificationSound() {
         if (!getSoundEnabled()) return;
+        let created = null;
         try {
-            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const audioCtx = created = new (window.AudioContext || window.webkitAudioContext)();
+            audioContexts.add(audioCtx);
+            const close = () => {
+                if (!audioContexts.delete(audioCtx)) return;
+                try { Promise.resolve(audioCtx.close?.()).catch(() => {}); } catch { /* unavailable */ }
+            };
+            if (audioCtx.state === 'suspended') Promise.resolve(audioCtx.resume()).catch(close);
             const oscillator = audioCtx.createOscillator();
             const gainNode = audioCtx.createGain();
 
+            oscillator.onended = close;
             oscillator.type = 'sine';
             oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
             oscillator.frequency.exponentialRampToValueAtTime(440, audioCtx.currentTime + 0.15);
@@ -161,6 +176,7 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
             oscillator.start();
             oscillator.stop(audioCtx.currentTime + 0.2);
         } catch (e) {
+            if (created && audioContexts.delete(created)) { try { Promise.resolve(created.close?.()).catch(() => {}); } catch { /* unavailable */ } }
             console.warn("Audio Context failed", e);
         }
     }
@@ -184,24 +200,41 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         const safeBody = String(body || "").slice(0, 80);
         if (!desktopOn()) return;
         if (window.__TAURI__?.invoke) {
-            window.__TAURI__.invoke("show_notification", { title: safeTitle, body: safeBody }).catch(() => {});
+            try { Promise.resolve(window.__TAURI__.invoke("show_notification", { title: safeTitle, body: safeBody })).catch(() => {}); } catch { /* unavailable bridge */ }
             return;
         }
         if (!("Notification" in window)) return;
         if (Notification.permission !== "granted") return;
         if (document.hasFocus()) return;
-        const n = new Notification(safeTitle, {
-            body: safeBody,
-            tag: threadId,
-        });
-        n.onclick = () => {
-            window.focus();
-            // Open the conversation the notification was about (was: focus only).
-            if (threadId && typeof navigateToThread === "function") navigateToThread(threadId);
-            n.close();
+        const scope = getScope();
+        let n;
+        try { n = new Notification(safeTitle, { body: safeBody, tag: threadId }); }
+        catch { return; } // Some browsers expose Notification but require SW delivery.
+        let timer = null, closed = false;
+        const close = () => {
+            if (closed) return; closed = true; clearTimeout(timer);
+            osNotifications.delete(close); n.onclick = null; n.onclose = null;
+            try { n.close(); } catch { /* already closed */ }
         };
-        setTimeout(() => n.close(), 6000);
+        osNotifications.add(close);
+        n.onclose = close;
+        n.onclick = () => {
+            try {
+                if (closed || scope !== getScope()) return;
+                window.focus();
+                if (threadId && typeof navigateToThread === 'function') navigateToThread(threadId);
+            } finally { close(); }
+        };
+        timer = setTimeout(close, 6000);
+    }
+    function reset() {
+        for (const entry of [..._toasts]) entry.remove(true);
+        for (const close of [...osNotifications]) close();
+        for (const ctx of [...audioContexts]) {
+            audioContexts.delete(ctx);
+            try { Promise.resolve(ctx.close?.()).catch(() => {}); } catch { /* unavailable */ }
+        }
     }
 
-    return { showToast, playNotificationSound, requestNotifPermission, showOsNotification };
+    return { reset, showToast, playNotificationSound, requestNotifPermission, showOsNotification };
 }

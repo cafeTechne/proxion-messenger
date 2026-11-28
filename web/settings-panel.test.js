@@ -74,3 +74,7 @@ describe('createDebouncedSaver', () => {
         expect(save).not.toHaveBeenCalled();
     });
 });
+
+describe('autosave scope',()=>{
+ it('discards a scheduled save after account replacement',()=>{vi.useFakeTimers();try{let scope='a';const save=vi.fn(),s=createDebouncedSaver(save,800,globalThis,{getScope:()=>scope});s.schedule();scope='b';vi.runAllTimers();expect(save).not.toHaveBeenCalled();}finally{vi.useRealTimers();}});
+});

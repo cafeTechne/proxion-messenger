@@ -627,14 +627,18 @@ export async function dmHistoryExportRecent(maxPerThread = 40, maxTotal = 400) {
 
 // Import records handed over at pairing time. Honors the enable switch and the
 // per-thread cap (reuses dmHistorySave). Returns the count imported.
-export async function dmHistoryImport(records) {
+export async function dmHistoryImport(records, { current: callerCurrent = () => true } = {}) {
+    const name = accountDbName(DB_NAME);
+    const current = () => _enabled && name === accountDbName(DB_NAME) && callerCurrent();
     if (!_enabled) return 0;
     if (!Array.isArray(records) || !records.length) return 0;
     let n = 0;
     for (const r of records) {
         if (!r || !r.message_id || !r.thread_id) continue;
-        await dmHistorySave({ ...r, e2e: false });
-        n++;
+        if (!current()) return n;
+        const saved = await dmHistorySave({ ...r, e2e: false }, { current });
+        if (!current()) return n;
+        if (saved) n++;
     }
     return n;
 }

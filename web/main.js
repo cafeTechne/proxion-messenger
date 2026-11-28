@@ -506,7 +506,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {};
         function _resetTransientOperations() {
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -519,6 +519,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetImageTools();
             _resetGatewayReviews();
             _resetConnectivityStatus();
+            _resetPairing();
+            _resetMessageRequests();
+            _resetAddress();
+            _resetProfileSavers();
+            _resetNotifications();
         }
         let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
@@ -579,12 +584,20 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Notifications: destructured into same-named bindings so all call sites and
         // the DI deps below keep working unchanged. soundEnabled (declared later) is
         // read live via the getter — only invoked at notify-time, so no TDZ.
-        const { showToast, playNotificationSound, requestNotifPermission, showOsNotification } =
+        const { showToast, playNotificationSound, requestNotifPermission, showOsNotification, reset: resetNotifications } =
             createNotifications({
+                getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]),
                 getSoundEnabled: () => soundEnabled,
                 getDesktopNotifEnabled: () => desktopNotifEnabled,
                 navigateToThread: (id) => _navigateToThread(id),
             });
+        let notificationScope = JSON.stringify([authContext().epoch, selfWebId, clientDid]);
+        _resetNotifications = () => {
+            const next = JSON.stringify([authContext().epoch, selfWebId, clientDid]);
+            if (next !== notificationScope) resetNotifications();
+            notificationScope = next;
+        };
+        window.addEventListener('pagehide', resetNotifications);
         // Media capture (voice messages + screen share). Created before the voice
         // instance because voice's deps reference media.stopScreenShare and
         // media.state.isSharing; media's getVoiceState is a deferred getter, so the
@@ -1449,8 +1462,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             showConfirm, showCopyModal,
         });
         // Own-address bar + invite QR sharing (no host state).
-        const { copyMyAddress, renderMyQR, shareInviteLink, updateMyAddressBar } =
-            createAddress({ showToast, showCopyModal });
+        const { copyMyAddress, renderMyQR, shareInviteLink, updateMyAddressBar, reset: resetAddress } =
+            createAddress({ showToast, showCopyModal, getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]) });
+        _resetAddress = resetAddress;
         // Typing indicators: owns typingUsers + outgoing throttle; call
         // typing.attach(inputEl) once the message input exists.
         const typing = createTyping({ getSocket: () => socket, getActiveView: () => activeView, resolveName: resolvePeerName, getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration()]) });
@@ -1621,9 +1635,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Message requests: a verified first DM from a WebID that is not a
         // contact waits, unopened, until accepted (crossmode.js / webdm.js).
         const messageRequests = createMessageRequests({
+            getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]), onFailure: () => showToast(t('common.updateFailed')),
             onAccept: (req) => _acceptMessageRequest(req),
             onDecline: (req) => _declineMessageRequest(req),
         });
+        _resetMessageRequests = () => messageRequests.reset();
         if (transport.mode !== 'web') {
             crossMode = createCrossMode({
                 send: (m) => {
@@ -1745,10 +1761,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             crossMode?.drainOnce().catch(() => {});
         }
         function _acceptMessageRequest(req) {
-            _addCrossModeContact(req.from_webid, req.from_display_name || null);
+            if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+            try { _addCrossModeContact(req.from_webid, req.from_display_name || null); return true; } catch { return false; }
         }
         function _declineMessageRequest(req) {
-            blocks.block(req.from_webid);
+            if (blocks.block(req.from_webid) === false) return false;
             crossMode?.drainOnce().catch(() => {});   // the waiting drop is deleted unread
         }
         // Resolve capabilities against this conversation protocol. Pod rooms
@@ -2040,6 +2057,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Multi-device linking UX (delegation). Reads identity live; signs certs
         // with the primary's clientDid key; new device stores the relayed cert.
         const pairing = createPairing({
+            getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]),
             getSocket: () => socket,
             getClientDid: () => clientDid,
             getIdentityPrivKey: () => _identityPrivKey,
@@ -2055,8 +2073,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 socket.send(JSON.stringify({ cmd: 'get_peer_device_keys', peer_webid: selfWebId }));
             },
             getHistoryBundle: () => dmHistoryExportRecent(),
-            importHistoryBundle: (records) => dmHistoryImport(records),
+            importHistoryBundle: (records, current) => dmHistoryImport(records, { current }),
         });
+        _resetPairing = () => pairing.deny();
         // Gateway ownership: claim banner / link and the Settings owner list.
         const ownerClaim = createOwnerClaim({
             send: (msg) => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg)); },
@@ -2560,15 +2579,21 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         function _flashProfileSaved() {
             _setProfileSaveStatus(t('settings.saved'));
             clearTimeout(_profileSavedTimer);
-            _profileSavedTimer = setTimeout(() => _setProfileSaveStatus(""), 2000);
+            const scope = _referenceScope();
+            _profileSavedTimer = setTimeout(() => { if (scope === _referenceScope()) _setProfileSaveStatus(""); }, 2000);
         }
         function _saveDisplayName() {
             const nameInput = document.getElementById("settings-display-name");
             const displayName = nameInput.value.trim();
             // Say why a cleared name is not saved, rather than dropping it silently.
             setFieldError(nameInput, displayName ? '' : t('settings.nameRequired'));
-            if (!displayName || displayName === (localStorage.getItem("proxion_display_name") || "")) return;
-            localStorage.setItem("proxion_display_name", displayName);
+            if (!displayName) return;
+            let previousName;
+            try { previousName = localStorage.getItem("proxion_display_name") || ""; }
+            catch { showToast(t('common.updateFailed')); return false; }
+            if (displayName === previousName) return;
+            try { localStorage.setItem("proxion_display_name", displayName); }
+            catch { showToast(t('common.updateFailed')); return false; }
             document.getElementById("username").innerText = displayName;
             // Queued while offline, so a linked device's later sync does not undo it.
             socketSendOrQueue({cmd: "set_identity", display_name: displayName});
@@ -2581,19 +2606,24 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         function _saveStatusMessage() {
             const statusMessage = document.getElementById("settings-status-message").value.trim();
-            if (statusMessage === (localStorage.getItem("proxion_status_message") || "")) return;
-            localStorage.setItem("proxion_status_message", statusMessage);
+            let previousStatus;
+            try { previousStatus = localStorage.getItem("proxion_status_message") || ""; }
+            catch { showToast(t('common.updateFailed')); return false; }
+            if (statusMessage === previousStatus) return;
+            try { localStorage.setItem("proxion_status_message", statusMessage); }
+            catch { showToast(t('common.updateFailed')); return false; }
             if (socket && socket.readyState === WebSocket.OPEN) {
                 socket.send(JSON.stringify({cmd: "set_presence", status: "online", status_message: statusMessage}));
             }
             _flashProfileSaved();
         }
-        const _nameSaver = createDebouncedSaver(_saveDisplayName, 800);
-        const _statusSaver = createDebouncedSaver(_saveStatusMessage, 800);
+        const _nameSaver = createDebouncedSaver(_saveDisplayName, 800, globalThis, { getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]) });
+        const _statusSaver = createDebouncedSaver(_saveStatusMessage, 800, globalThis, { getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]) });
+        _resetProfileSavers = () => { _nameSaver.cancel(); _statusSaver.cancel(); clearTimeout(_profileSavedTimer); _setProfileSaveStatus(""); };
         for (const [id, saver] of [["settings-display-name", _nameSaver], ["settings-status-message", _statusSaver]]) {
             const el = document.getElementById(id);
             el.addEventListener("input", () => saver.schedule());
-            el.addEventListener("change", () => saver.flush());
+            el.addEventListener("change", () => { saver.schedule(); saver.flush(); });
             el.addEventListener("blur", () => saver.flush());
         }
         function _closeSettings() {
@@ -3158,7 +3188,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         function handleEvent(event) {
             // Multi-device pairing events are handled by the pairing module.
-            if (typeof event.type === "string" && event.type.indexOf("pairing_") === 0) {
+            if ((typeof event.type === "string" && event.type.indexOf("pairing_") === 0)
+                || (event.type === "error" && event.cmd?.startsWith("pair_"))) {
                 pairing.handleEvent(event);
                 return;
             }

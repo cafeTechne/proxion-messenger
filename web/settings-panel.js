@@ -23,17 +23,19 @@ export function activeSectionId(sections, scrollTop, { offset = 32, atEnd = fals
 
 // A save callback run after `delay` ms of quiet (schedule), or right away
 // (flush). The callback decides itself whether anything changed.
-export function createDebouncedSaver(save, delay = 800, timers = globalThis) {
+export function createDebouncedSaver(save, delay = 800, timers = globalThis, { getScope = () => '' } = {}) {
+    let scope = getScope();
     let handle = null;
     const clear = () => {
         if (handle !== null) { timers.clearTimeout(handle); handle = null; }
     };
     return {
         schedule() {
-            clear();
-            handle = timers.setTimeout(() => { handle = null; save(); }, delay);
+            clear(); scope = getScope();
+            const owner = scope;
+            handle = timers.setTimeout(() => { handle = null; if (owner === getScope()) save(); }, delay);
         },
-        flush() { clear(); save(); },
+        flush() { clear(); if (scope === getScope()) save(); },
         cancel: clear,
         get pending() { return handle !== null; },
     };

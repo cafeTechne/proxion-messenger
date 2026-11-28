@@ -7,28 +7,41 @@ import { icon } from './icons.js';
 // A factory with no host mutable state. showToast / showCopyModal are injected;
 // QRCode and the window.proxion* invite globals stay global. Returned functions
 // are destructured into same-named bindings in main.js.
-export function createAddress({ showToast, showCopyModal }) {
+export function createAddress({ showToast, showCopyModal, getScope = () => '' }) {
 
-    function copyMyAddress() {
-        const addr = localStorage.getItem("proxion_my_address") || "";
-        if (!addr) return;
-        navigator.clipboard.writeText(addr).then(() => {
+    let serial = 0, timer = null, lastAddress = '', sharingReady = true, ownerScope = null;
+    function restoreButton() {
+        const btn = document.getElementById('copy-addr-btn');
+        if (!btn) return;
+        btn.innerHTML = icon('copy', { size: 14 });
+        btn.setAttribute?.('aria-label', t('ui.copyAddress')); btn.title = t('ui.copyAddress');
+    }
+    function reset() {
+        serial++; clearTimeout(timer); timer = null; sharingReady = false; ownerScope = null; lastAddress = '';
+        restoreButton();
+        for (const id of ['my-address-short', 'settings-proxion-address', 'my-qr']) {
+            const el = document.getElementById(id); if (el) { el.textContent = ''; el.title = ''; if (id === 'my-qr') el.innerHTML = ''; }
+        }
+        for (const id of ['my-address-bar', 'qr-share-panel']) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
+    }
+    async function copyMyAddress() {
+        let addr = lastAddress;
+        try { addr = localStorage.getItem('proxion_my_address') || addr; } catch { /* the displayed address can still be copied */ }
+        if (!addr) return false;
+        const stamp = ++serial, scope = getScope(); clearTimeout(timer); restoreButton();
+        const current = () => stamp === serial && scope === getScope();
+        try {
+            if (!navigator.clipboard?.writeText) throw Error('clipboard_unavailable');
+            await navigator.clipboard.writeText(addr);
+            if (!current()) return false;
             showToast(t('address.copied'));
-            const btn = document.getElementById("copy-addr-btn");
+            const btn = document.getElementById('copy-addr-btn');
             if (btn) {
-                // Swap the icon to a check and the name to "Copied", then restore.
-                const label = t('ui.copyAddress');
-                const copied = t('common.copied');
-                btn.innerHTML = icon('check', { size: 14 });
-                btn.setAttribute('aria-label', copied);
-                btn.title = copied;
-                setTimeout(() => {
-                    btn.innerHTML = icon('copy', { size: 14 });
-                    btn.setAttribute('aria-label', label);
-                    btn.title = label;
-                }, 2000);
+                btn.innerHTML = icon('check', { size: 14 }); btn.setAttribute?.('aria-label', t('common.copied')); btn.title = t('common.copied');
+                timer = setTimeout(() => { timer = null; if (current()) restoreButton(); }, 2000);
             }
-        }).catch(() => { showCopyModal(addr); });
+            return true;
+        } catch { if (current()) showCopyModal(addr); return false; }
     }
 
     // R17.1: Render QR code into #my-qr container
@@ -50,7 +63,7 @@ export function createAddress({ showToast, showCopyModal }) {
     // R17.1: Open QR share panel anchored near the button
     function shareInviteLink() {
         const link = window.proxionInviteLink;
-        if (!link) { showToast(t('address.noInviteLink')); return; }
+        if (!sharingReady || (ownerScope !== null && ownerScope !== getScope()) || !link) { showToast(t('address.noInviteLink')); return; }
         const panel = document.getElementById('qr-share-panel');
         if (!panel) return;
         // A phone camera cannot open a proxion:// link, so the QR carries the
@@ -64,6 +77,9 @@ export function createAddress({ showToast, showCopyModal }) {
     }
 
     function updateMyAddressBar(addr) {
+        if (!addr) { reset(); return; }
+        if (lastAddress !== addr || ownerScope !== getScope()) reset();
+        lastAddress = addr; sharingReady = true; ownerScope = getScope();
         const bar = document.getElementById("my-address-bar");
         const short = document.getElementById("my-address-short");
         const full = document.getElementById("settings-proxion-address");
@@ -79,5 +95,5 @@ export function createAddress({ showToast, showCopyModal }) {
         bar.style.display = "flex";
     }
 
-    return { copyMyAddress, renderMyQR, shareInviteLink, updateMyAddressBar };
+    return { reset, copyMyAddress, renderMyQR, shareInviteLink, updateMyAddressBar };
 }

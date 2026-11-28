@@ -111,3 +111,9 @@ describe('shareInviteLink', () => {
     expect(texts[1]).toBe('https://gw.example/invite?from=x');
   });
 });
+
+describe('address lifecycle failures',()=>{
+ it('opens fallback copy when clipboard is unavailable',async()=>{store.proxion_my_address='private-address';global.navigator={};const a=make();expect(()=>a.copyMyAddress()).not.toThrow();await Promise.resolve();expect(copyModals).toEqual(['private-address']);});
+ it('discards clipboard completion after account replacement',async()=>{let resolve,scope='a';store.proxion_my_address='old-address';global.navigator.clipboard.writeText=()=>new Promise(r=>{resolve=r;});const a=createAddress({showToast:m=>toasts.push(m),showCopyModal,getScope:()=>scope});function showCopyModal(){}a.copyMyAddress();scope='b';resolve();await Promise.resolve();expect(toasts).toEqual([]);});
+ it('clears an address already displayed when given an empty address',()=>{els['my-address-bar']=mkEl();els['my-address-short']=mkEl();const a=make();a.updateMyAddressBar('old-address');a.updateMyAddressBar('');expect(els['my-address-bar'].style.display).toBe('none');expect(els['my-address-short'].textContent).toBe('');});
+});

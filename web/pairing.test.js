@@ -59,10 +59,15 @@ describe('pairing_approved on the new device', () => {
         };
         global.document = { getElementById: (id) => els[id] || null };
         global.location = { reload: vi.fn() };
-        const p = make();
-        p.handleEvent({ type: 'pairing_approved', delegation_cert: { id: 'c1' } });
-        await Promise.resolve();
-        expect(JSON.parse(store.proxion_delegation_cert)).toEqual({ id: 'c1' });
+        vi.setSystemTime(1700000100000);
+        global.WebSocket = { OPEN: 1 };
+        const cert = { account_did: 'did:key:z6MkehRgf7yJbgaGfYsdoAsKdBPE3dj2CYhowQdcjqSJgvVd',
+            device_did: 'did:key:z6MkhFwXNFWosLeugvSf4wcL9t3uuRXueGSFTRgSvHhWj5G2', issued_at:1700000000, expires_at:1731536000,
+            signature:'6J/glmkMBBHactIlO2Ed0gUrO6dZnbarprT8AxfNuIQ8JOb2f+bf35LkK/vu0Hjib4QXecrpBCNBW9xQXZ/BDg==' };
+        const p = make({ clientDid: cert.device_did, socket: { readyState:1, send(){} } });
+        p.beginAsNewDevice('code');
+        await p.handleEvent({ type: 'pairing_approved', pairing_code:'code', account_did:cert.account_did, delegation_cert:cert });
+        expect(JSON.parse(store.proxion_delegation_cert)).toEqual(cert);
         expect(store.proxion_wizard_done).toBe('1');
         expect(els['onboarding-modal'].style.display).toBe('none');
         vi.useRealTimers();

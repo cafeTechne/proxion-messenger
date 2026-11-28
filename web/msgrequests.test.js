@@ -57,3 +57,12 @@ describe('createMessageRequests', () => {
         expect(doc.section.style.display).toBe('none');
     });
 });
+
+describe('request action recovery',()=>{
+ it('keeps an explicitly failed action available for retry',()=>{const doc=fakeDoc(),mr=createMessageRequests({doc,onDecline:()=>false});mr.add({from_webid:BOB});mr.handleClick(click(doc,BOB,'decline'));expect(mr.has(BOB)).toBe(true);expect(doc.getElementById(requestKey(BOB))).toBeTruthy();});
+ it('contains a synchronous action exception',()=>{const doc=fakeDoc(),mr=createMessageRequests({doc,onAccept:()=>{throw Error('offline');}});mr.add({from_webid:BOB});expect(()=>mr.handleClick(click(doc,BOB,'accept'))).not.toThrow();expect(mr.has(BOB)).toBe(true);});
+ it('retains a rejected async action and ignores duplicate clicks',async()=>{let reject;const action=vi.fn(()=>new Promise((_,r)=>{reject=r;}));const doc=fakeDoc(),mr=createMessageRequests({doc,onAccept:action});mr.add({from_webid:BOB});const e=click(doc,BOB,'accept');const a=mr.handleClick(e),b=mr.handleClick(e);expect(action).toHaveBeenCalledTimes(1);reject(Error('failed'));await Promise.all([a,b]);expect(mr.has(BOB)).toBe(true);});
+ it('ignores a retained card after its account scope changes',()=>{let scope='a';const doc=fakeDoc(),action=vi.fn(),mr=createMessageRequests({doc,onAccept:action,getScope:()=>scope});mr.add({from_webid:BOB});const e=click(doc,BOB,'accept');scope='b';mr.handleClick(e);expect(action).not.toHaveBeenCalled();});
+});
+
+it('uses distinct card ids for WebIDs that collide under a 32-bit string hash',()=>{expect(requestKey('https://pod.example/Aa#me')).not.toBe(requestKey('https://pod.example/BB#me'));});

@@ -2634,13 +2634,17 @@ class MiscHandlerMixin:
         """Authenticated primary opens a pairing session; returns a pairing_code."""
         import secrets
         import time as _t
+        correlation = {"cmd": "pair_start"}
+        request_id = data.get("request_id")
+        if isinstance(request_id, str) and len(request_id) <= 200:
+            correlation["request_id"] = request_id
         owner_webid = self._client_webids.get(websocket, "")
         if not owner_webid:
-            await websocket.send(json.dumps({"type": "error", "message": "not_registered"}))
+            await websocket.send(json.dumps({**correlation, "type": "error", "message": "not_registered"}))
             return
         self._prune_pairing_sessions()
         if len(self._pairing_sessions) >= self._PAIRING_MAX:
-            await websocket.send(json.dumps({"type": "error", "message": "pairing_busy"}))
+            await websocket.send(json.dumps({**correlation, "type": "error", "message": "pairing_busy"}))
             return
         code = secrets.token_urlsafe(12)
         self._pairing_sessions[code] = {
@@ -2653,6 +2657,7 @@ class MiscHandlerMixin:
             "status": "started",
         }
         await websocket.send(json.dumps({
+            **correlation,
             "type": "pairing_started",
             "pairing_code": code,
             "expires_in": self._PAIRING_TTL,
@@ -2660,21 +2665,27 @@ class MiscHandlerMixin:
 
     async def _handle_pair_submit(self, websocket, data: dict) -> None:
         """New (unregistered) device submits its device_did against a pairing_code."""
+        correlation = {"cmd": "pair_submit"}
+        request_id = data.get("request_id")
+        if isinstance(request_id, str) and len(request_id) <= 200:
+            correlation["request_id"] = request_id
+        if isinstance(data.get("pairing_code"), str):
+            correlation["pairing_code"] = data["pairing_code"]
         code = data.get("pairing_code", "")
         device_did = data.get("device_did", "")
-        if not code or not device_did.startswith("did:key:"):
-            await websocket.send(json.dumps({"type": "pairing_invalid", "reason": "missing_fields"}))
+        if not isinstance(code, str) or not code or not isinstance(device_did, str) or not device_did.startswith("did:key:"):
+            await websocket.send(json.dumps({**correlation, "type": "pairing_invalid", "reason": "missing_fields"}))
             return
         # A removed device stays removed: its key could never register again, so
         # say so now instead of approving a pairing that cannot work.
         if device_did in getattr(self, "_revoked_dids", set()):
-            await websocket.send(json.dumps({"type": "pairing_invalid", "reason": "device_revoked"}))
+            await websocket.send(json.dumps({**correlation, "type": "pairing_invalid", "reason": "device_revoked"}))
             return
         self._prune_pairing_sessions()
         sess = self._pairing_sessions.get(code)
         if not sess or sess["status"] != "started":
             # Unknown, already-claimed, expired, or already-approved.
-            await websocket.send(json.dumps({"type": "pairing_invalid", "reason": "no_such_session"}))
+            await websocket.send(json.dumps({**correlation, "type": "pairing_invalid", "reason": "no_such_session"}))
             return
         sess["device_ws"] = websocket
         sess["device_did"] = device_did
@@ -2689,37 +2700,42 @@ class MiscHandlerMixin:
             }))
         except Exception:
             self._pairing_sessions.pop(code, None)
-            await websocket.send(json.dumps({"type": "pairing_invalid", "reason": "primary_gone"}))
+            await websocket.send(json.dumps({**correlation, "type": "pairing_invalid", "reason": "primary_gone"}))
             return
         await websocket.send(json.dumps({
-            "type": "pairing_submitted", "pairing_code": code, "safety_code": safety,
+            **correlation, "type": "pairing_submitted", "pairing_code": code, "safety_code": safety,
         }))
 
     async def _handle_pair_approve(self, websocket, data: dict) -> None:
         """Primary approves: relays the signed delegation cert to the new device."""
         from .device_cert import verify_device_cert
+        correlation = {"cmd": "pair_approve"}
+        request_id = data.get("request_id")
+        if isinstance(request_id, str) and len(request_id) <= 200:
+            correlation["request_id"] = request_id
         owner_webid = self._client_webids.get(websocket, "")
         code = data.get("pairing_code", "")
         cert = data.get("delegation_cert")
         sess = self._pairing_sessions.get(code)
         if not owner_webid or not sess or sess.get("primary_ws") is not websocket:
-            await websocket.send(json.dumps({"type": "error", "message": "pairing_not_found"}))
+            await websocket.send(json.dumps({**correlation, "type": "error", "message": "pairing_not_found"}))
             return
         if sess["status"] != "submitted":
-            await websocket.send(json.dumps({"type": "error", "message": "pairing_not_ready"}))
+            await websocket.send(json.dumps({**correlation, "type": "error", "message": "pairing_not_ready"}))
             return
         # Defense in depth: the cert must authorize exactly this device for this account.
         acct = verify_device_cert(
             cert, expected_device_did=sess["device_did"], expected_account_did=owner_webid,
         )
         if not acct:
-            await websocket.send(json.dumps({"type": "error", "message": "invalid_cert"}))
+            await websocket.send(json.dumps({**correlation, "type": "error", "message": "invalid_cert"}))
             return
         device_ws = sess.get("device_ws")
         self._pairing_sessions.pop(code, None)  # single-use
         if device_ws is not None:
             approved = {
                 "type": "pairing_approved",
+                "pairing_code": code,
                 "delegation_cert": cert,
                 "account_did": owner_webid,
             }
@@ -2737,7 +2753,7 @@ class MiscHandlerMixin:
                 await device_ws.send(json.dumps(approved))
             except Exception:
                 pass
-        await websocket.send(json.dumps({"type": "pairing_approve_ack", "pairing_code": code}))
+        await websocket.send(json.dumps({**correlation, "type": "pairing_approve_ack", "pairing_code": code}))
 
     async def _handle_pair_cancel(self, websocket, data: dict) -> None:
         """Either party cancels; the other side is notified if still present."""

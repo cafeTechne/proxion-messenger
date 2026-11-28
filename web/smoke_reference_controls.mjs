@@ -106,6 +106,44 @@ try {
         } finally { window.fetch = originalFetch; }
     });
     console.log('  ✓ gateway review binds its proposal and resets ownership; connectivity coalesces and cancels stale results');
+    step = 'request-address-notification-recovery';
+    await page.evaluate(async () => {
+        const { createMessageRequests, requestKey } = await import('./msgrequests.js');
+        let accept = false, attempts = 0, scope = 'current';
+        const requests = createMessageRequests({ getScope: () => scope, onAccept: () => { attempts++; return accept; } });
+        const webid = 'https://pairing-smoke.example/card#me'; requests.add({ from_webid: webid });
+        const card = document.getElementById(requestKey(webid));
+        requests.handleClick({ target: card.querySelector('[data-mr-action="accept"]') });
+        if (!requests.has(webid) || !document.getElementById(card.id)) throw Error('Failed request action removed its retry card');
+        accept = true; requests.handleClick({ target: card.querySelector('[data-mr-action="accept"]') });
+        if (requests.has(webid) || attempts !== 2) throw Error('Request retry did not complete');
+        const { createAddress } = await import('./address.js');
+        const previous = localStorage.getItem('proxion_my_address'), descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        let copied = null;
+        const address = createAddress({ getScope: () => scope, showToast() {}, showCopyModal: value => { copied = value; } });
+        try {
+            localStorage.setItem('proxion_my_address', 'smoke-address');
+            Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+            address.updateMyAddressBar('smoke-address'); await address.copyMyAddress();
+            if (copied !== 'smoke-address') throw Error('Clipboard fallback did not preserve the address');
+            address.updateMyAddressBar('');
+            if (document.getElementById('my-address-bar').style.display !== 'none' || document.getElementById('my-address-short').textContent) throw Error('Cleared address remained visible');
+        } finally {
+            if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor); else delete navigator.clipboard;
+            if (previous === null) localStorage.removeItem('proxion_my_address'); else localStorage.setItem('proxion_my_address', previous);
+            address.updateMyAddressBar(previous || '');
+        }
+        const { createNotifications } = await import('./notifications.js');
+        const notify = createNotifications({ getScope: () => scope, getSoundEnabled: () => false });
+        let actions = 0;
+        notify.showToast('Autonomous retry', 'error', { action: { label: 'One', onClick: () => { actions++; } } });
+        notify.showToast('Autonomous retry', 'error', { action: { label: 'Two', onClick: () => { actions++; } } });
+        const toasts = [...document.querySelectorAll('.toast')].filter(el => el.textContent.includes('Autonomous retry'));
+        if (toasts.length !== 2) throw Error('Distinct toast actions were merged');
+        const old = toasts[0].querySelector('.toast__action'); notify.reset(); old.click();
+        if (actions) throw Error('A removed toast action ran');
+    });
+    console.log('  ✓ failed request retry, clipboard fallback, cleared address and distinct/stale toast actions');
     step = 'poll-cancel-and-navigation';
     await click('#poll-btn'); await page.waitForSelector('#poll-modal', { visible: true });
     await page.type('#poll-question', 'Cancelled poll'); await page.type('#poll-opt-1', 'One'); await page.type('#poll-opt-2', 'Two');
