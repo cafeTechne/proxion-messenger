@@ -212,3 +212,19 @@ describe('importErrorKey', () => {
         expect(importErrorKey(500, 'Expecting value: line 1 column 1 (char 0)')).toBe('import.failedGeneric');
     });
 });
+
+it('does not report an already-downloaded recovery kit as failed when its reminder flag cannot save', async () => {
+    global.fetch=async()=>({ok:true,blob:async()=>({})});
+    global.document.createElement=()=>({click(){}});
+    global.URL={createObjectURL:()=> 'blob:kit', revokeObjectURL(){}};
+    const original=global.localStorage;
+    global.localStorage={setItem(){throw Error('quota');}};
+    const toasts=[];
+    try {
+        const recovery=createRecovery({showToast:(...args)=>toasts.push(args)});
+        recovery.wireRecovery({}); recovery.openKitModal();
+        await els['recovery-download-btn'].handlers.click();
+        expect(toasts).toContainEqual(['backup.downloaded','success']);
+        expect(els['recovery-kit-modal'].style.display).toBe('none');
+    } finally {global.localStorage=original;}
+});

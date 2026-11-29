@@ -670,3 +670,36 @@ def test_fetch_allows_the_current_expected_actor(gw):
         "url": ROOT + "proxion/identity/x25519-pub.json", "expected_webid": gw._pod_webid}))
     assert sent(ws)[-1]["status"] == 404
     assert len(gw._pod.calls) == 1
+
+@pytest.mark.parametrize('failure', [503, 'exception'])
+def test_blocked_drop_cleanup_failure_is_retryable_and_never_exposes_body(gw, failure):
+    ws, did = make_ws(); register(gw, ws, did); be_consumer(gw, did)
+    gw._store.set_block(did, PEER, True)
+    drop = ROOT + 'proxion/dm-inbox/retry-blocked'
+    gw._pod.routes[('GET', drop)] = (200, {}, json.dumps({'from_webid': PEER, 'content': 'secret'}).encode())
+    def refused():
+        if failure == 'exception': raise OSError('temporary delete failure')
+        return failure, {}, b''
+    gw._pod.routes[('DELETE', drop)] = refused
+    result = fetch(gw, ws, 'GET', drop)
+    assert result['status'] == 503 and result['body'] == ''
+    gw._pod.routes[('DELETE', drop)] = (205, {}, b'')
+    assert fetch(gw, ws, 'GET', drop)['status'] == 404
+
+@pytest.mark.parametrize('failure', [503, 'exception'])
+def test_closed_app_blocked_delete_failure_is_retried(gw, failure):
+    did = 'did:key:z6MkConsumer'; be_consumer(gw, did); gw._store.set_block(did, PEER, True)
+    box = ROOT + 'proxion/dm-inbox/'
+    gw._pod.routes[('GET', box)] = (200, {}, _listing())
+    gw._pod.routes[('GET', ROOT+'proxion/call-inbox/')] = (200, {}, _listing())
+    run(gw._pb_closed_app_check())
+    gw._pod.routes[('GET', box)] = (200, {}, _listing('retry-blocked'))
+    gw._pod.routes[('GET', box+'retry-blocked')] = (200, {}, json.dumps({'from_webid': PEER}).encode())
+    def refused():
+        if failure == 'exception': raise OSError('temporary delete failure')
+        return failure, {}, b''
+    gw._pod.routes[('DELETE', box+'retry-blocked')] = refused
+    run(gw._pb_closed_app_check())
+    gw._pod.routes[('DELETE', box+'retry-blocked')] = (205, {}, b'')
+    run(gw._pb_closed_app_check())
+    assert len([c for c in gw._pod.calls if c[:2]==('DELETE',box+'retry-blocked')]) == 2

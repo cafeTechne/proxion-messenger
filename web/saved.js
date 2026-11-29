@@ -40,7 +40,14 @@ function _open() {
             const db = req.result;
             if (!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE, { keyPath: 'id' });
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onsuccess = () => {
+            const db = req.result;
+            db.onversionchange = () => {
+                db.close();
+                if (_dbPromise === opening) { _dbPromise = null; _openName = null; }
+            };
+            resolve(db);
+        };
         req.onerror = () => reject(req.error);
     });
     const opening = _dbPromise;

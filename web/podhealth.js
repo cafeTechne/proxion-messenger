@@ -24,6 +24,8 @@ export function createPodHealth({
     onChange, onRecovered, win = (typeof window !== 'undefined' ? window : null),
     failLimit = 2,
 } = {}) {
+    let started = false, generation = 0;
+    const sessionScope = () => JSON.stringify([session.info?.webId, session.info?.sessionId, session.info?.isLoggedIn]);
     let expired = null;          // null | 'event' (session ended) | 'token' (pod answers 401)
     let netFails = 0;            // consecutive network errors / 5xx from our pod
     let authFails = 0;           // consecutive 401s from our pod while signed in
@@ -128,15 +130,16 @@ export function createPodHealth({
         const orig = session.fetch;
         if (typeof orig !== 'function' || orig._podHealth) return;
         const wrapped = async (url, init) => {
-            const own = _isOwn(url);
+            const own = _isOwn(url), scope = sessionScope(), stamp = generation;
+            const current = () => scope === sessionScope() && stamp === generation;
             let res;
             try {
                 res = await orig.call(session, url, init);
             } catch (err) {
-                if (own && !(err && err.name === 'AbortError')) _networkFailure();
+                if (own && current() && !(err && err.name === 'AbortError')) _networkFailure();
                 throw err;
             }
-            if (own && res && typeof res.status === 'number') _observe(res.status);
+            if (own && current() && res && typeof res.status === 'number') _observe(res.status);
             return res;
         };
         wrapped._podHealth = true;
@@ -156,6 +159,7 @@ export function createPodHealth({
 
     // The app finished signing in (or signed in again).
     function markSignedIn() {
+        generation++;
         const wasDown = !!expired || failedSince;
         signedIn = true;
         expired = null;
@@ -171,6 +175,8 @@ export function createPodHealth({
     }
 
     function start() {
+        if (started) return;
+        started = true;
         wrapFetch();
         const ev = session.events;
         if (ev && typeof ev.on === 'function') {

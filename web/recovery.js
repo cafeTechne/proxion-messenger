@@ -99,7 +99,7 @@ export function createRecovery({ showToast, showPromptModal, showConfirm }) {
     }
 
     function _markBackedUp() {
-        localStorage.setItem('proxion_backup_downloaded', Date.now().toString());
+        try { localStorage.setItem('proxion_backup_downloaded', Date.now().toString()); } catch { /* The kit has already downloaded; only the reminder flag is unavailable. */ }
         document.getElementById('backup-nudge')?.classList.remove('visible');
     }
 

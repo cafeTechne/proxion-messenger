@@ -157,3 +157,27 @@ describe('account-scoped health on a shared Solid origin', () => {
         expect(health.state()).toBe('expired');
     });
 });
+
+it.each([401, 503, 'network'])('ignores a late %s response from a replaced account', async (status) => {
+    let resolve, reject;
+    const session = mkSession(() => new Promise((a,b) => { resolve=a; reject=b; }));
+    const health = createPodHealth({ session, ownOrigins: () => [POD], win: mkWin(), failLimit: 1 });
+    health.start(); health.markSignedIn();
+    const pending = session.fetch(POD).catch(() => {});
+    session.info.webId = 'https://pod.example/bob/profile/card#me';
+    health.markSignedIn();
+    if (status === 'network') reject(new TypeError('network')); else resolve({ status });
+    await pending;
+    expect(health.state()).toBe('ok');
+});
+
+it('starting health twice does not double-recover on one online event', async () => {
+    const onRecovered = vi.fn(), win = mkWin();
+    const session=mkSession(() => ({status:200}));
+    const health = createPodHealth({ session, win, onRecovered, probeUrl:()=>POD });
+    const fetch=session.fetch; health.start(); health.start();
+    win.fire('offline'); win.fire('online');
+    expect(onRecovered).toHaveBeenCalledOnce();
+    await Promise.resolve(); await Promise.resolve();
+    expect(fetch).toHaveBeenCalledOnce();
+});

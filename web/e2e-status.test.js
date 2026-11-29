@@ -1,12 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+const safety = vi.hoisted(() => ({ compute: async () => '12345 67890 11111' }));
 let e2eEnabled, supported, verifiedPeers;
 vi.mock('./e2e.js', () => ({
   get e2eSupported() { return supported; },
   isE2EEnabled: (id) => e2eEnabled.has(id),
   isPeerVerified: (id) => verifiedPeers.has(id),
   myX25519PubB64u: () => 'MYPUBKEYbase64url0000',
-  safetyNumber: async () => '12345 67890 11111',
+  safetyNumber: (...args) => safety.compute(...args),
   e2eScopedKey: (k) => k,
 }));
 
@@ -19,6 +20,7 @@ function mkEl(over = {}) {
   return { style: {}, dataset: {}, classList, textContent: '', innerHTML: '', title: '', value: '', disabled: false, ...over };
 }
 beforeEach(() => {
+  safety.compute = async () => '12345 67890 11111';
   els = {};
   store = {};
   e2eEnabled = new Set();
@@ -136,4 +138,24 @@ describe('_openVerifyModal', () => {
     await createE2EStatus()._openVerifyModal('did:key:zNobody');
     expect(els['e2e-verify-modal'].style.display).toBe('none');
   });
+});
+
+it('hides the fingerprint safely when browser storage access is denied', async () => {
+  for (const id of ['fingerprint-bar','fingerprint-words','fingerprint-verify-btn']) els[id]=mkEl();
+  global.localStorage.getItem=()=>{throw Error('denied');};
+  await expect(createE2EStatus()._updateIdentityFingerprint('peer')).resolves.toBeUndefined();
+  expect(els['fingerprint-bar'].style.display).toBe('none');
+});
+it('does not render a safety number calculated for the previous account', async () => {
+  for (const id of ['fingerprint-bar','fingerprint-words','fingerprint-verify-btn']) els[id]=mkEl();
+  store['proxion_e2e_peer_pub_peer']='PEER'; let scope='alice', done;
+  safety.compute=()=>new Promise(resolve=>{done=resolve;});
+  const status=createE2EStatus({getScope:()=>scope});
+  const pending=status._updateIdentityFingerprint('peer'); scope='bob'; done('OLD ACCOUNT NUMBER'); await pending;
+  expect(els['fingerprint-bar'].style.display).toBe('none');
+  expect(els['fingerprint-words'].textContent).not.toBe('OLD ACCOUNT NUMBER');
+});
+it('contains a rejected safety-number calculation when opening Verify', async () => {
+  store['proxion_e2e_peer_pub_peer']='PEER'; safety.compute=async()=>{throw Error('crypto unavailable');};
+  await expect(createE2EStatus()._openVerifyModal('peer')).resolves.toBeUndefined();
 });

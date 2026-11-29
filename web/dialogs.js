@@ -148,7 +148,7 @@ const defaultShown = (el) => el.offsetParent !== null;
 
 export function cancelDialog(dialog, shown = defaultShown) {
     const cancels = Array.from(dialog.querySelectorAll('[data-modal-cancel]'))
-        .filter((b) => !b.classList.contains('modal__close') && shown(b));
+        .filter((b) => !b.disabled && !b.inert && !b.classList.contains('modal__close') && shown(b));
     if (cancels.length) cancels[0].click();
     else closeDialog(dialog);
 }

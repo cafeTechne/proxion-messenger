@@ -11,7 +11,8 @@ import { e2eSupported, isE2EEnabled, isPeerVerified, myX25519PubB64u, safetyNumb
 import { t } from './i18n.js';
 import { isPlaintextOptedIn } from './dmkey.js';
 
-export function createE2EStatus() {
+export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-context') } = {}) {
+    let revision = 0;
     const state = {
         _fingerprintBarDid: null, // R11.2.2: peer whose safety number the bar shows
     };
@@ -60,16 +61,21 @@ export function createE2EStatus() {
         const wordsEl = document.getElementById("fingerprint-words");
         const verifyBtn = document.getElementById("fingerprint-verify-btn");
         if (!bar || !wordsEl || !verifyBtn) return;
+        const stamp = ++revision, scope = getScope();
+        const current = () => stamp === revision && scope === getScope();
+        bar.style.display = 'none';
         const myPub = myX25519PubB64u();
-        const theirPub = peerId ? localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)) : null;
+        let theirPub;
+        try { theirPub = peerId ? localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)) : null; }
+        catch { state._fingerprintBarDid = null; return; }
         state._fingerprintBarDid = peerId || null;
         if (!peerId || !myPub || !theirPub) {
             bar.style.display = "none";
             return;
         }
         let sn;
-        try { sn = await safetyNumber(myPub, theirPub); } catch (_) { bar.style.display = "none"; return; }
-        if (state._fingerprintBarDid !== peerId) return;   // another thread opened meanwhile
+        try { sn = await safetyNumber(myPub, theirPub); } catch (_) { if (current()) bar.style.display = "none"; return; }
+        if (!current() || state._fingerprintBarDid !== peerId) return;   // another thread opened meanwhile
         wordsEl.textContent = sn;
         if (isPeerVerified(peerId)) {
             verifyBtn.textContent = '✓ ' + t('e2e.verified');
@@ -84,11 +90,15 @@ export function createE2EStatus() {
     }
 
     async function _openVerifyModal(peerId) {
-        const myPub   = myX25519PubB64u();
-        const theirPub = localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId));
+        const stamp = ++revision, scope = getScope();
+        const myPub = myX25519PubB64u();
+        let theirPub;
+        try { theirPub = localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)); } catch { return; }
         if (!myPub || !theirPub) return;
 
-        const sn = await safetyNumber(myPub, theirPub);
+        let sn;
+        try { sn = await safetyNumber(myPub, theirPub); } catch { return; }
+        if (stamp !== revision || scope !== getScope()) return;
 
         const shorten = s => s.slice(0, 12) + '…' + s.slice(-4);
         const modal = document.getElementById('e2e-verify-modal');

@@ -166,7 +166,7 @@ setting is in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## Planning and verification
 
-The current programme is [rounds 247–396](docs/PLAN_ROUNDS_247_396.md), with
+The current programme is [rounds 397–546](docs/PLAN_ROUNDS_397_546.md), with
 150 bounded repair and verification contracts in one master plan and ledger.
 Old tracked plans remain in Git history; completed-round evidence is retained in
 `docs/ROUND_*_CLOSEOUT.md` and `docs/acceptance/`.

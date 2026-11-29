@@ -395,11 +395,15 @@ class PodBridgeMixin:
         # A blocked sender's drop is removed unread, before the client sees it.
         if decision.own and decision.kind == "drop" and method == "GET" and code == 200:
             if self._pb_drop_is_blocked(websocket, rbody):
+                deleted = False
                 try:
-                    await self._pb_request_own("DELETE", url)
+                    deleted_code, _dh, _db = await self._pb_request_own("DELETE", url)
+                    deleted = 200 <= deleted_code < 300 or deleted_code == 404
                 except Exception:
                     pass
-                await self._pod_fetch_reply(websocket, req_id, 404, error="blocked")
+                # Do not expose the blocked body or acknowledge a failed cleanup.
+                await self._pod_fetch_reply(websocket, req_id, 404 if deleted else 503,
+                                            error="blocked" if deleted else "blocked_cleanup_pending")
                 return
         if decision.own and decision.kind == "identity" and method == "PUT" and url.endswith("/signer.json") and 200 <= code < 300:
             current_status = self._pod_bridge_status()
@@ -802,9 +806,11 @@ class PodBridgeMixin:
                 sender = doc.get("from_webid") if isinstance(doc, dict) else None
                 if isinstance(sender, str) and self._is_blocked_for(ident, sender):
                     try:
-                        await self._pb_request_own("DELETE", m)
+                        deleted_code, _dh, _db = await self._pb_request_own("DELETE", m)
+                        if not (200 <= deleted_code < 300 or deleted_code == 404):
+                            examined.discard(m)
                     except Exception:
-                        pass
+                        examined.discard(m)
                     continue
                 if box == "call" and isinstance(doc, dict) and doc.get("type") == "voice_invite":
                     notices["missed_call"].append((examined, m))

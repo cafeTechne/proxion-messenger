@@ -52,8 +52,9 @@ export function createTyping({ getSocket, getActiveView, resolveName, getScope =
     function handleTyping(event) {
         synchronize();
         if (typeof event.from_webid !== 'string' || !event.from_webid) return;
-        const id = event.room_id || event.cert_id;
         const activeView = getActiveView();
+        const dm = ['dm', 'local_dm'].includes(activeView?.type);
+        const id = dm ? event.cert_id : event.room_id;
         if (!activeView || activeView.id !== id) return;
         if (state.typingViewId !== id) { state.typingUsers = {}; state.typingViewId = id; }
         state.typingUsers[event.from_webid] = Date.now();
@@ -69,9 +70,10 @@ export function createTyping({ getSocket, getActiveView, resolveName, getScope =
             state.typingViewId = null;
         }
         const now = Date.now();
-        const activeTyping = Object.keys(state.typingUsers).filter(
-            (uid) => now - state.typingUsers[uid] < 4000
-        );
+        for (const uid of Object.keys(state.typingUsers)) {
+            if (now - state.typingUsers[uid] >= 4000) delete state.typingUsers[uid];
+        }
+        const activeTyping = Object.keys(state.typingUsers);
         const el = document.getElementById("typing-indicator");
         if (!el) return;
         // Only touch the aria-live region when the text actually changes: the

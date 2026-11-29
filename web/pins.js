@@ -134,7 +134,9 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
         if (!view) return;
         if (!canRead(view)) { onUnavailable(); return; }
         if (current()) {
-            if (context.extra && socket?.readyState === 1) socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: 'dm:' + view.id }));
+            if (context.extra && socket?.readyState === 1) {
+                try { socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: 'dm:' + view.id })); } catch { loadFailed(); }
+            }
             return refresh();
         }
         const pending = read(readPins, { ...view });
@@ -165,7 +167,9 @@ export function createPins({ getSocket, getActiveView, getMessages = () => [],
             }).catch(() => { if (gen === generation) { if (current()) loadFailed(); else closePinPanel(); } }).finally(() => {
                 if (gen === generation) { busy = false; if (again) { again = false; refresh(); } }
             });
-            if (socket?.readyState === 1) socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: 'dm:' + view.id }));
+            if (socket?.readyState === 1) {
+                try { socket.send(JSON.stringify({ cmd: 'get_pins', thread_id: 'dm:' + view.id })); } catch { loadFailed(); }
+            }
             return run;
         }
         closePinPanel();

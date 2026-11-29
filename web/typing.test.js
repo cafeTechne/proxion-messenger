@@ -45,7 +45,7 @@ describe('handleTyping / updateTypingDisplay', () => {
   it('clears the indicator once a typist goes stale (>4s)', () => {
     els['typing-indicator'] = mkEl();
     const t = make();
-    t.handleTyping({ cert_id: 'room-1', from_webid: 'did:key:zAlice' });
+    t.handleTyping({ room_id: 'room-1', from_webid: 'did:key:zAlice' });
     view = { type: 'room', id: 'room-1' };
     vi.advanceTimersByTime(5000);
     t.updateTypingDisplay();
@@ -181,4 +181,16 @@ describe('typing lifecycle', () => {
     const el = input(), typing = make(); typing.attach(el); socket.send = () => { throw Error('closed'); };
     expect(() => el.fire()).not.toThrow(); socket.send = m => sent.push(JSON.parse(m)); el.fire(); expect(sent).toHaveLength(1);
   });
+});
+
+it.each(['dm','local_dm'])('ignores room typing when a %s happens to share its id', (type) => {
+    view = { type, id:'room-1' }; const typing = make();
+    typing.handleTyping({ room_id:'room-1', from_webid:'did:key:zAlice' });
+    expect(Object.keys(typing.state.typingUsers)).toEqual([]);
+});
+it('evicts expired typing identities from a long-lived room', () => {
+    const typing = make();
+    typing.handleTyping({ room_id:'room-1', from_webid:'did:key:zAlice' });
+    vi.advanceTimersByTime(5000); typing.updateTypingDisplay();
+    expect(Object.keys(typing.state.typingUsers)).toEqual([]);
 });

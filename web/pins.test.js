@@ -291,3 +291,10 @@ it('reports failed gateway pin admission without throwing from the menu handler'
   const onSaveFailed = vi.fn(), { pins } = make({ socket: { readyState: 1, send: () => { throw Error('closed'); } }, onSaveFailed });
   expect(() => pins.pinMsg('one')).not.toThrow(); expect(onSaveFailed).toHaveBeenCalledWith({ reason: 'offline' });
 });
+
+it('contains an online socket closing during an extra-pin request', async () => {
+    const socket = { readyState:1, send:()=>{ throw Error('closed'); } };
+    const { pins } = make({socket, readExtraPins:async()=>({ok:true,pins:[]})});
+    await expect(pins.showPinPanel()).resolves.toBeUndefined();
+    pins.closePinPanel();
+});

@@ -243,3 +243,11 @@ it('mirrors a committed bookmark change even when its panel closes during the tr
         expect(panel.style.display).toBe('none');
     } finally { spy.mockRestore(); mirror.mockRestore(); }
 });
+
+it('releases a cached Saved connection when the account database is deleted', async () => {
+    _h.acct = crypto.randomUUID(); await upsertSaved({id:'before-delete'});
+    const deletion = indexedDB.deleteDatabase('proxion-saved-messages::'+_h.acct);
+    const outcome = await new Promise(resolve => { deletion.onsuccess=()=>resolve('deleted'); deletion.onblocked=()=>resolve('blocked'); });
+    expect(outcome).toBe('deleted');
+    expect(await listSaved()).toEqual([]);
+});

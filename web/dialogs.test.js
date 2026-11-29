@@ -251,3 +251,10 @@ describe('confirmation cancellation handle',()=>{
     expect(els['confirm-modal'].style.display).toBe('flex');els['confirm-ok'].onclick();expect(second).toHaveBeenCalledOnce();
   });
 });
+
+it('overlay dismissal selects an enabled cancel rather than a disabled first control', () => {
+    const disabled = el({disabled:true, click:vi.fn()}), enabled = el({click:vi.fn()});
+    const dialog = el({querySelectorAll:()=>[disabled,enabled]});
+    cancelDialog(dialog,()=>true);
+    expect(disabled.click).not.toHaveBeenCalled(); expect(enabled.click).toHaveBeenCalledOnce();
+});
