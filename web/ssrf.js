@@ -28,22 +28,22 @@
 export function isPrivatePodHost(url) {
     let u;
     try { u = new URL(url); } catch { return true; }
-    if (u.protocol !== 'https:') return true;   // never carry the token over a non-https scheme
+    if (u.protocol !== 'https:' || u.username || u.password) return true;   // never carry the token over a non-https scheme
     let host = u.hostname.toLowerCase();
     if (host.startsWith('[') && host.endsWith(']')) host = host.slice(1, -1);
-    if (host === 'localhost' || host.endsWith('.localhost')) return true;
+    if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local')) return true;
     // Any IPv6 that begins with :: is non-public: loopback (::1), unspecified (::),
     // IPv4-mapped (::ffff:7f00:1) and the deprecated IPv4-compatible form (::7f00:1).
     // Global unicast (2000::/3) never starts with ::.
     if (host.startsWith('::')) return true;
-    if (/^fe80:/.test(host) || /^f[cd][0-9a-f]{2}:/.test(host)) return true;   // fe80::/10, fc00::/7
+    if (/^fe[89ab][0-9a-f]:/.test(host) || /^f[cd][0-9a-f]{2}:/.test(host) || /^ff[0-9a-f]{2}:/.test(host)) return true;   // fe80::/10, fc00::/7
     return (
         /^127\./.test(host) ||
         /^10\./.test(host) ||
         /^192\.168\./.test(host) ||
         /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
         /^169\.254\./.test(host) ||
-        host === '0.0.0.0'
+        /^0\./.test(host) || /^(22[4-9]|23\d|24\d|25[0-5])\./.test(host)
     );
 }
 
@@ -54,6 +54,10 @@ export function isPrivatePodHost(url) {
 // deployment legitimately work.
 export function isPeerPodRootAllowed(peerRoot, selfRoot) {
     if (!peerRoot) return false;
+    try {
+        const peer = new URL(peerRoot);
+        if (!['http:', 'https:'].includes(peer.protocol) || peer.origin === 'null' || peer.username || peer.password) return false;
+    } catch { return false; }
     if (!isPrivatePodHost(peerRoot)) return true;
     try {
         return !!selfRoot && new URL(peerRoot).origin === new URL(selfRoot).origin;

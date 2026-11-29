@@ -263,8 +263,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         await initI18n();
         applyStaticI18n();
         _initLanguagePicker();
-        initThemePicker(document.getElementById('settings-theme'));
-        document.getElementById('settings-theme')?.addEventListener('change', () => accountSync.pushPref('proxion_theme'));
+        initThemePicker(document.getElementById('settings-theme'), {
+            onPersisted: () => accountSync.pushPref('proxion_theme'),
+            onPersistenceFailure: () => showToast(t('common.updateFailed')),
+        });
 
         // Modal a11y: focus-restore + Tab-trap for every dialog (observer-based,
         // so it covers all ~20 modals without retrofitting their open/close sites).
@@ -7681,7 +7683,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     await confirmAndSend(files[i], { index: i + 1, total: files.length });
                 }
             };
-            const _zones = _dropTargets.map(el => createDropZone(el, { onFiles: _sendDropped }));
+            const _zones = _dropTargets.map(el => createDropZone(el, { onFiles: _sendDropped, onError: () => showToast(t('common.updateFailed')) }));
             // Esc mid-drag or a drop outside the targets: clear any highlight.
             const _resetZones = () => _zones.forEach(z => z.reset());
             document.addEventListener("dragend", _resetZones);
@@ -10212,7 +10214,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     document.addEventListener('visibilitychange', resumeJoins);
                     // R104: gateway-free presence — publish a heartbeat and watch
                     // contacts' heartbeats, deriving online/away/offline from freshness.
+                    window.proxionWebPresence?.stop();
                     const webPresence = createWebPresence({
+                        getScope: () => JSON.stringify([authContext().epoch, selfWebId, clientDid]),
                         pod: { podWritePresence, podReadPresence, presenceUrlFor },
                         notify: { watchResource },
                         handleEvent: (ev) => _handleEventAsync(ev, true),
@@ -10220,6 +10224,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         peerPodRoot: (webid) => peerPodRootFromWebId(webid),
                     });
                     webPresence.start();
+                    for (const event of ['logout', 'sessionExpired']) solidSession.events?.on(event, () => webPresence.stop());
+                    window.addEventListener('pagehide', () => webPresence.stop(), { once: true });
                     window.proxionWebPresence = webPresence;
                 } else {
                     // Signed out in the browser build: show the pod sign-in, not the

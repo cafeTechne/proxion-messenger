@@ -30,7 +30,13 @@ const MAX_PREF_LEN = 32;
  * @param {(keys:string[])=>void} deps.onPrefs     these synced prefs changed locally
  */
 export function createAccountSync({ send, storage, getMutedThreads, applyMute, sendMute, onName, onPrefs }) {
-    let account = null;
+    let account = null, pendingName = null;
+    const pendingPrefs = new Set();
+    function emitPrefs(keys) {
+        for (const key of keys) pendingPrefs.add(key);
+        if (!pendingPrefs.size) return;
+        try { onPrefs?.([...pendingPrefs]); pendingPrefs.clear(); } catch { /* retry on the next matching snapshot */ }
+    }
     const UNAVAILABLE = Symbol('storage unavailable');
     function read(key) { try { return storage.getItem(key); } catch { return UNAVAILABLE; } }
     function transmit(payload) { try { return send(payload) !== false; } catch { return false; } }
@@ -48,6 +54,7 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
     }
 
     function setAccount(webid) {
+        if (account !== webid) { pendingPrefs.clear(); pendingName = null; }
         account = typeof webid === 'string' && webid ? webid : null;
     }
 
@@ -78,6 +85,7 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
                 else storage.setItem(key, value);
             }
         } catch { return false; }
+        if (read(key) !== (value === '' ? null : value)) return false;
         _markSynced(key, value);
         return changed;
     }
@@ -85,9 +93,15 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
     function _applyName(name) {
         if (typeof name !== 'string') return;
         const n = name.trim().slice(0, 100), current = read('proxion_display_name');
-        if (!n || current === UNAVAILABLE || n === current) return;
-        try { storage.setItem('proxion_display_name', n); } catch { return; }
-        onName?.(n);
+        if (!n || current === UNAVAILABLE) return;
+        if (n !== current) {
+            try { storage.setItem('proxion_display_name', n); } catch { return; }
+            if (read('proxion_display_name') !== n) return;
+            pendingName = n;
+        }
+        if (pendingName === n) {
+            try { onName?.(n); pendingName = null; } catch { /* retry on the next snapshot */ }
+        }
     }
 
     function _applyFull(event) {
@@ -114,7 +128,7 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
                 pushPref(key);
             }
         }
-        if (changed.length) onPrefs?.(changed);
+        emitPrefs(changed);
         // Mutes: the first snapshot on this device merges both ways (mutes
         // made before linking are kept); after that the account's set is
         // the truth, so an unmute on another device sticks here too.
@@ -139,7 +153,7 @@ export function createAccountSync({ send, storage, getMutedThreads, applyMute, s
         if (typeof event.display_name === 'string') _applyName(event.display_name);
         if (event.prefs && typeof event.prefs === 'object') {
             const changed = Object.keys(event.prefs).filter((k) => _setPref(k, event.prefs[k]));
-            if (changed.length) onPrefs?.(changed);
+            emitPrefs(changed);
         }
         if (event.mutes && typeof event.mutes === 'object') {
             const local = getMutedThreads();

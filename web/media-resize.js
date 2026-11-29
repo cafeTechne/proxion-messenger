@@ -122,8 +122,8 @@ function _videoDims(file, timeoutMs) {
 // is not media, the browser cannot decode it, or it takes too long. Never
 // throws: a missing size only means the old load-then-grow behaviour.
 export async function measureMedia(file, { timeoutMs = 2000 } = {}) {
-    const type = (file && file.type || '').toLowerCase();
     try {
+        const type = String(file && file.type || '').toLowerCase();
         if (type.startsWith('image/') && type !== 'image/svg+xml' && typeof createImageBitmap === 'function') {
             return await new Promise(resolve => {
                 let finished = false;

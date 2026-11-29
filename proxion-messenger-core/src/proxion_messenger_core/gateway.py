@@ -4781,13 +4781,19 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 _stop_task.cancel()
                 _wait_task.cancel()
                 # Drain: notify clients and give them 2 s
+                closing_tasks = []
                 if self.clients:
                     for ws in list(self.clients):
-                        asyncio.create_task(ws.close(1001, "Gateway shutting down"))
+                        closing_tasks.append(asyncio.create_task(ws.close(1001, "Gateway shutting down")))
                     await asyncio.sleep(2)
                 for t in main_tasks:
                     if not t.done():
                         t.cancel()
+                # Await cancellation finalizers before any storage is closed.
+                for task in closing_tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(_stop_task, _wait_task, *main_tasks, *closing_tasks, return_exceptions=True)
                 # A cloudflared left running would keep forwarding the internet to
                 # loopback, where the next gateway trusts it as the local owner.
                 await self._stop_tunnel_for_exit()

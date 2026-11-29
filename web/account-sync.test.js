@@ -148,3 +148,17 @@ describe('account sync persistence recovery', () => {
         expect(storage.getItem(`proxion_account_sync_last:${ACCOUNT}:proxion_theme`)).toBeNull();
     });
 });
+
+it('a failed preference callback cannot interrupt independent mute updates and retries later',()=>{
+    const storage=memStorage(),mutes=new Set();let fail=true,calls=0;
+    const sync=createAccountSync({storage,send:()=>{},getMutedThreads:()=>mutes,applyMute:(id,m)=>m?mutes.add(id):mutes.delete(id),sendMute:()=>{},
+        onPrefs:()=>{calls++;if(fail)throw Error('UI unavailable');}});sync.setAccount(ACCOUNT);
+    expect(()=>sync.apply({webid:ACCOUNT,prefs:{proxion_theme:'dark'},mutes:{room:true}})).not.toThrow();
+    expect(mutes.has('room')).toBe(true);fail=false;sync.apply({webid:ACCOUNT,prefs:{proxion_theme:'dark'}});expect(calls).toBe(2);
+});
+it('does not mark a silently refused preference write as synchronized',()=>{
+    const d=setup(); const original=d.storage.setItem;
+    d.storage.setItem=(k,v)=>{if(k!=='proxion_theme')original(k,v);};
+    d.sync.apply({webid:ACCOUNT,prefs:{proxion_theme:'dark'}});
+    expect(d.storage.getItem(`proxion_account_sync_last:${ACCOUNT}:proxion_theme`)).toBeNull();
+});

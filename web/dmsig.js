@@ -36,7 +36,7 @@ function _b58decode(str) {
 export function didToEd25519Pub(did) {
     if (typeof did !== 'string' || !did.startsWith('did:key:z')) throw new Error('not a did:key');
     const mc = _b58decode(did.slice('did:key:z'.length));
-    if (mc.length < 34 || mc[0] !== 0xed || mc[1] !== 0x01) throw new Error('not an ed25519 did:key');
+    if (mc.length !== 34 || mc[0] !== 0xed || mc[1] !== 0x01) throw new Error('not an ed25519 did:key');
     return mc.slice(2, 34);
 }
 
@@ -152,16 +152,20 @@ function _hasCurrentOnlyFanout(env) {
 }
 
 export async function verifyDmSig(env) {
-    if (await _verify(env, canonicalDmBytes(env))) return true;
-    if (_hasCurrentOnlyDm(env)) return false;
-    const legacy = _canonicalLegacy(SIGNED_FIELDS_LEGACY, env);
-    return legacy ? _verify(env, legacy) : false;
+    try {
+        if (await _verify(env, canonicalDmBytes(env))) return true;
+        if (_hasCurrentOnlyDm(env)) return false;
+        const legacy = _canonicalLegacy(SIGNED_FIELDS_LEGACY, env);
+        return legacy ? _verify(env, legacy) : false;
+    } catch { return false; }
 }
 export async function verifyFanoutSig(env) {
-    if (await _verify(env, canonicalFanoutBytes(env))) return true;
-    if (_hasCurrentOnlyFanout(env)) return false;
-    const legacy = _canonicalLegacy(SIGNED_FIELDS_FANOUT_LEGACY, _fanoutObj(env));
-    return legacy ? _verify(env, legacy) : false;
+    try {
+        if (await _verify(env, canonicalFanoutBytes(env))) return true;
+        if (_hasCurrentOnlyFanout(env)) return false;
+        const legacy = _canonicalLegacy(SIGNED_FIELDS_FANOUT_LEGACY, _fanoutObj(env));
+        return legacy ? _verify(env, legacy) : false;
+    } catch { return false; }
 }
 
 // ── Long Chat room-message signing (#4) ──
@@ -229,10 +233,12 @@ export async function signLongChat(msg, privKey, signerDid) {
 // legacy-signed message and have the legacy shim (which never signed a name) bless
 // it. A spoofed name therefore fails verification and shows as unverified.
 export async function verifyLongChatProof(msg, proof) {
-    const signer = await _verifyProof(canonicalLongChatBytes(msg), proof);
-    if (signer) return signer;
-    if (msg && msg.from_display_name != null && msg.from_display_name !== '') return null;
-    return _verifyProof(_canonical(SIGNED_FIELDS_LONGCHAT_LEGACY, msg), proof);
+    try {
+        const signer = await _verifyProof(canonicalLongChatBytes(msg), proof);
+        if (signer) return signer;
+        if (msg && msg.from_display_name != null && msg.from_display_name !== '') return null;
+        return _verifyProof(_canonical(SIGNED_FIELDS_LONGCHAT_LEGACY, msg), proof);
+    } catch { return null; }
 }
 
 // ── Authenticated soft-delete (#5 Part A) ──
@@ -248,7 +254,9 @@ export async function signLongChatDelete(t, privKey, signerDid) {
     return _signProof(canonicalLongChatDeleteBytes(t), privKey, signerDid);
 }
 export async function verifyLongChatDeleteProof(t, proof) {
-    return _verifyProof(canonicalLongChatDeleteBytes(t), proof);
+    try {
+        return _verifyProof(canonicalLongChatDeleteBytes(t), proof);
+    } catch { return null; }
 }
 
 const CHANGE_FIELDS = ['domain', 'id', 'target', 'actor', 'kind', 'created', 'content', 'previous'];
@@ -259,8 +267,10 @@ function changeBytes(change) {
 export function signLongChatChange(change, privKey, signerDid) {
     return _signProof(changeBytes(change), privKey, signerDid);
 }
-export function verifyLongChatChange(change) {
-    return _verifyProof(changeBytes(change), change.proof);
+export async function verifyLongChatChange(change) {
+    try {
+        return _verifyProof(changeBytes(change), change.proof);
+    } catch { return null; }
 }
 
 // Pin snapshots are owner-written JSON, independent of the Long Chat day window.
@@ -274,8 +284,10 @@ function roomPinsBytes(snapshot) {
 export function signRoomPins(snapshot, privKey, signerDid) {
     return _signProof(roomPinsBytes(snapshot), privKey, signerDid);
 }
-export function verifyRoomPins(snapshot) {
-    return _verifyProof(roomPinsBytes(snapshot), snapshot.proof);
+export async function verifyRoomPins(snapshot) {
+    try {
+        return _verifyProof(roomPinsBytes(snapshot), snapshot.proof);
+    } catch { return null; }
 }
 
 function friendIntentBytes(snapshot) {
@@ -286,7 +298,10 @@ function friendIntentBytes(snapshot) {
     });
 }
 export const signFriendIntent = (snapshot, key, did) => _signProof(friendIntentBytes(snapshot), key, did);
-export const verifyFriendIntent = snapshot => _verifyProof(friendIntentBytes(snapshot), snapshot.proof);
+export async function verifyFriendIntent(snapshot) {
+    try { return await _verifyProof(friendIntentBytes(snapshot), snapshot.proof); }
+    catch { return null; }
+}
 
 // ── Authenticated reactions and un-reactions (#5 Part C) ──
 // A schema:LikeAction and its append-only un-react tombstone are otherwise
@@ -301,7 +316,9 @@ export async function signLongChatReaction(r, privKey, signerDid) {
     return _signProof(canonicalLongChatReactionBytes(r), privKey, signerDid);
 }
 export async function verifyLongChatReactionProof(r, proof) {
-    return _verifyProof(canonicalLongChatReactionBytes(r), proof);
+    try {
+        return _verifyProof(canonicalLongChatReactionBytes(r), proof);
+    } catch { return null; }
 }
 
 const SIGNED_FIELDS_LONGCHAT_CANCEL = ['action', 'canceledIso'];
@@ -311,5 +328,7 @@ export async function signLongChatCancel(c, privKey, signerDid) {
     return _signProof(canonicalLongChatCancelBytes(c), privKey, signerDid);
 }
 export async function verifyLongChatCancelProof(c, proof) {
-    return _verifyProof(canonicalLongChatCancelBytes(c), proof);
+    try {
+        return _verifyProof(canonicalLongChatCancelBytes(c), proof);
+    } catch { return null; }
 }

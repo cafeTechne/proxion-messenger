@@ -10,11 +10,13 @@
 
 // True when a drag carries files (DOMStringList in older engines, array now).
 export function dragHasFiles(dt) {
+    try {
     const types = dt && dt.types;
     if (!types) return false;
     if (typeof types.includes === 'function') return types.includes('Files');
     if (typeof types.contains === 'function') return types.contains('Files');
     return Array.from(types).includes('Files');
+    } catch { return false; }
 }
 
 export function droppedFiles(dt) {
@@ -23,7 +25,7 @@ export function droppedFiles(dt) {
 
 // Wires el as a drop zone. Returns { depth(), reset() } for tests and for a
 // global cleanup (Esc mid-drag, a drop elsewhere).
-export function createDropZone(el, { onFiles, activeClass = 'drop-active' } = {}) {
+export function createDropZone(el, { onFiles, onError = () => {}, activeClass = 'drop-active' } = {}) {
     let depth = 0;
     const reset = () => { depth = 0; el.classList.remove(activeClass); };
     el.addEventListener('dragenter', (e) => {
@@ -47,7 +49,9 @@ export function createDropZone(el, { onFiles, activeClass = 'drop-active' } = {}
         const files = droppedFiles(e.dataTransfer);
         if (!files.length) return;
         e.preventDefault();
-        if (onFiles) onFiles(files);
+        if (onFiles) {
+            try { Promise.resolve(onFiles(files)).catch(onError); } catch (error) { onError(error); }
+        }
     });
     return { depth: () => depth, reset };
 }

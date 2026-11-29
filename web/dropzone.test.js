@@ -1,5 +1,5 @@
 // dropzone.js: drag depth counter, file-only filtering, multi-file drops.
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { dragHasFiles, droppedFiles, createDropZone } from './dropzone.js';
 
 function mkEl() {
@@ -97,4 +97,14 @@ describe('createDropZone', () => {
         expect(el.classList.contains('drop-active')).toBe(false);
         expect(z.depth()).toBe(0);
     });
+});
+
+it('a protected dataTransfer does not break drag handling',()=>{
+    expect(()=>dragHasFiles({get types(){throw Error('protected');}})).not.toThrow();
+    expect(dragHasFiles({get types(){throw Error('protected');}})).toBe(false);
+});
+it('a rejected dropped-file handler is reported after the drop highlight resets',async()=>{
+    const el=mkEl(),error=vi.fn();createDropZone(el,{onFiles:async()=>{throw Error('send failed');},onError:error});
+    el.handlers.dragenter(ev(FILES));el.handlers.drop(ev(FILES,['a']));
+    await Promise.resolve();await Promise.resolve();expect(error).toHaveBeenCalledOnce();expect(el.classList.contains('drop-active')).toBe(false);
 });

@@ -19,12 +19,12 @@ export function deriveStats(statList, prev) {
     for (const s of statList || []) {
         if (!s) continue;
         if (s.type === 'candidate-pair' && (s.nominated || s.state === 'succeeded')
-            && typeof s.currentRoundTripTime === 'number') {
+            && Number.isFinite(s.currentRoundTripTime) && s.currentRoundTripTime >= 0) {
             rttMs = Math.max(rttMs, Math.round(s.currentRoundTripTime * 1000));
         }
         if (s.type === 'inbound-rtp') {
-            packetsLost += s.packetsLost || 0;
-            packetsReceived += s.packetsReceived || 0;
+            packetsLost += Number.isFinite(s.packetsLost) ? s.packetsLost : 0;
+            packetsReceived += Number.isFinite(s.packetsReceived) ? Math.max(0, s.packetsReceived) : 0;
         }
     }
     let lossFrac = 0;
@@ -32,7 +32,7 @@ export function deriveStats(statList, prev) {
         const dLost = packetsLost - (prev.packetsLost || 0);
         const dRecv = packetsReceived - (prev.packetsReceived || 0);
         const total = dLost + dRecv;
-        if (total > 0) lossFrac = Math.max(0, Math.min(1, dLost / total));
+        if (dLost >= 0 && dRecv >= 0 && total > 0) lossFrac = Math.max(0, Math.min(1, dLost / total));
     }
     return { rttMs, packetsLost, packetsReceived, lossFrac };
 }

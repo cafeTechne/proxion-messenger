@@ -108,3 +108,8 @@ it('labels a fallback encoded file with its actual MIME and matching extension',
 it.each([Infinity, NaN, -1, 0, '2048', 1e100])('bounds invalid resize dimension %s', dimension => {
     expect(() => downscalePlan(dimension)).toThrow();
 });
+
+it('metadata failure contract also covers malformed MIME and throwing file getters',async()=>{
+    await expect(measureMedia({type:42})).resolves.toBeNull();
+    await expect(measureMedia({get type(){throw Error('unreadable');}})).resolves.toBeNull();
+});

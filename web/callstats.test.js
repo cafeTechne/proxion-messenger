@@ -40,3 +40,18 @@ describe('deriveStats', () => {
         expect(classifyConnection(d)).toBe('poor');   // 10% loss
     });
 });
+
+it('resets packet loss interval when a receiver counter restarts',()=>{
+    const stats=deriveStats([{type:'inbound-rtp',packetsLost:101,packetsReceived:1}],{packetsLost:1,packetsReceived:100});
+    expect(stats.lossFrac).toBe(0);
+});
+it('ignores non-finite or non-numeric browser statistics',()=>{
+    const result=deriveStats([{type:'candidate-pair',nominated:true,currentRoundTripTime:Infinity},
+        {type:'inbound-rtp',packetsLost:'10',packetsReceived:NaN}],null);
+    expect(result).toEqual({rttMs:0,packetsLost:0,packetsReceived:0,lossFrac:0});
+});
+
+it('preserves finite recovered packet counters while containing negative interval loss', () => {
+    expect(deriveStats([{ type: 'inbound-rtp', packetsLost: -2, packetsReceived: 100 }],
+        { packetsLost: 0, packetsReceived: 90 })).toEqual({ rttMs: 0, packetsLost: -2, packetsReceived: 100, lossFrac: 0 });
+});

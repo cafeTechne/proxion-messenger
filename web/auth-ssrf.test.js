@@ -191,3 +191,14 @@ describe('persisted storage root is bound per-WebID (no same-origin cache poison
     });
 
 });
+
+describe('public pod literal boundaries', () => {
+    it.each(['https://[fe90::1]/','https://[fea0::1]/','https://[febf::1]/','https://[ff02::1]/',
+        'https://0.1.2.3/','https://224.0.0.1/','https://240.1.2.3/','https://pod.local/'])('rejects non-public literal or local host %s', url => {
+        expect(isPrivatePodHost(url)).toBe(true);
+    });
+    it.each([['file:///secret','file:///home'],['data:text/plain,a','data:text/plain,b'],
+        ['https://user:pass@pod.example/','https://pod.example/'],['http://user:pass@localhost/','http://localhost/']])('never applies own-origin exemption to opaque/credentialed URL %s', (peer,self) => {
+        expect(isPeerPodRootAllowed(peer,self)).toBe(false);
+    });
+});

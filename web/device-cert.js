@@ -39,7 +39,7 @@ function _b58decode(str) {
 function _didToPubBytes(did) {
     if (!did.startsWith("did:key:z")) throw new Error("not a did:key");
     const mc = _b58decode(did.slice("did:key:z".length));
-    if (mc.length < 34 || mc[0] !== 0xed || mc[1] !== 0x01) throw new Error("not an ed25519 did:key");
+    if (mc.length !== 34 || mc[0] !== 0xed || mc[1] !== 0x01) throw new Error("not an ed25519 did:key");
     return mc.slice(2, 34);
 }
 

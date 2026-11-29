@@ -197,3 +197,19 @@ describe('theme-color metas', () => {
         expect(html).not.toMatch(/<meta name="theme-color" content=/);
     });
 });
+
+it('reports refused theme persistence without claiming a synchronized preference', () => {
+    const handlers=[]; const select={value:'',addEventListener:(_,fn)=>handlers.push(fn)};
+    let failed=0,saved=0;initThemePicker(select,{storage:throwing,root:fakeRoot(),onPersisted:()=>saved++,onPersistenceFailure:()=>failed++});
+    select.value='dark';handlers[0]();expect(failed).toBe(1);expect(saved).toBe(0);
+});
+it('reinitializing a theme picker does not stack change handlers', () => {
+    const handlers=[];const select={value:'',addEventListener:(_,fn)=>handlers.push(fn)};const storage=memStorage();
+    initThemePicker(select,{storage,root:fakeRoot()});initThemePicker(select,{storage,root:fakeRoot()});
+    expect(handlers).toHaveLength(1);
+});
+it('calls the persistence hook with the normalized saved theme', () => {
+    const handlers=[];const select={value:'',addEventListener:(_,fn)=>handlers.push(fn)};const saved=[];
+    initThemePicker(select,{storage:memStorage(),root:fakeRoot(),onPersisted:theme=>saved.push(theme)});
+    select.value='light';handlers[0]();expect(saved).toEqual(['light']);
+});

@@ -256,3 +256,28 @@ describe('dmsig fanout', () => {
         expect(await verifyFanoutSig({ ...fEnv, ...s, to_device_id: 'mallory-Z' })).toBe(false);
     });
 });
+
+it('rejects extra bytes after an Ed25519 public key instead of accepting a DID alias', () => {
+    const bytes = new Uint8Array(35); bytes[0]=0xed; bytes[1]=1; bytes.fill(7,2);
+    expect(() => didToEd25519Pub('did:key:z'+b58encode(bytes))).toThrow();
+});
+
+it('treats JSON field objects that cannot stringify as invalid signatures', async () => {
+    const malformed={...env,content:{toString:0,valueOf:0}};
+    await expect(verifyDmSig(malformed)).resolves.toBe(false);
+    await expect(verifyFanoutSig({...malformed,payload:{content:{toString:0,valueOf:0}}})).resolves.toBe(false);
+});
+
+it('contains malformed room proofs, snapshots and changes at verification boundaries', async () => {
+    const api = await import('./dmsig.js');
+    const invalid = { toString: 0, valueOf: 0 };
+    for (const [name, value] of [
+        ['verifyLongChatProof', { content: invalid }],
+        ['verifyLongChatDeleteProof', { iri: invalid }],
+        ['verifyLongChatReactionProof', { emoji: invalid }],
+        ['verifyLongChatCancelProof', { action: invalid }],
+        ['verifyLongChatChange', null],
+        ['verifyRoomPins', { pins: null }],
+        ['verifyFriendIntent', null],
+    ]) await expect(api[name](value, 'invalid')).resolves.toBeNull();
+});

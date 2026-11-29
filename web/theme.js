@@ -69,12 +69,19 @@ export function effectiveTheme(pref, matchMedia = globalThis.matchMedia) {
 }
 
 /** Wire the Settings <select> (options system/dark/light live in index.html). */
-export function initThemePicker(select, { storage = defaultStorage(), root } = {}) {
+const pickers = new WeakMap();
+export function initThemePicker(select, { storage = defaultStorage(), root, onPersisted, onPersistenceFailure } = {}) {
     if (!select) return;
+    const settings = { storage, root, onPersisted, onPersistenceFailure };
     select.value = readThemePref(storage);
+    if (pickers.has(select)) { pickers.set(select, settings); return; }
+    pickers.set(select, settings);
     select.addEventListener('change', () => {
+        const current = pickers.get(select);
         const pref = THEMES.includes(select.value) ? select.value : 'system';
-        writeThemePref(pref, storage);
-        applyTheme(pref, root);
+        const saved = writeThemePref(pref, current.storage);
+        applyTheme(pref, current.root);
+        if (saved) current.onPersisted?.(pref);
+        else current.onPersistenceFailure?.(pref);
     });
 }
