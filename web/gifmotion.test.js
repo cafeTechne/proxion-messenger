@@ -95,3 +95,13 @@ describe('setGifState / toggleGif', () => {
         expect(img.src).toBe('data:image/gif;base64,AAAA');
     });
 });
+
+it('hides motion after canvas failure and restores original visibility on Play', () => {
+    globalThis.document = { createElement: () => ({ getContext() { throw Error('tainted'); } }) };
+    try {
+        const img = mkImg(); img.style = { visibility: 'inherit' };
+        freezeImage(img); expect(img.style.visibility).toBe('hidden');
+        playImage(img); expect(img.style.visibility).toBe('inherit');
+        expect(img.dataset.animVisibility).toBeUndefined();
+    } finally { delete globalThis.document; }
+});

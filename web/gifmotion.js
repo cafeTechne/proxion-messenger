@@ -52,8 +52,7 @@ export function gifToggleHtml(state) {
 
 // Swap a loaded <img> to a still of its current frame. Returns false when the
 // image has not decoded yet (the load listener retries). If the canvas cannot
-// be read the image is marked anyway and keeps animating, so it never stays
-// hidden.
+// be read, hide the animation until Play restores it.
 export function freezeImage(img) {
     if (!img || img.dataset.animSrc) return true;
     if (!img.complete || !img.naturalWidth) return false;
@@ -68,6 +67,8 @@ export function freezeImage(img) {
         img.src = still;
     } catch (_) {
         img.dataset.animSrc = src;
+        // A tainted canvas cannot provide a still: hide motion until Play.
+        if (img.style) { img.dataset.animVisibility = img.style.visibility || ''; img.style.visibility = 'hidden'; }
     }
     return true;
 }
@@ -76,6 +77,10 @@ export function playImage(img) {
     if (!img || !img.dataset.animSrc) return;
     const src = img.dataset.animSrc;
     delete img.dataset.animSrc;
+    if ('animVisibility' in img.dataset) {
+        if (img.style) img.style.visibility = img.dataset.animVisibility;
+        delete img.dataset.animVisibility;
+    }
     img.src = src;
 }
 

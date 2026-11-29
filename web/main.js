@@ -176,10 +176,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             }
             sel.onchange = () => {
                 if (sel.value && sel.value !== cur) {
-                    try { localStorage.setItem('proxion_locale', sel.value); } catch (_) { /* private mode */ }
+                    if (!setLocale(sel.value, { reload: false })) {
+                        sel.value = getLocale(); showToast(t('common.updateFailed')); return;
+                    }
                     accountSync.pushPref('proxion_locale');
                     pushSettingsToPod();
-                    setLocale(sel.value);
+                    location.reload();
                 }
             };
         }
@@ -6705,10 +6707,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const btn = document.getElementById("room-options-btn");
             if (!menu || !btn) return;
             _syncConversationOptions();
-            btn.setAttribute("aria-expanded", "true");
             const r = btn.getBoundingClientRect();
             openMenu(menu, { x: r.left, y: r.bottom + 4, opener: btn,
                 onClose: () => btn.setAttribute("aria-expanded", "false") });
+            btn.setAttribute("aria-expanded", "true");
             // End-align under the button (start-align in RTL), kept on screen.
             // Measure from the left edge: placed under the button the fixed menu
             // shrinks to the space left of the viewport edge, and the narrower
@@ -8149,7 +8151,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             // item, returns it to the focused message, or to whatever had focus.
             const active = document.activeElement;
             const opener = (active && active.closest && active.closest(".message")) || active;
-            openMenu(menu, { x: e.clientX, y: e.clientY, opener, onClose: () => { _ctxTarget = null; } });
+            const target = _ctxTarget;
+            openMenu(menu, { x: e.clientX, y: e.clientY, opener, onClose: () => { if (_ctxTarget === target) _ctxTarget = null; } });
         }
 
         function closeCtxMenu() {

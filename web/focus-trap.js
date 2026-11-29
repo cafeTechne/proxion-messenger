@@ -62,6 +62,7 @@ export function initialFocusTarget(items) {
 
 const KEEP_LIVE_SEL = '#toast-container, [aria-live], [role="status"], [role="alert"], [role="log"], script, style, template';
 const INERT_MARK = 'data-trap-inert';
+const inertNodes = new Set();
 
 export function syncBackgroundInert(body, top) {
     if (!body || typeof body.querySelectorAll !== 'function') return;
@@ -74,11 +75,11 @@ export function syncBackgroundInert(body, top) {
             if (sib !== n && !sib.matches(KEEP_LIVE_SEL)) want.add(sib);
         }
     }
-    for (const el of Array.from(body.querySelectorAll(`[${INERT_MARK}]`))) {
-        if (!want.has(el)) { el.inert = false; el.removeAttribute(INERT_MARK); }
+    for (const el of new Set([...inertNodes, ...body.querySelectorAll(`[${INERT_MARK}]`)])) {
+        if (!want.has(el)) { el.inert = false; el.removeAttribute(INERT_MARK); inertNodes.delete(el); }
     }
     for (const el of want) {
-        if (!el.inert) { el.inert = true; el.setAttribute(INERT_MARK, ''); }
+        if (!el.inert) { el.inert = true; el.setAttribute(INERT_MARK, ''); inertNodes.add(el); }
     }
 }
 
@@ -228,7 +229,8 @@ function shownWithin(el, stopAt, getStyle) {
     for (let n = el; n && n !== stopAt; n = n.parentElement) {
         if (n.hidden || getStyle(n).display === 'none') return false;
     }
-    return true;
+    const visibility = getStyle(el).visibility;
+    return el.isConnected !== false && visibility !== 'hidden' && visibility !== 'collapse';
 }
 
 export function topmostDialog(root = document, getStyle = (el) => getComputedStyle(el)) {
@@ -250,7 +252,7 @@ export function closeTopmostDialog(root = document, getStyle = (el) => getComput
     const top = topmostDialog(root, getStyle);
     if (!top || top.hasAttribute('data-modal-persistent')) return null;
     const cancel = Array.from(top.querySelectorAll('[data-modal-cancel]'))
-        .find((b) => shownWithin(b, top, getStyle));
+        .find((b) => !b.disabled && !b.inert && shownWithin(b, top, getStyle));
     if (cancel) cancel.click();
     else closeDialog(top);
     return top;

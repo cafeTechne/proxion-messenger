@@ -116,3 +116,24 @@ Rounds 227–236 complete locally: candidate `5bb2a72` (v352), 3132 frontend
 and 4942 backend passes; all 41 required browser entries and Linux Firefox
 supplement passed. See [closeout](ROUND_227_236_CLOSEOUT.md). Deployment and
 physical/provider checks remain deferred.
+
+
+## Cleanup and rounds 237–246
+
+Authorized old-plan cleanup removed 100 root plan files (81 tracked, 19 ignored)
+and eight historical planning indexes. Completion/acceptance records remain;
+tracked plans remain in Git history. Russian README/locale assets and navigation
+were replaced with Ukrainian, and the main README now describes browser MVP
+scope, storage/encryption differences and deferred release signoff.
+
+Rounds 237–245 repair retired/regional locale resolution, Ukrainian plural forms,
+failed language persistence, detached modal inert state, invisible Escape targets,
+menu replacement ownership, motion fallback, unbounded resize plans and stale
+autocomplete accessibility state. Evidence reproduces 17 unit failures, four
+standalone UI failures, and an infinite resize loop in a killed disposable process.
+29 tests were added. Focused checks pass 102 cases; full frontend preflight passed
+3161 tests (64 optional skips), lint, i18n and Chromium locale/recovery checks pass.
+The initial locale check's 11 punctuation-style failures are retained and corrected.
+Round 246 will verify the final candidate (cache v354); the intermediate cleanup
+commit's v353 is not an acceptance candidate. Deployment and physical/provider
+signoff remain deferred.

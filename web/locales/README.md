@@ -54,3 +54,12 @@ npm run smoke:pseudo   # runtime: no un-externalized strings, no overflow, RTL
 `i18n_check` **fails** on a referenced key missing from `en.json`, a locale
 value containing markup, or a stale `qps.json`; it **warns** on dead keys,
 non-`en` gaps, and any remaining hardcoded sink strings.
+
+## Ukrainian
+
+`uk.json` covers all 1,234 canonical English strings and adds Ukrainian `few`
+and `many` forms alongside `one` and `other`. Placeholder parity is checked by
+`ukrainian.test.js`; native-language review is still pending, so the picker marks
+the translation as a draft. Russian is no longer shipped or selectable.
+Regional Ukrainian preferences resolve to `uk`; retired/unknown preferences fall
+back to the browser's supported languages and then English.

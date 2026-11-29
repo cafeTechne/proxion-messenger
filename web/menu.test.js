@@ -158,3 +158,17 @@ describe('menu CSS visibility and reentrant close',()=>{
     expect(doc.activeElement).toBe(other);expect(opener.focus).not.toHaveBeenCalled();
   });
 });
+
+it('finishes the old menu owner when the same menu is reopened', () => {
+    const menu = fakeMenu([fakeButton('a')]), oldClose = vi.fn(), newClose = vi.fn();
+    openMenu(menu, { onClose: oldClose }); openMenu(menu, { onClose: newClose });
+    expect(oldClose).toHaveBeenCalledOnce(); expect(newClose).not.toHaveBeenCalled();
+    closeMenu(menu); expect(newClose).toHaveBeenCalledOnce();
+});
+
+it('respects a replacement opened by the old close callback', () => {
+    const menu = fakeMenu([fakeButton('a')]), replacementClose = vi.fn(), supersededClose = vi.fn();
+    openMenu(menu, { onClose: () => openMenu(menu, { onClose: replacementClose }) });
+    openMenu(menu, { onClose: supersededClose }); closeMenu(menu);
+    expect(replacementClose).toHaveBeenCalledOnce(); expect(supersededClose).not.toHaveBeenCalled();
+});

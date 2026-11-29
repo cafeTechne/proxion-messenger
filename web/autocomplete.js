@@ -70,6 +70,8 @@ export function setActiveOption(input, items, idx) {
     if (active && input?.setAttribute) {
         if (active.id) input.setAttribute('aria-activedescendant', active.id);
         active.scrollIntoView?.({ block: 'nearest' });
+    } else {
+        input?.removeAttribute?.('aria-activedescendant');
     }
 }
 

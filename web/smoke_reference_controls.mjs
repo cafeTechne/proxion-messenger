@@ -75,6 +75,36 @@ try {
         document.getElementById('prompt-cancel').click();
         if (await second !== null) throw Error('Prompt Cancel did not settle');
     });
+    step = 'detached-modal-and-motion-recovery';
+    await page.evaluate(async () => {
+        const { closeDialog, closeTopmostDialog } = await import('./focus-trap.js');
+        const { freezeImage, playImage } = await import('./gifmotion.js');
+        const tick = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const wrapper = document.createElement('section'), sibling = document.createElement('button'), modal = document.createElement('div');
+        modal.setAttribute('role', 'dialog'); modal.style.cssText = 'display:flex;position:fixed;z-index:9999';
+        modal.innerHTML = '<button>Modal control</button>'; wrapper.append(sibling, modal); document.body.append(wrapper);
+        await tick(); if (!sibling.inert) throw Error('Fixture did not isolate the sibling');
+        wrapper.remove(); await tick();
+        if (sibling.inert) throw Error('Detached modal sibling retained inert state');
+        closeDialog(modal); document.body.append(wrapper); await tick();
+        if (sibling.inert) throw Error('Reattached content remained inaccessible'); wrapper.remove();
+        let selected = 0;
+        const visible = document.createElement('div'), hidden = document.createElement('div');
+        for (const element of [visible, hidden]) { element.setAttribute('role', 'dialog'); element.style.cssText = 'display:flex;position:fixed;z-index:9999'; }
+        hidden.style.zIndex = '10000'; hidden.style.visibility = 'hidden';
+        const cancel = document.createElement('button'); cancel.dataset.modalCancel = ''; cancel.onclick = () => { selected++; closeDialog(visible); };
+        visible.append(cancel); document.body.append(visible, hidden); await tick();
+        if (closeTopmostDialog() !== visible || selected !== 1) throw Error('Escape selected an invisible dialog');
+        closeDialog(visible); closeDialog(hidden); visible.remove(); hidden.remove();
+        const image = new Image(); image.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        await image.decode(); document.body.append(image);
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = () => { throw Error('fixture tainted canvas'); };
+        try { freezeImage(image); } finally { HTMLCanvasElement.prototype.getContext = original; }
+        if (getComputedStyle(image).visibility !== 'hidden') throw Error('Canvas failure left motion visible');
+        playImage(image); if (image.style.visibility !== '') throw Error('Play did not restore visibility'); image.remove();
+    });
+    console.log('  ✓ detached inert markers, invisible dialog dismissal and reversible motion fallback');
     step = 'delivery-and-image-recovery';
     await page.evaluate(async () => {
         const { createSendStatus } = await import('./send-status.js');
@@ -352,6 +382,33 @@ try {
     step = 'edit-navigation'; await click('#saved-panel-close'); await menu(id, 'ctx-edit'); await open(second);
     if (await page.$('.edit-input')) throw Error('Editor survived conversation replacement');
     await open(first); await wait(id => document.getElementById('msg-' + id)?.textContent.includes('reference-edited'), id);
+    step = 'ukrainian-language-selection';
+    const localeContext = await browser.createBrowserContext();
+    try {
+        const translated = await localeContext.newPage(); translated.on('pageerror', error => errors.push(error.message));
+        await translated.evaluateOnNewDocument(() => {
+            if (!['http:', 'https:'].includes(location.protocol)) return;
+            localStorage.setItem('proxion_display_name', 'Locale Tester'); localStorage.setItem('proxion_pod_setup_skipped', '1');
+        });
+        await translated.goto(gateway.url, { waitUntil: 'load' });
+        await translated.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'));
+        await translated.evaluate(() => document.getElementById('settings-btn').click());
+        await Promise.all([translated.waitForNavigation({ waitUntil: 'load' }), translated.select('#settings-locale', 'uk')]);
+        await translated.waitForFunction(() => document.documentElement.lang === 'uk' && document.getElementById('settings-locale')?.value === 'uk');
+        const valid = await translated.evaluate(async () => {
+            const { tn } = await import('./i18n.js');
+            return document.documentElement.dir === 'ltr' && !document.querySelector('#settings-locale option[value="ru"]')
+                && document.getElementById('create-room-btn').getAttribute('aria-label') === 'Створити кімнату'
+                && tn('poll.votes', 2) === '2 голоси' && tn('poll.votes', 5) === '5 голосів'
+                && localStorage.getItem('proxion_locale') === 'uk';
+        });
+        if (!valid) throw Error('Ukrainian picker, labels, plural forms or locale persistence failed');
+        await translated.reload({ waitUntil: 'load' });
+        await translated.waitForFunction(() => document.documentElement.lang === 'uk' && document.getElementById('settings-locale')?.value === 'uk');
+        const pack = await translated.evaluate(async () => ({ ukrainian: (await fetch('./locales/uk.json')).status, retired: (await fetch('./locales/ru.json')).status }));
+        if (pack.ukrainian !== 200 || pack.retired === 200) throw Error('Locale assets do not match the selectable languages');
+        console.log('  ✓ actual Ukrainian picker/reload, translated labels, plurals and removed Russian asset');
+    } finally { await localeContext.close(); }
     if (errors.length) throw Error(errors.join('; '));
     console.log('SMOKE PASSED: typing switch, edit, pin/unpin, failed bookmark Remove and retry, editor teardown');
 } catch (error) {

@@ -1,0 +1,14 @@
+# Round 245 — Autocomplete active option cleanup
+
+2026-11-28. Authorized follow-up after plan cleanup and Ukrainian localization.
+
+## Scope
+
+Remove stale aria-activedescendant state when no current option can be selected.
+
+## Completion
+
+- [x] Implement and verify the bounded change.
+- [ ] Complete frozen candidate acceptance and record evidence.
+
+Deployment and physical/provider signoff remain deferred.

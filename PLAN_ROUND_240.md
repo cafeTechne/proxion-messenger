@@ -1,0 +1,14 @@
+# Round 240 — Detached modal inert cleanup
+
+2026-11-28. Authorized follow-up after plan cleanup and Ukrainian localization.
+
+## Scope
+
+Release inert markers held on removed modal subtrees before they can be reattached.
+
+## Completion
+
+- [x] Implement and verify the bounded change.
+- [ ] Complete frozen candidate acceptance and record evidence.
+
+Deployment and physical/provider signoff remain deferred.

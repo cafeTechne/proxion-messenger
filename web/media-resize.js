@@ -35,6 +35,7 @@ export function needsDownscale(file, viewType) {
 
 // Quality steps tried at each size; then dimensions halve and we retry.
 export function downscalePlan(maxDim) {
+    if (!Number.isSafeInteger(maxDim) || maxDim < 256 || maxDim > MAX_MEDIA_DIM) throw new Error('invalid_resize_dimension');
     const plan = [];
     let dim = maxDim;
     while (dim >= 256) {

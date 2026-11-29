@@ -104,3 +104,7 @@ it('labels a fallback encoded file with its actual MIME and matching extension',
         expect(file.type).toBe('image/png'); expect(file.name).toBe('photo.png');
     } finally { vi.unstubAllGlobals(); }
 });
+
+it.each([Infinity, NaN, -1, 0, '2048', 1e100])('bounds invalid resize dimension %s', dimension => {
+    expect(() => downscalePlan(dimension)).toThrow();
+});

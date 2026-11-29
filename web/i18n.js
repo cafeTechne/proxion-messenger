@@ -63,20 +63,27 @@ function _navLocales() {
         ? navigator.languages : [navigator.language || 'en'];
 }
 
+function supportedLocale(value, { pseudo = false } = {}) {
+    const code = String(value || '').trim().toLowerCase().replace(/_/g, '-');
+    if (pseudo && ['qps', 'qps-ploc'].includes(code)) return 'qps';
+    if (SUPPORTED_LOCALES.includes(code)) return code;
+    const chinese = _zhScript(code);
+    if (chinese) return chinese;
+    const base = code.split('-')[0];
+    return SUPPORTED_LOCALES.includes(base) ? base : null;
+}
+
 // localStorage override → navigator best-match (exact then base) → en. A test-
 // only pseudo-locale (qps / qps-ploc) is honored ONLY via the explicit override.
 function _resolveLocale() {
     try {
         const saved = localStorage.getItem('proxion_locale');
-        if (saved) return saved.toLowerCase();
+        const supported = supportedLocale(saved, { pseudo: true });
+        if (supported) return supported;
     } catch { /* private mode */ }
     for (const cand of _navLocales()) {
-        const lc = String(cand).toLowerCase();
-        if (SUPPORTED_LOCALES.includes(lc)) return lc;
-        const zh = _zhScript(lc);
-        if (zh && SUPPORTED_LOCALES.includes(zh)) return zh;
-        const base = lc.split('-')[0];
-        if (SUPPORTED_LOCALES.includes(base)) return base;
+        const supported = supportedLocale(cand);
+        if (supported) return supported;
     }
     return 'en';
 }
@@ -184,12 +191,16 @@ export function applyStaticI18n(root) {
 
 export function onLocaleChange(cb) { if (typeof cb === 'function') _listeners.push(cb); }
 
-export function setLocale(code) {
-    try { localStorage.setItem('proxion_locale', String(code)); } catch { /* private mode */ }
-    _listeners.forEach((cb) => { try { cb(code); } catch { /* ignore */ } });
-    // Simplest correct re-render: reload with the new locale persisted. A live
-    // re-render without reload is a deliberate non-goal (see PLAN_ROUND_56 F1).
-    try { location.reload(); } catch { /* non-browser */ }
+export function setLocale(code, { reload = true } = {}) {
+    const supported = supportedLocale(code, { pseudo: true });
+    if (!supported) return false;
+    try {
+        localStorage.setItem('proxion_locale', supported);
+        if (localStorage.getItem('proxion_locale') !== supported) return false;
+    } catch { return false; }
+    _listeners.forEach(cb => { try { cb(supported); } catch { /* optional listener */ } });
+    if (reload) try { location.reload(); } catch { /* non-browser */ }
+    return true;
 }
 
 // The service worker can't import this module — and can't read localStorage

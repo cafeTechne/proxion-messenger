@@ -121,6 +121,10 @@ export function refreshMenu(menu, { focus = true } = {}) {
 // size. `opener` gets focus back on Escape/Tab; `onClose` runs on any close.
 export function openMenu(menu, { x, y, opener = null, onClose = null, focus = true } = {}) {
     if (!menu) return;
+    if (isMenuOpen(menu)) {
+        closeMenu(menu, { restoreFocus: false });
+        if (isMenuOpen(menu)) return; // A close callback opened a replacement.
+    }
     const generation = menu._menuGeneration = (menu._menuGeneration || 0) + 1;
     wireMenu(menu);
     applyRoles(menu);

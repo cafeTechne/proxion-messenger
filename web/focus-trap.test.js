@@ -234,3 +234,23 @@ describe('isVisible', () => {
     expect(isVisible(null, gs)).toBe(false);
   });
 });
+
+it('clears its inert marker from detached modal siblings', () => {
+    const p = page(); syncBackgroundInert(p.body, p.meme); expect(p.feed.inert).toBe(true);
+    p.app.children = []; p.feed.parentElement = null; p.meme.parentElement = null;
+    syncBackgroundInert(p.body, null); expect(p.feed.inert).toBe(false);
+    expect(p.feed.hasAttribute('data-trap-inert')).toBe(false);
+});
+it('ignores visibility-hidden and disconnected dialogs for Escape', () => {
+    const visible = node({ zIndex: '1' }), hidden = node({ zIndex: '5000' }); hidden.style.visibility = 'hidden';
+    expect(topmostDialog(root([visible, hidden]), getStyle)).toBe(visible);
+    hidden.style.visibility = 'visible'; hidden.isConnected = false;
+    expect(topmostDialog(root([visible, hidden]), getStyle)).toBe(visible);
+});
+it('skips disabled cancel controls and uses the working one', () => {
+    const disabled = node({ attrs: { 'data-modal-cancel': '' } }); disabled.disabled = true;
+    const enabled = node({ attrs: { 'data-modal-cancel': '' } });
+    const dialog = withCancelQuery(node({ children: [disabled, enabled] }));
+    closeTopmostDialog(root([dialog]), getStyle);
+    expect(disabled.click).not.toHaveBeenCalled(); expect(enabled.click).toHaveBeenCalledOnce();
+});

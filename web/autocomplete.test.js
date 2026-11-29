@@ -205,3 +205,9 @@ describe('popup styling exists', () => {
     }
   });
 });
+
+it('clears the previous active descendant when no current option is selected', () => {
+    const attributes = { 'aria-activedescendant': 'removed-option' };
+    const input = { setAttribute: (key, value) => { attributes[key] = value; }, removeAttribute: key => { delete attributes[key]; } };
+    setActiveOption(input, [], -1); expect(attributes['aria-activedescendant']).toBeUndefined();
+});
