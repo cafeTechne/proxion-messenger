@@ -5,7 +5,7 @@ where the edges are. Every capability listed here is backed by a test in the rep
 named so you can run it yourself.
 
 The current conversation capability matrix and Round 130 verification record are in
-[ROUND_130_CLOSEOUT.md](ROUND_130_CLOSEOUT.md).
+ROUND_130_CLOSEOUT.md (historical: `docs/ROUND_130_CLOSEOUT.md` at `3cfba51`).
 
 For a per-requirement audit against the full Solid specification suite (Compliant /
 Partial / Missing / N-A by design, with citations), see
@@ -81,7 +81,7 @@ remain retryable. No automatic time expiry or drop-oldest eviction removes an
 accepted entry; delivery, explicit block/revocation or account deletion removes
 it. Offline acceptance requires a file-backed store. Socket-write success remains
 the acceptance boundary, not a durable-client/read acknowledgement.
-See [Round 136](ROUND_136_CLOSEOUT.md) and [outgoing text storage](E2E_ENCRYPTION.md#111-durable-outgoing-text).
+See Round 136 (historical: `docs/ROUND_136_CLOSEOUT.md` at `3cfba51`) and [outgoing text storage](E2E_ENCRYPTION.md#111-durable-outgoing-text).
 
 - **Works:** text DMs both ways, message requests for a first DM from a stranger,
   presence both ways, blocking. Test: `npm run smoke:cross-mode-dm`.

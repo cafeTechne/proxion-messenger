@@ -940,7 +940,7 @@ gateway's SQLite store before queue acceptance (schema 66), including relayed
 copies. Registrations read a bounded recipient/device batch and remove a row only
 after a successful socket write; interruption before removal can replay the same
 ciphertext. A successful write is still not proof of a client commit or read.
-See [Round 136](ROUND_136_CLOSEOUT.md) for limits and cleanup policy.
+See Round 136 (historical: `docs/ROUND_136_CLOSEOUT.md` at `3cfba51`) for limits and cleanup policy.
 
 Round 145 strengthens this for clients negotiating `dm_commit_v: 1`: envelopes
 are queued before live writes and retained until the authenticated device
@@ -948,7 +948,7 @@ acknowledges an exact durable receive commit. A content-free server receipt
 (schema 67) makes acknowledgement replay and conflicting retries safe; the
 browser protects its unconfirmed receipt until the server confirms removal.
 Legacy clients retain the socket-write boundary described above. See
-[Round 145](ROUND_145_CLOSEOUT.md) for negotiation, limits, history-disabled
+Round 145 (historical: `docs/ROUND_145_CLOSEOUT.md` at `3cfba51`) for negotiation, limits, history-disabled
 policy and the distinction between gateway acceptance, consumption and reading.
 Sender self-sync mirrors retain their existing best-effort
 semantics and do not override recipient confirmation. Clearing browser storage

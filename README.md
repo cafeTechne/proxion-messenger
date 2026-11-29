@@ -24,9 +24,9 @@ No install. Open the app, sign in with your Solid pod, and start messaging.
 
 **Browser MVP:** rooms and join approvals, friend requests, encrypted direct
 messages, attachments, and voice/video calls. Conversation types have different
-storage and interoperability limits: see the [capability matrix](docs/MVP_CAPABILITIES.md).
+storage and interoperability limits: see the [capability matrix](docs/APPLICATION_REVIEW.md).
 Deployment parity and physical iOS/macOS/provider signoff remain open; automated
-local acceptance is recorded in the [status ledger](docs/MVP_STATUS.md).
+local acceptance is recorded in the [status ledger](docs/APPLICATION_REVIEW.md).
 
 <img src="landing/assets/screenshot-chat.png" alt="Proxion desktop: an end-to-end encrypted conversation, with rooms and contacts in the sidebar" width="800">
 
@@ -65,7 +65,7 @@ Unsigned releases may trigger operating-system prompts. Verify downloads using
   and video calls with screen sharing.
 - **Keep your history.** Pod rooms use an open format that other tools can read.
   Direct messages also rely on saved device history, with optional pod archives.
-  See the [current capability and storage matrix](docs/MVP_CAPABILITIES.md).
+  See the [current capability and storage matrix](docs/APPLICATION_REVIEW.md).
 - **Truly private conversations.** Direct messages are end-to-end encrypted, and you can
   confirm you are really talking to your contact by comparing a 30-digit safety number.
   Calls are encrypted by WebRTC, and each side signs its call keys with its identity, so
@@ -164,18 +164,16 @@ homeserver plays for Matrix or an SMTP server plays for email. Details in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md); every
 setting is in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
-## Planning and verification
+## Review and verification
 
-The current programme is [rounds 397–546](docs/PLAN_ROUNDS_397_546.md), with
-150 bounded repair and verification contracts in one master plan and ledger.
-Old tracked plans remain in Git history; completed-round evidence is retained in
-`docs/ROUND_*_CLOSEOUT.md` and `docs/acceptance/`.
+The [application review](docs/APPLICATION_REVIEW.md) is the current findings and
+prioritized work list. Historical plans and closeouts remain in Git history;
+machine-readable acceptance records remain in `docs/acceptance/`.
 
-For the browser build and required smoke groups, see [web/README.md](web/README.md),
-[the acceptance gates](docs/MVP_ACCEPTANCE_GATES.md), and
-[localization guidance](web/locales/README.md). Local automated acceptance does not
+For build/test commands see [web/README.md](web/README.md), and for translations
+see [localization guidance](web/locales/README.md). Local automated checks do not
 replace deployed, physical-device, or real-provider checks. Closed-app push is
-optional for this MVP; foreground notifications are part of the tested surface.
+optional for this MVP; foreground notifications are part of the supported surface.
 
 ## License
 

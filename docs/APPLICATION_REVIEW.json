@@ -1,0 +1,2181 @@
+{
+  "date": "2026-11-29",
+  "timezone": "America/Detroit",
+  "reviewed_checkout": "3cfba5193da587c6d39dd759c993371bcb79d5f5",
+  "product_candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+  "shell_cache": "v358",
+  "intent": "Documentation cleanup and comprehensive review; no application fixes in this change.",
+  "findings": [
+    {
+      "id": "REV-01",
+      "priority": "P1",
+      "kind": "functional bug",
+      "title": "Browser backup and recovery controls call unavailable gateway endpoints",
+      "scope": "Browser MVP",
+      "source": [
+        {
+          "path": "web/transport.js",
+          "line": 147
+        },
+        {
+          "path": "web/index.html",
+          "line": 808
+        },
+        {
+          "path": "web/recovery.js",
+          "line": 106
+        }
+      ],
+      "evidence": "ui-probes.json: settings-gates; handler/source review",
+      "observed": "Applying browser transport gating to the real page leaves Backup, Verify and Restore exposed. Their implementation calls /backup or /restore; the static browser deployment has neither endpoint.",
+      "impact": "A browser user is offered a recovery kit that cannot be produced or restored through this UI. This is particularly important because device-local history/key custody is not a complete pod backup.",
+      "recommended_change": "Choose a supported browser recovery design. Until implemented, gate gateway-only controls and explain the actual recovery/storage boundary without promising a downloadable kit.",
+      "acceptance": "Authenticated browser Settings must offer only working operations. Gateway backup/verify/restore must continue working; browser local-data recovery needs its own end-to-end acceptance.",
+      "state": "open"
+    },
+    {
+      "id": "REV-02",
+      "priority": "P2",
+      "kind": "functional bug",
+      "title": "Import Data escapes browser feature gating",
+      "scope": "Browser MVP",
+      "source": [
+        {
+          "path": "web/transport.js",
+          "line": 152
+        },
+        {
+          "path": "web/index.html",
+          "line": 803
+        },
+        {
+          "path": "web/main.js",
+          "line": 9307
+        }
+      ],
+      "evidence": "ui-probes.json: settings-gates",
+      "observed": "The gate targets import-data-label, but the real markup now uses import-data-btn. The existing unit fixtures repeat the obsolete label.",
+      "impact": "Browser users can start a gateway-only import flow and reach an offline/unavailable failure instead of a usable operation.",
+      "recommended_change": "Update gating against actual markup and validate gated identifiers using the real page. Decide whether to hide the entire gateway data-transfer group.",
+      "acceptance": "Browser Import Data is unavailable unless implemented; gateway import remains keyboard accessible. A browser test must inspect actual Settings DOM rather than a hand-made label fixture.",
+      "state": "open"
+    },
+    {
+      "id": "REV-03",
+      "priority": "P1",
+      "kind": "functional bug",
+      "title": "Malformed saved preferences can prevent application startup",
+      "scope": "Browser and gateway UI",
+      "source": [
+        {
+          "path": "web/main.js",
+          "line": 544
+        },
+        {
+          "path": "web/main.js",
+          "line": 2125
+        }
+      ],
+      "evidence": "ui-probes.json: boot-preference-control / boot-preference-proxion_muted_threads / boot-preference-proxion_hidden_dms",
+      "observed": "A clean page has no uncaught errors. Malformed muted-thread JSON produces an uncaught parse error; an object stored for hidden DMs produces a non-iterable Set error. Both occur during main initialization.",
+      "impact": "The application can remain unusable across reloads because the malformed preference remains stored. Recovery must not require wiping identity keys or private history.",
+      "recommended_change": "Introduce bounded, type-checked preference readers with safe defaults and a recoverable notice. Repair only the corrupt preference, preserving account data and identity.",
+      "acceptance": "Reload with invalid JSON, null, objects, oversized lists and denied preference reads. Core navigation/sign-in remains available and unrelated history/keys remain intact.",
+      "state": "open"
+    },
+    {
+      "id": "REV-04",
+      "priority": "P1",
+      "kind": "functional bug",
+      "title": "Clear DM history reports success after a failed clear",
+      "scope": "Privacy and device storage",
+      "source": [
+        {
+          "path": "web/dmhistory.js",
+          "line": 396
+        },
+        {
+          "path": "web/main.js",
+          "line": 2239
+        }
+      ],
+      "evidence": "ui-probes.json: clear-history-false-success",
+      "observed": "The actual history clear function swallows a transaction failure and resolves normally while the saved record remains. The Settings handler always displays historyCleared afterward.",
+      "impact": "A privacy-sensitive operation claims that local data was removed when it was not.",
+      "recommended_change": "Return a confirmed transaction outcome, treat abort/error as failure, and only show success after commit. Keep the action retryable and distinguish local cache from remote data.",
+      "acceptance": "Inject open failure, transaction error/abort and normal success. Failure never displays a success toast; success verifies the intended stores are empty without deleting protocol recovery state.",
+      "state": "open"
+    },
+    {
+      "id": "REV-05",
+      "priority": "P1",
+      "kind": "functional bug",
+      "title": "Reset all local data wipes unrelated same-origin storage",
+      "scope": "Privacy and destructive actions",
+      "source": [
+        {
+          "path": "web/main.js",
+          "line": 9231
+        }
+      ],
+      "evidence": "ui-probes.json: origin-wide-reset",
+      "observed": "The unchanged reset function was executed in an isolated context with session/UI hooks stubbed. It removed an unrelated preference and an unrelated IndexedDB database because it clears all origin storage and enumerates every database.",
+      "impact": "Other applications or data sharing the same origin can lose data. The hosted project uses an origin that can contain multiple paths/applications.",
+      "recommended_change": "Define and enforce Proxion-owned key/database namespaces. State whether the operation covers one account or all Proxion accounts, and preserve unrelated origin data.",
+      "acceptance": "Seed unrelated app keys/databases plus two Proxion accounts. Reset affects exactly the documented Proxion scope and reports failed deletions honestly.",
+      "state": "open"
+    },
+    {
+      "id": "REV-06",
+      "priority": "P2",
+      "kind": "functional bug",
+      "title": "Denied preference storage can interrupt message rendering",
+      "scope": "Conversation UI",
+      "source": [
+        {
+          "path": "web/rendering.js",
+          "line": 740
+        },
+        {
+          "path": "web/rendering.js",
+          "line": 632
+        }
+      ],
+      "evidence": "ui-probes.json: storage-read-render",
+      "observed": "With a controlled preference read failure, the real renderer throws before the message is visible. Additional seen-marker reads/writes are also unguarded.",
+      "impact": "A preference-storage problem can suppress incoming message display rather than showing the message with a safe fallback.",
+      "recommended_change": "Separate optional display/read-marker preferences from essential rendering and handle storage failures without abandoning the row.",
+      "acceptance": "Fault preference reads/writes while receiving, changing threads and restoring history. Text still renders; durable-send and encryption failure behavior remains explicit.",
+      "state": "open"
+    },
+    {
+      "id": "REV-07",
+      "priority": "P2",
+      "kind": "functional bug",
+      "title": "Failed tab takeover leaves Use here permanently disabled",
+      "scope": "Tab ownership UI",
+      "source": [
+        {
+          "path": "web/tablock.js",
+          "line": 267
+        },
+        {
+          "path": "web/main.js",
+          "line": 9765
+        }
+      ],
+      "evidence": "ui-probes.json: tab-takeover-refusal",
+      "observed": "When the takeover callback returns false, the button stays disabled with the switching label. A second click cannot retry. The host also ignores the takeover result.",
+      "impact": "A recoverable lock/takeover refusal becomes a dead end without useful feedback.",
+      "recommended_change": "Handle false/rejected results in the host and notice, restore the action when appropriate, and preserve the one-active-tab invariant.",
+      "acceptance": "Refused/failed lock acquisition shows a retryable notice; successful takeover still waits for handoff and never runs two ratchets concurrently.",
+      "state": "open"
+    },
+    {
+      "id": "REV-08",
+      "priority": "P2",
+      "kind": "functional bug",
+      "title": "Required prompts accept empty submissions",
+      "scope": "Shared dialogs",
+      "source": [
+        {
+          "path": "web/dialogs.js",
+          "line": 121
+        }
+      ],
+      "evidence": "ui-probes.json: required-prompt",
+      "observed": "The real required input is invalid, but requestSubmit resolves the prompt with an empty string. The form is novalidate and the submit handler does not check validity.",
+      "impact": "Required-field affordances do not enforce the behavior they advertise. Callers may silently cancel or handle invalid values inconsistently.",
+      "recommended_change": "Validate in the shared submit path, preserve the prompt on invalid input, and expose an accessible field error. Keep Cancel distinct from an empty value.",
+      "acceptance": "Required empty prompts remain open with focus/error feedback; valid submission and explicit cancellation each settle once.",
+      "state": "open"
+    },
+    {
+      "id": "REV-09",
+      "priority": "P2",
+      "kind": "functional bug",
+      "title": "Reentrant confirmation replacement can orphan a caller",
+      "scope": "Shared dialog ownership",
+      "source": [
+        {
+          "path": "web/dialogs.js",
+          "line": 34
+        }
+      ],
+      "evidence": "ui-probes.json: reentrant-confirmation",
+      "observed": "If the displaced confirmation's cancellation callback opens another confirmation, an outer replacement can overwrite that new owner without settling it. The nested caller is neither confirmed nor cancelled.",
+      "impact": "A pending promise or cleanup action can remain unresolved. This is a confirmed component lifecycle defect; not every host flow is proven to reach it.",
+      "recommended_change": "Make replacement reentrancy-safe and define which request wins. Settle every displaced owner exactly once without clearing a newer owner's handlers.",
+      "acceptance": "Exercise replacement during onCancel/onConfirm, nested prompts and captured stale handlers. No owner remains pending after its dialog is replaced.",
+      "state": "open"
+    },
+    {
+      "id": "REV-10",
+      "priority": "P2",
+      "kind": "functional bug",
+      "title": "Push reachability host classification is inaccurate",
+      "scope": "Gateway notification status",
+      "source": [
+        {
+          "path": "web/push.js",
+          "line": 16
+        }
+      ],
+      "evidence": "ui-probes.json: push-host-classification",
+      "observed": "Ordinary public DNS names beginning with fc/fd are treated as private, while part of the IPv6 link-local range is missed. The reported push status is consequently wrong.",
+      "impact": "Users may be told that a public gateway cannot receive background delivery, or receive incorrect reachability guidance. This classifier is not itself proof of a network-access bypass.",
+      "recommended_change": "Use URL-aware literal IP classification and exact private-host suffix rules; keep notification permission, registration and reachability as separate states.",
+      "acceptance": "Public hostnames beginning with these letters remain public; full literal private/link-local ranges are classified correctly; browser foreground-only wording remains accurate.",
+      "state": "open"
+    },
+    {
+      "id": "REV-11",
+      "priority": "P3",
+      "kind": "functional bug",
+      "title": "GIF favorites keep database upgrades blocked",
+      "scope": "Device storage lifecycle",
+      "source": [
+        {
+          "path": "web/gifs.js",
+          "line": 27
+        }
+      ],
+      "evidence": "ui-probes.json: gif-database-upgrade",
+      "observed": "After saving a favorite, a version-change request for its real database is blocked because the cached connection does not close on versionchange.",
+      "impact": "Future schema upgrades or same-origin maintenance can remain blocked by an otherwise idle tab. This is a lifecycle defect, not a reproduced current loss of favorite data.",
+      "recommended_change": "Retire cached GIF connections on version change and handle blocked opens explicitly, with retry behavior and account ownership preserved.",
+      "acceptance": "An upgrade/delete completes with an old connection open; a later favorite operation reopens the correct account database.",
+      "state": "open"
+    },
+    {
+      "id": "REV-12",
+      "priority": "P2",
+      "kind": "developer workflow bug",
+      "title": "npm check:solid-sdk points to a nonexistent file",
+      "scope": "Build/test workflow",
+      "source": [
+        {
+          "path": "web/package.json",
+          "line": 10
+        },
+        {
+          "path": "scripts/check_solid_sdk_versions.mjs",
+          "line": 1
+        }
+      ],
+      "evidence": "sdk-npm-command.log; sdk-policy-actual.log",
+      "observed": "The npm command fails with MODULE_NOT_FOUND under web/scripts. The checker exists under the root scripts directory and passes when run using that path.",
+      "impact": "The documented local gate fails even though the separate CI invocation uses the correct path.",
+      "recommended_change": "Correct the npm script and test public build/test commands from their documented working directories.",
+      "acceptance": "npm run check:solid-sdk from web succeeds and emits the same policy report as CI.",
+      "state": "open"
+    },
+    {
+      "id": "REV-13",
+      "priority": "P2",
+      "kind": "localization inadequacy",
+      "title": "Visible profile and pairing states still bypass translations",
+      "scope": "Localization",
+      "source": [
+        {
+          "path": "web/profile.js",
+          "line": 78
+        },
+        {
+          "path": "web/pairing.js",
+          "line": 51
+        }
+      ],
+      "evidence": "Source inspection; i18n.log",
+      "observed": "Profile presence renders the raw protocol status, and several pairing progress labels are literal English strings instead of translation keys. JSON key parity cannot detect these strings.",
+      "impact": "A selected non-English language still presents English in visible interaction states.",
+      "recommended_change": "Move user-facing labels to existing/new translation keys and review dynamic text, not just data-i18n attributes or JSON completeness.",
+      "acceptance": "Select Ukrainian and an RTL locale, exercise profile presence and applicable pairing states, and confirm translated labels and layout while preserving wire status values.",
+      "state": "open"
+    },
+    {
+      "id": "REV-14",
+      "priority": "P1",
+      "kind": "release engineering gap",
+      "title": "Pages deployment is independent of successful application CI",
+      "scope": "Release workflow",
+      "source": [
+        {
+          "path": ".github/workflows/pages.yml",
+          "line": 30
+        },
+        {
+          "path": ".github/workflows/ci.yml",
+          "line": 1
+        }
+      ],
+      "evidence": "Workflow source inspection",
+      "observed": "The Pages workflow builds and deploys directly on a matching main push. It does not depend on completion of the separate unit/browser CI workflow. Repository-side environment protection settings were not inspected.",
+      "impact": "The repository workflow can publish code while its application checks fail or are still running unless external protections intervene.",
+      "recommended_change": "Deploy the exact verified revision/artifact after required checks succeed. Preserve rollback and any configured approvals; record deployed source identity.",
+      "acceptance": "A deliberately failing check prevents deployment; the deployed revision and worker/assets match the tested revision. Evaluate actual environment protections rather than assuming their absence.",
+      "state": "open"
+    },
+    {
+      "id": "REV-15",
+      "priority": "P2",
+      "kind": "dependency traceability gap",
+      "title": "The served authentication bundle is not tied to the audited lockfile by a build gate",
+      "scope": "Browser authentication/build",
+      "source": [
+        {
+          "path": "web/auth.js",
+          "line": 1
+        },
+        {
+          "path": "web/scripts/build-web.mjs",
+          "line": 81
+        },
+        {
+          "path": "scripts/check_solid_sdk_versions.mjs",
+          "line": 1
+        }
+      ],
+      "evidence": "Source/build inspection; package-lock.json; no bundle regeneration command found in the reviewed workflows",
+      "observed": "The application imports a checked-in authentication bundle. The static build copies it; dependency policy examines declarations. The reviewed build workflows do not regenerate or verify that bundle against the lockfile.",
+      "impact": "Updating or auditing npm dependencies alone does not establish what authentication code the deployed browser is running. No specific bundled vulnerability is proven by this mismatch.",
+      "recommended_change": "Provide a reproducible bundle build with pinned inputs and a freshness/hash check; include shipped vendor assets in advisory/SBOM review.",
+      "acceptance": "A dependency change regenerates the served bundle reproducibly, and CI fails if the checked-in artifact is stale or cannot be traced to its inputs.",
+      "state": "open"
+    },
+    {
+      "id": "REV-16",
+      "priority": "P1",
+      "kind": "defensive boundary gap",
+      "title": "HTTPS outbound destination validation is not enforced at connection time",
+      "scope": "Gateway outbound networking",
+      "source": [
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 73
+        },
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 122
+        }
+      ],
+      "evidence": "network-probes.json: https-dns-pinning; controlled local validation only",
+      "observed": "A local fixture demonstrated that the address approved during validation can differ from the HTTPS connection destination, while certificate and hostname verification remain enabled. The HTTPS helper retains the hostname instead of binding the connection to the approved address.",
+      "impact": "The stated destination/IP protection is incomplete. This establishes a local boundary failure, not a demonstrated exploit against any production network.",
+      "recommended_change": "Bind HTTPS connections to the approved destination while preserving original Host, SNI and certificate verification. Review every outbound helper and redirect path consistently.",
+      "acceptance": "Controlled destination-change, mixed-address and redirect tests reject unapproved destinations without weakening TLS verification. Keep technical demonstration material in local evidence rather than the work-list report.",
+      "state": "open"
+    },
+    {
+      "id": "REV-17",
+      "priority": "P2",
+      "kind": "defensive boundary gap",
+      "title": "Outbound address policy omits multicast ranges",
+      "scope": "Gateway outbound networking",
+      "source": [
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 73
+        }
+      ],
+      "evidence": "network-probes.json: multicast-filter",
+      "observed": "The resolver accepts multicast literals under the normal policy because the checked address properties omit multicast classification.",
+      "impact": "The public-unicast destination boundary is less restrictive than intended. A successful connection to a sensitive service is not established.",
+      "recommended_change": "Specify the allowed address policy explicitly and test non-unicast special-use ranges; keep any development override separate and conspicuous.",
+      "acceptance": "The policy rejects disallowed multicast/special-use destinations across both IP families while permitting intended public peers and the explicit local development fixture mode.",
+      "state": "open"
+    },
+    {
+      "id": "REV-18",
+      "priority": "P1",
+      "kind": "availability bug",
+      "title": "Async outbound helpers perform blocking DNS work on the event loop",
+      "scope": "Gateway responsiveness",
+      "source": [
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 73
+        },
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 262
+        }
+      ],
+      "evidence": "network-probes.json: event-loop-dns",
+      "observed": "A controlled slow resolver delayed an independent event-loop task by about 200 ms. Async helper paths call the synchronous resolver directly.",
+      "impact": "Slow DNS can stall unrelated message/call handling on the same gateway event loop. The probe establishes scheduling delay, not a measured production outage.",
+      "recommended_change": "Move resolution to a bounded async/thread path with explicit deadlines, cancellation and concurrency limits while preserving destination checks.",
+      "acceptance": "During slow/failed resolution, independent message and call tasks continue within their latency budget; cancellation does not leak unbounded resolver work.",
+      "state": "open"
+    },
+    {
+      "id": "REV-19",
+      "priority": "P2",
+      "kind": "resource bounding gap",
+      "title": "POST helpers buffer responses without the GET/request body caps",
+      "scope": "Gateway outbound networking",
+      "source": [
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 295
+        },
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 337
+        },
+        {
+          "path": "proxion-messenger-core/src/proxion_messenger_core/network.py",
+          "line": 378
+        }
+      ],
+      "evidence": "network-probes.json: post-body-cap; helper source inspection",
+      "observed": "A small local POST response test returned 2 MiB successfully. Status-only helpers also use APIs that consume response bodies. Unlike other helpers, these paths do not expose or enforce a response byte limit.",
+      "impact": "Peer or provider responses can consume disproportionate memory/time. The review did not attempt resource exhaustion.",
+      "recommended_change": "Stream and bound POST responses, avoid reading bodies for status-only operations, and use appropriate total deadlines.",
+      "acceptance": "Oversized and slow responses stop within configured budgets, release connections, and return a usable retry/failure outcome.",
+      "state": "open"
+    },
+    {
+      "id": "REV-20",
+      "priority": "P1",
+      "kind": "dependency advisories",
+      "title": "Locked dependencies have unresolved advisory entries",
+      "scope": "Developer tooling and dependency maintenance",
+      "source": [
+        {
+          "path": "web/package.json",
+          "line": 81
+        },
+        {
+          "path": "web/package-lock.json",
+          "line": 1
+        }
+      ],
+      "evidence": "npm-audit.json; npm-audit-production.json; official advisory references in report",
+      "observed": "The full npm audit reports 25 affected dependency entries: 2 critical, 16 high, 6 moderate, 1 low. Production-only audit reports four entries: three moderate and one low, with no high/critical production entries in that scan. The critical entries are development/test tooling.",
+      "impact": "The toolchain needs advisory triage. Counts are not distinct exploited bugs, and conditional developer-tool advisories do not establish compromise of the shipped browser app.",
+      "recommended_change": "Triage exact affected APIs and execution conditions; update compatible versions, lock and rebuild shipped artifacts, then rerun functional gates. Do not blindly apply force fixes or suggested SDK downgrades.",
+      "acceptance": "Document each advisory's applicability and resolution. No unresolved applicable critical/high toolchain issue remains without an explicit decision; the audited dependency graph must match shipped bundles.",
+      "state": "open"
+    },
+    {
+      "id": "REV-21",
+      "priority": "P2",
+      "kind": "documentation inadequacy",
+      "title": "Public capability wording still exceeds the verified browser surface",
+      "scope": "README and translated public documentation",
+      "source": [
+        {
+          "path": "README.md",
+          "line": 96
+        },
+        {
+          "path": "web/push.js",
+          "line": 45
+        }
+      ],
+      "evidence": "README/source comparison; supported-surface inventory",
+      "observed": "The README promises notifications reaching users when the app is closed, while browser-mode UI explicitly describes foreground-only notification support. Some translated descriptions also describe broad desktop capabilities without the browser boundary.",
+      "impact": "A browser user can reasonably expect a feature that this release does not provide.",
+      "recommended_change": "Use one maintained capability/storage matrix and align public copy and draft translations with browser, gateway and optional-service distinctions.",
+      "acceptance": "Every public claim maps to a supported mode and concrete evidence; background delivery is never implied solely by permission or a public origin.",
+      "state": "open"
+    }
+  ],
+  "gaps": [
+    {
+      "id": "GAP-01",
+      "category": "Release evidence",
+      "title": "Deployed revision and actual two-person journey",
+      "observation": "No deployed commit parity or real two-account/provider signoff was performed. The public app URL is user-supplied; no production messages or deployment changes were made.",
+      "next_step": "Record the deployed SHA/assets/worker, then invite, approve, chat, friend, DM, reload and restore with each participant owning once.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-02",
+      "category": "Selected platforms",
+      "title": "Physical Firefox on iOS, macOS and Linux",
+      "observation": "Headless Linux Chromium and one Firefox journey do not certify the selected physical browser/OS combinations.",
+      "next_step": "Record actual versions and navigation, sleep/resume, permissions, update behavior and retained access on the selected devices.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-03",
+      "category": "Calls and notifications",
+      "title": "Real networks and OS integration",
+      "observation": "Fake capture and local peer journeys do not prove real microphone/camera indicators, remote NAT/TURN paths, incoming call delivery or trusted OS notification clicks.",
+      "next_step": "Verify allow/deny/late permission, hangup/redial, two real networks, direct/relay diagnostics and foreground notification activation.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-04",
+      "category": "Capability decision",
+      "title": "WebID DM action parity",
+      "observation": "Editing, delete-for-everyone, reactions, pins, scheduling and disappearing behavior are gated or lack an equivalent WebID DM protocol. This is a missing capability, not proof that an exposed supported action is broken.",
+      "next_step": "Decide which capabilities the MVP promises; keep unsupported controls accurately gated before implementing a new protocol.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-05",
+      "category": "Capability decision",
+      "title": "Room administration and voice parity",
+      "observation": "Pod-room scheduling/disappearing and room voice are gated; broader bans/ownership transfer are not general pod-room features.",
+      "next_step": "Choose explicit MVP scope and implement only required parity with authorization and cross-device acceptance.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-06",
+      "category": "Data durability",
+      "title": "Native media and local-history portability",
+      "observation": "Native attachment bytes are retained on original primaries; linked devices may only have unavailable metadata. Device history, drafts and Saved snapshots are not automatically durable cross-device pod archives.",
+      "next_step": "Document retention/custody and browser recovery, then test storage eviction, device loss and restore without resetting prepared sends or ratchets.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-07",
+      "category": "Localization",
+      "title": "Draft language completeness and human review",
+      "observation": "The current checker warns about 177 missing keys in each of 14 draft locales. Ukrainian has key parity but still needs native-language review; dynamic hardcoded text is a separate finding.",
+      "next_step": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-08",
+      "category": "Test reliability",
+      "title": "Unclean asynchronous teardown",
+      "observation": "The fresh backend run passes with 223 warnings, including unawaited coroutines and unraisable HTTP-server cleanup exceptions. Production failure is not established by those test warnings.",
+      "next_step": "Attribute warnings to fixtures versus production task ownership; await cleanup and add a regression budget for new unraisable/unawaited warnings.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-09",
+      "category": "Dependency/platform evidence",
+      "title": "Python/Rust advisories and packaged desktop",
+      "observation": "npm was audited. No complete Python/Rust advisory scan or physical installer/updater acceptance was performed. Cargo.lock exists and CI uses locked cargo commands; absence of an advisory scan does not establish a vulnerability.",
+      "next_step": "Audit the actual release dependency sets and binaries separately; verify install, update signature, rollback, keychain and platform permissions if desktop is to be supported.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-10",
+      "category": "Open observation",
+      "title": "Historical empty ACP inbox resource",
+      "observation": "The older failed blocked-DM cleanup case remains unexplained. The related failed-delete retry gaps were repaired in f35944c, and this review's fresh ACP run passes; neither establishes the historical cause.",
+      "next_step": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-11",
+      "category": "Hosting portability",
+      "title": "Static OIDC configuration",
+      "observation": "The checked-in client identifier document names the project's canonical GitHub Pages host. Both app/ and app/index.html redirect URIs are present, so that suspected mismatch was dismissed. Other static hosts require a matching client document/configuration.",
+      "next_step": "Document and test per-host client ID/redirect configuration if arbitrary static hosting is claimed.",
+      "state": "open"
+    },
+    {
+      "id": "GAP-12",
+      "category": "Assurance and maintainability",
+      "title": "Monolithic host and incomplete proof of absence",
+      "observation": "main.js remains 10,277 lines and gateway.py 4,813 lines despite helper extraction. Shared host state and hand-written DOM fixtures leave integration gaps. This review is broad but is not line-by-line proof that every possible bug or cryptographic flaw is absent.",
+      "next_step": "Prioritize reproduced findings, then extract bounded integration seams and strengthen actual-page error-path tests. Keep independent protocol/cryptographic review distinct from unit-test counts.",
+      "state": "open"
+    }
+  ],
+  "verification": {
+    "candidate": "3cfba5193da587c6d39dd759c993371bcb79d5f5",
+    "environment": {
+      "candidate": "3cfba5193da587c6d39dd759c993371bcb79d5f5",
+      "start_working_tree_clean": false,
+      "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "python": "Python 3.12.16",
+      "node": "v24.22.1",
+      "chrome": "Chromium 158.0.8127.36",
+      "css": "7.3.0",
+      "source_trees": {
+        "web": "e5f42dc6fa6c18a3a287d5493660563215c216ab",
+        "proxion-messenger-core": "b541c2ff6b045159d766cbbd1ae332b07bed7567",
+        "scripts": "4c45b288b04fc2eb88e78b379550641d0d34afe0",
+        ".github": "654e4d4eb08c679f35b84026eff549ed7d02bc67"
+      },
+      "input_hashes": {
+        "web/package-lock.json": "9614e06761db170e41602e6d7f975dfd91c80da14162a192ec4aa05451ed35b9",
+        "proxion-messenger-core/pyproject.toml": "6789ffe149b7a5613d34a804b8cf5b72bda720cfeb9831dc90bbc147987bae05"
+      },
+      "python_packages": {
+        "pytest": "9.2.0",
+        "httpx": "0.28.1",
+        "websockets": "15.0.1",
+        "cryptography": "50.0.2"
+      },
+      "required_groups": {
+        "ui": 15,
+        "cross-gateway": 7,
+        "native-references": 1,
+        "native-transfers": 1,
+        "native-combined": 1,
+        "pod-required": 6,
+        "pod-acp": 5,
+        "pod-session": 5
+      },
+      "required_cases": 41,
+      "browser_required": true,
+      "log_root": "/home/hobo/Projects/Proxion/proxion-messenger/artifacts/application-review-3cfba51",
+      "user_targets": [
+        "Firefox on iOS",
+        "Firefox on macOS",
+        "Firefox on Linux"
+      ],
+      "physical_status": "deferred; not run",
+      "deployment_status": "deferred; not tested",
+      "client_timezone": "America/Detroit",
+      "firefox_supplement": "Mozilla Firefox 160.0.1",
+      "selected_provider": "https://solidcommunity.net/",
+      "closed_app_push": "optional for MVP",
+      "foreground_notifications": "required",
+      "client_date": "2026-11-29",
+      "start_product_tree_clean": true,
+      "start_documentation_edits": [
+        "CONTRIBUTING.md",
+        "README.md",
+        "README.uk.md",
+        "docs/AUTONOMOUS_FOLLOWUP.md",
+        "docs/DM_RELIABILITY_ROADMAP.md",
+        "docs/E2E_ENCRYPTION.md",
+        "docs/INTEROP.md",
+        "docs/MVP_ACCEPTANCE_GATES.md",
+        "docs/MVP_CAPABILITIES.md",
+        "docs/MVP_FINISH_LINE_CHECKLIST.md",
+        "docs/MVP_GAP_AUDIT_151_155.md",
+        "docs/MVP_PLATFORM_CHECKS.md",
+        "docs/MVP_STATUS.md",
+        "docs/PLAN_ROUNDS_247_396.md",
+        "docs/PLAN_ROUNDS_397_546.md",
+        "docs/ROADMAP.md",
+        "docs/ROADMAP_2.md",
+        "docs/ROUND_130_CLOSEOUT.md",
+        "docs/ROUND_132_CLOSEOUT.md",
+        "docs/ROUND_133_CLOSEOUT.md",
+        "docs/ROUND_134_CLOSEOUT.md",
+        "docs/ROUND_135_CLOSEOUT.md",
+        "docs/ROUND_136_CLOSEOUT.md",
+        "docs/ROUND_137_CLOSEOUT.md",
+        "docs/ROUND_138_CLOSEOUT.md",
+        "docs/ROUND_139_CLOSEOUT.md",
+        "docs/ROUND_140_CLOSEOUT.md",
+        "docs/ROUND_141_CLOSEOUT.md",
+        "docs/ROUND_142_143_CLOSEOUT.md",
+        "docs/ROUND_142_NATIVE_CUSTODY.md",
+        "docs/ROUND_143_TRANSFER_PROTOCOL.md",
+        "docs/ROUND_144_SAFETY_REVIEW.md",
+        "docs/ROUND_145_CLOSEOUT.md",
+        "docs/ROUND_146_CLOSEOUT.md",
+        "docs/ROUND_147_CLOSEOUT.md",
+        "docs/ROUND_147_IMPLEMENTATION_NOTES.md",
+        "docs/ROUND_148_CLOSEOUT.md",
+        "docs/ROUND_148_IMPLEMENTATION_NOTES.md",
+        "docs/ROUND_149_CLOSEOUT.md",
+        "docs/ROUND_149_IMPLEMENTATION_NOTES.md",
+        "docs/ROUND_150_CLOSEOUT.md",
+        "docs/ROUND_150_IMPLEMENTATION_NOTES.md",
+        "docs/ROUND_151_CLOSEOUT.md",
+        "docs/ROUND_152_CLOSEOUT.md",
+        "docs/ROUND_153_CLOSEOUT.md",
+        "docs/ROUND_153_IMPLEMENTATION_NOTES.md",
+        "docs/ROUND_154_CLOSEOUT.md",
+        "docs/ROUND_155_CLOSEOUT.md",
+        "docs/ROUND_155_IMPLEMENTATION_NOTES.md",
+        "docs/ROUND_156_160_CLOSEOUT.md",
+        "docs/ROUND_161_165_CLOSEOUT.md",
+        "docs/ROUND_166_170_CLOSEOUT.md",
+        "docs/ROUND_171_CLOSEOUT.md",
+        "docs/ROUND_172_CLOSEOUT.md",
+        "docs/ROUND_173_CLOSEOUT.md",
+        "docs/ROUND_174_HANDOFF.md",
+        "docs/ROUND_175_HANDOFF.md",
+        "docs/ROUND_176_READINESS.md",
+        "docs/ROUND_177_181_CLOSEOUT.md",
+        "docs/ROUND_182_186_CLOSEOUT.md",
+        "docs/ROUND_187_196_CLOSEOUT.md",
+        "docs/ROUND_197_206_CLOSEOUT.md",
+        "docs/ROUND_207_216_CLOSEOUT.md",
+        "docs/ROUND_217_226_CLOSEOUT.md",
+        "docs/ROUND_227_236_CLOSEOUT.md",
+        "docs/ROUND_237_246_CLOSEOUT.md",
+        "docs/ROUND_247_396_CLOSEOUT.md",
+        "docs/ROUND_397_546_CLOSEOUT.md",
+        "docs/WEB_BETA_GAPS.md",
+        "docs/WEB_BUILD_ROADMAP.md",
+        "docs/security/post-baseline-roadmap.md",
+        "proxion-messenger-core/docs/EI_WITNESS_QR_SOLID_SECURE_CHANNEL.md",
+        "proxion-messenger-core/docs/conformance-checklist.md",
+        "proxion-messenger-core/docs/mvp/easy_federation_user_flow.md",
+        "proxion-messenger-core/docs/mvp_critical_flows.md",
+        "proxion-messenger-core/docs/ui-mapping.md"
+      ],
+      "recorded_utc": "2026-11-29T17:13:30.288995+00:00"
+    },
+    "checks": [
+      {
+        "name": "frontend",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "node_modules/vitest/vitest.mjs",
+          "run",
+          "--reporter=default",
+          "--reporter=json",
+          "--outputFile=/home/hobo/Projects/Proxion/proxion-messenger/artifacts/application-review-3cfba51/frontend-results.json"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:13:37.799158+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/frontend.log",
+        "exit_code": 0,
+        "elapsed_seconds": 11.18,
+        "ended": "2026-11-29T17:13:48.976700+00:00"
+      },
+      {
+        "name": "backend",
+        "argv": [
+          "/tmp/proxion-rounds-venv/bin/python",
+          "-m",
+          "pytest",
+          "-q"
+        ],
+        "cwd": "proxion-messenger-core",
+        "started": "2026-11-29T17:13:48.977213+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/backend.log",
+        "exit_code": 0,
+        "elapsed_seconds": 255.94,
+        "ended": "2026-11-29T17:18:04.927982+00:00"
+      },
+      {
+        "name": "lint",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "/tmp/proxion-mvp-npm/package/bin/npm-cli.js",
+          "run",
+          "lint"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:18:04.928254+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/lint.log",
+        "exit_code": 0,
+        "elapsed_seconds": 1.08,
+        "ended": "2026-11-29T17:18:06.017890+00:00"
+      },
+      {
+        "name": "i18n",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "web/scripts/i18n_check.mjs"
+        ],
+        "cwd": ".",
+        "started": "2026-11-29T17:18:06.018192+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/i18n.log",
+        "exit_code": 0,
+        "elapsed_seconds": 1.35,
+        "ended": "2026-11-29T17:18:07.365861+00:00"
+      },
+      {
+        "name": "cold",
+        "argv": [
+          "/tmp/proxion-rounds-venv/bin/python",
+          "scripts/check_cold_paths.py"
+        ],
+        "cwd": ".",
+        "started": "2026-11-29T17:18:07.366187+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/cold.log",
+        "exit_code": 0,
+        "elapsed_seconds": 0.03,
+        "ended": "2026-11-29T17:18:07.403986+00:00"
+      },
+      {
+        "name": "whitespace",
+        "argv": [
+          "git",
+          "diff",
+          "--check"
+        ],
+        "cwd": ".",
+        "started": "2026-11-29T17:18:07.404249+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/whitespace.log",
+        "exit_code": 0,
+        "elapsed_seconds": 0.01,
+        "ended": "2026-11-29T17:18:07.418979+00:00"
+      },
+      {
+        "name": "build-web",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "web/scripts/build-web.mjs",
+          "web",
+          "/home/hobo/Projects/Proxion/proxion-messenger/artifacts/application-review-3cfba51/static-app"
+        ],
+        "cwd": ".",
+        "started": "2026-11-29T17:18:07.419193+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/build-web.log",
+        "exit_code": 0,
+        "elapsed_seconds": 0.07,
+        "ended": "2026-11-29T17:18:07.486105+00:00"
+      },
+      {
+        "name": "ui",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "ui"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:18:07.486343+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/ui.log",
+        "exit_code": 0,
+        "elapsed_seconds": 104.07,
+        "ended": "2026-11-29T17:19:51.559532+00:00"
+      },
+      {
+        "name": "cross-gateway",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "cross-gateway"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:19:51.559793+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "exit_code": 0,
+        "elapsed_seconds": 198.92,
+        "ended": "2026-11-29T17:23:10.487682+00:00"
+      },
+      {
+        "name": "pod-session",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "pod-session"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:23:10.488189+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/pod-session.log",
+        "exit_code": 0,
+        "elapsed_seconds": 175.18,
+        "ended": "2026-11-29T17:26:05.679008+00:00"
+      },
+      {
+        "name": "native-references",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "native-references"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:13:39.657350+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/native-references.log",
+        "exit_code": 0,
+        "elapsed_seconds": 480.9,
+        "ended": "2026-11-29T17:21:40.560805+00:00"
+      },
+      {
+        "name": "native-transfers",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "native-transfers"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:21:40.561050+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/native-transfers.log",
+        "exit_code": 0,
+        "elapsed_seconds": 333.43,
+        "ended": "2026-11-29T17:27:13.999030+00:00"
+      },
+      {
+        "name": "native-combined",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "native-combined"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:13:39.137469+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/native-combined.log",
+        "exit_code": 0,
+        "elapsed_seconds": 707.98,
+        "ended": "2026-11-29T17:25:27.112760+00:00"
+      },
+      {
+        "name": "pod-required",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "pod-required"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:13:38.960690+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/pod-required.log",
+        "exit_code": 0,
+        "elapsed_seconds": 407.22,
+        "ended": "2026-11-29T17:20:26.177109+00:00"
+      },
+      {
+        "name": "pod-acp",
+        "argv": [
+          "/tmp/proxion-node-bin/node",
+          "scripts/run-smokes.mjs",
+          "pod-acp"
+        ],
+        "cwd": "web",
+        "started": "2026-11-29T17:20:26.177434+00:00",
+        "status": "passed",
+        "log": "artifacts/application-review-3cfba51/pod-acp.log",
+        "exit_code": 0,
+        "elapsed_seconds": 465.87,
+        "ended": "2026-11-29T17:28:12.055326+00:00"
+      }
+    ],
+    "required_cases": [
+      {
+        "group": "ui",
+        "case": "smoke_browser.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 4,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_webrtc.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 3,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_journey.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 3,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_rooms.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 7,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_voice_channel.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 3,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_media_context.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 6,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_reference_controls.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 3,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_a11y.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 14,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_keyboard.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 14,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_pseudo.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 6,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_firstrun.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 8,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_recovery.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 2,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_sw_update.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 4,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_notification_navigation.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 23,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "ui",
+        "case": "smoke_owner_claim.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 5,
+        "aggregate_log": "artifacts/application-review-3cfba51/ui.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_federation.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 25,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_history.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 41,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_reaction.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 51,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_call.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 12,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_pairing.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 6,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_tabs.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 7,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_native_forward.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 56,
+        "aggregate_log": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "required": true
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_signedin.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 20,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-session.log",
+        "required": true
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_session.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 38,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-session.log",
+        "required": true
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_account.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 15,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-session.log",
+        "required": true
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_cross_mode_call.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 36,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-session.log",
+        "required": true
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_dm.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 66,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-session.log",
+        "required": true
+      },
+      {
+        "group": "native-references",
+        "case": "native-references",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 481,
+        "aggregate_log": "artifacts/application-review-3cfba51/native-references.log",
+        "required": true
+      },
+      {
+        "group": "native-transfers",
+        "case": "native-transfers",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 333,
+        "aggregate_log": "artifacts/application-review-3cfba51/native-transfers.log",
+        "required": true
+      },
+      {
+        "group": "native-combined",
+        "case": "native-combined",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 708,
+        "aggregate_log": "artifacts/application-review-3cfba51/native-combined.log",
+        "required": true
+      },
+      {
+        "group": "pod-required",
+        "case": "smoke_room_attachments.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 11,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-required.log",
+        "required": true
+      },
+      {
+        "group": "pod-required",
+        "case": "smoke_dm_attachments.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 7,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-required.log",
+        "required": true
+      },
+      {
+        "group": "pod-required",
+        "case": "smoke_web_rooms.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 72,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-required.log",
+        "required": true
+      },
+      {
+        "group": "pod-required",
+        "case": "smoke_web_friends.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 18,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-required.log",
+        "required": true
+      },
+      {
+        "group": "pod-required",
+        "case": "smoke_cross_mode_rooms.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 275,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-required.log",
+        "required": true
+      },
+      {
+        "group": "pod-required",
+        "case": "smoke_web_join_link.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 26,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-required.log",
+        "required": true
+      },
+      {
+        "group": "pod-acp",
+        "case": "smoke_pod_access.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 5,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-acp.log",
+        "required": true
+      },
+      {
+        "group": "pod-acp",
+        "case": "smoke_room_attachments.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 6,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-acp.log",
+        "required": true
+      },
+      {
+        "group": "pod-acp",
+        "case": "smoke_dm_attachments.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 7,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-acp.log",
+        "required": true
+      },
+      {
+        "group": "pod-acp",
+        "case": "smoke_cross_mode_dm.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 171,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-acp.log",
+        "required": true
+      },
+      {
+        "group": "pod-acp",
+        "case": "smoke_cross_mode_rooms.mjs",
+        "initial_status": "passed",
+        "effective_status": "passed",
+        "seconds": 277,
+        "aggregate_log": "artifacts/application-review-3cfba51/pod-acp.log",
+        "required": true
+      }
+    ],
+    "required_case_count": 41,
+    "required_expected": 41,
+    "initial_failures": [],
+    "effective_passed": 41,
+    "native_markers": {
+      "native-references": true,
+      "native-transfers": true,
+      "native-combined": true
+    },
+    "source_unchanged": true,
+    "execution_complete": true,
+    "local_acceptance_passed": true,
+    "updated_utc": "2026-11-29T18:58:26.640102+00:00",
+    "artifacts": [
+      {
+        "path": "artifacts/application-review-3cfba51/backend.log",
+        "sha256": "5285787766d823fa5f7ea9825db482ae0af3662175b1ccfc186ac99e4f7265d2"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/build-web.log",
+        "sha256": "f54a1c4e0db25239aa1468b0e510a5cad2523704b8fe5be70f6bbe411101f238"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_call.mjs.log",
+        "sha256": "69aef94be03426f0005ea8971fb8b22de5c52225cce9b2715298379779883387"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_dm_history.mjs.log",
+        "sha256": "6b0c132289966d8d1005528c447858fbb6fe0e5e965f52a3bd7e9718134a7d4c"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_dm_reaction.mjs.log",
+        "sha256": "713ce9a956f9780f733121a4b8bde2cedda24191a0bd899e51788bbc6cd33140"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_federation.mjs.log",
+        "sha256": "fa6a04ec9f1c20a1a952f5b1b1a851cbe96fe1f4b1a5924726e1b072c5f0532a"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_native_forward.mjs.log",
+        "sha256": "ae409669a9a715a17bd58506aa8530493cd951f91e69e78d6f8298fd22e9c4d6"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_pairing.mjs.log",
+        "sha256": "346813e6271289f1ae9e3dd4261848490d16e1b2660616e19bb12eae447f40cf"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_tabs.mjs.log",
+        "sha256": "4688c9c7b01e3e13c55b4ed17c928049c7c52ae561d704588cc58350e1996b61"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-frontend/fixture.mjs.log",
+        "sha256": "6995a6cc4bc7628588ded5dcb251efebd0b3f9493662692ba4802b1db7f191aa"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-frontend/native-combined.log",
+        "sha256": "0ec61966a4821731001c7730e26c5cd5a632010c26cea28b6caf554579d7edfd"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-native-combined/native-combined.log",
+        "sha256": "5be2a9da9ac8fd40fcea4ce1f5830e45816a09500aaad2bec3e124c1d9b8ce5b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-native-references/native-references.log",
+        "sha256": "fc3edb71847ffdc97f44e3100b82dcbb5e97de84e94d18af0da744de48fa0790"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-native-transfers/native-transfers.log",
+        "sha256": "2e68e3189cb1141c065e99801850a1ee3ab20e10daa72ef3e029ff71cad5f9fc"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_cross_mode_dm.mjs.log",
+        "sha256": "352db7ce5bf9e465a40dca44e80dd1adb4e894850988be6d02f68f8ccd115abf"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_cross_mode_rooms.mjs.log",
+        "sha256": "8857acbcb620436f7dc24777cb3a640c4f36f557e390d1a80736a67bf86560e1"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_dm_attachments.mjs.log",
+        "sha256": "52d3648bfe79f74c7d7df8fc6250246237f17f433d769a898a9a39f4fc582977"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_pod_access.mjs.log",
+        "sha256": "09b5d5ee4b433b65d62396b451a601a3733898ae3faed791544d166f239b0d97"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_room_attachments.mjs.log",
+        "sha256": "22a430790b614489fe2c973f18b32cea40480426c14cfea3e8e79fae57296ea9"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_cross_mode_rooms.mjs.log",
+        "sha256": "aa9dd19b0701b39ce50a45df8a35b2fe8ced14fd17bed9ac57f25bc615443485"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_dm_attachments.mjs.log",
+        "sha256": "cf9044ef986130bf82595548dcd3de08e8e5d51209600c176ee453d95efc6c3f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_room_attachments.mjs.log",
+        "sha256": "b593d1f5a720c6d80296f2048e3779e8fda14f4babd5f4cb68ffd599d9d96b1f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_web_friends.mjs.log",
+        "sha256": "d785927ae1d495a23ea8acdda190ea98d22ab48282341c1026ae84360164d920"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_web_join_link.mjs.log",
+        "sha256": "6cd7cc878df3f8de42041f68b2d36cb8fe119637122f85d6afb4a8386a1e08d6"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_web_rooms.mjs.log",
+        "sha256": "d1a939ea07a4296eaad230272a2e035f655293a8b3b91e0c98594e6697034987"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_cross_mode_call.mjs.log",
+        "sha256": "767e3f5327c275fb1178d95a1ad76c159a80b50141a3f76696cd092c0291dfa4"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_account.mjs.log",
+        "sha256": "8d4ee3a63bb0e54b4743d16e2cb2c74580c88a95501055cc39063d603bc6ce73"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_dm.mjs.log",
+        "sha256": "27b1770df6ea592f1249817cdc454294723397ab9a46ef00ccb7ebe875dc0a61"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_session.mjs.log",
+        "sha256": "b66da838fd8b9372eb2e9b042ee74bff67104b908d05c3c941c65d661344181e"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_signedin.mjs.log",
+        "sha256": "b8549de3030961e2052efb2d68b3ecbffb42e11d44bd702af4e20038ab301dd4"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_a11y.mjs.log",
+        "sha256": "1482882acab1afc92fe031900e1db14c2e4dff6beb18adaeb6e94ab327de093c"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_browser.mjs.log",
+        "sha256": "35ec0ec8c009e1abf94e98f824bb6c6f9ae71bc5f594c36eae2e10d25f7ece99"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_firstrun.mjs.log",
+        "sha256": "f1249466ca53d6a98542cccca98cbee30127610c25b7d20e3a1d5d769f5d4df3"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_journey.mjs.log",
+        "sha256": "824ddb566bc8ac876b0fa6eb88c60416614136b90238205a54a1f8345fd09057"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_keyboard.mjs.log",
+        "sha256": "da38f3b368bc319e3f6485880e25ec9d6ed4ef94fd3084b1ec023b5183966f5c"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_media_context.mjs.log",
+        "sha256": "85c2cff78bd9633b603ebb9d8729ad7df06e696e748112b26d85d3ce580dcb3b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_notification_navigation.mjs.log",
+        "sha256": "772b1aa8f20721bcc1872f504723977f75284106353e2f77049f53aeaf3e57a8"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_owner_claim.mjs.log",
+        "sha256": "65b4e1b21d9693bf22b73dfed6a6ebe920f8ffcb73b4188acc5ffbb2de73fef5"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_pseudo.mjs.log",
+        "sha256": "5da881944aef0cc10bfa692b64be6d431bba41a17dc87950ff0e6714245080b9"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_recovery.mjs.log",
+        "sha256": "867de5d2b691a8a503622d6c295495423ae07ac8de1ab10703e4dc2d9a3d64d8"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_reference_controls.mjs.log",
+        "sha256": "f4a6d39bdb15cc5e1eedb3fc8bce29d2d1372cd0b079ef17bdbd9ae256ee5ad7"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_rooms.mjs.log",
+        "sha256": "1009fb53e797fb472f3014d7c1f3f3da90149f6c7286c81b90dae61a2331a765"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_sw_update.mjs.log",
+        "sha256": "1a1f939c5feb4762d5079e7a68707856d090ff381bae688fa966abad9573ef2d"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_voice_channel.mjs.log",
+        "sha256": "730bd461a9dc64080a6552bf3aebea908fc7a6bcc1d7ba8a201fdef55d4ba540"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_webrtc.mjs.log",
+        "sha256": "ca77f00d17bc47cba268d50ceb797907e94a4026ad66bd3d0ffbc331e48182bc"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/cold.log",
+        "sha256": "28f0c712640ac31a7d432987f8941abeba3ef36787f8fdd7e282705df9518a91"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/contrast.log",
+        "sha256": "2f3bf555d8198955ddea3ed3c8b480a4215c1325958b9855a3a13b8bf7b52c50"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "sha256": "61e935e54089db15bfcedfe6905e110ba1964232abe16fe8448ad13763e5cebe"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/firefox-review.log",
+        "sha256": "f3c60950da42311d4d94231485c106dc485b0e8f103476d5ea906d66ebe66e9a"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/frontend.log",
+        "sha256": "fd1d758947d30dd42f4b9605df855a6124b2380c2a0ce5a5f1f96df3719dee52"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/i18n.log",
+        "sha256": "a075c8c45b8a65f679de4c6257c819194e99e437fe056b5ec36bdabd9339e247"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/inline-styles.log",
+        "sha256": "ea83d3ef202696996174589647c99aabc2b8c51aa3d55425bd30d19479e02d8f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/js-colors.log",
+        "sha256": "d10921f4adb5fd71376820c7ab31b3dcfe3e5969a0ae677e663321f8a38ae3cb"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/lint.log",
+        "sha256": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-combined.log",
+        "sha256": "70cec7443b7069dbf845b8b7a3b2b60e960bf904b5a938110432dd1798b009cb"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-references.log",
+        "sha256": "99c2412780faba20d40d18a2369af4c07be4067cd2daf49af638fb6b989f7fad"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-transfers.log",
+        "sha256": "f2f944102a7d211df6bc3a812773217af181b18d7dea81ee8524be0b5021769b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/network-probes.log",
+        "sha256": "91aa3653730c923a28fff8bd4f7cc074765251c4f084a4eb0efcc9cc2a2fd999"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pip-check.log",
+        "sha256": "14c018c69c34f91598c6aa95bf5aa7d3b2ef5ec288ac35257cd167b9648ad132"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod-acp.log",
+        "sha256": "28648fce28151027c1250f5d85b3705e3c690c61eca214368804b8c198f9657b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod-required.log",
+        "sha256": "4ddebfcc8282d1300b80eeebfd494d2cc982ab034fa3490c00871d493a8b8439"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod-session.log",
+        "sha256": "87bbbae7ba61c9709159bd6785b04d5e3b5a9523b8b87d595d24ef607563bf32"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/sdk-npm-command.log",
+        "sha256": "15a56b673ee094f1ad77026a328141a7d95c265c78c239d075be02609e6e208a"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/sdk-policy-actual.log",
+        "sha256": "81bc711a78ad5695388b7e57b86e1053b7f4441ad7be44a08dce068014c5efcf"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/spacing.log",
+        "sha256": "b94ce9d6173b70d938bac0c1575c428904b1689a1a82b5c30fb54449479dca48"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/type.log",
+        "sha256": "b37ede80349f52dff27cff9909002d7667712154d8cee2783434d33f4cfafcc8"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes-final.log",
+        "sha256": "4d08e5a3006fe3413bf08a0e9503fcaa6e589e39ed12debf1535a84b3e25d56b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes.log",
+        "sha256": "79e4ee8f35ad56ec2e0a480756db853ed4d8316e6bcde5b57174353a578570dd"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui.log",
+        "sha256": "f2a865f36166b9c8c962fe4ca37d5a3529b7e2632e69daedd53a87dce4c039bc"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/whitespace.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "manual_acceptance": "not run; not MVP-ready",
+    "full_frontend": {
+      "passed": 3212,
+      "optional_skips": 64
+    },
+    "full_backend": {
+      "passed": 4948,
+      "optional_skips": 15,
+      "warnings": 223
+    },
+    "purpose": "Comprehensive application review; documentation cleanup only; application bugs are reported, not repaired.",
+    "scope_note": "Product JS/Python/Rust/build inputs unchanged. Markdown cleanup, including root README and core/docs files, is allowed in review evidence. A passing standard baseline does not negate the targeted findings.",
+    "firefox_supplement": {
+      "status": "passed",
+      "log": "artifacts/application-review-3cfba51/firefox-review.log",
+      "scope": "One Linux Firefox control journey; not all 41 cases or physical platform acceptance."
+    },
+    "extra_checks": [
+      {
+        "name": "contrast",
+        "exit_code": 0,
+        "log": "contrast.log"
+      },
+      {
+        "name": "spacing",
+        "exit_code": 0,
+        "log": "spacing.log"
+      },
+      {
+        "name": "type",
+        "exit_code": 0,
+        "log": "type.log"
+      },
+      {
+        "name": "inline-styles",
+        "exit_code": 0,
+        "log": "inline-styles.log"
+      },
+      {
+        "name": "js-colors",
+        "exit_code": 0,
+        "log": "js-colors.log"
+      },
+      {
+        "name": "sdk-policy-actual",
+        "exit_code": 0,
+        "log": "sdk-policy-actual.log"
+      },
+      {
+        "name": "sdk-npm-command",
+        "exit_code": 1,
+        "log": "sdk-npm-command.log"
+      },
+      {
+        "name": "pip-check",
+        "exit_code": 1,
+        "log": "pip-check.log"
+      }
+    ],
+    "extra_check_caveat": "pip-check could not run because the disposable test interpreter has no pip module. This is an environment limitation, not a project dependency conflict. The public npm SDK command fails; the actual root SDK checker passes.",
+    "documentation_cleanup": {
+      "inventory": "docs/DOCUMENTATION_CLEANUP.json",
+      "removed_markdown": 71,
+      "retained_live_markdown": 48,
+      "baseline": "3cfba5193da587c6d39dd759c993371bcb79d5f5"
+    },
+    "targeted_ui_observations": [
+      {
+        "id": "settings-gates",
+        "status": "observed",
+        "unsupportedStillPresent": [
+          "settings-sec-backup",
+          "settings-backup-btn",
+          "settings-verify-btn",
+          "settings-restore-btn",
+          "import-data-btn"
+        ],
+        "gatedMissingIds": [],
+        "importGateTargetExists": false,
+        "backupEndpoint": 404
+      },
+      {
+        "id": "required-prompt",
+        "status": "confirmed",
+        "acceptedValue": "",
+        "inputValid": false
+      },
+      {
+        "id": "reentrant-confirmation",
+        "status": "confirmed",
+        "orphanCancelled": 0,
+        "orphanConfirmed": 0
+      },
+      {
+        "id": "tab-takeover-refusal",
+        "status": "confirmed",
+        "disabled": true,
+        "attempts": 1,
+        "label": "tab.switching"
+      },
+      {
+        "id": "clear-history-false-success",
+        "status": "confirmed",
+        "thrown": false,
+        "returned": "undefined",
+        "recordsRemaining": 1
+      },
+      {
+        "id": "gif-database-upgrade",
+        "status": "confirmed",
+        "upgrade": "blocked"
+      },
+      {
+        "id": "push-host-classification",
+        "status": "observed",
+        "publicFdomain": true,
+        "publicFchost": true,
+        "linkLocalFe90": false,
+        "reported": "in-app-only"
+      },
+      {
+        "id": "web-mode-override",
+        "status": "observed",
+        "buildMode": "web",
+        "detected": "gateway"
+      },
+      {
+        "id": "storage-read-render",
+        "status": "confirmed",
+        "error": "storage denied",
+        "messageVisible": false
+      },
+      {
+        "id": "origin-wide-reset",
+        "status": "confirmed",
+        "unrelatedPreference": null,
+        "unrelatedDatabaseRemaining": false,
+        "method": "execute unchanged reset function extracted from main.js in disposable context; session/UI hooks stubbed"
+      },
+      {
+        "id": "boot-preference-control",
+        "status": "observed",
+        "seed": null,
+        "errors": []
+      },
+      {
+        "id": "boot-preference-proxion_muted_threads",
+        "status": "observed",
+        "seed": "{",
+        "errors": [
+          "Expected property name or '}' in JSON at position 1 (line 1 column 2)\nJSON.parse (<anonymous>)"
+        ]
+      },
+      {
+        "id": "boot-preference-proxion_hidden_dms",
+        "status": "observed",
+        "seed": "{}",
+        "errors": [
+          "object is not iterable (cannot read property Symbol(Symbol.iterator))\nnew Set (<anonymous>)"
+        ]
+      }
+    ],
+    "dependency_audit": {
+      "full": {
+        "info": 0,
+        "low": 1,
+        "moderate": 6,
+        "high": 16,
+        "critical": 2,
+        "total": 25
+      },
+      "production_only": {
+        "info": 0,
+        "low": 1,
+        "moderate": 3,
+        "high": 0,
+        "critical": 0,
+        "total": 4
+      },
+      "counts_mean": "affected dependency entries, not independent exploits; full scan includes development tooling; runtime applicability requires tracing shipped bundles"
+    },
+    "evidence_files": [
+      {
+        "path": "artifacts/application-review-3cfba51/assemble-manifest.py",
+        "sha256": "8064e739a5fa51a0b6b6828c4759ed4ce2afdf5ded7f661797405fbaa1838207"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/backend.log",
+        "sha256": "5285787766d823fa5f7ea9825db482ae0af3662175b1ccfc186ac99e4f7265d2"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/build-web.log",
+        "sha256": "f54a1c4e0db25239aa1468b0e510a5cad2523704b8fe5be70f6bbe411101f238"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/checks-ui.json",
+        "sha256": "772e98896480742fdd59e9d6931992ef813fc5cd1af159f98f0b2e1682aff131"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_call.mjs.log",
+        "sha256": "69aef94be03426f0005ea8971fb8b22de5c52225cce9b2715298379779883387"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_dm_history.mjs.log",
+        "sha256": "6b0c132289966d8d1005528c447858fbb6fe0e5e965f52a3bd7e9718134a7d4c"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_dm_reaction.mjs.log",
+        "sha256": "713ce9a956f9780f733121a4b8bde2cedda24191a0bd899e51788bbc6cd33140"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_federation.mjs.log",
+        "sha256": "fa6a04ec9f1c20a1a952f5b1b1a851cbe96fe1f4b1a5924726e1b072c5f0532a"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_native_forward.mjs.log",
+        "sha256": "ae409669a9a715a17bd58506aa8530493cd951f91e69e78d6f8298fd22e9c4d6"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_pairing.mjs.log",
+        "sha256": "346813e6271289f1ae9e3dd4261848490d16e1b2660616e19bb12eae447f40cf"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-cross-gateway/smoke_tabs.mjs.log",
+        "sha256": "4688c9c7b01e3e13c55b4ed17c928049c7c52ae561d704588cc58350e1996b61"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-frontend/fixture.mjs.log",
+        "sha256": "6995a6cc4bc7628588ded5dcb251efebd0b3f9493662692ba4802b1db7f191aa"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-frontend/native-combined.log",
+        "sha256": "0ec61966a4821731001c7730e26c5cd5a632010c26cea28b6caf554579d7edfd"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-native-combined/native-combined.log",
+        "sha256": "5be2a9da9ac8fd40fcea4ce1f5830e45816a09500aaad2bec3e124c1d9b8ce5b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-native-references/native-references.log",
+        "sha256": "fc3edb71847ffdc97f44e3100b82dcbb5e97de84e94d18af0da744de48fa0790"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-native-transfers/native-transfers.log",
+        "sha256": "2e68e3189cb1141c065e99801850a1ee3ab20e10daa72ef3e029ff71cad5f9fc"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_cross_mode_dm.mjs.log",
+        "sha256": "352db7ce5bf9e465a40dca44e80dd1adb4e894850988be6d02f68f8ccd115abf"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_cross_mode_rooms.mjs.log",
+        "sha256": "8857acbcb620436f7dc24777cb3a640c4f36f557e390d1a80736a67bf86560e1"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_dm_attachments.mjs.log",
+        "sha256": "52d3648bfe79f74c7d7df8fc6250246237f17f433d769a898a9a39f4fc582977"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_pod_access.mjs.log",
+        "sha256": "09b5d5ee4b433b65d62396b451a601a3733898ae3faed791544d166f239b0d97"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-acp/smoke_room_attachments.mjs.log",
+        "sha256": "22a430790b614489fe2c973f18b32cea40480426c14cfea3e8e79fae57296ea9"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_cross_mode_rooms.mjs.log",
+        "sha256": "aa9dd19b0701b39ce50a45df8a35b2fe8ced14fd17bed9ac57f25bc615443485"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_dm_attachments.mjs.log",
+        "sha256": "cf9044ef986130bf82595548dcd3de08e8e5d51209600c176ee453d95efc6c3f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_room_attachments.mjs.log",
+        "sha256": "b593d1f5a720c6d80296f2048e3779e8fda14f4babd5f4cb68ffd599d9d96b1f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_web_friends.mjs.log",
+        "sha256": "d785927ae1d495a23ea8acdda190ea98d22ab48282341c1026ae84360164d920"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_web_join_link.mjs.log",
+        "sha256": "6cd7cc878df3f8de42041f68b2d36cb8fe119637122f85d6afb4a8386a1e08d6"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-required/smoke_web_rooms.mjs.log",
+        "sha256": "d1a939ea07a4296eaad230272a2e035f655293a8b3b91e0c98594e6697034987"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_cross_mode_call.mjs.log",
+        "sha256": "767e3f5327c275fb1178d95a1ad76c159a80b50141a3f76696cd092c0291dfa4"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_account.mjs.log",
+        "sha256": "8d4ee3a63bb0e54b4743d16e2cb2c74580c88a95501055cc39063d603bc6ce73"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_dm.mjs.log",
+        "sha256": "27b1770df6ea592f1249817cdc454294723397ab9a46ef00ccb7ebe875dc0a61"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_session.mjs.log",
+        "sha256": "b66da838fd8b9372eb2e9b042ee74bff67104b908d05c3c941c65d661344181e"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-pod-session/smoke_web_signedin.mjs.log",
+        "sha256": "b8549de3030961e2052efb2d68b3ecbffb42e11d44bd702af4e20038ab301dd4"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_a11y.mjs.log",
+        "sha256": "1482882acab1afc92fe031900e1db14c2e4dff6beb18adaeb6e94ab327de093c"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_browser.mjs.log",
+        "sha256": "35ec0ec8c009e1abf94e98f824bb6c6f9ae71bc5f594c36eae2e10d25f7ece99"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_firstrun.mjs.log",
+        "sha256": "f1249466ca53d6a98542cccca98cbee30127610c25b7d20e3a1d5d769f5d4df3"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_journey.mjs.log",
+        "sha256": "824ddb566bc8ac876b0fa6eb88c60416614136b90238205a54a1f8345fd09057"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_keyboard.mjs.log",
+        "sha256": "da38f3b368bc319e3f6485880e25ec9d6ed4ef94fd3084b1ec023b5183966f5c"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_media_context.mjs.log",
+        "sha256": "85c2cff78bd9633b603ebb9d8729ad7df06e696e748112b26d85d3ce580dcb3b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_notification_navigation.mjs.log",
+        "sha256": "772b1aa8f20721bcc1872f504723977f75284106353e2f77049f53aeaf3e57a8"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_owner_claim.mjs.log",
+        "sha256": "65b4e1b21d9693bf22b73dfed6a6ebe920f8ffcb73b4188acc5ffbb2de73fef5"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_pseudo.mjs.log",
+        "sha256": "5da881944aef0cc10bfa692b64be6d431bba41a17dc87950ff0e6714245080b9"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_recovery.mjs.log",
+        "sha256": "867de5d2b691a8a503622d6c295495423ae07ac8de1ab10703e4dc2d9a3d64d8"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_reference_controls.mjs.log",
+        "sha256": "f4a6d39bdb15cc5e1eedb3fc8bce29d2d1372cd0b079ef17bdbd9ae256ee5ad7"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_rooms.mjs.log",
+        "sha256": "1009fb53e797fb472f3014d7c1f3f3da90149f6c7286c81b90dae61a2331a765"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_sw_update.mjs.log",
+        "sha256": "1a1f939c5feb4762d5079e7a68707856d090ff381bae688fa966abad9573ef2d"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_voice_channel.mjs.log",
+        "sha256": "730bd461a9dc64080a6552bf3aebea908fc7a6bcc1d7ba8a201fdef55d4ba540"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/children-ui/smoke_webrtc.mjs.log",
+        "sha256": "ca77f00d17bc47cba268d50ceb797907e94a4026ad66bd3d0ffbc331e48182bc"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/cold.log",
+        "sha256": "28f0c712640ac31a7d432987f8941abeba3ef36787f8fdd7e282705df9518a91"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/contrast.log",
+        "sha256": "2f3bf555d8198955ddea3ed3c8b480a4215c1325958b9855a3a13b8bf7b52c50"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/cross-gateway.log",
+        "sha256": "61e935e54089db15bfcedfe6905e110ba1964232abe16fe8448ad13763e5cebe"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/environment.json",
+        "sha256": "4cd0fdb740e0fb2a4c7e77ce559b7bc2d4eb129250aa92135edfb1c24006a389"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/extra-checks.json",
+        "sha256": "2791c4ca03d2d606f4d2cd6da18054de0ba3163c20dfbe673ef4931a7155e29d"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/findings-draft.json",
+        "sha256": "2e2ed3eecd3cc93d6e159cd722786a6fda39f51d3e4d436965ddb8c05297b358"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/firefox-review.log",
+        "sha256": "f3c60950da42311d4d94231485c106dc485b0e8f103476d5ea906d66ebe66e9a"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/frontend-results.json",
+        "sha256": "e09e09d5b79ddfbd14f02d5b8fb5e0d8bd8e8e827b274809066d447599186ce4"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/frontend.log",
+        "sha256": "fd1d758947d30dd42f4b9605df855a6124b2380c2a0ce5a5f1f96df3719dee52"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/i18n.log",
+        "sha256": "a075c8c45b8a65f679de4c6257c819194e99e437fe056b5ec36bdabd9339e247"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/inline-styles.log",
+        "sha256": "ea83d3ef202696996174589647c99aabc2b8c51aa3d55425bd30d19479e02d8f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/js-colors.log",
+        "sha256": "d10921f4adb5fd71376820c7ab31b3dcfe3e5969a0ae677e663321f8a38ae3cb"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/lint.log",
+        "sha256": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-combined.json",
+        "sha256": "ff7c4ce98e022ca607b35dbf6cadf6df27fc9499e3060ba7c78ec3132d500a7f"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-combined.log",
+        "sha256": "70cec7443b7069dbf845b8b7a3b2b60e960bf904b5a938110432dd1798b009cb"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-references.log",
+        "sha256": "99c2412780faba20d40d18a2369af4c07be4067cd2daf49af638fb6b989f7fad"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-split.json",
+        "sha256": "cbeb9e9f4856e051f179731ef15158539e4e834014691ef5e32f6b353b71b1fa"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/native-transfers.log",
+        "sha256": "f2f944102a7d211df6bc3a812773217af181b18d7dea81ee8524be0b5021769b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/network-probes.json",
+        "sha256": "b7d78582b0df68137aa55447cacbeac805571a255e15794fab3fd6f2bd399dcd"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/network-probes.log",
+        "sha256": "91aa3653730c923a28fff8bd4f7cc074765251c4f084a4eb0efcc9cc2a2fd999"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/network-probes.py",
+        "sha256": "f44b347c1941f88c2f981bcdcb9b94f32f57777dafc7b0c7f257e1d4fbd7b46d"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/npm-audit-production.json",
+        "sha256": "bfdd9ddff184b3e0af6f803fe73c8e0bd4306bdb7db62406d5f7a71e225c8d97"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/npm-audit-production.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/npm-audit.json",
+        "sha256": "3c152b497a6e6542f72cbc9582c2445445f3126bb798c772f433090a22b5da0e"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/npm-audit.stderr",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pip-check.log",
+        "sha256": "14c018c69c34f91598c6aa95bf5aa7d3b2ef5ec288ac35257cd167b9648ad132"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod-acp.log",
+        "sha256": "28648fce28151027c1250f5d85b3705e3c690c61eca214368804b8c198f9657b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod-required.log",
+        "sha256": "4ddebfcc8282d1300b80eeebfd494d2cc982ab034fa3490c00871d493a8b8439"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod-session.log",
+        "sha256": "87bbbae7ba61c9709159bd6785b04d5e3b5a9523b8b87d595d24ef607563bf32"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/pod.json",
+        "sha256": "42bd07c55e7447029a3cd7be67825bcaf63ac54d0a80a7e84aa46cde299c8517"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/review-results.json",
+        "sha256": "8fe082aba33ba54ca2399c63e240580ce4cd4d82c0720fbb78a3979549a973ea"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/run-batches.py",
+        "sha256": "588bda68f135fd9a4c0743cf432a9b8fdba7fa0667d2f365bbecca243cdaef4d"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/sdk-npm-command.log",
+        "sha256": "15a56b673ee094f1ad77026a328141a7d95c265c78c239d075be02609e6e208a"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/sdk-policy-actual.log",
+        "sha256": "81bc711a78ad5695388b7e57b86e1053b7f4441ad7be44a08dce068014c5efcf"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/source-anchors.json",
+        "sha256": "3f0430cfb1ac650ecf33c1df49c9aff079c07a664c6dc98e8184ee03e41aeb0d"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/spacing.log",
+        "sha256": "b94ce9d6173b70d938bac0c1575c428904b1689a1a82b5c30fb54449479dca48"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/type.log",
+        "sha256": "b37ede80349f52dff27cff9909002d7667712154d8cee2783434d33f4cfafcc8"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes-final.log",
+        "sha256": "4d08e5a3006fe3413bf08a0e9503fcaa6e589e39ed12debf1535a84b3e25d56b"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes-initial.mjs",
+        "sha256": "65b061ff0831e393dd815c51fa7d9f69fa72c9dba25a8ad4fb0d20155a69fc06"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes.json",
+        "sha256": "c03d7cd86f8bb62183b52d64db8ab80612dc1451cd3f7315614b8849433ad216"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes.log",
+        "sha256": "79e4ee8f35ad56ec2e0a480756db853ed4d8316e6bcde5b57174353a578570dd"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui-probes.mjs",
+        "sha256": "180e5f6664e502042d2083792f3d563c25b8a27a43e7fc8b6031218da107ddfd"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/ui.log",
+        "sha256": "f2a865f36166b9c8c962fe4ca37d5a3529b7e2632e69daedd53a87dce4c039bc"
+      },
+      {
+        "path": "artifacts/application-review-3cfba51/whitespace.log",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ]
+  },
+  "external_references": [
+    {
+      "url": "https://github.com/advisories/GHSA-5xrq-8626-4rwp",
+      "reason": "Vitest advisory, including exposure conditions"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-5gmw-xhrv-c9v3",
+      "reason": "Tinypool advisory, including required upstream prototype-pollution condition"
+    },
+    {
+      "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+      "reason": "uuid advisory restricted to specific APIs with caller-supplied buffers"
+    }
+  ],
+  "archive": {
+    "path": "artifacts/application-review-3cfba51.tar.gz",
+    "bytes": 243199,
+    "sha256": "a2fd14a1de9194183b343bdd57eda472d89a8323018a9ec3bf2bbb2cee77971d",
+    "note": "Ignored workspace evidence; retain separately. Tracked report contains findings/remediation, not demonstration instructions."
+  }
+}

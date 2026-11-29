@@ -55,7 +55,7 @@ pseudo-locale regeneration).
 ## Guardrails
 
 A few project decisions that PRs should not relitigate casually (see
-[`docs/ROADMAP_2.md`](docs/ROADMAP_2.md) for the reasoning):
+`docs/ROADMAP_2.md` (historical: `docs/ROADMAP_2.md` at `3cfba51`) for the reasoning):
 
 - **No frontend framework.** Vanilla JS + modules is deliberate.
 - **No central services**: no SFU, no directory server, no telemetry. The
