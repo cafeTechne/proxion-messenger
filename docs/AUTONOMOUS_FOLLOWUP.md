@@ -131,15 +131,21 @@ failed language persistence, detached modal inert state, invisible Escape target
 menu replacement ownership, motion fallback, unbounded resize plans and stale
 autocomplete accessibility state. Evidence reproduces 17 unit failures, four
 standalone UI failures, and an infinite resize loop in a killed disposable process.
-29 tests were added. Focused checks pass 102 cases; full frontend preflight passed
+29 tests were added. Initial focused checks passed 102 cases; full frontend preflight passed
 3161 tests (64 optional skips), lint, i18n and Chromium locale/recovery checks pass.
 The initial locale check's 11 punctuation-style failures are retained and corrected.
-Round 246 will verify the final candidate (cache v354); the intermediate cleanup
-commit's v353 is not an acceptance candidate. Deployment and physical/provider
+The initial round-246 candidate (v354) was later superseded after the poll failure
+below. The intermediate cleanup commit (v353) was not an acceptance candidate. Deployment and physical/provider
 signoff remain deferred.
 
 Candidate 66cf7bd completed immutable execution with 40/41 required passes and
 one ACP poll failure. Its failed record and archive are retained as superseded.
 A deterministic browser probe reproduced deferred autofocus stealing an option's
-focus. The repair preserves an already-focused live modal control; new full
-acceptance is required. No failed result is relabeled.
+focus. The repair preserves an already-focused live modal control; fresh full
+acceptance is recorded below. No failed result is relabeled.
+
+Rounds 237–246 complete locally: candidate `cea8393` (v355), 3161 frontend
+and 4942 backend passes, all 41 required entries and Linux Firefox passed.
+See [closeout](ROUND_237_246_CLOSEOUT.md). Only these ten new plans remain at
+the root. Ukrainian is complete by key coverage and remains a draft for native
+review. Deployment and physical/provider checks remain deferred.

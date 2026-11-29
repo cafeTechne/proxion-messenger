@@ -9,6 +9,8 @@ Normalize supported locale variants and ignore retired or unsupported saved lang
 ## Completion
 
 - [x] Implement and verify the bounded change.
-- [ ] Complete frozen candidate acceptance and record evidence.
+- [x] Complete frozen candidate acceptance and record evidence.
 
 Deployment and physical/provider signoff remain deferred.
+
+Complete locally. See [closeout](docs/ROUND_237_246_CLOSEOUT.md) for verified results and deferred signoff.

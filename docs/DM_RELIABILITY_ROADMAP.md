@@ -40,7 +40,7 @@ Rounds 136–140 address the retained limits in this order:
 | 139 | Complete: independent sender-device synchronization. See [closeout](ROUND_139_CLOSEOUT.md). |
 | 140 | Complete for pod-asset DM media. Native gateway transfers remain follow-up. See [closeout](ROUND_140_CLOSEOUT.md). |
 
-See [the five bounded plans](PLANNED_ROUNDS_136_140.md) for dependencies,
+See [the five bounded plans](https://github.com/cafeTechne/proxion-messenger/blob/c0adcdc2e0868b7d1c8adbd8756bc24d0455e6cf/docs/PLANNED_ROUNDS_136_140.md) for dependencies,
 acceptance tests, likely code areas and explicit exclusions. Rounds 136–140 are
 complete within their audited boundaries; see closeouts for retained limits. Earlier completed-round scope is unchanged.
 
@@ -49,16 +49,16 @@ complete within their audited boundaries; see closeouts for retained limits. Ear
 
 The next plans address bridge text actor binding, native gateway inline media,
 resumable chunk transfers, evidence-based prepared-send retirement and durable
-recipient-commit acknowledgements. See [the bounded plans](PLANNED_ROUNDS_141_145.md).
+recipient-commit acknowledgements. See [the bounded plans](https://github.com/cafeTechne/proxion-messenger/blob/c0adcdc2e0868b7d1c8adbd8756bc24d0455e6cf/docs/PLANNED_ROUNDS_141_145.md).
 No completed round is reopened. New cryptographic/control protocol activation
 requires its own safety and compatibility checkpoint.
 
 Round 141 is complete: [bridge publisher ownership closeout](ROUND_141_CLOSEOUT.md).
 Rounds 142–143 and 145 are complete within their bounded acceptance; 144 retains
 its completed design-only retirement safety outcome. Rounds 146–150 are also
-complete: see [their plans and closeouts](PLANNED_ROUNDS_146_150.md).
+complete: see [their plans and closeouts](https://github.com/cafeTechne/proxion-messenger/blob/c0adcdc2e0868b7d1c8adbd8756bc24d0455e6cf/docs/PLANNED_ROUNDS_146_150.md).
 
-The next authorized MVP work is [rounds 151–155](PLANNED_ROUNDS_151_155.md).
+The next authorized MVP work is [rounds 151–155](https://github.com/cafeTechne/proxion-messenger/blob/c0adcdc2e0868b7d1c8adbd8756bc24d0455e6cf/docs/PLANNED_ROUNDS_151_155.md).
 Current capability/storage boundaries and open findings are recorded in
 [MVP_CAPABILITIES.md](MVP_CAPABILITIES.md) and [MVP_STATUS.md](MVP_STATUS.md).
 New required-runner evidence remains in progress; configuration alone does not

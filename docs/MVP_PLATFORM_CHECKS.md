@@ -1,6 +1,14 @@
 # MVP platform evidence boundaries
 
-## Current autonomous candidate — rounds 227–236
+## Current autonomous candidate — rounds 237–246
+
+2026-11-28: product candidate `cea8393`, shell cache v355. Requested old-plan
+cleanup and Russian-to-Ukrainian replacement are implemented. Rounds 237–245
+are implemented; round-246 frozen software acceptance passed. Deployment
+and physical/provider signoff remain deferred. Earlier records are historical.
+
+
+## Historical candidate — rounds 227–236
 
 2026-11-28: product candidate `5bb2a72`, shell cache v352. Rounds 227–235
 are implemented; round-236 frozen software acceptance passed. Deployment
