@@ -54,9 +54,7 @@ failures, superseded candidates and unchanged rechecks must remain identifiable.
 | 432 | Message rendering and content safety | timestamps header shows clock time, not a relative "ago" string |
 | 433 | Message rendering and content safety | "New messages" divider the scroll-to-bottom button counts arrivals as "N new messages" |
 | 434 | Message rendering and content safety | scroll to top with the whole buffer rendered keeps a closed-room notice when clearing a paged feed triggers scrolling |
-| 435 | Message rendering and content safety | structural message refresh refreshes a poll row without disturbing another editor: 📊 Revised?
-1️⃣ A
-2️⃣ B |
+| 435 | Message rendering and content safety | structural message refresh refreshes a poll row without disturbing another editor: 📊 Revised? 1️⃣ A 2️⃣ B |
 | 436 | Message rendering and content safety | reference focus during background history merge restores a focused older message outside the tail window after rerender |
 | 437 | Typing and mention ownership | _renderMentionDropdown renders a row per match and reveals the dropdown |
 | 438 | Typing and mention ownership | _selectMention splices the @name into the input at the mention start |
@@ -148,7 +146,7 @@ failures, superseded candidates and unchanged rechecks must remain identifiable.
 | 524 | Tab ownership and takeover | connection gated on the tab lock a waiting tab never opens a socket, even when something queues a send |
 | 525 | Tab ownership and takeover | tab notice shows a dialog whose button takes over |
 | 526 | Tab ownership and takeover | room invite handoff keeps takeover available if the active tab cannot accept the invite |
-| 527 | Service worker and cached shell | service worker fetch handler bumps the cache name to v357 (evicts stale caches on upgrade) |
+| 527 | Service worker and cached shell | service worker fetch handler bumps the cache name to v358 (evicts stale caches on upgrade) |
 | 528 | Service worker and cached shell | service worker fetch handler bypasses a non-GET same-origin request |
 | 529 | Service worker and cached shell | service worker fetch handler does not cache a same-origin non-static GET (unbounded growth guard) |
 | 530 | Service worker and cached shell | service worker fetch handler never intercepts gateway API / websocket paths |
@@ -169,4 +167,6 @@ failures, superseded candidates and unchanged rechecks must remain identifiable.
 | 545 | Linked devices, pairing and gateway changes | _safetyCode matches the Python formula for known DIDs |
 | 546 | Linked devices, pairing and gateway changes | pairing_approved on the new device stores the cert, marks the wizard done and closes it |
 
-Completion and repair evidence will be linked here after execution.
+All 150 contracts are completed as existing behavior verified on `f35944c` (v358).
+Eight repair areas are implemented. See the [closeout](ROUND_397_546_CLOSEOUT.md)
+and [machine ledger](rounds/397-546.json) for evidence and deferred signoff.

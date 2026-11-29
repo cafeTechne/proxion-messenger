@@ -8,10 +8,10 @@ read-only public probes are recorded separately; they do not pass the manual cas
 
 | Field | Actual value to record |
 | --- | --- |
-| Candidate product commit/tree | `0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6`; rounds 247–396 software acceptance passed; earlier candidate evidence is historical |
-| Current software acceptance manifest and artifact location | `docs/acceptance/MVP_0f0d2a3.json`; `artifacts/mvp-rc-0f0d2a3.tar.gz` |
+| Candidate product commit/tree | `f35944c10eb407ad0c9de190cc140a7aca9d3745`; rounds 397–546 software acceptance passed; earlier candidate evidence is historical |
+| Current software acceptance manifest and artifact location | `docs/acceptance/MVP_f35944c.json`; `artifacts/mvp-rc-f35944c.tar.gz` |
 | Deployed app URL, frontend and gateway/backend revision | https://cafetechne.github.io/proxion-messenger/app/; deployed commit not identified |
-| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v357; actual client versions not recorded |
+| Service-worker/cache version on both clients | Prior public GET: v334; current candidate: v358; actual client versions not recorded |
 | Test date/time and participants A/B | Not recorded; use labels rather than personal details |
 | A: browser/version, OS/version, physical devices | Not recorded |
 | B: browser/version, OS/version, physical devices | Not recorded |
@@ -74,7 +74,7 @@ by a local simulated browser test, a checked configuration box or an absent erro
 | Requirement | State |
 | --- | --- |
 | Supported surface and exact environments recorded | NOT DONE |
-| All required software checks passed for the current candidate | DONE locally — current 0f0d2a3 passed full rounds 247–396 software acceptance |
+| All required software checks passed for the current candidate | DONE locally — current f35944c passed full rounds 397–546 software acceptance |
 | All required deployment and two-person checks above passed | NOT DONE |
 | All required selected physical/provider checks above passed | NOT DONE |
 | No known unresolved supported-function failures remain | NOT DONE |

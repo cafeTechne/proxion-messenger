@@ -1,6 +1,16 @@
 # MVP work and evidence ledger
 
-## Current autonomous candidate — rounds 247–396
+## Current autonomous candidate — rounds 397–546
+
+2026-11-29: product candidate `f35944c`, shell cache v358. All 150 bounded
+contracts were verified; eight repair areas were implemented. Full frontend/backend
+and all 41 required browser cases passed their first invocations. See the
+[closeout](ROUND_397_546_CLOSEOUT.md) and [ledger](rounds/397-546.json).
+The historical empty-resource cause remains unresolved despite related retry
+repairs. Deployment and physical/provider signoff remain deferred.
+
+
+## Historical candidate — rounds 247–396
 
 2026-11-29: product candidate `0f0d2a3`, shell cache v357. All 150 bounded
 contracts were verified; ten repair areas were implemented. Full frontend/backend

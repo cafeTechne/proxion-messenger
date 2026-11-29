@@ -1,5 +1,11 @@
 # Round 176 readiness review — working record
 
+Current candidate update (2026-11-29): `f35944c` (v358) passed rounds 397–546
+software acceptance: 150 existing contracts verified, eight repair areas, all
+41 required browser cases passed initially. See [the closeout](ROUND_397_546_CLOSEOUT.md).
+The historical empty-resource cause remains unresolved. Manual deployment/device/
+provider signoff remains deferred; earlier records below are historical.
+
 Current candidate update (2026-11-29): `0f0d2a3` (v357) passed rounds 247–396
 software acceptance. The 150 contracts are verified-existing; ten additional
 repair areas are implemented. See [the closeout](ROUND_247_396_CLOSEOUT.md).

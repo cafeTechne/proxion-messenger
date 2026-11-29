@@ -22,9 +22,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "peerPodRootFromWebId derives the pod root from a CSS-style WebID",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "peerPodRootFromWebId derives the pod root from a CSS-style WebID",
+        "status": "passed"
+      }
     },
     {
       "round": 398,
@@ -33,9 +43,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm.dropDm drops an encrypted envelope to the recipient pod root",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm.dropDm drops an encrypted envelope to the recipient pod root",
+        "status": "passed"
+      }
     },
     {
       "round": 399,
@@ -44,9 +64,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm.dropFanout does not count an invalid recipient root as accepted",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm.dropFanout does not count an invalid recipient root as accepted",
+        "status": "passed"
+      }
     },
     {
       "round": 400,
@@ -55,9 +85,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm.dropFanout reports delivery when at least one recipient device got a copy",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm.dropFanout reports delivery when at least one recipient device got a copy",
+        "status": "passed"
+      }
     },
     {
       "round": 401,
@@ -66,9 +106,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm receive does NOT cache the peer pub when no verifier is available",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm receive does NOT cache the peer pub when no verifier is available",
+        "status": "passed"
+      }
     },
     {
       "round": 402,
@@ -77,9 +127,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm receive start() ensures the inbox, drains, and subscribes",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm receive start() ensures the inbox, drains, and subscribes",
+        "status": "passed"
+      }
     },
     {
       "round": 403,
@@ -88,9 +148,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm inbox concurrency and acknowledgement can retry a failed scan and a failed decrypt",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm inbox concurrency and acknowledgement can retry a failed scan and a failed decrypt",
+        "status": "passed"
+      }
     },
     {
       "round": 404,
@@ -99,9 +169,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm inbox concurrency and acknowledgement a restart waits out the stopped listing and then reads the inbox anew",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm inbox concurrency and acknowledgement a restart waits out the stopped listing and then reads the inbox anew",
+        "status": "passed"
+      }
     },
     {
       "round": 405,
@@ -110,9 +190,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "createWebDm blocks drops a DM from a blocked WebID unread, without decrypting it",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createWebDm blocks drops a DM from a blocked WebID unread, without decrypting it",
+        "status": "passed"
+      }
     },
     {
       "round": 406,
@@ -121,9 +211,19 @@
       "test_file": "web/webdm.test.js",
       "test_name": "silent watcher reconciliation coalesces repeated starts and retires its timer after an account change",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "silent watcher reconciliation coalesces repeated starts and retires its timer after an account change",
+        "status": "passed"
+      }
     },
     {
       "round": 407,
@@ -132,9 +232,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "snapshotFromMessage (pure) captures identity, context, and content",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "snapshotFromMessage (pure) captures identity, context, and content",
+        "status": "passed"
+      }
     },
     {
       "round": 408,
@@ -143,9 +253,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "snapshotFromMessage (pure) summarizes attachments instead of storing bytes",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "snapshotFromMessage (pure) summarizes attachments instead of storing bytes",
+        "status": "passed"
+      }
     },
     {
       "round": 409,
@@ -154,9 +274,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "toggleSaved saves then removes on second toggle",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "toggleSaved saves then removes on second toggle",
+        "status": "passed"
+      }
     },
     {
       "round": 410,
@@ -165,9 +295,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "toggleSaved exports a sane cap",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "toggleSaved exports a sane cap",
+        "status": "passed"
+      }
     },
     {
       "round": 411,
@@ -176,9 +316,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "bookmarks follow message deletion and expiry a deleted message loses its bookmark, locally and on the pod",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "bookmarks follow message deletion and expiry a deleted message loses its bookmark, locally and on the pod",
+        "status": "passed"
+      }
     },
     {
       "round": 412,
@@ -187,9 +337,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "bookmarks follow message deletion and expiry expiry drops bookmarks of expired messages in that thread only",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "bookmarks follow message deletion and expiry expiry drops bookmarks of expired messages in that thread only",
+        "status": "passed"
+      }
     },
     {
       "round": 413,
@@ -198,9 +358,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "Saved account-bound transactions and reference UI does not return old-account snapshots when an IndexedDB read completes after a switch",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "Saved account-bound transactions and reference UI does not return old-account snapshots when an IndexedDB read completes after a switch",
+        "status": "passed"
+      }
     },
     {
       "round": 414,
@@ -209,9 +379,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "Saved account-bound transactions and reference UI keeps imported references bounded and strips unrequested snapshot bytes",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "Saved account-bound transactions and reference UI keeps imported references bounded and strips unrequested snapshot bytes",
+        "status": "passed"
+      }
     },
     {
       "round": 415,
@@ -220,9 +400,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "Saved failure recovery retries a database open after a transient failure",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "Saved failure recovery retries a database open after a transient failure",
+        "status": "passed"
+      }
     },
     {
       "round": 416,
@@ -231,9 +421,19 @@
       "test_file": "web/saved.test.js",
       "test_name": "mirrors a committed bookmark change even when its panel closes during the transaction",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAVED_DB"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "mirrors a committed bookmark change even when its panel closes during the transaction",
+        "status": "passed"
+      }
     },
     {
       "round": 417,
@@ -242,9 +442,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "pinMsg sends pin_message with a room: thread id",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "pinMsg sends pin_message with a room: thread id",
+        "status": "passed"
+      }
     },
     {
       "round": 418,
@@ -253,9 +463,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "showPinPanel requests pins and opens the panel",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "showPinPanel requests pins and opens the panel",
+        "status": "passed"
+      }
     },
     {
       "round": 419,
@@ -264,9 +484,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "renderPins shows an empty-state message when there are no pins",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "renderPins shows an empty-state message when there are no pins",
+        "status": "passed"
+      }
     },
     {
       "round": 420,
@@ -275,9 +505,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "renderPins omits the author line when the message is not loaded",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "renderPins omits the author line when the message is not loaded",
+        "status": "passed"
+      }
     },
     {
       "round": 421,
@@ -286,9 +526,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "offline pins are queued, not dropped pin and unpin go to the queueing send without a socket",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "offline pins are queued, not dropped pin and unpin go to the queueing send without a socket",
+        "status": "passed"
+      }
     },
     {
       "round": 422,
@@ -297,9 +547,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "confirmed pod pin panel discards stale loads after closing or replacing the account session",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "confirmed pod pin panel discards stale loads after closing or replacing the account session",
+        "status": "passed"
+      }
     },
     {
       "round": 423,
@@ -308,9 +568,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "native DM pin thread identity keeps unpin in the local_dm conversation",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "native DM pin thread identity keeps unpin in the local_dm conversation",
+        "status": "passed"
+      }
     },
     {
       "round": 424,
@@ -319,9 +589,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "local native pins alongside ordinary pins refreshes ordinary gateway pins when an open mixed panel is explicitly shown again",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "local native pins alongside ordinary pins refreshes ordinary gateway pins when an open mixed panel is explicitly shown again",
+        "status": "passed"
+      }
     },
     {
       "round": 425,
@@ -330,9 +610,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "pin failure admission and access reports a synchronous save failure without falling through to gateway commands",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "pin failure admission and access reports a synchronous save failure without falling through to gateway commands",
+        "status": "passed"
+      }
     },
     {
       "round": 426,
@@ -341,9 +631,19 @@
       "test_file": "web/pins.test.js",
       "test_name": "reports failed gateway pin admission without throwing from the menu handler",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "PIN_SOCKET"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "reports failed gateway pin admission without throwing from the menu handler",
+        "status": "passed"
+      }
     },
     {
       "round": 427,
@@ -352,9 +652,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "mergeOlderHistory (C3 federated pagination) prepends deduped older messages in chronological order and re-renders",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "mergeOlderHistory (C3 federated pagination) prepends deduped older messages in chronological order and re-renders",
+        "status": "passed"
+      }
     },
     {
       "round": 428,
@@ -363,9 +671,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "undecryptable DMs the internal placeholder strings are replaced by the notice",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "undecryptable DMs the internal placeholder strings are replaced by the notice",
+        "status": "passed"
+      }
     },
     {
       "round": 429,
@@ -374,9 +690,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "scroll anchoring helpers keeps the anchored message in place after older history is prepended",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scroll anchoring helpers keeps the anchored message in place after older history is prepended",
+        "status": "passed"
+      }
     },
     {
       "round": 430,
@@ -385,9 +709,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "hover action bar image attachments ignore missing or hostile dimensions",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "hover action bar image attachments ignore missing or hostile dimensions",
+        "status": "passed"
+      }
     },
     {
       "round": 431,
@@ -396,9 +728,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "feed order: replies stay in timestamp order _renderThreaded keeps the given order and never nests",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "feed order: replies stay in timestamp order _renderThreaded keeps the given order and never nests",
+        "status": "passed"
+      }
     },
     {
       "round": 432,
@@ -407,9 +747,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "timestamps header shows clock time, not a relative \"ago\" string",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "timestamps header shows clock time, not a relative \"ago\" string",
+        "status": "passed"
+      }
     },
     {
       "round": 433,
@@ -418,9 +766,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "\"New messages\" divider the scroll-to-bottom button counts arrivals as \"N new messages\"",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "\"New messages\" divider the scroll-to-bottom button counts arrivals as \"N new messages\"",
+        "status": "passed"
+      }
     },
     {
       "round": 434,
@@ -429,9 +785,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "scroll to top with the whole buffer rendered keeps a closed-room notice when clearing a paged feed triggers scrolling",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scroll to top with the whole buffer rendered keeps a closed-room notice when clearing a paged feed triggers scrolling",
+        "status": "passed"
+      }
     },
     {
       "round": 435,
@@ -440,9 +804,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "structural message refresh refreshes a poll row without disturbing another editor: 📊 Revised?\n1️⃣ A\n2️⃣ B",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "structural message refresh refreshes a poll row without disturbing another editor: 📊 Revised?\n1️⃣ A\n2️⃣ B",
+        "status": "passed"
+      }
     },
     {
       "round": 436,
@@ -451,9 +823,17 @@
       "test_file": "web/rendering.test.js",
       "test_name": "reference focus during background history merge restores a focused older message outside the tail window after rerender",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "reference focus during background history merge restores a focused older message outside the tail window after rerender",
+        "status": "passed"
+      }
     },
     {
       "round": 437,
@@ -462,9 +842,19 @@
       "test_file": "web/mentions.test.js",
       "test_name": "_renderMentionDropdown renders a row per match and reveals the dropdown",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_renderMentionDropdown renders a row per match and reveals the dropdown",
+        "status": "passed"
+      }
     },
     {
       "round": 438,
@@ -473,9 +863,19 @@
       "test_file": "web/mentions.test.js",
       "test_name": "_selectMention splices the @name into the input at the mention start",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_selectMention splices the @name into the input at the mention start",
+        "status": "passed"
+      }
     },
     {
       "round": 439,
@@ -484,9 +884,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "handleTyping / updateTypingDisplay shows the typist when the event matches the active view",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "handleTyping / updateTypingDisplay shows the typist when the event matches the active view",
+        "status": "passed"
+      }
     },
     {
       "round": 440,
@@ -495,9 +905,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "handleTyping / updateTypingDisplay drops the typists of the previous view after switching views",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "handleTyping / updateTypingDisplay drops the typists of the previous view after switching views",
+        "status": "passed"
+      }
     },
     {
       "round": 441,
@@ -506,9 +926,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "attach (outgoing typing) sends a throttled room \"typing\" command on input",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "attach (outgoing typing) sends a throttled room \"typing\" command on input",
+        "status": "passed"
+      }
     },
     {
       "round": 442,
@@ -517,9 +947,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "attach (outgoing typing) does not send when there is no active view",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "attach (outgoing typing) does not send when there is no active view",
+        "status": "passed"
+      }
     },
     {
       "round": 443,
@@ -528,9 +968,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "typing text collapses three or more typists",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "typing text collapses three or more typists",
+        "status": "passed"
+      }
     },
     {
       "round": 444,
@@ -539,9 +989,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "typing text never shows the did:key: prefix for an unknown typist",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "typing text never shows the did:key: prefix for an unknown typist",
+        "status": "passed"
+      }
     },
     {
       "round": 445,
@@ -550,9 +1010,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "typing lifecycle does not throttle the first input in a newly selected conversation",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "typing lifecycle does not throttle the first input in a newly selected conversation",
+        "status": "passed"
+      }
     },
     {
       "round": 446,
@@ -561,9 +1031,19 @@
       "test_file": "web/typing.test.js",
       "test_name": "typing lifecycle treats a send race as best effort without blocking the next keystroke",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "TYPING"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "typing lifecycle treats a send race as best effort without blocking the next keystroke",
+        "status": "passed"
+      }
     },
     {
       "round": 447,
@@ -572,9 +1052,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "EMOJI_MAP names match the autocomplete trigger charset",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "EMOJI_MAP names match the autocomplete trigger charset",
+        "status": "passed"
+      }
     },
     {
       "round": 448,
@@ -583,9 +1071,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "EMOJI_MAP has a useful size and the staples",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "EMOJI_MAP has a useful size and the staples",
+        "status": "passed"
+      }
     },
     {
       "round": 449,
@@ -594,9 +1090,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "matchShortcodes prefix matches come before substring matches, alphabetical",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "matchShortcodes prefix matches come before substring matches, alphabetical",
+        "status": "passed"
+      }
     },
     {
       "round": 450,
@@ -605,9 +1109,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "matchShortcodes respects the limit and empty query",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "matchShortcodes respects the limit and empty query",
+        "status": "passed"
+      }
     },
     {
       "round": 451,
@@ -616,9 +1128,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "matchShortcodes is case-insensitive",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "matchShortcodes is case-insensitive",
+        "status": "passed"
+      }
     },
     {
       "round": 452,
@@ -627,9 +1147,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "findShortcodeStart rejects short queries, mid-word colons, and non-trigger text",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "findShortcodeStart rejects short queries, mid-word colons, and non-trigger text",
+        "status": "passed"
+      }
     },
     {
       "round": 453,
@@ -638,9 +1166,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "applyShortcode replaces the trigger and positions the caret after emoji + space",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "applyShortcode replaces the trigger and positions the caret after emoji + space",
+        "status": "passed"
+      }
     },
     {
       "round": 454,
@@ -649,9 +1185,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "applyShortcode preserves text after the caret",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "applyShortcode preserves text after the caret",
+        "status": "passed"
+      }
     },
     {
       "round": 455,
@@ -660,9 +1204,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "matchShortcodes with custom room emoji (R60A) custom names rank first and carry the image payload",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "matchShortcodes with custom room emoji (R60A) custom names rank first and carry the image payload",
+        "status": "passed"
+      }
     },
     {
       "round": 456,
@@ -671,9 +1223,17 @@
       "test_file": "web/emoji.test.js",
       "test_name": "matchShortcodes with custom room emoji (R60A) null custom behaves exactly as before",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "matchShortcodes with custom room emoji (R60A) null custom behaves exactly as before",
+        "status": "passed"
+      }
     },
     {
       "round": 457,
@@ -682,9 +1242,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement retains the draft while pending and clears it only after the matching acknowledgement",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement retains the draft while pending and clears it only after the matching acknowledgement",
+        "status": "passed"
+      }
     },
     {
       "round": 458,
@@ -693,9 +1261,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement retains the draft when send fails: offline",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement retains the draft when send fails: offline",
+        "status": "passed"
+      }
     },
     {
       "round": 459,
@@ -704,9 +1280,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement retains the draft when send fails: throw",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement retains the draft when send fails: throw",
+        "status": "passed"
+      }
     },
     {
       "round": 460,
@@ -715,9 +1299,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement handles an immediate acknowledgement without losing pending state or sending twice",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement handles an immediate acknowledgement without losing pending state or sending twice",
+        "status": "passed"
+      }
     },
     {
       "round": 461,
@@ -726,9 +1318,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement prevents duplicate submissions while waiting for an acknowledgement",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement prevents duplicate submissions while waiting for an acknowledgement",
+        "status": "passed"
+      }
     },
     {
       "round": 462,
@@ -737,9 +1337,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement preserves edits made while waiting and ignores acknowledgements for another request",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement preserves edits made while waiting and ignores acknowledgements for another request",
+        "status": "passed"
+      }
     },
     {
       "round": 463,
@@ -748,9 +1356,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement never clears a different conversation even if it has identical draft text",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement never clears a different conversation even if it has identical draft text",
+        "status": "passed"
+      }
     },
     {
       "round": 464,
@@ -759,9 +1375,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement retains the draft and enables retry on a correlated gateway rejection",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement retains the draft and enables retry on a correlated gateway rejection",
+        "status": "passed"
+      }
     },
     {
       "round": 465,
@@ -770,9 +1394,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "scheduled composer acknowledgement keeps drafts on timeout and on a late acknowledgement after timeout",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scheduled composer acknowledgement keeps drafts on timeout and on a late acknowledgement after timeout",
+        "status": "passed"
+      }
     },
     {
       "round": 466,
@@ -781,9 +1413,17 @@
       "test_file": "web/schedule.test.js",
       "test_name": "ignores the old account acknowledgement and permits a new submission",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "ignores the old account acknowledgement and permits a new submission",
+        "status": "passed"
+      }
     },
     {
       "round": 467,
@@ -792,9 +1432,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding reads the actual source before selecting the destination and creates one independent copy",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding reads the actual source before selecting the destination and creates one independent copy",
+        "status": "passed"
+      }
     },
     {
       "round": 468,
@@ -803,9 +1451,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding refuses a stale account before reading or sending",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding refuses a stale account before reading or sending",
+        "status": "passed"
+      }
     },
     {
       "round": 469,
@@ -814,9 +1470,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding refuses a stale reconnect before reading or sending",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding refuses a stale reconnect before reading or sending",
+        "status": "passed"
+      }
     },
     {
       "round": 470,
@@ -825,9 +1489,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding refuses a stale leaveAndReturn before reading or sending",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding refuses a stale leaveAndReturn before reading or sending",
+        "status": "passed"
+      }
     },
     {
       "round": 471,
@@ -836,9 +1508,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding refuses a stale edit before reading or sending",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding refuses a stale edit before reading or sending",
+        "status": "passed"
+      }
     },
     {
       "round": 472,
@@ -847,9 +1527,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding refuses a stale removeTarget before reading or sending",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding refuses a stale removeTarget before reading or sending",
+        "status": "passed"
+      }
     },
     {
       "round": 473,
@@ -858,9 +1546,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding refuses a stale retarget before reading or sending",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding refuses a stale retarget before reading or sending",
+        "status": "passed"
+      }
     },
     {
       "round": 474,
@@ -869,9 +1565,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding ignores late source bytes after account/view replacement and locks repeated activation",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding ignores late source bytes after account/view replacement and locks repeated activation",
+        "status": "passed"
+      }
     },
     {
       "round": 475,
@@ -880,9 +1584,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding retains a durably admitted copy after an interrupted delivery without offering another picker attempt",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding retains a durably admitted copy after an interrupted delivery without offering another picker attempt",
+        "status": "passed"
+      }
     },
     {
       "round": 476,
@@ -891,9 +1603,17 @@
       "test_file": "web/forwarding.test.js",
       "test_name": "scoped destination forwarding cancels outstanding picker work and refuses invalid/missing sources",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "scoped destination forwarding cancels outstanding picker work and refuses invalid/missing sources",
+        "status": "passed"
+      }
     },
     {
       "round": 477,
@@ -902,9 +1622,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "block / unblock block adds to the set and sends the command",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "block / unblock block adds to the set and sends the command",
+        "status": "passed"
+      }
     },
     {
       "round": 478,
@@ -913,9 +1643,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "block / unblock toggle flips state",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "block / unblock toggle flips state",
+        "status": "passed"
+      }
     },
     {
       "round": 479,
@@ -924,9 +1664,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "block / unblock fires onAfterChange on changes",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "block / unblock fires onAfterChange on changes",
+        "status": "passed"
+      }
     },
     {
       "round": 480,
@@ -935,9 +1685,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "handleBlocksEvent (authoritative from gateway) ignores non-strings",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "handleBlocksEvent (authoritative from gateway) ignores non-strings",
+        "status": "passed"
+      }
     },
     {
       "round": 481,
@@ -946,9 +1706,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "reconcileFromPod blocks pod entries not already blocked, keeps local-only blocks",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "reconcileFromPod blocks pod entries not already blocked, keeps local-only blocks",
+        "status": "passed"
+      }
     },
     {
       "round": 482,
@@ -957,9 +1727,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "unavailable block transport keeps a block when unblock cannot be sent, then allows a retry",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "unavailable block transport keeps a block when unblock cannot be sent, then allows a retry",
+        "status": "passed"
+      }
     },
     {
       "round": 483,
@@ -968,9 +1748,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "unavailable block transport does not change state when a socket adapter explicitly rejects a send",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "unavailable block transport does not change state when a socket adapter explicitly rejects a send",
+        "status": "passed"
+      }
     },
     {
       "round": 484,
@@ -979,9 +1769,19 @@
       "test_file": "web/blocks.test.js",
       "test_name": "ignores malformed authoritative snapshots without clearing existing blocks",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "ignores malformed authoritative snapshots without clearing existing blocks",
+        "status": "passed"
+      }
     },
     {
       "round": 485,
@@ -990,9 +1790,19 @@
       "test_file": "web/mute.test.js",
       "test_name": "unmuteThread removes the thread from the set and persists it",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "unmuteThread removes the thread from the set and persists it",
+        "status": "passed"
+      }
     },
     {
       "round": 486,
@@ -1001,9 +1811,19 @@
       "test_file": "web/mute.test.js",
       "test_name": "mute storage failures updates the visible mute and remote callback even when storage is full",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "BLOCKED_CLEANUP"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "mute storage failures updates the visible mute and remote callback even when storage is full",
+        "status": "passed"
+      }
     },
     {
       "round": 487,
@@ -1012,9 +1832,19 @@
       "test_file": "web/e2e-status.test.js",
       "test_name": "_updateE2EStatus shows the E2E badge for an encrypted peer",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_updateE2EStatus shows the E2E badge for an encrypted peer",
+        "status": "passed"
+      }
     },
     {
       "round": 488,
@@ -1023,9 +1853,19 @@
       "test_file": "web/e2e-status.test.js",
       "test_name": "_updateE2EStatus says \"unencrypted\" when the user opted this keyless peer in to plaintext",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_updateE2EStatus says \"unencrypted\" when the user opted this keyless peer in to plaintext",
+        "status": "passed"
+      }
     },
     {
       "round": 489,
@@ -1034,9 +1874,19 @@
       "test_file": "web/e2e-status.test.js",
       "test_name": "_updateIdentityFingerprint marks the button done for a verified contact",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_updateIdentityFingerprint marks the button done for a verified contact",
+        "status": "passed"
+      }
     },
     {
       "round": 490,
@@ -1045,9 +1895,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "_updateSettingsPodDot renders each pod state with its color + label",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_updateSettingsPodDot renders each pod state with its color + label",
+        "status": "passed"
+      }
     },
     {
       "round": 491,
@@ -1056,9 +1916,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "setWebPodConnected (gateway-free session-driven pod state) marks the pod connected from the session: flag, dot, WebID, banner hidden",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "setWebPodConnected (gateway-free session-driven pod state) marks the pod connected from the session: flag, dot, WebID, banner hidden",
+        "status": "passed"
+      }
     },
     {
       "round": 492,
@@ -1067,9 +1937,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "_showNatWarning does nothing when already dismissed this session",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_showNatWarning does nothing when already dismissed this session",
+        "status": "passed"
+      }
     },
     {
       "round": 493,
@@ -1078,9 +1958,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "_showNatWarning builds the banner on the shared warning class, not inline colors",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_showNatWarning builds the banner on the shared warning class, not inline colors",
+        "status": "passed"
+      }
     },
     {
       "round": 494,
@@ -1089,9 +1979,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "banner slot priority un-suppresses a banner once the one above it goes away",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "banner slot priority un-suppresses a banner once the one above it goes away",
+        "status": "passed"
+      }
     },
     {
       "round": 495,
@@ -1100,9 +2000,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "connectivity warning request lifecycle coalesces concurrent requests into one banner",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "connectivity warning request lifecycle coalesces concurrent requests into one banner",
+        "status": "passed"
+      }
     },
     {
       "round": 496,
@@ -1111,9 +2021,19 @@
       "test_file": "web/status-banners.test.js",
       "test_name": "connectivity warning request lifecycle contains a synchronous fetch exception and provides fallback guidance",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "SAFETY_UI"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "connectivity warning request lifecycle contains a synchronous fetch exception and provides fallback guidance",
+        "status": "passed"
+      }
     },
     {
       "round": 497,
@@ -1122,9 +2042,19 @@
       "test_file": "web/dialogs.test.js",
       "test_name": "showConfirm fills title, message and verb, and opens",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "showConfirm fills title, message and verb, and opens",
+        "status": "passed"
+      }
     },
     {
       "round": 498,
@@ -1133,9 +2063,19 @@
       "test_file": "web/dialogs.test.js",
       "test_name": "showConfirm a checkLabel gates the OK button until the box is ticked",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "showConfirm a checkLabel gates the OK button until the box is ticked",
+        "status": "passed"
+      }
     },
     {
       "round": 499,
@@ -1144,9 +2084,19 @@
       "test_file": "web/dialogs.test.js",
       "test_name": "installDialogDismiss a drag from inside the panel that ends on the overlay does not",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "installDialogDismiss a drag from inside the panel that ends on the overlay does not",
+        "status": "passed"
+      }
     },
     {
       "round": 500,
@@ -1155,9 +2105,19 @@
       "test_file": "web/dialogs.test.js",
       "test_name": "shared dialog completion lifecycle does not repeat a destructive action through a captured handler after close",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "shared dialog completion lifecycle does not repeat a destructive action through a captured handler after close",
+        "status": "passed"
+      }
     },
     {
       "round": 501,
@@ -1166,9 +2126,19 @@
       "test_file": "web/dialogs.test.js",
       "test_name": "confirmation cancellation handle lets its owner cancel without cancelling a later shared confirmation",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "confirmation cancellation handle lets its owner cancel without cancelling a later shared confirmation",
+        "status": "passed"
+      }
     },
     {
       "round": 502,
@@ -1177,9 +2147,19 @@
       "test_file": "web/edit.test.js",
       "test_name": "commitEdit refuses empty content",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "commitEdit refuses empty content",
+        "status": "passed"
+      }
     },
     {
       "round": 503,
@@ -1188,9 +2168,19 @@
       "test_file": "web/edit.test.js",
       "test_name": "multi-line inline editor Enter saves, Shift+Enter leaves the newline to the textarea",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "multi-line inline editor Enter saves, Shift+Enter leaves the newline to the textarea",
+        "status": "passed"
+      }
     },
     {
       "round": 504,
@@ -1199,9 +2189,19 @@
       "test_file": "web/edit.test.js",
       "test_name": "multi-line inline editor shows Save and Cancel buttons that commit and cancel",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "multi-line inline editor shows Save and Cancel buttons that commit and cancel",
+        "status": "passed"
+      }
     },
     {
       "round": 505,
@@ -1210,9 +2210,19 @@
       "test_file": "web/edit.test.js",
       "test_name": "edit admission and ownership does not send a seal completed after socket replacement",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "edit admission and ownership does not send a seal completed after socket replacement",
+        "status": "passed"
+      }
     },
     {
       "round": 506,
@@ -1221,9 +2231,19 @@
       "test_file": "web/edit.test.js",
       "test_name": "ignores an adapter save completed in a replacement account with identical view and message IDs",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "DIALOG_CANCEL"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "ignores an adapter save completed in a replacement account with identical view and message IDs",
+        "status": "passed"
+      }
     },
     {
       "round": 507,
@@ -1232,9 +2252,20 @@
       "test_file": "web/podhealth.test.js",
       "test_name": "createPodHealth reports expired when the session ends (failed token refresh)",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createPodHealth reports expired when the session ends (failed token refresh)",
+        "status": "passed"
+      }
     },
     {
       "round": 508,
@@ -1243,9 +2274,20 @@
       "test_file": "web/podhealth.test.js",
       "test_name": "createPodHealth treats repeated 401s from our own pod as an expired session",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createPodHealth treats repeated 401s from our own pod as an expired session",
+        "status": "passed"
+      }
     },
     {
       "round": 509,
@@ -1254,9 +2296,20 @@
       "test_file": "web/podhealth.test.js",
       "test_name": "createPodHealth a session that ended stays expired until signed in again",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createPodHealth a session that ended stays expired until signed in again",
+        "status": "passed"
+      }
     },
     {
       "round": 510,
@@ -1265,9 +2318,20 @@
       "test_file": "web/podhealth.test.js",
       "test_name": "createPodHealth follows the browser offline and online events",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "createPodHealth follows the browser offline and online events",
+        "status": "passed"
+      }
     },
     {
       "round": 511,
@@ -1276,9 +2340,20 @@
       "test_file": "web/recovery.test.js",
       "test_name": "generateRecoveryCode matches the XXXX-XXXX-XXXX-XXXX-XXXX format",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "generateRecoveryCode matches the XXXX-XXXX-XXXX-XXXX-XXXX format",
+        "status": "passed"
+      }
     },
     {
       "round": 512,
@@ -1287,9 +2362,20 @@
       "test_file": "web/recovery.test.js",
       "test_name": "generateRecoveryCode uses the whole alphabet over many draws (no biased truncation)",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "generateRecoveryCode uses the whole alphabet over many draws (no biased truncation)",
+        "status": "passed"
+      }
     },
     {
       "round": 513,
@@ -1298,9 +2384,20 @@
       "test_file": "web/recovery.test.js",
       "test_name": "normalizeRecoveryCode rejects non-code input (wrong length or ambiguous chars)",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "normalizeRecoveryCode rejects non-code input (wrong length or ambiguous chars)",
+        "status": "passed"
+      }
     },
     {
       "round": 514,
@@ -1309,9 +2406,20 @@
       "test_file": "web/recovery.test.js",
       "test_name": "recovery-kit modal openKitModal shows a fresh code with download disabled until confirmed",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "recovery-kit modal openKitModal shows a fresh code with download disabled until confirmed",
+        "status": "passed"
+      }
     },
     {
       "round": 515,
@@ -1320,9 +2428,20 @@
       "test_file": "web/recovery.test.js",
       "test_name": "passphrase transport (never in the URL) sends the restore passphrase in a header, keeping dry_run in the query",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "passphrase transport (never in the URL) sends the restore passphrase in a header, keeping dry_run in the query",
+        "status": "passed"
+      }
     },
     {
       "round": 516,
@@ -1331,9 +2450,20 @@
       "test_file": "web/recovery.test.js",
       "test_name": "importErrorKey never passes the server text through",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [
+        "POD_HEALTH",
+        "KIT_DOWNLOAD"
+      ],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "importErrorKey never passes the server text through",
+        "status": "passed"
+      }
     },
     {
       "round": 517,
@@ -1342,9 +2472,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock the first tab leads; a second waits behind the notice",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock the first tab leads; a second waits behind the notice",
+        "status": "passed"
+      }
     },
     {
       "round": 518,
@@ -1353,9 +2491,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock Use here: the leader stops, hands over unsent commands, then releases",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock Use here: the leader stops, hands over unsent commands, then releases",
+        "status": "passed"
+      }
     },
     {
       "round": 519,
@@ -1364,9 +2510,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock never two leaders at once across a takeover",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock never two leaders at once across a takeover",
+        "status": "passed"
+      }
     },
     {
       "round": 520,
@@ -1375,9 +2529,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock a crashed leader frees the lock; the waiting tab claims it when shown",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock a crashed leader frees the lock; the waiting tab claims it when shown",
+        "status": "passed"
+      }
     },
     {
       "round": 521,
@@ -1386,9 +2548,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock a hidden tab does not grab a free lock",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock a hidden tab does not grab a free lock",
+        "status": "passed"
+      }
     },
     {
       "round": 522,
@@ -1397,9 +2567,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock handoff is only accepted by the tab that asked for it",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock handoff is only accepted by the tab that asked for it",
+        "status": "passed"
+      }
     },
     {
       "round": 523,
@@ -1408,9 +2586,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab lock without navigator.locks the tab runs on its own",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab lock without navigator.locks the tab runs on its own",
+        "status": "passed"
+      }
     },
     {
       "round": 524,
@@ -1419,9 +2605,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "connection gated on the tab lock a waiting tab never opens a socket, even when something queues a send",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "connection gated on the tab lock a waiting tab never opens a socket, even when something queues a send",
+        "status": "passed"
+      }
     },
     {
       "round": 525,
@@ -1430,9 +2624,17 @@
       "test_file": "web/tablock.test.js",
       "test_name": "tab notice shows a dialog whose button takes over",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "tab notice shows a dialog whose button takes over",
+        "status": "passed"
+      }
     },
     {
       "round": 526,
@@ -1441,20 +2643,38 @@
       "test_file": "web/tablock.test.js",
       "test_name": "room invite handoff keeps takeover available if the active tab cannot accept the invite",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "room invite handoff keeps takeover available if the active tab cannot accept the invite",
+        "status": "passed"
+      }
     },
     {
       "round": 527,
       "batch": 14,
       "domain": "Service worker and cached shell",
       "test_file": "web/sw-cache.test.js",
-      "test_name": "service worker fetch handler bumps the cache name to v357 (evicts stale caches on upgrade)",
+      "test_name": "service worker fetch handler bumps the cache name to v358 (evicts stale caches on upgrade)",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "baseline_test_name": "service worker fetch handler bumps the cache name to v357 (evicts stale caches on upgrade)",
+      "name_change_reason": "Expected shell cache bump; same version-eviction contract, assertion updated from v357 to v358.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker fetch handler bumps the cache name to v358 (evicts stale caches on upgrade)",
+        "status": "passed"
+      }
     },
     {
       "round": 528,
@@ -1463,9 +2683,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker fetch handler bypasses a non-GET same-origin request",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker fetch handler bypasses a non-GET same-origin request",
+        "status": "passed"
+      }
     },
     {
       "round": 529,
@@ -1474,9 +2702,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker fetch handler does not cache a same-origin non-static GET (unbounded growth guard)",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker fetch handler does not cache a same-origin non-static GET (unbounded growth guard)",
+        "status": "passed"
+      }
     },
     {
       "round": 530,
@@ -1485,9 +2721,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker fetch handler never intercepts gateway API / websocket paths",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker fetch handler never intercepts gateway API / websocket paths",
+        "status": "passed"
+      }
     },
     {
       "round": 531,
@@ -1496,9 +2740,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker install installs from the network, not the HTTP cache (no stale main.js beside a new page)",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker install installs from the network, not the HTTP cache (no stale main.js beside a new page)",
+        "status": "passed"
+      }
     },
     {
       "round": 532,
@@ -1507,9 +2759,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker version consistency a page whose HTML is newer than the cache gets its scripts from the network",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker version consistency a page whose HTML is newer than the cache gets its scripts from the network",
+        "status": "passed"
+      }
     },
     {
       "round": 533,
@@ -1518,9 +2778,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker version consistency only the fresh page bypasses the cache, not other open tabs",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker version consistency only the fresh page bypasses the cache, not other open tabs",
+        "status": "passed"
+      }
     },
     {
       "round": 534,
@@ -1529,9 +2797,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "service worker responses serves cached assets marked for revalidation, keeping status and type",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker responses serves cached assets marked for revalidation, keeping status and type",
+        "status": "passed"
+      }
     },
     {
       "round": 535,
@@ -1540,9 +2816,17 @@
       "test_file": "web/sw-cache.test.js",
       "test_name": "notification client selection selects the exact app entry under a subpath registration",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "notification client selection selects the exact app entry under a subpath registration",
+        "status": "passed"
+      }
     },
     {
       "round": 536,
@@ -1551,9 +2835,17 @@
       "test_file": "web/sw-shell.test.js",
       "test_name": "service worker SHELL lists every script the page loads",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "service worker SHELL lists every script the page loads",
+        "status": "passed"
+      }
     },
     {
       "round": 537,
@@ -1562,9 +2854,17 @@
       "test_file": "web/devices.test.js",
       "test_name": "mapDevices splits cameras and mics, ignoring other kinds",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "mapDevices splits cameras and mics, ignoring other kinds",
+        "status": "passed"
+      }
     },
     {
       "round": 538,
@@ -1573,9 +2873,17 @@
       "test_file": "web/devices.test.js",
       "test_name": "preferredDeviceId is empty for an empty list",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "preferredDeviceId is empty for an empty list",
+        "status": "passed"
+      }
     },
     {
       "round": 539,
@@ -1584,9 +2892,17 @@
       "test_file": "web/devices.test.js",
       "test_name": "mediaConstraints uses default camera when no id and video requested",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "mediaConstraints uses default camera when no id and video requested",
+        "status": "passed"
+      }
     },
     {
       "round": 540,
@@ -1595,9 +2911,17 @@
       "test_file": "web/gateway-change.test.js",
       "test_name": "gateway address change review reject sends the command for that contact",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "gateway address change review reject sends the command for that contact",
+        "status": "passed"
+      }
     },
     {
       "round": 541,
@@ -1606,9 +2930,17 @@
       "test_file": "web/gateway-change.test.js",
       "test_name": "gateway address change review confirms the outcome",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "gateway address change review confirms the outcome",
+        "status": "passed"
+      }
     },
     {
       "round": 542,
@@ -1617,9 +2949,17 @@
       "test_file": "web/gateway-change.test.js",
       "test_name": "deferred gateway review ownership does not approve a different proposal that arrived during confirmation",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "deferred gateway review ownership does not approve a different proposal that arrived during confirmation",
+        "status": "passed"
+      }
     },
     {
       "round": 543,
@@ -1628,9 +2968,17 @@
       "test_file": "web/gateway-change.test.js",
       "test_name": "deferred gateway review ownership contains a synchronous send failure",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "deferred gateway review ownership contains a synchronous send failure",
+        "status": "passed"
+      }
     },
     {
       "round": 544,
@@ -1639,9 +2987,17 @@
       "test_file": "web/gateway-change.test.js",
       "test_name": "ignores malformed discovery snapshots without losing a valid proposal",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "ignores malformed discovery snapshots without losing a valid proposal",
+        "status": "passed"
+      }
     },
     {
       "round": 545,
@@ -1650,9 +3006,17 @@
       "test_file": "web/pairing.test.js",
       "test_name": "_safetyCode matches the Python formula for known DIDs",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "_safetyCode matches the Python formula for known DIDs",
+        "status": "passed"
+      }
     },
     {
       "round": 546,
@@ -1661,9 +3025,222 @@
       "test_file": "web/pairing.test.js",
       "test_name": "pairing_approved on the new device stores the cert, marks the wizard done and closes it",
       "baseline": "passed",
-      "state": "planned",
-      "outcome": null,
-      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation."
+      "state": "completed",
+      "outcome": "verified_existing_contract",
+      "acceptance": "Review the named existing behavior and domain implementation; repair reproduced gaps; pass this contract plus final system acceptance. Verification is distinct from new implementation.",
+      "findings": [],
+      "evidence": {
+        "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+        "report": "artifacts/mvp-rc-f35944c/frontend-results.json",
+        "report_sha256": "5d26b45ce8fba98f74ce7cd0a75124ad7d720a3be235f0a65d8d74df54473315",
+        "assertion": "pairing_approved on the new device stores the cert, marks the wizard done and closes it",
+        "status": "passed"
+      }
     }
-  ]
+  ],
+  "repairs": [
+    {
+      "id": "BLOCKED_CLEANUP",
+      "batches": [
+        1,
+        9
+      ],
+      "source": [
+        "proxion-messenger-core/src/proxion_messenger_core/_gateway_podbridge.py"
+      ],
+      "behavior": "Keep blocked drop bodies hidden; acknowledge cleanup only after successful DELETE/already-absent, and retry failed background deletions."
+    },
+    {
+      "id": "SAVED_DB",
+      "batches": [
+        2
+      ],
+      "source": [
+        "web/saved.js"
+      ],
+      "behavior": "Release cached Saved database connections on version change, allowing deletion and clean reopening."
+    },
+    {
+      "id": "PIN_SOCKET",
+      "batches": [
+        3
+      ],
+      "source": [
+        "web/pins.js"
+      ],
+      "behavior": "Contain a socket closing during extra-pin panel requests rather than rejecting panel opening."
+    },
+    {
+      "id": "TYPING",
+      "batches": [
+        5
+      ],
+      "source": [
+        "web/typing.js"
+      ],
+      "behavior": "Match typing events to the conversation type and remove expired typing identities."
+    },
+    {
+      "id": "SAFETY_UI",
+      "batches": [
+        10
+      ],
+      "source": [
+        "web/e2e-status.js"
+      ],
+      "behavior": "Ignore old-account safety-number results and contain denied storage or rejected crypto calculations."
+    },
+    {
+      "id": "DIALOG_CANCEL",
+      "batches": [
+        11
+      ],
+      "source": [
+        "web/dialogs.js"
+      ],
+      "behavior": "Choose an enabled, non-inert cancel control for overlay/header dismissal."
+    },
+    {
+      "id": "POD_HEALTH",
+      "batches": [
+        12
+      ],
+      "source": [
+        "web/podhealth.js"
+      ],
+      "behavior": "Ignore stale account/sign-in response observations and make health startup idempotent."
+    },
+    {
+      "id": "KIT_DOWNLOAD",
+      "batches": [
+        12
+      ],
+      "source": [
+        "web/recovery.js"
+      ],
+      "behavior": "Treat reminder storage as best effort after the recovery kit has already downloaded."
+    }
+  ],
+  "domain_reviews": [
+    {
+      "batch": 1,
+      "rounds": "397–406",
+      "domain": "Inbox delivery and blocked-sender cleanup",
+      "source": "web/webdm.js; proxion-messenger-core/src/proxion_messenger_core/_gateway_podbridge.py",
+      "review": "Blocked bodies remain hidden. Cleanup now reports pending until DELETE succeeds or returns 404, and failed closed-app deletes remain retryable. This proves a recovery gap, not the cause of the previous zero-byte resource."
+    },
+    {
+      "batch": 2,
+      "rounds": "407–416",
+      "domain": "Saved references and database lifecycle",
+      "source": "web/saved.js",
+      "review": "Account-bound transactions remain intact. Cached connections now close on version change so database deletion can finish and the next open sees the new database."
+    },
+    {
+      "batch": 3,
+      "rounds": "417–426",
+      "domain": "Pins and panel recovery",
+      "source": "web/pins.js",
+      "review": "Extra-pin reads retain their existing ownership guards; a socket that closes while requesting ordinary pins no longer rejects the panel-opening operation."
+    },
+    {
+      "batch": 4,
+      "rounds": "427–436",
+      "domain": "Message rendering and content safety",
+      "source": "web/rendering.js",
+      "review": "Reviewed attachment dimensions, escaping, timestamp order, scroll anchors, unread counters and reference-focus preservation. Selected existing contracts pass; no additional rendering source change."
+    },
+    {
+      "batch": 5,
+      "rounds": "437–446",
+      "domain": "Typing and mention ownership",
+      "source": "web/typing.js; web/mentions.js",
+      "review": "Typing routes distinguish room and DM identifiers even when ids collide; expired identities are evicted. Existing mention matching and typing throttles remain verified."
+    },
+    {
+      "batch": 6,
+      "rounds": "447–456",
+      "domain": "Emoji composition and keyboard input",
+      "source": "web/emoji.js",
+      "review": "Verified existing shortcode matching, custom-name precedence, insertion and caret behavior. No new emoji implementation was needed."
+    },
+    {
+      "batch": 7,
+      "rounds": "457–466",
+      "domain": "Scheduled message acknowledgement",
+      "source": "web/schedule.js",
+      "review": "Verified existing request-bound acknowledgement, timeout, refusal, immediate reply and draft/view preservation. No new scheduling protocol or feature."
+    },
+    {
+      "batch": 8,
+      "rounds": "467–476",
+      "domain": "Forwarding and destination ownership",
+      "source": "web/forwarding.js",
+      "review": "Verified existing source snapshot, destination eligibility, scope/view revision and durable admission behavior. No new forwarding format."
+    },
+    {
+      "batch": 9,
+      "rounds": "477–486",
+      "domain": "Blocks and muted conversations",
+      "source": "web/blocks.js; web/mute.js",
+      "review": "Verified existing refusal feedback, account-scoped block state and conversation mute controls. Backend blocked-drop cleanup repair is separately reproduced."
+    },
+    {
+      "batch": 10,
+      "rounds": "487–496",
+      "domain": "Encryption indicators and status banners",
+      "source": "web/e2e-status.js; web/status-banners.js",
+      "review": "Safety-number results are bound to account scope and request revision; storage/crypto failures remain contained. Existing status/banner priority and warning lifecycle contracts pass."
+    },
+    {
+      "batch": 11,
+      "rounds": "497–506",
+      "domain": "Dialog and edit ownership",
+      "source": "web/dialogs.js; web/edit.js",
+      "review": "Overlay dismissal now skips disabled/inert cancel controls. Existing edit ownership, confirmation, prompt replacement and cancellation contracts remain verified."
+    },
+    {
+      "batch": 12,
+      "rounds": "507–516",
+      "domain": "Pod session health and recovery",
+      "source": "web/podhealth.js; web/recovery.js",
+      "review": "Late pod responses from an old account/sign-in no longer affect current health. Starting twice does not duplicate probes. Reminder storage failure no longer turns an already-downloaded kit into a false failure."
+    },
+    {
+      "batch": 13,
+      "rounds": "517–526",
+      "domain": "Tab ownership and takeover",
+      "source": "web/tablock.js",
+      "review": "Reviewed existing lock acquisition, handoff, takeover and page lifecycle paths. Selected existing ownership contracts pass; no additional tab-lock change."
+    },
+    {
+      "batch": 14,
+      "rounds": "527–536",
+      "domain": "Service worker and cached shell",
+      "source": "web/sw.js; web/sw-register.js",
+      "review": "Cache version is v358. Existing GET/static eligibility, API exclusion, per-page cache bypass and notification target contracts pass. No new caching policy."
+    },
+    {
+      "batch": 15,
+      "rounds": "537–546",
+      "domain": "Linked devices, pairing and gateway changes",
+      "source": "web/devices.js; web/pairing.js; web/gateway-change.js",
+      "review": "Reviewed existing device constraints, certificate/history context checks, pairing cancellation and proposal-bound gateway approval. Selected contracts pass; no new wire format or device-link feature."
+    }
+  ],
+  "execution": {
+    "candidate": "f35944c10eb407ad0c9de190cc140a7aca9d3745",
+    "shell_cache": "v358",
+    "completed_rounds": 150,
+    "verified_existing_contracts": 150,
+    "repair_areas": 8,
+    "frontend_tests_added": 14,
+    "backend_tests_added": 4,
+    "required_browser_cases_passed": 41,
+    "initial_required_failures": 0,
+    "required_skips": 0,
+    "closeout": "docs/ROUND_397_546_CLOSEOUT.md",
+    "manual_signoff": "deferred; not run",
+    "explanation": "The selected baseline-passing contracts are verified existing. Additional negative regressions drove eight separate repair areas. This is not 150 newly implemented features or fixes."
+  }
 }
