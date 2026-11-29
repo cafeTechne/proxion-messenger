@@ -527,3 +527,8 @@ materials; this report intentionally focuses on defensive outcomes and remediati
 Application source was not repaired or deployed by this review. All 21 findings
 and 12 gaps start **open**. Update these IDs in place as work is completed so this
 remains one current report rather than another pile of historical status files.
+
+## Remediation plans
+
+Separate plans and the current resume point are in [remediation](remediation/README.md).
+The review evidence above is the original baseline; execution status is tracked separately.

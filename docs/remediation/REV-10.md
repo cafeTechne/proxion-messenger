@@ -1,0 +1,41 @@
+# REV-10: Push reachability host classification is inaccurate
+
+Status: planned. Created from the application review at `46d3ea2`.
+Order: 10. Progress source: [PROGRESS.json](PROGRESS.json).
+
+## Bounded outcome
+
+Use URL-aware literal IP classification and exact private-host suffix rules; keep notification permission, registration and reachability as separate states.
+
+## Evidence and starting points
+
+- `web/push.js:16`
+
+Ordinary public DNS names beginning with fc/fd are treated as private, while part of the IPv6 link-local range is missed. The reported push status is consequently wrong.
+
+## Steps
+
+- [ ] Re-read this record and the progress index; confirm the current working tree.
+- [ ] Confirm the reported behavior using the least intrusive relevant check.
+- [ ] Implement the bounded change, or record precisely which external evidence is missing.
+- [ ] Run focused regression checks and record commands, outcomes and limitations.
+- [ ] Update the review/ledger and commit this task before starting the next item.
+
+## Acceptance
+
+Public hostnames beginning with these letters remain public; full literal private/link-local ranges are classified correctly; browser foreground-only wording remains accurate.
+
+## Checkpoint protocol
+
+Record task ID, current action and evidence path before each substantive action.
+Ordinary functional tests and defensive remediation are in scope. Do not repeat
+security demonstrations that were withheld by platform safeguards. A platform
+restriction is distinct from a failed application test; record it without trying
+to bypass it, finish independent work, and keep unfinished acceptance explicit.
+No deployment, production messages, identity resets, prepared-send deletion or
+physical/provider signoff is inferred from a local passing test.
+
+## Execution record
+
+Not started. Resume from the first unchecked step. External evidence is never
+marked complete from local fixtures alone.

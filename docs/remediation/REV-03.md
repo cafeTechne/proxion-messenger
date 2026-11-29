@@ -1,0 +1,42 @@
+# REV-03: Malformed saved preferences can prevent application startup
+
+Status: planned. Created from the application review at `46d3ea2`.
+Order: 1. Progress source: [PROGRESS.json](PROGRESS.json).
+
+## Bounded outcome
+
+Introduce bounded, type-checked preference readers with safe defaults and a recoverable notice. Repair only the corrupt preference, preserving account data and identity.
+
+## Evidence and starting points
+
+- `web/main.js:544`
+- `web/main.js:2125`
+
+A clean page has no uncaught errors. Malformed muted-thread JSON produces an uncaught parse error; an object stored for hidden DMs produces a non-iterable Set error. Both occur during main initialization.
+
+## Steps
+
+- [ ] Re-read this record and the progress index; confirm the current working tree.
+- [ ] Confirm the reported behavior using the least intrusive relevant check.
+- [ ] Implement the bounded change, or record precisely which external evidence is missing.
+- [ ] Run focused regression checks and record commands, outcomes and limitations.
+- [ ] Update the review/ledger and commit this task before starting the next item.
+
+## Acceptance
+
+Reload with invalid JSON, null, objects, oversized lists and denied preference reads. Core navigation/sign-in remains available and unrelated history/keys remain intact.
+
+## Checkpoint protocol
+
+Record task ID, current action and evidence path before each substantive action.
+Ordinary functional tests and defensive remediation are in scope. Do not repeat
+security demonstrations that were withheld by platform safeguards. A platform
+restriction is distinct from a failed application test; record it without trying
+to bypass it, finish independent work, and keep unfinished acceptance explicit.
+No deployment, production messages, identity resets, prepared-send deletion or
+physical/provider signoff is inferred from a local passing test.
+
+## Execution record
+
+Not started. Resume from the first unchecked step. External evidence is never
+marked complete from local fixtures alone.
