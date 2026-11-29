@@ -1,0 +1,1690 @@
+{
+  "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+  "environment": {
+    "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+    "start_working_tree_clean": true,
+    "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+    "python": "Python 3.12.16",
+    "node": "v24.22.1",
+    "chrome": "Chromium 158.0.8127.36",
+    "css": "7.3.0",
+    "source_trees": {
+      "web": "7360e9fc61b3acd3fd78fac7e78b85d39485ca5a",
+      "proxion-messenger-core": "49fc023fed00a16282a477c8afdd2b526083b6dd",
+      "scripts": "4c45b288b04fc2eb88e78b379550641d0d34afe0",
+      ".github": "654e4d4eb08c679f35b84026eff549ed7d02bc67"
+    },
+    "input_hashes": {
+      "web/package-lock.json": "9614e06761db170e41602e6d7f975dfd91c80da14162a192ec4aa05451ed35b9",
+      "proxion-messenger-core/pyproject.toml": "6789ffe149b7a5613d34a804b8cf5b72bda720cfeb9831dc90bbc147987bae05"
+    },
+    "python_packages": {
+      "pytest": "9.2.0",
+      "httpx": "0.28.1",
+      "websockets": "15.0.1",
+      "cryptography": "50.0.2"
+    },
+    "required_groups": {
+      "ui": 15,
+      "cross-gateway": 7,
+      "native-references": 1,
+      "native-transfers": 1,
+      "native-combined": 1,
+      "pod-required": 6,
+      "pod-acp": 5,
+      "pod-session": 5
+    },
+    "required_cases": 41,
+    "browser_required": true,
+    "log_root": "/home/hobo/Projects/Proxion/proxion-messenger/artifacts/mvp-rc-0f0d2a3",
+    "user_targets": [
+      "Firefox on iOS",
+      "Firefox on macOS",
+      "Firefox on Linux"
+    ],
+    "physical_status": "deferred; not run",
+    "deployment_status": "deferred; not tested",
+    "client_timezone": "America/Detroit",
+    "firefox_supplement": "Mozilla Firefox 160.0.1",
+    "selected_provider": "https://solidcommunity.net/",
+    "closed_app_push": "optional for MVP",
+    "foreground_notifications": "required",
+    "client_date": "2026-11-29",
+    "start_product_tree_clean": true,
+    "start_documentation_edits": [],
+    "recorded_utc": "2026-11-29T16:25:23.423492+00:00"
+  },
+  "checks": [
+    {
+      "name": "frontend",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "node_modules/vitest/vitest.mjs",
+        "run",
+        "--reporter=default",
+        "--reporter=json",
+        "--outputFile=/home/hobo/Projects/Proxion/proxion-messenger/artifacts/mvp-rc-0f0d2a3/frontend-results.json"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:25:33.557981+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/frontend.log",
+      "exit_code": 0,
+      "elapsed_seconds": 9.42,
+      "ended": "2026-11-29T16:25:42.980708+00:00"
+    },
+    {
+      "name": "backend",
+      "argv": [
+        "/tmp/proxion-rounds-venv/bin/python",
+        "-m",
+        "pytest",
+        "-q"
+      ],
+      "cwd": "proxion-messenger-core",
+      "started": "2026-11-29T16:25:42.980954+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/backend.log",
+      "exit_code": 0,
+      "elapsed_seconds": 257.71,
+      "ended": "2026-11-29T16:30:00.691997+00:00"
+    },
+    {
+      "name": "lint",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "/tmp/proxion-mvp-npm/package/bin/npm-cli.js",
+        "run",
+        "lint"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:30:00.692251+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/lint.log",
+      "exit_code": 0,
+      "elapsed_seconds": 0.98,
+      "ended": "2026-11-29T16:30:01.683378+00:00"
+    },
+    {
+      "name": "i18n",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "web/scripts/i18n_check.mjs"
+      ],
+      "cwd": ".",
+      "started": "2026-11-29T16:30:01.683617+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/i18n.log",
+      "exit_code": 0,
+      "elapsed_seconds": 1.38,
+      "ended": "2026-11-29T16:30:03.077005+00:00"
+    },
+    {
+      "name": "cold",
+      "argv": [
+        "/tmp/proxion-rounds-venv/bin/python",
+        "scripts/check_cold_paths.py"
+      ],
+      "cwd": ".",
+      "started": "2026-11-29T16:30:03.077250+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/cold.log",
+      "exit_code": 0,
+      "elapsed_seconds": 0.03,
+      "ended": "2026-11-29T16:30:03.114488+00:00"
+    },
+    {
+      "name": "whitespace",
+      "argv": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "cwd": ".",
+      "started": "2026-11-29T16:30:03.114816+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/whitespace.log",
+      "exit_code": 0,
+      "elapsed_seconds": 0.0,
+      "ended": "2026-11-29T16:30:03.118796+00:00"
+    },
+    {
+      "name": "build-web",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "web/scripts/build-web.mjs",
+        "web",
+        "/home/hobo/Projects/Proxion/proxion-messenger/artifacts/mvp-rc-0f0d2a3/static-app"
+      ],
+      "cwd": ".",
+      "started": "2026-11-29T16:30:03.118995+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/build-web.log",
+      "exit_code": 0,
+      "elapsed_seconds": 0.06,
+      "ended": "2026-11-29T16:30:03.181625+00:00"
+    },
+    {
+      "name": "ui",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "ui"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:30:03.181860+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "exit_code": 0,
+      "elapsed_seconds": 104.37,
+      "ended": "2026-11-29T16:31:47.547362+00:00"
+    },
+    {
+      "name": "cross-gateway",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "cross-gateway"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:31:47.547844+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "exit_code": 0,
+      "elapsed_seconds": 193.68,
+      "ended": "2026-11-29T16:35:01.230017+00:00"
+    },
+    {
+      "name": "pod-session",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "pod-session"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:35:01.230292+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "exit_code": 0,
+      "elapsed_seconds": 181.6,
+      "ended": "2026-11-29T16:38:02.835939+00:00"
+    },
+    {
+      "name": "native-references",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "native-references"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:25:51.328009+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/native-references.log",
+      "exit_code": 0,
+      "elapsed_seconds": 482.44,
+      "ended": "2026-11-29T16:33:53.765306+00:00"
+    },
+    {
+      "name": "native-transfers",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "native-transfers"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:33:53.765558+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/native-transfers.log",
+      "exit_code": 0,
+      "elapsed_seconds": 335.31,
+      "ended": "2026-11-29T16:39:29.087711+00:00"
+    },
+    {
+      "name": "native-combined",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "native-combined"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:25:32.626578+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/native-combined.log",
+      "exit_code": 0,
+      "elapsed_seconds": 720.75,
+      "ended": "2026-11-29T16:37:33.372070+00:00"
+    },
+    {
+      "name": "pod-required",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "pod-required"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:25:53.356379+00:00",
+      "status": "passed",
+      "log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "exit_code": 0,
+      "elapsed_seconds": 407.33,
+      "ended": "2026-11-29T16:32:40.686980+00:00"
+    },
+    {
+      "name": "pod-acp",
+      "argv": [
+        "/tmp/proxion-node-bin/node",
+        "scripts/run-smokes.mjs",
+        "pod-acp"
+      ],
+      "cwd": "web",
+      "started": "2026-11-29T16:32:40.687211+00:00",
+      "status": "failed",
+      "log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "exit_code": 1,
+      "elapsed_seconds": 484.93,
+      "ended": "2026-11-29T16:40:45.623985+00:00"
+    }
+  ],
+  "required_cases": [
+    {
+      "group": "ui",
+      "case": "smoke_browser.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 4,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_webrtc.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 3,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_journey.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 3,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_rooms.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 7,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_voice_channel.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 3,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_media_context.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 6,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_reference_controls.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 3,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_a11y.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 14,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_keyboard.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 14,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_pseudo.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 6,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_firstrun.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 8,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_recovery.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 2,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_sw_update.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 4,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_notification_navigation.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 23,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "ui",
+      "case": "smoke_owner_claim.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 5,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_federation.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 25,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_dm_history.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 42,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_dm_reaction.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 51,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_call.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 12,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_pairing.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 6,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_tabs.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 7,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "cross-gateway",
+      "case": "smoke_native_forward.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 51,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "required": true
+    },
+    {
+      "group": "pod-session",
+      "case": "smoke_web_signedin.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 20,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "required": true
+    },
+    {
+      "group": "pod-session",
+      "case": "smoke_web_session.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 41,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "required": true
+    },
+    {
+      "group": "pod-session",
+      "case": "smoke_web_account.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 16,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "required": true
+    },
+    {
+      "group": "pod-session",
+      "case": "smoke_cross_mode_call.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 37,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "required": true
+    },
+    {
+      "group": "pod-session",
+      "case": "smoke_web_dm.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 68,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "required": true
+    },
+    {
+      "group": "native-references",
+      "case": "native-references",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 482,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/native-references.log",
+      "required": true
+    },
+    {
+      "group": "native-transfers",
+      "case": "native-transfers",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 335,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/native-transfers.log",
+      "required": true
+    },
+    {
+      "group": "native-combined",
+      "case": "native-combined",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 721,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/native-combined.log",
+      "required": true
+    },
+    {
+      "group": "pod-required",
+      "case": "smoke_room_attachments.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 5,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "required": true
+    },
+    {
+      "group": "pod-required",
+      "case": "smoke_dm_attachments.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 6,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "required": true
+    },
+    {
+      "group": "pod-required",
+      "case": "smoke_web_rooms.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 72,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "required": true
+    },
+    {
+      "group": "pod-required",
+      "case": "smoke_web_friends.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 18,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "required": true
+    },
+    {
+      "group": "pod-required",
+      "case": "smoke_cross_mode_rooms.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 280,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "required": true
+    },
+    {
+      "group": "pod-required",
+      "case": "smoke_web_join_link.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 26,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "required": true
+    },
+    {
+      "group": "pod-acp",
+      "case": "smoke_pod_access.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 5,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "required": true
+    },
+    {
+      "group": "pod-acp",
+      "case": "smoke_room_attachments.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 6,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "required": true
+    },
+    {
+      "group": "pod-acp",
+      "case": "smoke_dm_attachments.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 7,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "required": true
+    },
+    {
+      "group": "pod-acp",
+      "case": "smoke_cross_mode_dm.mjs",
+      "initial_status": "failed",
+      "effective_status": "passed",
+      "seconds": 184,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "required": true,
+      "recheck_status": "passed",
+      "recheck_record": "artifacts/mvp-rc-0f0d2a3/acp-dm-recheck.json",
+      "recheck_reason": "Initial required execution left an unreadable zero-byte inbox resource after the blocked send (shown=false, deleted=false). One isolated fresh-fixture recheck used unchanged source, assertions and budgets. The cause is not established; this is not an application repair or a claim of a clean initial run."
+    },
+    {
+      "group": "pod-acp",
+      "case": "smoke_cross_mode_rooms.mjs",
+      "initial_status": "passed",
+      "effective_status": "passed",
+      "seconds": 282,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "required": true
+    }
+  ],
+  "required_case_count": 41,
+  "required_expected": 41,
+  "initial_failures": [
+    {
+      "group": "pod-acp",
+      "case": "smoke_cross_mode_dm.mjs",
+      "initial_status": "failed",
+      "effective_status": "passed",
+      "seconds": 184,
+      "aggregate_log": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "required": true,
+      "recheck_status": "passed",
+      "recheck_record": "artifacts/mvp-rc-0f0d2a3/acp-dm-recheck.json",
+      "recheck_reason": "Initial required execution left an unreadable zero-byte inbox resource after the blocked send (shown=false, deleted=false). One isolated fresh-fixture recheck used unchanged source, assertions and budgets. The cause is not established; this is not an application repair or a claim of a clean initial run."
+    }
+  ],
+  "effective_passed": 41,
+  "native_markers": {
+    "native-references": true,
+    "native-transfers": true,
+    "native-combined": true
+  },
+  "source_unchanged": true,
+  "execution_complete": true,
+  "local_acceptance_passed": true,
+  "updated_utc": "2026-11-29T16:41:46.802750+00:00",
+  "artifacts": [
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/acp-dm-recheck.log",
+      "sha256": "0109c3d9760f17eb058d67e46243f925fc0389eefb99bc66d36cf5f0656f6735"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/backend.log",
+      "sha256": "13cf62e32f687557c5d4d6a0a31cea9c88fb9c9853631376b855e659dc85f43d"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/build-web.log",
+      "sha256": "90063b53d7c89a955cb3754a5ee1edeeb4ddb610f5bcb2d593b40acb422d6404"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_call.mjs.log",
+      "sha256": "1ddeb0fb221c679d61247c2552dc3c96aca1756ad847b6cf3c169061b0678062"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_dm_history.mjs.log",
+      "sha256": "34e94b5ad8bfd0038b69c11f22f3441019b80ac65bb7cf28a83aed14e14c54d1"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_dm_reaction.mjs.log",
+      "sha256": "96a6d11314d2810f57c07c4b6bf5c080ef46fe2f271ad90b0f97cd0e0559702e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_federation.mjs.log",
+      "sha256": "c0a38bc91394820ab2901cfa5c58111c1049e90c7167b2e5ac515c35cd683e64"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_native_forward.mjs.log",
+      "sha256": "485213034365f7d47b9d6ff8ea7b54cb1a386ba65acd3ff03d777353d6ad3051"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_pairing.mjs.log",
+      "sha256": "ffba47d77ffecd151a780d0ac0870424a6a5e3229e42443f09cfe1b6f6eef56e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_tabs.mjs.log",
+      "sha256": "bd70497911d53701c98d570af83f41e2643a59ca3daff31e25fb626d5f04b568"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-frontend/fixture.mjs.log",
+      "sha256": "ad8bc2bd12604db436c3a021fd7f098f577296c71f35163de5cd412889e639d9"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-frontend/native-combined.log",
+      "sha256": "5ee50e864a57c6844f0bcfc9cf8129bdd92bfca9465e8b12b3c13b74682413d6"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-native-combined/native-combined.log",
+      "sha256": "e38788197a9c1695374216048ad66cd1ac9628cda7c167da841981b6e72330a8"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-native-references/native-references.log",
+      "sha256": "a99d0e560707e68a3e1dd0bebadd01b1aa03fb9e49bf30134833668b03597637"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-native-transfers/native-transfers.log",
+      "sha256": "de667c6557e431020a9a83e14bfaa8d0570447852768eb05afee45861229527a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_cross_mode_dm.mjs.log",
+      "sha256": "3911c2bad59ca2d1a9f92f6a3803ca155d741eae54c81757a51692be733730f4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_cross_mode_rooms.mjs.log",
+      "sha256": "5cc87cf398dae91a85fcab01101586c10f80cd37bb55293224bff747b043e6f8"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_dm_attachments.mjs.log",
+      "sha256": "a6fd6b356712b303fac6fa889717995262b30c3974c55b46a173fe4e71844a5d"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_pod_access.mjs.log",
+      "sha256": "ce599e415e44f124a0625236b099ab9f288b6685a855ece6a03f43ab2f4afbde"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_room_attachments.mjs.log",
+      "sha256": "7dacfc8d2da695850792f77aebe7577bfe8aaa8bf8a5b48cf4e94784d5ce651c"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_cross_mode_rooms.mjs.log",
+      "sha256": "7e0e788eeffbcaf83fd858585588ea821d19a2ebfedaf4358fee60615b64f26c"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_dm_attachments.mjs.log",
+      "sha256": "c7e925bb0def39ad500cdf9a71c781ccf3c3c0da0dddd5a58f5fb2943daf055d"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_room_attachments.mjs.log",
+      "sha256": "33641ed6bb34f69a0b76075bb93b841fcf29e7d8b716f37128b0d977b003f102"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_web_friends.mjs.log",
+      "sha256": "56ed0aaf4384657997e62e40b8a7479b762890d262aea381d441af5daf1a8ef9"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_web_join_link.mjs.log",
+      "sha256": "20300506e62494e418157b003b3f47b66389016719c659de29df06759d09186e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_web_rooms.mjs.log",
+      "sha256": "d46eee4774090102e4733b87b1cb66d0a5415d237e7fb698b2363943f1077fd3"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_cross_mode_call.mjs.log",
+      "sha256": "2afd0552f54f7a2107906b9ca93005d5cb0236ac2665536a3e4ef9fd8c6cda40"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_account.mjs.log",
+      "sha256": "f0efd7112d6df41dc15d8e010ae535a170197307114de27b5e40c4aea5c9da65"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_dm.mjs.log",
+      "sha256": "d081d0db844da7e4a29efc7b98b8ffccda3e8d3f4dc38d31e640bdbfe44792c0"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_session.mjs.log",
+      "sha256": "7d05fba9abf78407c273694637664b6477b89449bccd1c2e7ddb22f76b4dfb0e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_signedin.mjs.log",
+      "sha256": "a9b7bdeb7b6af08f0a662721f37496b3e26171a72205b296108622d01a1dcbbb"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_a11y.mjs.log",
+      "sha256": "99ae2ccba3177ed4704507ef8f068d8f47db5decc4e3b653c6daaf5310c64093"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_browser.mjs.log",
+      "sha256": "495e48b48ee8e05e5d65682c77c05b76173a83f5656daecd1431c5463ca06fb0"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_firstrun.mjs.log",
+      "sha256": "095b191661498bfc6012e6b78d77bcd4ef431e9267ebc20c8facecd525ead2c6"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_journey.mjs.log",
+      "sha256": "ee1f068a5689c48c4b864488e4a46ae4676660e049f3388fad1de91222f12da2"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_keyboard.mjs.log",
+      "sha256": "dd9c008dfeb5f1d4e86f0807880ab9d9809f026ed07ac16a75d9d081a8c320ae"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_media_context.mjs.log",
+      "sha256": "63ec156c781915fb300a7d95019ec99d0ef0f64b5cac52bf4c6142b28d2311f1"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_notification_navigation.mjs.log",
+      "sha256": "814deb4b0ce778060c7376a9f7348ca0533d9fd1e3bd17d4b8c87b054bf981b4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_owner_claim.mjs.log",
+      "sha256": "a347078e82d0d99b7bb2a98ea5d1d927aa8f45b72f384283dc859617525bb8bd"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_pseudo.mjs.log",
+      "sha256": "b0bb263a2bb00852cf3121b3ddc8c9934d07bdefd5b7e99512453f09f01fe5f4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_recovery.mjs.log",
+      "sha256": "421c2dbde286747fcbf336d75658651ca838a2c16cba0a01ac9c630c916f1787"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_reference_controls.mjs.log",
+      "sha256": "9f62dc4be34da868a95a7e8f9de807f94ab1e46c906865c233bbd1d8da8920f7"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_rooms.mjs.log",
+      "sha256": "0332134cf681efef4d8052944fe2220f715e6eb002bb4b1f09d93e078fd10eae"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_sw_update.mjs.log",
+      "sha256": "8e1edc290cceee9c9dd1c35a6a9e97e1fc08b74d061e22bcbb3daab4f7371e6b"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_voice_channel.mjs.log",
+      "sha256": "1ca90ac27977ad0ea99643a5d9cb5387559311b66b1328c99b5ff7f595db153b"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_webrtc.mjs.log",
+      "sha256": "5bf5b70b59b6b4fd3815c5e5dcfbd9bbf3084c72357f28aba3db81e94e59404f"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/cold.log",
+      "sha256": "28f0c712640ac31a7d432987f8941abeba3ef36787f8fdd7e282705df9518a91"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "sha256": "781e3f50bd52f9570bc2636146fd6ddd47fb8bc45c075917a7eb92b4ccd7780a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/firefox-candidate.log",
+      "sha256": "f3c60950da42311d4d94231485c106dc485b0e8f103476d5ea906d66ebe66e9a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/frontend.log",
+      "sha256": "bacbb23624ee544cc501ab04e499317bae619b415246901e874447bdc812c383"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/i18n.log",
+      "sha256": "a075c8c45b8a65f679de4c6257c819194e99e437fe056b5ec36bdabd9339e247"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/lint.log",
+      "sha256": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-combined.log",
+      "sha256": "f867d642a73af5b73aec48f3c125c1f6eb2bdea25f6f7716466dc15b81adb85f"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-references.log",
+      "sha256": "479d310cba6d99dd800c3cb144e6fcb4c1b58e50e28062ac6094f25b916d77fd"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-transfers.log",
+      "sha256": "a47cde3b4fcc1011aceca736125e53d4bf026f99536a82e251ad136eeacb4d1a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "sha256": "b8d3a1d15481ae586f7d0d1fa2e141ff061f22d5c739c0aa8f269e16bc7066da"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "sha256": "64fc1899a719d268fe02770e2ac2488f5be14235fe33f6ec27121628956c1eb8"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "sha256": "d3bb4547a51853bffddd2e9b636dfa8c8321c695de5dea7fb5945f9949483c77"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/proof-original.log",
+      "sha256": "ad0fa1bd277647de7f06c328d1548a39dbb9b69114be00d3c7698dd7d1b40486"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/proof-repaired.log",
+      "sha256": "c043a8327016fa4496017b9dc6483b3f78f94299c4d1d5710210a9252144c31f"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-after.log",
+      "sha256": "f8811f0ba4f3ed9683184150dab901be41c3c2966ea6890cb72ffaccd788ac08"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-backend-after.log",
+      "sha256": "3b4511432720c7d66ac90e22972268c4bdb571bfa248d4bfa954aaa5abe78359"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-backend-before.log",
+      "sha256": "e9a83d0a21abb676faf458796976e5355ce25fc4f8cc3ec2b9ea26ad7c213d87"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-baseline.log",
+      "sha256": "722302f79304c5adb54911c880fc3ba600e579e9a83e127337e70798c8bbf206"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-before.log",
+      "sha256": "c9c0fc2077a561b21c212e8ec222d5f60731af023cd8fc5d00ac6a68bd31f7fa"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-lint.log",
+      "sha256": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-preflight.log",
+      "sha256": "dd15260784ce8b51bd5a112104121b155035b0a0c6c2ffcb30b7f170f5aa4dca"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-signature-after.log",
+      "sha256": "d6ac58a6c20ac554da82fbbea1944c2f0b9db99a52f4dca18309ed6205054612"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-signature-before.log",
+      "sha256": "7361a47d5ca567b097fc10467f800eb745c0ee543793e0d4766aa6eb445d107b"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-theme-after.log",
+      "sha256": "5977c15e610a725684349111fc21a6fcd1070a4829ea88a9a59a2433d26f80eb"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-theme-before.log",
+      "sha256": "0a1df1b1f088cc009b2397a545230892ea77499cb7fb869b51050a44fa09bcaf"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "sha256": "f2a865f36166b9c8c962fe4ca37d5a3529b7e2632e69daedd53a87dce4c039bc"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/whitespace.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "manual_acceptance": "not run; not MVP-ready",
+  "unchanged_recheck": {
+    "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+    "group": "pod-acp",
+    "case": "smoke_cross_mode_dm.mjs",
+    "reason": "Initial required execution left an unreadable zero-byte inbox resource after the blocked send (shown=false, deleted=false). One isolated fresh-fixture recheck used unchanged source, assertions and budgets. The cause is not established; this is not an application repair or a claim of a clean initial run.",
+    "argv": [
+      "node",
+      "smoke_cross_mode_dm.mjs"
+    ],
+    "cwd": "web",
+    "environment": {
+      "PROXION_CSS_ACP": "1",
+      "PROXION_SMOKE_REQUIRED": "1",
+      "PROXION_CHROME": "/snap/chromium/current/usr/lib/chromium-browser/chrome",
+      "PROXION_CSS_EXECUTABLE": "/tmp/proxion-mvp-css/node_modules/.bin/community-solid-server",
+      "NODE_OPTIONS": "--no-experimental-global-navigator"
+    },
+    "result": {
+      "status": "passed",
+      "exit_code": 0,
+      "log": "artifacts/mvp-rc-0f0d2a3/acp-dm-recheck.log"
+    },
+    "source_and_assertions_unchanged": true,
+    "timing": "Standalone invocation start/duration not recorded; completion observed in tool result.",
+    "recorded_utc": "2026-11-29T16:40:26.172618+00:00"
+  },
+  "unresolved_observation": "Initial ACP blocked-DM cleanup left an unreadable zero-byte resource. One unchanged isolated recheck passed; the original failure remains retained, and its cause is not established.",
+  "full_frontend": {
+    "passed": 3198,
+    "skipped": 64
+  },
+  "full_backend": {
+    "passed": 4944,
+    "skipped": 15,
+    "warnings": 225
+  },
+  "programme": {
+    "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+    "shell_cache": "v357",
+    "completed_rounds": 150,
+    "verified_existing_contracts": 150,
+    "repair_areas": 10,
+    "frontend_tests_added": 37,
+    "backend_tests_added": 2,
+    "required_browser_cases_passed": 41,
+    "required_browser_cases_skipped": 0,
+    "initial_required_failures": 1,
+    "unchanged_rechecks": 1,
+    "closeout": "docs/ROUND_247_396_CLOSEOUT.md",
+    "manual_signoff": "deferred; not run",
+    "explanation": "All numbered contracts already passed the baseline. Completion verifies those contracts; additional negative regressions drove the ten separately recorded repair areas. This is not a claim of 150 new fixes or features."
+  },
+  "domain_reviews": [
+    {
+      "batch": 1,
+      "rounds": "247–256",
+      "domain": "Pod URL trust boundaries",
+      "source": "web/ssrf.js, web/auth.js, web/podio.js",
+      "review": "Origin and protocol gates precede peer reads; own-pod exceptions preserve local development. Added blocked-host and userinfo regressions."
+    },
+    {
+      "batch": 2,
+      "rounds": "257–266",
+      "domain": "Signed identities and delegation",
+      "source": "web/dmsig.js, web/device-cert.js",
+      "review": "Exact Ed25519 DID key length matches the Python implementation. Verification contains malformed canonical fields without changing signed bytes, legacy fallback policy or authorization."
+    },
+    {
+      "batch": 3,
+      "rounds": "267–276",
+      "domain": "Presence freshness and lifecycle",
+      "source": "web/webpresence.js, web/main.js",
+      "review": "Reads are scoped to account and subscription generation; late refreshes cannot replace newer presence. Stops release watches, removed contacts free slots, heartbeat rejections are contained and unload remains best effort."
+    },
+    {
+      "batch": 4,
+      "rounds": "277–286",
+      "domain": "Calls and connectivity",
+      "source": "web/callstats.js, web/connectivity.js",
+      "review": "Counter resets cannot manufacture a high loss fraction; invalid statistics are ignored. Finite negative recovered-packet totals remain represented. Existing ICE/probe contracts were verified."
+    },
+    {
+      "batch": 5,
+      "rounds": "287–296",
+      "domain": "Account preferences and theme",
+      "source": "web/account-sync.js, web/theme.js, web/main.js",
+      "review": "UI callback failures can be retried without interrupting other fields; refused storage writes are not acknowledged. Theme changes publish only after successful persistence and picker initialization is idempotent."
+    },
+    {
+      "batch": 6,
+      "rounds": "297–306",
+      "domain": "Room invitations and approvals",
+      "source": "web/webjoin.js, web/room-approvals.js",
+      "review": "Existing session ownership, durable pending/cleanup states and independent inbox handling were verified. No additional implementation change was needed for these selected contracts."
+    },
+    {
+      "batch": 7,
+      "rounds": "307–316",
+      "domain": "Notification ownership and navigation",
+      "source": "web/notification-navigation.js, web/notifications.js",
+      "review": "Existing recipient tags, account readiness, target validation, expiry and unavailable-destination handling were verified; foreground lifecycle remains bounded. No new notification feature was added."
+    },
+    {
+      "batch": 8,
+      "rounds": "317–326",
+      "domain": "Delivery feedback and durable sends",
+      "source": "web/send-status.js, web/dm-outbox.js",
+      "review": "Existing scope guards, original-byte retries, persisted preparation and per-recipient acceptance were verified. Delivery confirmation remains distinct from pod durability."
+    },
+    {
+      "batch": 9,
+      "rounds": "327–336",
+      "domain": "Media preparation and animation",
+      "source": "web/media-resize.js, web/gifmotion.js",
+      "review": "MIME access is inside the resize failure boundary. Existing dimensions, animated-image handling and pause fallback were verified; malformed type access returns null."
+    },
+    {
+      "batch": 10,
+      "rounds": "337–346",
+      "domain": "File inputs and transfer recovery",
+      "source": "web/dropzone.js, web/filetransfer.js",
+      "review": "Protected drag types no longer throw and rejected drop callbacks reach visible feedback. Existing transfer ownership and recovery contracts were verified."
+    },
+    {
+      "batch": 11,
+      "rounds": "347–356",
+      "domain": "Keyboard, focus and popup ownership",
+      "source": "web/focus-trap.js, web/menu.js, web/autocomplete.js",
+      "review": "Existing inert ownership, deferred focus preservation, menu generations and listbox state were reviewed and verified; no new change was required in this batch."
+    },
+    {
+      "batch": 12,
+      "rounds": "357–366",
+      "domain": "Language selection and Ukrainian coverage",
+      "source": "web/i18n.js, web/locales/uk.json",
+      "review": "Existing supported-locale selection, persistence failure, plural coverage and Ukrainian asset behavior were verified. Native language review remains pending; the draft flag stays."
+    },
+    {
+      "batch": 13,
+      "rounds": "367–376",
+      "domain": "Sharing addresses and contact profiles",
+      "source": "web/address.js, web/profile.js",
+      "review": "Existing clipboard fallback, reset/scoped callbacks, contact rendering and DM/friend action contracts were verified. No new sharing/profile implementation was required."
+    },
+    {
+      "batch": 14,
+      "rounds": "377–386",
+      "domain": "Queue persistence and local history",
+      "source": "web/sendqueue.js, web/dmhistory.js",
+      "review": "Existing account database namespaces, transaction completion/abort semantics, history limits and record behavior were verified. No data/schema migration was introduced."
+    },
+    {
+      "batch": 15,
+      "rounds": "387–396",
+      "domain": "Membership and permissions",
+      "source": "web/room-membership.js",
+      "review": "Existing owner/session capture, strong ETag preconditions, bounded conflicts and ACL post-write reconciliation were reviewed and verified. No additional membership change was needed."
+    }
+  ],
+  "repairs": [
+    {
+      "id": "URL",
+      "batches": [
+        1
+      ],
+      "source": [
+        "web/ssrf.js"
+      ],
+      "behavior": "Reject private/link-local/multicast hosts, unsupported schemes and URL credentials before peer pod reads."
+    },
+    {
+      "id": "DID",
+      "batches": [
+        2
+      ],
+      "source": [
+        "web/dmsig.js",
+        "web/device-cert.js"
+      ],
+      "behavior": "Reject trailing bytes in Ed25519 DID keys rather than silently truncating."
+    },
+    {
+      "id": "PROOF",
+      "batches": [
+        2
+      ],
+      "source": [
+        "web/dmsig.js"
+      ],
+      "behavior": "Return invalid-signature results for malformed message/proof fields instead of throwing during canonicalization."
+    },
+    {
+      "id": "PRESENCE",
+      "batches": [
+        3
+      ],
+      "source": [
+        "web/webpresence.js",
+        "web/main.js"
+      ],
+      "behavior": "Prevent stale/account-switched/removed-contact presence events; release subscriptions; contain/coalesce failed heartbeats. Preserve browser back/forward-cache lifecycle by avoiding an unconditional pagehide stop."
+    },
+    {
+      "id": "STATS",
+      "batches": [
+        4
+      ],
+      "source": [
+        "web/callstats.js"
+      ],
+      "behavior": "Handle reset and malformed cumulative call statistics without invalid packet-loss estimates."
+    },
+    {
+      "id": "ACCOUNT",
+      "batches": [
+        5
+      ],
+      "source": [
+        "web/account-sync.js"
+      ],
+      "behavior": "Retry failed preference/name UI callbacks and do not acknowledge silently refused preference storage."
+    },
+    {
+      "id": "THEME",
+      "batches": [
+        5
+      ],
+      "source": [
+        "web/theme.js",
+        "web/main.js"
+      ],
+      "behavior": "Avoid broadcasting an old theme after a failed save and avoid stacked picker listeners."
+    },
+    {
+      "id": "RESIZE",
+      "batches": [
+        9
+      ],
+      "source": [
+        "web/media-resize.js"
+      ],
+      "behavior": "Contain malformed or throwing media MIME access inside the resize failure boundary."
+    },
+    {
+      "id": "DROP",
+      "batches": [
+        10
+      ],
+      "source": [
+        "web/dropzone.js",
+        "web/main.js"
+      ],
+      "behavior": "Contain protected drag metadata and asynchronous drop errors; report failed drops visibly."
+    },
+    {
+      "id": "SHUTDOWN",
+      "batches": [],
+      "source": [
+        "proxion-messenger-core/src/proxion_messenger_core/gateway.py"
+      ],
+      "behavior": "Await canceled core loops and client close tasks before checkpointing/closing storage."
+    }
+  ],
+  "firefox_supplement": {
+    "browser": "Linux Firefox 160.0.1",
+    "status": "passed",
+    "exit_code": 0,
+    "log": "artifacts/mvp-rc-0f0d2a3/firefox-candidate.log",
+    "script": "web/smoke_reference_controls.mjs",
+    "counts_as_required_case": false,
+    "physical_or_provider_auth_verified": false
+  },
+  "preflight": {
+    "domain_baseline_passed": 559,
+    "original_frontend_failures": 32,
+    "original_backend_failures": 2,
+    "additional_original_proof_probe_failures": 7,
+    "frontend_targeted_passed": 153,
+    "before_logs": [
+      "r396-before.log",
+      "r396-theme-before.log",
+      "r396-signature-before.log",
+      "r396-backend-before.log",
+      "proof-original.log"
+    ],
+    "after_logs": [
+      "r396-after.log",
+      "r396-theme-after.log",
+      "r396-preflight.log",
+      "r396-backend-after.log",
+      "proof-repaired.log"
+    ],
+    "note": "The protected-drop rejection was also an unhandled error in the original regression run. The first expanded preflight had one test harness error (window absent in Node); that harness was corrected. Added proof-boundary cases also have a standalone original/repaired probe. Preflight is not candidate acceptance."
+  },
+  "superseded_run": {
+    "candidate": "d472be020d57a7bde25fdf935da037c600c42eb3",
+    "status": "superseded; execution interrupted, not accepted",
+    "reason": "Final review found the new pagehide presence stop could disable presence after a BFCache restore. That unnecessary root hook is removed before a fresh full candidate run.",
+    "full_frontend": {
+      "passed": 3198,
+      "skipped": 64
+    },
+    "full_backend": {
+      "passed": 4944,
+      "skipped": 15,
+      "warnings": 224
+    },
+    "firefox_supplement": "passed",
+    "required_browser_acceptance": "incomplete; remaining process trees explicitly stopped, no required cases relabeled passed",
+    "stopped_utc": "2026-11-29T16:25:03.465539+00:00",
+    "archive": {
+      "path": "artifacts/superseded-d472be0.tar.gz",
+      "bytes": 240956,
+      "sha256": "977df142255d9342032424ed8f901550f662d3544a6abb279397cc896c750ea1"
+    },
+    "embedded_archive": "artifacts/mvp-rc-0f0d2a3/superseded-d472be0.tar.gz"
+  },
+  "scope": {
+    "rounds": "247–396",
+    "bounded_contracts": 150,
+    "repair_areas": 10,
+    "frontend_tests_added": 37,
+    "backend_tests_added": 2,
+    "shell_cache": "v357",
+    "root_plans_removed": 10,
+    "planning": "One master plan and machine ledger, no new root plans",
+    "manual_checks": "deferred; not run",
+    "push_or_deployment": "not performed",
+    "previous_candidate": "cea8393; evidence historical",
+    "compatibility": "No message wire format, canonical signed bytes, database schema or encryption change."
+  },
+  "evidence_files": [
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/acp-dm-recheck.json",
+      "sha256": "357dc1c582350f5270cc9cdd4db045835af5ac8d7d0533df11a45338f6cfffac"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/acp-dm-recheck.log",
+      "sha256": "0109c3d9760f17eb058d67e46243f925fc0389eefb99bc66d36cf5f0656f6735"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/assemble-manifest.py",
+      "sha256": "e1c46c9f113dd89ec83db59677e7d5296b8800230d471dc7770cb30edb3cfe80"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/backend.log",
+      "sha256": "13cf62e32f687557c5d4d6a0a31cea9c88fb9c9853631376b855e659dc85f43d"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/baseline-results.json",
+      "sha256": "53770c5ecf58c4dd666900fd502d7d3fb88dd6fa7fa7c06986c9a51accbf2779"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/build-web.log",
+      "sha256": "90063b53d7c89a955cb3754a5ee1edeeb4ddb610f5bcb2d593b40acb422d6404"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/checks-ui.json",
+      "sha256": "a1f8cfb9cf3684f06cddb224209a2616a1a72f5423f39b08f37fb783205a06c7"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_call.mjs.log",
+      "sha256": "1ddeb0fb221c679d61247c2552dc3c96aca1756ad847b6cf3c169061b0678062"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_dm_history.mjs.log",
+      "sha256": "34e94b5ad8bfd0038b69c11f22f3441019b80ac65bb7cf28a83aed14e14c54d1"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_dm_reaction.mjs.log",
+      "sha256": "96a6d11314d2810f57c07c4b6bf5c080ef46fe2f271ad90b0f97cd0e0559702e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_federation.mjs.log",
+      "sha256": "c0a38bc91394820ab2901cfa5c58111c1049e90c7167b2e5ac515c35cd683e64"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_native_forward.mjs.log",
+      "sha256": "485213034365f7d47b9d6ff8ea7b54cb1a386ba65acd3ff03d777353d6ad3051"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_pairing.mjs.log",
+      "sha256": "ffba47d77ffecd151a780d0ac0870424a6a5e3229e42443f09cfe1b6f6eef56e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-cross-gateway/smoke_tabs.mjs.log",
+      "sha256": "bd70497911d53701c98d570af83f41e2643a59ca3daff31e25fb626d5f04b568"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-frontend/fixture.mjs.log",
+      "sha256": "ad8bc2bd12604db436c3a021fd7f098f577296c71f35163de5cd412889e639d9"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-frontend/native-combined.log",
+      "sha256": "5ee50e864a57c6844f0bcfc9cf8129bdd92bfca9465e8b12b3c13b74682413d6"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-native-combined/native-combined.log",
+      "sha256": "e38788197a9c1695374216048ad66cd1ac9628cda7c167da841981b6e72330a8"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-native-references/native-references.log",
+      "sha256": "a99d0e560707e68a3e1dd0bebadd01b1aa03fb9e49bf30134833668b03597637"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-native-transfers/native-transfers.log",
+      "sha256": "de667c6557e431020a9a83e14bfaa8d0570447852768eb05afee45861229527a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_cross_mode_dm.mjs.log",
+      "sha256": "3911c2bad59ca2d1a9f92f6a3803ca155d741eae54c81757a51692be733730f4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_cross_mode_rooms.mjs.log",
+      "sha256": "5cc87cf398dae91a85fcab01101586c10f80cd37bb55293224bff747b043e6f8"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_dm_attachments.mjs.log",
+      "sha256": "a6fd6b356712b303fac6fa889717995262b30c3974c55b46a173fe4e71844a5d"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_pod_access.mjs.log",
+      "sha256": "ce599e415e44f124a0625236b099ab9f288b6685a855ece6a03f43ab2f4afbde"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-acp/smoke_room_attachments.mjs.log",
+      "sha256": "7dacfc8d2da695850792f77aebe7577bfe8aaa8bf8a5b48cf4e94784d5ce651c"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_cross_mode_rooms.mjs.log",
+      "sha256": "7e0e788eeffbcaf83fd858585588ea821d19a2ebfedaf4358fee60615b64f26c"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_dm_attachments.mjs.log",
+      "sha256": "c7e925bb0def39ad500cdf9a71c781ccf3c3c0da0dddd5a58f5fb2943daf055d"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_room_attachments.mjs.log",
+      "sha256": "33641ed6bb34f69a0b76075bb93b841fcf29e7d8b716f37128b0d977b003f102"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_web_friends.mjs.log",
+      "sha256": "56ed0aaf4384657997e62e40b8a7479b762890d262aea381d441af5daf1a8ef9"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_web_join_link.mjs.log",
+      "sha256": "20300506e62494e418157b003b3f47b66389016719c659de29df06759d09186e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-required/smoke_web_rooms.mjs.log",
+      "sha256": "d46eee4774090102e4733b87b1cb66d0a5415d237e7fb698b2363943f1077fd3"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_cross_mode_call.mjs.log",
+      "sha256": "2afd0552f54f7a2107906b9ca93005d5cb0236ac2665536a3e4ef9fd8c6cda40"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_account.mjs.log",
+      "sha256": "f0efd7112d6df41dc15d8e010ae535a170197307114de27b5e40c4aea5c9da65"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_dm.mjs.log",
+      "sha256": "d081d0db844da7e4a29efc7b98b8ffccda3e8d3f4dc38d31e640bdbfe44792c0"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_session.mjs.log",
+      "sha256": "7d05fba9abf78407c273694637664b6477b89449bccd1c2e7ddb22f76b4dfb0e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-pod-session/smoke_web_signedin.mjs.log",
+      "sha256": "a9b7bdeb7b6af08f0a662721f37496b3e26171a72205b296108622d01a1dcbbb"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_a11y.mjs.log",
+      "sha256": "99ae2ccba3177ed4704507ef8f068d8f47db5decc4e3b653c6daaf5310c64093"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_browser.mjs.log",
+      "sha256": "495e48b48ee8e05e5d65682c77c05b76173a83f5656daecd1431c5463ca06fb0"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_firstrun.mjs.log",
+      "sha256": "095b191661498bfc6012e6b78d77bcd4ef431e9267ebc20c8facecd525ead2c6"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_journey.mjs.log",
+      "sha256": "ee1f068a5689c48c4b864488e4a46ae4676660e049f3388fad1de91222f12da2"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_keyboard.mjs.log",
+      "sha256": "dd9c008dfeb5f1d4e86f0807880ab9d9809f026ed07ac16a75d9d081a8c320ae"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_media_context.mjs.log",
+      "sha256": "63ec156c781915fb300a7d95019ec99d0ef0f64b5cac52bf4c6142b28d2311f1"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_notification_navigation.mjs.log",
+      "sha256": "814deb4b0ce778060c7376a9f7348ca0533d9fd1e3bd17d4b8c87b054bf981b4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_owner_claim.mjs.log",
+      "sha256": "a347078e82d0d99b7bb2a98ea5d1d927aa8f45b72f384283dc859617525bb8bd"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_pseudo.mjs.log",
+      "sha256": "b0bb263a2bb00852cf3121b3ddc8c9934d07bdefd5b7e99512453f09f01fe5f4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_recovery.mjs.log",
+      "sha256": "421c2dbde286747fcbf336d75658651ca838a2c16cba0a01ac9c630c916f1787"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_reference_controls.mjs.log",
+      "sha256": "9f62dc4be34da868a95a7e8f9de807f94ab1e46c906865c233bbd1d8da8920f7"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_rooms.mjs.log",
+      "sha256": "0332134cf681efef4d8052944fe2220f715e6eb002bb4b1f09d93e078fd10eae"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_sw_update.mjs.log",
+      "sha256": "8e1edc290cceee9c9dd1c35a6a9e97e1fc08b74d061e22bcbb3daab4f7371e6b"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_voice_channel.mjs.log",
+      "sha256": "1ca90ac27977ad0ea99643a5d9cb5387559311b66b1328c99b5ff7f595db153b"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/children-ui/smoke_webrtc.mjs.log",
+      "sha256": "5bf5b70b59b6b4fd3815c5e5dcfbd9bbf3084c72357f28aba3db81e94e59404f"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/cold.log",
+      "sha256": "28f0c712640ac31a7d432987f8941abeba3ef36787f8fdd7e282705df9518a91"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/cross-gateway.log",
+      "sha256": "781e3f50bd52f9570bc2636146fd6ddd47fb8bc45c075917a7eb92b4ccd7780a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/domain-review.json",
+      "sha256": "bdc20756412bfa8e69941644329def85c63aac80bd64eb139afa3371801c8727"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/environment.json",
+      "sha256": "bd2d4629bce9b3da20c1e63b41fbbc1ee075c465d8ee272dcbdbc6b68d04ec42"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/finalize-evidence.py",
+      "sha256": "45faae7f9beea32a90c4438490614b04a551e571ea6b2ba2940e0add269e0b51"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/firefox-candidate.log",
+      "sha256": "f3c60950da42311d4d94231485c106dc485b0e8f103476d5ea906d66ebe66e9a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+      "sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/frontend.log",
+      "sha256": "bacbb23624ee544cc501ab04e499317bae619b415246901e874447bdc812c383"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/i18n.log",
+      "sha256": "a075c8c45b8a65f679de4c6257c819194e99e437fe056b5ec36bdabd9339e247"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/lint.log",
+      "sha256": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-combined.json",
+      "sha256": "f4919b68da60a4f2a823e883f01da0999b7fa4da98f6515fae2cf6d6a36ed082"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-combined.log",
+      "sha256": "f867d642a73af5b73aec48f3c125c1f6eb2bdea25f6f7716466dc15b81adb85f"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-references.log",
+      "sha256": "479d310cba6d99dd800c3cb144e6fcb4c1b58e50e28062ac6094f25b916d77fd"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-split.json",
+      "sha256": "0cd47abc5e6d93d549847eab3cc15fb1f658b3f4274773bbe3415e210562938e"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/native-transfers.log",
+      "sha256": "a47cde3b4fcc1011aceca736125e53d4bf026f99536a82e251ad136eeacb4d1a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/original-dmsig.mjs",
+      "sha256": "8f51745f223859b346496ff3e8a056c5674c66668792dac1fe7ed570d328bad7"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod-acp.log",
+      "sha256": "b8d3a1d15481ae586f7d0d1fa2e141ff061f22d5c739c0aa8f269e16bc7066da"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod-required.log",
+      "sha256": "64fc1899a719d268fe02770e2ac2488f5be14235fe33f6ec27121628956c1eb8"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod-session.log",
+      "sha256": "d3bb4547a51853bffddd2e9b636dfa8c8321c695de5dea7fb5945f9949483c77"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/pod.json",
+      "sha256": "187a9d5a02318aad12fbcf0f39a06303e4dc529a1d368843e515023dd78bfce4"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/programme-results.json",
+      "sha256": "983a039dbb320c5be716ea41231d52b28bfba06a1c94ba2280df001222d6f736"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/proof-boundary-probe.mjs",
+      "sha256": "986a9042820282522db8480cbf3b701233ea1b485934f83f51dc6450b513741a"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/proof-original.log",
+      "sha256": "ad0fa1bd277647de7f06c328d1548a39dbb9b69114be00d3c7698dd7d1b40486"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/proof-repaired.log",
+      "sha256": "c043a8327016fa4496017b9dc6483b3f78f94299c4d1d5710210a9252144c31f"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-after.log",
+      "sha256": "f8811f0ba4f3ed9683184150dab901be41c3c2966ea6890cb72ffaccd788ac08"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-backend-after.log",
+      "sha256": "3b4511432720c7d66ac90e22972268c4bdb571bfa248d4bfa954aaa5abe78359"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-backend-before.log",
+      "sha256": "e9a83d0a21abb676faf458796976e5355ce25fc4f8cc3ec2b9ea26ad7c213d87"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-baseline.log",
+      "sha256": "722302f79304c5adb54911c880fc3ba600e579e9a83e127337e70798c8bbf206"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-before.log",
+      "sha256": "c9c0fc2077a561b21c212e8ec222d5f60731af023cd8fc5d00ac6a68bd31f7fa"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-lint.log",
+      "sha256": "522b3d33d571ed1ead8488dfc69f8e66a2320eb147eb454eafbf90f7fbdb4260"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-preflight.log",
+      "sha256": "dd15260784ce8b51bd5a112104121b155035b0a0c6c2ffcb30b7f170f5aa4dca"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-signature-after.log",
+      "sha256": "d6ac58a6c20ac554da82fbbea1944c2f0b9db99a52f4dca18309ed6205054612"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-signature-before.log",
+      "sha256": "7361a47d5ca567b097fc10467f800eb745c0ee543793e0d4766aa6eb445d107b"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-theme-after.log",
+      "sha256": "5977c15e610a725684349111fc21a6fcd1070a4829ea88a9a59a2433d26f80eb"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/r396-theme-before.log",
+      "sha256": "0a1df1b1f088cc009b2397a545230892ea77499cb7fb869b51050a44fa09bcaf"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/repair.patch",
+      "sha256": "3e2b2367f28376b4c13bb3f6555e1d49730378c2ff1e6dc7072516425b0b78ff"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/repairs.json",
+      "sha256": "854e840d34abec0d02b847f7c9666bf4d8b40762cca517eb0f1d49ee1e2a6978"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/reproduction-notes.md",
+      "sha256": "476d5f68be17187a09deedc5bde707b6781f5b2f6b9e5dc19c8b61861c360f96"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/run-batches.py",
+      "sha256": "7c10348c4a6078c7c3740978140731d36dc3b3090ae647b8955c70558689d1a5"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/superseded-d472be0.tar.gz",
+      "sha256": "977df142255d9342032424ed8f901550f662d3544a6abb279397cc896c750ea1"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/ui.log",
+      "sha256": "f2a865f36166b9c8c962fe4ca37d5a3529b7e2632e69daedd53a87dce4c039bc"
+    },
+    {
+      "path": "artifacts/mvp-rc-0f0d2a3/whitespace.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "archive": {
+    "path": "artifacts/mvp-rc-0f0d2a3.tar.gz",
+    "bytes": 522720,
+    "sha256": "e9abb290e782a16442c3cf20b9dbd6c0d44caeb4acad1ac4856f518eed7fe92a",
+    "note": "Ignored workspace artifact; retain separately from git."
+  }
+}

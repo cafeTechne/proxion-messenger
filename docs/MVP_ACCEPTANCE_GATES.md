@@ -1,6 +1,16 @@
 # Required MVP acceptance gates
 
-## Current autonomous candidate — rounds 237–246
+## Current autonomous candidate — rounds 247–396
+
+2026-11-29: product candidate `0f0d2a3`, shell cache v357. All 150 bounded
+contracts were verified; ten repair areas were implemented. Full frontend/backend
+and 41 required browser cases have passing evidence, including one unchanged ACP
+DM recheck; its initial failure remains recorded. See the [closeout](ROUND_247_396_CLOSEOUT.md)
+and [per-round ledger](rounds/247-396.json). Deployment and physical/provider
+signoff remain deferred. Earlier records are historical.
+
+
+## Historical candidate — rounds 237–246
 
 2026-11-28: product candidate `cea8393`, shell cache v355. Requested old-plan
 cleanup and Russian-to-Ukrainian replacement are implemented. Rounds 237–245

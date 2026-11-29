@@ -173,3 +173,11 @@ Each completed entry must link its final passing named assertion. Confirmed bugs
 require before/after evidence and a recorded change. No completion is inferred
 from a checkbox or a configured workflow. Full required acceptance follows all
 product changes; previous candidate acceptance cannot certify a new revision.
+
+## Completion
+
+All 150 named contracts are completed as verified-existing on `0f0d2a3` (v357).
+Ten separately documented repair areas were implemented. Full frontend/backend
+and 41 required browser cases have passing evidence, including one unchanged ACP
+DM recheck; its initial failure remains recorded. See the [closeout](ROUND_247_396_CLOSEOUT.md)
+and [machine ledger](rounds/247-396.json) for exact evidence and deferred signoff.

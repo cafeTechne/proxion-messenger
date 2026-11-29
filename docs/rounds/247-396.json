@@ -15,11 +15,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "isPrivatePodHost flags loopback / private / link-local hosts",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/auth-ssrf.test.js",
       "test_name": "isPrivatePodHost flags loopback / private / link-local hosts",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "isPrivatePodHost flags loopback / private / link-local hosts",
+        "status": "passed"
+      }
     },
     {
       "round": 248,
@@ -27,11 +37,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "isPeerPodRootAllowed blocks a private peer when it is not our own pod origin",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/auth-ssrf.test.js",
       "test_name": "isPeerPodRootAllowed blocks a private peer when it is not our own pod origin",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "isPeerPodRootAllowed blocks a private peer when it is not our own pod origin",
+        "status": "passed"
+      }
     },
     {
       "round": 249,
@@ -39,11 +59,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "persisted storage root is bound per-WebID (no same-origin cache poisoning) drops delayed discovery after a switch (reject)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/auth-ssrf.test.js",
       "test_name": "persisted storage root is bound per-WebID (no same-origin cache poisoning) drops delayed discovery after a switch (reject)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "persisted storage root is bound per-WebID (no same-origin cache poisoning) drops delayed discovery after a switch (reject)",
+        "status": "passed"
+      }
     },
     {
       "round": 250,
@@ -51,11 +81,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "own-pod attachment acknowledgement never returns an attachment URI after HTTP 413",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "own-pod attachment acknowledgement never returns an attachment URI after HTTP 413",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "own-pod attachment acknowledgement never returns an attachment URI after HTTP 413",
+        "status": "passed"
+      }
     },
     {
       "round": 251,
@@ -63,11 +103,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "own-pod attachment acknowledgement rejects empty or dot-only filenames before fetching",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "own-pod attachment acknowledgement rejects empty or dot-only filenames before fetching",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "own-pod attachment acknowledgement rejects empty or dot-only filenames before fetching",
+        "status": "passed"
+      }
     },
     {
       "round": 252,
@@ -75,11 +125,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "a legitimate public owner pod still joins podReadRoomDescriptorAt reaches fetch and parses the descriptor",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "a legitimate public owner pod still joins podReadRoomDescriptorAt reaches fetch and parses the descriptor",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "a legitimate public owner pod still joins podReadRoomDescriptorAt reaches fetch and parses the descriptor",
+        "status": "passed"
+      }
     },
     {
       "round": 253,
@@ -87,11 +147,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "own-pod file helpers reject an unsafe roomId/messageId (no fetch) podDeleteVoiceAudio is a no-op (no fetch) for an unsafe id",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "own-pod file helpers reject an unsafe roomId/messageId (no fetch) podDeleteVoiceAudio is a no-op (no fetch) for an unsafe id",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "own-pod file helpers reject an unsafe roomId/messageId (no fetch) podDeleteVoiceAudio is a no-op (no fetch) for an unsafe id",
+        "status": "passed"
+      }
     },
     {
       "round": 254,
@@ -99,11 +169,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "podListChatsForWebId gates and caps discovery (C2) skips a private-host container and never authenticates to it",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "podListChatsForWebId gates and caps discovery (C2) skips a private-host container and never authenticates to it",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "podListChatsForWebId gates and caps discovery (C2) skips a private-host container and never authenticates to it",
+        "status": "passed"
+      }
     },
     {
       "round": 255,
@@ -111,11 +191,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "foreign-profile discovery URLs are origin-gated and body-capped (F7/F8) rejects a cross-origin publicTypeIndex (SSRF)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "foreign-profile discovery URLs are origin-gated and body-capped (F7/F8) rejects a cross-origin publicTypeIndex (SSRF)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "foreign-profile discovery URLs are origin-gated and body-capped (F7/F8) rejects a cross-origin publicTypeIndex (SSRF)",
+        "status": "passed"
+      }
     },
     {
       "round": 256,
@@ -123,11 +213,21 @@
       "domain": "Pod URL trust boundaries",
       "scope": "identity trust anchors get a public-read ACL (D2 / D4) a peer-read of signer.json is not owner-gated (public GET succeeds)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/pod-ssrf.test.js",
       "test_name": "identity trust anchors get a public-read ACL (D2 / D4) a peer-read of signer.json is not owner-gated (public GET succeeds)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "URL"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "identity trust anchors get a public-read ACL (D2 / D4) a peer-read of signer.json is not owner-gated (public GET succeeds)",
+        "status": "passed"
+      }
     },
     {
       "round": 257,
@@ -135,11 +235,22 @@
       "domain": "Signed identities and delegation",
       "scope": "dmsig round-trips: a signed envelope verifies",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmsig.test.js",
       "test_name": "dmsig round-trips: a signed envelope verifies",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmsig round-trips: a signed envelope verifies",
+        "status": "passed"
+      }
     },
     {
       "round": 258,
@@ -147,11 +258,22 @@
       "domain": "Signed identities and delegation",
       "scope": "dmsig returns false for an unsigned or malformed envelope",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmsig.test.js",
       "test_name": "dmsig returns false for an unsigned or malformed envelope",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmsig returns false for an unsigned or malformed envelope",
+        "status": "passed"
+      }
     },
     {
       "round": 259,
@@ -159,11 +281,22 @@
       "domain": "Signed identities and delegation",
       "scope": "dmsig new signed fields (e2e, reply_to_id, from_display_name) round-trips an envelope with the new fields",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmsig.test.js",
       "test_name": "dmsig new signed fields (e2e, reply_to_id, from_display_name) round-trips an envelope with the new fields",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmsig new signed fields (e2e, reply_to_id, from_display_name) round-trips an envelope with the new fields",
+        "status": "passed"
+      }
     },
     {
       "round": 260,
@@ -171,11 +304,22 @@
       "domain": "Signed identities and delegation",
       "scope": "dmsig legacy-signature shim accepts a signature produced under the legacy 2-byte scheme",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmsig.test.js",
       "test_name": "dmsig legacy-signature shim accepts a signature produced under the legacy 2-byte scheme",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmsig legacy-signature shim accepts a signature produced under the legacy 2-byte scheme",
+        "status": "passed"
+      }
     },
     {
       "round": 261,
@@ -183,11 +327,22 @@
       "domain": "Signed identities and delegation",
       "scope": "dmsig legacy-signature shim a current-scheme fanout copy carrying e2e still verifies, and e2e is bound",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmsig.test.js",
       "test_name": "dmsig legacy-signature shim a current-scheme fanout copy carrying e2e still verifies, and e2e is bound",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmsig legacy-signature shim a current-scheme fanout copy carrying e2e still verifies, and e2e is bound",
+        "status": "passed"
+      }
     },
     {
       "round": 262,
@@ -195,11 +350,22 @@
       "domain": "Signed identities and delegation",
       "scope": "dmsig fanout rejects a tampered fanout ciphertext",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmsig.test.js",
       "test_name": "dmsig fanout rejects a tampered fanout ciphertext",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmsig fanout rejects a tampered fanout ciphertext",
+        "status": "passed"
+      }
     },
     {
       "round": 263,
@@ -207,11 +373,22 @@
       "domain": "Signed identities and delegation",
       "scope": "verifyDeviceCert accepts a Python-issued cert before expiry",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/device-cert.test.js",
       "test_name": "verifyDeviceCert accepts a Python-issued cert before expiry",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "verifyDeviceCert accepts a Python-issued cert before expiry",
+        "status": "passed"
+      }
     },
     {
       "round": 264,
@@ -219,11 +396,22 @@
       "domain": "Signed identities and delegation",
       "scope": "verifyDeviceCert round-trips a freshly issued cert",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/device-cert.test.js",
       "test_name": "verifyDeviceCert round-trips a freshly issued cert",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "verifyDeviceCert round-trips a freshly issued cert",
+        "status": "passed"
+      }
     },
     {
       "round": 265,
@@ -231,11 +419,22 @@
       "domain": "Signed identities and delegation",
       "scope": "rejects non-integer certificate timestamp representation junk",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/device-cert.test.js",
       "test_name": "rejects non-integer certificate timestamp representation junk",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "rejects non-integer certificate timestamp representation junk",
+        "status": "passed"
+      }
     },
     {
       "round": 266,
@@ -243,11 +442,22 @@
       "domain": "Signed identities and delegation",
       "scope": "rejects fractional signed timestamp coercion",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/device-cert.test.js",
       "test_name": "rejects fractional signed timestamp coercion",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DID",
+        "PROOF"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "rejects fractional signed timestamp coercion",
+        "status": "passed"
+      }
     },
     {
       "round": 267,
@@ -255,11 +465,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "statusFromHeartbeat is offline with no doc or no heartbeat",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "statusFromHeartbeat is offline with no doc or no heartbeat",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "statusFromHeartbeat is offline with no doc or no heartbeat",
+        "status": "passed"
+      }
     },
     {
       "round": 268,
@@ -267,11 +487,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "statusFromHeartbeat keeps the doc status for a fresh heartbeat",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "statusFromHeartbeat keeps the doc status for a fresh heartbeat",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "statusFromHeartbeat keeps the doc status for a fresh heartbeat",
+        "status": "passed"
+      }
     },
     {
       "round": 269,
@@ -279,11 +509,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "statusFromHeartbeat honors an explicit offline doc even if fresh",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "statusFromHeartbeat honors an explicit offline doc even if fresh",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "statusFromHeartbeat honors an explicit offline doc even if fresh",
+        "status": "passed"
+      }
     },
     {
       "round": 270,
@@ -291,11 +531,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "statusFromHeartbeat reports lastSeen as the heartbeat time",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "statusFromHeartbeat reports lastSeen as the heartbeat time",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "statusFromHeartbeat reports lastSeen as the heartbeat time",
+        "status": "passed"
+      }
     },
     {
       "round": 271,
@@ -303,11 +553,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "statusFromHeartbeat falls back to the heartbeat when there is no server time",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "statusFromHeartbeat falls back to the heartbeat when there is no server time",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "statusFromHeartbeat falls back to the heartbeat when there is no server time",
+        "status": "passed"
+      }
     },
     {
       "round": 272,
@@ -315,11 +575,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "createWebPresence subscribing a contact reads presence and emits presence_update",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "createWebPresence subscribing a contact reads presence and emits presence_update",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebPresence subscribing a contact reads presence and emits presence_update",
+        "status": "passed"
+      }
     },
     {
       "round": 273,
@@ -327,11 +597,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "createWebPresence does not subscribe the same contact twice",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "createWebPresence does not subscribe the same contact twice",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebPresence does not subscribe the same contact twice",
+        "status": "passed"
+      }
     },
     {
       "round": 274,
@@ -339,11 +619,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "createWebPresence start() beats online and syncs contacts",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "createWebPresence start() beats online and syncs contacts",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebPresence start() beats online and syncs contacts",
+        "status": "passed"
+      }
     },
     {
       "round": 275,
@@ -351,11 +641,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "createWebPresence stop() re-enables a subsequent start (not permanently disabled)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "createWebPresence stop() re-enables a subsequent start (not permanently disabled)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebPresence stop() re-enables a subsequent start (not permanently disabled)",
+        "status": "passed"
+      }
     },
     {
       "round": 276,
@@ -363,11 +663,21 @@
       "domain": "Presence freshness and lifecycle",
       "scope": "createWebPresence caps the number of live subscriptions",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webpresence.test.js",
       "test_name": "createWebPresence caps the number of live subscriptions",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "PRESENCE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebPresence caps the number of live subscriptions",
+        "status": "passed"
+      }
     },
     {
       "round": 277,
@@ -375,11 +685,21 @@
       "domain": "Calls and connectivity",
       "scope": "classifyConnection is good on a clean link",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/callstats.test.js",
       "test_name": "classifyConnection is good on a clean link",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "classifyConnection is good on a clean link",
+        "status": "passed"
+      }
     },
     {
       "round": 278,
@@ -387,11 +707,21 @@
       "domain": "Calls and connectivity",
       "scope": "classifyConnection is poor on high latency or heavy loss",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/callstats.test.js",
       "test_name": "classifyConnection is poor on high latency or heavy loss",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "classifyConnection is poor on high latency or heavy loss",
+        "status": "passed"
+      }
     },
     {
       "round": 279,
@@ -399,11 +729,21 @@
       "domain": "Calls and connectivity",
       "scope": "buildIceServers defaults to the reputable STUN set (with the default relay disabled)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "buildIceServers defaults to the reputable STUN set (with the default relay disabled)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "buildIceServers defaults to the reputable STUN set (with the default relay disabled)",
+        "status": "passed"
+      }
     },
     {
       "round": 280,
@@ -411,11 +751,21 @@
       "domain": "Calls and connectivity",
       "scope": "buildIceServers normalizes a long-term credential TURN server",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "buildIceServers normalizes a long-term credential TURN server",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "buildIceServers normalizes a long-term credential TURN server",
+        "status": "passed"
+      }
     },
     {
       "round": 281,
@@ -423,11 +773,21 @@
       "domain": "Calls and connectivity",
       "scope": "buildIceServers drops a TURN url with a bad scheme",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "buildIceServers drops a TURN url with a bad scheme",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "buildIceServers drops a TURN url with a bad scheme",
+        "status": "passed"
+      }
     },
     {
       "round": 282,
@@ -435,11 +795,21 @@
       "domain": "Calls and connectivity",
       "scope": "buildIceServers a user relay is added ALONGSIDE the default relay (both offered)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "buildIceServers a user relay is added ALONGSIDE the default relay (both offered)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "buildIceServers a user relay is added ALONGSIDE the default relay (both offered)",
+        "status": "passed"
+      }
     },
     {
       "round": 283,
@@ -447,11 +817,21 @@
       "domain": "Calls and connectivity",
       "scope": "candidateType is null for nothing recognizable",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "candidateType is null for nothing recognizable",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "candidateType is null for nothing recognizable",
+        "status": "passed"
+      }
     },
     {
       "round": 284,
@@ -459,11 +839,21 @@
       "domain": "Calls and connectivity",
       "scope": "classifyConnectivity names a user-facing i18n key for each verdict",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "classifyConnectivity names a user-facing i18n key for each verdict",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "classifyConnectivity names a user-facing i18n key for each verdict",
+        "status": "passed"
+      }
     },
     {
       "round": 285,
@@ -471,11 +861,21 @@
       "domain": "Calls and connectivity",
       "scope": "filters every raw ICE URL without mutating saved configuration",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "filters every raw ICE URL without mutating saved configuration",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "filters every raw ICE URL without mutating saved configuration",
+        "status": "passed"
+      }
     },
     {
       "round": 286,
@@ -483,11 +883,21 @@
       "domain": "Calls and connectivity",
       "scope": "a timed out probe cannot receive late candidate changes",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/connectivity.test.js",
       "test_name": "a timed out probe cannot receive late candidate changes",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "STATS"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "a timed out probe cannot receive late candidate changes",
+        "status": "passed"
+      }
     },
     {
       "round": 287,
@@ -495,11 +905,22 @@
       "domain": "Account preferences and theme",
       "scope": "account sync (linked devices) a fresh linked device takes the account name, mutes and settings",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/account-sync.test.js",
       "test_name": "account sync (linked devices) a fresh linked device takes the account name, mutes and settings",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "account sync (linked devices) a fresh linked device takes the account name, mutes and settings",
+        "status": "passed"
+      }
     },
     {
       "round": 288,
@@ -507,11 +928,22 @@
       "domain": "Account preferences and theme",
       "scope": "account sync (linked devices) applies live deltas: rename, mute, unmute, cleared pref",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/account-sync.test.js",
       "test_name": "account sync (linked devices) applies live deltas: rename, mute, unmute, cleared pref",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "account sync (linked devices) applies live deltas: rename, mute, unmute, cleared pref",
+        "status": "passed"
+      }
     },
     {
       "round": 289,
@@ -519,11 +951,22 @@
       "domain": "Account preferences and theme",
       "scope": "account sync (linked devices) a setting changed here since the last sync is pushed, not reverted",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/account-sync.test.js",
       "test_name": "account sync (linked devices) a setting changed here since the last sync is pushed, not reverted",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "account sync (linked devices) a setting changed here since the last sync is pushed, not reverted",
+        "status": "passed"
+      }
     },
     {
       "round": 290,
@@ -531,11 +974,22 @@
       "domain": "Account preferences and theme",
       "scope": "account sync persistence recovery continues applying mutes when all storage reads and writes are denied",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/account-sync.test.js",
       "test_name": "account sync persistence recovery continues applying mutes when all storage reads and writes are denied",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "account sync persistence recovery continues applying mutes when all storage reads and writes are denied",
+        "status": "passed"
+      }
     },
     {
       "round": 291,
@@ -543,11 +997,22 @@
       "domain": "Account preferences and theme",
       "scope": "readThemePref defaults to system when nothing is stored",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/theme.test.js",
       "test_name": "readThemePref defaults to system when nothing is stored",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "readThemePref defaults to system when nothing is stored",
+        "status": "passed"
+      }
     },
     {
       "round": 292,
@@ -555,11 +1020,22 @@
       "domain": "Account preferences and theme",
       "scope": "writeThemePref stores dark and light, and clears the key for system",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/theme.test.js",
       "test_name": "writeThemePref stores dark and light, and clears the key for system",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "writeThemePref stores dark and light, and clears the key for system",
+        "status": "passed"
+      }
     },
     {
       "round": 293,
@@ -567,11 +1043,22 @@
       "domain": "Account preferences and theme",
       "scope": "applyTheme and effectiveTheme sets data-theme for dark and light, and removes it for system",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/theme.test.js",
       "test_name": "applyTheme and effectiveTheme sets data-theme for dark and light, and removes it for system",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "applyTheme and effectiveTheme sets data-theme for dark and light, and removes it for system",
+        "status": "passed"
+      }
     },
     {
       "round": 294,
@@ -579,11 +1066,22 @@
       "domain": "Account preferences and theme",
       "scope": "initThemePicker shows the stored choice and saves and applies a change",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/theme.test.js",
       "test_name": "initThemePicker shows the stored choice and saves and applies a change",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "initThemePicker shows the stored choice and saves and applies a change",
+        "status": "passed"
+      }
     },
     {
       "round": 295,
@@ -591,11 +1089,22 @@
       "domain": "Account preferences and theme",
       "scope": "theme-boot.js (pre-paint) does not throw when localStorage access is denied",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/theme.test.js",
       "test_name": "theme-boot.js (pre-paint) does not throw when localStorage access is denied",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "theme-boot.js (pre-paint) does not throw when localStorage access is denied",
+        "status": "passed"
+      }
     },
     {
       "round": 296,
@@ -603,11 +1112,22 @@
       "domain": "Account preferences and theme",
       "scope": "theme-color metas index.html has one meta per scheme, each matching that theme's --surface-0",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/theme.test.js",
       "test_name": "theme-color metas index.html has one meta per scheme, each matching that theme's --surface-0",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "ACCOUNT",
+        "THEME"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "theme-color metas index.html has one meta per scheme, each matching that theme's --surface-0",
+        "status": "passed"
+      }
     },
     {
       "round": 297,
@@ -615,11 +1135,19 @@
       "domain": "Room invitations and approvals",
       "scope": "invite encoding round-trips a room id and owner WebID through a link",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webjoin.test.js",
       "test_name": "invite encoding round-trips a room id and owner WebID through a link",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "invite encoding round-trips a room id and owner WebID through a link",
+        "status": "passed"
+      }
     },
     {
       "round": 298,
@@ -627,11 +1155,19 @@
       "domain": "Room invitations and approvals",
       "scope": "join session cancellation does not subscribe or start a retry timer after stop during inbox creation",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webjoin.test.js",
       "test_name": "join session cancellation does not subscribe or start a retry timer after stop during inbox creation",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "join session cancellation does not subscribe or start a retry timer after stop during inbox creation",
+        "status": "passed"
+      }
     },
     {
       "round": 299,
@@ -639,11 +1175,19 @@
       "domain": "Room invitations and approvals",
       "scope": "createWebJoin requestJoin drops a join_request to the owner",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webjoin.test.js",
       "test_name": "createWebJoin requestJoin drops a join_request to the owner",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebJoin requestJoin drops a join_request to the owner",
+        "status": "passed"
+      }
     },
     {
       "round": 300,
@@ -651,11 +1195,19 @@
       "domain": "Room invitations and approvals",
       "scope": "createWebJoin does not publish a request when its marker write unconfirmed",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webjoin.test.js",
       "test_name": "createWebJoin does not publish a request when its marker write unconfirmed",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebJoin does not publish a request when its marker write unconfirmed",
+        "status": "passed"
+      }
     },
     {
       "round": 301,
@@ -663,11 +1215,19 @@
       "domain": "Room invitations and approvals",
       "scope": "createWebJoin drain keeps a request the owner could not consume yet (handler returns false)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webjoin.test.js",
       "test_name": "createWebJoin drain keeps a request the owner could not consume yet (handler returns false)",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebJoin drain keeps a request the owner could not consume yet (handler returns false)",
+        "status": "passed"
+      }
     },
     {
       "round": 302,
@@ -675,11 +1235,19 @@
       "domain": "Room invitations and approvals",
       "scope": "createWebJoin start ensures the inbox, drains, and subscribes",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/webjoin.test.js",
       "test_name": "createWebJoin start ensures the inbox, drains, and subscribes",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createWebJoin start ensures the inbox, drains, and subscribes",
+        "status": "passed"
+      }
     },
     {
       "round": 303,
@@ -687,11 +1255,19 @@
       "domain": "Room invitations and approvals",
       "scope": "persistent room request status retries failed inbox cleanup after reload without repeating an already handled decision",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-approvals.test.js",
       "test_name": "persistent room request status retries failed inbox cleanup after reload without repeating an already handled decision",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "persistent room request status retries failed inbox cleanup after reload without repeating an already handled decision",
+        "status": "passed"
+      }
     },
     {
       "round": 304,
@@ -699,11 +1275,19 @@
       "domain": "Room invitations and approvals",
       "scope": "persistent room request status only clears an absent cached request after confirmed deletion (null)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-approvals.test.js",
       "test_name": "persistent room request status only clears an absent cached request after confirmed deletion (null)",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "persistent room request status only clears an absent cached request after confirmed deletion (null)",
+        "status": "passed"
+      }
     },
     {
       "round": 305,
@@ -711,11 +1295,19 @@
       "domain": "Room invitations and approvals",
       "scope": "persistent room request status matches approval cleanup to its owner rather than an unrelated requester field",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-approvals.test.js",
       "test_name": "persistent room request status matches approval cleanup to its owner rather than an unrelated requester field",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "persistent room request status matches approval cleanup to its owner rather than an unrelated requester field",
+        "status": "passed"
+      }
     },
     {
       "round": 306,
@@ -723,11 +1315,19 @@
       "domain": "Room invitations and approvals",
       "scope": "offers Review while a request is waiting for an owner decision",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-approvals.test.js",
       "test_name": "offers Review while a request is waiting for an owner decision",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "offers Review while a request is waiting for an owner decision",
+        "status": "passed"
+      }
     },
     {
       "round": 307,
@@ -735,11 +1335,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "waits beyond the old ten-second window for actual account/sidebar readiness",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notification-navigation.test.js",
       "test_name": "waits beyond the old ten-second window for actual account/sidebar readiness",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "waits beyond the old ten-second window for actual account/sidebar readiness",
+        "status": "passed"
+      }
     },
     {
       "round": 308,
@@ -747,11 +1355,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "sends a bound invite without a thread to review, never to an invented conversation",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notification-navigation.test.js",
       "test_name": "sends a bound invite without a thread to review, never to an invented conversation",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "sends a bound invite without a thread to review, never to an invented conversation",
+        "status": "passed"
+      }
     },
     {
       "round": 309,
@@ -759,11 +1375,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "reports a refused destination instead of silently consuming it as success",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notification-navigation.test.js",
       "test_name": "reports a refused destination instead of silently consuming it as success",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "reports a refused destination instead of silently consuming it as success",
+        "status": "passed"
+      }
     },
     {
       "round": 310,
@@ -771,11 +1395,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "showToast appends a toast element with its message",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "showToast appends a toast element with its message",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "showToast appends a toast element with its message",
+        "status": "passed"
+      }
     },
     {
       "round": 311,
@@ -783,11 +1415,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "showToast uses a type class instead of inline colors",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "showToast uses a type class instead of inline colors",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "showToast uses a type class instead of inline colors",
+        "status": "passed"
+      }
     },
     {
       "round": 312,
@@ -795,11 +1435,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "showToast has a labelled close button that dismisses it",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "showToast has a labelled close button that dismisses it",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "showToast has a labelled close button that dismisses it",
+        "status": "passed"
+      }
     },
     {
       "round": 313,
@@ -807,11 +1455,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "showOsNotification does nothing without Notification support",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "showOsNotification does nothing without Notification support",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "showOsNotification does nothing without Notification support",
+        "status": "passed"
+      }
     },
     {
       "round": 314,
@@ -819,11 +1475,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "requestNotifPermission requests permission when default",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "requestNotifPermission requests permission when default",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "requestNotifPermission requests permission when default",
+        "status": "passed"
+      }
     },
     {
       "round": 315,
@@ -831,11 +1495,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "foreground notification lifecycle contains constructor failure on platforms that require service-worker notifications",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "foreground notification lifecycle contains constructor failure on platforms that require service-worker notifications",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "foreground notification lifecycle contains constructor failure on platforms that require service-worker notifications",
+        "status": "passed"
+      }
     },
     {
       "round": 316,
@@ -843,11 +1515,19 @@
       "domain": "Notification ownership and navigation",
       "scope": "foreground notification lifecycle closes its AudioContext when the sound ends",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/notifications.test.js",
       "test_name": "foreground notification lifecycle closes its AudioContext when the sound ends",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "foreground notification lifecycle closes its AudioContext when the sound ends",
+        "status": "passed"
+      }
     },
     {
       "round": 317,
@@ -855,11 +1535,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "createSendStatus marks a message failed when it is not confirmed in time",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/send-status.test.js",
       "test_name": "createSendStatus marks a message failed when it is not confirmed in time",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createSendStatus marks a message failed when it is not confirmed in time",
+        "status": "passed"
+      }
     },
     {
       "round": 318,
@@ -867,11 +1555,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "trackPodWrite (D2 write-through) treats a throwing write as a failure, no unhandled rejection",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/send-status.test.js",
       "test_name": "trackPodWrite (D2 write-through) treats a throwing write as a failure, no unhandled rejection",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "trackPodWrite (D2 write-through) treats a throwing write as a failure, no unhandled rejection",
+        "status": "passed"
+      }
     },
     {
       "round": 319,
@@ -879,11 +1575,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "refused sends (rate limit, error frames) fails after repeated refusals instead of retrying forever",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/send-status.test.js",
       "test_name": "refused sends (rate limit, error frames) fails after repeated refusals instead of retrying forever",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "refused sends (rate limit, error frames) fails after repeated refusals instead of retrying forever",
+        "status": "passed"
+      }
     },
     {
       "round": 320,
@@ -891,11 +1595,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "requires a manual gesture for legacy history-only resend review, including after reconnect",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/send-status.test.js",
       "test_name": "requires a manual gesture for legacy history-only resend review, including after reconnect",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "requires a manual gesture for legacy history-only resend review, including after reconnect",
+        "status": "passed"
+      }
     },
     {
       "round": 321,
@@ -903,11 +1615,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "durable encrypted text outbox commits intent before encryption and prepared frames before transmission",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dm-outbox.test.js",
       "test_name": "durable encrypted text outbox commits intent before encryption and prepared frames before transmission",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "durable encrypted text outbox commits intent before encryption and prepared frames before transmission",
+        "status": "passed"
+      }
     },
     {
       "round": 322,
@@ -915,11 +1635,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "durable encrypted text outbox does not retransmit a confirmed job if cleanup was interrupted",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dm-outbox.test.js",
       "test_name": "durable encrypted text outbox does not retransmit a confirmed job if cleanup was interrupted",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "durable encrypted text outbox does not retransmit a confirmed job if cleanup was interrupted",
+        "status": "passed"
+      }
     },
     {
       "round": 323,
@@ -927,11 +1655,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "safe pending-send controls serializes concurrent intent creation against the queue capacity",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dm-outbox.test.js",
       "test_name": "safe pending-send controls serializes concurrent intent creation against the queue capacity",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "safe pending-send controls serializes concurrent intent creation against the queue capacity",
+        "status": "passed"
+      }
     },
     {
       "round": 324,
@@ -939,11 +1675,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "independent sender mirror recovery migrates interrupted legacy confirmed jobs by retaining unproven mirrors",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dm-outbox.test.js",
       "test_name": "independent sender mirror recovery migrates interrupted legacy confirmed jobs by retaining unproven mirrors",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "independent sender mirror recovery migrates interrupted legacy confirmed jobs by retaining unproven mirrors",
+        "status": "passed"
+      }
     },
     {
       "round": 325,
@@ -951,11 +1695,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "native reply plans in the normal durable outbox seals the frozen typed body for primary and mirrors while persisting ordinary display text",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dm-outbox.test.js",
       "test_name": "native reply plans in the normal durable outbox seals the frozen typed body for primary and mirrors while persisting ordinary display text",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "native reply plans in the normal durable outbox seals the frozen typed body for primary and mirrors while persisting ordinary display text",
+        "status": "passed"
+      }
     },
     {
       "round": 326,
@@ -963,11 +1715,19 @@
       "domain": "Delivery feedback and durable sends",
       "scope": "does not recreate pending text after peer acceptance or controller teardown",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dm-outbox.test.js",
       "test_name": "does not recreate pending text after peer acceptance or controller teardown",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "does not recreate pending text after peer acceptance or controller teardown",
+        "status": "passed"
+      }
     },
     {
       "round": 327,
@@ -975,11 +1735,21 @@
       "domain": "Media preparation and animation",
       "scope": "needsDownscale small files never downscale",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/media-resize.test.js",
       "test_name": "needsDownscale small files never downscale",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "needsDownscale small files never downscale",
+        "status": "passed"
+      }
     },
     {
       "round": 328,
@@ -987,11 +1757,21 @@
       "domain": "Media preparation and animation",
       "scope": "inlineFileLimit (F25) rooms take 2 MB inline; DMs keep 512 KB and go chunked above it",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/media-resize.test.js",
       "test_name": "inlineFileLimit (F25) rooms take 2 MB inline; DMs keep 512 KB and go chunked above it",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "inlineFileLimit (F25) rooms take 2 MB inline; DMs keep 512 KB and go chunked above it",
+        "status": "passed"
+      }
     },
     {
       "round": 329,
@@ -999,11 +1779,21 @@
       "domain": "Media preparation and animation",
       "scope": "normalizeMediaDims / measureMedia keeps integer pairs in range and drops everything else",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/media-resize.test.js",
       "test_name": "normalizeMediaDims / measureMedia keeps integer pairs in range and drops everything else",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "normalizeMediaDims / measureMedia keeps integer pairs in range and drops everything else",
+        "status": "passed"
+      }
     },
     {
       "round": 330,
@@ -1011,11 +1801,21 @@
       "domain": "Media preparation and animation",
       "scope": "bounds image metadata decoding and closes a bitmap that arrives too late",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/media-resize.test.js",
       "test_name": "bounds image metadata decoding and closes a bitmap that arrives too late",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "bounds image metadata decoding and closes a bitmap that arrives too late",
+        "status": "passed"
+      }
     },
     {
       "round": 331,
@@ -1023,11 +1823,21 @@
       "domain": "Media preparation and animation",
       "scope": "bounds invalid resize dimension NaN",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/media-resize.test.js",
       "test_name": "bounds invalid resize dimension NaN",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "bounds invalid resize dimension NaN",
+        "status": "passed"
+      }
     },
     {
       "round": 332,
@@ -1035,11 +1845,21 @@
       "domain": "Media preparation and animation",
       "scope": "bounds invalid resize dimension 0",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/media-resize.test.js",
       "test_name": "bounds invalid resize dimension 0",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "bounds invalid resize dimension 0",
+        "status": "passed"
+      }
     },
     {
       "round": 333,
@@ -1047,11 +1867,21 @@
       "domain": "Media preparation and animation",
       "scope": "isAnimatedImage treats every GIF as animated",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/gifmotion.test.js",
       "test_name": "isAnimatedImage treats every GIF as animated",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "isAnimatedImage treats every GIF as animated",
+        "status": "passed"
+      }
     },
     {
       "round": 334,
@@ -1059,11 +1889,21 @@
       "domain": "Media preparation and animation",
       "scope": "initialGifState starts paused only under prefers-reduced-motion",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/gifmotion.test.js",
       "test_name": "initialGifState starts paused only under prefers-reduced-motion",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "initialGifState starts paused only under prefers-reduced-motion",
+        "status": "passed"
+      }
     },
     {
       "round": 335,
@@ -1071,11 +1911,21 @@
       "domain": "Media preparation and animation",
       "scope": "freezeImage / playImage swaps to a canvas still and back",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/gifmotion.test.js",
       "test_name": "freezeImage / playImage swaps to a canvas still and back",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "freezeImage / playImage swaps to a canvas still and back",
+        "status": "passed"
+      }
     },
     {
       "round": 336,
@@ -1083,11 +1933,21 @@
       "domain": "Media preparation and animation",
       "scope": "hides motion after canvas failure and restores original visibility on Play",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/gifmotion.test.js",
       "test_name": "hides motion after canvas failure and restores original visibility on Play",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "RESIZE"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "hides motion after canvas failure and restores original visibility on Play",
+        "status": "passed"
+      }
     },
     {
       "round": 337,
@@ -1095,11 +1955,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "dragHasFiles accepts arrays and DOMStringList-style types",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dropzone.test.js",
       "test_name": "dragHasFiles accepts arrays and DOMStringList-style types",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dragHasFiles accepts arrays and DOMStringList-style types",
+        "status": "passed"
+      }
     },
     {
       "round": 338,
@@ -1107,11 +1977,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "createDropZone allows the drop and asks for a copy on file drags",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dropzone.test.js",
       "test_name": "createDropZone allows the drop and asks for a copy on file drags",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "createDropZone allows the drop and asks for a copy on file drags",
+        "status": "passed"
+      }
     },
     {
       "round": 339,
@@ -1119,11 +1999,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "chunked file preparation context does not offer a file sealed after an account change",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "chunked file preparation context does not offer a file sealed after an account change",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "chunked file preparation context does not offer a file sealed after an account change",
+        "status": "passed"
+      }
     },
     {
       "round": 340,
@@ -1131,11 +2021,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "handleFileComplete integrity does NOT let out-of-range seqs satisfy the completeness check",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "handleFileComplete integrity does NOT let out-of-range seqs satisfy the completeness check",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "handleFileComplete integrity does NOT let out-of-range seqs satisfy the completeness check",
+        "status": "passed"
+      }
     },
     {
       "round": 341,
@@ -1143,11 +2043,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "receive-side resource bounds caps concurrent incoming transfers and rejects the overflow",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "receive-side resource bounds caps concurrent incoming transfers and rejects the overflow",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "receive-side resource bounds caps concurrent incoming transfers and rejects the overflow",
+        "status": "passed"
+      }
     },
     {
       "round": 342,
@@ -1155,11 +2065,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "accept/reject settle the send handshake handleFileReject aborts the send (no chunks sent)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "accept/reject settle the send handshake handleFileReject aborts the send (no chunks sent)",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "accept/reject settle the send handshake handleFileReject aborts the send (no chunks sent)",
+        "status": "passed"
+      }
     },
     {
       "round": 343,
@@ -1167,11 +2087,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "receive side confirms and names the sender labels the file with the contact, not a slice of the gateway did",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "receive side confirms and names the sender labels the file with the contact, not a slice of the gateway did",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "receive side confirms and names the sender labels the file with the contact, not a slice of the gateway did",
+        "status": "passed"
+      }
     },
     {
       "round": 344,
@@ -1179,11 +2109,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "file history commit before receipt retains the assembled file on storage failure and acknowledges only a successful retry",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "file history commit before receipt retains the assembled file on storage failure and acknowledges only a successful retry",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "file history commit before receipt retains the assembled file on storage failure and acknowledges only a successful retry",
+        "status": "passed"
+      }
     },
     {
       "round": 345,
@@ -1191,11 +2131,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "outgoing lifecycle reset settles the complete wait and clears its timer",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "outgoing lifecycle reset settles the complete wait and clears its timer",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "outgoing lifecycle reset settles the complete wait and clears its timer",
+        "status": "passed"
+      }
     },
     {
       "round": 346,
@@ -1203,11 +2153,21 @@
       "domain": "File inputs and transfer recovery",
       "scope": "reset during incoming persistence suppresses the late receipt and render",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/filetransfer.test.js",
       "test_name": "reset during incoming persistence suppresses the late receipt and render",
       "baseline": "passed",
-      "findings": []
+      "findings": [
+        "DROP"
+      ],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "reset during incoming persistence suppresses the late receipt and render",
+        "status": "passed"
+      }
     },
     {
       "round": 347,
@@ -1215,11 +2175,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "initialFocusTarget prefers a control marked data-autofocus over the first one",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/focus-trap.test.js",
       "test_name": "initialFocusTarget prefers a control marked data-autofocus over the first one",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "initialFocusTarget prefers a control marked data-autofocus over the first one",
+        "status": "passed"
+      }
     },
     {
       "round": 348,
@@ -1227,11 +2195,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "closeTopmostDialog skips a cancel control inside a hidden section and uses the visible one",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/focus-trap.test.js",
       "test_name": "closeTopmostDialog skips a cancel control inside a hidden section and uses the visible one",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "closeTopmostDialog skips a cancel control inside a hidden section and uses the visible one",
+        "status": "passed"
+      }
     },
     {
       "round": 349,
@@ -1239,11 +2215,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "syncBackgroundInert handles a dialog nested inside #app: its siblings go inert, its ancestors do not",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/focus-trap.test.js",
       "test_name": "syncBackgroundInert handles a dialog nested inside #app: its siblings go inert, its ancestors do not",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "syncBackgroundInert handles a dialog nested inside #app: its siblings go inert, its ancestors do not",
+        "status": "passed"
+      }
     },
     {
       "round": 350,
@@ -1251,11 +2235,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "isVisible any display:none ancestor hides the control",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/focus-trap.test.js",
       "test_name": "isVisible any display:none ancestor hides the control",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "isVisible any display:none ancestor hides the control",
+        "status": "passed"
+      }
     },
     {
       "round": 351,
@@ -1263,11 +2255,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "menuKeyAction ArrowDown/ArrowUp move and wrap",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/menu.test.js",
       "test_name": "menuKeyAction ArrowDown/ArrowUp move and wrap",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "menuKeyAction ArrowDown/ArrowUp move and wrap",
+        "status": "passed"
+      }
     },
     {
       "round": 352,
@@ -1275,11 +2275,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "clampMenuPosition pulls the menu back inside the right and bottom edges",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/menu.test.js",
       "test_name": "clampMenuPosition pulls the menu back inside the right and bottom edges",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "clampMenuPosition pulls the menu back inside the right and bottom edges",
+        "status": "passed"
+      }
     },
     {
       "round": 353,
@@ -1287,11 +2295,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "menu lifecycle edge cases skips a button inside a hidden or inert ancestor",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/menu.test.js",
       "test_name": "menu lifecycle edge cases skips a button inside a hidden or inert ancestor",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "menu lifecycle edge cases skips a button inside a hidden or inert ancestor",
+        "status": "passed"
+      }
     },
     {
       "round": 354,
@@ -1299,11 +2315,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "positionPopup opens above the composer input, aligned to its start edge",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/autocomplete.test.js",
       "test_name": "positionPopup opens above the composer input, aligned to its start edge",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "positionPopup opens above the composer input, aligned to its start edge",
+        "status": "passed"
+      }
     },
     {
       "round": 355,
@@ -1311,11 +2335,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "matchShortcodes (tightened) matches word starts, not arbitrary infixes",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/autocomplete.test.js",
       "test_name": "matchShortcodes (tightened) matches word starts, not arbitrary infixes",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "matchShortcodes (tightened) matches word starts, not arbitrary infixes",
+        "status": "passed"
+      }
     },
     {
       "round": 356,
@@ -1323,11 +2355,19 @@
       "domain": "Keyboard, focus and popup ownership",
       "scope": "clears the previous active descendant when no current option is selected",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/autocomplete.test.js",
       "test_name": "clears the previous active descendant when no current option is selected",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "clears the previous active descendant when no current option is selected",
+        "status": "passed"
+      }
     },
     {
       "round": 357,
@@ -1335,11 +2375,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "locale fetch URL requests the locale resolved against the module base, not root-absolute",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/i18n.test.js",
       "test_name": "locale fetch URL requests the locale resolved against the module base, not root-absolute",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "locale fetch URL requests the locale resolved against the module base, not root-absolute",
+        "status": "passed"
+      }
     },
     {
       "round": 358,
@@ -1347,11 +2395,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "locale URL resolution semantics resolves at the domain root when served from /",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/i18n.test.js",
       "test_name": "locale URL resolution semantics resolves at the domain root when served from /",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "locale URL resolution semantics resolves at the domain root when served from /",
+        "status": "passed"
+      }
     },
     {
       "round": 359,
@@ -1359,11 +2415,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "normalizes saved regional locale uk-UA",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "normalizes saved regional locale uk-UA",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "normalizes saved regional locale uk-UA",
+        "status": "passed"
+      }
     },
     {
       "round": 360,
@@ -1371,11 +2435,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "falls back from the removed locale to browser preferences without fetching it",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "falls back from the removed locale to browser preferences without fetching it",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "falls back from the removed locale to browser preferences without fetching it",
+        "status": "passed"
+      }
     },
     {
       "round": 361,
@@ -1383,11 +2455,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "uses Ukrainian voting plural for 1",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "uses Ukrainian voting plural for 1",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "uses Ukrainian voting plural for 1",
+        "status": "passed"
+      }
     },
     {
       "round": 362,
@@ -1395,11 +2475,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "uses Ukrainian voting plural for 5",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "uses Ukrainian voting plural for 5",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "uses Ukrainian voting plural for 5",
+        "status": "passed"
+      }
     },
     {
       "round": 363,
@@ -1407,11 +2495,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "uses Ukrainian voting plural for 21",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "uses Ukrainian voting plural for 21",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "uses Ukrainian voting plural for 21",
+        "status": "passed"
+      }
     },
     {
       "round": 364,
@@ -1419,11 +2515,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "uses Ukrainian voting plural for 25",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "uses Ukrainian voting plural for 25",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "uses Ukrainian voting plural for 25",
+        "status": "passed"
+      }
     },
     {
       "round": 365,
@@ -1431,11 +2535,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "does not reload or notify after a rejected language save",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "does not reload or notify after a rejected language save",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "does not reload or notify after a rejected language save",
+        "status": "passed"
+      }
     },
     {
       "round": 366,
@@ -1443,11 +2555,19 @@
       "domain": "Language selection and Ukrainian coverage",
       "scope": "does not reload when storage silently fails to retain the chosen language",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/ukrainian.test.js",
       "test_name": "does not reload when storage silently fails to retain the chosen language",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "does not reload when storage silently fails to retain the chosen language",
+        "status": "passed"
+      }
     },
     {
       "round": 367,
@@ -1455,11 +2575,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "updateMyAddressBar shows a truncated did + domain and reveals the bar",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/address.test.js",
       "test_name": "updateMyAddressBar shows a truncated did + domain and reveals the bar",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "updateMyAddressBar shows a truncated did + domain and reveals the bar",
+        "status": "passed"
+      }
     },
     {
       "round": 368,
@@ -1467,11 +2595,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "copyMyAddress swaps the button to a check icon and \"Copied\" name, then restores it",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/address.test.js",
       "test_name": "copyMyAddress swaps the button to a check icon and \"Copied\" name, then restores it",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "copyMyAddress swaps the button to a check icon and \"Copied\" name, then restores it",
+        "status": "passed"
+      }
     },
     {
       "round": 369,
@@ -1479,11 +2615,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "address lifecycle failures opens fallback copy when clipboard is unavailable",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/address.test.js",
       "test_name": "address lifecycle failures opens fallback copy when clipboard is unavailable",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "address lifecycle failures opens fallback copy when clipboard is unavailable",
+        "status": "passed"
+      }
     },
     {
       "round": 370,
@@ -1491,11 +2635,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "handlePresenceUpdate stores presence by webid",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "handlePresenceUpdate stores presence by webid",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "handlePresenceUpdate stores presence by webid",
+        "status": "passed"
+      }
     },
     {
       "round": 371,
@@ -1503,11 +2655,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "profileCardOpenDM opens a browser member DM through its WebID path without sending resolve_did",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "profileCardOpenDM opens a browser member DM through its WebID path without sending resolve_did",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "profileCardOpenDM opens a browser member DM through its WebID path without sending resolve_did",
+        "status": "passed"
+      }
     },
     {
       "round": 372,
@@ -1515,11 +2675,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "contact profile panel uses the name the caller shows and live presence, not the DID",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "contact profile panel uses the name the caller shows and live presence, not the DID",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "contact profile panel uses the name the caller shows and live presence, not the DID",
+        "status": "passed"
+      }
     },
     {
       "round": 373,
@@ -1527,11 +2695,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "contact profile panel offers removal only for an actual contact",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "contact profile panel offers removal only for an actual contact",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "contact profile panel offers removal only for an actual contact",
+        "status": "passed"
+      }
     },
     {
       "round": 374,
@@ -1539,11 +2715,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "Add friend entry points prevents adding a self identity and reflects that state",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "Add friend entry points prevents adding a self identity and reflects that state",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "Add friend entry points prevents adding a self identity and reflects that state",
+        "status": "passed"
+      }
     },
     {
       "round": 375,
@@ -1551,11 +2735,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "contact profile request ownership keeps the newest response for repeated opens of the same DID",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "contact profile request ownership keeps the newest response for repeated opens of the same DID",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "contact profile request ownership keeps the newest response for repeated opens of the same DID",
+        "status": "passed"
+      }
     },
     {
       "round": 376,
@@ -1563,11 +2755,19 @@
       "domain": "Sharing addresses and contact profiles",
       "scope": "contact profile request ownership uses presence received while the profile request was pending",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/profile.test.js",
       "test_name": "contact profile request ownership uses presence received while the profile request was pending",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "contact profile request ownership uses presence received while the profile request was pending",
+        "status": "passed"
+      }
     },
     {
       "round": 377,
@@ -1575,11 +2775,19 @@
       "domain": "Queue persistence and local history",
       "scope": "does not return old-account queued plaintext after a delayed read",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/sendqueue-lifecycle.test.js",
       "test_name": "does not return old-account queued plaintext after a delayed read",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "does not return old-account queued plaintext after a delayed read",
+        "status": "passed"
+      }
     },
     {
       "round": 378,
@@ -1587,11 +2795,19 @@
       "domain": "Queue persistence and local history",
       "scope": "allows retry after a synchronous object-store failure",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/sendqueue-lifecycle.test.js",
       "test_name": "allows retry after a synchronous object-store failure",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "allows retry after a synchronous object-store failure",
+        "status": "passed"
+      }
     },
     {
       "round": 379,
@@ -1599,11 +2815,19 @@
       "domain": "Queue persistence and local history",
       "scope": "planEviction (pure) evicts the OLDEST beyond the cap, keeping the newest N",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "planEviction (pure) evicts the OLDEST beyond the cap, keeping the newest N",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "planEviction (pure) evicts the OLDEST beyond the cap, keeping the newest N",
+        "status": "passed"
+      }
     },
     {
       "round": 380,
@@ -1611,11 +2835,19 @@
       "domain": "Queue persistence and local history",
       "scope": "dmHistorySave enable switch no-ops when disabled",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "dmHistorySave enable switch no-ops when disabled",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmHistorySave enable switch no-ops when disabled",
+        "status": "passed"
+      }
     },
     {
       "round": 381,
@@ -1623,11 +2855,19 @@
       "domain": "Queue persistence and local history",
       "scope": "dmHistoryExportRecent / dmHistoryImport (pairing handoff) caps per thread and keeps the newest",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "dmHistoryExportRecent / dmHistoryImport (pairing handoff) caps per thread and keeps the newest",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmHistoryExportRecent / dmHistoryImport (pairing handoff) caps per thread and keeps the newest",
+        "status": "passed"
+      }
     },
     {
       "round": 382,
@@ -1635,11 +2875,19 @@
       "domain": "Queue persistence and local history",
       "scope": "dmHistoryExportRecent / dmHistoryImport (pairing handoff) round-trips through export -> clear -> import",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "dmHistoryExportRecent / dmHistoryImport (pairing handoff) round-trips through export -> clear -> import",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmHistoryExportRecent / dmHistoryImport (pairing handoff) round-trips through export -> clear -> import",
+        "status": "passed"
+      }
     },
     {
       "round": 383,
@@ -1647,11 +2895,19 @@
       "domain": "Queue persistence and local history",
       "scope": "dmHistoryClearAll wipes everything",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "dmHistoryClearAll wipes everything",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "dmHistoryClearAll wipes everything",
+        "status": "passed"
+      }
     },
     {
       "round": 384,
@@ -1659,11 +2915,19 @@
       "domain": "Queue persistence and local history",
       "scope": "delivery flag (undelivered sends survive a reload) retains outbox ownership and reports a committed confirmation flag change",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "delivery flag (undelivered sends survive a reload) retains outbox ownership and reports a committed confirmation flag change",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "delivery flag (undelivered sends survive a reload) retains outbox ownership and reports a committed confirmation flag change",
+        "status": "passed"
+      }
     },
     {
       "round": 385,
@@ -1671,11 +2935,19 @@
       "domain": "Queue persistence and local history",
       "scope": "delivery flag (undelivered sends survive a reload) an imported record arrives without the flag",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "delivery flag (undelivered sends survive a reload) an imported record arrives without the flag",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "delivery flag (undelivered sends survive a reload) an imported record arrives without the flag",
+        "status": "passed"
+      }
     },
     {
       "round": 386,
@@ -1683,11 +2955,19 @@
       "domain": "Queue persistence and local history",
       "scope": "pairing history import account boundary does not count a failed durable write as an imported record",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/dmhistory.test.js",
       "test_name": "pairing history import account boundary does not count a failed durable write as an imported record",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "pairing history import account boundary does not count a failed durable write as an imported record",
+        "status": "passed"
+      }
     },
     {
       "round": 387,
@@ -1695,11 +2975,19 @@
       "domain": "Membership and permissions",
       "scope": "owner membership across independent devices does not commit an old operation after the same account reconnects",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "owner membership across independent devices does not commit an old operation after the same account reconnects",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "owner membership across independent devices does not commit an old operation after the same account reconnects",
+        "status": "passed"
+      }
     },
     {
       "round": 388,
@@ -1707,11 +2995,19 @@
       "domain": "Membership and permissions",
       "scope": "owner membership across independent devices repairs a delayed old ACL after another device approves a different member",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "owner membership across independent devices repairs a delayed old ACL after another device approves a different member",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "owner membership across independent devices repairs a delayed old ACL after another device approves a different member",
+        "status": "passed"
+      }
     },
     {
       "round": 389,
@@ -1719,11 +3015,19 @@
       "domain": "Membership and permissions",
       "scope": "owner membership across independent devices retains a failed access update for retry and repairs a persisted member without another descriptor write",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "owner membership across independent devices retains a failed access update for retry and repairs a persisted member without another descriptor write",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "owner membership across independent devices retains a failed access update for retry and repairs a persisted member without another descriptor write",
+        "status": "passed"
+      }
     },
     {
       "round": 390,
@@ -1731,11 +3035,19 @@
       "domain": "Membership and permissions",
       "scope": "owner membership across independent devices refuses a blind descriptor mutation without a strong version (null)",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "owner membership across independent devices refuses a blind descriptor mutation without a strong version (null)",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "owner membership across independent devices refuses a blind descriptor mutation without a strong version (null)",
+        "status": "passed"
+      }
     },
     {
       "round": 391,
@@ -1743,11 +3055,19 @@
       "domain": "Membership and permissions",
       "scope": "owner membership across independent devices stops before writing if the account changes while signing",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "owner membership across independent devices stops before writing if the account changes while signing",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "owner membership across independent devices stops before writing if the account changes while signing",
+        "status": "passed"
+      }
     },
     {
       "round": 392,
@@ -1755,11 +3075,19 @@
       "domain": "Membership and permissions",
       "scope": "owner membership across independent devices never accepts membership/ownership edits for a different room or owner",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "owner membership across independent devices never accepts membership/ownership edits for a different room or owner",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "owner membership across independent devices never accepts membership/ownership edits for a different room or owner",
+        "status": "passed"
+      }
     },
     {
       "round": 393,
@@ -1767,11 +3095,19 @@
       "domain": "Membership and permissions",
       "scope": "durable room deletion recovers a failed descriptor step with a new owner client",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "durable room deletion recovers a failed descriptor step with a new owner client",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "durable room deletion recovers a failed descriptor step with a new owner client",
+        "status": "passed"
+      }
     },
     {
       "round": 394,
@@ -1779,11 +3115,19 @@
       "domain": "Membership and permissions",
       "scope": "durable room deletion recovers a failed unlist step with a new owner client",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "durable room deletion recovers a failed unlist step with a new owner client",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "durable room deletion recovers a failed unlist step with a new owner client",
+        "status": "passed"
+      }
     },
     {
       "round": 395,
@@ -1791,11 +3135,19 @@
       "domain": "Membership and permissions",
       "scope": "durable room deletion does not invoke an approval change on a closed room and repairs stale grants",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "durable room deletion does not invoke an approval change on a closed room and repairs stale grants",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "durable room deletion does not invoke an approval change on a closed room and repairs stale grants",
+        "status": "passed"
+      }
     },
     {
       "round": 396,
@@ -1803,11 +3155,246 @@
       "domain": "Membership and permissions",
       "scope": "durable room deletion stops cleanup completion if the account changes while unlisting",
       "acceptance": "Review the named behavior and its implementation, repair any confirmed gap, then pass this contract and domain regressions on the final candidate.",
-      "state": "planned",
+      "state": "completed",
       "test_file": "web/room-membership.test.js",
       "test_name": "durable room deletion stops cleanup completion if the account changes while unlisting",
       "baseline": "passed",
-      "findings": []
+      "findings": [],
+      "outcome": "verified_existing_contract",
+      "evidence": {
+        "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+        "report": "artifacts/mvp-rc-0f0d2a3/frontend-results.json",
+        "report_sha256": "b713dd5c56089d1c1cd0c1d13606fa072b153b86867516c74678cf6f3c4b76cd",
+        "assertion": "durable room deletion stops cleanup completion if the account changes while unlisting",
+        "status": "passed"
+      }
     }
-  ]
+  ],
+  "repairs": [
+    {
+      "id": "URL",
+      "batches": [
+        1
+      ],
+      "source": [
+        "web/ssrf.js"
+      ],
+      "behavior": "Reject private/link-local/multicast hosts, unsupported schemes and URL credentials before peer pod reads."
+    },
+    {
+      "id": "DID",
+      "batches": [
+        2
+      ],
+      "source": [
+        "web/dmsig.js",
+        "web/device-cert.js"
+      ],
+      "behavior": "Reject trailing bytes in Ed25519 DID keys rather than silently truncating."
+    },
+    {
+      "id": "PROOF",
+      "batches": [
+        2
+      ],
+      "source": [
+        "web/dmsig.js"
+      ],
+      "behavior": "Return invalid-signature results for malformed message/proof fields instead of throwing during canonicalization."
+    },
+    {
+      "id": "PRESENCE",
+      "batches": [
+        3
+      ],
+      "source": [
+        "web/webpresence.js",
+        "web/main.js"
+      ],
+      "behavior": "Prevent stale/account-switched/removed-contact presence events; release subscriptions; contain/coalesce failed heartbeats. Preserve browser back/forward-cache lifecycle by avoiding an unconditional pagehide stop."
+    },
+    {
+      "id": "STATS",
+      "batches": [
+        4
+      ],
+      "source": [
+        "web/callstats.js"
+      ],
+      "behavior": "Handle reset and malformed cumulative call statistics without invalid packet-loss estimates."
+    },
+    {
+      "id": "ACCOUNT",
+      "batches": [
+        5
+      ],
+      "source": [
+        "web/account-sync.js"
+      ],
+      "behavior": "Retry failed preference/name UI callbacks and do not acknowledge silently refused preference storage."
+    },
+    {
+      "id": "THEME",
+      "batches": [
+        5
+      ],
+      "source": [
+        "web/theme.js",
+        "web/main.js"
+      ],
+      "behavior": "Avoid broadcasting an old theme after a failed save and avoid stacked picker listeners."
+    },
+    {
+      "id": "RESIZE",
+      "batches": [
+        9
+      ],
+      "source": [
+        "web/media-resize.js"
+      ],
+      "behavior": "Contain malformed or throwing media MIME access inside the resize failure boundary."
+    },
+    {
+      "id": "DROP",
+      "batches": [
+        10
+      ],
+      "source": [
+        "web/dropzone.js",
+        "web/main.js"
+      ],
+      "behavior": "Contain protected drag metadata and asynchronous drop errors; report failed drops visibly."
+    },
+    {
+      "id": "SHUTDOWN",
+      "batches": [],
+      "source": [
+        "proxion-messenger-core/src/proxion_messenger_core/gateway.py"
+      ],
+      "behavior": "Await canceled core loops and client close tasks before checkpointing/closing storage."
+    }
+  ],
+  "domain_reviews": [
+    {
+      "batch": 1,
+      "rounds": "247–256",
+      "domain": "Pod URL trust boundaries",
+      "source": "web/ssrf.js, web/auth.js, web/podio.js",
+      "review": "Origin and protocol gates precede peer reads; own-pod exceptions preserve local development. Added blocked-host and userinfo regressions."
+    },
+    {
+      "batch": 2,
+      "rounds": "257–266",
+      "domain": "Signed identities and delegation",
+      "source": "web/dmsig.js, web/device-cert.js",
+      "review": "Exact Ed25519 DID key length matches the Python implementation. Verification contains malformed canonical fields without changing signed bytes, legacy fallback policy or authorization."
+    },
+    {
+      "batch": 3,
+      "rounds": "267–276",
+      "domain": "Presence freshness and lifecycle",
+      "source": "web/webpresence.js, web/main.js",
+      "review": "Reads are scoped to account and subscription generation; late refreshes cannot replace newer presence. Stops release watches, removed contacts free slots, heartbeat rejections are contained and unload remains best effort."
+    },
+    {
+      "batch": 4,
+      "rounds": "277–286",
+      "domain": "Calls and connectivity",
+      "source": "web/callstats.js, web/connectivity.js",
+      "review": "Counter resets cannot manufacture a high loss fraction; invalid statistics are ignored. Finite negative recovered-packet totals remain represented. Existing ICE/probe contracts were verified."
+    },
+    {
+      "batch": 5,
+      "rounds": "287–296",
+      "domain": "Account preferences and theme",
+      "source": "web/account-sync.js, web/theme.js, web/main.js",
+      "review": "UI callback failures can be retried without interrupting other fields; refused storage writes are not acknowledged. Theme changes publish only after successful persistence and picker initialization is idempotent."
+    },
+    {
+      "batch": 6,
+      "rounds": "297–306",
+      "domain": "Room invitations and approvals",
+      "source": "web/webjoin.js, web/room-approvals.js",
+      "review": "Existing session ownership, durable pending/cleanup states and independent inbox handling were verified. No additional implementation change was needed for these selected contracts."
+    },
+    {
+      "batch": 7,
+      "rounds": "307–316",
+      "domain": "Notification ownership and navigation",
+      "source": "web/notification-navigation.js, web/notifications.js",
+      "review": "Existing recipient tags, account readiness, target validation, expiry and unavailable-destination handling were verified; foreground lifecycle remains bounded. No new notification feature was added."
+    },
+    {
+      "batch": 8,
+      "rounds": "317–326",
+      "domain": "Delivery feedback and durable sends",
+      "source": "web/send-status.js, web/dm-outbox.js",
+      "review": "Existing scope guards, original-byte retries, persisted preparation and per-recipient acceptance were verified. Delivery confirmation remains distinct from pod durability."
+    },
+    {
+      "batch": 9,
+      "rounds": "327–336",
+      "domain": "Media preparation and animation",
+      "source": "web/media-resize.js, web/gifmotion.js",
+      "review": "MIME access is inside the resize failure boundary. Existing dimensions, animated-image handling and pause fallback were verified; malformed type access returns null."
+    },
+    {
+      "batch": 10,
+      "rounds": "337–346",
+      "domain": "File inputs and transfer recovery",
+      "source": "web/dropzone.js, web/filetransfer.js",
+      "review": "Protected drag types no longer throw and rejected drop callbacks reach visible feedback. Existing transfer ownership and recovery contracts were verified."
+    },
+    {
+      "batch": 11,
+      "rounds": "347–356",
+      "domain": "Keyboard, focus and popup ownership",
+      "source": "web/focus-trap.js, web/menu.js, web/autocomplete.js",
+      "review": "Existing inert ownership, deferred focus preservation, menu generations and listbox state were reviewed and verified; no new change was required in this batch."
+    },
+    {
+      "batch": 12,
+      "rounds": "357–366",
+      "domain": "Language selection and Ukrainian coverage",
+      "source": "web/i18n.js, web/locales/uk.json",
+      "review": "Existing supported-locale selection, persistence failure, plural coverage and Ukrainian asset behavior were verified. Native language review remains pending; the draft flag stays."
+    },
+    {
+      "batch": 13,
+      "rounds": "367–376",
+      "domain": "Sharing addresses and contact profiles",
+      "source": "web/address.js, web/profile.js",
+      "review": "Existing clipboard fallback, reset/scoped callbacks, contact rendering and DM/friend action contracts were verified. No new sharing/profile implementation was required."
+    },
+    {
+      "batch": 14,
+      "rounds": "377–386",
+      "domain": "Queue persistence and local history",
+      "source": "web/sendqueue.js, web/dmhistory.js",
+      "review": "Existing account database namespaces, transaction completion/abort semantics, history limits and record behavior were verified. No data/schema migration was introduced."
+    },
+    {
+      "batch": 15,
+      "rounds": "387–396",
+      "domain": "Membership and permissions",
+      "source": "web/room-membership.js",
+      "review": "Existing owner/session capture, strong ETag preconditions, bounded conflicts and ACL post-write reconciliation were reviewed and verified. No additional membership change was needed."
+    }
+  ],
+  "execution": {
+    "candidate": "0f0d2a3b436ef42c3456ee7f8eb5bf9055a7c5d6",
+    "shell_cache": "v357",
+    "completed_rounds": 150,
+    "verified_existing_contracts": 150,
+    "repair_areas": 10,
+    "frontend_tests_added": 37,
+    "backend_tests_added": 2,
+    "required_browser_cases_passed": 41,
+    "required_browser_cases_skipped": 0,
+    "initial_required_failures": 1,
+    "unchanged_rechecks": 1,
+    "closeout": "docs/ROUND_247_396_CLOSEOUT.md",
+    "manual_signoff": "deferred; not run",
+    "explanation": "All numbered contracts already passed the baseline. Completion verifies those contracts; additional negative regressions drove the ten separately recorded repair areas. This is not a claim of 150 new fixes or features."
+  }
 }

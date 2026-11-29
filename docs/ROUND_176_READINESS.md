@@ -1,5 +1,11 @@
 # Round 176 readiness review — working record
 
+Current candidate update (2026-11-29): `0f0d2a3` (v357) passed rounds 247–396
+software acceptance. The 150 contracts are verified-existing; ten additional
+repair areas are implemented. See [the closeout](ROUND_247_396_CLOSEOUT.md).
+Manual deployment/device/provider signoff remains deferred; earlier results
+below are historical.
+
 Current candidate update (2026-11-28): `cea8393` (v355) passed round-246
 software acceptance. Manual deployment/device/provider signoff remains deferred;
 earlier candidate results below are historical.
