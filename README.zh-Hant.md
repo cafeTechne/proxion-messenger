@@ -8,7 +8,7 @@
 伺服器上。建構於開放的 [Solid](https://solidproject.org) 標準之上。無需電話號碼，無需註冊，
 中間沒有任何公司。
 
-**閱讀其他語言版本：** [English](README.md) · [日本語](README.ja.md) · [中文（简体）](README.zh-Hans.md) · 中文（繁體） · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [العربية](README.ar.md)
+**閱讀其他語言版本：** [English](README.md) · [日本語](README.ja.md) · [中文（简体）](README.zh-Hans.md) · 中文（繁體） · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Українська](README.uk.md) · [Italiano](README.it.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [العربية](README.ar.md)
 
 [![CI](https://github.com/cafeTechne/proxion-messenger/actions/workflows/ci.yml/badge.svg)](https://github.com/cafeTechne/proxion-messenger/actions/workflows/ci.yml)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)

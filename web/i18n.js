@@ -32,7 +32,7 @@ export const LOCALE_META = {
     fr: { name: 'Français', draft: true },
     es: { name: 'Español', draft: true },
     pt: { name: 'Português', draft: true },
-    ru: { name: 'Русский', draft: true },
+    uk: { name: 'Українська', draft: true },
     it: { name: 'Italiano', draft: true },
     pl: { name: 'Polski', draft: true },
     tr: { name: 'Türkçe', draft: true },

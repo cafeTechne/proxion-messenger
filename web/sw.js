@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v352";
+const CACHE = "proxion-shell-v353";
 const SHELL = [
   "./",
   "index.html",
@@ -16,7 +16,7 @@ const SHELL = [
   "locales/fr.json",
   "locales/es.json",
   "locales/pt.json",
-  "locales/ru.json",
+  "locales/uk.json",
   "locales/it.json",
   "locales/pl.json",
   "locales/tr.json",

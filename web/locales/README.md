@@ -8,7 +8,7 @@ Proxion's web client resolves its user-facing strings from a per-locale JSON fil
 | File | Role |
 |------|------|
 | `en.json` | **Canonical.** The single source of truth, every key lives here first. |
-| `ar de es fr id it ja ko pl pt ru tr vi zh-hans zh-hant` `.json` | 15 translations, all marked `_meta.draft: true`. They may lag `en.json`; a missing key falls back to English per key, and `check:i18n` lists the gaps as warnings. |
+| `ar de es fr id it ja ko pl pt uk tr vi zh-hans zh-hant` `.json` | 15 translations, all marked `_meta.draft: true`. They may lag `en.json`; a missing key falls back to English per key, and `check:i18n` lists the gaps as warnings. |
 | `qps.json` | **Generated, test-only** pseudo-locale. Do not edit by hand, run `npm run gen:pseudo`. Never listed in `SUPPORTED_LOCALES`, so it's only reachable via an explicit `localStorage.proxion_locale = "qps"`. |
 
 ## Key conventions

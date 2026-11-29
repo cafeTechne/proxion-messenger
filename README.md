@@ -6,20 +6,27 @@
 
 Chat, voice, and video with real end-to-end encryption, where your conversations live in
 storage you control instead of a company's servers. Built on the open
-[Solid](https://solidproject.org) standard. No phone number, no signup, no company in the middle.
+[Solid](https://solidproject.org) standard. No phone number required. The browser app uses a Solid account; the
+local gateway can create an identity on your device.
 
-**Read this in your language:** English · [日本語](README.ja.md) · [中文（简体）](README.zh-Hans.md) · [中文（繁體）](README.zh-Hant.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Русский](README.ru.md) · [Italiano](README.it.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [العربية](README.ar.md)
+**Read this in your language:** English · [日本語](README.ja.md) · [中文（简体）](README.zh-Hans.md) · [中文（繁體）](README.zh-Hant.md) · [한국어](README.ko.md) · [Deutsch](README.de.md) · [Français](README.fr.md) · [Español](README.es.md) · [Português](README.pt.md) · [Українська](README.uk.md) · [Italiano](README.it.md) · [Polski](README.pl.md) · [Türkçe](README.tr.md) · [Tiếng Việt](README.vi.md) · [Bahasa Indonesia](README.id.md) · [العربية](README.ar.md)
 
 [![CI](https://github.com/cafeTechne/proxion-messenger/actions/workflows/ci.yml/badge.svg)](https://github.com/cafeTechne/proxion-messenger/actions/workflows/ci.yml)
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Solid Protocol](https://img.shields.io/badge/built%20on-Solid%20Protocol-7c4dff)
 ![E2E encrypted](https://img.shields.io/badge/encryption-end--to--end-e94560)
-![WCAG 2.2 AA](https://img.shields.io/badge/accessibility-WCAG%202.2%20AA-4ade80)
+![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
 ### [Try Proxion in your browser](https://cafetechne.github.io/proxion-messenger/app/)
 
 No install. Open the app, sign in with your Solid pod, and start messaging.
+
+**Browser MVP:** rooms and join approvals, friend requests, encrypted direct
+messages, attachments, and voice/video calls. Conversation types have different
+storage and interoperability limits: see the [capability matrix](docs/MVP_CAPABILITIES.md).
+Deployment parity and physical iOS/macOS/provider signoff remain open; automated
+local acceptance is recorded in the [status ledger](docs/MVP_STATUS.md).
 
 <img src="landing/assets/screenshot-chat.png" alt="Proxion desktop: an end-to-end encrypted conversation, with rooms and contacts in the sidebar" width="800">
 
@@ -34,25 +41,23 @@ Keep room data and optional archives in your own **Solid pod**, a personal stora
 space you control. Pick a pod provider, bring your own, or run one yourself.
 Some direct-message history and pending files stay on your device; availability
 on another device depends on the conversation and your archive settings. Your identity is created
-on your device, so there is no account to sign up for and nothing to leak.
+on your device in gateway mode. Browser mode signs in through your Solid provider.
 
 It is a real, everyday messenger: rooms and direct messages, voice and video calls with
 screen sharing, files, reactions, replies, and more, on Windows, macOS, Linux, and the web.
 
 ## Get Proxion
 
-**Download and open it.** There is nothing to configure and no server to run.
+**Start in your browser**, or use a desktop release if you need gateway-mode features.
 
 - **Windows, macOS, or Linux:** grab the [install page](https://cafetechne.github.io/proxion-messenger/)
   or the [latest release](../../releases/latest).
 - **macOS with [Homebrew](https://brew.sh):** `brew install cafeTechne/proxion/proxion`
 - **In your browser:** Proxion also runs as an installable web app.
 
-Because Proxion is not signed by Apple or Microsoft (on purpose, so no gatekeeper sits
-between you and your own software), your OS shows a one-time prompt the first time you open
-it. On Windows choose *More info then Run anyway*. On macOS 15 (Sequoia) and later, try to
-open it once, then go to *System Settings > Privacy & Security* and click *Open Anyway*;
-on earlier macOS, *right-click then Open*. Linux has no prompt.
+Desktop packaging is outside the current browser MVP acceptance target.
+Unsigned releases may trigger operating-system prompts. Verify downloads using
+[the verification guide](docs/VERIFYING.md).
 
 ## What you can do
 
@@ -67,8 +72,9 @@ on earlier macOS, *right-click then Open*. Linux has no prompt.
   a gateway in the middle cannot listen in.
 - **Reach anyone on Solid.** Find and invite people across the wider Solid ecosystem, not
   just other Proxion users.
-- **Use it anywhere.** Desktop, browser, and mobile, offline-capable, in 16 languages
-  including right-to-left Arabic, and built to work with a screen reader and keyboard alone.
+- **Use it anywhere.** Desktop, browser, and mobile, with offline recovery where supported, in 16 selectable languages
+  including Ukrainian and right-to-left Arabic. Non-English translations are drafts
+  with English fallback. The UI is built to work with a screen reader and keyboard alone.
 
 <p align="center">
   <img src="landing/assets/screenshot-mobile.png" alt="Proxion running on a phone" width="240">
@@ -122,7 +128,7 @@ want to hear about.
 
 ## For developers and self-hosters
 
-Most people should just use the installer above. To hack on Proxion or run your own
+The browser app runs without a gateway; the following commands run gateway mode locally. To hack on Proxion or run your own
 always-on gateway (for example to point a phone at your desktop):
 
 ```bash
@@ -149,7 +155,7 @@ pip install -e "./proxion-messenger-core[gateway,test]"
 (cd web && npm ci && npm test)                                # frontend
 ```
 
-**How it fits together.** The frontend (in `web/`) is served by a small **gateway** (in
+**Gateway mode.** The frontend (in `web/`) is served by a small **gateway** (in
 `proxion-messenger-core/`) that holds your keys, talks to your pod, and connects directly
 to your contacts' gateways. On desktop the gateway is bundled inside the app and starts
 with it, so you never see it or install Python. The gateway exists because Solid covers
@@ -157,6 +163,18 @@ data and identity but not live delivery, presence, or call setup, the same role 
 homeserver plays for Matrix or an SMTP server plays for email. Details in
 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md); every
 setting is in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
+
+## Planning and verification
+
+Only the current batch of `PLAN_ROUND_*.md` files is kept at the repository root.
+Old tracked plans remain in Git history; completed-round evidence is retained in
+`docs/ROUND_*_CLOSEOUT.md` and `docs/acceptance/`.
+
+For the browser build and required smoke groups, see [web/README.md](web/README.md),
+[the acceptance gates](docs/MVP_ACCEPTANCE_GATES.md), and
+[localization guidance](web/locales/README.md). Local automated acceptance does not
+replace deployed, physical-device, or real-provider checks. Closed-app push is
+optional for this MVP; foreground notifications are part of the tested surface.
 
 ## License
 
