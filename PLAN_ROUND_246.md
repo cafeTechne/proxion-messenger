@@ -8,7 +8,12 @@ Verify cleanup, full Ukrainian coverage, actual locale browser journey and all r
 
 ## Completion
 
-- [ ] Implement and verify the bounded change.
+- [ ] Freeze the implementation and retain before/after evidence.
 - [ ] Complete frozen candidate acceptance and record evidence.
 
 Deployment and physical/provider signoff remain deferred.
+
+Initial frozen candidate 66cf7bd failed ACP poll creation: deferred focus could
+redirect typing from a selected option back to the question. A deterministic
+browser reproduction confirmed focus stealing. Preserve that failed run, guard
+current in-modal focus, and run full acceptance on the repaired revision.

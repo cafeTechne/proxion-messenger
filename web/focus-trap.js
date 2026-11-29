@@ -152,7 +152,10 @@ export function installFocusTrap() {
         // Controls may be replaced between the observer and the animation frame.
         requestAnimationFrame(() => {
             if (top() !== modal || !isVisible(modal, undefined, { inert: false })) return;
-            const target = initialFocusTarget(focusableWithin(modal)) || modal;
+            const items = focusableWithin(modal);
+            // A caller or user may already have chosen another live control.
+            if (items.includes(document.activeElement)) return;
+            const target = initialFocusTarget(items) || modal;
             if (target === modal && !modal.hasAttribute('tabindex')) modal.tabIndex = -1;
             _focus(target);
         });

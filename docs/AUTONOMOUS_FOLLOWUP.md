@@ -137,3 +137,9 @@ The initial locale check's 11 punctuation-style failures are retained and correc
 Round 246 will verify the final candidate (cache v354); the intermediate cleanup
 commit's v353 is not an acceptance candidate. Deployment and physical/provider
 signoff remain deferred.
+
+Candidate 66cf7bd completed immutable execution with 40/41 required passes and
+one ACP poll failure. Its failed record and archive are retained as superseded.
+A deterministic browser probe reproduced deferred autofocus stealing an option's
+focus. The repair preserves an already-focused live modal control; new full
+acceptance is required. No failed result is relabeled.

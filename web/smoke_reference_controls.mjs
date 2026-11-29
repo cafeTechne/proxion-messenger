@@ -75,6 +75,19 @@ try {
         document.getElementById('prompt-cancel').click();
         if (await second !== null) throw Error('Prompt Cancel did not settle');
     });
+    step = 'deferred-focus-does-not-steal-input';
+    await page.evaluate(async () => {
+        const { closeDialog } = await import('./focus-trap.js');
+        const modal = document.createElement('div'); modal.setAttribute('role','dialog');
+        modal.style.cssText='display:flex;position:fixed;z-index:9999';
+        const first = document.createElement('input'), second = document.createElement('input');
+        modal.append(first, second); document.body.append(modal);
+        await Promise.resolve(); second.focus(); second.value='First';
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const kept = document.activeElement === second;
+        closeDialog(modal); modal.remove();
+        if (!kept) throw Error('Deferred modal focus stole the selected poll option');
+    });
     step = 'detached-modal-and-motion-recovery';
     await page.evaluate(async () => {
         const { closeDialog, closeTopmostDialog } = await import('./focus-trap.js');
