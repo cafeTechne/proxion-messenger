@@ -10225,7 +10225,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     });
                     webPresence.start();
                     for (const event of ['logout', 'sessionExpired']) solidSession.events?.on(event, () => webPresence.stop());
-                    window.addEventListener('pagehide', () => webPresence.stop(), { once: true });
                     window.proxionWebPresence = webPresence;
                 } else {
                     // Signed out in the browser build: show the pod sign-in, not the

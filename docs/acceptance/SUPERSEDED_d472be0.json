@@ -1,0 +1,22 @@
+{
+  "candidate": "d472be020d57a7bde25fdf935da037c600c42eb3",
+  "status": "superseded; execution interrupted, not accepted",
+  "reason": "Final review found the new pagehide presence stop could disable presence after a BFCache restore. That unnecessary root hook is removed before a fresh full candidate run.",
+  "full_frontend": {
+    "passed": 3198,
+    "skipped": 64
+  },
+  "full_backend": {
+    "passed": 4944,
+    "skipped": 15,
+    "warnings": 224
+  },
+  "firefox_supplement": "passed",
+  "required_browser_acceptance": "incomplete; remaining process trees explicitly stopped, no required cases relabeled passed",
+  "stopped_utc": "2026-11-29T16:25:03.465539+00:00",
+  "archive": {
+    "path": "artifacts/superseded-d472be0.tar.gz",
+    "bytes": 240956,
+    "sha256": "977df142255d9342032424ed8f901550f662d3544a6abb279397cc896c750ea1"
+  }
+}
