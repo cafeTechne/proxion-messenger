@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-11",
-  "last_completed": "REV-10",
+  "active_task": "REV-12",
+  "last_completed": "REV-11",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -353,16 +353,16 @@
     {
       "id": "REV-11",
       "title": "GIF favorites keep database upgrades blocked",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-11.md",
       "order": 11,
-      "implementation_commit": null,
+      "implementation_commit": "91ca69164a22c88077c7ffb8b4668b46dda61943",
       "validation": [
         "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/."
       ],
       "next_action": "Retire cached GIF connections on version change and handle blocked opens explicitly, with retry behavior and account ownership preserved.",
-      "current_action": "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/.",
-      "updated_utc": "2026-11-30T14:32:45.837191+00:00",
+      "current_action": "91ca69164a22c88077c7ffb8b4668b46dda61943",
+      "updated_utc": "2026-11-30T14:32:48.588472+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:32:15.246619+00:00",
@@ -373,18 +373,39 @@
           "utc": "2026-11-30T14:32:45.837191+00:00",
           "operation": "verify",
           "note": "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/."
+        },
+        {
+          "utc": "2026-11-30T14:32:48.588472+00:00",
+          "operation": "commit",
+          "note": "91ca69164a22c88077c7ffb8b4668b46dda61943"
         }
       ]
     },
     {
       "id": "REV-12",
       "title": "npm check:solid-sdk points to a nonexistent file",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-12.md",
       "order": 12,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Correct the npm script and test public build/test commands from their documented working directories."
+      "validation": [
+        "The documented npm --prefix web run check:solid-sdk entry point passed all required/forbidden/range checks using the repository-root checker. Whitespace passed; no browser asset changed. Evidence: artifacts/remediation/REV-12/check.log."
+      ],
+      "next_action": "Correct the npm script and test public build/test commands from their documented working directories.",
+      "current_action": "The documented npm --prefix web run check:solid-sdk entry point passed all required/forbidden/range checks using the repository-root checker. Whitespace passed; no browser asset changed. Evidence: artifacts/remediation/REV-12/check.log.",
+      "updated_utc": "2026-11-30T14:33:00.499544+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:32:48.619747+00:00",
+          "operation": "start",
+          "note": "Repair the npm SDK-policy command and run the documented entry point."
+        },
+        {
+          "utc": "2026-11-30T14:33:00.499544+00:00",
+          "operation": "verify",
+          "note": "The documented npm --prefix web run check:solid-sdk entry point passed all required/forbidden/range checks using the repository-root checker. Whitespace passed; no browser asset changed. Evidence: artifacts/remediation/REV-12/check.log."
+        }
+      ]
     },
     {
       "id": "REV-13",
