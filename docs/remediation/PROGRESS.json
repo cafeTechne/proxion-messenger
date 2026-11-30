@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-04",
-  "last_completed": "REV-03",
+  "active_task": "REV-05",
+  "last_completed": "REV-04",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -74,16 +74,16 @@
     {
       "id": "REV-04",
       "title": "Clear DM history reports success after a failed clear",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-04.md",
       "order": 2,
-      "implementation_commit": null,
+      "implementation_commit": "23ed184e1adecf9f3e819270c6706c545de39289",
       "validation": [
         "67 focused tests passed, including refused transaction and rollback of an earlier clear when the second store fails. Caller checks account/view scope before acting and before feedback. Lint/whitespace passed. Evidence: artifacts/remediation/REV-04/."
       ],
       "next_action": "Return a confirmed transaction outcome, treat abort/error as failure, and only show success after commit. Keep the action retryable and distinguish local cache from remote data.",
-      "current_action": "67 focused tests passed, including refused transaction and rollback of an earlier clear when the second store fails. Caller checks account/view scope before acting and before feedback. Lint/whitespace passed. Evidence: artifacts/remediation/REV-04/.",
-      "updated_utc": "2026-11-30T14:23:50.004615+00:00",
+      "current_action": "23ed184e1adecf9f3e819270c6706c545de39289",
+      "updated_utc": "2026-11-30T14:23:53.003003+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:22:38.112569+00:00",
@@ -94,18 +94,39 @@
           "utc": "2026-11-30T14:23:50.004615+00:00",
           "operation": "verify",
           "note": "67 focused tests passed, including refused transaction and rollback of an earlier clear when the second store fails. Caller checks account/view scope before acting and before feedback. Lint/whitespace passed. Evidence: artifacts/remediation/REV-04/."
+        },
+        {
+          "utc": "2026-11-30T14:23:53.003003+00:00",
+          "operation": "commit",
+          "note": "23ed184e1adecf9f3e819270c6706c545de39289"
         }
       ]
     },
     {
       "id": "REV-05",
       "title": "Reset all local data wipes unrelated same-origin storage",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-05.md",
       "order": 3,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Define and enforce Proxion-owned key/database namespaces. State whether the operation covers one account or all Proxion accounts, and preserve unrelated origin data."
+      "validation": [
+        "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/."
+      ],
+      "next_action": "Define and enforce Proxion-owned key/database namespaces. State whether the operation covers one account or all Proxion accounts, and preserve unrelated origin data.",
+      "current_action": "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/.",
+      "updated_utc": "2026-11-30T14:27:23.449225+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:23:53.033161+00:00",
+          "operation": "start",
+          "note": "Replace origin-wide reset with explicit Proxion storage ownership while preserving unrelated origin data."
+        },
+        {
+          "utc": "2026-11-30T14:27:23.449225+00:00",
+          "operation": "verify",
+          "note": "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/."
+        }
+      ]
     },
     {
       "id": "REV-01",

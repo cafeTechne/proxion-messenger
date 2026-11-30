@@ -1,9 +1,10 @@
-const CACHE = "proxion-shell-v360";
+const CACHE = "proxion-shell-v361";
 const SHELL = [
   "./",
   "index.html",
   "style.css",
   "main.js",
+  "local-data.js",
   "i18n.js",
   "theme.js",
   "theme-boot.js",

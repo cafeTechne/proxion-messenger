@@ -1,6 +1,6 @@
 # REV-04: Clear DM history reports success after a failed clear
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 2. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -43,3 +43,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:22:38.112569+00:00: start: Make local history clearing acknowledge a committed transaction and preserve retry on storage failure.
 
 - 2026-11-30T14:23:50.004615+00:00: verify: 67 focused tests passed, including refused transaction and rollback of an earlier clear when the second store fails. Caller checks account/view scope before acting and before feedback. Lint/whitespace passed. Evidence: artifacts/remediation/REV-04/.
+
+- 2026-11-30T14:23:53.003003+00:00: commit: 23ed184e1adecf9f3e819270c6706c545de39289

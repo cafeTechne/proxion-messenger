@@ -202,7 +202,7 @@
   "confirm.clearDmHistory": "Clear all locally-saved DM history on this device? Encrypted DMs will no longer reload after this.",
   "confirm.revokeDevice": "Revoke device \"{id}\"?",
   "confirm.deleteMessage": "Delete this message?",
-  "confirm.deleteIdentity": "This will permanently delete your local identity key, all rooms, messages, and pod credentials. You cannot undo this. Continue?",
+  "confirm.deleteIdentity": "This clears Proxion identities, messages, preferences and sign-in data for all Proxion accounts on this browser. Other applications are kept. A connected gateway also deletes its current account. Pod data is not deleted. Continue?",
   "confirm.banMember": "Ban this member? They'll be removed and can't rejoin.",
   "confirm.deleteRoom": "Delete this room permanently? All messages and history will be lost for all members.",
   "prompt.choosePassphrase": "Choose a passphrase to protect your backup:",

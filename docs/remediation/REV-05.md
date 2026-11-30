@@ -1,6 +1,6 @@
 # REV-05: Reset all local data wipes unrelated same-origin storage
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 3. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:23:53.033161+00:00: start: Replace origin-wide reset with explicit Proxion storage ownership while preserving unrelated origin data.
+
+- 2026-11-30T14:27:23.449225+00:00: verify: 40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/.

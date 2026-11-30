@@ -1,4 +1,5 @@
 import { createNotificationNavigation, consumeNotificationUrl } from './notification-navigation.js';
+import { resetLocalData, LOCAL_DATABASES } from './local-data.js';
 import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
@@ -9258,16 +9259,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     try { await fetch(gatewayUrl('/api/pod-disconnect'), { method: 'POST' }); } catch (_) {}
                 }
                 _invalidateWebRoomSession();
+                const accountNames = LOCAL_DATABASES.map(accountDbName);
                 try { await solidLogout(); } catch (_) {}
-                localStorage.clear();
-                sessionStorage.clear();
-                try {
-                    const dbs = await (indexedDB.databases?.() ?? Promise.resolve([]));
-                    await Promise.allSettled(dbs.map(({name}) => new Promise((res, rej) => {
-                        const r = indexedDB.deleteDatabase(name);
-                        r.onsuccess = res; r.onerror = rej; r.onblocked = res;
-                    })));
-                } catch (_) {}
+                if (!await resetLocalData({ accountNames })) {
+                    showToast(t('toast.updateFailed'), 'error');
+                    return;
+                }
                 window.location.reload();
             }
             attachListener('#settings-pod-logout-btn', 'click', () => {
