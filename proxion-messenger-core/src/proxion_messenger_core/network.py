@@ -328,164 +328,111 @@ async def async_safe_head(
 
 
 def safe_post(
-    url: str,
-    payload: dict,
-    *,
-    timeout: float = _DEFAULT_TIMEOUT,
+    url: str, payload: dict, *, timeout: float = _DEFAULT_TIMEOUT,
+    max_bytes: int = _DEFAULT_MAX_BYTES,
 ) -> bytes:
-    """Synchronous POST *payload* as JSON to *url* with SSRF protection.
-
-    Returns the response body bytes on HTTP 2xx.
-    Raises :exc:`NetworkError` if blocked, non-2xx, or transport failure.
-    """
+    """POST JSON and read a bounded response; raise NetworkError on failure."""
+    import time
     if not _HTTPX_AVAILABLE:
         raise NetworkError("httpx is required for network operations")
-
+    deadline = time.monotonic() + timeout
     resolved_ip = _resolve_safe_ip(url)
     if resolved_ip is None:
-        if _audit_fn:
-            try:
-                _audit_fn("ssrf_blocked", "warning", url)
-            except Exception:
-                pass
+        _audit_blocked(url)
         raise NetworkError(f"blocked or unresolvable URL: {url!r}")
-
-    pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = {"Content-Type": "application/json", **extra_headers}
-
     try:
-        with httpx.Client(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
-            resp = client.post(
-                pinned_url,
-                content=json.dumps(payload).encode(),
-                headers=req_headers,
-                extensions=_tls_extensions(url),
-            )
-            if resp.status_code < 200 or resp.status_code >= 300:
-                raise NetworkError(f"POST {url}: HTTP {resp.status_code}")
-            return resp.content
+        pinned_url, extra_headers = _pin_url(url, resolved_ip)
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise NetworkError("POST deadline exceeded")
+        with httpx.Client(timeout=remaining, verify=_make_tls_context(), trust_env=False) as client:
+            with client.stream("POST", pinned_url, content=json.dumps(payload).encode(),
+                    headers={"Content-Type": "application/json", **extra_headers},
+                    extensions=_tls_extensions(url)) as resp:
+                if not 200 <= resp.status_code < 300:
+                    raise NetworkError(f"POST {url}: HTTP {resp.status_code}")
+                chunks, received = [], 0
+                for chunk in resp.iter_bytes():
+                    if time.monotonic() > deadline:
+                        raise NetworkError("POST deadline exceeded")
+                    received += len(chunk)
+                    if received > max_bytes:
+                        raise NetworkError(f"POST {url}: response exceeds {max_bytes} bytes")
+                    chunks.append(chunk)
+                return b"".join(chunks)
     except NetworkError:
         raise
     except Exception as exc:
         raise NetworkError(f"POST {url} failed: {exc}") from exc
+
+
+def _audit_blocked(url: str) -> None:
+    if _audit_fn:
+        try:
+            _audit_fn("ssrf_blocked", "warning", url)
+        except Exception:
+            pass
 
 
 async def async_safe_post_content(
-    url: str,
-    payload: dict,
-    *,
-    timeout: float = _DEFAULT_TIMEOUT,
+    url: str, payload: dict, *, timeout: float = _DEFAULT_TIMEOUT,
+    max_bytes: int = _DEFAULT_MAX_BYTES,
 ) -> bytes:
-    """Async POST *payload* as JSON with SSRF protection; returns response bytes.
-
-    Raises :exc:`NetworkError` if blocked, non-2xx, or transport failure.
-    """
-    if not _HTTPX_AVAILABLE:
-        raise NetworkError("httpx is required for network operations")
-
-    resolved_ip = await _async_resolve_safe_ip(url, timeout)
-    if resolved_ip is None:
-        if _audit_fn:
-            try:
-                _audit_fn("ssrf_blocked", "warning", url)
-            except Exception:
-                pass
-        raise NetworkError(f"blocked or unresolvable URL: {url!r}")
-
-    pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = {"Content-Type": "application/json", **extra_headers}
-
-    try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
-            resp = await client.post(
-                pinned_url,
-                content=json.dumps(payload).encode(),
-                headers=req_headers,
-                extensions=_tls_extensions(url),
-            )
-            if resp.status_code < 200 or resp.status_code >= 300:
-                raise NetworkError(f"POST {url}: HTTP {resp.status_code}")
-            return resp.content
-    except NetworkError:
-        raise
-    except Exception as exc:
-        raise NetworkError(f"POST {url} failed: {exc}") from exc
+    """POST JSON with a total async deadline and a bounded response body."""
+    status, _, body = await async_safe_request("POST", url,
+        body=json.dumps(payload).encode(), headers={"Content-Type": "application/json"},
+        timeout=timeout, max_bytes=max_bytes)
+    if not 200 <= status < 300:
+        raise NetworkError(f"POST {url}: HTTP {status}")
+    return body
 
 
 async def async_safe_post_status(
-    url: str,
-    payload: dict,
-    *,
-    timeout: float = _DEFAULT_TIMEOUT,
+    url: str, payload: dict, *, timeout: float = _DEFAULT_TIMEOUT,
+    headers: Optional[dict] = None,
 ) -> Optional[int]:
-    """POST *payload* as JSON to *url* with SSRF protection and return the HTTP
-    status, or ``None`` when the host is blocked or could not be reached. Lets a
-    caller tell a peer that is down from one that refused. Never raises."""
+    """POST JSON, returning status without downloading any response body."""
     if not _HTTPX_AVAILABLE:
         return None
-    resolved_ip = await _async_resolve_safe_ip(url, timeout)
-    if resolved_ip is None:
-        if _audit_fn:
-            try:
-                _audit_fn("ssrf_blocked", "warning", url)
-            except Exception:
-                pass
-        return None
-    pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = {"Content-Type": "application/json", **extra_headers}
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
-            resp = await client.post(
-                pinned_url,
-                content=json.dumps(payload).encode(),
-                headers=req_headers,
-                extensions=_tls_extensions(url),
-            )
-            return resp.status_code
+        async with asyncio.timeout(timeout):
+            resolved_ip = await _async_resolve_safe_ip(url, timeout)
+            if resolved_ip is None:
+                _audit_blocked(url)
+                return None
+            pinned_url, pinned_headers = _pin_url(url, resolved_ip)
+            req_headers = _request_headers({"Content-Type": "application/json", **(headers or {})}, pinned_headers)
+            async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
+                async with client.stream("POST", pinned_url, content=json.dumps(payload).encode(),
+                        headers=req_headers, extensions=_tls_extensions(url)) as resp:
+                    return resp.status_code
     except Exception:
         return None
 
 
-async def async_safe_post(
-    url: str,
-    payload: dict,
-    *,
-    timeout: float = _DEFAULT_TIMEOUT,
-) -> bool:
-    """POST *payload* as JSON to *url* with SSRF protection.
-
-    Returns ``True`` on HTTP 2xx, ``False`` on blocked hosts, non-2xx responses,
-    or any transport error.  Never raises.
-    """
-    if not _HTTPX_AVAILABLE:
-        return False
-
-    resolved_ip = await _async_resolve_safe_ip(url, timeout)
-    if resolved_ip is None:
-        if _audit_fn:
-            try:
-                _audit_fn("ssrf_blocked", "warning", url)
-            except Exception:
-                pass
-        return False
-
-    pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = {"Content-Type": "application/json", **extra_headers}
-
-    try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
-            resp = await client.post(
-                pinned_url,
-                content=json.dumps(payload).encode(),
-                headers=req_headers,
-                extensions=_tls_extensions(url),
-            )
-            return resp.status_code < 300
-    except Exception:
-        return False
+async def async_safe_post(url: str, payload: dict, *, timeout: float = _DEFAULT_TIMEOUT) -> bool:
+    """POST JSON without reading a response body. True only for HTTP 2xx."""
+    status = await async_safe_post_status(url, payload, timeout=timeout)
+    return status is not None and 200 <= status < 300
 
 
 async def async_safe_request(
+    method: str, url: str, *, body: Optional[bytes] = None,
+    headers: Optional[dict] = None, timeout: float = _DEFAULT_TIMEOUT,
+    max_bytes: int = 65_536,
+) -> tuple[int, dict, bytes]:
+    """One bounded request with a total deadline including DNS and body reads."""
+    try:
+        async with asyncio.timeout(timeout):
+            return await _async_safe_request(method, url, body=body, headers=headers,
+                timeout=timeout, max_bytes=max_bytes)
+    except NetworkError:
+        raise
+    except Exception as exc:
+        raise NetworkError(f"{method} {url} failed: {exc}") from exc
+
+
+async def _async_safe_request(
     method: str,
     url: str,
     *,

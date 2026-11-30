@@ -1,6 +1,6 @@
 # REV-19: POST helpers buffer responses without the GET/request body caps
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 19. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -39,5 +39,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:44:53.399814+00:00: start: Stream bounded POST content, return status without consuming a body, and enforce response deadlines.
+
+- 2026-11-30T14:46:39.859297+00:00: verify: 110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/.

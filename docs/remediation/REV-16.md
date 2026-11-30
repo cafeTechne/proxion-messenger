@@ -1,6 +1,6 @@
 # REV-16: HTTPS outbound destination validation is not enforced at connection time
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 16. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -49,3 +49,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:43:33.029550+00:00: start: Complete the same HTTPS pinning correction in the separate preview and outgoing webhook callers; reuse the bounded resolver.
 
 - 2026-11-30T14:44:50.796289+00:00: verify: The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log.
+
+- 2026-11-30T14:44:53.360561+00:00: commit: 117a455459feaf855cc6c58467c7d75104a1cf7f

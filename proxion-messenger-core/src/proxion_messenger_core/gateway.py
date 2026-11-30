@@ -894,7 +894,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 pass
 
     async def _fire_outgoing_webhook(self, wh: dict, event: dict):
-        from .network import _async_resolve_safe_ip, _pin_url, _tls_extensions, _make_tls_context
+        from .network import async_safe_post_status
         import time as _time
         wh_id = wh.get("id", "")
         wh_url = wh.get("url", "")
@@ -915,10 +915,6 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 # Half-open: allow one attempt through
                 logger.info("Webhook %s circuit half-open, allowing probe attempt", wh_id)
 
-        resolved_ip = await _async_resolve_safe_ip(wh_url)
-        if resolved_ip is None:
-            logger.warning("Skipping webhook fire — URL resolves to private/unsafe IP: %s", wh_url)
-            return
         _now = _time.monotonic()
         while self._webhook_fire_ts and _now - self._webhook_fire_ts[0] >= 60.0:
             self._webhook_fire_ts.popleft()
@@ -944,18 +940,13 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             "X-Proxion-Body-SHA256": _body_sha256,
             "X-Proxion-Signature-V2": f"sha256={_sig_v2}",
         }
-        pinned_url, pinned_headers = _pin_url(wh_url, resolved_ip)
-        headers.update(pinned_headers)
-
         # Webhook delivery logging (Round 6)
         _t0 = _time.time()
         _status_code = None
         _success = False
         try:
-            async with httpx.AsyncClient(timeout=5, verify=_make_tls_context(), trust_env=False) as client:
-                _resp = await client.post(pinned_url, content=payload, headers=headers, extensions=_tls_extensions(wh_url))
-                _status_code = _resp.status_code
-                _success = 200 <= _status_code < 300
+            _status_code = await async_safe_post_status(wh_url, event, headers=headers, timeout=5)
+            _success = _status_code is not None and 200 <= _status_code < 300
         except Exception as exc:
             logger.warning("Outgoing webhook %s failed: %s", wh_id, exc)
         finally:

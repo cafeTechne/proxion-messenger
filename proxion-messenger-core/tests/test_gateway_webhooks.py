@@ -190,15 +190,12 @@ async def test_outgoing_webhook_hmac_signature_correct(gateway_with_store):
     """_fire_outgoing_webhook sends X-Proxion-Signature with correct HMAC."""
     captured = {}
 
-    async def mock_post(_self, url, *, content, headers, **kwargs):
-        captured["headers"] = headers
-        captured["body"] = content
-        captured["url"] = url
-        captured["extensions"] = kwargs.get("extensions")
-
-        class _Resp:
-            status_code = 200
-        return _Resp()
+    def respond(request):
+        captured["headers"] = request.headers
+        captured["body"] = request.content
+        captured["url"] = str(request.url)
+        captured["extensions"] = {"sni_hostname": request.extensions.get("sni_hostname")}
+        return httpx.Response(200)
 
     wh = {
         "id": "wh-hmac",
@@ -213,11 +210,14 @@ async def test_outgoing_webhook_hmac_signature_correct(gateway_with_store):
     event = {"type": "message", "content": "hi"}
 
     import httpx
-    with patch.object(httpx.AsyncClient, "post", new=mock_post), patch("proxion_messenger_core.network._resolve_safe_ip", return_value="93.184.216.34"):
+    real_client = httpx.AsyncClient
+    def client(**kwargs):
+        return real_client(**kwargs, transport=httpx.MockTransport(respond))
+    with patch.object(httpx, "AsyncClient", new=client), patch("proxion_messenger_core.network._resolve_safe_ip", return_value="93.184.216.34"):
         await gateway_with_store._fire_outgoing_webhook(wh, event)
 
     assert "headers" in captured
-    assert captured["url"] == "https://93.184.216.34:443/hook"
+    assert captured["url"] == "https://93.184.216.34/hook"
     assert captured["headers"]["Host"] == "example.com"
     assert captured["extensions"] == {"sni_hostname": "example.com"}
     payload = json.dumps(event).encode()
