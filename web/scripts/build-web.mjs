@@ -14,6 +14,8 @@
 import { cp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { verifyAuthBundleFiles } from './build-authn.mjs';
 
 // Frame-busting guard. The CSP below sets frame-ancestors 'none', but browsers
 // ignore that directive in a <meta> CSP (it is header-only) and GitHub Pages
@@ -61,7 +63,7 @@ export function injectWebHead(html, { csp = WEB_CSP } = {}) {
 const DENY = new Set([
     'node_modules', 'scripts', 'visual-baseline', 'vendor-src',
     'package.json', 'package-lock.json', 'eslint.config.mjs', 'vitest.config.js',
-    'README.md',
+    'README.md', 'solid-authn.provenance.json',
 ]);
 function _skip(src) {
     const base = src.replace(/\\/g, '/').split('/').pop();
@@ -77,6 +79,7 @@ async function main() {
         console.error('usage: node scripts/build-web.mjs <srcDir> <outDir>');
         process.exit(2);
     }
+    if (existsSync(join(srcDir, 'solid-authn.bundle.js'))) await verifyAuthBundleFiles(srcDir);
     await mkdir(outDir, { recursive: true });
     await cp(srcDir, outDir, { recursive: true, filter: (s) => !_skip(s) });
     const idxPath = join(outDir, 'index.html');

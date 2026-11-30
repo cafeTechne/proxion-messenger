@@ -1,7 +1,6 @@
 # Proxion web client
 
-The single-page app for Proxion: vanilla JavaScript ES modules, no framework and
-no bundler. The gateway serves this directory as-is and the desktop app bundles
+The single-page app for Proxion uses vanilla JavaScript ES modules. The gateway serves this directory as-is and the desktop app bundles
 it. `scripts/build-web.mjs` makes the gateway-less "Proxion Web" build published
 to GitHub Pages, which talks to Solid pods directly.
 
@@ -36,6 +35,7 @@ gateway).
 
 ```bash
 npm ci
+npm run check:authn      # served authentication bundle matches locked sources
 npm test                 # vitest unit tests
 npm run check:i18n       # referenced keys exist, no markup in strings
 npm run check:contrast   # WCAG contrast of the palette
@@ -45,6 +45,14 @@ npm run check:inline-styles  # markup and scripts use classes, not style=""
 npm run smoke:ci         # browser smokes against real gateways
 node scripts/run-smokes.mjs pod-required  # real-pod rooms and OIDC invite links (required in CI)
 ```
+
+After a dependency change, run `npm ci` and `npm run build:authn`, then commit
+`solid-authn.bundle.js` and `solid-authn.provenance.json` with the lockfile.
+The entry point is `vendor-src/solid-authn.js`; esbuild generates the browser
+module. CI rebuilds it in memory and compares its bytes and source hashes.
+The static assembler also checks the bundle, entry-point and lockfile hashes
+before copying assets. Provenance and development sources are excluded from
+the published output.
 
 Deleting a pod room first saves a closed descriptor, revokes participant read and
 append access, then removes its discovery registration. The owner retains the

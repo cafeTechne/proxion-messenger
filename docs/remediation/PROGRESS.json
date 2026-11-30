@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-14",
-  "last_completed": "REV-13",
+  "active_task": "REV-15",
+  "last_completed": "REV-14",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -451,16 +451,16 @@
     {
       "id": "REV-14",
       "title": "Pages deployment is independent of successful application CI",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-14.md",
       "order": 14,
-      "implementation_commit": null,
+      "implementation_commit": "d1be06aea7b795d1441377729ba33e701a965daa",
       "validation": [
         "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/."
       ],
       "next_action": "Deploy the exact verified revision/artifact after required checks succeed. Preserve rollback and any configured approvals; record deployed source identity.",
-      "current_action": "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/.",
-      "updated_utc": "2026-11-30T14:35:06.580938+00:00",
+      "current_action": "d1be06aea7b795d1441377729ba33e701a965daa",
+      "updated_utc": "2026-11-30T14:35:09.959749+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:34:11.494069+00:00",
@@ -471,18 +471,44 @@
           "utc": "2026-11-30T14:35:06.580938+00:00",
           "operation": "verify",
           "note": "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/."
+        },
+        {
+          "utc": "2026-11-30T14:35:09.959749+00:00",
+          "operation": "commit",
+          "note": "d1be06aea7b795d1441377729ba33e701a965daa"
         }
       ]
     },
     {
       "id": "REV-15",
       "title": "The served authentication bundle is not tied to the audited lockfile by a build gate",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-15.md",
       "order": 15,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Provide a reproducible bundle build with pinned inputs and a freshness/hash check; include shipped vendor assets in advisory/SBOM review."
+      "validation": [
+        "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/."
+      ],
+      "next_action": "Provide a reproducible bundle build with pinned inputs and a freshness/hash check; include shipped vendor assets in advisory/SBOM review.",
+      "current_action": "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/.",
+      "updated_utc": "2026-11-30T14:39:42.983580+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:35:09.997275+00:00",
+          "operation": "start",
+          "note": "Create a reproducible locked-dependency authentication bundle and enforce its provenance in CI and static builds."
+        },
+        {
+          "utc": "2026-11-30T14:37:50.234136+00:00",
+          "operation": "action",
+          "note": "Reproducibility, altered-output rejection, static assembly, lint and localization passed; waiting for disposable Solid session/login browser journeys before the checkpoint."
+        },
+        {
+          "utc": "2026-11-30T14:39:42.983580+00:00",
+          "operation": "verify",
+          "note": "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/."
+        }
+      ]
     },
     {
       "id": "REV-16",

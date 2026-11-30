@@ -39,6 +39,9 @@ jobs:
       - name: Lint (no-undef net)
         working-directory: web
         run: npm run lint
+      - name: Verify authentication bundle against locked dependencies
+        working-directory: web
+        run: npm run check:authn
       - name: Run vitest
         working-directory: web
         run: npm test
