@@ -1,6 +1,6 @@
 # GAP-04: WebID DM action parity
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 25. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -54,3 +54,5 @@ A future parity change requires its own signed/versioned protocol and browser,
 primary/linked-device, reload and mixed-version acceptance before exposing UI.
 
 - 2026-11-30T14:59:32.737710+00:00: verify: Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/.
+
+- 2026-11-30T14:59:35.527055+00:00: commit: 1b1876b90613f5823046b50d2a08ee2f69cf933b

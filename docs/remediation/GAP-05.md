@@ -1,6 +1,6 @@
 # GAP-05: Room administration and voice parity
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 26. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,20 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:59:35.559351+00:00: start: Verify and record the pod-room administration and group-voice MVP boundary.
+
+## Browser MVP scope
+
+Retain owner approval, room membership restoration, participant leave/removal,
+room closure and ACL reconciliation. Keep broader pod-room bans/ownership
+transfer, group room voice, scheduling and disappearing messages outside this
+MVP and unavailable in their controls. One-to-one calls remain available through
+contacts. The [maintained matrix](../CAPABILITIES.md) states this boundary.
+Native gateway room controls retain their own supported behavior; opening a pod
+room on a desktop does not enable gateway-only operations. Future ownership
+transfer needs atomic descriptor/ACL authority changes and two-device acceptance;
+it is not completed by hiding its controls.
+
+- 2026-11-30T14:59:57.320457+00:00: verify: 136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/.

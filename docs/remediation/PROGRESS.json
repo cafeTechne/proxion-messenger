@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-04",
-  "last_completed": "GAP-03",
+  "active_task": "GAP-05",
+  "last_completed": "GAP-04",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -859,16 +859,16 @@
     {
       "id": "GAP-04",
       "title": "WebID DM action parity",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/GAP-04.md",
       "order": 25,
-      "implementation_commit": null,
+      "implementation_commit": "1b1876b90613f5823046b50d2a08ee2f69cf933b",
       "validation": [
         "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/."
       ],
       "next_action": "Decide which capabilities the MVP promises; keep unsupported controls accurately gated before implementing a new protocol.",
-      "current_action": "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/.",
-      "updated_utc": "2026-11-30T14:59:32.737710+00:00",
+      "current_action": "1b1876b90613f5823046b50d2a08ee2f69cf933b",
+      "updated_utc": "2026-11-30T14:59:35.527055+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:58:58.479965+00:00",
@@ -879,18 +879,39 @@
           "utc": "2026-11-30T14:59:32.737710+00:00",
           "operation": "verify",
           "note": "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/."
+        },
+        {
+          "utc": "2026-11-30T14:59:35.527055+00:00",
+          "operation": "commit",
+          "note": "1b1876b90613f5823046b50d2a08ee2f69cf933b"
         }
       ]
     },
     {
       "id": "GAP-05",
       "title": "Room administration and voice parity",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-05.md",
       "order": 26,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Choose explicit MVP scope and implement only required parity with authorization and cross-device acceptance."
+      "validation": [
+        "136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/."
+      ],
+      "next_action": "Choose explicit MVP scope and implement only required parity with authorization and cross-device acceptance.",
+      "current_action": "136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/.",
+      "updated_utc": "2026-11-30T14:59:57.320457+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:59:35.559351+00:00",
+          "operation": "start",
+          "note": "Verify and record the pod-room administration and group-voice MVP boundary."
+        },
+        {
+          "utc": "2026-11-30T14:59:57.320457+00:00",
+          "operation": "verify",
+          "note": "136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/."
+        }
+      ]
     },
     {
       "id": "GAP-06",
