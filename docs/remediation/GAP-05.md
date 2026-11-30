@@ -1,6 +1,6 @@
 # GAP-05: Room administration and voice parity
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 26. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -54,3 +54,5 @@ transfer needs atomic descriptor/ACL authority changes and two-device acceptance
 it is not completed by hiding its controls.
 
 - 2026-11-30T14:59:57.320457+00:00: verify: 136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/.
+
+- 2026-11-30T14:59:59.932148+00:00: commit: ca0aae29fdb7d4a3af6e66450e420320d64117d4

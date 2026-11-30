@@ -1,6 +1,6 @@
 # GAP-06: Native media and local-history portability
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 27. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,25 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:59:59.966223+00:00: start: Document the supported custody/retention contract and verify clearing history does not erase prepared-send or protocol state; keep full device-loss recovery open.
+
+## Supported custody contract and remaining design
+
+The browser MVP keeps keys, prepared media and some decrypted history on the
+original browser/device. Pod room discovery is recoverable from the pod; this
+does not recover lost DM keys or media. Linked metadata is not a second file copy.
+Clearing displayed DM history removes its cached text/files but retains protocol
+tombstones and separate prepared-media records. Full local reset intentionally
+removes all Proxion local account data; it cannot be used as a recovery step.
+
+A new regression checks the clear-history boundary with real IndexedDB stores.
+Existing native draft, ratchet-state and receipt coverage checks interruption,
+reopen and account/device ownership. These are not a complete device-loss restore.
+Browser key backup, custody transfer, retained-source export and restoration of
+prepared sends require a versioned recovery format and product retention choices.
+This gap remains needs_design after the local boundary checks; no crypto state
+was reset, exported or replaced to manufacture a successful recovery result.
+
+- 2026-11-30T15:01:22.218554+00:00: verify: 61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/.

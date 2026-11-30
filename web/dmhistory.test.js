@@ -17,6 +17,7 @@ import {
   dmHistorySetDelivery, dmHistoryUndelivered,
   dmHistorySaveFile,
 } from './dmhistory.js';
+import { createNativeMediaStore } from './native-media-drafts.js';
 
 beforeEach(async () => {
   dmHistorySetEnabled(true);
@@ -234,6 +235,28 @@ describe('pairing history import account boundary',()=>{
 });
 
 describe('clear-history acknowledgement', () => {
+  it('keeps native protocol tombstones and prepared media custody when history is cleared', async () => {
+    const media = createNativeMediaStore();
+    const id = 'retained-' + crypto.randomUUID();
+    await media.insert({ scope: 'device', id, blob: new Blob(['pending source']) });
+    await dmHistorySave({ message_id: 'cache-only', thread_id: 'peer', content: 'cached' });
+    const db = await new Promise(resolve => { const request = indexedDB.open('proxion-dm-history'); request.onsuccess = () => resolve(request.result); });
+    try {
+      await new Promise(resolve => {
+        const tx = db.transaction('native_state', 'readwrite');
+        tx.objectStore('native_state').put({ message_id: id, thread_id: 'peer', deleted: true });
+        tx.oncomplete = resolve;
+      });
+      expect(await dmHistoryClearAll()).toBe(true);
+      const retained = await new Promise(resolve => {
+        const request = db.transaction('native_state').objectStore('native_state').get(id);
+        request.onsuccess = () => resolve(request.result);
+      });
+      expect(retained.deleted).toBe(true);
+      expect((await media.get('device', id)).stage).toBe('source');
+      expect(await dmHistoryLoad('peer')).toEqual([]);
+    } finally { db.close(); }
+  });
   it('reports true only after the stored history is cleared', async () => {
     await dmHistorySave({message_id:'clear-ok',thread_id:'peer',content:'private',timestamp:new Date().toISOString()});
     expect(await dmHistoryClearAll()).toBe(true);

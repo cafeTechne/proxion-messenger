@@ -10,7 +10,7 @@ LEDGER = ROOT / 'docs/remediation/PROGRESS.json'
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('operation', choices=['start', 'action', 'verify', 'commit', 'external'])
+    parser.add_argument('operation', choices=['start', 'action', 'verify', 'commit', 'external', 'defer'])
     parser.add_argument('task')
     parser.add_argument('note')
     args = parser.parse_args()
@@ -32,6 +32,9 @@ def main():
         data['last_completed'] = args.task
     elif args.operation == 'external':
         row['state'] = 'needs_external_evidence'
+        data['active_task'] = None
+    elif args.operation == 'defer':
+        row['state'] = 'needs_design'
         data['active_task'] = None
     row['current_action'] = args.note
     row['updated_utc'] = now
