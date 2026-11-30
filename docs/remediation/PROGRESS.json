@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-18",
-  "last_completed": "REV-17",
+  "active_task": "REV-16",
+  "last_completed": "REV-18",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -518,16 +518,17 @@
     {
       "id": "REV-16",
       "title": "HTTPS outbound destination validation is not enforced at connection time",
-      "state": "committed_pending_final_acceptance",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-16.md",
       "order": 16,
       "implementation_commit": "5f0ae0d2e861c97847468ce6f154bb4279a6f137",
       "validation": [
-        "57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/."
+        "57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/.",
+        "The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log."
       ],
       "next_action": "Bind HTTPS connections to the approved destination while preserving original Host, SNI and certificate verification. Review every outbound helper and redirect path consistently.",
-      "current_action": "5f0ae0d2e861c97847468ce6f154bb4279a6f137",
-      "updated_utc": "2026-11-30T14:41:47.150811+00:00",
+      "current_action": "The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log.",
+      "updated_utc": "2026-11-30T14:44:50.796289+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:39:45.884481+00:00",
@@ -543,6 +544,16 @@
           "utc": "2026-11-30T14:41:47.150811+00:00",
           "operation": "commit",
           "note": "5f0ae0d2e861c97847468ce6f154bb4279a6f137"
+        },
+        {
+          "utc": "2026-11-30T14:43:33.029550+00:00",
+          "operation": "start",
+          "note": "Complete the same HTTPS pinning correction in the separate preview and outgoing webhook callers; reuse the bounded resolver."
+        },
+        {
+          "utc": "2026-11-30T14:44:50.796289+00:00",
+          "operation": "verify",
+          "note": "The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log."
         }
       ]
     },
@@ -580,16 +591,16 @@
     {
       "id": "REV-18",
       "title": "Async outbound helpers perform blocking DNS work on the event loop",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-18.md",
       "order": 18,
-      "implementation_commit": null,
+      "implementation_commit": "f7cf14761c1d9faabdca07d7da19bc56037546b8",
       "validation": [
         "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16."
       ],
       "next_action": "Move resolution to a bounded async/thread path with explicit deadlines, cancellation and concurrency limits while preserving destination checks.",
-      "current_action": "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16.",
-      "updated_utc": "2026-11-30T14:43:29.073265+00:00",
+      "current_action": "f7cf14761c1d9faabdca07d7da19bc56037546b8",
+      "updated_utc": "2026-11-30T14:43:32.996062+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:42:08.223124+00:00",
@@ -600,6 +611,11 @@
           "utc": "2026-11-30T14:43:29.073265+00:00",
           "operation": "verify",
           "note": "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16."
+        },
+        {
+          "utc": "2026-11-30T14:43:32.996062+00:00",
+          "operation": "commit",
+          "note": "f7cf14761c1d9faabdca07d7da19bc56037546b8"
         }
       ]
     },

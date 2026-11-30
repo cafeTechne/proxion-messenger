@@ -894,8 +894,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 pass
 
     async def _fire_outgoing_webhook(self, wh: dict, event: dict):
-        from .network import _resolve_safe_ip
-        from urllib.parse import urlparse
+        from .network import _async_resolve_safe_ip, _pin_url, _tls_extensions, _make_tls_context
         import time as _time
         wh_id = wh.get("id", "")
         wh_url = wh.get("url", "")
@@ -916,7 +915,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 # Half-open: allow one attempt through
                 logger.info("Webhook %s circuit half-open, allowing probe attempt", wh_id)
 
-        resolved_ip = _resolve_safe_ip(wh_url)
+        resolved_ip = await _async_resolve_safe_ip(wh_url)
         if resolved_ip is None:
             logger.warning("Skipping webhook fire — URL resolves to private/unsafe IP: %s", wh_url)
             return
@@ -937,9 +936,6 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         _sig_v2_input = f"{_wh_ts}.{_body_sha256}".encode()
         _sig_v2 = _hmac.new(wh["token"].encode(), _sig_v2_input, hashlib.sha256).hexdigest()
 
-        parsed = urlparse(wh_url)
-        port = parsed.port or (443 if parsed.scheme == "https" else 80)
-        path_qs = parsed.path + (f"?{parsed.query}" if parsed.query else "")
         headers = {
             "Content-Type": "application/json",
             "X-Proxion-Signature": f"sha256={sig}",
@@ -948,20 +944,16 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             "X-Proxion-Body-SHA256": _body_sha256,
             "X-Proxion-Signature-V2": f"sha256={_sig_v2}",
         }
-        # Pin HTTP connections to the resolved IP to prevent DNS-rebinding after resolution.
-        if parsed.scheme == "http":
-            pinned_url = f"http://{resolved_ip}:{port}{path_qs}"
-            headers["Host"] = parsed.hostname
-        else:
-            pinned_url = wh_url  # HTTPS: TLS cert validation enforces the binding
+        pinned_url, pinned_headers = _pin_url(wh_url, resolved_ip)
+        headers.update(pinned_headers)
 
         # Webhook delivery logging (Round 6)
         _t0 = _time.time()
         _status_code = None
         _success = False
         try:
-            async with httpx.AsyncClient(timeout=5) as client:
-                _resp = await client.post(pinned_url, content=payload, headers=headers)
+            async with httpx.AsyncClient(timeout=5, verify=_make_tls_context(), trust_env=False) as client:
+                _resp = await client.post(pinned_url, content=payload, headers=headers, extensions=_tls_extensions(wh_url))
                 _status_code = _resp.status_code
                 _success = 200 <= _status_code < 300
         except Exception as exc:

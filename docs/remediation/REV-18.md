@@ -1,6 +1,6 @@
 # REV-18: Async outbound helpers perform blocking DNS work on the event loop
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 18. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -43,3 +43,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:42:08.223124+00:00: start: Move asynchronous helper DNS resolution off the event loop with bounded workers, admission and deadlines.
 
 - 2026-11-30T14:43:29.073265+00:00: verify: 64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16.
+
+- 2026-11-30T14:43:32.996062+00:00: commit: f7cf14761c1d9faabdca07d7da19bc56037546b8

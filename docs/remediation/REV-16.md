@@ -1,6 +1,6 @@
 # REV-16: HTTPS outbound destination validation is not enforced at connection time
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 16. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -45,3 +45,7 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:41:42.939458+00:00: verify: 57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/.
 
 - 2026-11-30T14:41:47.150811+00:00: commit: 5f0ae0d2e861c97847468ce6f154bb4279a6f137
+
+- 2026-11-30T14:43:33.029550+00:00: start: Complete the same HTTPS pinning correction in the separate preview and outgoing webhook callers; reuse the bounded resolver.
+
+- 2026-11-30T14:44:50.796289+00:00: verify: The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log.

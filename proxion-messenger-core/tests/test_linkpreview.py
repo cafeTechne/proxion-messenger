@@ -38,9 +38,10 @@ async def test_fetch_link_preview_success():
         </head>
     </html>
     """
-    respx.get(url).mock(return_value=Response(200, text=html))
+    respx.get("https://93.184.216.34/").mock(return_value=Response(200, text=html))
     
-    preview = await fetch_link_preview(url)
+    with patch("proxion_messenger_core.network.socket.getaddrinfo", return_value=_FAKE_ADDRINFO):
+        preview = await fetch_link_preview(url)
     assert preview["title"] == "Example Domain"
     assert preview["description"] == "This is a test description"
     assert preview["image"] == "https://example.com/image.png"
@@ -50,7 +51,7 @@ async def test_fetch_link_preview_success():
 async def test_fetch_link_preview_fallback_title():
     url = "https://no-og.com"
     html = "<html><head><title>Just a Title</title></head></html>"
-    respx.get(url).mock(return_value=Response(200, text=html))
+    respx.get("https://93.184.216.34/").mock(return_value=Response(200, text=html))
     with patch("proxion_messenger_core.network.socket.getaddrinfo", return_value=_FAKE_ADDRINFO):
         preview = await fetch_link_preview(url)
     assert preview["title"] == "Just a Title"
