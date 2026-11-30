@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-13",
-  "last_completed": "REV-12",
+  "active_task": "REV-14",
+  "last_completed": "REV-13",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -415,16 +415,16 @@
     {
       "id": "REV-13",
       "title": "Visible profile and pairing states still bypass translations",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-13.md",
       "order": 13,
-      "implementation_commit": null,
+      "implementation_commit": "73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2",
       "validation": [
         "48 focused tests passed; profile presence uses translated labels and seven pairing progress states use English/Ukrainian keys. i18n and pseudo-locale checks passed (14 existing draft-locale gap warnings), lint/whitespace passed. Corrected a shared error-key mismatch found by i18n. Evidence: artifacts/remediation/REV-13/."
       ],
       "next_action": "Move user-facing labels to existing/new translation keys and review dynamic text, not just data-i18n attributes or JSON completeness.",
-      "current_action": "48 focused tests passed; profile presence uses translated labels and seven pairing progress states use English/Ukrainian keys. i18n and pseudo-locale checks passed (14 existing draft-locale gap warnings), lint/whitespace passed. Corrected a shared error-key mismatch found by i18n. Evidence: artifacts/remediation/REV-13/.",
-      "updated_utc": "2026-11-30T14:34:09.418878+00:00",
+      "current_action": "73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2",
+      "updated_utc": "2026-11-30T14:34:11.461704+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:33:02.991129+00:00",
@@ -440,18 +440,39 @@
           "utc": "2026-11-30T14:34:09.418878+00:00",
           "operation": "verify",
           "note": "48 focused tests passed; profile presence uses translated labels and seven pairing progress states use English/Ukrainian keys. i18n and pseudo-locale checks passed (14 existing draft-locale gap warnings), lint/whitespace passed. Corrected a shared error-key mismatch found by i18n. Evidence: artifacts/remediation/REV-13/."
+        },
+        {
+          "utc": "2026-11-30T14:34:11.461704+00:00",
+          "operation": "commit",
+          "note": "73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2"
         }
       ]
     },
     {
       "id": "REV-14",
       "title": "Pages deployment is independent of successful application CI",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-14.md",
       "order": 14,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Deploy the exact verified revision/artifact after required checks succeed. Preserve rollback and any configured approvals; record deployed source identity."
+      "validation": [
+        "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/."
+      ],
+      "next_action": "Deploy the exact verified revision/artifact after required checks succeed. Preserve rollback and any configured approvals; record deployed source identity.",
+      "current_action": "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/.",
+      "updated_utc": "2026-11-30T14:35:06.580938+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:34:11.494069+00:00",
+          "operation": "start",
+          "note": "Gate Pages deployment on successful CI for the exact revision and check out that verified revision."
+        },
+        {
+          "utc": "2026-11-30T14:35:06.580938+00:00",
+          "operation": "verify",
+          "note": "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/."
+        }
+      ]
     },
     {
       "id": "REV-15",

@@ -1,6 +1,6 @@
 # REV-13: Visible profile and pairing states still bypass translations
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 13. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -45,3 +45,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:34:04.171187+00:00: action: Fix a shared error-key mismatch exposed by i18n validation, then validate translated dynamic labels and pseudo-locale freshness.
 
 - 2026-11-30T14:34:09.418878+00:00: verify: 48 focused tests passed; profile presence uses translated labels and seven pairing progress states use English/Ukrainian keys. i18n and pseudo-locale checks passed (14 existing draft-locale gap warnings), lint/whitespace passed. Corrected a shared error-key mismatch found by i18n. Evidence: artifacts/remediation/REV-13/.
+
+- 2026-11-30T14:34:11.461704+00:00: commit: 73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2

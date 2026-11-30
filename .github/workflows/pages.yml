@@ -10,13 +10,10 @@ name: Deploy landing page and web app
 # https://cafetechne.github.io/proxion-messenger/ (landing) and /app/ (web app).
 
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
-    paths:
-      - "landing/**"
-      - "web/**"
-      - ".github/workflows/pages.yml"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -29,23 +26,48 @@ concurrency:
 
 jobs:
   deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Skip a revision superseded on main
+        id: current
+        shell: bash
+        env:
+          VERIFIED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          latest=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$latest" = "$VERIFIED_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.current.outputs.deploy == 'true'
         with:
           node-version: "22"
       - name: Assemble site (landing at root, web app under /app)
+        if: steps.current.outputs.deploy == 'true'
         run: |
           mkdir -p _site
           cp -r landing/. _site/
           node web/scripts/build-web.mjs web _site/app
       - uses: actions/configure-pages@v5
+        if: steps.current.outputs.deploy == 'true'
       - uses: actions/upload-pages-artifact@v3
+        if: steps.current.outputs.deploy == 'true'
         with:
           path: _site
       - id: deployment
+        if: steps.current.outputs.deploy == 'true'
         uses: actions/deploy-pages@v4
