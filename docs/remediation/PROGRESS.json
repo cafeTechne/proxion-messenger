@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-06",
-  "last_completed": "GAP-05",
+  "active_task": "GAP-07",
+  "last_completed": "GAP-06",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -921,16 +921,16 @@
     {
       "id": "GAP-06",
       "title": "Native media and local-history portability",
-      "state": "focused_verified",
+      "state": "needs_design",
       "plan": "docs/remediation/GAP-06.md",
       "order": 27,
-      "implementation_commit": null,
+      "implementation_commit": "a1aaf70f5f1b522117d57c3f59999157473d7785",
       "validation": [
         "61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/."
       ],
       "next_action": "Document retention/custody and browser recovery, then test storage eviction, device loss and restore without resetting prepared sends or ratchets.",
-      "current_action": "61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/.",
-      "updated_utc": "2026-11-30T15:01:22.218554+00:00",
+      "current_action": "Browser key/media backup, portable custody and complete device-loss restore need a versioned recovery design. Existing cache-clear preservation is verified; this does not implement restore.",
+      "updated_utc": "2026-11-30T15:01:24.762473+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:59:59.966223+00:00",
@@ -941,18 +941,44 @@
           "utc": "2026-11-30T15:01:22.218554+00:00",
           "operation": "verify",
           "note": "61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/."
+        },
+        {
+          "utc": "2026-11-30T15:01:24.729644+00:00",
+          "operation": "commit",
+          "note": "a1aaf70f5f1b522117d57c3f59999157473d7785"
+        },
+        {
+          "utc": "2026-11-30T15:01:24.762473+00:00",
+          "operation": "defer",
+          "note": "Browser key/media backup, portable custody and complete device-loss restore need a versioned recovery design. Existing cache-clear preservation is verified; this does not implement restore."
         }
       ]
     },
     {
       "id": "GAP-07",
       "title": "Draft language completeness and human review",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-07.md",
       "order": 28,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser."
+      "validation": [
+        "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/."
+      ],
+      "next_action": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser.",
+      "current_action": "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/.",
+      "updated_utc": "2026-11-30T15:02:58.946798+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T15:01:24.794626+00:00",
+          "operation": "start",
+          "note": "Inventory draft-language coverage, validate interpolation placeholders, retain English fallback and preserve explicit native-review requirements."
+        },
+        {
+          "utc": "2026-11-30T15:02:58.946798+00:00",
+          "operation": "verify",
+          "note": "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/."
+        }
+      ]
     },
     {
       "id": "GAP-08",

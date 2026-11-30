@@ -1,6 +1,6 @@
 # GAP-07: Draft language completeness and human review
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 28. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,22 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T15:01:24.794626+00:00: start: Inventory draft-language coverage, validate interpolation placeholders, retain English fallback and preserve explicit native-review requirements.
+
+## Coverage and review boundary
+
+[LOCALE_COVERAGE.json](LOCALE_COVERAGE.json) records exact missing keys against
+the canonical hash. Ukrainian has full key coverage; each of the other 14 draft
+locales currently falls back to English for 187 keys. Do not fill these with
+copied English and label them translated. The checker now rejects placeholder
+changes for all existing translations and missing keys for complete-key locales.
+The real Firefox journey in REV-20 exercised Ukrainian selection/reload and
+plural labels; the final pseudo/RTL smoke remains part of batch acceptance.
+
+A native reviewer must still review dynamic prompts, permission/recovery copy,
+plurals and RTL layouts and record language, revision, reviewer and corrections.
+No native-language approval is inferred from key or browser test success.
+
+- 2026-11-30T15:02:58.946798+00:00: verify: 21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/.

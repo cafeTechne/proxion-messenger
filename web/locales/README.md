@@ -57,9 +57,14 @@ non-`en` gaps, and any remaining hardcoded sink strings.
 
 ## Ukrainian
 
-`uk.json` covers all 1,234 canonical English strings and adds Ukrainian `few`
-and `many` forms alongside `one` and `other`. Placeholder parity is checked by
+`uk.json` covers all canonical English strings and adds Ukrainian `few`
+and `many` forms alongside `one` and `other`. Key and placeholder parity is enforced by `check:i18n` and
 `ukrainian.test.js`; native-language review is still pending, so the picker marks
 the translation as a draft. Russian is no longer shipped or selectable.
 Regional Ukrainian preferences resolve to `uk`; retired/unknown preferences fall
 back to the browser's supported languages and then English.
+
+`_meta.completeKeys: true` makes missing keys fail the checker. All translated
+strings preserve interpolation parameters; plural forms may add `{count}`.
+Other draft locales retain English fallback for untranslated keys. Native review
+is tracked separately in [GAP-07](../../docs/remediation/GAP-07.md).

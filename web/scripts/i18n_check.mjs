@@ -20,6 +20,7 @@ import { readFileSync, existsSync, readdirSync } from 'fs';
 import { resolve, dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { execFileSync } from 'child_process';
+import { localeCoverage } from './locale-policy.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WEB = resolve(HERE, '..');
@@ -127,9 +128,12 @@ for (const f of LOCALE_FILES) {
   if (code === 'en' || code === 'qps') continue;
   const data = loadLocale(code);
   if (!data) continue;
-  const have = new Set(Object.keys(data).filter(k => k !== '_meta'));
-  const missing = [...enKeys].filter(k => !have.has(k));
-  if (missing.length) warn(`${code}.json missing ${missing.length} key(s), e.g. ${missing.slice(0, 3).join(', ')}`);
+    const { missing, placeholderMismatches } = localeCoverage(en, data);
+    if (missing.length) {
+        const report = data._meta?.completeKeys ? fail : warn;
+        report(`${code}.json missing ${missing.length} key(s), e.g. ${missing.slice(0, 3).join(', ')}`);
+    }
+    for (const key of placeholderMismatches) fail(`${code}.json["${key}"] changes interpolation parameters`);
 }
 
 // ── qps freshness → FAIL ────────────────────────────────────────────────────

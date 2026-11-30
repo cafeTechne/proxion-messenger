@@ -1,6 +1,6 @@
 # GAP-06: Native media and local-history portability
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_design. Created from the application review at `46d3ea2`.
 Order: 27. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -59,3 +59,7 @@ This gap remains needs_design after the local boundary checks; no crypto state
 was reset, exported or replaced to manufacture a successful recovery result.
 
 - 2026-11-30T15:01:22.218554+00:00: verify: 61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/.
+
+- 2026-11-30T15:01:24.729644+00:00: commit: a1aaf70f5f1b522117d57c3f59999157473d7785
+
+- 2026-11-30T15:01:24.762473+00:00: defer: Browser key/media backup, portable custody and complete device-loss restore need a versioned recovery design. Existing cache-clear preservation is verified; this does not implement restore.
