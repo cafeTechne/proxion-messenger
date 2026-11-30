@@ -1,6 +1,6 @@
 # GAP-11: Static OIDC configuration
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 32. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -52,3 +52,5 @@ bases. See [static hosting instructions](../SELF_HOSTING.md). Actual provider
 sign-in on a new host remains part of GAP-01, not a property of JSON validation.
 
 - 2026-11-30T15:21:57.746214+00:00: verify: 23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/.
+
+- 2026-11-30T15:22:00.335383+00:00: commit: a2dfc60758e4d14f52ba86b7910e3682b7c82669

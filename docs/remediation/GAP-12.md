@@ -1,6 +1,6 @@
 # GAP-12: Monolithic host and incomplete proof of absence
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 33. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,23 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T15:22:00.369095+00:00: start: Extract a bounded local-history settings seam, add host lifecycle tests and remove the test-config format warning; retain independent protocol review as a separate limitation.
+
+## Bounded extraction and evidence limits
+
+Local-history confirmation/storage feedback now has its own settings module and
+host lifecycle tests. They exercise failure/retry, replacement account, delayed
+completion and duplicate confirmation callbacks. The composition root only wires
+the control. Actual-page startup tests (REV-03), real markup gate identifiers
+(REV-02), local provider journeys and the final required browser groups complement
+these tests. The earlier preview/webhook and local-data extractions also remove
+duplicate host behavior. This does not complete a wholesale main/gateway rewrite.
+
+The Vitest config uses an explicit ESM extension, and browser build inputs have
+canonical LF checkout rules so provenance is stable across checkouts. Independent
+protocol/cryptographic review and physical/provider acceptance remain separate;
+passing tests do not prove that every possible bug is absent.
+
+- 2026-11-30T15:23:51.691079+00:00: verify: 65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/.

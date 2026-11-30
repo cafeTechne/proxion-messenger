@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-11",
-  "last_completed": "GAP-10",
+  "active_task": "GAP-12",
+  "last_completed": "GAP-11",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1101,16 +1101,16 @@
     {
       "id": "GAP-11",
       "title": "Static OIDC configuration",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/GAP-11.md",
       "order": 32,
-      "implementation_commit": null,
+      "implementation_commit": "a2dfc60758e4d14f52ba86b7910e3682b7c82669",
       "validation": [
         "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/."
       ],
       "next_action": "Document and test per-host client ID/redirect configuration if arbitrary static hosting is claimed.",
-      "current_action": "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/.",
-      "updated_utc": "2026-11-30T15:21:57.746214+00:00",
+      "current_action": "a2dfc60758e4d14f52ba86b7910e3682b7c82669",
+      "updated_utc": "2026-11-30T15:22:00.335383+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:20:26.714790+00:00",
@@ -1121,18 +1121,39 @@
           "utc": "2026-11-30T15:21:57.746214+00:00",
           "operation": "verify",
           "note": "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/."
+        },
+        {
+          "utc": "2026-11-30T15:22:00.335383+00:00",
+          "operation": "commit",
+          "note": "a2dfc60758e4d14f52ba86b7910e3682b7c82669"
         }
       ]
     },
     {
       "id": "GAP-12",
       "title": "Monolithic host and incomplete proof of absence",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-12.md",
       "order": 33,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Prioritize reproduced findings, then extract bounded integration seams and strengthen actual-page error-path tests. Keep independent protocol/cryptographic review distinct from unit-test counts."
+      "validation": [
+        "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/."
+      ],
+      "next_action": "Prioritize reproduced findings, then extract bounded integration seams and strengthen actual-page error-path tests. Keep independent protocol/cryptographic review distinct from unit-test counts.",
+      "current_action": "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/.",
+      "updated_utc": "2026-11-30T15:23:51.691079+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T15:22:00.369095+00:00",
+          "operation": "start",
+          "note": "Extract a bounded local-history settings seam, add host lifecycle tests and remove the test-config format warning; retain independent protocol review as a separate limitation."
+        },
+        {
+          "utc": "2026-11-30T15:23:51.691079+00:00",
+          "operation": "verify",
+          "note": "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/."
+        }
+      ]
     }
   ]
 }

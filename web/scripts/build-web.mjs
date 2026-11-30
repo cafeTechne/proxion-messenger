@@ -73,7 +73,7 @@ export function injectWebHead(html, { csp = WEB_CSP } = {}) {
 // Files and dirs that must not ship in the static build.
 const DENY = new Set([
     'node_modules', 'scripts', 'visual-baseline', 'vendor-src',
-    'package.json', 'package-lock.json', 'eslint.config.mjs', 'vitest.config.js',
+    'package.json', 'package-lock.json', 'eslint.config.mjs', 'vitest.config.js', 'vitest.config.mjs',
     'README.md', 'solid-authn.provenance.json',
 ]);
 function _skip(src) {

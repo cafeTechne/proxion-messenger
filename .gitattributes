@@ -1,0 +1,8 @@
+# Canonical bytes for browser build provenance and cross-platform checkouts.
+web/*.js text eol=lf
+web/*.json text eol=lf
+web/*.jsonld text eol=lf
+web/*.html text eol=lf
+web/scripts/*.mjs text eol=lf
+web/vendor-src/*.js text eol=lf
+web/locales/*.json text eol=lf

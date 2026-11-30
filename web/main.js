@@ -1,5 +1,6 @@
 import { createNotificationNavigation, consumeNotificationUrl } from './notification-navigation.js';
 import { resetLocalData, LOCAL_DATABASES } from './local-data.js';
+import { createHistorySettings } from './history-settings.js';
 import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
@@ -2240,15 +2241,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         const _clearDmHistBtn = document.getElementById("settings-clear-dm-history-btn");
         if (_clearDmHistBtn) {
-            _clearDmHistBtn.onclick = () => {
-                const scope = _referenceScope();
-                showConfirm(t('confirm.clearDmHistory'), async () => {
-                    if (scope !== _referenceScope()) return;
-                    const cleared = await dmHistoryClearAll();
-                    if (scope !== _referenceScope()) return;
-                    showToast(t(cleared ? 'dm.historyCleared' : 'common.updateFailed'), cleared ? 'success' : 'error');
-                }, null, { title: t('confirm.clearDmHistory.title'), confirmLabel: t('confirm.clearDmHistory.verb'), danger: true });
-            };
+            _clearDmHistBtn.onclick = createHistorySettings({ getScope: _referenceScope,
+                clearHistory: dmHistoryClearAll, showConfirm, showToast }).requestClear;
         }
 
         // playNotificationSound / requestNotifPermission / showOsNotification:
