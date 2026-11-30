@@ -42,6 +42,10 @@ pythonpath = ["src"]
 addopts = "-v --tb=short"
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+filterwarnings = [
+    "error::RuntimeWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]
 markers = [
     "integration: requires running external services (CSS pod, etc.)",
     "e2e: end-to-end tests using real WebSocket connections (run with: pytest tests/e2e/)",

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import time
 import pytest
+from taskharness import captured_coroutines
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -109,8 +110,7 @@ async def test_ban_relays_to_federated_gateways(gateway):
     gateway._store.add_room_member(room_id, owner)
     gateway._store.add_federated_room_member(room_id, "did:key:zBob", "https://bob.example.com")
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_ban_member(owner_ws, {
             "room_id": room_id, "webid": "did:key:zTarget", "reason": "spam",
         })

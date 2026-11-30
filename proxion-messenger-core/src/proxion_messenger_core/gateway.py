@@ -7,6 +7,7 @@ import os
 import secrets
 import time
 import httpx
+import inspect
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -3077,6 +3078,10 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             headers = getattr(websocket, "request_headers", None)
         if headers is None or not hasattr(headers, "get"):
             return False
+        # This is a synchronous handshake check. An async header adapter cannot
+        # establish direct-loopback trust and must not create an unawaited call.
+        if inspect.iscoroutinefunction(headers.get):
+            return True
         try:
             return self._request_is_proxied(lambda n: headers.get(n))
         except Exception:

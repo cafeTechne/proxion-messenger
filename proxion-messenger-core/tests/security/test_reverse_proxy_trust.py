@@ -215,6 +215,14 @@ def test_ws_proxied_socket_is_not_tunnel_owner(monkeypatch):
     assert not gw._is_tunnel_owner(proxied)
 
 
+def test_async_header_adapter_is_not_called_by_synchronous_handshake_check():
+    from unittest.mock import AsyncMock
+    getter = AsyncMock()
+    ws = types.SimpleNamespace(request=types.SimpleNamespace(headers=types.SimpleNamespace(get=getter)))
+    assert _bare_gw()._ws_is_proxied(ws) is True
+    getter.assert_not_called()
+
+
 @pytest.mark.asyncio
 async def test_message_edits_refused_over_tunnel_without_token(tmp_path):
     # Even a request that looks fully local is refused while the tunnel is live.

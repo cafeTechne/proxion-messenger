@@ -3,6 +3,7 @@ from __future__ import annotations
 import base64
 import json
 import pytest
+from taskharness import captured_coroutines
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -139,8 +140,7 @@ async def test_file_offer_relays_when_recipient_remote(gateway):
     gateway.clients.add(sender)
     gateway._peer_gateway_urls["did:key:zBob"] = "https://bob.example.com"
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_file_offer(sender, {
             "to_webid": "did:key:zBob", "file_id": "f5",
             "filename": "doc.pdf", "mime_type": "application/pdf",

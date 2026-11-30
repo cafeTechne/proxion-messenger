@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import socket
 import threading
+import asyncio
 
 import pytest
 
@@ -59,6 +60,15 @@ def test_shutdown_all_stops_threads_and_frees_the_port(tmp_path):
     )
     gw = ProxionGateway(agent=AgentState.generate(), dm_clients={},
                         room_memberships={}, config=cfg, read_state=ReadState())
+    cleaned = threading.Event()
+    serve_http = gw._serve_http
+    async def tracked_http(*args):
+        try:
+            await serve_http(*args)
+        finally:
+            await asyncio.sleep(0)
+            cleaned.set()
+    gw._serve_http = tracked_http
 
     before = threading.active_count()
     handle = gwharness.serve_gateway(gw, ws_port, http_port)
@@ -68,6 +78,7 @@ def test_shutdown_all_stops_threads_and_frees_the_port(tmp_path):
     assert gwharness.shutdown_all() >= 1
     handle.thread.join(timeout=5)
     assert not handle.thread.is_alive(), "gateway thread outlived shutdown_all"
+    assert cleaned.is_set(), "HTTP cancellation cleanup was not awaited"
     assert threading.active_count() <= before, "thread leaked past shutdown"
 
 

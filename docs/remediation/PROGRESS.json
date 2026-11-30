@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-07",
-  "last_completed": "GAP-06",
+  "active_task": "GAP-08",
+  "last_completed": "GAP-07",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -957,16 +957,16 @@
     {
       "id": "GAP-07",
       "title": "Draft language completeness and human review",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-07.md",
       "order": 28,
-      "implementation_commit": null,
+      "implementation_commit": "c9d134cb8e6188e7b2032fe944ce24bc4edfeea8",
       "validation": [
         "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/."
       ],
       "next_action": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser.",
-      "current_action": "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/.",
-      "updated_utc": "2026-11-30T15:02:58.946798+00:00",
+      "current_action": "Native-language review is not available here. Ukrainian automated parity passes; 14 draft locales still intentionally use English fallback for the recorded 187 untranslated keys each.",
+      "updated_utc": "2026-11-30T15:03:02.394018+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:01:24.794626+00:00",
@@ -977,18 +977,54 @@
           "utc": "2026-11-30T15:02:58.946798+00:00",
           "operation": "verify",
           "note": "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/."
+        },
+        {
+          "utc": "2026-11-30T15:03:02.351161+00:00",
+          "operation": "commit",
+          "note": "c9d134cb8e6188e7b2032fe944ce24bc4edfeea8"
+        },
+        {
+          "utc": "2026-11-30T15:03:02.394018+00:00",
+          "operation": "external",
+          "note": "Native-language review is not available here. Ukrainian automated parity passes; 14 draft locales still intentionally use English fallback for the recorded 187 untranslated keys each."
         }
       ]
     },
     {
       "id": "GAP-08",
       "title": "Unclean asynchronous teardown",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-08.md",
       "order": 29,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Attribute warnings to fixtures versus production task ownership; await cleanup and add a regression budget for new unraisable/unawaited warnings."
+      "validation": [
+        "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/."
+      ],
+      "next_action": "Attribute warnings to fixtures versus production task ownership; await cleanup and add a regression budget for new unraisable/unawaited warnings.",
+      "current_action": "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/.",
+      "updated_utc": "2026-11-30T15:14:02.527136+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T15:03:02.438663+00:00",
+          "operation": "start",
+          "note": "Attribute full-suite asynchronous teardown warnings before changing cleanup ownership or warning budgets."
+        },
+        {
+          "utc": "2026-11-30T15:08:00.474655+00:00",
+          "operation": "action",
+          "note": "Fresh baseline passed 4969 tests with 226 warnings: 204 async header-mock calls, 11 captured task coroutines and 11 unawaited HTTP-server cleanup exceptions. Fix these owners and enforce zero new runtime/unraisable warnings."
+        },
+        {
+          "utc": "2026-11-30T15:13:17.879481+00:00",
+          "operation": "action",
+          "note": "First strict full run had zero warnings but exposed one room-restart fixture exceeding its stop deadline. Bound the fixture WebSocket close handshake, then rerun that restart and the complete strict suite; retain the failed run."
+        },
+        {
+          "utc": "2026-11-30T15:14:02.527136+00:00",
+          "operation": "verify",
+          "note": "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/."
+        }
+      ]
     },
     {
       "id": "GAP-09",

@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import pytest
+from taskharness import captured_coroutines
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -49,8 +50,7 @@ async def test_delete_relays_to_federated_gateways(gateway):
     gateway._store.save_message(msg_id, room_id, "local_room", caller_webid, "Alice",
                                 "hello", datetime.now(timezone.utc).isoformat())
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_delete_local_message(ws, {
             "message_id": msg_id, "thread_id": room_id,
         })
@@ -74,8 +74,7 @@ async def test_edit_relays_to_federated_gateways(gateway):
     gateway._store.save_message(msg_id, room_id, "local_room", caller_webid, "Alice",
                                 "original", datetime.now(timezone.utc).isoformat())
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_edit_local_message(ws, {
             "message_id": msg_id, "thread_id": room_id, "content": "edited!",
         })

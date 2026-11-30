@@ -88,6 +88,8 @@ class GatewayHandle:
                 pass  # loop already closed
         if self.thread is not None:
             self.thread.join(timeout=timeout)
+            if self.thread.is_alive():
+                raise RuntimeError("gateway fixture thread did not stop")
 
 
 def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
@@ -117,7 +119,10 @@ def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
         async def _serve():
             stop = asyncio.Event()
             handle._stop_event = stop
-            async with websockets.serve(gw.handle_client, "127.0.0.1", ws_port) as server:
+            # stop() may run synchronously on the client test's event-loop
+            # thread. Do not wait ten seconds for that paused client to answer
+            # the close handshake before releasing the fixture's sockets.
+            async with websockets.serve(gw.handle_client, "127.0.0.1", ws_port, close_timeout=0.5) as server:
                 if ws_port == 0:
                     # Bound by the OS, so no other process can take it between
                     # picking and binding. Keep the gateway's config in step.
@@ -133,6 +138,7 @@ def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
                 finally:
                     if http_task is not None:
                         http_task.cancel()
+                        await asyncio.gather(http_task, return_exceptions=True)
 
         try:
             loop.run_until_complete(_serve())
@@ -141,9 +147,14 @@ def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
             handle.ready.set()                # unblock the waiter; it checks .error
         finally:
             try:
+                pending = asyncio.all_tasks(loop)
+                for task in pending:
+                    task.cancel()
+                if pending:
+                    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                loop.run_until_complete(loop.shutdown_asyncgens())
+            finally:
                 loop.close()
-            except Exception:
-                pass
 
     handle.thread = threading.Thread(target=_run, daemon=True)
     if auto_shutdown:
@@ -188,13 +199,16 @@ start_gateway = serve_gateway
 def shutdown_all(timeout: float = 5.0) -> int:
     """Stop every gateway started since the last drain. Returns how many."""
     stopped = 0
+    failures = []
     while _REGISTRY:
         handle = _REGISTRY.pop()
         try:
             handle.stop(timeout=timeout)
             stopped += 1
-        except Exception:
-            pass
+        except Exception as exc:
+            failures.append(exc)
+    if failures:
+        raise RuntimeError("gateway fixture shutdown failed") from failures[0]
     return stopped
 
 

@@ -1,6 +1,6 @@
 # GAP-07: Draft language completeness and human review
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 28. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -56,3 +56,7 @@ plurals and RTL layouts and record language, revision, reviewer and corrections.
 No native-language approval is inferred from key or browser test success.
 
 - 2026-11-30T15:02:58.946798+00:00: verify: 21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/.
+
+- 2026-11-30T15:03:02.351161+00:00: commit: c9d134cb8e6188e7b2032fe944ce24bc4edfeea8
+
+- 2026-11-30T15:03:02.394018+00:00: external: Native-language review is not available here. Ukrainian automated parity passes; 14 draft locales still intentionally use English fallback for the recorded 187 untranslated keys each.

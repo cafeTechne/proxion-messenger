@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import pytest
+from taskharness import captured_coroutines
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -44,8 +45,7 @@ async def test_add_reaction_relays_to_federated_gateways(gateway):
     gateway._store.add_room_member(room_id, sender_webid)
     gateway._store.add_federated_room_member(room_id, "did:key:zBob", "https://bob.example.com")
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_add_reaction(ws, {
             "room_id": room_id, "message_id": "msg-1", "emoji": "👍",
         })
@@ -67,8 +67,7 @@ async def test_remove_reaction_relays_to_federated_gateways(gateway):
     gateway._store.add_federated_room_member(room_id, "did:key:zBob", "https://bob.example.com")
     gateway._store.save_reaction(room_id, "msg-1", "👍", sender_webid)
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_remove_reaction(ws, {
             "room_id": room_id, "message_id": "msg-1", "emoji": "👍",
         })

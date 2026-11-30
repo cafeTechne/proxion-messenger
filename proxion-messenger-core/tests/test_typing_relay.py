@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import pytest
+from taskharness import captured_coroutines
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -74,7 +75,7 @@ async def test_set_presence_relays_to_known_peer_gateways(gateway):
 
     with patch.object(gateway, "_relay_ephemeral", new_callable=AsyncMock) as mock_relay:
         mock_relay.return_value = None
-        with patch("asyncio.create_task") as mock_task:
+        with captured_coroutines():
             await gateway._handle_set_presence(ws, {"status": "online"})
             # create_task should be called for the relay (no exception is success)
 

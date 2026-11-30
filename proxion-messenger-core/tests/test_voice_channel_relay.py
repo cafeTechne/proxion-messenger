@@ -2,6 +2,7 @@
 from __future__ import annotations
 import json
 import pytest
+from taskharness import captured_coroutines
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -73,8 +74,7 @@ async def test_local_join_notifies_remote_members_via_relay(gateway):
         "members": {remote_webid: {"ws": None, "gateway_url": "https://bob.example.com"}}
     }
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_join_voice_channel(local_ws, {"channel_id": channel_id})
 
     # Should have relayed to Bob's gateway
@@ -184,8 +184,7 @@ async def test_joiner_join_pins_host_gateway_did(gateway):
     # prior federation). channel_id is NOT a local room here → joiner path.
     gateway._peer_gateway_urls[_HOST_DID] = _HOST_URL
 
-    tasks = []
-    with patch("asyncio.create_task", side_effect=lambda c: tasks.append(c) or MagicMock()):
+    with captured_coroutines() as tasks:
         await gateway._handle_join_voice_channel(ws, {"channel_id": channel_id})
 
     channel = gateway._voice_channels.get(channel_id)
