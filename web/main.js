@@ -25,7 +25,7 @@ import { podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetCont
          reconcileRoomHistory, podWriteRoomDescriptor, podReadRoomDescriptor,
          podReadRoomDescriptorVersion, podWriteRoomDescriptorVersion,
          podListOwnedRoomDescriptors, podEnsureProfileName,
-         podEnsureDmInbox, podDropDm, podReadDmDrops, podDeleteDmDrop, podDmDropExists,
+         podEnsureDmInbox, podDropDm, podReadDmDrops, podDeleteDmDrop, podDmDropExists, podInboxDiagnostics,
          podWritePresence, podReadPresence, presenceUrlFor,
          podEnsureCallInbox, podDropSignal, podReadSignals, podDeleteSignal,
          podEnsureJoinInbox, podDropJoin, podReadJoins, podDeleteJoin,
@@ -1698,6 +1698,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             crossRooms = _createCrossRooms(crossMode);
             window.proxionCrossRooms = crossRooms;   // for smokes
         }
+        window.proxionInboxDiagnostics = () => transport.mode === 'web'
+            ? podInboxDiagnostics() : crossMode?.bridge?.io?.podInboxDiagnostics() || [];
         // Pod rooms on desktop: rooms in a browser-build user's pod that we
         // joined, and rooms we host in our own pod for them. Same Long Chat as
         // the browser build, through the gateway's pod bridge.

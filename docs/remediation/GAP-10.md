@@ -1,6 +1,6 @@
 # GAP-10: Historical empty ACP inbox resource
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 31. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,24 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T15:17:32.758209+00:00: start: Add content-free inbox read diagnostics for empty or unreadable resources while preserving them for retry and investigation.
+
+## Recurrence diagnostics
+
+`window.proxionInboxDiagnostics()` returns at most 50 recent failure-metadata
+records for the current account, in browser and gateway-pod modes. Records hold
+only inbox kind, an in-memory opaque resource number, HTTP status, declared
+length, observed character count, reason, occurrence count and time. They contain
+no resource URL, sender identity, token or payload. Account/root changes clear
+the records; they are not persisted. The collector makes no extra request and
+never deletes unreadable resources. Combine its output with the GAP-01 deployed
+revision/active-worker record and a redacted network observation on recurrence.
+
+Tests cover empty and malformed bodies, repeated observations, bounded storage,
+account changes and retained inbox objects. The historical ACP zero-byte resource
+has not recurred or acquired a confirmed cause. A clean later ACP run cannot
+close that historical root-cause question; this task completes safe diagnostics.
+
+- 2026-11-30T15:20:02.959219+00:00: verify: 93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.

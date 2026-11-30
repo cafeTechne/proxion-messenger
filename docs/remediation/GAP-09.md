@@ -1,6 +1,6 @@
 # GAP-09: Python/Rust advisories and packaged desktop
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 30. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -62,3 +62,7 @@ actual binary SBOM and installer/update/rollback evidence remain open. Browser
 Pages publication is independent of this native-release gate.
 
 - 2026-11-30T15:17:28.991234+00:00: verify: OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json.
+
+- 2026-11-30T15:17:32.692827+00:00: commit: a90103bf64d00a29f31421a3caec640f243fed9e
+
+- 2026-11-30T15:17:32.725370+00:00: external: Local input audit completed, but the Rust graph has unresolved records and is not cleared for a new native release. Rust build/applicability upgrades, non-registry source review, release-binary SBOM and physical installer/updater/keychain evidence remain unavailable. Native publication is gated.

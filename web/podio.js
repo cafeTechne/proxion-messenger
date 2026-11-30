@@ -94,23 +94,56 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
     const _root = () => storageRoot() || null;
     const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, _root());   // SSRF gate
     let _presenceAclWritten = false;
+    let diagnosticOwner = '', diagnosticSerial = 0;
+    const inboxDiagnostics = [], diagnosticIds = new Map();
+    function syncDiagnosticOwner() {
+        const owner = JSON.stringify([_loggedIn(), _root(), webId()]);
+        if (owner !== diagnosticOwner) {
+            diagnosticOwner = owner; diagnosticSerial = 0;
+            inboxDiagnostics.length = 0; diagnosticIds.clear();
+        }
+    }
+    function recordInboxRead(path, url, metadata) {
+        syncDiagnosticOwner();
+        if (!diagnosticIds.has(url)) {
+            if (diagnosticIds.size >= MAX_DROPS) diagnosticIds.delete(diagnosticIds.keys().next().value);
+            diagnosticIds.set(url, ++diagnosticSerial);
+        }
+        const resource = diagnosticIds.get(url);
+        const prior = inboxDiagnostics.find(row => row.resource === resource && row.reason === metadata.reason && row.status === metadata.status);
+        if (prior) { prior.count++; prior.observed_at = new Date().toISOString(); return; }
+        inboxDiagnostics.push({ inbox: path.split('/')[1], resource, ...metadata, count: 1, observed_at: new Date().toISOString() });
+        if (inboxDiagnostics.length > 50) inboxDiagnostics.shift();
+    }
+    function podInboxDiagnostics() {
+        syncDiagnosticOwner();
+        return inboxDiagnostics.map(row => ({ ...row }));
+    }
 
     // Fetch and JSON-parse an attacker-controlled pod document with a byte cap, so a
     // giant body cannot be buffered into memory and hang the tab. Checks
     // Content-Length first, then the actual text length, before JSON.parse.
     // Returns the parsed value, or null when the response is not ok or exceeds
     // maxBytes. Network errors propagate so callers keep their own logging/fallback.
-    async function fetchJsonCapped(url, opts = {}, maxBytes = MAX_POD_JSON_BYTES) {
-        const res = await fetch(url, opts);
-        if (!res || !res.ok) return null;
-        const len = Number(res.headers?.get?.('content-length'));
-        if (Number.isFinite(len) && len > maxBytes) return null;
-        if (typeof res.text === 'function') {
-            const text = await res.text();
-            if (text.length > maxBytes) return null;
-            return JSON.parse(text);
-        }
-        return await res.json();
+    async function fetchJsonCapped(url, opts = {}, maxBytes = MAX_POD_JSON_BYTES, observe = () => {}) {
+        let status = 0, declared = null, chars = null, recorded = false;
+        const emit = reason => { recorded = true; try { observe({ reason, status, declared, chars }); } catch { /* Diagnostics never change reads. */ } };
+        try {
+            const res = await fetch(url, opts);
+            status = Number.isInteger(res?.status) ? res.status : 0;
+            if (!res || !res.ok) { emit('http'); return null; }
+            const rawLength = res.headers?.get?.('content-length');
+            const len = rawLength == null ? NaN : Number(rawLength);
+            declared = Number.isSafeInteger(len) && len >= 0 ? len : null;
+            if (len > maxBytes) { emit('oversize'); return null; }
+            if (typeof res.text === 'function') {
+                const text = await res.text(); chars = text.length;
+                if (text.length > maxBytes) { emit('oversize'); return null; }
+                if (!text.trim()) { emit('empty'); return null; }
+                try { return JSON.parse(text); } catch (error) { emit('json'); throw error; }
+            }
+            try { return await res.json(); } catch (error) { emit('json'); throw error; }
+        } catch (error) { if (!recorded) emit(status ? 'read' : 'network'); throw error; }
     }
 
     // The access-control resource for a URL and the server's model ('wac' / 'acp'),
@@ -204,10 +237,11 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
         if (!root || !_loggedIn()) return [];
         const owner = webId();
         const current = () => _loggedIn() && _root() === root && webId() === owner;
+        const observe = url => metadata => { if (current()) recordInboxRead(path, url, metadata); };
         const inbox = root.replace(/\/?$/, '/') + path;
         let urls = [];
         try {
-            const json = await fetchJsonCapped(inbox, { headers: { Accept: 'application/ld+json' }, ...(strict ? { redirect: 'error' } : {}) }, MAX_POD_LISTING_BYTES);
+            const json = await fetchJsonCapped(inbox, { headers: { Accept: 'application/ld+json' }, ...(strict ? { redirect: 'error' } : {}) }, MAX_POD_LISTING_BYTES, observe(inbox));
             if (!json) return [];
             if (!current()) return [];
             urls = parseInboxListing(json, inbox);
@@ -223,7 +257,7 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
             try {
                 // Each dropped item is attacker-authored (the box is public-Append), so bound
                 // its body before parse the same way the listing above is bounded.
-                const item = await fetchJsonCapped(url, { headers: { Accept: 'application/json' }, ...(strict ? { redirect: 'error' } : {}) });
+                const item = await fetchJsonCapped(url, { headers: { Accept: 'application/json' }, ...(strict ? { redirect: 'error' } : {}) }, MAX_POD_JSON_BYTES, observe(url));
                 if (!current()) return [];
                 if (item != null) out.push({ url, item });
             } catch { /* skip one unreadable drop */ }
@@ -572,7 +606,7 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
     }
 
     return {
-        fetchJsonCapped, discoverAccessControl, putInboxAcl,
+        fetchJsonCapped, discoverAccessControl, putInboxAcl, podInboxDiagnostics,
         podPublishIdentityAcl, podPublishSigner, podFetchPeerSigner,
         podEnsureDmInbox: () => _ensureDropBox(DM_INBOX_PATH, 'DM inbox'),
         podDropDm: (recipientPodRoot, envelope) => _dropTo(recipientPodRoot, DM_INBOX_PATH, envelope),

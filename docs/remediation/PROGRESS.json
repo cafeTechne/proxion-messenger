@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-09",
-  "last_completed": "GAP-08",
+  "active_task": "GAP-10",
+  "last_completed": "GAP-09",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1034,16 +1034,16 @@
     {
       "id": "GAP-09",
       "title": "Python/Rust advisories and packaged desktop",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-09.md",
       "order": 30,
-      "implementation_commit": null,
+      "implementation_commit": "a90103bf64d00a29f31421a3caec640f243fed9e",
       "validation": [
         "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json."
       ],
       "next_action": "Audit the actual release dependency sets and binaries separately; verify install, update signature, rollback, keychain and platform permissions if desktop is to be supported.",
-      "current_action": "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json.",
-      "updated_utc": "2026-11-30T15:17:28.991234+00:00",
+      "current_action": "Local input audit completed, but the Rust graph has unresolved records and is not cleared for a new native release. Rust build/applicability upgrades, non-registry source review, release-binary SBOM and physical installer/updater/keychain evidence remain unavailable. Native publication is gated.",
+      "updated_utc": "2026-11-30T15:17:32.725370+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:14:05.914118+00:00",
@@ -1054,18 +1054,44 @@
           "utc": "2026-11-30T15:17:28.991234+00:00",
           "operation": "verify",
           "note": "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json."
+        },
+        {
+          "utc": "2026-11-30T15:17:32.692827+00:00",
+          "operation": "commit",
+          "note": "a90103bf64d00a29f31421a3caec640f243fed9e"
+        },
+        {
+          "utc": "2026-11-30T15:17:32.725370+00:00",
+          "operation": "external",
+          "note": "Local input audit completed, but the Rust graph has unresolved records and is not cleared for a new native release. Rust build/applicability upgrades, non-registry source review, release-binary SBOM and physical installer/updater/keychain evidence remain unavailable. Native publication is gated."
         }
       ]
     },
     {
       "id": "GAP-10",
       "title": "Historical empty ACP inbox resource",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-10.md",
       "order": 31,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated."
+      "validation": [
+        "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/."
+      ],
+      "next_action": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated.",
+      "current_action": "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.",
+      "updated_utc": "2026-11-30T15:20:02.959219+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T15:17:32.758209+00:00",
+          "operation": "start",
+          "note": "Add content-free inbox read diagnostics for empty or unreadable resources while preserving them for retry and investigation."
+        },
+        {
+          "utc": "2026-11-30T15:20:02.959219+00:00",
+          "operation": "verify",
+          "note": "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/."
+        }
+      ]
     },
     {
       "id": "GAP-11",

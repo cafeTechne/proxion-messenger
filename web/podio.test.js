@@ -23,6 +23,33 @@ function io(fetch, { loggedIn = true, root = ROOT } = {}) {
 }
 
 describe('createPodIo', () => {
+    it('caps malformed-resource diagnostics while preserving all inbox objects', async () => {
+        const listing = JSON.stringify({ contains: Array.from({ length: 70 }, (_, n) => ({ '@id': ROOT + 'proxion/dm-inbox/' + n })) });
+        const fetch = vi.fn(async url => url.endsWith('/dm-inbox/') ? res(200, listing) : res(200, 'private invalid JSON'));
+        const p = io(fetch);
+        expect(await p.podReadDmDrops()).toEqual([]);
+        expect(p.podInboxDiagnostics()).toHaveLength(50);
+        expect(p.podInboxDiagnostics().every(row => row.reason === 'json')).toBe(true);
+        expect(JSON.stringify(p.podInboxDiagnostics())).not.toContain('private invalid');
+        expect(fetch).toHaveBeenCalledTimes(71);
+    });
+    it('records bounded empty/unreadable metadata without removing or disclosing inbox resources', async () => {
+        let owner = ME;
+        const listing = JSON.stringify({ contains: [{ '@id': ROOT + 'proxion/dm-inbox/private-name?token=secret' }] });
+        const fetch = vi.fn(async url => url.endsWith('/dm-inbox/') ? res(200, listing) : res(200, '', { 'Content-Length': '0' }));
+        const p = createPodIo({ fetch, isLoggedIn: () => true, storageRoot: () => ROOT, webId: () => owner });
+        expect(await p.podReadDmDrops()).toEqual([]);
+        expect(await p.podReadDmDrops()).toEqual([]);
+        const rows = p.podInboxDiagnostics();
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ reason: 'empty', status: 200, declared: 0, chars: 0, count: 2 });
+        expect(JSON.stringify(rows)).not.toMatch(/private-name|secret|https:|alice/);
+        expect(fetch.mock.calls.every(([, options]) => !options.method || options.method === 'GET')).toBe(true);
+        rows[0].reason = 'mutated';
+        expect(p.podInboxDiagnostics()[0].reason).toBe('empty');
+        owner = 'https://other.example/profile/card#me';
+        expect(p.podInboxDiagnostics()).toEqual([]);
+    });
     it.each([[200, true], [404, false], [410, false], [302, null], [401, null], [403, null], [429, null], [503, null]])('checks own DM metadata without treating status %s as an empty inbox', async (status, exists) => {
         const fetch = vi.fn(async () => res(status)), p = io(fetch);
         const url = ROOT + 'proxion/dm-inbox/drop';

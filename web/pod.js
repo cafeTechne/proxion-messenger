@@ -970,6 +970,7 @@ export function podEnsureDmInbox() { return _io.podEnsureDmInbox(); }
 export function podDropDm(recipientPodRoot, envelope) { return _io.podDropDm(recipientPodRoot, envelope); }
 /** Read our DM inbox: returns [{ url, envelope }]. */
 export function podReadDmDrops() { return _io.podReadDmDrops(); }
+export function podInboxDiagnostics() { return _io.podInboxDiagnostics(); }
 export function podDeleteDmDrop(url) { return _io.podDeleteDmDrop(url); }
 export function podDmDropExists(url) { return _io.podDmDropExists(url); }
 
