@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-02",
-  "last_completed": "REV-01",
+  "active_task": "REV-06",
+  "last_completed": "REV-02",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -167,16 +167,16 @@
     {
       "id": "REV-02",
       "title": "Import Data escapes browser feature gating",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-02.md",
       "order": 5,
-      "implementation_commit": null,
+      "implementation_commit": "a23c9d3c787c3d4e655b4fa93b19cae4710da9a6",
       "validation": [
         "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/."
       ],
       "next_action": "Update gating against actual markup and validate gated identifiers using the real page. Decide whether to hide the entire gateway data-transfer group.",
-      "current_action": "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/.",
-      "updated_utc": "2026-11-30T14:28:47.626752+00:00",
+      "current_action": "a23c9d3c787c3d4e655b4fa93b19cae4710da9a6",
+      "updated_utc": "2026-11-30T14:29:08.107239+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:28:26.253201+00:00",
@@ -187,18 +187,39 @@
           "utc": "2026-11-30T14:28:47.626752+00:00",
           "operation": "verify",
           "note": "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/."
+        },
+        {
+          "utc": "2026-11-30T14:29:08.107239+00:00",
+          "operation": "commit",
+          "note": "a23c9d3c787c3d4e655b4fa93b19cae4710da9a6"
         }
       ]
     },
     {
       "id": "REV-06",
       "title": "Denied preference storage can interrupt message rendering",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-06.md",
       "order": 6,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Separate optional display/read-marker preferences from essential rendering and handle storage failures without abandoning the row."
+      "validation": [
+        "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/."
+      ],
+      "next_action": "Separate optional display/read-marker preferences from essential rendering and handle storage failures without abandoning the row.",
+      "current_action": "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/.",
+      "updated_utc": "2026-11-30T14:29:42.071191+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:29:08.138264+00:00",
+          "operation": "start",
+          "note": "Isolate optional storage failures from essential message rendering."
+        },
+        {
+          "utc": "2026-11-30T14:29:42.071191+00:00",
+          "operation": "verify",
+          "note": "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/."
+        }
+      ]
     },
     {
       "id": "REV-07",

@@ -1,6 +1,6 @@
 # REV-06: Denied preference storage can interrupt message rendering
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 6. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -38,5 +38,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:29:08.138264+00:00: start: Isolate optional storage failures from essential message rendering.
+
+- 2026-11-30T14:29:42.071191+00:00: verify: 103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/.

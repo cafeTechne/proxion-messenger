@@ -114,6 +114,15 @@ describe('scrollToBottom', () => {
 });
 
 describe('renderMessage (buffer tracking)', () => {
+  it.each(['getItem', 'setItem'])('keeps incoming messages visible when preference %s fails', method => {
+    els['message-feed'] = mkEl({ scrollHeight: 500, clientHeight: 500 });
+    global.localStorage[method] = () => { throw Error('storage unavailable'); };
+    const r = make();
+    expect(() => r.renderMessage({ message_id: 'storage-failure', thread_id: 'room-1',
+      from_webid: 'did:key:zBob', content: 'Still visible', local: true, timestamp: new Date().toISOString() })).not.toThrow();
+    expect(host.messageMap['storage-failure'].content).toBe('Still visible');
+    expect(els['message-feed']._children.some(el => el.id === 'msg-storage-failure')).toBe(true);
+  });
   it('buffers a new message into allMessages + messageMap and renders reactions', () => {
     els['message-feed'] = mkEl({ scrollHeight: 500, clientHeight: 500 }); // at-bottom
     const renderReactions = vi.fn();

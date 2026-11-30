@@ -1,6 +1,6 @@
 # REV-02: Import Data escapes browser feature gating
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 5. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -44,3 +44,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:28:26.253201+00:00: start: Align import gating with the real page and validate every gated control identifier against markup.
 
 - 2026-11-30T14:28:47.626752+00:00: verify: 140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/.
+
+- 2026-11-30T14:29:08.107239+00:00: commit: a23c9d3c787c3d4e655b4fa93b19cae4710da9a6
