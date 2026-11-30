@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-03",
-  "last_completed": "GAP-02",
+  "active_task": "GAP-04",
+  "last_completed": "GAP-03",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -823,16 +823,16 @@
     {
       "id": "GAP-03",
       "title": "Real networks and OS integration",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-03.md",
       "order": 24,
-      "implementation_commit": null,
+      "implementation_commit": "94b3595e485bf9d94fa4b880661933f710e5dc02",
       "validation": [
         "Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded."
       ],
       "next_action": "Verify allow/deny/late permission, hangup/redial, two real networks, direct/relay diagnostics and foreground notification activation.",
-      "current_action": "Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded.",
-      "updated_utc": "2026-11-30T14:58:56.131536+00:00",
+      "current_action": "Physical capture devices, trusted OS interaction and two real networks are unavailable here. Prepared cases remain not_run; local fake-capture success does not close them.",
+      "updated_utc": "2026-11-30T14:58:58.445005+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:58:56.084626+00:00",
@@ -843,18 +843,44 @@
           "utc": "2026-11-30T14:58:56.131536+00:00",
           "operation": "verify",
           "note": "Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded."
+        },
+        {
+          "utc": "2026-11-30T14:58:58.413203+00:00",
+          "operation": "commit",
+          "note": "94b3595e485bf9d94fa4b880661933f710e5dc02"
+        },
+        {
+          "utc": "2026-11-30T14:58:58.445005+00:00",
+          "operation": "external",
+          "note": "Physical capture devices, trusted OS interaction and two real networks are unavailable here. Prepared cases remain not_run; local fake-capture success does not close them."
         }
       ]
     },
     {
       "id": "GAP-04",
       "title": "WebID DM action parity",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-04.md",
       "order": 25,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Decide which capabilities the MVP promises; keep unsupported controls accurately gated before implementing a new protocol."
+      "validation": [
+        "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/."
+      ],
+      "next_action": "Decide which capabilities the MVP promises; keep unsupported controls accurately gated before implementing a new protocol.",
+      "current_action": "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/.",
+      "updated_utc": "2026-11-30T14:59:32.737710+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:58:58.479965+00:00",
+          "operation": "start",
+          "note": "Verify and record the browser MVP exclusion for WebID-DM action parity; preserve functional supported DM paths."
+        },
+        {
+          "utc": "2026-11-30T14:59:32.737710+00:00",
+          "operation": "verify",
+          "note": "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/."
+        }
+      ]
     },
     {
       "id": "GAP-05",

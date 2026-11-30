@@ -1,6 +1,6 @@
 # GAP-04: WebID DM action parity
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 25. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,20 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:58:58.479965+00:00: start: Verify and record the browser MVP exclusion for WebID-DM action parity; preserve functional supported DM paths.
+
+## Browser MVP scope
+
+Retain the existing WebID-DM exclusions for this browser MVP: editing,
+delete-for-everyone, reactions, pins, scheduling and disappearing messages.
+This does not implement those protocols or declare parity with native DMs.
+Supported WebID-DM work remains friendship, encrypted exchange, scoped history,
+attachments/voice notes and one-to-one calls. Gateway cross-mode conversations
+inherit the same limits. The [maintained matrix](../CAPABILITIES.md) records
+this boundary; conversation capability checks must guard both entry and submit.
+A future parity change requires its own signed/versioned protocol and browser,
+primary/linked-device, reload and mixed-version acceptance before exposing UI.
+
+- 2026-11-30T14:59:32.737710+00:00: verify: Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/.

@@ -1,6 +1,6 @@
 # GAP-03: Real networks and OS integration
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 24. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -56,3 +56,7 @@ account/conversation. Browser closed-app push remains outside the MVP boundary.
 All real capture and real-network results remain not_run.
 
 - 2026-11-30T14:58:56.131536+00:00: verify: Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded.
+
+- 2026-11-30T14:58:58.413203+00:00: commit: 94b3595e485bf9d94fa4b880661933f710e5dc02
+
+- 2026-11-30T14:58:58.445005+00:00: external: Physical capture devices, trusted OS interaction and two real networks are unavailable here. Prepared cases remain not_run; local fake-capture success does not close them.
