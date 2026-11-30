@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-09",
-  "last_completed": "REV-08",
+  "active_task": "REV-10",
+  "last_completed": "REV-09",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -291,16 +291,16 @@
     {
       "id": "REV-09",
       "title": "Reentrant confirmation replacement can orphan a caller",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-09.md",
       "order": 9,
-      "implementation_commit": null,
+      "implementation_commit": "de4b83c5f93397a61ba6f90a68b0170cb57ea6a1",
       "validation": [
         "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/."
       ],
       "next_action": "Make replacement reentrancy-safe and define which request wins. Settle every displaced owner exactly once without clearing a newer owner's handlers.",
-      "current_action": "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/.",
-      "updated_utc": "2026-11-30T14:31:36.516442+00:00",
+      "current_action": "de4b83c5f93397a61ba6f90a68b0170cb57ea6a1",
+      "updated_utc": "2026-11-30T14:31:38.706279+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:31:24.421857+00:00",
@@ -311,18 +311,39 @@
           "utc": "2026-11-30T14:31:36.516442+00:00",
           "operation": "verify",
           "note": "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/."
+        },
+        {
+          "utc": "2026-11-30T14:31:38.706279+00:00",
+          "operation": "commit",
+          "note": "de4b83c5f93397a61ba6f90a68b0170cb57ea6a1"
         }
       ]
     },
     {
       "id": "REV-10",
       "title": "Push reachability host classification is inaccurate",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-10.md",
       "order": 10,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Use URL-aware literal IP classification and exact private-host suffix rules; keep notification permission, registration and reachability as separate states."
+      "validation": [
+        "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/."
+      ],
+      "next_action": "Use URL-aware literal IP classification and exact private-host suffix rules; keep notification permission, registration and reachability as separate states.",
+      "current_action": "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/.",
+      "updated_utc": "2026-11-30T14:32:12.932183+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:31:38.738347+00:00",
+          "operation": "start",
+          "note": "Classify literal private addresses and local DNS suffixes accurately for push reachability."
+        },
+        {
+          "utc": "2026-11-30T14:32:12.932183+00:00",
+          "operation": "verify",
+          "note": "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/."
+        }
+      ]
     },
     {
       "id": "REV-11",

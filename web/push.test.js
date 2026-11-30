@@ -3,6 +3,12 @@ import { describe, it, expect, vi } from 'vitest';
 import { isPrivateHost, closedAppPushStatus, createPush } from './push.js';
 
 describe('isPrivateHost', () => {
+    it('distinguishes DNS names from IPv6 prefixes and covers the link-local range', () => {
+        for (const h of ['fc.example.com', 'fd.example.com', 'fe80.example.com', 'fca.example.com']) expect(isPrivateHost(h)).toBe(false);
+        for (const h of ['[fe90::1]', 'fea0::1', 'febf::123', '[fc00::1]', 'localhost.', 'printer.local.']) expect(isPrivateHost(h)).toBe(true);
+        expect(isPrivateHost('[2001:4860:4860::8888]')).toBe(false);
+        expect(isPrivateHost('not/a/host')).toBe(true);
+    });
     it('treats loopback, private, and mDNS hosts as unreachable', () => {
         for (const h of ['localhost', 'x.local', '127.0.0.1', '::1', '[::1]',
             '10.0.0.5', '192.168.1.20', '172.16.4.1', '172.31.255.1', '169.254.1.1', '0.0.0.0']) {

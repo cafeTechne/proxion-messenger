@@ -9,25 +9,16 @@
 // createPush({ getSocket }) — getSocket returns the reassignable host socket.
 
 import { gatewayUrl } from './util.js';
+import { isPrivatePodHost } from './ssrf.js';
 
 // A host that a remote pod's CSS could never POST (loopback / private / mDNS). If the
 // app is served from such an origin, the gateway is not publicly reachable, so
 // closed-app push via the R77 webhook cannot arrive.
 export function isPrivateHost(host) {
-    const h = String(host || "").toLowerCase().replace(/^\[|\]$/g, "");
-    if (!h) return true;
-    if (h === "localhost" || h.endsWith(".local") || h.endsWith(".localhost")) return true;
-    if (h === "::1" || h.startsWith("fc") || h.startsWith("fd") || h.startsWith("fe80")) return true;
-    const m = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-    if (m) {
-        const a = +m[1], b = +m[2];
-        if (a === 10 || a === 127) return true;
-        if (a === 192 && b === 168) return true;
-        if (a === 172 && b >= 16 && b <= 31) return true;
-        if (a === 169 && b === 254) return true;    // link-local
-        if (a === 0) return true;
-    }
-    return false;
+    const h = String(host || '').trim().toLowerCase().replace(/\.$/, '');
+    if (!h || /[/@?#]/.test(h)) return true;
+    const authority = h.includes(':') && !h.startsWith('[') ? `[${h}]` : h;
+    return isPrivatePodHost(`https://${authority}/`);
 }
 
 // Whether an invitation can reach the user with the app CLOSED:
