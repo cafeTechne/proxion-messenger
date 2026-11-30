@@ -403,3 +403,19 @@ describe('nameWithIdTag', () => {
     expect(nameWithIdTag('', did)).not.toContain('z6Mk');
   });
 });
+
+describe('optional sidebar preference recovery', () => {
+  it.each(['{', 'null', '{}', '[1]', '[""]', JSON.stringify(Array(1001).fill('peer'))])('contains malformed or unbounded data: %s', async raw => {
+    const { readStringListPreference } = await import('./util.js');
+    const values = new Map([['sidebar', raw], ['identity', 'keep'], ['history', 'keep']]);
+    const onInvalid = vi.fn();
+    expect(readStringListPreference('sidebar', {storage:{getItem:k=>values.get(k),removeItem:k=>values.delete(k)},onInvalid})).toEqual([]);
+    expect(values.get('identity')).toBe('keep'); expect(values.get('history')).toBe('keep');
+    expect(values.has('sidebar')).toBe(false); expect(onInvalid).toHaveBeenCalledOnce();
+  });
+  it('retains valid lists and contains unavailable storage', async () => {
+    const { readStringListPreference } = await import('./util.js');
+    expect(readStringListPreference('key',{storage:{getItem:()=> '["a","b","a"]'}})).toEqual(['a','b']);
+    expect(readStringListPreference('key',{storage:{getItem(){throw Error('denied');},removeItem(){throw Error('denied');}}})).toEqual([]);
+  });
+});

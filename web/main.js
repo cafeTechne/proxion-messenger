@@ -44,7 +44,7 @@ import {
     escHtml, formatTimestamp, webidColor, renderMarkdown, markdownToPlain, didIdTag, dmFallbackName, nameWithIdTag, timeAgo,
     expireLabel as _expireLabel, u8ToB64 as _u8ToB64, b64ToU8 as _b64ToU8, scrollBehavior,
     composerEnterAction, isCoarsePointer, supportsFieldSizing, canShareLinks, shareLink,
-    gatewayUrl, gatewayHttpBase,
+    gatewayUrl, gatewayHttpBase, readStringListPreference,
 } from './util.js';
 import { createFileTransfer } from './filetransfer.js';
 import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
@@ -541,7 +541,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         let messageMap = {}; // id -> msg object
         let currentRoomMembers = []; // [{ webid, display_name, status }] for @mention autocomplete
         const roomTopics = new Map(); // room_id -> topic, shown under the room name
-        let mutedThreads = new Set(JSON.parse(localStorage.getItem("proxion_muted_threads") || "[]"));
+        let sidebarPreferenceFailed = false;
+        const readSidebarPreference = key => readStringListPreference(key, { onInvalid: () => { sidebarPreferenceFailed = true; } });
+        let mutedThreads = new Set(readSidebarPreference('proxion_muted_threads'));
         // Per-connection connect bookkeeping (connection.js planThreadCatchUp /
         // createRateRetry): threads whose history this socket already refetched,
         // and retries of reads the gateway refused with E_RATE.
@@ -2122,7 +2124,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Invitation ids the gateway last listed as still pending (its full list,
         // sent on connect); null until then and in the browser build.
         let _gatewayPendingInvites = null;
-        let hiddenDms = new Set(JSON.parse(localStorage.getItem("proxion_hidden_dms") || "[]"));
+        let hiddenDms = new Set(readSidebarPreference('proxion_hidden_dms'));
+        if (sidebarPreferenceFailed) showToast(t('common.updateFailed'), 'error');
         localStorage.removeItem("theme"); // stale key from removed light-mode feature
         const _local_rooms = {};
         // R106: rooms we JOINED (they live on the owner's pod). roomId ->

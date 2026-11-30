@@ -357,3 +357,23 @@ export function b64ToU8(b64) {
     for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
     return u8;
 }
+
+// Optional sidebar lists must not prevent startup or erase unrelated storage.
+export function readStringListPreference(key, { storage, onInvalid = () => {} } = {}) {
+    let raw;
+    try {
+        storage = storage === undefined ? globalThis.localStorage : storage;
+        raw = storage?.getItem(key);
+        if (raw == null) return [];
+        if (typeof raw !== 'string' || raw.length > 512 * 1024) throw Error('invalid_preference');
+        const values = JSON.parse(raw);
+        if (!Array.isArray(values) || values.length > 1000
+            || values.some(value => typeof value !== 'string' || !value || value.length > 4096)) throw Error('invalid_preference');
+        return [...new Set(values)];
+    } catch {
+        // Only the failed optional preference may be retired, never account data.
+        try { storage?.removeItem(key); } catch { /* unavailable storage remains session-only */ }
+        try { onInvalid(); } catch { /* feedback cannot block startup */ }
+        return [];
+    }
+}
