@@ -198,7 +198,7 @@ export function createTabLock({
             stealing = true;
             try { return await _acquire({ steal: true }); } finally { stealing = false; }
         })();
-        takeoverInFlight.finally(() => { takeoverInFlight = null; });
+        takeoverInFlight.then(() => { takeoverInFlight = null; }, () => { takeoverInFlight = null; });
         return takeoverInFlight;
     }
 
@@ -264,10 +264,18 @@ export function showTabNotice({ doc = globalThis.document, t, onUseHere }) {
     btn.id = 'tab-notice-use-here';
     btn.className = 'btn btn--accent btn--lg';
     btn.textContent = t('tab.useHere');
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
+        if (btn.disabled) return;
         btn.disabled = true;
         btn.textContent = t('tab.switching');
-        onUseHere();
+        let granted = false;
+        try { granted = await onUseHere() === true; } catch { /* Retry remains available. */ }
+        if (!granted) {
+            btn.disabled = false;
+            btn.textContent = t('tab.useHere');
+            body.setAttribute('role', 'status');
+            body.textContent = t('tab.switchFailed');
+        }
     });
     const row = doc.createElement('div');
     row.className = 'btn-row modal__footer';

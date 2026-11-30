@@ -9765,7 +9765,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // the "Connecting..." placeholder beside the notice.
                     const _u = document.getElementById('username');
                     if (_u) _u.textContent = localStorage.getItem('proxion_display_name') || '';
-                    showTabNotice({ t, onUseHere: () => { tabLock.takeover(); } });
+                    showTabNotice({ t, onUseHere: () => tabLock.takeover() });
                     const code = new URLSearchParams(window.location.search).get('join');
                     if (code && parseInvite(code) && await tabLock.forwardInvite(code) && !tabLock.isLeader()) {
                         _forwardedRoomInvite = code;

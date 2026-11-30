@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-06",
-  "last_completed": "REV-02",
+  "active_task": "REV-07",
+  "last_completed": "REV-06",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -198,16 +198,16 @@
     {
       "id": "REV-06",
       "title": "Denied preference storage can interrupt message rendering",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-06.md",
       "order": 6,
-      "implementation_commit": null,
+      "implementation_commit": "05f9ba9b47916d4bf657363ac6a1f0ebf4e799ae",
       "validation": [
         "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/."
       ],
       "next_action": "Separate optional display/read-marker preferences from essential rendering and handle storage failures without abandoning the row.",
-      "current_action": "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/.",
-      "updated_utc": "2026-11-30T14:29:42.071191+00:00",
+      "current_action": "05f9ba9b47916d4bf657363ac6a1f0ebf4e799ae",
+      "updated_utc": "2026-11-30T14:29:44.237168+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:29:08.138264+00:00",
@@ -218,18 +218,39 @@
           "utc": "2026-11-30T14:29:42.071191+00:00",
           "operation": "verify",
           "note": "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/."
+        },
+        {
+          "utc": "2026-11-30T14:29:44.237168+00:00",
+          "operation": "commit",
+          "note": "05f9ba9b47916d4bf657363ac6a1f0ebf4e799ae"
         }
       ]
     },
     {
       "id": "REV-07",
       "title": "Failed tab takeover leaves Use here permanently disabled",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-07.md",
       "order": 7,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Handle false/rejected results in the host and notice, restore the action when appropriate, and preserve the one-active-tab invariant."
+      "validation": [
+        "34 focused tests passed: false/rejected takeover re-enables retry, successful retry stays busy until leadership boot, and existing lock handoff tests preserve one leader. Lint/whitespace passed. Browser smoke retained for final batch. Evidence: artifacts/remediation/REV-07/."
+      ],
+      "next_action": "Handle false/rejected results in the host and notice, restore the action when appropriate, and preserve the one-active-tab invariant.",
+      "current_action": "34 focused tests passed: false/rejected takeover re-enables retry, successful retry stays busy until leadership boot, and existing lock handoff tests preserve one leader. Lint/whitespace passed. Browser smoke retained for final batch. Evidence: artifacts/remediation/REV-07/.",
+      "updated_utc": "2026-11-30T14:30:21.450654+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:29:44.267459+00:00",
+          "operation": "start",
+          "note": "Make unsuccessful tab takeover retryable without allowing a second active app."
+        },
+        {
+          "utc": "2026-11-30T14:30:21.450654+00:00",
+          "operation": "verify",
+          "note": "34 focused tests passed: false/rejected takeover re-enables retry, successful retry stays busy until leadership boot, and existing lock handoff tests preserve one leader. Lint/whitespace passed. Browser smoke retained for final batch. Evidence: artifacts/remediation/REV-07/."
+        }
+      ]
     },
     {
       "id": "REV-08",

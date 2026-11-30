@@ -269,7 +269,7 @@ describe('connection gated on the tab lock', () => {
 });
 
 describe('tab notice', () => {
-    it('shows a dialog whose button takes over', () => {
+    it.each(['false', 'reject'])('permits retry after a %s takeover result', async failure => {
         const made = [];
         const mk = (tag) => {
             const e = { tag, children: [], attrs: {}, listeners: {}, setAttribute(k, v) { this.attrs[k] = v; },
@@ -277,14 +277,20 @@ describe('tab notice', () => {
             made.push(e); return e;
         };
         const doc = { body: mk('body'), getElementById: () => null, createElement: mk };
-        const onUseHere = vi.fn();
+        const onUseHere = vi.fn().mockImplementationOnce(() => failure === 'reject' ? Promise.reject(Error('unavailable')) : false).mockResolvedValue(true);
         const el = showTabNotice({ doc, t: (k) => k, onUseHere });
         expect(el.attrs.role).toBe('dialog');
         const btn = made.find((e) => e.id === 'tab-notice-use-here');
         expect(btn.textContent).toBe('tab.useHere');
-        btn.listeners.click();
-        expect(onUseHere).toHaveBeenCalled();
+        const first = btn.listeners.click();
         expect(btn.disabled).toBe(true);
+        await first;
+        expect(onUseHere).toHaveBeenCalled();
+        expect(btn.disabled).toBe(false);
+        expect(btn.textContent).toBe('tab.useHere');
+        await btn.listeners.click();
+        expect(btn.disabled).toBe(true);
+        expect(onUseHere).toHaveBeenCalledTimes(2);
     });
 });
 

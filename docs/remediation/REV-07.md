@@ -1,6 +1,6 @@
 # REV-07: Failed tab takeover leaves Use here permanently disabled
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 7. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -38,5 +38,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:29:44.267459+00:00: start: Make unsuccessful tab takeover retryable without allowing a second active app.
+
+- 2026-11-30T14:30:21.450654+00:00: verify: 34 focused tests passed: false/rejected takeover re-enables retry, successful retry stays busy until leadership boot, and existing lock handoff tests preserve one leader. Lint/whitespace passed. Browser smoke retained for final batch. Evidence: artifacts/remediation/REV-07/.
