@@ -78,6 +78,24 @@ jobs:
         # only (no bare `python`), unlike actions/setup-python.
         run: python3 -m pip install "pyinstaller==6.19.0" && python3 -m pip install -e "./proxion-messenger-core[gateway]" && python3 build_sidecar.py
 
+      # Audit the installed inputs for this platform before publishing anything.
+      # Unknown/incomplete results and advisory records fail this gate.
+      - name: Audit release dependency inputs
+        if: matrix.os != 'macos-15-intel'
+        run: python scripts/audit_dependency_inputs.py --cargo-lock tauri-app/src-tauri/Cargo.lock --out artifacts/release-input-audit.json
+
+      - name: Audit release dependency inputs (Catalina-compatible)
+        if: matrix.os == 'macos-15-intel'
+        run: python3 scripts/audit_dependency_inputs.py --cargo-lock tauri-app/src-tauri/Cargo.lock --out artifacts/release-input-audit.json
+
+      - name: Retain dependency input audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-input-audit-${{ matrix.os }}
+          path: artifacts/release-input-audit.json
+          if-no-files-found: error
+
       # A sidecar can build and still die on launch (an unbundled dependency),
       # so start it once before it ships.
       - name: Check the sidecar starts

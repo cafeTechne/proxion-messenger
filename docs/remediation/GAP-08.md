@@ -1,6 +1,6 @@
 # GAP-08: Unclean asynchronous teardown
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 29. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -62,3 +62,5 @@ the suite rather than being hidden. Final full-suite counts are recorded below.
 - 2026-11-30T15:13:17.879481+00:00: action: First strict full run had zero warnings but exposed one room-restart fixture exceeding its stop deadline. Bound the fixture WebSocket close handshake, then rerun that restart and the complete strict suite; retain the failed run.
 
 - 2026-11-30T15:14:02.527136+00:00: verify: Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/.
+
+- 2026-11-30T15:14:05.881294+00:00: commit: 96e4709b94616297f09c3d0df57a1db0f365a4e9

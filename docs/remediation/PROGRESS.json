@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-08",
-  "last_completed": "GAP-07",
+  "active_task": "GAP-09",
+  "last_completed": "GAP-08",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -993,16 +993,16 @@
     {
       "id": "GAP-08",
       "title": "Unclean asynchronous teardown",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/GAP-08.md",
       "order": 29,
-      "implementation_commit": null,
+      "implementation_commit": "96e4709b94616297f09c3d0df57a1db0f365a4e9",
       "validation": [
         "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/."
       ],
       "next_action": "Attribute warnings to fixtures versus production task ownership; await cleanup and add a regression budget for new unraisable/unawaited warnings.",
-      "current_action": "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/.",
-      "updated_utc": "2026-11-30T15:14:02.527136+00:00",
+      "current_action": "96e4709b94616297f09c3d0df57a1db0f365a4e9",
+      "updated_utc": "2026-11-30T15:14:05.881294+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:03:02.438663+00:00",
@@ -1023,18 +1023,39 @@
           "utc": "2026-11-30T15:14:02.527136+00:00",
           "operation": "verify",
           "note": "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/."
+        },
+        {
+          "utc": "2026-11-30T15:14:05.881294+00:00",
+          "operation": "commit",
+          "note": "96e4709b94616297f09c3d0df57a1db0f365a4e9"
         }
       ]
     },
     {
       "id": "GAP-09",
       "title": "Python/Rust advisories and packaged desktop",
-      "state": "needs_external_evidence",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-09.md",
       "order": 30,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Audit the actual release dependency sets and binaries separately; verify install, update signature, rollback, keychain and platform permissions if desktop is to be supported."
+      "validation": [
+        "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json."
+      ],
+      "next_action": "Audit the actual release dependency sets and binaries separately; verify install, update signature, rollback, keychain and platform permissions if desktop is to be supported.",
+      "current_action": "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json.",
+      "updated_utc": "2026-11-30T15:17:28.991234+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T15:14:05.914118+00:00",
+          "operation": "start",
+          "note": "Audit exact installed Python and locked Rust dependency versions, keeping actual release-binary and physical installer evidence separate."
+        },
+        {
+          "utc": "2026-11-30T15:17:28.991234+00:00",
+          "operation": "verify",
+          "note": "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json."
+        }
+      ]
     },
     {
       "id": "GAP-10",

@@ -1,0 +1,642 @@
+{
+  "checked_at": "2026-11-30T15:14:53.502854+00:00",
+  "scope": "installed Python environment and all registry packages in Cargo.lock, not release binaries",
+  "complete": true,
+  "cargo_lock_sha256": "fc3ccca70e5e644a7c0d90584cda37dba1fa29fca7af3339fd08831e0ca9688f",
+  "python_packages_queried": 42,
+  "python_packages_with_records": 0,
+  "rust_package_versions_queried": 590,
+  "affected_locked_package_versions": [
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "chrono"
+      },
+      "version": "0.4.45",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0543",
+          "modified": "2026-11-17T10:15:02.344223Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "derivative"
+      },
+      "version": "2.2.0",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2024-0388",
+          "modified": "2024-11-10T13:34:40Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "fxhash"
+      },
+      "version": "0.2.1",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2025-0057",
+          "modified": "2025-09-05T19:09:01Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "glib"
+      },
+      "version": "0.15.12",
+      "advisories": [
+        {
+          "id": "GHSA-wrw7-89jp-8q8g",
+          "modified": "2025-10-28T06:29:26.473225Z"
+        },
+        {
+          "id": "RUSTSEC-2024-0429",
+          "modified": "2025-10-28T06:29:26.473225Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "h2"
+      },
+      "version": "0.3.27",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0258",
+          "modified": "2026-10-12T18:00:10.934581Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "instant"
+      },
+      "version": "0.1.13",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2024-0384",
+          "modified": "2024-11-10T13:10:28Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "proc-macro-error"
+      },
+      "version": "1.0.4",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2024-0370",
+          "modified": "2026-06-07T20:00:03.923932Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "rand"
+      },
+      "version": "0.7.3",
+      "advisories": [
+        {
+          "id": "GHSA-cq8v-f236-94qc",
+          "modified": "2026-09-10T03:50:43.958966Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0097",
+          "modified": "2026-07-17T16:00:04.554426Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "rustix"
+      },
+      "version": "1.1.5",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0486",
+          "modified": "2026-11-11T08:45:02.466292Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "rustls-pemfile"
+      },
+      "version": "1.0.4",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2025-0134",
+          "modified": "2025-12-05T19:07:59.622592Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "tokio"
+      },
+      "version": "1.53.1",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0386",
+          "modified": "2026-10-23T14:45:03.847864Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "url"
+      },
+      "version": "2.5.8",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0592",
+          "modified": "2026-11-22T10:00:02.260974Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zbus_names"
+      },
+      "version": "2.6.1",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0371",
+          "modified": "2026-10-17T15:30:02.407875Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zbus_names"
+      },
+      "version": "4.3.4",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0371",
+          "modified": "2026-10-17T15:30:02.407875Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zip"
+      },
+      "version": "0.6.6",
+      "advisories": [
+        {
+          "id": "GHSA-8hxf-qr8p-62x4",
+          "modified": "2026-11-17T10:26:09.858808Z"
+        },
+        {
+          "id": "GHSA-m665-v7pm-7grj",
+          "modified": "2026-11-17T10:26:05.424821Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0367",
+          "modified": "2026-10-16T23:30:02.392172Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0368",
+          "modified": "2026-10-16T23:30:02.383750Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0369",
+          "modified": "2026-10-16T23:30:02.387698Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0429",
+          "modified": "2026-11-02T10:00:02.471399Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0545",
+          "modified": "2026-11-17T10:15:02.908131Z"
+        },
+        {
+          "id": "RUSTSEC-2026-0548",
+          "modified": "2026-11-17T10:15:03.072952Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zvariant"
+      },
+      "version": "3.15.2",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0370",
+          "modified": "2026-10-17T15:30:02.390032Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zvariant"
+      },
+      "version": "5.15.0",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0370",
+          "modified": "2026-10-17T15:30:02.390032Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zvariant_derive"
+      },
+      "version": "3.15.2",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0372",
+          "modified": "2026-10-17T15:30:02.394812Z"
+        }
+      ],
+      "complete": true
+    },
+    {
+      "package": {
+        "ecosystem": "crates.io",
+        "name": "zvariant_derive"
+      },
+      "version": "5.15.0",
+      "advisories": [
+        {
+          "id": "RUSTSEC-2026-0372",
+          "modified": "2026-10-17T15:30:02.394812Z"
+        }
+      ],
+      "complete": true
+    }
+  ],
+  "advisory_records": [
+    {
+      "id": "GHSA-8hxf-qr8p-62x4",
+      "summary": "zip: AES Entry HMAC Authentication Bypass on Premature EOF",
+      "severity": "MODERATE",
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "CVE-2026-115906",
+        "RUSTSEC-2026-0545"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "id": "GHSA-cq8v-f236-94qc",
+      "summary": "Rand is unsound with a custom logger using rand::rng()",
+      "severity": "LOW",
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "RUSTSEC-2026-0097"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "0.10.1",
+        "0.8.6",
+        "0.9.3"
+      ]
+    },
+    {
+      "id": "GHSA-m665-v7pm-7grj",
+      "summary": "zip: Critical Parser Differential & Security Control Bypass via Dual-Header Inconsistencies (Zip Cloaking) Leading to Arbitrary File Overwrite & RCE",
+      "severity": "CRITICAL",
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "CVE-2026-115905",
+        "RUSTSEC-2026-0548"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.5"
+      ]
+    },
+    {
+      "id": "GHSA-wrw7-89jp-8q8g",
+      "summary": "Unsoundness in `Iterator` and `DoubleEndedIterator` impls for `glib::VariantStrIter`",
+      "severity": "MODERATE",
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "RUSTSEC-2024-0429"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "0.20.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2024-0370",
+      "summary": "proc-macro-error is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2024-0384",
+      "summary": "`instant` is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2024-0388",
+      "summary": "`derivative` is unmaintained; consider using an alternative",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2024-0429",
+      "summary": "Unsoundness in `Iterator` and `DoubleEndedIterator` impls for `glib::VariantStrIter`",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-wrw7-89jp-8q8g"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "0.20.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2025-0057",
+      "summary": "fxhash - no longer maintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2025-0134",
+      "summary": "rustls-pemfile is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2026-0097",
+      "summary": "Rand is unsound with a custom logger using `rand::rng()`",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-cq8v-f236-94qc"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "0.10.1",
+        "0.8.6",
+        "0.9.3"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0258",
+      "summary": "h2 unbounded empty DATA frames",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-q83h-524g-xf6h"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "0.4.16"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0367",
+      "summary": " Insecure Preservation of SUID/SGID Bits during ZIP Extraction Leading to Potential Privilege Escalation",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-vv5m-jxxh-4627"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0368",
+      "summary": "zip: `ZipArchive::extract` creates symbolic links whose attacker-controlled targets are outside the destination directory",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-4v9h-p7m9-rh26"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0369",
+      "summary": "ZipStreamReader::extract() and ZipArchive::extract() apply Unix permissions through symlinks without confining the target",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-4684-h2q9-2vcp"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0370",
+      "summary": "`zvariant` is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2026-0371",
+      "summary": "`zbus_names` is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2026-0372",
+      "summary": "`zvariant_derive` is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2026-0386",
+      "summary": "`AsyncFd::new` and related constructors violate I/O safety",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": [
+        "1.51.6",
+        "1.53.3"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0429",
+      "summary": "zip: `ZipArchive::extract` aborts the process on a symlink entry with a large declared size",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "CVE-2026-115909",
+        "GHSA-q7v9-x93c-xqv3"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0486",
+      "summary": "xattr functions mark unwritten bytes as initialized when given a zero-length buffer",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-jh2m-fhpj-3vr7"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "1.1.6"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0543",
+      "summary": "chrono is unmaintained",
+      "severity": null,
+      "classification": "maintenance",
+      "aliases": [],
+      "withdrawn": null,
+      "fixed_versions": []
+    },
+    {
+      "id": "RUSTSEC-2026-0545",
+      "summary": "AES entries returned without checking their authentication code when the data ends early or is empty",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "CVE-2026-115906",
+        "GHSA-8hxf-qr8p-62x4"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.0"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0548",
+      "summary": "`ZipStreamReader` extracts entries under local-header names that can differ from the central directory",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "CVE-2026-115905",
+        "GHSA-m665-v7pm-7grj"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "9.0.5"
+      ]
+    },
+    {
+      "id": "RUSTSEC-2026-0592",
+      "summary": "Stack overflow in `Url::origin()` on nested `blob:` URLs",
+      "severity": null,
+      "classification": "advisory_requires_applicability_review",
+      "aliases": [
+        "GHSA-hrj5-67jp-wqp9"
+      ],
+      "withdrawn": null,
+      "fixed_versions": [
+        "2.5.9"
+      ]
+    }
+  ],
+  "publication_policy": "Release jobs now query their installed Python dependencies and the locked Rust graph before publication, failing on advisory records or incomplete scans. The current Rust graph is not cleared for a new release.",
+  "remaining": [
+    "Rust applicability and supported dependency/Tauri upgrades need build validation; there is no Rust toolchain in this workspace.",
+    "The installed Linux test environment is not an SBOM of a released sidecar.",
+    "Installer, updater signatures/rollback, keychain and OS permission acceptance remain not_run on physical release platforms.",
+    "Non-registry git plugins and the local application need separate source/commit review; the registry scan does not cover those sources."
+  ],
+  "source": "https://google.github.io/osv.dev/post-v1-querybatch/",
+  "excluded_non_registry_sources": [
+    {
+      "name": "proxion-messenger-core",
+      "reason": "local project, not a published dependency"
+    },
+    {
+      "name": "proxion-messenger-core",
+      "reason": "local project, not a published dependency"
+    },
+    {
+      "name": "proxion-app",
+      "reason": "non-registry source requires separate review"
+    },
+    {
+      "name": "tauri-plugin-autostart",
+      "reason": "non-registry source requires separate review"
+    },
+    {
+      "name": "tauri-plugin-single-instance",
+      "reason": "non-registry source requires separate review"
+    }
+  ]
+}

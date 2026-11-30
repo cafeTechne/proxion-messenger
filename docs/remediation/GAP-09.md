@@ -1,6 +1,6 @@
 # GAP-09: Python/Rust advisories and packaged desktop
 
-Status: needs_external_evidence. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 30. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,7 +37,28 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
 
 This item needs deployment/account, physical device, real-network or release-environment evidence. Local preparation can proceed; final acceptance remains open.
+
+- 2026-11-30T15:14:05.914118+00:00: start: Audit exact installed Python and locked Rust dependency versions, keeping actual release-binary and physical installer evidence separate.
+
+## Audited inputs and publication boundary
+
+[RELEASE_DEPENDENCIES.json](RELEASE_DEPENDENCIES.json) records an OSV scan of
+42 installed Python packages and 590 registry crate/version entries in Cargo.lock.
+The query completed; Python returned no advisory IDs, while 19 Rust entries have
+records, including maintenance notices, aliases and unresolved vulnerability
+records. This is not a scan of existing installer binaries or proof that every
+locked crate is reachable on every target.
+
+New native publication now runs the same audit against each platform's installed
+Python inputs and the locked Rust graph, retains its report and fails on advisory
+records or incomplete lookup. The current native graph is not cleared for a new
+release. Do not hand-edit lock versions or force a Tauri major upgrade without
+compiling, startup, updater and keychain checks. This workspace has no Rust
+toolchain or physical desktop release environment; supported dependency upgrades,
+actual binary SBOM and installer/update/rollback evidence remain open. Browser
+Pages publication is independent of this native-release gate.
+
+- 2026-11-30T15:17:28.991234+00:00: verify: OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json.
