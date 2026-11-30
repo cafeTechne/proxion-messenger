@@ -51,6 +51,18 @@ describe('fileFromFavorite (pure)', () => {
 });
 
 describe('favorites store', () => {
+    it('releases its cached connection for deletion and opens a fresh tray afterwards', async () => {
+        await saveFavorite({ filename: 'before.gif', mime: 'image/gif', data_b64: GIF_B64 });
+        await new Promise((resolve, reject) => {
+            const request = indexedDB.deleteDatabase('proxion-gif-tray');
+            request.onsuccess = resolve;
+            request.onerror = () => reject(request.error);
+            request.onblocked = () => reject(Error('cached tray blocked deletion'));
+        });
+        expect(await listFavorites()).toEqual([]);
+        expect(await saveFavorite({ filename: 'after.gif', mime: 'image/gif', data_b64: GIF_B64 })).toBe('saved');
+        expect((await listFavorites())[0].filename).toBe('after.gif');
+    });
     it('saves, lists, and dedupes by content', async () => {
         expect(await saveFavorite({ filename: 'a.gif', mime: 'image/gif', data_b64: GIF_B64 })).toBe('saved');
         expect(await saveFavorite({ filename: 'b.gif', mime: 'image/gif', data_b64: GIF_B64 })).toBe('exists');

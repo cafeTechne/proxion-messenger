@@ -1,6 +1,6 @@
 # REV-10: Push reachability host classification is inaccurate
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 10. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -42,3 +42,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:31:38.738347+00:00: start: Classify literal private addresses and local DNS suffixes accurately for push reachability.
 
 - 2026-11-30T14:32:12.932183+00:00: verify: 106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/.
+
+- 2026-11-30T14:32:15.214470+00:00: commit: a46919bf091ab510cc1d29518d8563f8a5b8c908

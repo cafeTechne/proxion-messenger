@@ -1,6 +1,6 @@
 # REV-11: GIF favorites keep database upgrades blocked
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 11. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:32:15.246619+00:00: start: Retire cached GIF database connections on version change and handle blocked opens.
+
+- 2026-11-30T14:32:45.837191+00:00: verify: 28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/.

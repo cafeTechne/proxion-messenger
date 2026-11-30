@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-10",
-  "last_completed": "REV-09",
+  "active_task": "REV-11",
+  "last_completed": "REV-10",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -322,16 +322,16 @@
     {
       "id": "REV-10",
       "title": "Push reachability host classification is inaccurate",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-10.md",
       "order": 10,
-      "implementation_commit": null,
+      "implementation_commit": "a46919bf091ab510cc1d29518d8563f8a5b8c908",
       "validation": [
         "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/."
       ],
       "next_action": "Use URL-aware literal IP classification and exact private-host suffix rules; keep notification permission, registration and reachability as separate states.",
-      "current_action": "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/.",
-      "updated_utc": "2026-11-30T14:32:12.932183+00:00",
+      "current_action": "a46919bf091ab510cc1d29518d8563f8a5b8c908",
+      "updated_utc": "2026-11-30T14:32:15.214470+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:31:38.738347+00:00",
@@ -342,18 +342,39 @@
           "utc": "2026-11-30T14:32:12.932183+00:00",
           "operation": "verify",
           "note": "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/."
+        },
+        {
+          "utc": "2026-11-30T14:32:15.214470+00:00",
+          "operation": "commit",
+          "note": "a46919bf091ab510cc1d29518d8563f8a5b8c908"
         }
       ]
     },
     {
       "id": "REV-11",
       "title": "GIF favorites keep database upgrades blocked",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-11.md",
       "order": 11,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Retire cached GIF connections on version change and handle blocked opens explicitly, with retry behavior and account ownership preserved."
+      "validation": [
+        "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/."
+      ],
+      "next_action": "Retire cached GIF connections on version change and handle blocked opens explicitly, with retry behavior and account ownership preserved.",
+      "current_action": "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/.",
+      "updated_utc": "2026-11-30T14:32:45.837191+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:32:15.246619+00:00",
+          "operation": "start",
+          "note": "Retire cached GIF database connections on version change and handle blocked opens."
+        },
+        {
+          "utc": "2026-11-30T14:32:45.837191+00:00",
+          "operation": "verify",
+          "note": "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/."
+        }
+      ]
     },
     {
       "id": "REV-12",

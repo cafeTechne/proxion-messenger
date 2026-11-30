@@ -29,8 +29,10 @@ function _open() {
     // account changed so one account never serves another its starred images.
     const name = accountDbName(DB_NAME);
     if (_dbPromise && _openName === name) return _dbPromise;
+    _dbPromise?.then(db => db.close(), () => {});
     _openName = name;
     _dbPromise = new Promise((resolve, reject) => {
+        let failed = false;
         if (typeof indexedDB === 'undefined') { reject(new Error('no-indexeddb')); return; }
         const req = indexedDB.open(name, 1);
         req.onupgradeneeded = () => {
@@ -39,7 +41,16 @@ function _open() {
                 db.createObjectStore(STORE, { keyPath: 'id' });
             }
         };
-        req.onsuccess = () => resolve(req.result);
+        req.onblocked = () => { failed = true; reject(Error('GIF database upgrade blocked')); };
+        req.onsuccess = () => {
+            const db = req.result;
+            if (failed) { db.close(); return; }
+            db.onversionchange = () => {
+                db.close();
+                if (_dbPromise === opening) { _dbPromise = null; _openName = null; }
+            };
+            resolve(db);
+        };
         req.onerror = () => reject(req.error);
     });
     const opening = _dbPromise;
