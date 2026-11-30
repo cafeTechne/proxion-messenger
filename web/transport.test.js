@@ -153,6 +153,7 @@ describe('UI gating', () => {
             'voice-record-btn',
             'settings-sec-devices',
             'settings-sec-connection',
+            'settings-backup-actions', 'settings-backup-hint', 'ob-restore-kit', 'ob-save-kit-btn',
         ]);
     });
 

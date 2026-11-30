@@ -1237,5 +1237,6 @@
   "notification.unavailable": "This notification has expired or its conversation is unavailable. Review your conversations and requests.",
   "push.bgPending": "Notification permission is allowed; gateway registration is not confirmed.",
   "push.foregroundOnly": "This browser-only connection receives notifications while Proxion is open.",
-  "voice.previewError": "Could not start the preview. Choose another device or cancel and try again."
+  "voice.previewError": "Could not start the preview. Choose another device or cancel and try again.",
+  "settings.backup.browserHint": "Your pod stores room data. Encryption keys and some DM history remain in this browser. Browser key backup and restore are not available yet. Keep this browser's data to retain access to encrypted history."
 }

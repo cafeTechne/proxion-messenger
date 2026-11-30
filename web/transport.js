@@ -162,6 +162,7 @@ const _FEATURE_CONTROLS = {
     // section configures the gateway socket; the browser build has neither.
     sessions: ['settings-sec-devices'],
     'gateway-connection': ['settings-sec-connection'],
+    recovery: ['settings-backup-actions', 'settings-backup-hint', 'ob-restore-kit', 'ob-save-kit-btn'],
 };
 
 // Message-action buttons are rendered per message (rendering.js) with no stable
@@ -222,6 +223,8 @@ export function applyTransportGating(transport, doc) {
         }
     }
     const root = d.documentElement;
+    const browserRecovery = d.getElementById('settings-browser-recovery-hint');
+    if (browserRecovery) browserRecovery.hidden = transport.supports('recovery');
     if (root && root.classList) {
         for (const cls of gatedRootClasses(transport)) root.classList.add(cls);
     }

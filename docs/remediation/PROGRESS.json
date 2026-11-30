@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-05",
-  "last_completed": "REV-04",
+  "active_task": "REV-01",
+  "last_completed": "REV-05",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -105,16 +105,16 @@
     {
       "id": "REV-05",
       "title": "Reset all local data wipes unrelated same-origin storage",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-05.md",
       "order": 3,
-      "implementation_commit": null,
+      "implementation_commit": "f7c9cb23e6730e2519131feb5c191712b5cd94fa",
       "validation": [
         "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/."
       ],
       "next_action": "Define and enforce Proxion-owned key/database namespaces. State whether the operation covers one account or all Proxion accounts, and preserve unrelated origin data.",
-      "current_action": "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/.",
-      "updated_utc": "2026-11-30T14:27:23.449225+00:00",
+      "current_action": "f7c9cb23e6730e2519131feb5c191712b5cd94fa",
+      "updated_utc": "2026-11-30T14:27:27.825633+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:23:53.033161+00:00",
@@ -125,18 +125,39 @@
           "utc": "2026-11-30T14:27:23.449225+00:00",
           "operation": "verify",
           "note": "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/."
+        },
+        {
+          "utc": "2026-11-30T14:27:27.825633+00:00",
+          "operation": "commit",
+          "note": "f7c9cb23e6730e2519131feb5c191712b5cd94fa"
         }
       ]
     },
     {
       "id": "REV-01",
       "title": "Browser backup and recovery controls call unavailable gateway endpoints",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-01.md",
       "order": 4,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Choose a supported browser recovery design. Until implemented, gate gateway-only controls and explain the actual recovery/storage boundary without promising a downloadable kit."
+      "validation": [
+        "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/."
+      ],
+      "next_action": "Choose a supported browser recovery design. Until implemented, gate gateway-only controls and explain the actual recovery/storage boundary without promising a downloadable kit.",
+      "current_action": "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/.",
+      "updated_utc": "2026-11-30T14:28:22.478857+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:27:27.856937+00:00",
+          "operation": "start",
+          "note": "Gate gateway backup and restore controls in the browser and explain browser recovery boundaries."
+        },
+        {
+          "utc": "2026-11-30T14:28:22.478857+00:00",
+          "operation": "verify",
+          "note": "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/."
+        }
+      ]
     },
     {
       "id": "REV-02",

@@ -1,6 +1,6 @@
 # REV-01: Browser backup and recovery controls call unavailable gateway endpoints
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 4. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -39,5 +39,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:27:27.856937+00:00: start: Gate gateway backup and restore controls in the browser and explain browser recovery boundaries.
+
+- 2026-11-30T14:28:22.478857+00:00: verify: 138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/.

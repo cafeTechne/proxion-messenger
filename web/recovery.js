@@ -88,7 +88,7 @@ export function importErrorKey(status, code) {
     return 'import.failedGeneric';
 }
 
-export function createRecovery({ showToast, showPromptModal, showConfirm }) {
+export function createRecovery({ showToast, showPromptModal, showConfirm, enabled = () => true }) {
     let _code = null;
 
     function _authHeaders(extra = {}) {
@@ -129,6 +129,7 @@ export function createRecovery({ showToast, showPromptModal, showConfirm }) {
 
     // ── Recovery-kit modal (generated-code flow) ────────────────────────────
     function openKitModal() {
+        if (!enabled()) return;
         _code = generateRecoveryCode();
         const codeEl = document.getElementById('recovery-code-display');
         if (codeEl) codeEl.textContent = _code;
@@ -200,6 +201,7 @@ export function createRecovery({ showToast, showPromptModal, showConfirm }) {
     }
 
     function wireRecovery({ getSocket } = {}) {
+        if (!enabled()) return;
         // Settings: download → generated-code modal
         document.getElementById('settings-backup-btn')?.addEventListener('click', openKitModal);
 

@@ -5,6 +5,12 @@ import {
 } from './recovery.js';
 
 describe('generateRecoveryCode', () => {
+    it('does not wire or open gateway recovery when the host cannot provide it', () => {
+        const recovery = createRecovery({ enabled: () => false });
+        // No document or gateway exists in the static browser host.
+        expect(() => recovery.wireRecovery()).not.toThrow();
+        expect(() => recovery.openKitModal()).not.toThrow();
+    });
     it('matches the XXXX-XXXX-XXXX-XXXX-XXXX format', () => {
         const re = new RegExp(`^([${CODE_ALPHABET}]{4}-){4}[${CODE_ALPHABET}]{4}$`);
         for (let i = 0; i < 50; i++) expect(generateRecoveryCode()).toMatch(re);

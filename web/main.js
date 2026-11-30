@@ -9829,7 +9829,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
             // E1: recovery-kit UX (generated code download / verify / restore,
             // settings + onboarding entry points) — moved to recovery.js.
-            const recovery = createRecovery({ showToast, showPromptModal, showConfirm });
+            const recovery = createRecovery({ showToast, showPromptModal, showConfirm, enabled: () => transport.supports('recovery') });
             recovery.wireRecovery({ getSocket: () => socket });
 
             // Wire up E2E verify modal buttons
@@ -9851,6 +9851,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
             // R13.6: First-run backup nudge
             (function _checkBackupNudge() {
+                if (!transport.supports('recovery')) return;
                 const firstSeen = localStorage.getItem("proxion_first_seen");
                 if (!firstSeen) localStorage.setItem("proxion_first_seen", Date.now().toString());
                 function _showNudgeIfNeeded() {

@@ -807,14 +807,15 @@
 
             <section id="settings-sec-backup" class="settings-section" aria-labelledby="settings-h-backup" tabindex="-1">
               <h4 id="settings-h-backup" class="section-label" data-i18n="section.backupRecovery">Backup &amp; recovery</h4>
-              <p class="settings-hint settings-hint--block" data-i18n="settings.backup.hint">Your identity keys live on this device. Keep a backup so you can restore them if the device is lost.</p>
-              <div class="settings-actions">
+              <p id="settings-backup-hint" class="settings-hint settings-hint--block" data-i18n="settings.backup.hint">Your identity keys live on this device. Keep a backup so you can restore them if the device is lost.</p>
+              <p id="settings-browser-recovery-hint" hidden class="settings-hint settings-hint--block" data-i18n="settings.backup.browserHint">Your pod stores room data. Encryption keys and some DM history remain in this browser. Browser key backup and restore are not available yet. Keep this browser's data to retain access to encrypted history.</p>
+              <div id="settings-backup-actions" class="settings-actions">
                 <button id="settings-backup-btn" class="btn btn--slate" data-i18n="btn.downloadIdentityBackup">Download identity backup</button>
                 <button id="settings-verify-btn" class="btn btn--outline" data-i18n="btn.verifyRecoveryKit">Verify a recovery kit</button>
                 <button id="settings-restore-btn" class="btn btn--outline" data-i18n="btn.restoreFromBackup">Restore from backup</button>
-              </div>
               <input type="file" id="settings-restore-input" accept=".json" style="display:none">
               <input type="file" id="settings-verify-input" accept=".json" style="display:none">
+              </div>
             </section>
 
             <section id="settings-sec-devices" class="settings-section" aria-labelledby="settings-h-devices" tabindex="-1">
