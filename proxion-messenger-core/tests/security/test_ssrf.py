@@ -11,6 +11,11 @@ from proxion_messenger_core.network import _resolve_safe_ip, safe_get, NetworkEr
 # ---------------------------------------------------------------------------
 
 class TestResolveSafeIP:
+    @pytest.mark.parametrize("addresses", [["224.0.0.1"], ["239.1.2.3"], ["ff02::1"], ["93.184.216.34", "224.0.0.1"]])
+    def test_multicast_resolution_is_not_a_public_destination(self, addresses):
+        infos = [(None, None, None, None, (ip, 0)) for ip in addresses]
+        with patch("proxion_messenger_core.network.socket.getaddrinfo", return_value=infos):
+            assert _resolve_safe_ip("https://peer.example/resource") is None
     def test_loopback_blocked_by_default(self):
         assert _resolve_safe_ip("http://127.0.0.1/foo") is None
 
