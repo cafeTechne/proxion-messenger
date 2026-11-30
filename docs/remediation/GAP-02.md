@@ -1,6 +1,6 @@
 # GAP-02: Physical Firefox on iOS, macOS and Linux
 
-Status: needs_external_evidence. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 23. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,7 +37,21 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
 
 This item needs deployment/account, physical device, real-network or release-environment evidence. Local preparation can proceed; final acceptance remains open.
+
+- 2026-11-30T14:58:17.728151+00:00: start: Prepare a physical Firefox device matrix; retain local Linux Firefox automation as supplemental evidence only.
+
+## Physical-device record
+
+Use [DEVICE_ACCEPTANCE.json](DEVICE_ACCEPTANCE.json) for the three requested
+Firefox/OS combinations. Fill in actual OS/browser versions and device identity
+without account identifiers. Run each listed journey on that physical device,
+including returning after background sleep and applying a service-worker update
+without losing membership. Record the deployed revision from GAP-01 and the active
+worker separately. Screen-reader and keyboard results require the actual assistive
+technology/version. Headless Linux results remain supplemental. No physical iOS,
+macOS or Linux signoff has been performed in this remediation run.
+
+- 2026-11-30T14:58:53.805113+00:00: verify: Prepared a per-device, per-case result template for Firefox on iOS/macOS/Linux, including update, sleep/resume, membership and notification activation. All physical results are explicitly not_run. Existing Linux headless Firefox acceptance remains supplemental.

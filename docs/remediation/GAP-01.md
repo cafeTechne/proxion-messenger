@@ -1,6 +1,6 @@
 # GAP-01: Deployed revision and actual two-person journey
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 22. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -65,3 +65,7 @@ omit credentials, tokens and private message content. A failure stays open with
 the precise last successful step. No production acceptance was performed here.
 
 - 2026-11-30T14:58:15.007497+00:00: verify: Static assembly and 11 build tests passed, including version/asset-hash metadata. Pages stamps the exact CI revision. Read-only public parity check found build-info.json HTTP 404, so deployed parity cannot be established yet. Added the two-owner solidcommunity.net acceptance procedure; no sign-in or production data changes. Evidence: artifacts/remediation/GAP-01/.
+
+- 2026-11-30T14:58:17.665296+00:00: commit: 014ad5637cfc5c791bcc6293f3e55701a9fa10a7
+
+- 2026-11-30T14:58:17.696791+00:00: external: Preparation committed. Public build-info.json is not deployed; exact live asset parity, both active workers and the real two-person solidcommunity.net journey remain unverified.

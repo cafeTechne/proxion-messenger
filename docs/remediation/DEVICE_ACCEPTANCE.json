@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "target": "Firefox",
+  "release_revision": null,
+  "devices": [
+    {
+      "os": "iOS",
+      "os_version": null,
+      "browser_version": null,
+      "physical_device": null,
+      "evidence": null,
+      "checks": {
+        "invite-signin-return": "not_run",
+        "owner-approval-without-reload": "not_run",
+        "recipient-membership-after-f5": "not_run",
+        "friend-and-bidirectional-dm": "not_run",
+        "background-sleep-and-return": "not_run",
+        "single-active-tab-handoff": "not_run",
+        "worker-update-and-retained-access": "not_run",
+        "foreground-notification-navigation": "not_run",
+        "keyboard-and-screen-reader": "not_run"
+      }
+    },
+    {
+      "os": "macOS",
+      "os_version": null,
+      "browser_version": null,
+      "physical_device": null,
+      "evidence": null,
+      "checks": {
+        "invite-signin-return": "not_run",
+        "owner-approval-without-reload": "not_run",
+        "recipient-membership-after-f5": "not_run",
+        "friend-and-bidirectional-dm": "not_run",
+        "background-sleep-and-return": "not_run",
+        "single-active-tab-handoff": "not_run",
+        "worker-update-and-retained-access": "not_run",
+        "foreground-notification-navigation": "not_run",
+        "keyboard-and-screen-reader": "not_run"
+      }
+    },
+    {
+      "os": "Linux",
+      "os_version": null,
+      "browser_version": null,
+      "physical_device": null,
+      "evidence": null,
+      "checks": {
+        "invite-signin-return": "not_run",
+        "owner-approval-without-reload": "not_run",
+        "recipient-membership-after-f5": "not_run",
+        "friend-and-bidirectional-dm": "not_run",
+        "background-sleep-and-return": "not_run",
+        "single-active-tab-handoff": "not_run",
+        "worker-update-and-retained-access": "not_run",
+        "foreground-notification-navigation": "not_run",
+        "keyboard-and-screen-reader": "not_run"
+      }
+    }
+  ],
+  "supplemental_only": {
+    "linux_headless_firefox": "artifacts/remediation/REV-20/firefox.log",
+    "result": "passed; does not replace the physical-device checks"
+  },
+  "policy": "Record a revision, device, version, time and observation for each result. Missing results stay not_run."
+}
