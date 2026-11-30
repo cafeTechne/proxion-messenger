@@ -2238,9 +2238,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const _clearDmHistBtn = document.getElementById("settings-clear-dm-history-btn");
         if (_clearDmHistBtn) {
             _clearDmHistBtn.onclick = () => {
+                const scope = _referenceScope();
                 showConfirm(t('confirm.clearDmHistory'), async () => {
-                    await dmHistoryClearAll();
-                    showToast(t('dm.historyCleared'), "success");
+                    if (scope !== _referenceScope()) return;
+                    const cleared = await dmHistoryClearAll();
+                    if (scope !== _referenceScope()) return;
+                    showToast(t(cleared ? 'dm.historyCleared' : 'common.updateFailed'), cleared ? 'success' : 'error');
                 }, null, { title: t('confirm.clearDmHistory.title'), confirmLabel: t('confirm.clearDmHistory.verb'), danger: true });
             };
         }

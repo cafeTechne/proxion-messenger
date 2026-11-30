@@ -394,16 +394,24 @@ async function _enforceCap(db, threadId) {
 
 // Wipe the entire local DM-history store (Settings → "Clear DM history").
 export async function dmHistoryClearAll() {
+    const name = accountDbName(DB_NAME);
+    const current = () => name === accountDbName(DB_NAME);
     try {
         const db = await _open();
-        await new Promise((resolve) => {
+        if (!current()) return false;
+        return await new Promise((resolve) => {
             const tx = db.transaction([STORE, FILE_STORE], 'readwrite');
-            tx.objectStore(STORE).clear();
-            tx.objectStore(FILE_STORE).clear();
-            tx.oncomplete = resolve;
-            tx.onerror = resolve;
+            tx.oncomplete = () => resolve(current());
+            tx.onabort = tx.onerror = () => resolve(false);
+            try {
+                tx.objectStore(STORE).clear();
+                tx.objectStore(FILE_STORE).clear();
+            } catch {
+                try { tx.abort(); } catch { /* already inactive */ }
+                resolve(false);
+            }
         });
-    } catch (_) { /* ignore */ }
+    } catch { return false; }
 }
 
 // Return stored plaintext messages for a thread, oldest-first. [] on any failure.

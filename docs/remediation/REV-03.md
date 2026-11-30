@@ -1,6 +1,6 @@
 # REV-03: Malformed saved preferences can prevent application startup
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 1. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -43,3 +43,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:21:45.958719+00:00: start: Implement bounded sidebar preference decoding, preserving identity and unrelated data.
 
 - 2026-11-30T14:22:26.067314+00:00: verify: Focused frontend tests passed; three real Chromium startup cases reached sign-in without uncaught errors, preserving unrelated storage. Lint and whitespace passed. Evidence: artifacts/remediation/REV-03/.
+
+- 2026-11-30T14:22:38.081399+00:00: commit: 8c83ce88315e16c022d6f3db515861dd23d018f8

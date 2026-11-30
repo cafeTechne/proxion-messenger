@@ -232,3 +232,24 @@ describe('pairing history import account boundary',()=>{
   try {expect(await dmHistoryImport([{message_id:'failed-import',thread_id:'pair',content:'x'}])).toBe(0);}finally{spy.mockRestore();}
  });
 });
+
+describe('clear-history acknowledgement', () => {
+  it('reports true only after the stored history is cleared', async () => {
+    await dmHistorySave({message_id:'clear-ok',thread_id:'peer',content:'private',timestamp:new Date().toISOString()});
+    expect(await dmHistoryClearAll()).toBe(true);
+    expect(await dmHistoryLoad('peer')).toEqual([]);
+  });
+  it('returns false on transaction setup failure and retains the private record', async () => {
+    await dmHistorySave({message_id:'clear-refused',thread_id:'peer',content:'private',timestamp:new Date().toISOString()});
+    const spy=vi.spyOn(IDBDatabase.prototype,'transaction').mockImplementationOnce(()=>{throw Error('refused');});
+    try {expect(await dmHistoryClearAll()).toBe(false);} finally {spy.mockRestore();}
+    expect((await dmHistoryLoad('peer')).map(x=>x.message_id)).toContain('clear-refused');
+  });
+  it('rolls back an earlier clear when the second store refuses', async () => {
+    await dmHistorySave({message_id:'clear-atomic',thread_id:'peer',content:'private',timestamp:new Date().toISOString()});
+    const clear=IDBObjectStore.prototype.clear;let calls=0;
+    const spy=vi.spyOn(IDBObjectStore.prototype,'clear').mockImplementation(function(){if(++calls===2)throw Error('second store refused');return clear.call(this);});
+    try {expect(await dmHistoryClearAll()).toBe(false);} finally {spy.mockRestore();}
+    expect((await dmHistoryLoad('peer')).map(x=>x.message_id)).toContain('clear-atomic');
+  });
+});
