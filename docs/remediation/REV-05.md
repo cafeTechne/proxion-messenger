@@ -1,6 +1,6 @@
 # REV-05: Reset all local data wipes unrelated same-origin storage
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 3. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -48,3 +48,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:56:30.643759+00:00: start: Ensure a blocked local reset cannot clear data through a late open after failure; update and verify the scoped reset contract.
 
 - 2026-11-30T14:56:52.032373+00:00: verify: 23 focused tests passed for scoped reset, reset caller ordering and late blocked opens. Late successful handles now close without clearing stores after failure; lint/whitespace passed. The full-suite reset contract was also updated to assert scoped reset rather than origin-wide clear. Evidence: artifacts/remediation/REV-05/late-open.log.
+
+- 2026-11-30T14:56:54.820175+00:00: commit: 6909c7f43692a1142ea490a9f44de09db73a57df

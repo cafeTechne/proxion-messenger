@@ -58,6 +58,8 @@ jobs:
           node-version: "22"
       - name: Assemble site (landing at root, web app under /app)
         if: steps.current.outputs.deploy == 'true'
+        env:
+          PROXION_BUILD_REVISION: ${{ github.event.workflow_run.head_sha }}
         run: |
           mkdir -p _site
           cp -r landing/. _site/

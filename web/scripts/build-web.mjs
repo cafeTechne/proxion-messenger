@@ -85,6 +85,13 @@ async function main() {
     const idxPath = join(outDir, 'index.html');
     const html = await readFile(idxPath, 'utf8');
     await writeFile(idxPath, injectWebHead(html), 'utf8');
+    const revision = process.env.PROXION_BUILD_REVISION || null;
+    if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
+    const assets = {};
+    for (const name of ['index.html', 'sw.js', 'main.js', 'solid-authn.bundle.js']) {
+        if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
+    }
+    await writeFile(join(outDir, 'build-info.json'), JSON.stringify({ schema: 1, revision, assets }, null, 2) + '\n');
     console.log(`Built Proxion Web -> ${outDir} (web mode + CSP injected)`);
 }
 

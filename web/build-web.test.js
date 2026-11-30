@@ -68,6 +68,10 @@ describe('static build output', () => {
             execFileSync(process.execPath, [scriptPath, src, out], { stdio: 'pipe' });
             expect(existsSync(join(out, 'locales', 'en.json'))).toBe(true);
             const data = JSON.parse(readFileSync(join(out, 'locales', 'en.json'), 'utf8'));
+            const buildInfo = JSON.parse(readFileSync(join(out, 'build-info.json'), 'utf8'));
+            expect(buildInfo.schema).toBe(1);
+            expect(buildInfo.revision).toBe(process.env.PROXION_BUILD_REVISION || null);
+            expect(buildInfo.assets['index.html']).toMatch(/^[a-f0-9]{64}$/);
             expect(data['app.title']).toBe('Proxion');
             expect(existsSync(join(out, 'x.test.js'))).toBe(false);
         } finally {
