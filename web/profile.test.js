@@ -66,6 +66,7 @@ describe('showProfileCard / hideProfileCard', () => {
     profile.showProfileCard('did:key:zBob', 'Bob', 50, 50);
     expect(profile.state.profileCardActive).toBe('did:key:zBob');
     expect(els['profile-name'].textContent).toBe('Bob');
+    expect(els['profile-status-text'].textContent).toBe('presence.online');
   });
   it('hideProfileCard clears the active webid', () => {
     const { profile } = make();

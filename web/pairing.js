@@ -48,7 +48,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
             starts.delete(ctx.requestId); closeAll(); showToast(t('pairing.notConnected'), 'error'); return false;
         }
         display('device-link-modal', 'flex'); display('device-link-approve-row', 'none');
-        text('device-link-status', 'Generating a pairing code…'); text('device-link-code', '');
+        text('device-link-status', t('pairing.generating')); text('device-link-code', '');
         const qr = $('device-link-qr'); if (qr) qr.innerHTML = '';
         return true;
     }
@@ -67,7 +67,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
                 width:200,height:200,colorDark:'#0f172a',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M }); } catch { /* code entry still works */ }
         }
         text('device-link-code', ctx.code);
-        text('device-link-status', 'Scan this on your other device, or enter the code. Expires in 5 min.');
+        text('device-link-status', t('pairing.scanCode'));
     }
     async function safetyCode(did) {
         const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(did || ''));
@@ -81,7 +81,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
         if (ctx.deviceDid && ctx.deviceDid !== ev.device_did) { deny(); fail(); return; }
         ctx.deviceDid = ev.device_did; ctx.safetyReady = false;
         const device = ctx.deviceDid;
-        text('device-link-status','A device wants to link. Confirm this code matches:');
+        text('device-link-status',t('pairing.confirmCode'));
         text('device-link-safety',''); display('device-link-approve-row','none');
         try {
             const code = await safetyCode(device);
@@ -103,7 +103,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
             if (getHistoryBundle) { try { bundle = await getHistoryBundle(); } catch { /* best effort */ } }
             if (!valid()) return false;
             if (!send(ctx,'pair_approve',{pairing_code:code,delegation_cert:cert,history_bundle:bundle||undefined,request_id:ctx.requestId})) { fail(); return false; }
-            ctx.phase = 'approving'; text('device-link-status','Approving…'); display('device-link-approve-row','none');
+            ctx.phase = 'approving'; text('device-link-status',t('pairing.approving')); display('device-link-approve-row','none');
             return true;
         } catch { if (valid()) showToast(t('pairing.certSignFailed'),'error'); return false; }
         finally { if (valid() && ctx.phase !== 'approving') ctx.busy = false; }
@@ -115,13 +115,13 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
         if (!ctx.actor || !send(ctx,'pair_submit',{pairing_code:ctx.code,device_did:ctx.actor,request_id:ctx.requestId})) {
             closeAll(); showToast(t('pairing.notConnectedYet'),'error'); return false;
         }
-        text('pair-device-status','Contacting the other device…');
+        text('pair-device-status',t('pairing.contacting'));
         return true;
     }
     async function onSubmitted(ev) {
         const ctx = state.active;
         if (!matches(ev,ctx,true) || ctx.busy || ctx.phase === 'complete') return;
-        ctx.phase = 'submitted'; text('pair-device-status','Waiting for approval. Confirm this code matches your other device:');
+        ctx.phase = 'submitted'; text('pair-device-status',t('pairing.awaitingApproval'));
         text('pair-device-safety','');
         try { const code = await safetyCode(ctx.actor); if (current(ctx) && ctx.phase === 'submitted') text('pair-device-safety',code); }
         catch { if (current(ctx)) fail(); }
@@ -142,7 +142,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
             }
             if (!current(ctx)) return;
             try { localStorage.setItem('proxion_wizard_done','1'); } catch { /* cert remains durable */ }
-            display('onboarding-modal','none'); text('pair-device-status','Linked! Reloading…'); text('pair-device-safety','');
+            display('onboarding-modal','none'); text('pair-device-status',t('pairing.reloading')); text('pair-device-safety','');
             ctx.phase = 'complete'; showToast(t('pairing.thisDeviceLinked'),'success');
             reloadTimer = setTimeout(() => { reloadTimer = null; if (current(ctx) && ctx.phase === 'complete') location.reload(); },1200);
         } catch { if (current(ctx)) fail(); }

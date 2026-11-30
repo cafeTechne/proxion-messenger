@@ -9262,7 +9262,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 const accountNames = LOCAL_DATABASES.map(accountDbName);
                 try { await solidLogout(); } catch (_) {}
                 if (!await resetLocalData({ accountNames })) {
-                    showToast(t('toast.updateFailed'), 'error');
+                    showToast(t('common.updateFailed'), 'error');
                     return;
                 }
                 window.location.reload();

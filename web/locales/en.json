@@ -1240,5 +1240,12 @@
   "voice.previewError": "Could not start the preview. Choose another device or cancel and try again.",
   "settings.backup.browserHint": "Your pod stores room data. Encryption keys and some DM history remain in this browser. Browser key backup and restore are not available yet. Keep this browser's data to retain access to encrypted history.",
   "tab.switchFailed": "This tab could not become active. Try again.",
-  "field.required": "Enter a value to continue."
+  "field.required": "Enter a value to continue.",
+  "pairing.generating": "Generating a pairing code…",
+  "pairing.scanCode": "Scan this on your other device, or enter the code. Expires in 5 min.",
+  "pairing.confirmCode": "A device wants to link. Confirm this code matches:",
+  "pairing.approving": "Approving…",
+  "pairing.contacting": "Contacting the other device…",
+  "pairing.awaitingApproval": "Waiting for approval. Confirm this code matches your other device:",
+  "pairing.reloading": "Linked! Reloading…"
 }

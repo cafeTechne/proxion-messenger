@@ -1,6 +1,6 @@
 # REV-12: npm check:solid-sdk points to a nonexistent file
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 12. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -43,3 +43,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:32:48.619747+00:00: start: Repair the npm SDK-policy command and run the documented entry point.
 
 - 2026-11-30T14:33:00.499544+00:00: verify: The documented npm --prefix web run check:solid-sdk entry point passed all required/forbidden/range checks using the repository-root checker. Whitespace passed; no browser asset changed. Evidence: artifacts/remediation/REV-12/check.log.
+
+- 2026-11-30T14:33:02.959311+00:00: commit: 0e289426c7aac9ba8d22a796d291b52d1e1ae3a3

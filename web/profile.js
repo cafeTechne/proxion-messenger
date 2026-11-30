@@ -8,7 +8,7 @@
 // webidColor is imported. Returned functions are destructured into same-named
 // bindings in main.js so the dispatch and listener wiring keep working.
 import { t } from './i18n.js';
-import { webidColor, timeAgo, escHtml, avatarInitial, dmFallbackName, gatewayUrl } from './util.js';
+import { webidColor, presenceLabel, timeAgo, escHtml, avatarInitial, dmFallbackName, gatewayUrl } from './util.js';
 
 export function createProfile({ getSocket, showToast, getUserPresence, getMessageMap, isBlocked, isSelf, isContact, openContactByDid, openDirectMessage, addFriend = () => {}, isSavedContact = isContact, getFriendship = () => null, getScope = () => '' }) {
     const state = { profileCardActive: null };
@@ -45,7 +45,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
                 const presenceDot = msgEl.querySelector(".avatar-presence");
                 if (presenceDot) {
                     presenceDot.className = "avatar-presence " + (status === "online" ? "online" : status === "away" ? "away" : status === "busy" ? "busy" : "");
-                    presenceDot.title = status;
+                    presenceDot.title = presenceLabel(status);
                 }
             }
         });
@@ -75,7 +75,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
             if ((_st === "offline" || _st === "away") && presenceData.updated_at) {
                 _statusEl.textContent = t('presence.lastSeen', { time: timeAgo(presenceData.updated_at) });
             } else {
-                _statusEl.textContent = _st;
+                _statusEl.textContent = presenceLabel(_st);
             }
         }
 
@@ -234,7 +234,7 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
         if (statusEl) {
             const colors = { online: 'var(--color-success-soft)', away: 'var(--color-warning-soft)', busy: 'var(--color-danger-soft)', offline: 'var(--slate-600)' };
             const st = d.status || 'offline';
-            statusEl.innerHTML = `<span style="color:${colors[st] || 'var(--slate-600)'}">&#x25cf;</span> ${escHtml(st)}`;
+            statusEl.innerHTML = `<span style="color:${colors[st] || 'var(--slate-600)'}">&#x25cf;</span> ${escHtml(presenceLabel(st))}`;
         }
         const avatarEl = document.getElementById('contact-profile-avatar');
         if (avatarEl) {
