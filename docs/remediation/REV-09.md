@@ -1,6 +1,6 @@
 # REV-09: Reentrant confirmation replacement can orphan a caller
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 9. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:31:24.421857+00:00: start: Keep the most recently requested confirmation during reentrant replacement and settle every displaced caller.
+
+- 2026-11-30T14:31:36.516442+00:00: verify: 41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/.

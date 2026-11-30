@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-08",
-  "last_completed": "REV-07",
+  "active_task": "REV-09",
+  "last_completed": "REV-08",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -260,16 +260,16 @@
     {
       "id": "REV-08",
       "title": "Required prompts accept empty submissions",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-08.md",
       "order": 8,
-      "implementation_commit": null,
+      "implementation_commit": "3359c93c451b481f78d2a01420cfca1b78b78f39",
       "validation": [
         "40 focused tests passed. Required empty submission keeps the prompt open with a role=alert error and focus, corrected submission resolves, optional empty remains distinct from Cancel, and stale handlers stay inert. Native validity is checked in the shared submit path. Lint/whitespace passed. Evidence: artifacts/remediation/REV-08/."
       ],
       "next_action": "Validate in the shared submit path, preserve the prompt on invalid input, and expose an accessible field error. Keep Cancel distinct from an empty value.",
-      "current_action": "40 focused tests passed. Required empty submission keeps the prompt open with a role=alert error and focus, corrected submission resolves, optional empty remains distinct from Cancel, and stale handlers stay inert. Native validity is checked in the shared submit path. Lint/whitespace passed. Evidence: artifacts/remediation/REV-08/.",
-      "updated_utc": "2026-11-30T14:31:22.314401+00:00",
+      "current_action": "3359c93c451b481f78d2a01420cfca1b78b78f39",
+      "updated_utc": "2026-11-30T14:31:24.390485+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:30:23.950763+00:00",
@@ -280,18 +280,39 @@
           "utc": "2026-11-30T14:31:22.314401+00:00",
           "operation": "verify",
           "note": "40 focused tests passed. Required empty submission keeps the prompt open with a role=alert error and focus, corrected submission resolves, optional empty remains distinct from Cancel, and stale handlers stay inert. Native validity is checked in the shared submit path. Lint/whitespace passed. Evidence: artifacts/remediation/REV-08/."
+        },
+        {
+          "utc": "2026-11-30T14:31:24.390485+00:00",
+          "operation": "commit",
+          "note": "3359c93c451b481f78d2a01420cfca1b78b78f39"
         }
       ]
     },
     {
       "id": "REV-09",
       "title": "Reentrant confirmation replacement can orphan a caller",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-09.md",
       "order": 9,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Make replacement reentrancy-safe and define which request wins. Settle every displaced owner exactly once without clearing a newer owner's handlers."
+      "validation": [
+        "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/."
+      ],
+      "next_action": "Make replacement reentrancy-safe and define which request wins. Settle every displaced owner exactly once without clearing a newer owner's handlers.",
+      "current_action": "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/.",
+      "updated_utc": "2026-11-30T14:31:36.516442+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:31:24.421857+00:00",
+          "operation": "start",
+          "note": "Keep the most recently requested confirmation during reentrant replacement and settle every displaced caller."
+        },
+        {
+          "utc": "2026-11-30T14:31:36.516442+00:00",
+          "operation": "verify",
+          "note": "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/."
+        }
+      ]
     },
     {
       "id": "REV-10",

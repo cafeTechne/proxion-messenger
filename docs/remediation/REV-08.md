@@ -1,6 +1,6 @@
 # REV-08: Required prompts accept empty submissions
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 8. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -42,3 +42,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:30:23.950763+00:00: start: Validate required prompt submissions and retain the prompt with an accessible error.
 
 - 2026-11-30T14:31:22.314401+00:00: verify: 40 focused tests passed. Required empty submission keeps the prompt open with a role=alert error and focus, corrected submission resolves, optional empty remains distinct from Cancel, and stale handlers stay inert. Native validity is checked in the shared submit path. Lint/whitespace passed. Evidence: artifacts/remediation/REV-08/.
+
+- 2026-11-30T14:31:24.390485+00:00: commit: 3359c93c451b481f78d2a01420cfca1b78b78f39

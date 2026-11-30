@@ -22,6 +22,7 @@ import { closeDialog } from './focus-trap.js';
 // Each shared DOM dialog has one owner. Replacing it settles the displaced
 // caller as cancellation and makes any captured event handlers inert.
 const confirmations = new WeakMap();
+const confirmationRequests = new WeakMap();
 const prompts = new WeakMap();
 
 export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = document) {
@@ -31,7 +32,15 @@ export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = docum
     const okBtn = $('confirm-ok');
     const cancelBtn = $('confirm-cancel');
     if (!modal || !okBtn || !cancelBtn) return;
+    const request = {};
+    confirmationRequests.set(modal, request);
     confirmations.get(modal)?.(false);
+    // Cancelling the old owner can synchronously request another confirmation.
+    // The latest request wins; this displaced request must settle too.
+    if (confirmationRequests.get(modal) !== request) {
+        onCancel?.();
+        return () => {};
+    }
     const titleEl = $('confirm-title');
     if (titleEl) titleEl.textContent = title || t('confirm.title');
     const msgEl = $('confirm-msg');

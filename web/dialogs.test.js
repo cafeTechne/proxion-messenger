@@ -214,6 +214,22 @@ describe('showPromptModal required option', () => {
 });
 
 describe('shared dialog completion lifecycle', () => {
+  it('retains a nested replacement and settles the superseded outer caller', () => {
+    const oldAction = vi.fn(), outerAction = vi.fn(), outerCancel = vi.fn(), nestedAction = vi.fn(), nestedCancel = vi.fn();
+    const oldCancel = vi.fn(() => showConfirm('Nested?', nestedAction, nestedCancel, {}, doc));
+    showConfirm('Old?', oldAction, oldCancel, {}, doc);
+    const stale = els['confirm-ok'].onclick;
+    const cancelOuter = showConfirm('Outer?', outerAction, outerCancel, {}, doc);
+    expect(oldCancel).toHaveBeenCalledTimes(1);
+    expect(outerCancel).toHaveBeenCalledTimes(1);
+    expect(els['confirm-msg'].textContent).toBe('Nested?');
+    cancelOuter(); stale();
+    expect(nestedCancel).not.toHaveBeenCalled();
+    els['confirm-ok'].onclick();
+    expect(nestedAction).toHaveBeenCalledTimes(1);
+    expect(oldAction).not.toHaveBeenCalled();
+    expect(outerAction).not.toHaveBeenCalled();
+  });
   it('does not repeat a destructive action through a captured handler after close', () => {
     const action = vi.fn(), cancel = vi.fn();
     showConfirm('Delete?', action, cancel, {}, doc);
