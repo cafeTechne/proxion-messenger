@@ -23,6 +23,21 @@ const count = db => new Promise(resolve => {
     req.onsuccess = () => resolve(req.result);
 });
 describe('scoped local reset', () => {
+    it('closes late opens after a blocked reset without clearing newly available data', async () => {
+        const local = storage([]), session = storage([]);
+        let request;
+        const databases = {
+            databases: async () => [{ name: 'proxion-identity' }],
+            open() { request = {}; queueMicrotask(() => request.onblocked()); return request; },
+        };
+        expect(await resetLocalData({ local, session, databases })).toBe(false);
+        let closed = false, cleared = false;
+        request.result = { objectStoreNames: ['keys'], close() { closed = true; },
+            transaction() { return { objectStore: () => ({ clear() { cleared = true; } }) }; } };
+        request.onsuccess();
+        expect(closed).toBe(true);
+        expect(cleared).toBe(false);
+    });
     it('clears Proxion accounts with live connections and preserves unrelated app storage', async () => {
         const api = new IDBFactory();
         const ours = await seed(api, 'proxion-dm-history::alice');

@@ -22,11 +22,12 @@ function clearKeys(storage) {
 
 function clearDatabase(api, name) {
     return new Promise(resolve => {
-        let request;
+        let request, failed = false;
         try { request = api.open(name); } catch { resolve(false); return; }
-        request.onerror = request.onblocked = () => resolve(false);
+        request.onerror = request.onblocked = () => { failed = true; resolve(false); };
         request.onsuccess = () => {
             const db = request.result;
+            if (failed) { db.close(); return; }
             const done = ok => { db.close(); resolve(ok); };
             let tx;
             try {
