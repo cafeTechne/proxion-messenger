@@ -1,6 +1,6 @@
 # GAP-03: Real networks and OS integration
 
-Status: needs_external_evidence. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 24. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,7 +37,22 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
 
 This item needs deployment/account, physical device, real-network or release-environment evidence. Local preparation can proceed; final acceptance remains open.
+
+- 2026-11-30T14:58:56.084626+00:00: start: Prepare real capture, permission, network traversal and foreground notification acceptance without substituting mocked devices.
+
+## Real-network and OS record
+
+[NETWORK_ACCEPTANCE.json](NETWORK_ACCEPTANCE.json) separates permission/capture
+results from actual direct/TURN connectivity and trusted notification clicks.
+Use two consenting participants on two real networks. Record candidate type,
+connection outcome and elapsed time from call diagnostics, not TURN secrets or
+private addresses. Verify OS microphone/camera/screen indicators clear on cancel,
+hangup, session loss and tab handoff, then redial. Denying or lacking an API must
+leave text chat usable. A foreground OS notification must open the intended
+account/conversation. Browser closed-app push remains outside the MVP boundary.
+All real capture and real-network results remain not_run.
+
+- 2026-11-30T14:58:56.131536+00:00: verify: Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded.

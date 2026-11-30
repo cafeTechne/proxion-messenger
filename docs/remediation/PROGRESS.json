@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-02",
-  "last_completed": "GAP-01",
+  "active_task": "GAP-03",
+  "last_completed": "GAP-02",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -787,16 +787,16 @@
     {
       "id": "GAP-02",
       "title": "Physical Firefox on iOS, macOS and Linux",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-02.md",
       "order": 23,
-      "implementation_commit": null,
+      "implementation_commit": "2fff5514faf88ddf044fe1d1f47ca3f19ecb1c18",
       "validation": [
         "Prepared a per-device, per-case result template for Firefox on iOS/macOS/Linux, including update, sleep/resume, membership and notification activation. All physical results are explicitly not_run. Existing Linux headless Firefox acceptance remains supplemental."
       ],
       "next_action": "Record actual versions and navigation, sleep/resume, permissions, update behavior and retained access on the selected devices.",
-      "current_action": "Prepared a per-device, per-case result template for Firefox on iOS/macOS/Linux, including update, sleep/resume, membership and notification activation. All physical results are explicitly not_run. Existing Linux headless Firefox acceptance remains supplemental.",
-      "updated_utc": "2026-11-30T14:58:53.805113+00:00",
+      "current_action": "Physical Firefox iOS/macOS/Linux devices are unavailable in this workspace. The prepared record remains not_run; local headless Firefox is supplemental only.",
+      "updated_utc": "2026-11-30T14:58:56.053051+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:58:17.728151+00:00",
@@ -807,18 +807,44 @@
           "utc": "2026-11-30T14:58:53.805113+00:00",
           "operation": "verify",
           "note": "Prepared a per-device, per-case result template for Firefox on iOS/macOS/Linux, including update, sleep/resume, membership and notification activation. All physical results are explicitly not_run. Existing Linux headless Firefox acceptance remains supplemental."
+        },
+        {
+          "utc": "2026-11-30T14:58:56.020596+00:00",
+          "operation": "commit",
+          "note": "2fff5514faf88ddf044fe1d1f47ca3f19ecb1c18"
+        },
+        {
+          "utc": "2026-11-30T14:58:56.053051+00:00",
+          "operation": "external",
+          "note": "Physical Firefox iOS/macOS/Linux devices are unavailable in this workspace. The prepared record remains not_run; local headless Firefox is supplemental only."
         }
       ]
     },
     {
       "id": "GAP-03",
       "title": "Real networks and OS integration",
-      "state": "needs_external_evidence",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-03.md",
       "order": 24,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Verify allow/deny/late permission, hangup/redial, two real networks, direct/relay diagnostics and foreground notification activation."
+      "validation": [
+        "Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded."
+      ],
+      "next_action": "Verify allow/deny/late permission, hangup/redial, two real networks, direct/relay diagnostics and foreground notification activation.",
+      "current_action": "Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded.",
+      "updated_utc": "2026-11-30T14:58:56.131536+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:58:56.084626+00:00",
+          "operation": "start",
+          "note": "Prepare real capture, permission, network traversal and foreground notification acceptance without substituting mocked devices."
+        },
+        {
+          "utc": "2026-11-30T14:58:56.131536+00:00",
+          "operation": "verify",
+          "note": "Prepared nine distinct real capture/permissions, traversal and notification activation cases with explicit not_run results. Existing fake-media/local-call automation is labeled supplemental; browser closed-app push remains excluded."
+        }
+      ]
     },
     {
       "id": "GAP-04",

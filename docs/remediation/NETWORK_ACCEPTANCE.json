@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "revision": null,
+  "participants": {
+    "a": {
+      "os": null,
+      "browser": null,
+      "network_type": null
+    },
+    "b": {
+      "os": null,
+      "browser": null,
+      "network_type": null
+    }
+  },
+  "cases": {
+    "microphone-allow-deny-late-grant": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "camera-allow-deny-late-grant": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "screen-share-supported-and-unsupported": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "caller-cancel-during-permission": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "hangup-clears-os-capture-indicators": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "redial-after-decline-and-hangup": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "wifi-to-cellular-or-other-real-network": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "direct-and-turn-relayed-call-diagnostics": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    },
+    "foreground-notification-opens-original-account-and-thread": {
+      "status": "not_run",
+      "observation": null,
+      "evidence": null
+    }
+  },
+  "exclude": [
+    "No closed-app push requirement for the browser MVP.",
+    "Do not include TURN credentials, account tokens, private message bodies or full network addresses in shared evidence."
+  ],
+  "supplemental": "Local fake-capture call and notification-navigation automation covers UI/state behavior only."
+}

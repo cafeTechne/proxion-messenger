@@ -1,6 +1,6 @@
 # GAP-02: Physical Firefox on iOS, macOS and Linux
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 23. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -55,3 +55,7 @@ technology/version. Headless Linux results remain supplemental. No physical iOS,
 macOS or Linux signoff has been performed in this remediation run.
 
 - 2026-11-30T14:58:53.805113+00:00: verify: Prepared a per-device, per-case result template for Firefox on iOS/macOS/Linux, including update, sleep/resume, membership and notification activation. All physical results are explicitly not_run. Existing Linux headless Firefox acceptance remains supplemental.
+
+- 2026-11-30T14:58:56.020596+00:00: commit: 2fff5514faf88ddf044fe1d1f47ca3f19ecb1c18
+
+- 2026-11-30T14:58:56.053051+00:00: external: Physical Firefox iOS/macOS/Linux devices are unavailable in this workspace. The prepared record remains not_run; local headless Firefox is supplemental only.
