@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-01",
-  "last_completed": "REV-05",
+  "active_task": "REV-02",
+  "last_completed": "REV-01",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -136,16 +136,16 @@
     {
       "id": "REV-01",
       "title": "Browser backup and recovery controls call unavailable gateway endpoints",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-01.md",
       "order": 4,
-      "implementation_commit": null,
+      "implementation_commit": "c7a3ed98ebb0facea55438d4cef0d2e1966f5633",
       "validation": [
         "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/."
       ],
       "next_action": "Choose a supported browser recovery design. Until implemented, gate gateway-only controls and explain the actual recovery/storage boundary without promising a downloadable kit.",
-      "current_action": "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/.",
-      "updated_utc": "2026-11-30T14:28:22.478857+00:00",
+      "current_action": "c7a3ed98ebb0facea55438d4cef0d2e1966f5633",
+      "updated_utc": "2026-11-30T14:28:26.214780+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:27:27.856937+00:00",
@@ -156,18 +156,39 @@
           "utc": "2026-11-30T14:28:22.478857+00:00",
           "operation": "verify",
           "note": "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/."
+        },
+        {
+          "utc": "2026-11-30T14:28:26.214780+00:00",
+          "operation": "commit",
+          "note": "c7a3ed98ebb0facea55438d4cef0d2e1966f5633"
         }
       ]
     },
     {
       "id": "REV-02",
       "title": "Import Data escapes browser feature gating",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-02.md",
       "order": 5,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Update gating against actual markup and validate gated identifiers using the real page. Decide whether to hide the entire gateway data-transfer group."
+      "validation": [
+        "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/."
+      ],
+      "next_action": "Update gating against actual markup and validate gated identifiers using the real page. Decide whether to hide the entire gateway data-transfer group.",
+      "current_action": "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/.",
+      "updated_utc": "2026-11-30T14:28:47.626752+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:28:26.253201+00:00",
+          "operation": "start",
+          "note": "Align import gating with the real page and validate every gated control identifier against markup."
+        },
+        {
+          "utc": "2026-11-30T14:28:47.626752+00:00",
+          "operation": "verify",
+          "note": "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/."
+        }
+      ]
     },
     {
       "id": "REV-06",

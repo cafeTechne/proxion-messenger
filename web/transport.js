@@ -149,7 +149,7 @@ const _FEATURE_CONTROLS = {
     calls: ['start-call-btn', 'start-video-call-btn'],
     pins: ['pin-panel-btn'],
     delete: ['delete-for-everyone-btn'],
-    'settings-data': ['export-data-btn', 'import-data-label'],
+    'settings-data': ['export-data-btn', 'import-data-btn'],
     federation: ['settings-federation-section'],
     // A Proxion address names a gateway; in the web build you are your WebID.
     address: ['settings-address-row'],

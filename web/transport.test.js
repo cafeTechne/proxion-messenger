@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     detectMode, createTransport, createGatewayTransport, createPodTransport,
@@ -114,6 +115,13 @@ describe('PodTransport', () => {
 });
 
 describe('UI gating', () => {
+    it('binds browser gating to controls present in the shipped page', () => {
+        const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+        const ids = new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]));
+        expect(gatedControlIds(createPodTransport()).filter(id => !ids.has(id))).toEqual([]);
+        expect(gatedControlIds(createPodTransport())).toContain('import-data-btn');
+    });
+
     it('gates nothing in gateway mode', () => {
         const connection = { socketSendOrQueue: () => {} };
         expect(gatedControlIds(createGatewayTransport({ connection }))).toEqual([]);
@@ -143,7 +151,7 @@ describe('UI gating', () => {
             'pin-panel-btn',
             'delete-for-everyone-btn',
             'export-data-btn',
-            'import-data-label',
+            'import-data-btn',
             'settings-federation-section',
             'settings-address-row',
             'attach-btn',
@@ -200,7 +208,7 @@ describe('UI gating', () => {
         const els = {
             'add-peer-btn': mk(), 'start-call-btn': mk(),
             'pin-panel-btn': mk(), 'delete-for-everyone-btn': mk(),
-            'export-data-btn': mk(), 'import-data-label': mk(),
+            'export-data-btn': mk(), 'import-data-btn': mk(),
             'settings-federation-section': mk(),
         };
         const classes = new Set();
@@ -212,7 +220,7 @@ describe('UI gating', () => {
         // DM/calls stay (pod-backed); the gateway-only controls are hidden.
         expect(hidden).toEqual([
             'pin-panel-btn', 'delete-for-everyone-btn',
-            'export-data-btn', 'import-data-label', 'settings-federation-section',
+            'export-data-btn', 'import-data-btn', 'settings-federation-section',
         ]);
         expect(els['add-peer-btn'].style.display).toBeUndefined();
         expect(els['pin-panel-btn'].style.display).toBe('none');
