@@ -23,7 +23,7 @@ try {
     const manifest = JSON.parse((await read('build-info.json', 32768)).toString('utf8'));
     result.revision = manifest.revision;
     let matches = manifest.schema === 1 && manifest.revision === expected;
-    for (const name of ['index.html', 'sw.js', 'main.js', 'solid-authn.bundle.js']) {
+    for (const name of ['index.html', 'sw.js', 'main.js', 'solid-authn.bundle.js', 'clientid.jsonld']) {
         const actual = createHash('sha256').update(await read(name)).digest('hex');
         result.assets[name] = { sha256: actual, matches: actual === manifest.assets?.[name] };
         matches &&= result.assets[name].matches;

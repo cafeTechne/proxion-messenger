@@ -251,3 +251,26 @@ gateway backup.
 - Run Settings > Calls > Test call connectivity, then add a TURN relay as above.
 
 All settings are listed in [CONFIGURATION.md](CONFIGURATION.md).
+
+## Static browser hosting
+
+Static hosting runs the Solid browser mode, without a gateway. Use Node 22 and
+install the locked frontend dependencies. Set the final public HTTPS directory
+URL before assembling the app:
+
+```sh
+cd web
+npm ci
+npm run check:authn
+PROXION_PUBLIC_APP_URL=https://chat.example/messenger/ node scripts/build-web.mjs . ../site/messenger
+```
+
+Serve that output at the exact directory URL, including its trailing slash.
+The builder writes the Solid client ID, client URI, logo, and both directory and
+`index.html` sign-in/logout redirects for that host. Do not copy the canonical
+GitHub Pages client document to another host unchanged. Both redirect forms are
+valid on the canonical deployment; their presence was not a reported mismatch.
+For an identified release also set `PROXION_BUILD_REVISION` to the verified
+40-character Git SHA, then use `scripts/check_deployment.mjs` from the repository
+root to check the served manifest. A host-specific provider sign-in and return
+journey still needs acceptance; metadata generation alone is not provider signoff.

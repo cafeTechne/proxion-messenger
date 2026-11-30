@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-10",
-  "last_completed": "GAP-09",
+  "active_task": "GAP-11",
+  "last_completed": "GAP-10",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1070,16 +1070,16 @@
     {
       "id": "GAP-10",
       "title": "Historical empty ACP inbox resource",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/GAP-10.md",
       "order": 31,
-      "implementation_commit": null,
+      "implementation_commit": "1daa713604301e803dfab8ee38d448c4a71d4552",
       "validation": [
         "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/."
       ],
       "next_action": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated.",
-      "current_action": "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.",
-      "updated_utc": "2026-11-30T15:20:02.959219+00:00",
+      "current_action": "1daa713604301e803dfab8ee38d448c4a71d4552",
+      "updated_utc": "2026-11-30T15:20:26.683010+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:17:32.758209+00:00",
@@ -1090,18 +1090,39 @@
           "utc": "2026-11-30T15:20:02.959219+00:00",
           "operation": "verify",
           "note": "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/."
+        },
+        {
+          "utc": "2026-11-30T15:20:26.683010+00:00",
+          "operation": "commit",
+          "note": "1daa713604301e803dfab8ee38d448c4a71d4552"
         }
       ]
     },
     {
       "id": "GAP-11",
       "title": "Static OIDC configuration",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-11.md",
       "order": 32,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Document and test per-host client ID/redirect configuration if arbitrary static hosting is claimed."
+      "validation": [
+        "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/."
+      ],
+      "next_action": "Document and test per-host client ID/redirect configuration if arbitrary static hosting is claimed.",
+      "current_action": "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/.",
+      "updated_utc": "2026-11-30T15:21:57.746214+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T15:20:26.714790+00:00",
+          "operation": "start",
+          "note": "Generate and validate per-host Solid OIDC client metadata for custom static hosting."
+        },
+        {
+          "utc": "2026-11-30T15:21:57.746214+00:00",
+          "operation": "verify",
+          "note": "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/."
+        }
+      ]
     },
     {
       "id": "GAP-12",

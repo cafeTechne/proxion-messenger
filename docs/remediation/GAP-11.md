@@ -1,6 +1,6 @@
 # GAP-11: Static OIDC configuration
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 32. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -37,5 +37,18 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T15:20:26.714790+00:00: start: Generate and validate per-host Solid OIDC client metadata for custom static hosting.
+
+## Host-specific metadata
+
+The static builder now accepts `PROXION_PUBLIC_APP_URL`, requires an HTTPS
+directory base and generates all client, redirect/logout and logo URLs from it.
+The canonical checked-in document remains the Pages default. Built metadata is
+included in deployment asset hashes. Unit and CLI output checks cover another
+host/subdirectory and reject credentials, query/fragment, insecure URLs and file
+bases. See [static hosting instructions](../SELF_HOSTING.md). Actual provider
+sign-in on a new host remains part of GAP-01, not a property of JSON validation.
+
+- 2026-11-30T15:21:57.746214+00:00: verify: 23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/.

@@ -1,6 +1,6 @@
 # GAP-10: Historical empty ACP inbox resource
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 31. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -58,3 +58,5 @@ has not recurred or acquired a confirmed cause. A clean later ACP run cannot
 close that historical root-cause question; this task completes safe diagnostics.
 
 - 2026-11-30T15:20:02.959219+00:00: verify: 93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.
+
+- 2026-11-30T15:20:26.683010+00:00: commit: 1daa713604301e803dfab8ee38d448c4a71d4552

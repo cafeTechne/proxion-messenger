@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, existsSync, readFileSync, rmSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { injectWebHead, WEB_CSP, FRAME_BUST } from './scripts/build-web.mjs';
+import { injectWebHead, WEB_CSP, FRAME_BUST, clientDocumentForHost } from './scripts/build-web.mjs';
 
 describe('injectWebHead', () => {
     it('adds the web-mode meta so detectMode picks web', () => {
@@ -51,6 +51,18 @@ describe('injectWebHead', () => {
 });
 
 describe('static build output', () => {
+    it('binds all OIDC client URLs to a custom host and subdirectory', () => {
+        const doc = clientDocumentForHost({ scope: 'openid webid', client_id: 'https://old.example/clientid.jsonld' }, 'https://chat.example/messenger/');
+        expect(doc.client_id).toBe('https://chat.example/messenger/clientid.jsonld');
+        expect(doc.client_uri).toBe('https://chat.example/messenger/');
+        expect(doc.redirect_uris).toEqual(['https://chat.example/messenger/', 'https://chat.example/messenger/index.html']);
+        expect(doc.post_logout_redirect_uris).toEqual(doc.redirect_uris);
+        expect(doc.logo_uri).toBe('https://chat.example/messenger/icons/icon-192.png');
+        expect(doc.scope).toBe('openid webid');
+    });
+    it.each(['http://chat.example/app/', 'https://user:password@chat.example/app/', 'https://chat.example/app/?redirect=elsewhere', 'https://chat.example/app/#fragment', 'https://chat.example/app/index.html'])('refuses invalid public app base %s', base => {
+        expect(() => clientDocumentForHost({}, base)).toThrow();
+    });
     // The deployed app fetches locales relative to its own base, so the build
     // must ship locales/*.json alongside the JS (they are not in DENY and are not
     // dev-only). Run the real build and confirm the files land, while dev-only
@@ -65,13 +77,17 @@ describe('static build output', () => {
             writeFileSync(join(src, 'index.html'), '<head></head><body></body>');
             writeFileSync(join(src, 'locales', 'en.json'), '{"app.title":"Proxion"}');
             writeFileSync(join(src, 'x.test.js'), '// dev only');
-            execFileSync(process.execPath, [scriptPath, src, out], { stdio: 'pipe' });
+            writeFileSync(join(src, 'clientid.jsonld'), JSON.stringify({ client_uri: 'https://old.example/app/' }));
+            execFileSync(process.execPath, [scriptPath, src, out], { stdio: 'pipe', env: { ...process.env, PROXION_PUBLIC_APP_URL: 'https://chat.example/app/' } });
             expect(existsSync(join(out, 'locales', 'en.json'))).toBe(true);
             const data = JSON.parse(readFileSync(join(out, 'locales', 'en.json'), 'utf8'));
             const buildInfo = JSON.parse(readFileSync(join(out, 'build-info.json'), 'utf8'));
             expect(buildInfo.schema).toBe(1);
             expect(buildInfo.revision).toBe(process.env.PROXION_BUILD_REVISION || null);
             expect(buildInfo.assets['index.html']).toMatch(/^[a-f0-9]{64}$/);
+            const client = JSON.parse(readFileSync(join(out, 'clientid.jsonld'), 'utf8'));
+            expect(client.client_id).toBe('https://chat.example/app/clientid.jsonld');
+            expect(buildInfo.assets['clientid.jsonld']).toMatch(/^[a-f0-9]{64}$/);
             expect(data['app.title']).toBe('Proxion');
             expect(existsSync(join(out, 'x.test.js'))).toBe(false);
         } finally {

@@ -47,6 +47,17 @@ export const WEB_CSP = [
     "frame-ancestors 'none'",
 ].join('; ');
 
+export function clientDocumentForHost(template, appUrl) {
+    const base = new URL(appUrl);
+    if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || !base.pathname.endsWith('/')) {
+        throw Error('Public app URL must be an HTTPS directory URL without credentials, query or fragment');
+    }
+    const redirects = [base.href, new URL('index.html', base).href];
+    return { ...template, client_id: new URL('clientid.jsonld', base).href,
+        client_uri: base.href, redirect_uris: redirects,
+        post_logout_redirect_uris: redirects.slice(), logo_uri: new URL('icons/icon-192.png', base).href };
+}
+
 // Pure: inject the web-mode meta, CSP, and frame-bust guard right after <head>.
 // Idempotent — if the mode meta is already present the html is returned unchanged.
 export function injectWebHead(html, { csp = WEB_CSP } = {}) {
@@ -82,13 +93,18 @@ async function main() {
     if (existsSync(join(srcDir, 'solid-authn.bundle.js'))) await verifyAuthBundleFiles(srcDir);
     await mkdir(outDir, { recursive: true });
     await cp(srcDir, outDir, { recursive: true, filter: (s) => !_skip(s) });
+    if (existsSync(join(srcDir, 'clientid.jsonld'))) {
+        const template = JSON.parse(await readFile(join(srcDir, 'clientid.jsonld'), 'utf8'));
+        const client = clientDocumentForHost(template, process.env.PROXION_PUBLIC_APP_URL || template.client_uri);
+        await writeFile(join(outDir, 'clientid.jsonld'), JSON.stringify(client, null, 2) + '\n');
+    }
     const idxPath = join(outDir, 'index.html');
     const html = await readFile(idxPath, 'utf8');
     await writeFile(idxPath, injectWebHead(html), 'utf8');
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
     const assets = {};
-    for (const name of ['index.html', 'sw.js', 'main.js', 'solid-authn.bundle.js']) {
+    for (const name of ['index.html', 'sw.js', 'main.js', 'solid-authn.bundle.js', 'clientid.jsonld']) {
         if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
     }
     await writeFile(join(outDir, 'build-info.json'), JSON.stringify({ schema: 1, revision, assets }, null, 2) + '\n');
