@@ -6,6 +6,7 @@ methods are unchanged and still invoked as self._handle_*_post(...) from
 _serve_http. Each method imports its own federation/crypto deps locally, so this
 file needs only json/os/asyncio/logging at module scope.
 """
+from .network import async_validate_url
 import asyncio
 import hashlib
 import json
@@ -764,7 +765,7 @@ class HttpEndpointsMixin:
         # SSRF-validate before pinning (this is first-seen-wins), matching the other
         # peer-gateway record sites (/relay, discover). A hostile URL here would
         # redirect the victim's later DMs to an attacker-chosen endpoint.
-        if acceptor_gw_http and acceptor_did and _is_safe_gateway_url(acceptor_gw_http):
+        if acceptor_gw_http and acceptor_did and (await async_validate_url(_is_safe_gateway_url, acceptor_gw_http)):
             self._record_peer_gateway(acceptor_did, acceptor_gw_http)
 
         pod_client = self._pod_client()
@@ -1126,7 +1127,7 @@ class HttpEndpointsMixin:
             # the signer is now: follow a pinned peer that moved gateways.
             _env_origin = data.get("origin_gateway_url") or ""
             if (_env_origin and isinstance(_env_origin, str) and self._store
-                    and _is_safe_gateway_url(_env_origin)):
+                    and (await async_validate_url(_is_safe_gateway_url, _env_origin))):
                 _env_pin = self._store.get_peer_gateway_pin(_signer)
                 if _env_pin and _env_pin.get("pinned_gateway_url") != _env_origin:
                     self._record_peer_gateway(_signer, _env_origin, proven=True)
@@ -1366,7 +1367,7 @@ class HttpEndpointsMixin:
 
         # Record the sender's gateway URL — validate first to prevent SSRF pinning
         if origin_gateway and from_webid:
-            if _is_safe_gateway_url(origin_gateway):
+            if (await async_validate_url(_is_safe_gateway_url, origin_gateway)):
                 from .relay import verify_gateway_url_claim
                 self._record_peer_gateway(
                     from_webid, origin_gateway,

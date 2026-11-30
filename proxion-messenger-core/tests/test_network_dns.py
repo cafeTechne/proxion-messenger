@@ -6,6 +6,22 @@ from proxion_messenger_core import network as net
 
 
 @pytest.mark.asyncio
+async def test_url_predicate_does_not_block_the_caller_loop():
+    release, entered = threading.Event(), threading.Event()
+    def predicate(url):
+        entered.set(); release.wait(1)
+        return url == 'https://peer.example'
+    pending = asyncio.create_task(net.async_validate_url(predicate, 'https://peer.example'))
+    try:
+        while not entered.is_set(): await asyncio.sleep(0.001)
+        assert not pending.done()
+        assert await asyncio.wait_for(asyncio.sleep(0, result='responsive'), 0.1) == 'responsive'
+    finally:
+        release.set()
+        assert await pending is True
+
+
+@pytest.mark.asyncio
 async def test_slow_dns_does_not_block_other_tasks(monkeypatch):
     release = threading.Event()
     def resolve(url):

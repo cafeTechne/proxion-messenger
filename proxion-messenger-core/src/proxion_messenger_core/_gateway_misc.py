@@ -11,6 +11,7 @@ Requires on self: _client_webids, _user_presence, _display_names, _store,
 """
 from __future__ import annotations
 
+from .network import async_validate_url
 import asyncio
 import hashlib
 import json
@@ -649,7 +650,7 @@ class MiscHandlerMixin:
             }))
             return
         from .relay import _validate_relay_target
-        if not _validate_relay_target(css_url):
+        if not (await async_validate_url(_validate_relay_target, css_url)):
             await websocket.send(json.dumps({
                 "type": "css_error",
                 "message": (
@@ -3201,7 +3202,7 @@ class MiscHandlerMixin:
         # Reject private/loopback URLs to prevent SSRF via relay fanout
         from .relay import _validate_relay_target as _vrt
         _gw_for_check = home_gateway.replace("wss://", "https://").replace("ws://", "http://")
-        if not _vrt(_gw_for_check):
+        if not (await async_validate_url(_vrt, _gw_for_check)):
             await websocket.send(json.dumps({"type": "error", "message": "invalid_home_gateway"}))
             return
 

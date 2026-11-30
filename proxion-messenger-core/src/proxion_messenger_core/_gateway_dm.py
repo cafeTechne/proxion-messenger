@@ -7,6 +7,7 @@ Requires on self: dm_clients, _client_webids, blocklist, agent, outbox, _store,
 """
 from __future__ import annotations
 
+from .network import async_validate_url
 import asyncio
 import base64
 import json
@@ -1495,7 +1496,7 @@ class DmHandlerMixin:
         _origin = str(data.get("origin_gateway_url") or "")
         if _origin and self._store and self._store.get_peer_gateway_pin(from_webid):
             from .relay import verify_gateway_url_claim, _validate_relay_target
-            if (_validate_relay_target(_origin)
+            if ((await async_validate_url(_validate_relay_target, _origin))
                     and verify_gateway_url_claim(from_webid, _origin, data)):
                 self._record_peer_gateway(from_webid, _origin, proven=True)
         event = json.dumps({

@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-12",
-  "last_completed": "GAP-11",
+  "active_task": "REV-18",
+  "last_completed": "GAP-12",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -612,16 +612,17 @@
     {
       "id": "REV-18",
       "title": "Async outbound helpers perform blocking DNS work on the event loop",
-      "state": "committed_pending_final_acceptance",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-18.md",
       "order": 18,
       "implementation_commit": "f7cf14761c1d9faabdca07d7da19bc56037546b8",
       "validation": [
-        "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16."
+        "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16.",
+        "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log."
       ],
       "next_action": "Move resolution to a bounded async/thread path with explicit deadlines, cancellation and concurrency limits while preserving destination checks.",
-      "current_action": "f7cf14761c1d9faabdca07d7da19bc56037546b8",
-      "updated_utc": "2026-11-30T14:43:32.996062+00:00",
+      "current_action": "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log.",
+      "updated_utc": "2026-11-30T15:34:50.434594+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:42:08.223124+00:00",
@@ -637,6 +638,16 @@
           "utc": "2026-11-30T14:43:32.996062+00:00",
           "operation": "commit",
           "note": "f7cf14761c1d9faabdca07d7da19bc56037546b8"
+        },
+        {
+          "utc": "2026-11-30T15:32:08.394930+00:00",
+          "operation": "start",
+          "note": "Extend bounded background DNS to the remaining synchronous validators called by async gateway handlers, preserving existing validation predicates and mocks."
+        },
+        {
+          "utc": "2026-11-30T15:34:50.434594+00:00",
+          "operation": "verify",
+          "note": "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log."
         }
       ]
     },
@@ -1132,16 +1143,16 @@
     {
       "id": "GAP-12",
       "title": "Monolithic host and incomplete proof of absence",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/GAP-12.md",
       "order": 33,
-      "implementation_commit": null,
+      "implementation_commit": "772a09c47aefbf955a5eef144c7273eafcfa3f16",
       "validation": [
         "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/."
       ],
       "next_action": "Prioritize reproduced findings, then extract bounded integration seams and strengthen actual-page error-path tests. Keep independent protocol/cryptographic review distinct from unit-test counts.",
-      "current_action": "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/.",
-      "updated_utc": "2026-11-30T15:23:51.691079+00:00",
+      "current_action": "772a09c47aefbf955a5eef144c7273eafcfa3f16",
+      "updated_utc": "2026-11-30T15:23:54.182720+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:22:00.369095+00:00",
@@ -1152,8 +1163,20 @@
           "utc": "2026-11-30T15:23:51.691079+00:00",
           "operation": "verify",
           "note": "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/."
+        },
+        {
+          "utc": "2026-11-30T15:23:54.182720+00:00",
+          "operation": "commit",
+          "note": "772a09c47aefbf955a5eef144c7273eafcfa3f16"
         }
       ]
     }
-  ]
+  ],
+  "final_acceptance": {
+    "candidate": "772a09c47aefbf955a5eef144c7273eafcfa3f16",
+    "state": "superseded",
+    "evidence": "artifacts/remediation/acceptance-772a09c",
+    "scope": "Frozen local source acceptance; external/provider/physical/recovery/native-release gaps remain distinct.",
+    "reason": "Additional synchronous validators in async gateway handlers require the same bounded DNS fix."
+  }
 }

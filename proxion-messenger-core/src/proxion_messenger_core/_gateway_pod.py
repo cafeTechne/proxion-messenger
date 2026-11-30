@@ -9,6 +9,7 @@ Requires on self: agent, config, dm_clients, _store, _pod_url, _pod_webid,
 """
 from __future__ import annotations
 
+from .network import async_validate_url
 import asyncio
 import functools
 import json
@@ -351,7 +352,7 @@ class PodSyncMixin:
         # Cache the gateway URL — validate first to prevent SSRF pinning to a
         # private/loopback host supplied by the peer's .well-known response.
         from .relay import _validate_relay_target as _is_safe_gateway_url
-        if _is_safe_gateway_url(discovered_http):
+        if (await async_validate_url(_is_safe_gateway_url, discovered_http)):
             self._record_peer_gateway(discovered_did, discovered_http)
         else:
             logger.debug("_discover_peer_gateway: rejected unsafe gateway_http_url %s", discovered_http)

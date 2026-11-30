@@ -14,6 +14,7 @@ Requires on self: _local_rooms, _room_codes, _store, _client_webids, _display_na
 """
 from __future__ import annotations
 
+from .network import async_validate_url
 import asyncio
 import base64
 import json
@@ -4304,7 +4305,7 @@ class RoomHandlerMixin:
             await websocket.send(json.dumps({"type": "error", "message": "not_registered"}))
             return
         from .relay import _validate_relay_target, sign_relay_envelope
-        if not _validate_relay_target(origin):
+        if not (await async_validate_url(_validate_relay_target, origin)):
             await websocket.send(json.dumps({"type": "error", "message": "invalid_remote_gateway"}))
             return
         # "@<url>" is the address form with no expected did (a bare URL is not
@@ -4478,7 +4479,7 @@ class RoomHandlerMixin:
             return refuse("invalid_code")
         if not member.startswith(("did:key:", "https://", "http://")):
             return refuse("invalid_member")
-        if not origin or not _validate_relay_target(origin):
+        if not origin or not (await async_validate_url(_validate_relay_target, origin)):
             return refuse("invalid_home_gateway")
         code_hash = self._hmac_invite_code(code)
         if self._store and client_ip:
@@ -4511,7 +4512,7 @@ class RoomHandlerMixin:
             return refuse("invalid_home_gateway")
         home = self._norm_gw_url(info.get("gateway_http_url", ""))
         if not home or self._is_own_http_url(home) \
-                or not _validate_relay_target(home):
+                or not (await async_validate_url(_validate_relay_target, home)):
             return refuse("invalid_home_gateway")
         if self._store:
             if self._store.is_room_banned(room_id, member):

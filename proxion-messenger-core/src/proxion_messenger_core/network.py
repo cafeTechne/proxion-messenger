@@ -17,7 +17,7 @@ import socket
 import asyncio
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Optional
+from typing import Optional, Callable
 from urllib.parse import urljoin, urlparse
 
 try:
@@ -124,7 +124,7 @@ def _resolve_safe_ip(url: str) -> Optional[str]:
     return first_ip
 
 
-async def _async_resolve_safe_ip(url: str, timeout: float = _DEFAULT_TIMEOUT) -> Optional[str]:
+async def _async_dns_work(check, url: str, timeout: float):
     """Bound DNS admission and waiting without blocking the event loop.
 
     The OS resolver cannot be force-cancelled. Its slot stays reserved until
@@ -134,7 +134,7 @@ async def _async_resolve_safe_ip(url: str, timeout: float = _DEFAULT_TIMEOUT) ->
     if timeout <= 0 or not slots.acquire(blocking=False):
         return None
     try:
-        future = _DNS_POOL.submit(_resolve_safe_ip, url)
+        future = _DNS_POOL.submit(check, url)
     except Exception:
         slots.release()
         return None
@@ -145,6 +145,15 @@ async def _async_resolve_safe_ip(url: str, timeout: float = _DEFAULT_TIMEOUT) ->
         raise
     except Exception:
         return None
+
+
+async def _async_resolve_safe_ip(url: str, timeout: float = _DEFAULT_TIMEOUT) -> Optional[str]:
+    return await _async_dns_work(_resolve_safe_ip, url, timeout)
+
+
+async def async_validate_url(check: Callable[[str], bool], url: str, timeout: float = _DEFAULT_TIMEOUT) -> bool:
+    """Run existing synchronous URL predicates with the same bounded DNS budget."""
+    return bool(await _async_dns_work(check, url, timeout))
 
 
 def _pin_url(url: str, resolved_ip: str) -> tuple[str, dict]:

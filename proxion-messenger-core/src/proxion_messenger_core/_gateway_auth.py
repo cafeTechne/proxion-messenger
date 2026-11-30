@@ -9,6 +9,7 @@ Requires on self: _pending_auth, _auth_verified, _client_webids, _webid_sockets,
 """
 from __future__ import annotations
 
+from .network import async_validate_url
 import asyncio
 import base64
 import json
@@ -211,7 +212,7 @@ class AuthHandlerMixin:
                         _gw_ok = True
                     else:
                         from .relay import _validate_relay_target
-                        _gw_ok = _validate_relay_target(gateway_url)
+                        _gw_ok = (await async_validate_url(_validate_relay_target, gateway_url))
             if not _gw_ok:
                 gateway_url = ""
 

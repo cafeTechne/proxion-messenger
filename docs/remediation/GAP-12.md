@@ -1,6 +1,6 @@
 # GAP-12: Monolithic host and incomplete proof of absence
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 33. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -57,3 +57,5 @@ protocol/cryptographic review and physical/provider acceptance remain separate;
 passing tests do not prove that every possible bug is absent.
 
 - 2026-11-30T15:23:51.691079+00:00: verify: 65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/.
+
+- 2026-11-30T15:23:54.182720+00:00: commit: 772a09c47aefbf955a5eef144c7273eafcfa3f16

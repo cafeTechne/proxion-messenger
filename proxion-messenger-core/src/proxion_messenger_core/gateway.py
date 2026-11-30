@@ -1,3 +1,4 @@
+from .network import async_validate_url
 import asyncio
 import base64
 import hashlib
@@ -2101,7 +2102,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
 
         # POST invite to target gateway — accept both http:// and ws:// target URLs
         http_target = target_gateway_url.replace("wss://", "https://").replace("ws://", "http://")
-        if not _is_safe_gateway_url(http_target):
+        if not (await async_validate_url(_is_safe_gateway_url, http_target)):
             await websocket.send(json.dumps({
                 "type": "error",
                 "message": "invalid_address",
@@ -2181,7 +2182,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         endpoint = hints[0] if hints and isinstance(hints[0], str) else ""
         if endpoint:
             http_base = endpoint.replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
-            if _is_safe_gateway_url(http_base):
+            if (await async_validate_url(_is_safe_gateway_url, http_base)):
                 asyncio.create_task(self._send_invite_decline(
                     http_base, invitation_id, invite_issuer_did(invite)))
         _caller = self._client_webids.get(websocket, "")
@@ -2224,7 +2225,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             never_sent = self._store.take_pending_relay(
                 f"{FRIEND_REQUEST_RELAY}:{invitation_id}"[:128])
         target = str(invite.get("target_gateway") or "").rstrip("/")
-        if not never_sent and target and _is_safe_gateway_url(target):
+        if not never_sent and target and (await async_validate_url(_is_safe_gateway_url, target)):
             asyncio.create_task(self._send_invite_withdraw(
                 target, invitation_id, row.get("target_did") or "",
                 invite.get("expires_at")))
@@ -2332,7 +2333,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
 
         requester_gw_ws = (invite.endpoint_hints or [None])[0]
         http_base = (requester_gw_ws or "").replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
-        if not http_base or not _is_safe_gateway_url(http_base):
+        if not http_base or not (await async_validate_url(_is_safe_gateway_url, http_base)):
             await websocket.send(json.dumps({"type": "error", "message": "requester_unreachable", "invitation_id": invitation_id}))
             return
         owner = self._client_webids.get(websocket, "") or self._own_gateway_did()
