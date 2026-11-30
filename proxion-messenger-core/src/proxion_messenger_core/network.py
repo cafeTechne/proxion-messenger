@@ -120,25 +120,32 @@ def _resolve_safe_ip(url: str) -> Optional[str]:
 
 
 def _pin_url(url: str, resolved_ip: str) -> tuple[str, dict]:
-    """Return (pinned_url, extra_headers) for HTTP IP-pinning.
+    """Pin HTTP and HTTPS to the validated address, preserving the Host header.
 
-    For HTTP, rewrites the URL to use the pre-resolved IP and adds a Host header.
-    For HTTPS, returns the original URL unchanged (TLS cert validation already
-    prevents rebinding).
+    HTTPS callers also pass _tls_extensions so certificate verification and SNI
+    use the original hostname, never the numeric connection address.
     """
     parsed = urlparse(url)
-    if parsed.scheme == "http":
-        port = parsed.port or 80
-        path_qs = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
-        # Bracket IPv6 literals so the authority parses (http://[::1]:80/...).
-        ip_authority = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
-        host = parsed.hostname or ""
-        host_header = f"[{host}]" if ":" in host else host
-        # RFC 7230: include the port in Host when it is not the scheme default.
-        if parsed.port and parsed.port != 80:
-            host_header = f"{host_header}:{parsed.port}"
-        return f"http://{ip_authority}:{port}{path_qs}", {"Host": host_header}
-    return url, {}
+    default_port = 443 if parsed.scheme == "https" else 80
+    port = parsed.port or default_port
+    path_qs = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+    ip_authority = f"[{resolved_ip}]" if ":" in resolved_ip else resolved_ip
+    host = httpx.URL(url).raw_host.decode("ascii")
+    host_header = f"[{host}]" if ":" in host else host
+    if port != default_port:
+        host_header = f"{host_header}:{port}"
+    return f"{parsed.scheme}://{ip_authority}:{port}{path_qs}", {"Host": host_header}
+
+
+def _tls_extensions(url: str) -> dict:
+    # Documented HTTPCore extension, also used for certificate hostname checks.
+    if urlparse(url).scheme == "https":
+        return {"sni_hostname": httpx.URL(url).raw_host.decode("ascii")}
+    return {}
+
+
+def _request_headers(headers: Optional[dict], pinned: dict) -> dict:
+    return {**{k: v for k, v in (headers or {}).items() if k.lower() != "host"}, **pinned}
 
 
 def safe_get(
@@ -163,7 +170,7 @@ def safe_get(
         # Follow redirects manually so EVERY hop's host is re-validated + re-pinned.
         # httpx's own follow_redirects would resolve the Location without our SSRF
         # check, letting a public host 302 to an internal/loopback target.
-        with httpx.Client(timeout=timeout, follow_redirects=False, verify=_make_tls_context()) as client:
+        with httpx.Client(timeout=timeout, follow_redirects=False, verify=_make_tls_context(), trust_env=False) as client:
             current = url
             for _hop in range(max(0, int(max_redirects)) + 1):
                 resolved_ip = _resolve_safe_ip(current)
@@ -175,8 +182,8 @@ def safe_get(
                             pass
                     raise NetworkError(f"blocked or unresolvable URL: {current!r}")
                 pinned_url, extra_headers = _pin_url(current, resolved_ip)
-                req_headers = {**(headers or {}), **extra_headers}
-                with client.stream("GET", pinned_url, headers=req_headers) as resp:
+                req_headers = _request_headers(headers, extra_headers)
+                with client.stream("GET", pinned_url, headers=req_headers, extensions=_tls_extensions(current)) as resp:
                     if 300 <= resp.status_code < 400:
                         loc = resp.headers.get("location")
                         if not loc:
@@ -220,7 +227,7 @@ async def async_safe_get(
 
     try:
         # Manual redirect following so each hop is re-validated + re-pinned (see safe_get).
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, verify=_make_tls_context()) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, verify=_make_tls_context(), trust_env=False) as client:
             current = url
             for _hop in range(max(0, int(max_redirects)) + 1):
                 resolved_ip = _resolve_safe_ip(current)
@@ -232,8 +239,8 @@ async def async_safe_get(
                             pass
                     raise NetworkError(f"blocked or unresolvable URL: {current!r}")
                 pinned_url, extra_headers = _pin_url(current, resolved_ip)
-                req_headers = {**(headers or {}), **extra_headers}
-                async with client.stream("GET", pinned_url, headers=req_headers) as resp:
+                req_headers = _request_headers(headers, extra_headers)
+                async with client.stream("GET", pinned_url, headers=req_headers, extensions=_tls_extensions(current)) as resp:
                     if 300 <= resp.status_code < 400:
                         loc = resp.headers.get("location")
                         if not loc:
@@ -282,11 +289,11 @@ async def async_safe_head(
         return None
 
     pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = {**(headers or {}), **extra_headers}
+    req_headers = _request_headers(headers, extra_headers)
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context()) as client:
-            resp = await client.head(pinned_url, headers=req_headers)
+        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
+            resp = await client.head(pinned_url, headers=req_headers, extensions=_tls_extensions(url))
             return dict(resp.headers)
     except Exception:
         return None
@@ -319,11 +326,12 @@ def safe_post(
     req_headers = {"Content-Type": "application/json", **extra_headers}
 
     try:
-        with httpx.Client(timeout=timeout, verify=_make_tls_context()) as client:
+        with httpx.Client(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
             resp = client.post(
                 pinned_url,
                 content=json.dumps(payload).encode(),
                 headers=req_headers,
+                extensions=_tls_extensions(url),
             )
             if resp.status_code < 200 or resp.status_code >= 300:
                 raise NetworkError(f"POST {url}: HTTP {resp.status_code}")
@@ -360,11 +368,12 @@ async def async_safe_post_content(
     req_headers = {"Content-Type": "application/json", **extra_headers}
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context()) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
             resp = await client.post(
                 pinned_url,
                 content=json.dumps(payload).encode(),
                 headers=req_headers,
+                extensions=_tls_extensions(url),
             )
             if resp.status_code < 200 or resp.status_code >= 300:
                 raise NetworkError(f"POST {url}: HTTP {resp.status_code}")
@@ -397,11 +406,12 @@ async def async_safe_post_status(
     pinned_url, extra_headers = _pin_url(url, resolved_ip)
     req_headers = {"Content-Type": "application/json", **extra_headers}
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context()) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
             resp = await client.post(
                 pinned_url,
                 content=json.dumps(payload).encode(),
                 headers=req_headers,
+                extensions=_tls_extensions(url),
             )
             return resp.status_code
     except Exception:
@@ -435,11 +445,12 @@ async def async_safe_post(
     req_headers = {"Content-Type": "application/json", **extra_headers}
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context()) as client:
+        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
             resp = await client.post(
                 pinned_url,
                 content=json.dumps(payload).encode(),
                 headers=req_headers,
+                extensions=_tls_extensions(url),
             )
             return resp.status_code < 300
     except Exception:
@@ -476,11 +487,11 @@ async def async_safe_request(
                 pass
         raise NetworkError(f"blocked or unresolvable URL: {url!r}")
     pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = {**(headers or {}), **extra_headers}
+    req_headers = _request_headers(headers, extra_headers)
     try:
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False,
-                                     verify=_make_tls_context()) as client:
-            async with client.stream(method, pinned_url, headers=req_headers, content=body) as resp:
+                                     verify=_make_tls_context(), trust_env=False) as client:
+            async with client.stream(method, pinned_url, headers=req_headers, content=body, extensions=_tls_extensions(url)) as resp:
                 chunks: list[bytes] = []
                 received = 0
                 if method != "HEAD":

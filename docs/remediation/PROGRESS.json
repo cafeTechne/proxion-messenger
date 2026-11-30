@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-15",
-  "last_completed": "REV-14",
+  "active_task": "REV-16",
+  "last_completed": "REV-15",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -482,16 +482,16 @@
     {
       "id": "REV-15",
       "title": "The served authentication bundle is not tied to the audited lockfile by a build gate",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-15.md",
       "order": 15,
-      "implementation_commit": null,
+      "implementation_commit": "1145f8a3bd1e214e26a25d764a268f4660fa2849",
       "validation": [
         "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/."
       ],
       "next_action": "Provide a reproducible bundle build with pinned inputs and a freshness/hash check; include shipped vendor assets in advisory/SBOM review.",
-      "current_action": "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/.",
-      "updated_utc": "2026-11-30T14:39:42.983580+00:00",
+      "current_action": "1145f8a3bd1e214e26a25d764a268f4660fa2849",
+      "updated_utc": "2026-11-30T14:39:45.851055+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:35:09.997275+00:00",
@@ -507,18 +507,39 @@
           "utc": "2026-11-30T14:39:42.983580+00:00",
           "operation": "verify",
           "note": "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/."
+        },
+        {
+          "utc": "2026-11-30T14:39:45.851055+00:00",
+          "operation": "commit",
+          "note": "1145f8a3bd1e214e26a25d764a268f4660fa2849"
         }
       ]
     },
     {
       "id": "REV-16",
       "title": "HTTPS outbound destination validation is not enforced at connection time",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-16.md",
       "order": 16,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Bind HTTPS connections to the approved destination while preserving original Host, SNI and certificate verification. Review every outbound helper and redirect path consistently."
+      "validation": [
+        "57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/."
+      ],
+      "next_action": "Bind HTTPS connections to the approved destination while preserving original Host, SNI and certificate verification. Review every outbound helper and redirect path consistently.",
+      "current_action": "57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/.",
+      "updated_utc": "2026-11-30T14:41:42.939458+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:39:45.884481+00:00",
+          "operation": "start",
+          "note": "Pin HTTPS connections to validated addresses while retaining the original TLS hostname and Host header; use defensive regression tests only."
+        },
+        {
+          "utc": "2026-11-30T14:41:42.939458+00:00",
+          "operation": "verify",
+          "note": "57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/."
+        }
+      ]
     },
     {
       "id": "REV-17",

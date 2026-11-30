@@ -1,6 +1,6 @@
 # REV-15: The served authentication bundle is not tied to the audited lockfile by a build gate
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 15. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -46,3 +46,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:37:50.234136+00:00: action: Reproducibility, altered-output rejection, static assembly, lint and localization passed; waiting for disposable Solid session/login browser journeys before the checkpoint.
 
 - 2026-11-30T14:39:42.983580+00:00: verify: 66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/.
+
+- 2026-11-30T14:39:45.851055+00:00: commit: 1145f8a3bd1e214e26a25d764a268f4660fa2849

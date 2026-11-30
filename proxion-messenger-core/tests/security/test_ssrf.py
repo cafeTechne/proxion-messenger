@@ -207,8 +207,8 @@ class TestPinUrl:
         assert pinned == "http://[2001:db8::5]:8443/p"
         assert headers["Host"] == "peer.example.com:8443"
 
-    def test_https_passthrough(self):
+    def test_https_pins_address_and_preserves_host(self):
         from proxion_messenger_core.network import _pin_url
         pinned, headers = _pin_url("https://peer.example.com/x", "93.184.216.34")
-        assert pinned == "https://peer.example.com/x"
-        assert headers == {}
+        assert pinned == "https://93.184.216.34:443/x"
+        assert headers == {"Host": "peer.example.com"}
