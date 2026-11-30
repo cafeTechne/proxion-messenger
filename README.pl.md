@@ -2,6 +2,8 @@
 
 # Proxion
 
+Ten dokument opisuje wersję z bramą. Wersja przeglądarkowa wymaga konta Solid i otrzymuje powiadomienia, gdy aplikacja jest otwarta. Uprawnieni uczestnicy i aplikacje mogą czytać tekst pokojów; wiadomości prywatne są szyfrowane end-to-end. Zobacz [funkcje i przechowywanie według trybu](docs/CAPABILITIES.md).
+
 **Prywatne wiadomości, które naprawdę należą do Ciebie.**
 
 Czat, głos i wideo z prawdziwym szyfrowaniem end-to-end, w którym Twoje rozmowy żyją w pamięci

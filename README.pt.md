@@ -2,6 +2,8 @@
 
 # Proxion
 
+Este documento descreve a versão com gateway. A versão no navegador requer uma conta Solid e recebe notificações enquanto a aplicação está aberta. Participantes e aplicações autorizados podem ler o texto das salas; as mensagens diretas têm encriptação ponta a ponta. Consulte as [funções e o armazenamento por modo](docs/CAPABILITIES.md).
+
 **Mensagens privadas que são realmente suas.**
 
 Bate-papo, voz e vídeo com criptografia de ponta a ponta de verdade, onde suas conversas ficam

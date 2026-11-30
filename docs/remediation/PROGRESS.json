@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-20",
-  "last_completed": "REV-19",
+  "active_task": "REV-21",
+  "last_completed": "REV-20",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -658,16 +658,16 @@
     {
       "id": "REV-20",
       "title": "Locked dependencies have unresolved advisory entries",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-20.md",
       "order": 20,
-      "implementation_commit": null,
+      "implementation_commit": "4a9a7c09eba057539f5e38b293bae8743c7caa26",
       "validation": [
         "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json."
       ],
       "next_action": "Triage exact affected APIs and execution conditions; update compatible versions, lock and rebuild shipped artifacts, then rerun functional gates. Do not blindly apply force fixes or suggested SDK downgrades.",
-      "current_action": "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json.",
-      "updated_utc": "2026-11-30T14:53:46.913360+00:00",
+      "current_action": "4a9a7c09eba057539f5e38b293bae8743c7caa26",
+      "updated_utc": "2026-11-30T14:53:49.677456+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:46:44.335506+00:00",
@@ -693,18 +693,39 @@
           "utc": "2026-11-30T14:53:46.913360+00:00",
           "operation": "verify",
           "note": "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json."
+        },
+        {
+          "utc": "2026-11-30T14:53:49.677456+00:00",
+          "operation": "commit",
+          "note": "4a9a7c09eba057539f5e38b293bae8743c7caa26"
         }
       ]
     },
     {
       "id": "REV-21",
       "title": "Public capability wording still exceeds the verified browser surface",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-21.md",
       "order": 21,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Use one maintained capability/storage matrix and align public copy and draft translations with browser, gateway and optional-service distinctions."
+      "validation": [
+        "105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/."
+      ],
+      "next_action": "Use one maintained capability/storage matrix and align public copy and draft translations with browser, gateway and optional-service distinctions.",
+      "current_action": "105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/.",
+      "updated_utc": "2026-11-30T14:56:26.552659+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:53:49.708163+00:00",
+          "operation": "start",
+          "note": "Align public feature and notification claims with browser, gateway and conversation capabilities."
+        },
+        {
+          "utc": "2026-11-30T14:56:26.552659+00:00",
+          "operation": "verify",
+          "note": "105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/."
+        }
+      ]
     },
     {
       "id": "GAP-01",

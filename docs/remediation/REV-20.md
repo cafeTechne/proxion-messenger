@@ -1,6 +1,6 @@
 # REV-20: Locked dependencies have unresolved advisory entries
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 20. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -49,3 +49,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:50:43.818181+00:00: action: The isolated candidate has zero high/critical advisories. The five remaining entries share uuid v3/v5/v6 buffer advisory; inspect SDK v4-only use and shipped-bundle reachability, then adopt the lock with an npm ci reproducibility check on Node 22.
 
 - 2026-11-30T14:53:46.913360+00:00: verify: Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json.
+
+- 2026-11-30T14:53:49.677456+00:00: commit: 4a9a7c09eba057539f5e38b293bae8743c7caa26

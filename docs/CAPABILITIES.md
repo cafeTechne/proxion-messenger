@@ -1,0 +1,34 @@
+# Current capabilities and storage
+
+This is the maintained feature boundary. The [application review](APPLICATION_REVIEW.md)
+records the earlier baseline; [remediation progress](remediation/PROGRESS.json)
+records fixes and outstanding acceptance. A locally tested path does not establish
+deployment, provider, physical-device or packaged-release signoff.
+
+| Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
+| --- | --- | --- | --- |
+| Sign-in and persistence | Solid account; pod memberships restored after reload | Solid account; encrypted protocol state and history also depend on this browser | Local identity and gateway storage; optional pod backing |
+| Privacy | Pod access controls; authorized participants and apps can read room text | End-to-end encryption | Native DMs use end-to-end encryption; room text uses room access controls |
+| Friends and messaging | Member/message menus can request friendship and open a DM | Friend requests and encrypted exchange | Gateway contacts and signed exchange |
+| Edit, delete, reactions, pins, polls | Signed room operations supported | These operations remain unavailable for WebID DMs | Supported for compatible native conversations; cross-mode DMs have WebID limits |
+| Attachments and voice notes | Shared pod files and private copies | Encrypted transfers; native media depends on original primary-device custody | Transfer behavior depends on peer mode and linked-device support |
+| Scheduled/disappearing messages | Unavailable | Unavailable | Supported for compatible gateway conversations |
+| Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer, bans and group voice remain unavailable |
+| Calls | One-to-one calls through contact DMs; group room voice unavailable | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice |
+| Local history and reset | Local reset covers Proxion accounts on this browser and preserves other apps | Some history, keys and pending files are device-bound | Gateway history and local browser caches are separate stores |
+| Backup/import/export | Gateway backup and import/export unavailable in browser mode | Browser key recovery and complete portable DM history remain open | Identity recovery kit and account data transfer are separate operations; a kit is not a complete media/history backup |
+| Notifications | Foreground/in-app | Foreground/in-app in browser mode | Optional closed-app delivery needs an acknowledged subscription, a running reachable gateway and working push/provider services |
+
+Notification permission and a public origin establish prerequisites only. They
+do not confirm subscription, background delivery or an available gateway.
+Closing the browser-only app stops its supported notification path.
+
+The browser MVP targets iOS, macOS and Linux. Local Chromium and Linux Firefox
+automation cover fixtures; physical devices, solidcommunity.net and the live
+Pages deployment remain separate signoff items. Screen capture, media devices
+and real-network call traversal also depend on platform support and permissions.
+
+Store device data carefully. Reopening a room from its pod does not recreate
+lost DM keys, unsent transfers, or every media file on a new device. Browser
+key backup, full linked-device media fanout and device-loss recovery are not
+promised by the room persistence path.

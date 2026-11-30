@@ -24,7 +24,7 @@ No install. Open the app, sign in with your Solid pod, and start messaging.
 
 **Browser MVP:** rooms and join approvals, friend requests, encrypted direct
 messages, attachments, and voice/video calls. Conversation types have different
-storage and interoperability limits: see the [capability matrix](docs/APPLICATION_REVIEW.md).
+storage and interoperability limits: see the [capability matrix](docs/CAPABILITIES.md).
 Deployment parity and physical iOS/macOS/provider signoff remain open; automated
 local acceptance is recorded in the [status ledger](docs/APPLICATION_REVIEW.md).
 
@@ -65,13 +65,13 @@ Unsigned releases may trigger operating-system prompts. Verify downloads using
   and video calls with screen sharing.
 - **Keep your history.** Pod rooms use an open format that other tools can read.
   Direct messages also rely on saved device history, with optional pod archives.
-  See the [current capability and storage matrix](docs/APPLICATION_REVIEW.md).
+  See the [current capability and storage matrix](docs/CAPABILITIES.md).
 - **Truly private conversations.** Direct messages are end-to-end encrypted, and you can
   confirm you are really talking to your contact by comparing a 30-digit safety number.
   Calls are encrypted by WebRTC, and each side signs its call keys with its identity, so
   a gateway in the middle cannot listen in.
-- **Reach anyone on Solid.** Find and invite people across the wider Solid ecosystem, not
-  just other Proxion users.
+- **Invite people by WebID.** Discover shared Solid rooms and send invitations.
+  Direct messages require a compatible Proxion peer.
 - **Use it anywhere.** Desktop, browser, and mobile, with offline recovery where supported, in 16 selectable languages
   including Ukrainian and right-to-left Arabic. Non-English translations are drafts
   with English fallback. The UI is built to work with a screen reader and keyboard alone.
@@ -93,8 +93,9 @@ read and join it.
   against a live pod.
 - **Find and invite people by their WebID.** Discover the chats someone hosts, or drop an
   invitation in their Solid inbox that any Solid app can read.
-- **See new messages and invitations in real time,** even reaching you when Proxion is
-  closed.
+- **See new messages and invitations while Proxion is open.** Optional closed-app
+  notifications require a running reachable gateway and working push services.
+  Browser-only mode supports foreground notifications.
 - **Your rooms outlive any one server.** A room's structure lives in your pod, so it can be
   rebuilt from your pod alone.
 
@@ -154,6 +155,8 @@ pip install -e "./proxion-messenger-core[gateway,test]"
 (cd proxion-messenger-core && pytest -m "not integration")   # backend; integration needs a Solid server
 (cd web && npm ci && npm test)                                # frontend
 ```
+
+Frontend tooling uses Node 22.12 or newer on the Node 22 release line.
 
 **Gateway mode.** The frontend (in `web/`) is served by a small **gateway** (in
 `proxion-messenger-core/`) that holds your keys, talks to your pod, and connects directly

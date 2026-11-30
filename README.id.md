@@ -2,6 +2,8 @@
 
 # Proxion
 
+Dokumen ini menjelaskan versi gateway. Versi browser memerlukan akun Solid dan menerima notifikasi saat aplikasi terbuka. Peserta dan aplikasi yang diberi izin dapat membaca teks ruang; pesan langsung dienkripsi dari ujung ke ujung. Lihat [fitur dan penyimpanan menurut mode](docs/CAPABILITIES.md).
+
 **Perpesanan pribadi yang benar-benar milik Anda.**
 
 Obrolan, suara, dan video dengan enkripsi ujung ke ujung yang sesungguhnya, tempat percakapan

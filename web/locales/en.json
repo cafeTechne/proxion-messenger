@@ -850,7 +850,7 @@
   "settings.pod.otherServer": "Other pod server",
   "settings.backup.hint": "Your identity keys live on this device. Keep a backup so you can restore them if the device is lost.",
   "settings.danger.clearDmHint": "Removes the DM history saved on this device. Encrypted DMs will no longer reload.",
-  "settings.danger.resetHint": "Deletes your local identity key, rooms, messages and pod sign-in. Download a backup first.",
+  "settings.danger.resetHint": "Clears Proxion data for all accounts on this browser. Lost encryption keys cannot be recovered here. Other applications and pod data are kept.",
   "btn.applyReconnect": "Apply and reconnect",
   "settings.podStatus.none": "No pod",
   "settings.podStatus.connected": "Connected",

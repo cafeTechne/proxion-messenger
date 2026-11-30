@@ -2,6 +2,8 @@
 
 # Proxion
 
+Bu belge ağ geçidi sürümünü açıklar. Tarayıcı sürümü bir Solid hesabı gerektirir ve uygulama açıkken bildirim alır. Yetkili katılımcılar ve uygulamalar oda metinlerini okuyabilir; doğrudan mesajlar uçtan uca şifrelenir. [Kiplere göre özellikler ve depolama](docs/CAPABILITIES.md) bölümüne bakın.
+
 **Gerçekten size ait olan özel mesajlaşma.**
 
 Gerçek uçtan uca şifrelemeyle sohbet, sesli ve görüntülü görüşme; konuşmalarınız bir şirketin

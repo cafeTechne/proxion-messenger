@@ -2,6 +2,8 @@
 
 # Proxion
 
+Tài liệu này mô tả phiên bản có cổng kết nối. Phiên bản trình duyệt cần tài khoản Solid và nhận thông báo khi ứng dụng đang mở. Người tham gia và ứng dụng được cấp quyền có thể đọc nội dung phòng; tin nhắn trực tiếp được mã hóa đầu cuối. Xem [tính năng và lưu trữ theo chế độ](docs/CAPABILITIES.md).
+
 **Nhắn tin riêng tư thực sự thuộc về bạn.**
 
 Trò chuyện, thoại và video với mã hóa đầu cuối thực sự, nơi các cuộc trò chuyện của bạn nằm

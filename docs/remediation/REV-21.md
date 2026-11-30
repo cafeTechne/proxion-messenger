@@ -1,6 +1,6 @@
 # REV-21: Public capability wording still exceeds the verified browser surface
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 21. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -38,5 +38,8 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:53:49.708163+00:00: start: Align public feature and notification claims with browser, gateway and conversation capabilities.
+
+- 2026-11-30T14:56:26.552659+00:00: verify: 105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/.

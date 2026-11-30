@@ -2,6 +2,8 @@
 
 # Proxion
 
+Este documento describe la versión con pasarela. La versión web requiere una cuenta Solid y recibe notificaciones mientras la aplicación está abierta. Los participantes y las aplicaciones autorizados pueden leer el texto de las salas; los mensajes directos tienen cifrado de extremo a extremo. Consulte las [funciones y el almacenamiento por modo](docs/CAPABILITIES.md).
+
 **Mensajería privada que de verdad es tuya.**
 
 Chat, voz y vídeo con cifrado de extremo a extremo real, donde tus conversaciones viven en

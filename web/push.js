@@ -25,7 +25,8 @@ export function isPrivateHost(host) {
 //   'off'         — no notification permission, so no push at all.
 //   'in-app-only' — served from a loopback/private origin, so the gateway is not
 //                   reachable by the pod; live updates work while open, nothing when closed.
-//   'on'          — public origin; closed-app push is expected to work (best-effort).
+//   'on'          — public origin meets a reachability prerequisite only;
+//                   registration and actual delivery must be checked separately.
 export function closedAppPushStatus({ origin, permission } = {}) {
     const o = origin || (typeof location !== "undefined" ? location.origin : "");
     const perm = permission || (typeof Notification !== "undefined" ? Notification.permission : "default");

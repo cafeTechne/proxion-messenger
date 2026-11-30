@@ -362,7 +362,10 @@ Recommended work: Use one maintained capability/storage matrix and align public 
 
 Acceptance: Every public claim maps to a supported mode and concrete evidence; background delivery is never implied solely by permission or a public origin.
 
-## Supported surface
+## Supported surface at the review baseline
+
+For the maintained mode/storage boundary after remediation, see
+[current capabilities](CAPABILITIES.md). The table below is historical review evidence.
 
 This matrix separates current implementation from missing parity. Current
 membership/approval/friend/DM happy paths pass local automated tests; that does

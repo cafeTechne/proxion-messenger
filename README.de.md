@@ -2,6 +2,8 @@
 
 # Proxion
 
+Dieses Dokument beschreibt die Gateway-Version. Die Browser-Version benötigt ein Solid-Konto und empfängt Benachrichtigungen bei geöffneter App. Berechtigte Teilnehmer und Apps können Raumtexte lesen; Direktnachrichten sind Ende-zu-Ende verschlüsselt. Funktionen und Speicherung je Modus: [Funktionsübersicht](docs/CAPABILITIES.md).
+
 **Private Nachrichten, die dir wirklich gehören.**
 
 Chat, Sprache und Video mit echter Ende-zu-Ende-Verschlüsselung, bei denen deine Gespräche in

@@ -2,6 +2,8 @@
 
 # Proxion
 
+Questo documento descrive la versione con gateway. La versione nel browser richiede un account Solid e riceve notifiche mentre l’app è aperta. Partecipanti e app autorizzati possono leggere il testo delle stanze; i messaggi diretti sono crittografati end-to-end. Consulta [funzioni e archiviazione per modalità](docs/CAPABILITIES.md).
+
 **Messaggistica privata che è davvero tua.**
 
 Chat, voce e video con vera crittografia end-to-end, dove le tue conversazioni vivono in uno

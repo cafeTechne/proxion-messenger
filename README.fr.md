@@ -2,6 +2,8 @@
 
 # Proxion
 
+Ce document décrit la version avec passerelle. La version navigateur nécessite un compte Solid et reçoit les notifications lorsque l’application est ouverte. Les participants et applications autorisés peuvent lire le texte des salons ; les messages privés sont chiffrés de bout en bout. Voir les [fonctions et le stockage par mode](docs/CAPABILITIES.md).
+
 **Une messagerie privée qui vous appartient vraiment.**
 
 Chat, voix et vidéo avec un vrai chiffrement de bout en bout, où vos conversations vivent dans
