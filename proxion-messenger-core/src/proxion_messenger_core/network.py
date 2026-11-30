@@ -14,6 +14,9 @@ import ipaddress
 import json
 import os
 import socket
+import asyncio
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 from urllib.parse import urljoin, urlparse
 
@@ -26,6 +29,8 @@ except ImportError:
 _DEFAULT_TIMEOUT = 5.0
 _DEFAULT_MAX_BYTES = 1_048_576  # 1 MB
 _MAX_REDIRECTS = 5             # bounded, re-validated per hop (SSRF-safe)
+_DNS_POOL = ThreadPoolExecutor(max_workers=4, thread_name_prefix="proxion-dns")
+_DNS_SLOTS = threading.BoundedSemaphore(16)  # running plus queued, across loops
 
 # Optional audit callback: set via set_audit_fn() to route blocked-URL events
 # to a persistent store.  Signature: fn(event_type: str, severity: str, detail: str)
@@ -117,6 +122,29 @@ def _resolve_safe_ip(url: str) -> Optional[str]:
             first_ip = ip_str
 
     return first_ip
+
+
+async def _async_resolve_safe_ip(url: str, timeout: float = _DEFAULT_TIMEOUT) -> Optional[str]:
+    """Bound DNS admission and waiting without blocking the event loop.
+
+    The OS resolver cannot be force-cancelled. Its slot stays reserved until
+    its worker actually finishes, including after the caller times out.
+    """
+    slots = _DNS_SLOTS
+    if timeout <= 0 or not slots.acquire(blocking=False):
+        return None
+    try:
+        future = _DNS_POOL.submit(_resolve_safe_ip, url)
+    except Exception:
+        slots.release()
+        return None
+    future.add_done_callback(lambda _: slots.release())
+    try:
+        return await asyncio.wait_for(asyncio.wrap_future(future), timeout=timeout)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        return None
 
 
 def _pin_url(url: str, resolved_ip: str) -> tuple[str, dict]:
@@ -230,7 +258,7 @@ async def async_safe_get(
         async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, verify=_make_tls_context(), trust_env=False) as client:
             current = url
             for _hop in range(max(0, int(max_redirects)) + 1):
-                resolved_ip = _resolve_safe_ip(current)
+                resolved_ip = await _async_resolve_safe_ip(current, timeout)
                 if resolved_ip is None:
                     if _audit_fn:
                         try:
@@ -279,7 +307,7 @@ async def async_safe_head(
     if not _HTTPX_AVAILABLE:
         return None
 
-    resolved_ip = _resolve_safe_ip(url)
+    resolved_ip = await _async_resolve_safe_ip(url, timeout)
     if resolved_ip is None:
         if _audit_fn:
             try:
@@ -355,7 +383,7 @@ async def async_safe_post_content(
     if not _HTTPX_AVAILABLE:
         raise NetworkError("httpx is required for network operations")
 
-    resolved_ip = _resolve_safe_ip(url)
+    resolved_ip = await _async_resolve_safe_ip(url, timeout)
     if resolved_ip is None:
         if _audit_fn:
             try:
@@ -395,7 +423,7 @@ async def async_safe_post_status(
     caller tell a peer that is down from one that refused. Never raises."""
     if not _HTTPX_AVAILABLE:
         return None
-    resolved_ip = _resolve_safe_ip(url)
+    resolved_ip = await _async_resolve_safe_ip(url, timeout)
     if resolved_ip is None:
         if _audit_fn:
             try:
@@ -432,7 +460,7 @@ async def async_safe_post(
     if not _HTTPX_AVAILABLE:
         return False
 
-    resolved_ip = _resolve_safe_ip(url)
+    resolved_ip = await _async_resolve_safe_ip(url, timeout)
     if resolved_ip is None:
         if _audit_fn:
             try:
@@ -478,7 +506,7 @@ async def async_safe_request(
     if not _HTTPX_AVAILABLE:
         raise NetworkError("httpx is required for network operations")
     method = (method or "").upper()
-    resolved_ip = _resolve_safe_ip(url)
+    resolved_ip = await _async_resolve_safe_ip(url, timeout)
     if resolved_ip is None:
         if _audit_fn:
             try:

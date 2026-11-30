@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-17",
-  "last_completed": "REV-16",
+  "active_task": "REV-18",
+  "last_completed": "REV-17",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -549,16 +549,16 @@
     {
       "id": "REV-17",
       "title": "Outbound address policy omits multicast ranges",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-17.md",
       "order": 17,
-      "implementation_commit": null,
+      "implementation_commit": "778c49e82c1a8157d6553f955acf99ec7a2ec93a",
       "validation": [
         "32 destination-policy tests passed, including IPv4 and IPv6 multicast and mixed public/multicast DNS results. No network request or external probing was required. Whitespace passed. Evidence: artifacts/remediation/REV-17/focused.log."
       ],
       "next_action": "Specify the allowed address policy explicitly and test non-unicast special-use ranges; keep any development override separate and conspicuous.",
-      "current_action": "32 destination-policy tests passed, including IPv4 and IPv6 multicast and mixed public/multicast DNS results. No network request or external probing was required. Whitespace passed. Evidence: artifacts/remediation/REV-17/focused.log.",
-      "updated_utc": "2026-11-30T14:42:05.728903+00:00",
+      "current_action": "778c49e82c1a8157d6553f955acf99ec7a2ec93a",
+      "updated_utc": "2026-11-30T14:42:08.191850+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:41:47.181903+00:00",
@@ -569,18 +569,39 @@
           "utc": "2026-11-30T14:42:05.728903+00:00",
           "operation": "verify",
           "note": "32 destination-policy tests passed, including IPv4 and IPv6 multicast and mixed public/multicast DNS results. No network request or external probing was required. Whitespace passed. Evidence: artifacts/remediation/REV-17/focused.log."
+        },
+        {
+          "utc": "2026-11-30T14:42:08.191850+00:00",
+          "operation": "commit",
+          "note": "778c49e82c1a8157d6553f955acf99ec7a2ec93a"
         }
       ]
     },
     {
       "id": "REV-18",
       "title": "Async outbound helpers perform blocking DNS work on the event loop",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-18.md",
       "order": 18,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Move resolution to a bounded async/thread path with explicit deadlines, cancellation and concurrency limits while preserving destination checks."
+      "validation": [
+        "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16."
+      ],
+      "next_action": "Move resolution to a bounded async/thread path with explicit deadlines, cancellation and concurrency limits while preserving destination checks.",
+      "current_action": "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16.",
+      "updated_utc": "2026-11-30T14:43:29.073265+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:42:08.223124+00:00",
+          "operation": "start",
+          "note": "Move asynchronous helper DNS resolution off the event loop with bounded workers, admission and deadlines."
+        },
+        {
+          "utc": "2026-11-30T14:43:29.073265+00:00",
+          "operation": "verify",
+          "note": "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16."
+        }
+      ]
     },
     {
       "id": "REV-19",

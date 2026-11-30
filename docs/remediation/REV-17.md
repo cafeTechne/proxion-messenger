@@ -1,6 +1,6 @@
 # REV-17: Outbound address policy omits multicast ranges
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
 Order: 17. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -42,3 +42,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:41:47.181903+00:00: start: Reject multicast addresses in outbound destination policy, including mixed resolution results.
 
 - 2026-11-30T14:42:05.728903+00:00: verify: 32 destination-policy tests passed, including IPv4 and IPv6 multicast and mixed public/multicast DNS results. No network request or external probing was required. Whitespace passed. Evidence: artifacts/remediation/REV-17/focused.log.
+
+- 2026-11-30T14:42:08.191850+00:00: commit: 778c49e82c1a8157d6553f955acf99ec7a2ec93a
