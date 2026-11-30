@@ -1,6 +1,6 @@
 # REV-16: HTTPS outbound destination validation is not enforced at connection time
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 16. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -16,11 +16,11 @@ A local fixture demonstrated that the address approved during validation can dif
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -51,3 +51,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:44:50.796289+00:00: verify: The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log.
 
 - 2026-11-30T14:44:53.360561+00:00: commit: 117a455459feaf855cc6c58467c7d75104a1cf7f
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.

@@ -1,6 +1,6 @@
 # REV-21: Public capability wording still exceeds the verified browser surface
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 21. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -16,11 +16,11 @@ The README promises notifications reaching users when the app is closed, while b
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -45,3 +45,7 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:56:26.552659+00:00: verify: 105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/.
 
 - 2026-11-30T14:56:30.612099+00:00: commit: fdf8bd7ae383e3254e76f32f109086bd109df3d5
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.
+
+- Draft README badges now describe keyboard/screen-reader support instead of implying complete WCAG conformance from automated tests.

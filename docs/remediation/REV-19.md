@@ -1,6 +1,6 @@
 # REV-19: POST helpers buffer responses without the GET/request body caps
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 19. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -17,11 +17,11 @@ A small local POST response test returned 2 MiB successfully. Status-only helper
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -46,3 +46,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:46:39.859297+00:00: verify: 110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/.
 
 - 2026-11-30T14:46:44.302551+00:00: commit: 1979fae8eaacc6643fce0d4ec6704cbc098b8255
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.

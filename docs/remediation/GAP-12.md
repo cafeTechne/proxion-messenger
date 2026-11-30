@@ -1,6 +1,6 @@
 # GAP-12: Monolithic host and incomplete proof of absence
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 33. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -15,11 +15,11 @@ main.js remains 10,277 lines and gateway.py 4,813 lines despite helper extractio
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -59,3 +59,5 @@ passing tests do not prove that every possible bug is absent.
 - 2026-11-30T15:23:51.691079+00:00: verify: 65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/.
 
 - 2026-11-30T15:23:54.182720+00:00: commit: 772a09c47aefbf955a5eef144c7273eafcfa3f16
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.

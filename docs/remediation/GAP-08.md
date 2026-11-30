@@ -1,6 +1,6 @@
 # GAP-08: Unclean asynchronous teardown
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 29. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -15,11 +15,11 @@ The fresh backend run passes with 223 warnings, including unawaited coroutines a
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -64,3 +64,7 @@ the suite rather than being hidden. Final full-suite counts are recorded below.
 - 2026-11-30T15:14:02.527136+00:00: verify: Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/.
 
 - 2026-11-30T15:14:05.881294+00:00: commit: 96e4709b94616297f09c3d0df57a1db0f365a4e9
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.
+
+- Final candidate `06c4bf3`: 4,971 backend tests passed, 15 optional skips, zero warnings. The full run includes the bounded close-handshake correction and the later DNS handler fix.

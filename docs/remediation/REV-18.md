@@ -1,6 +1,6 @@
 # REV-18: Async outbound helpers perform blocking DNS work on the event loop
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 18. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -16,11 +16,11 @@ A controlled slow resolver delayed an independent event-loop task by about 200 m
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -60,3 +60,7 @@ A heartbeat regression verifies a slow predicate leaves the caller loop runnable
 stopped before changing source. Final acceptance restarts on the new revision.
 
 - 2026-11-30T15:34:50.434594+00:00: verify: 56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log.
+
+- 2026-11-30T15:34:53.062337+00:00: commit: 06c4bf3e26ba2e82be7ec17a9f5b9edccdd69f49
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.

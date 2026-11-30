@@ -26,7 +26,7 @@ No install. Open the app, sign in with your Solid pod, and start messaging.
 messages, attachments, and voice/video calls. Conversation types have different
 storage and interoperability limits: see the [capability matrix](docs/CAPABILITIES.md).
 Deployment parity and physical iOS/macOS/provider signoff remain open; automated
-local acceptance is recorded in the [status ledger](docs/APPLICATION_REVIEW.md).
+local acceptance and remaining work are recorded in the [progress ledger](docs/remediation/README.md).
 
 <img src="landing/assets/screenshot-chat.png" alt="Proxion desktop: an end-to-end encrypted conversation, with rooms and contacts in the sidebar" width="800">
 

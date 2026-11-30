@@ -17,7 +17,7 @@ nenhuma empresa no meio.
 ![License: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)
 ![Solid Protocol](https://img.shields.io/badge/built%20on-Solid%20Protocol-7c4dff)
 ![E2E encrypted](https://img.shields.io/badge/encryption-end--to--end-e94560)
-![WCAG 2.2 AA](https://img.shields.io/badge/accessibility-WCAG%202.2%20AA-4ade80)
+![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
 <img src="landing/assets/screenshot-chat.png" alt="Proxion no desktop: uma conversa criptografada de ponta a ponta, com salas e contatos na barra lateral" width="800">

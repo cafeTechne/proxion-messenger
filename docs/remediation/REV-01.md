@@ -1,6 +1,6 @@
 # REV-01: Browser backup and recovery controls call unavailable gateway endpoints
 
-Status: committed_pending_final_acceptance. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 4. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -17,11 +17,11 @@ Applying browser transport gating to the real page leaves Backup, Verify and Res
 
 ## Steps
 
-- [ ] Re-read this record and the progress index; confirm the current working tree.
-- [ ] Confirm the reported behavior using the least intrusive relevant check.
-- [ ] Implement the bounded change, or record precisely which external evidence is missing.
-- [ ] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Re-read this record and the progress index; confirm the current working tree.
+- [x] Confirm the reported behavior using the least intrusive relevant check.
+- [x] Implement the bounded change, or record precisely which external evidence is missing.
+- [x] Run focused regression checks and record commands, outcomes and limitations.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -46,3 +46,5 @@ Execution events below are the durable resume log. Focused verification is not f
 - 2026-11-30T14:28:22.478857+00:00: verify: 138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/.
 
 - 2026-11-30T14:28:26.214780+00:00: commit: c7a3ed98ebb0facea55438d4cef0d2e1966f5633
+
+- 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.

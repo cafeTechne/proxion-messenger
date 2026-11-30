@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-18",
-  "last_completed": "GAP-12",
+  "active_task": null,
+  "last_completed": "REV-18",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -43,16 +43,17 @@
     {
       "id": "REV-03",
       "title": "Malformed saved preferences can prevent application startup",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-03.md",
       "order": 1,
       "implementation_commit": "8c83ce88315e16c022d6f3db515861dd23d018f8",
       "validation": [
-        "Focused frontend tests passed; three real Chromium startup cases reached sign-in without uncaught errors, preserving unrelated storage. Lint and whitespace passed. Evidence: artifacts/remediation/REV-03/."
+        "Focused frontend tests passed; three real Chromium startup cases reached sign-in without uncaught errors, preserving unrelated storage. Lint and whitespace passed. Evidence: artifacts/remediation/REV-03/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Introduce bounded, type-checked preference readers with safe defaults and a recoverable notice. Repair only the corrupt preference, preserving account data and identity.",
       "current_action": "8c83ce88315e16c022d6f3db515861dd23d018f8",
-      "updated_utc": "2026-11-30T14:22:38.081399+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:21:45.958719+00:00",
@@ -68,22 +69,28 @@
           "utc": "2026-11-30T14:22:38.081399+00:00",
           "operation": "commit",
           "note": "8c83ce88315e16c022d6f3db515861dd23d018f8"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-04",
       "title": "Clear DM history reports success after a failed clear",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-04.md",
       "order": 2,
       "implementation_commit": "23ed184e1adecf9f3e819270c6706c545de39289",
       "validation": [
-        "67 focused tests passed, including refused transaction and rollback of an earlier clear when the second store fails. Caller checks account/view scope before acting and before feedback. Lint/whitespace passed. Evidence: artifacts/remediation/REV-04/."
+        "67 focused tests passed, including refused transaction and rollback of an earlier clear when the second store fails. Caller checks account/view scope before acting and before feedback. Lint/whitespace passed. Evidence: artifacts/remediation/REV-04/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Return a confirmed transaction outcome, treat abort/error as failure, and only show success after commit. Keep the action retryable and distinguish local cache from remote data.",
       "current_action": "23ed184e1adecf9f3e819270c6706c545de39289",
-      "updated_utc": "2026-11-30T14:23:53.003003+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:22:38.112569+00:00",
@@ -99,23 +106,29 @@
           "utc": "2026-11-30T14:23:53.003003+00:00",
           "operation": "commit",
           "note": "23ed184e1adecf9f3e819270c6706c545de39289"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-05",
       "title": "Reset all local data wipes unrelated same-origin storage",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-05.md",
       "order": 3,
       "implementation_commit": "6909c7f43692a1142ea490a9f44de09db73a57df",
       "validation": [
         "40 focused tests passed, covering live owned databases, another account, unrelated and similarly named databases, unrelated OIDC keys, denied storage and incomplete enumeration. Lint/whitespace passed. Reset now clears committed owned rows rather than deleting every origin database. Evidence: artifacts/remediation/REV-05/.",
-        "23 focused tests passed for scoped reset, reset caller ordering and late blocked opens. Late successful handles now close without clearing stores after failure; lint/whitespace passed. The full-suite reset contract was also updated to assert scoped reset rather than origin-wide clear. Evidence: artifacts/remediation/REV-05/late-open.log."
+        "23 focused tests passed for scoped reset, reset caller ordering and late blocked opens. Late successful handles now close without clearing stores after failure; lint/whitespace passed. The full-suite reset contract was also updated to assert scoped reset rather than origin-wide clear. Evidence: artifacts/remediation/REV-05/late-open.log.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Define and enforce Proxion-owned key/database namespaces. State whether the operation covers one account or all Proxion accounts, and preserve unrelated origin data.",
       "current_action": "6909c7f43692a1142ea490a9f44de09db73a57df",
-      "updated_utc": "2026-11-30T14:56:54.820175+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:23:53.033161+00:00",
@@ -146,22 +159,28 @@
           "utc": "2026-11-30T14:56:54.820175+00:00",
           "operation": "commit",
           "note": "6909c7f43692a1142ea490a9f44de09db73a57df"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-01",
       "title": "Browser backup and recovery controls call unavailable gateway endpoints",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-01.md",
       "order": 4,
       "implementation_commit": "c7a3ed98ebb0facea55438d4cef0d2e1966f5633",
       "validation": [
-        "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/."
+        "138 focused tests passed before the added host-disabled regression; gateway recovery remains covered. Browser controls/onboarding and reminder now require the recovery capability, and Settings explains the browser key/history boundary. Lint/whitespace passed. Browser key backup itself remains a product gap, not implemented by this gate. Evidence: artifacts/remediation/REV-01/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Choose a supported browser recovery design. Until implemented, gate gateway-only controls and explain the actual recovery/storage boundary without promising a downloadable kit.",
       "current_action": "c7a3ed98ebb0facea55438d4cef0d2e1966f5633",
-      "updated_utc": "2026-11-30T14:28:26.214780+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:27:27.856937+00:00",
@@ -177,22 +196,28 @@
           "utc": "2026-11-30T14:28:26.214780+00:00",
           "operation": "commit",
           "note": "c7a3ed98ebb0facea55438d4cef0d2e1966f5633"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-02",
       "title": "Import Data escapes browser feature gating",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-02.md",
       "order": 5,
       "implementation_commit": "a23c9d3c787c3d4e655b4fa93b19cae4710da9a6",
       "validation": [
-        "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/."
+        "140 focused tests passed, including actual index.html control-ID coverage and disabled-host recovery. Import now targets the real button. Lint/whitespace passed. Evidence: artifacts/remediation/REV-02/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Update gating against actual markup and validate gated identifiers using the real page. Decide whether to hide the entire gateway data-transfer group.",
       "current_action": "a23c9d3c787c3d4e655b4fa93b19cae4710da9a6",
-      "updated_utc": "2026-11-30T14:29:08.107239+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:28:26.253201+00:00",
@@ -208,22 +233,28 @@
           "utc": "2026-11-30T14:29:08.107239+00:00",
           "operation": "commit",
           "note": "a23c9d3c787c3d4e655b4fa93b19cae4710da9a6"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-06",
       "title": "Denied preference storage can interrupt message rendering",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-06.md",
       "order": 6,
       "implementation_commit": "05f9ba9b47916d4bf657363ac6a1f0ebf4e799ae",
       "validation": [
-        "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/."
+        "103 focused tests passed. Incoming rows remain visible when preference reads or writes throw; message buffering and content are preserved. Lint/whitespace passed. Evidence: artifacts/remediation/REV-06/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Separate optional display/read-marker preferences from essential rendering and handle storage failures without abandoning the row.",
       "current_action": "05f9ba9b47916d4bf657363ac6a1f0ebf4e799ae",
-      "updated_utc": "2026-11-30T14:29:44.237168+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:29:08.138264+00:00",
@@ -239,22 +270,28 @@
           "utc": "2026-11-30T14:29:44.237168+00:00",
           "operation": "commit",
           "note": "05f9ba9b47916d4bf657363ac6a1f0ebf4e799ae"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-07",
       "title": "Failed tab takeover leaves Use here permanently disabled",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-07.md",
       "order": 7,
       "implementation_commit": "4dca7663303c390adfde0d7312cb5ef5c7489a60",
       "validation": [
-        "34 focused tests passed: false/rejected takeover re-enables retry, successful retry stays busy until leadership boot, and existing lock handoff tests preserve one leader. Lint/whitespace passed. Browser smoke retained for final batch. Evidence: artifacts/remediation/REV-07/."
+        "34 focused tests passed: false/rejected takeover re-enables retry, successful retry stays busy until leadership boot, and existing lock handoff tests preserve one leader. Lint/whitespace passed. Browser smoke retained for final batch. Evidence: artifacts/remediation/REV-07/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Handle false/rejected results in the host and notice, restore the action when appropriate, and preserve the one-active-tab invariant.",
       "current_action": "4dca7663303c390adfde0d7312cb5ef5c7489a60",
-      "updated_utc": "2026-11-30T14:30:23.917171+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:29:44.267459+00:00",
@@ -270,22 +307,28 @@
           "utc": "2026-11-30T14:30:23.917171+00:00",
           "operation": "commit",
           "note": "4dca7663303c390adfde0d7312cb5ef5c7489a60"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-08",
       "title": "Required prompts accept empty submissions",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-08.md",
       "order": 8,
       "implementation_commit": "3359c93c451b481f78d2a01420cfca1b78b78f39",
       "validation": [
-        "40 focused tests passed. Required empty submission keeps the prompt open with a role=alert error and focus, corrected submission resolves, optional empty remains distinct from Cancel, and stale handlers stay inert. Native validity is checked in the shared submit path. Lint/whitespace passed. Evidence: artifacts/remediation/REV-08/."
+        "40 focused tests passed. Required empty submission keeps the prompt open with a role=alert error and focus, corrected submission resolves, optional empty remains distinct from Cancel, and stale handlers stay inert. Native validity is checked in the shared submit path. Lint/whitespace passed. Evidence: artifacts/remediation/REV-08/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Validate in the shared submit path, preserve the prompt on invalid input, and expose an accessible field error. Keep Cancel distinct from an empty value.",
       "current_action": "3359c93c451b481f78d2a01420cfca1b78b78f39",
-      "updated_utc": "2026-11-30T14:31:24.390485+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:30:23.950763+00:00",
@@ -301,22 +344,28 @@
           "utc": "2026-11-30T14:31:24.390485+00:00",
           "operation": "commit",
           "note": "3359c93c451b481f78d2a01420cfca1b78b78f39"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-09",
       "title": "Reentrant confirmation replacement can orphan a caller",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-09.md",
       "order": 9,
       "implementation_commit": "de4b83c5f93397a61ba6f90a68b0170cb57ea6a1",
       "validation": [
-        "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/."
+        "41 focused tests passed. Synchronous nested replacement remains visible, old and displaced outer callers cancel exactly once, and captured old handlers cannot run actions or dismiss the new owner. Lint/whitespace passed. Evidence: artifacts/remediation/REV-09/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Make replacement reentrancy-safe and define which request wins. Settle every displaced owner exactly once without clearing a newer owner's handlers.",
       "current_action": "de4b83c5f93397a61ba6f90a68b0170cb57ea6a1",
-      "updated_utc": "2026-11-30T14:31:38.706279+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:31:24.421857+00:00",
@@ -332,22 +381,28 @@
           "utc": "2026-11-30T14:31:38.706279+00:00",
           "operation": "commit",
           "note": "de4b83c5f93397a61ba6f90a68b0170cb57ea6a1"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-10",
       "title": "Push reachability host classification is inaccurate",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-10.md",
       "order": 10,
       "implementation_commit": "a46919bf091ab510cc1d29518d8563f8a5b8c908",
       "validation": [
-        "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/."
+        "106 focused tests passed. Public fc/fd DNS names stay public, URL normalization handles literals, all IPv6 link-local prefixes and local DNS suffixes are classified. Registration/permission behavior is unchanged. Lint/whitespace passed. Evidence: artifacts/remediation/REV-10/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Use URL-aware literal IP classification and exact private-host suffix rules; keep notification permission, registration and reachability as separate states.",
       "current_action": "a46919bf091ab510cc1d29518d8563f8a5b8c908",
-      "updated_utc": "2026-11-30T14:32:15.214470+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:31:38.738347+00:00",
@@ -363,22 +418,28 @@
           "utc": "2026-11-30T14:32:15.214470+00:00",
           "operation": "commit",
           "note": "a46919bf091ab510cc1d29518d8563f8a5b8c908"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-11",
       "title": "GIF favorites keep database upgrades blocked",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-11.md",
       "order": 11,
       "implementation_commit": "91ca69164a22c88077c7ffb8b4668b46dda61943",
       "validation": [
-        "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/."
+        "28 focused tests passed. A live cached favorites connection releases on database deletion and the same module opens a fresh tray afterwards. Blocked opens reject and late handles close; account-change handles also close. Lint/whitespace passed. Evidence: artifacts/remediation/REV-11/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Retire cached GIF connections on version change and handle blocked opens explicitly, with retry behavior and account ownership preserved.",
       "current_action": "91ca69164a22c88077c7ffb8b4668b46dda61943",
-      "updated_utc": "2026-11-30T14:32:48.588472+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:32:15.246619+00:00",
@@ -394,22 +455,28 @@
           "utc": "2026-11-30T14:32:48.588472+00:00",
           "operation": "commit",
           "note": "91ca69164a22c88077c7ffb8b4668b46dda61943"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-12",
       "title": "npm check:solid-sdk points to a nonexistent file",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-12.md",
       "order": 12,
       "implementation_commit": "0e289426c7aac9ba8d22a796d291b52d1e1ae3a3",
       "validation": [
-        "The documented npm --prefix web run check:solid-sdk entry point passed all required/forbidden/range checks using the repository-root checker. Whitespace passed; no browser asset changed. Evidence: artifacts/remediation/REV-12/check.log."
+        "The documented npm --prefix web run check:solid-sdk entry point passed all required/forbidden/range checks using the repository-root checker. Whitespace passed; no browser asset changed. Evidence: artifacts/remediation/REV-12/check.log.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Correct the npm script and test public build/test commands from their documented working directories.",
       "current_action": "0e289426c7aac9ba8d22a796d291b52d1e1ae3a3",
-      "updated_utc": "2026-11-30T14:33:02.959311+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:32:48.619747+00:00",
@@ -425,22 +492,28 @@
           "utc": "2026-11-30T14:33:02.959311+00:00",
           "operation": "commit",
           "note": "0e289426c7aac9ba8d22a796d291b52d1e1ae3a3"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-13",
       "title": "Visible profile and pairing states still bypass translations",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-13.md",
       "order": 13,
       "implementation_commit": "73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2",
       "validation": [
-        "48 focused tests passed; profile presence uses translated labels and seven pairing progress states use English/Ukrainian keys. i18n and pseudo-locale checks passed (14 existing draft-locale gap warnings), lint/whitespace passed. Corrected a shared error-key mismatch found by i18n. Evidence: artifacts/remediation/REV-13/."
+        "48 focused tests passed; profile presence uses translated labels and seven pairing progress states use English/Ukrainian keys. i18n and pseudo-locale checks passed (14 existing draft-locale gap warnings), lint/whitespace passed. Corrected a shared error-key mismatch found by i18n. Evidence: artifacts/remediation/REV-13/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Move user-facing labels to existing/new translation keys and review dynamic text, not just data-i18n attributes or JSON completeness.",
       "current_action": "73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2",
-      "updated_utc": "2026-11-30T14:34:11.461704+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:33:02.991129+00:00",
@@ -461,22 +534,28 @@
           "utc": "2026-11-30T14:34:11.461704+00:00",
           "operation": "commit",
           "note": "73da5cfc15cf0909b763fcbd2b7f3d0b2c3140d2"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-14",
       "title": "Pages deployment is independent of successful application CI",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-14.md",
       "order": 14,
       "implementation_commit": "d1be06aea7b795d1441377729ba33e701a965daa",
       "validation": [
-        "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/."
+        "Workflow YAML parsed; only completed CI push runs on main from this repository can deploy, checkout uses the successful run head_sha, and superseded revisions skip every publish step. Static build tests passed 11/11 after allowing their local child process. No deployment executed; GitHub environment/branch protections and a real workflow run remain external evidence. Reference: https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_run. Evidence: artifacts/remediation/REV-14/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Deploy the exact verified revision/artifact after required checks succeed. Preserve rollback and any configured approvals; record deployed source identity.",
       "current_action": "d1be06aea7b795d1441377729ba33e701a965daa",
-      "updated_utc": "2026-11-30T14:35:09.959749+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:34:11.494069+00:00",
@@ -492,22 +571,28 @@
           "utc": "2026-11-30T14:35:09.959749+00:00",
           "operation": "commit",
           "note": "d1be06aea7b795d1441377729ba33e701a965daa"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-15",
       "title": "The served authentication bundle is not tied to the audited lockfile by a build gate",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-15.md",
       "order": 15,
       "implementation_commit": "1145f8a3bd1e214e26a25d764a268f4660fa2849",
       "validation": [
-        "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/."
+        "66 focused tests passed; in-memory rebuild exactly matches checked-in bundle and input hashes, changed served bytes are rejected, static assembly/lint/i18n passed. All 5 required local Solid session browser journeys passed (sign-in, expiry/recovery, account switch, cross-mode call, DM); gateway recovery smoke also passed. Production provider signoff remains GAP-01. Evidence: artifacts/remediation/REV-15/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Provide a reproducible bundle build with pinned inputs and a freshness/hash check; include shipped vendor assets in advisory/SBOM review.",
       "current_action": "1145f8a3bd1e214e26a25d764a268f4660fa2849",
-      "updated_utc": "2026-11-30T14:39:45.851055+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:35:09.997275+00:00",
@@ -528,23 +613,29 @@
           "utc": "2026-11-30T14:39:45.851055+00:00",
           "operation": "commit",
           "note": "1145f8a3bd1e214e26a25d764a268f4660fa2849"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-16",
       "title": "HTTPS outbound destination validation is not enforced at connection time",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-16.md",
       "order": 16,
       "implementation_commit": "117a455459feaf855cc6c58467c7d75104a1cf7f",
       "validation": [
         "57 defensive focused tests passed. All eight helpers connect to the validated numeric address with the original Host/SNI name and ignore environment proxy routing. A disposable TLS fixture confirms valid hostname/certificate success and mismatched certificate rejection. Cold-path/whitespace checks passed. No external demonstration executed. Reference: https://www.encode.io/httpcore/extensions/#sni_hostname. Evidence: artifacts/remediation/REV-16/.",
-        "The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log."
+        "The additional 41 preview/webhook/TLS tests passed. Link previews now use the shared bounded/pinned GET path; outgoing signed webhooks use validated IP plus original SNI/Host and the bounded resolver. Removed both separate HTTPS hostname-resolution paths. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-16/callers.log.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Bind HTTPS connections to the approved destination while preserving original Host, SNI and certificate verification. Review every outbound helper and redirect path consistently.",
       "current_action": "117a455459feaf855cc6c58467c7d75104a1cf7f",
-      "updated_utc": "2026-11-30T14:44:53.360561+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:39:45.884481+00:00",
@@ -575,22 +666,28 @@
           "utc": "2026-11-30T14:44:53.360561+00:00",
           "operation": "commit",
           "note": "117a455459feaf855cc6c58467c7d75104a1cf7f"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-17",
       "title": "Outbound address policy omits multicast ranges",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-17.md",
       "order": 17,
       "implementation_commit": "778c49e82c1a8157d6553f955acf99ec7a2ec93a",
       "validation": [
-        "32 destination-policy tests passed, including IPv4 and IPv6 multicast and mixed public/multicast DNS results. No network request or external probing was required. Whitespace passed. Evidence: artifacts/remediation/REV-17/focused.log."
+        "32 destination-policy tests passed, including IPv4 and IPv6 multicast and mixed public/multicast DNS results. No network request or external probing was required. Whitespace passed. Evidence: artifacts/remediation/REV-17/focused.log.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Specify the allowed address policy explicitly and test non-unicast special-use ranges; keep any development override separate and conspicuous.",
       "current_action": "778c49e82c1a8157d6553f955acf99ec7a2ec93a",
-      "updated_utc": "2026-11-30T14:42:08.191850+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:41:47.181903+00:00",
@@ -606,23 +703,29 @@
           "utc": "2026-11-30T14:42:08.191850+00:00",
           "operation": "commit",
           "note": "778c49e82c1a8157d6553f955acf99ec7a2ec93a"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-18",
       "title": "Async outbound helpers perform blocking DNS work on the event loop",
-      "state": "focused_verified",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-18.md",
       "order": 18,
-      "implementation_commit": "f7cf14761c1d9faabdca07d7da19bc56037546b8",
+      "implementation_commit": "06c4bf3e26ba2e82be7ec17a9f5b9edccdd69f49",
       "validation": [
         "64 focused tests passed. Controlled slow resolution leaves independent tasks running; deadlines and cancellation retain admission slots until workers finish, preventing an unbounded queue. Six async helper paths now await the bounded resolver. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-18/. Two separate preview/webhook request paths still need the shared TLS behavior under REV-16.",
-        "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log."
+        "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Move resolution to a bounded async/thread path with explicit deadlines, cancellation and concurrency limits while preserving destination checks.",
-      "current_action": "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log.",
-      "updated_utc": "2026-11-30T15:34:50.434594+00:00",
+      "current_action": "06c4bf3e26ba2e82be7ec17a9f5b9edccdd69f49",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:42:08.223124+00:00",
@@ -648,22 +751,33 @@
           "utc": "2026-11-30T15:34:50.434594+00:00",
           "operation": "verify",
           "note": "56 focused DNS/gateway/friend/invite/discovery tests passed. All 15 identified URL-validation calls in async gateway handlers now run existing predicates within bounded background DNS admission/deadlines; source AST check finds no direct calls remaining. Cold/whitespace passed. Preserved earlier final-candidate results as superseded, not final acceptance. Evidence: artifacts/remediation/REV-18/callers-focused-recheck.log."
+        },
+        {
+          "utc": "2026-11-30T15:34:53.062337+00:00",
+          "operation": "commit",
+          "note": "06c4bf3e26ba2e82be7ec17a9f5b9edccdd69f49"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-19",
       "title": "POST helpers buffer responses without the GET/request body caps",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-19.md",
       "order": 19,
       "implementation_commit": "1979fae8eaacc6643fce0d4ec6704cbc098b8255",
       "validation": [
-        "110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/."
+        "110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Stream and bound POST responses, avoid reading bodies for status-only operations, and use appropriate total deadlines.",
       "current_action": "1979fae8eaacc6643fce0d4ec6704cbc098b8255",
-      "updated_utc": "2026-11-30T14:46:44.302551+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:44:53.399814+00:00",
@@ -679,22 +793,28 @@
           "utc": "2026-11-30T14:46:44.302551+00:00",
           "operation": "commit",
           "note": "1979fae8eaacc6643fce0d4ec6704cbc098b8255"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-20",
       "title": "Locked dependencies have unresolved advisory entries",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-20.md",
       "order": 20,
       "implementation_commit": "4a9a7c09eba057539f5e38b293bae8743c7caa26",
       "validation": [
-        "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json."
+        "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Triage exact affected APIs and execution conditions; update compatible versions, lock and rebuild shipped artifacts, then rerun functional gates. Do not blindly apply force fixes or suggested SDK downgrades.",
       "current_action": "4a9a7c09eba057539f5e38b293bae8743c7caa26",
-      "updated_utc": "2026-11-30T14:53:49.677456+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:46:44.335506+00:00",
@@ -725,22 +845,28 @@
           "utc": "2026-11-30T14:53:49.677456+00:00",
           "operation": "commit",
           "note": "4a9a7c09eba057539f5e38b293bae8743c7caa26"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "REV-21",
       "title": "Public capability wording still exceeds the verified browser surface",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-21.md",
       "order": 21,
       "implementation_commit": "fdf8bd7ae383e3254e76f32f109086bd109df3d5",
       "validation": [
-        "105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/."
+        "105 focused capability/notification tests passed; lint, i18n and whitespace passed. Added the maintained mode/storage matrix and linked canonical/browser/Ukrainian copy; 14 translated READMEs now identify gateway scope and browser notification/privacy limits. Removed unconditional closed-app promises from the README and landing page and clarified browser reset/recovery text. Draft native-language review remains GAP-07. Evidence: artifacts/remediation/REV-21/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Use one maintained capability/storage matrix and align public copy and draft translations with browser, gateway and optional-service distinctions.",
       "current_action": "fdf8bd7ae383e3254e76f32f109086bd109df3d5",
-      "updated_utc": "2026-11-30T14:56:30.612099+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:53:49.708163+00:00",
@@ -756,6 +882,11 @@
           "utc": "2026-11-30T14:56:30.612099+00:00",
           "operation": "commit",
           "note": "fdf8bd7ae383e3254e76f32f109086bd109df3d5"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
@@ -870,16 +1001,17 @@
     {
       "id": "GAP-04",
       "title": "WebID DM action parity",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-04.md",
       "order": 25,
       "implementation_commit": "1b1876b90613f5823046b50d2a08ee2f69cf933b",
       "validation": [
-        "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/."
+        "Recorded existing WebID-DM action exclusions as the browser MVP boundary, with explicit future protocol acceptance rather than a parity claim. 164 focused transport/composition/rendering tests passed. Supported DM and attachment paths remain available; unsupported actions remain gated. Evidence: artifacts/remediation/GAP-04/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Decide which capabilities the MVP promises; keep unsupported controls accurately gated before implementing a new protocol.",
       "current_action": "1b1876b90613f5823046b50d2a08ee2f69cf933b",
-      "updated_utc": "2026-11-30T14:59:35.527055+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:58:58.479965+00:00",
@@ -895,22 +1027,29 @@
           "utc": "2026-11-30T14:59:35.527055+00:00",
           "operation": "commit",
           "note": "1b1876b90613f5823046b50d2a08ee2f69cf933b"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
-      ]
+      ],
+      "resolution": "Existing capability exclusions retained for browser MVP; no new protocol parity claimed."
     },
     {
       "id": "GAP-05",
       "title": "Room administration and voice parity",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-05.md",
       "order": 26,
       "implementation_commit": "ca0aae29fdb7d4a3af6e66450e420320d64117d4",
       "validation": [
-        "136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/."
+        "136 focused capability, membership and room-access tests passed. Explicit MVP boundary keeps supported approval/closure/removal and excludes broader pod-room admin/group voice/scheduling rather than claiming implemented parity. Native gateway and one-to-one call scopes remain distinct. Evidence: artifacts/remediation/GAP-05/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Choose explicit MVP scope and implement only required parity with authorization and cross-device acceptance.",
       "current_action": "ca0aae29fdb7d4a3af6e66450e420320d64117d4",
-      "updated_utc": "2026-11-30T14:59:59.932148+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:59:35.559351+00:00",
@@ -926,8 +1065,14 @@
           "utc": "2026-11-30T14:59:59.932148+00:00",
           "operation": "commit",
           "note": "ca0aae29fdb7d4a3af6e66450e420320d64117d4"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
-      ]
+      ],
+      "resolution": "Existing capability exclusions retained for browser MVP; no new protocol parity claimed."
     },
     {
       "id": "GAP-06",
@@ -1004,16 +1149,17 @@
     {
       "id": "GAP-08",
       "title": "Unclean asynchronous teardown",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-08.md",
       "order": 29,
       "implementation_commit": "96e4709b94616297f09c3d0df57a1db0f365a4e9",
       "validation": [
-        "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/."
+        "Fresh baseline: 4969 passed/15 skipped/226 warnings. Cleanup-focused 75 tests and the explicit 32-test shutdown/header contract passed with warnings as errors. First strict full run: zero warnings, 4969 passed and one fixture stop timeout; its synchronous client-loop/close-handshake cause was fixed. All 12 multi-gateway restart/harness tests then passed. Final full-suite acceptance must rerun this correction; the failed run is retained. Cold-path/whitespace passed. Evidence: artifacts/remediation/GAP-08/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Attribute warnings to fixtures versus production task ownership; await cleanup and add a regression budget for new unraisable/unawaited warnings.",
       "current_action": "96e4709b94616297f09c3d0df57a1db0f365a4e9",
-      "updated_utc": "2026-11-30T15:14:05.881294+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:03:02.438663+00:00",
@@ -1039,6 +1185,11 @@
           "utc": "2026-11-30T15:14:05.881294+00:00",
           "operation": "commit",
           "note": "96e4709b94616297f09c3d0df57a1db0f365a4e9"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
@@ -1081,16 +1232,17 @@
     {
       "id": "GAP-10",
       "title": "Historical empty ACP inbox resource",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-10.md",
       "order": 31,
       "implementation_commit": "1daa713604301e803dfab8ee38d448c4a71d4552",
       "validation": [
-        "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/."
+        "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated.",
       "current_action": "1daa713604301e803dfab8ee38d448c4a71d4552",
-      "updated_utc": "2026-11-30T15:20:26.683010+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:17:32.758209+00:00",
@@ -1106,22 +1258,29 @@
           "utc": "2026-11-30T15:20:26.683010+00:00",
           "operation": "commit",
           "note": "1daa713604301e803dfab8ee38d448c4a71d4552"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
-      ]
+      ],
+      "resolution": "Safe recurrence diagnostics verified; historical empty-resource root cause remains unconfirmed."
     },
     {
       "id": "GAP-11",
       "title": "Static OIDC configuration",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-11.md",
       "order": 32,
       "implementation_commit": "a2dfc60758e4d14f52ba86b7910e3682b7c82669",
       "validation": [
-        "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/."
+        "23 build/auth/client-document tests passed. Alternate-host CLI assembly produced matching client and redirect URLs; built OIDC metadata now has an asset hash. Invalid public bases are rejected. Canonical directory and index.html redirects remain valid. New-host provider sign-in remains external GAP-01 acceptance. Whitespace passed. Evidence: artifacts/remediation/GAP-11/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Document and test per-host client ID/redirect configuration if arbitrary static hosting is claimed.",
       "current_action": "a2dfc60758e4d14f52ba86b7910e3682b7c82669",
-      "updated_utc": "2026-11-30T15:22:00.335383+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:20:26.714790+00:00",
@@ -1137,22 +1296,28 @@
           "utc": "2026-11-30T15:22:00.335383+00:00",
           "operation": "commit",
           "note": "a2dfc60758e4d14f52ba86b7910e3682b7c82669"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
       ]
     },
     {
       "id": "GAP-12",
       "title": "Monolithic host and incomplete proof of absence",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-12.md",
       "order": 33,
       "implementation_commit": "772a09c47aefbf955a5eef144c7273eafcfa3f16",
       "validation": [
-        "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/."
+        "65 focused history/host/SW tests passed; lint, i18n, authentication provenance and 17 static-build tests passed. Extracted scoped history confirmation/feedback with failure, retry and stale-completion tests. Explicit ESM test config removes the Vite warning; LF rules cover hashed browser inputs. Broader monolith reduction and independent protocol review remain ongoing engineering work, not a proof of no defects. Evidence: artifacts/remediation/GAP-12/.",
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
       ],
       "next_action": "Prioritize reproduced findings, then extract bounded integration seams and strengthen actual-page error-path tests. Keep independent protocol/cryptographic review distinct from unit-test counts.",
       "current_action": "772a09c47aefbf955a5eef144c7273eafcfa3f16",
-      "updated_utc": "2026-11-30T15:23:54.182720+00:00",
+      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:22:00.369095+00:00",
@@ -1168,15 +1333,44 @@
           "utc": "2026-11-30T15:23:54.182720+00:00",
           "operation": "commit",
           "note": "772a09c47aefbf955a5eef144c7273eafcfa3f16"
+        },
+        {
+          "utc": "2026-11-30T23:57:09.577296+00:00",
+          "operation": "final_acceptance",
+          "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
         }
-      ]
+      ],
+      "resolution": "Bounded host seams/tests improved; broad refactoring and independent protocol review are not declared complete."
     }
   ],
   "final_acceptance": {
-    "candidate": "772a09c47aefbf955a5eef144c7273eafcfa3f16",
-    "state": "superseded",
-    "evidence": "artifacts/remediation/acceptance-772a09c",
-    "scope": "Frozen local source acceptance; external/provider/physical/recovery/native-release gaps remain distinct.",
-    "reason": "Additional synchronous validators in async gateway handlers require the same bounded DNS fix."
-  }
+    "candidate": "06c4bf3e26ba2e82be7ec17a9f5b9edccdd69f49",
+    "state": "passed",
+    "record": "docs/acceptance/remediation-06c4bf3.json",
+    "raw_evidence": "artifacts/remediation/acceptance-06c4bf3",
+    "archive": {
+      "path": "artifacts/remediation-06c4bf3.tar.gz",
+      "sha256": "3d6e66b18d03c1b8dfea1a31a5f988dd643d65568aee8f8dcdcf5e65dfbf4476",
+      "bytes": 3160607
+    },
+    "frontend_passed": 3251,
+    "frontend_optional_skips": 64,
+    "backend_passed": 4971,
+    "backend_optional_skips": 15,
+    "backend_warnings": 0,
+    "required_browser_passed": 41,
+    "required_browser_skipped": 0,
+    "supplemental": "Linux Firefox reference journey and three real startup/gating cases passed",
+    "superseded_run": "artifacts/remediation/acceptance-772a09c/SUPERSEDED.json",
+    "external_signoff": "not performed"
+  },
+  "remaining_ids": [
+    "GAP-01",
+    "GAP-02",
+    "GAP-03",
+    "GAP-06",
+    "GAP-07",
+    "GAP-09"
+  ],
+  "next_action": "Resolve the recorded external evidence and recovery design gaps. Native publication is gated pending Rust dependency review/upgrades."
 }

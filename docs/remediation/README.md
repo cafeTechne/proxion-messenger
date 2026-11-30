@@ -6,40 +6,52 @@ record before taking any new action. Each implementation is validated and
 committed before the next task starts. A stopped or restricted action stays
 identified; completed work is not replayed automatically.
 
-| Order | Item | Starting state |
+| Order | Item | Current state |
 | --- | --- | --- |
-| 1 | [REV-03: Malformed saved preferences can prevent application startup](REV-03.md) | planned |
-| 2 | [REV-04: Clear DM history reports success after a failed clear](REV-04.md) | planned |
-| 3 | [REV-05: Reset all local data wipes unrelated same-origin storage](REV-05.md) | planned |
-| 4 | [REV-01: Browser backup and recovery controls call unavailable gateway endpoints](REV-01.md) | planned |
-| 5 | [REV-02: Import Data escapes browser feature gating](REV-02.md) | planned |
-| 6 | [REV-06: Denied preference storage can interrupt message rendering](REV-06.md) | planned |
-| 7 | [REV-07: Failed tab takeover leaves Use here permanently disabled](REV-07.md) | planned |
-| 8 | [REV-08: Required prompts accept empty submissions](REV-08.md) | planned |
-| 9 | [REV-09: Reentrant confirmation replacement can orphan a caller](REV-09.md) | planned |
-| 10 | [REV-10: Push reachability host classification is inaccurate](REV-10.md) | planned |
-| 11 | [REV-11: GIF favorites keep database upgrades blocked](REV-11.md) | planned |
-| 12 | [REV-12: npm check:solid-sdk points to a nonexistent file](REV-12.md) | planned |
-| 13 | [REV-13: Visible profile and pairing states still bypass translations](REV-13.md) | planned |
-| 14 | [REV-14: Pages deployment is independent of successful application CI](REV-14.md) | planned |
-| 15 | [REV-15: The served authentication bundle is not tied to the audited lockfile by a build gate](REV-15.md) | planned |
-| 16 | [REV-16: HTTPS outbound destination validation is not enforced at connection time](REV-16.md) | planned |
-| 17 | [REV-17: Outbound address policy omits multicast ranges](REV-17.md) | planned |
-| 18 | [REV-18: Async outbound helpers perform blocking DNS work on the event loop](REV-18.md) | planned |
-| 19 | [REV-19: POST helpers buffer responses without the GET/request body caps](REV-19.md) | planned |
-| 20 | [REV-20: Locked dependencies have unresolved advisory entries](REV-20.md) | planned |
-| 21 | [REV-21: Public capability wording still exceeds the verified browser surface](REV-21.md) | planned |
+| 1 | [REV-03: Malformed saved preferences can prevent application startup](REV-03.md) | completed_local |
+| 2 | [REV-04: Clear DM history reports success after a failed clear](REV-04.md) | completed_local |
+| 3 | [REV-05: Reset all local data wipes unrelated same-origin storage](REV-05.md) | completed_local |
+| 4 | [REV-01: Browser backup and recovery controls call unavailable gateway endpoints](REV-01.md) | completed_local |
+| 5 | [REV-02: Import Data escapes browser feature gating](REV-02.md) | completed_local |
+| 6 | [REV-06: Denied preference storage can interrupt message rendering](REV-06.md) | completed_local |
+| 7 | [REV-07: Failed tab takeover leaves Use here permanently disabled](REV-07.md) | completed_local |
+| 8 | [REV-08: Required prompts accept empty submissions](REV-08.md) | completed_local |
+| 9 | [REV-09: Reentrant confirmation replacement can orphan a caller](REV-09.md) | completed_local |
+| 10 | [REV-10: Push reachability host classification is inaccurate](REV-10.md) | completed_local |
+| 11 | [REV-11: GIF favorites keep database upgrades blocked](REV-11.md) | completed_local |
+| 12 | [REV-12: npm check:solid-sdk points to a nonexistent file](REV-12.md) | completed_local |
+| 13 | [REV-13: Visible profile and pairing states still bypass translations](REV-13.md) | completed_local |
+| 14 | [REV-14: Pages deployment is independent of successful application CI](REV-14.md) | completed_local |
+| 15 | [REV-15: The served authentication bundle is not tied to the audited lockfile by a build gate](REV-15.md) | completed_local |
+| 16 | [REV-16: HTTPS outbound destination validation is not enforced at connection time](REV-16.md) | completed_local |
+| 17 | [REV-17: Outbound address policy omits multicast ranges](REV-17.md) | completed_local |
+| 18 | [REV-18: Async outbound helpers perform blocking DNS work on the event loop](REV-18.md) | completed_local |
+| 19 | [REV-19: POST helpers buffer responses without the GET/request body caps](REV-19.md) | completed_local |
+| 20 | [REV-20: Locked dependencies have unresolved advisory entries](REV-20.md) | completed_local |
+| 21 | [REV-21: Public capability wording still exceeds the verified browser surface](REV-21.md) | completed_local |
 | 22 | [GAP-01: Deployed revision and actual two-person journey](GAP-01.md) | needs_external_evidence |
 | 23 | [GAP-02: Physical Firefox on iOS, macOS and Linux](GAP-02.md) | needs_external_evidence |
 | 24 | [GAP-03: Real networks and OS integration](GAP-03.md) | needs_external_evidence |
-| 25 | [GAP-04: WebID DM action parity](GAP-04.md) | planned |
-| 26 | [GAP-05: Room administration and voice parity](GAP-05.md) | planned |
-| 27 | [GAP-06: Native media and local-history portability](GAP-06.md) | planned |
-| 28 | [GAP-07: Draft language completeness and human review](GAP-07.md) | planned |
-| 29 | [GAP-08: Unclean asynchronous teardown](GAP-08.md) | planned |
+| 25 | [GAP-04: WebID DM action parity](GAP-04.md) | completed_local |
+| 26 | [GAP-05: Room administration and voice parity](GAP-05.md) | completed_local |
+| 27 | [GAP-06: Native media and local-history portability](GAP-06.md) | needs_design |
+| 28 | [GAP-07: Draft language completeness and human review](GAP-07.md) | needs_external_evidence |
+| 29 | [GAP-08: Unclean asynchronous teardown](GAP-08.md) | completed_local |
 | 30 | [GAP-09: Python/Rust advisories and packaged desktop](GAP-09.md) | needs_external_evidence |
-| 31 | [GAP-10: Historical empty ACP inbox resource](GAP-10.md) | planned |
-| 32 | [GAP-11: Static OIDC configuration](GAP-11.md) | planned |
-| 33 | [GAP-12: Monolithic host and incomplete proof of absence](GAP-12.md) | planned |
+| 31 | [GAP-10: Historical empty ACP inbox resource](GAP-10.md) | completed_local |
+| 32 | [GAP-11: Static OIDC configuration](GAP-11.md) | completed_local |
+| 33 | [GAP-12: Monolithic host and incomplete proof of absence](GAP-12.md) | completed_local |
 
-Final status lives in the ledger and individual plans. Table states above are the initial scheduling snapshot.
+Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
+with zero warnings, and all 41 required browser cases. Optional unit/integration
+skips remain separate. Linux Firefox and three startup/gating cases also passed.
+See the [acceptance record](../acceptance/remediation-06c4bf3.json).
+
+`completed_local` closes the bounded item. GAP-04/05 record MVP exclusions, not
+new protocol parity. GAP-10 adds diagnostics; its historical cause remains unknown.
+Six items remain open: deployed/provider and physical OS/network evidence
+(GAP-01/02/03), browser key/media recovery design (GAP-06), native-language review
+and partial draft translations (GAP-07), and native release dependency/binary
+acceptance (GAP-09). Native publication is gated while Rust records are unresolved.
+No production sign-in, deployment, message, identity reset or physical signoff was
+performed. The earlier candidate and cleanup failure remain in raw evidence.

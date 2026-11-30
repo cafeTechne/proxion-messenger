@@ -51,8 +51,8 @@ After the verified revision is deployed, run:
 node scripts/check_deployment.mjs https://cafetechne.github.io/proxion-messenger/app/ EXPECTED_40_CHARACTER_SHA
 ```
 
-Keep its JSON output with the acceptance record. A matching file manifest proves
-served asset parity only, not the active worker in either participant's browser.
+Keep its JSON output with the acceptance record. A matching manifest confirms the five listed critical assets, not every served
+asset or the active worker in either participant's browser.
 Record the active worker/cache version on both devices after accepting the update.
 
 Use two consenting participants with their own solidcommunity.net accounts. Each
