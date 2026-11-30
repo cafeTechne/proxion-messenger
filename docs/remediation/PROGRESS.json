@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-19",
-  "last_completed": "REV-16",
+  "active_task": "REV-20",
+  "last_completed": "REV-19",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -627,16 +627,16 @@
     {
       "id": "REV-19",
       "title": "POST helpers buffer responses without the GET/request body caps",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-19.md",
       "order": 19,
-      "implementation_commit": null,
+      "implementation_commit": "1979fae8eaacc6643fce0d4ec6704cbc098b8255",
       "validation": [
         "110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/."
       ],
       "next_action": "Stream and bound POST responses, avoid reading bodies for status-only operations, and use appropriate total deadlines.",
-      "current_action": "110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/.",
-      "updated_utc": "2026-11-30T14:46:39.859297+00:00",
+      "current_action": "1979fae8eaacc6643fce0d4ec6704cbc098b8255",
+      "updated_utc": "2026-11-30T14:46:44.302551+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:44:53.399814+00:00",
@@ -647,18 +647,54 @@
           "utc": "2026-11-30T14:46:39.859297+00:00",
           "operation": "verify",
           "note": "110 focused backend tests passed. Sync/async content responses enforce byte caps and close on failure; status/bool POSTs never iterate a response body; async request deadlines cancel slow reads and close connections. Signed webhooks now use the shared status-only path. Sync body deadlines are checked between reads with finite per-read timeouts; OS sync DNS is not preemptible. Cold-path/whitespace passed. Evidence: artifacts/remediation/REV-19/."
+        },
+        {
+          "utc": "2026-11-30T14:46:44.302551+00:00",
+          "operation": "commit",
+          "note": "1979fae8eaacc6643fce0d4ec6704cbc098b8255"
         }
       ]
     },
     {
       "id": "REV-20",
       "title": "Locked dependencies have unresolved advisory entries",
-      "state": "planned",
+      "state": "focused_verified",
       "plan": "docs/remediation/REV-20.md",
       "order": 20,
       "implementation_commit": null,
-      "validation": [],
-      "next_action": "Triage exact affected APIs and execution conditions; update compatible versions, lock and rebuild shipped artifacts, then rerun functional gates. Do not blindly apply force fixes or suggested SDK downgrades."
+      "validation": [
+        "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json."
+      ],
+      "next_action": "Triage exact affected APIs and execution conditions; update compatible versions, lock and rebuild shipped artifacts, then rerun functional gates. Do not blindly apply force fixes or suggested SDK downgrades.",
+      "current_action": "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json.",
+      "updated_utc": "2026-11-30T14:53:46.913360+00:00",
+      "events": [
+        {
+          "utc": "2026-11-30T14:46:44.335506+00:00",
+          "operation": "start",
+          "note": "Triage current npm advisories by dependency scope and apply compatible targeted updates with reproducible bundle checks."
+        },
+        {
+          "utc": "2026-11-30T14:47:56.280416+00:00",
+          "operation": "action",
+          "note": "Select patched Vitest 4.1.12, Puppeteer 25.19.0 and esbuild 0.28.1; align Node support, refresh compatible transitive patches, and retain SDK major-version policy."
+        },
+        {
+          "utc": "2026-11-30T14:49:09.567295+00:00",
+          "operation": "action",
+          "note": "npm 10 failed resolving peers from the old lockfile. Resolve the declared compatible ranges in an isolated directory without the old lock, then inspect every version change before adopting it."
+        },
+        {
+          "utc": "2026-11-30T14:50:43.818181+00:00",
+          "operation": "action",
+          "note": "The isolated candidate has zero high/critical advisories. The five remaining entries share uuid v3/v5/v6 buffer advisory; inspect SDK v4-only use and shipped-bundle reachability, then adopt the lock with an npm ci reproducibility check on Node 22."
+        },
+        {
+          "utc": "2026-11-30T14:53:46.913360+00:00",
+          "operation": "verify",
+          "note": "Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json."
+        }
+      ]
     },
     {
       "id": "REV-21",

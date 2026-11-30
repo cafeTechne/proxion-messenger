@@ -22,7 +22,9 @@ describe('pod sign-out and delete identity', () => {
         const b = body('_resetIdentity', "attachListener('#settings-pod-logout-btn'");
         const send = b.indexOf("cmd: 'delete_account', confirm: 'delete'");
         expect(send).toBeGreaterThan(-1);
-        expect(send).toBeLessThan(b.indexOf('localStorage.clear()'));
+        expect(send).toBeLessThan(b.indexOf('resetLocalData({ accountNames })'));
+        expect(b).not.toContain('localStorage.clear()');
+        expect(b).not.toContain('sessionStorage.clear()');
         expect(b).toContain('await solidLogout()');
         expect(src).toMatch(/case "account_deleted":\s*_accountDeleteWaiter\?\.\(true\);/);
     });

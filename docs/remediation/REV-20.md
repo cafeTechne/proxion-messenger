@@ -1,6 +1,6 @@
 # REV-20: Locked dependencies have unresolved advisory entries
 
-Status: planned. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 20. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -38,5 +38,14 @@ physical/provider signoff is inferred from a local passing test.
 
 ## Execution record
 
-Not started. Resume from the first unchecked step. External evidence is never
-marked complete from local fixtures alone.
+Execution events below are the durable resume log. Focused verification is not final system or external signoff.
+
+- 2026-11-30T14:46:44.335506+00:00: start: Triage current npm advisories by dependency scope and apply compatible targeted updates with reproducible bundle checks.
+
+- 2026-11-30T14:47:56.280416+00:00: action: Select patched Vitest 4.1.12, Puppeteer 25.19.0 and esbuild 0.28.1; align Node support, refresh compatible transitive patches, and retain SDK major-version policy.
+
+- 2026-11-30T14:49:09.567295+00:00: action: npm 10 failed resolving peers from the old lockfile. Resolve the declared compatible ranges in an isolated directory without the old lock, then inspect every version change before adopting it.
+
+- 2026-11-30T14:50:43.818181+00:00: action: The isolated candidate has zero high/critical advisories. The five remaining entries share uuid v3/v5/v6 buffer advisory; inspect SDK v4-only use and shipped-bundle reachability, then adopt the lock with an npm ci reproducibility check on Node 22.
+
+- 2026-11-30T14:53:46.913360+00:00: verify: Clean npm ci passed on Node 22. Patched tooling/full graph: 0 high, 0 critical (previously 16 high/2 critical); remaining 5 moderate full entries and 3 production entries inherit the single UUID buffer advisory. Documented exact API condition and verified affected legacy SDK modules are absent from the served bundle; no SDK downgrade/force override. Rebuilt bundle/provenance and SDK/i18n/lint/static gates passed. Frontend 3235 passed, 64 optional skips; Linux Firefox reference and local Solid sign-in browser journeys passed. Recorded initial npm peer crash and navigator/obsolete reset-contract test corrections. Evidence: artifacts/remediation/REV-20/ and DEPENDENCY_TRIAGE.json.

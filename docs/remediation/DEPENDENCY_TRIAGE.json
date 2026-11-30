@@ -1,0 +1,599 @@
+{
+  "reviewed_on": "2026-11-30",
+  "scope": "npm dependency and shipped authentication artifact review; no security demonstration",
+  "lock_sha256": "2c83fc23074a855b00a9c8238d64624ebdbfd8d7006c00261ff3da13a021a72f",
+  "bundle_sha256": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+  "before": {
+    "info": 0,
+    "low": 1,
+    "moderate": 6,
+    "high": 16,
+    "critical": 2,
+    "total": 25
+  },
+  "after": {
+    "info": 0,
+    "low": 0,
+    "moderate": 5,
+    "high": 0,
+    "critical": 0,
+    "total": 5
+  },
+  "production_after": {
+    "info": 0,
+    "low": 0,
+    "moderate": 3,
+    "high": 0,
+    "critical": 0,
+    "total": 3
+  },
+  "upgrades": {
+    "vitest": "4.1.12",
+    "puppeteer-core": "25.19.0",
+    "esbuild": "0.28.2",
+    "node_ci": "22"
+  },
+  "entries": [
+    {
+      "package": "@inrupt/solid-client",
+      "before_severity": "moderate",
+      "before_nodes": [
+        "node_modules/@inrupt/solid-client"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "uuid"
+        }
+      ],
+      "outcome": "remaining_uuid_condition"
+    },
+    {
+      "package": "@inrupt/solid-client-access-grants",
+      "before_severity": "moderate",
+      "before_nodes": [
+        "node_modules/@inrupt/solid-client-access-grants"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "@inrupt/solid-client"
+        },
+        {
+          "inherited_from": "@inrupt/solid-client-vc"
+        }
+      ],
+      "outcome": "remaining_uuid_condition"
+    },
+    {
+      "package": "@inrupt/solid-client-notifications",
+      "before_severity": "moderate",
+      "before_nodes": [
+        "node_modules/@inrupt/solid-client-notifications"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "@inrupt/solid-client"
+        }
+      ],
+      "outcome": "remaining_uuid_condition"
+    },
+    {
+      "package": "@inrupt/solid-client-vc",
+      "before_severity": "moderate",
+      "before_nodes": [
+        "node_modules/@inrupt/solid-client-vc"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "@inrupt/solid-client"
+        }
+      ],
+      "outcome": "remaining_uuid_condition"
+    },
+    {
+      "package": "@puppeteer/browsers",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/@puppeteer/browsers"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "extract-zip"
+        },
+        {
+          "inherited_from": "proxy-agent"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "@vitest/mocker",
+      "before_severity": "moderate",
+      "before_nodes": [
+        "node_modules/@vitest/mocker"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+          "range": ">=2.1.0 <4.1.11"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-qxg6-89mg-rqv8",
+          "range": ">=2.1.0-beta.7 <4.1.12"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "basic-ftp",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/basic-ftp"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-c475-qrg2-pj4r",
+          "range": "<=6.2.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-5pm8-86m8-9m6r",
+          "range": "<=6.2.3"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-r4jh-29pc-gfqr",
+          "range": "<=6.2.2"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "brace-expansion",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/brace-expansion"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-3jxr-9vmj-r5cp",
+          "range": "<1.1.16"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-mh99-v99m-4gvg",
+          "range": "<1.1.17"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-rgw5-rvv9-x895",
+          "range": "<1.1.18"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-q2hr-2g5m-vwhr",
+          "range": "<1.1.21"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-qhr7-859c-m2p7",
+          "range": "<1.1.20"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-6j4f-fj2g-mc7p",
+          "range": "<1.1.19"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "chromium-bidi",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/chromium-bidi"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "zod"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "esbuild",
+      "before_severity": "low",
+      "before_nodes": [
+        "node_modules/esbuild"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-g7r4-m6w7-qqqr",
+          "range": ">=0.27.3 <0.28.1"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "extract-zip",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/extract-zip"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-jmr9-qjv8-65gv",
+          "range": "<=2.0.1"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-7pqw-9j4j-h8q3",
+          "range": "<=2.0.1"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "get-uri",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/get-uri"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "basic-ftp"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "ip-address",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/ip-address"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-mwp4-54f8-5fhr",
+          "range": "<=10.3.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-4xrf-jv44-h6hh",
+          "range": ">=10.1.1 <=10.2.1"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-22jq-vg5j-6vgg",
+          "range": ">=10.1.1 <=10.2.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-rpw4-54j3-4h4q",
+          "range": "<=10.5.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-2vr4-cq9g-pvrc",
+          "range": ">=10.2.0 <=10.5.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-j6r3-76f7-8jcv",
+          "range": "<=10.7.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-h3mg-xc3c-68pw",
+          "range": "<=10.7.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-rxp7-6hxx-x8q5",
+          "range": "<=10.7.3"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "js-yaml",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/js-yaml"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-52cp-r559-cp3m",
+          "range": ">=4.0.0 <4.3.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-5p4m-2wfm-xmqj",
+          "range": ">=4.0.0 <4.3.1"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-2883-xcg3-v3hh",
+          "range": ">=4.0.0 <4.3.2"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "nanoid",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/nanoid"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-28wg-ghj8-5hjv",
+          "range": "<3.3.16"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-2v37-7h3g-55p8",
+          "range": "<3.3.18"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "pac-proxy-agent",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/pac-proxy-agent"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "get-uri"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "postcss",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/postcss"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-fxqj-rqcc-2cmp",
+          "range": "<=8.5.22"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-r28c-9q8g-f849",
+          "range": "<=8.5.17"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "proxy-agent",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/proxy-agent"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "pac-proxy-agent"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "puppeteer-core",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/puppeteer-core"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "@puppeteer/browsers"
+        },
+        {
+          "inherited_from": "chromium-bidi"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "source-map-js",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/source-map-js"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-68fv-2mgg-jv7q",
+          "range": ">=1.0.0 <1.2.2"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "tinypool",
+      "before_severity": "critical",
+      "before_nodes": [
+        "node_modules/tinypool"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-5gmw-xhrv-c9v3",
+          "range": "<=2.1.0"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-85c8-ppgw-ccpr",
+          "range": "<2.1.2"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "uuid",
+      "before_severity": "moderate",
+      "before_nodes": [
+        "node_modules/@inrupt/solid-client/node_modules/uuid",
+        "node_modules/uuid"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+          "range": "<11.1.1"
+        }
+      ],
+      "outcome": "remaining_uuid_condition"
+    },
+    {
+      "package": "vite",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/vite"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-v6wh-96g9-6wx3",
+          "range": "<=6.4.2"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-698v-4r3x-3vcv",
+          "range": "<=6.4.3"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-r825-w8mm-5pxw",
+          "range": "<=6.4.3"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-587h-7wmj-h5pm",
+          "range": "<=6.4.3"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-9jrq-w75r-8gcw",
+          "range": "<=6.4.3"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-rq7h-c2jc-7f22",
+          "range": "<=6.4.3"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-fx2h-pf6j-xcff",
+          "range": "<=6.4.2"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "vitest",
+      "before_severity": "critical",
+      "before_nodes": [
+        "node_modules/vitest"
+      ],
+      "advisories": [
+        {
+          "inherited_from": "@vitest/mocker"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-5xrq-8626-4rwp",
+          "range": "<3.2.6"
+        },
+        {
+          "url": "https://github.com/advisories/GHSA-82fw-gwwq-j7x9",
+          "range": ">=2.1.0 <4.1.11"
+        },
+        {
+          "inherited_from": "tinypool"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    },
+    {
+      "package": "zod",
+      "before_severity": "high",
+      "before_nodes": [
+        "node_modules/zod"
+      ],
+      "advisories": [
+        {
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "range": "<4.6.6"
+        }
+      ],
+      "outcome": "resolved_in_refreshed_lock"
+    }
+  ],
+  "remaining": {
+    "@inrupt/solid-client": {
+      "severity": "moderate",
+      "nodes": [
+        "node_modules/@inrupt/solid-client"
+      ],
+      "decision": "Retain supported Solid SDK major versions. Advisory concerns uuid v3/v5/v6 caller-provided buffers. The retained Solid client uses uuid.v4(); these modules are absent from the served authentication bundle. Do not substitute this decision for an advisory review after dependency or API changes."
+    },
+    "@inrupt/solid-client-access-grants": {
+      "severity": "moderate",
+      "nodes": [
+        "node_modules/@inrupt/solid-client-access-grants"
+      ],
+      "decision": "Retain supported Solid SDK major versions. Advisory concerns uuid v3/v5/v6 caller-provided buffers. The retained Solid client uses uuid.v4(); these modules are absent from the served authentication bundle. Do not substitute this decision for an advisory review after dependency or API changes."
+    },
+    "@inrupt/solid-client-notifications": {
+      "severity": "moderate",
+      "nodes": [
+        "node_modules/@inrupt/solid-client-notifications"
+      ],
+      "decision": "Retain supported Solid SDK major versions. Advisory concerns uuid v3/v5/v6 caller-provided buffers. The retained Solid client uses uuid.v4(); these modules are absent from the served authentication bundle. Do not substitute this decision for an advisory review after dependency or API changes."
+    },
+    "@inrupt/solid-client-vc": {
+      "severity": "moderate",
+      "nodes": [
+        "node_modules/@inrupt/solid-client-vc"
+      ],
+      "decision": "Retain supported Solid SDK major versions. Advisory concerns uuid v3/v5/v6 caller-provided buffers. The retained Solid client uses uuid.v4(); these modules are absent from the served authentication bundle. Do not substitute this decision for an advisory review after dependency or API changes."
+    },
+    "uuid": {
+      "severity": "moderate",
+      "nodes": [
+        "node_modules/uuid"
+      ],
+      "decision": "Retain supported Solid SDK major versions. Advisory concerns uuid v3/v5/v6 caller-provided buffers. The retained Solid client uses uuid.v4(); these modules are absent from the served authentication bundle. Do not substitute this decision for an advisory review after dependency or API changes."
+    }
+  },
+  "uuid_callsite": "web/node_modules/@inrupt/solid-client/dist/index.js:2924, uuid.v4()",
+  "shipped_uuid_sources": {
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/index.js": "65e9fae8f22278e6c9ac5b016dbe1ead01b8014f66ce08a807741885d4bf01f1",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/max.js": "8f81a7b2a5f8704ea1b4e8f83d36659856fdf3d122b2bd16fe1b5c47c97b6ffa",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/md5.js": "15784bb25da507dd4645984534ff773c6181ab58eb7d71023f538318c957eca3",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/native.js": "b6dfd1a72e81f1528c37a4ca8eb2e085d42c353dc098f610a18cd66358d8bb39",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/nil.js": "a6f8ac293df0b75af2946e5190d8f00336b826bb1340b96d669a09beb8885ff8",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/parse.js": "a383f50a691c05533a40bbb4a87f718daa050abbc96debc9715efdc74d8538b4",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/regex.js": "774bc4bc767a58458dfdd252430d96b71b3d380ac241b50df6cb757aaa1b4783",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/rng.js": "c77577812df80cdfd9401a90736a3f4fcf428bd85219ea0977d515949e2cfb18",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/sha1.js": "417afd0d7f9695f9b6facf84fbe17bd8e9cb1eed04893ecf1e0c241d13a622d2",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/stringify.js": "bb592b599f2b00be6ca9fb2ac2fb7350abf3a6e6e274201cf6865c8c15e52b6a",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v1.js": "a3cd1c783a64f6e010af00593ac8e7e28c127a5e63266da4809b5687f1a081aa",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v1ToV6.js": "f0a2d19ee0d4398607808fcfc3eebeb1ea7af08a0c17d71d42fc612f97241a3f",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v3.js": "3b65ad31501886af057e13aeec03afedc54f1f85cc8d332b0eb89800b11fbce4",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v35.js": "cd9bdff5aca247c93c0c7bfa3bddbd022076aebb8759ca00004dc980f38901d8",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v4.js": "467ed3f76fe8065eb46dd027c3e5c78501df95cdb99ff6ada1701fa3de024a3e",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v5.js": "daaf09616ea3b145ccd6a1dfea190b65d546267a9916c5741e026d4290c61ae9",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v6.js": "32f4c875353e043cb8d790f2d63d46e7b23d592fa3d5d09ace6afcff1dd44e03",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v6ToV1.js": "78475a282beaea6e8c45e5f2586134929be2e21728f159fb8559df06d7288475",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/v7.js": "38208cc85d447b13d7fc9e75377d4f82e17ad982334786396623c57c1406a257",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/validate.js": "78ba6a91a3c2d219e3a6980d7704c0998e8152cabcaece0f5a04989025d0e60c",
+    "node_modules/@inrupt/solid-client-authn-browser/node_modules/uuid/dist/esm-browser/version.js": "5a43d6eb8496806fd5e152f92edda603dbb1f77108045edcf034f22c9e320ce8",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/index.js": "65e9fae8f22278e6c9ac5b016dbe1ead01b8014f66ce08a807741885d4bf01f1",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/max.js": "8f81a7b2a5f8704ea1b4e8f83d36659856fdf3d122b2bd16fe1b5c47c97b6ffa",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/md5.js": "15784bb25da507dd4645984534ff773c6181ab58eb7d71023f538318c957eca3",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/native.js": "b6dfd1a72e81f1528c37a4ca8eb2e085d42c353dc098f610a18cd66358d8bb39",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/nil.js": "a6f8ac293df0b75af2946e5190d8f00336b826bb1340b96d669a09beb8885ff8",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/parse.js": "a383f50a691c05533a40bbb4a87f718daa050abbc96debc9715efdc74d8538b4",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/regex.js": "774bc4bc767a58458dfdd252430d96b71b3d380ac241b50df6cb757aaa1b4783",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/rng.js": "c77577812df80cdfd9401a90736a3f4fcf428bd85219ea0977d515949e2cfb18",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/sha1.js": "417afd0d7f9695f9b6facf84fbe17bd8e9cb1eed04893ecf1e0c241d13a622d2",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/stringify.js": "bb592b599f2b00be6ca9fb2ac2fb7350abf3a6e6e274201cf6865c8c15e52b6a",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v1.js": "a3cd1c783a64f6e010af00593ac8e7e28c127a5e63266da4809b5687f1a081aa",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v1ToV6.js": "f0a2d19ee0d4398607808fcfc3eebeb1ea7af08a0c17d71d42fc612f97241a3f",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v3.js": "3b65ad31501886af057e13aeec03afedc54f1f85cc8d332b0eb89800b11fbce4",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v35.js": "cd9bdff5aca247c93c0c7bfa3bddbd022076aebb8759ca00004dc980f38901d8",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v4.js": "467ed3f76fe8065eb46dd027c3e5c78501df95cdb99ff6ada1701fa3de024a3e",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v5.js": "daaf09616ea3b145ccd6a1dfea190b65d546267a9916c5741e026d4290c61ae9",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v6.js": "32f4c875353e043cb8d790f2d63d46e7b23d592fa3d5d09ace6afcff1dd44e03",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v6ToV1.js": "78475a282beaea6e8c45e5f2586134929be2e21728f159fb8559df06d7288475",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/v7.js": "38208cc85d447b13d7fc9e75377d4f82e17ad982334786396623c57c1406a257",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/validate.js": "78ba6a91a3c2d219e3a6980d7704c0998e8152cabcaece0f5a04989025d0e60c",
+    "node_modules/@inrupt/solid-client-authn-core/node_modules/uuid/dist/esm-browser/version.js": "5a43d6eb8496806fd5e152f92edda603dbb1f77108045edcf034f22c9e320ce8"
+  },
+  "sources": [
+    "https://github.com/advisories/GHSA-w5hq-g745-h8pq",
+    "https://v4.vitest.dev/guide/migration.html",
+    "https://pptr.dev/guides/system-requirements"
+  ],
+  "evidence": "artifacts/remediation/REV-20",
+  "limitations": [
+    "The five remaining graph entries inherit one moderate upstream advisory, not five separate runtime findings.",
+    "Python/Rust dependency and physical desktop signoff are tracked in GAP-09.",
+    "An advisory scan is version-specific and is not a proof that all vulnerabilities are absent."
+  ]
+}
