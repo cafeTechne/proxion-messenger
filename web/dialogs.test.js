@@ -176,10 +176,32 @@ describe('fieldInvalidState', () => {
 
 describe('showPromptModal required option', () => {
   function promptDoc() {
-    const ids = ['prompt-modal', 'prompt-input', 'prompt-title', 'prompt-msg', 'prompt-cancel', 'prompt-ok', 'prompt-form'];
+    const ids = ['prompt-modal', 'prompt-input', 'prompt-error', 'prompt-title', 'prompt-msg', 'prompt-cancel', 'prompt-ok', 'prompt-form'];
     const m = Object.fromEntries(ids.map((id) => [id, el({ setAttribute() {}, focus() {} })]));
     return { m, doc: { getElementById: (id) => m[id] || null } };
   }
+  it('keeps required input open on empty submit and resolves the corrected value', async () => {
+    const f = promptDoc(), settled = vi.fn();
+    const result = showPromptModal('Passphrase', { required: true }, f.doc);
+    result.then(settled);
+    f.m['prompt-form'].onsubmit({ preventDefault() {} });
+    await Promise.resolve();
+    expect(settled).not.toHaveBeenCalled();
+    expect(f.m['prompt-modal'].style.display).toBe('flex');
+    expect(f.m['prompt-error'].textContent).toBe('field.required');
+    f.m['prompt-input'].value = 'accepted';
+    f.m['prompt-form'].onsubmit({ preventDefault() {} });
+    expect(await result).toBe('accepted');
+  });
+  it('keeps optional empty input and cancellation distinct', async () => {
+    const f = promptDoc();
+    const result = showPromptModal('Optional', {}, f.doc);
+    f.m['prompt-form'].onsubmit({ preventDefault() {} });
+    expect(await result).toBe('');
+    const cancelled = showPromptModal('Required', { required: true }, f.doc);
+    f.m['prompt-cancel'].onclick();
+    expect(await cancelled).toBeNull();
+  });
   it('marks the field required only when asked, so :user-invalid can flag it', () => {
     const a = promptDoc();
     showPromptModal('Passphrase', { type: 'password', required: true }, a.doc);

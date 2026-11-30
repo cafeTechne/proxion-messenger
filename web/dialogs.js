@@ -83,7 +83,8 @@ function _buildPromptModal(doc) {
         '<form id="prompt-form" novalidate>' +
         '<h3 id="prompt-title" class="modal__title"></h3>' +
         '<label id="prompt-msg" for="prompt-input" class="field-label"></label>' +
-        '<input id="prompt-input" class="input" autocomplete="off">' +
+        '<input id="prompt-input" class="input" autocomplete="off" aria-describedby="prompt-error">' +
+        '<p id="prompt-error" class="field-error" role="alert"></p>' +
         '<div class="btn-row modal__footer">' +
         '<button type="button" id="prompt-cancel" class="btn btn--slate btn--lg" data-modal-cancel></button>' +
         '<button type="submit" id="prompt-ok" class="btn btn--accent btn--lg"></button>' +
@@ -109,6 +110,10 @@ export function showPromptModal(message, opts = {}, doc = document) {
         $('prompt-ok').textContent = confirmLabel || t('btn.continue');
         input.type = type; input.placeholder = placeholder; input.value = value;
         input.required = !!required;   // drives :user-invalid; the form is novalidate
+        const error = $('prompt-error');
+        const clearError = () => { if (error) error.textContent = ''; input.removeAttribute?.('aria-invalid'); };
+        clearError();
+        input.oninput = clearError;
         const form = $('prompt-form');
         let active = true, focusTimer = null;
         const done = (val) => {
@@ -118,6 +123,7 @@ export function showPromptModal(message, opts = {}, doc = document) {
             if (focusTimer !== null) clearTimeout(focusTimer);
             closeDialog(modal);
             input.onkeydown = null;
+            input.oninput = null;
             form.onsubmit = null;
             $('prompt-cancel').onclick = null;
             resolve(val);
@@ -125,7 +131,17 @@ export function showPromptModal(message, opts = {}, doc = document) {
         prompts.set(modal, done);
         $('prompt-cancel').onclick = () => done(null);
         // Enter submits the form; this is the only submit path, so it cannot fire twice.
-        form.onsubmit = (e) => { e.preventDefault(); done(input.value); };
+        form.onsubmit = (e) => {
+            e.preventDefault();
+            if (!active) return;
+            if ((required && input.value.length === 0) || input.checkValidity?.() === false) {
+                input.setAttribute('aria-invalid', 'true');
+                if (error) error.textContent = input.validationMessage || t('field.required');
+                input.focus();
+                return;
+            }
+            done(input.value);
+        };
         input.onkeydown = (e) => {
             if (e.key === 'Escape') { e.stopPropagation(); done(null); }
         };
