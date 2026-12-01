@@ -5,11 +5,9 @@ import { t } from './i18n.js';
 import { escHtml, gatewayUrl, didIdTag, dmFallbackName, nameWithIdTag, webidColor, avatarInitial } from './util.js';
 import { extractFingerprint, signFingerprint, classifyPeerSdp } from './callsec.js';
 import { senderCap, canEnableVideo } from './callquality.js';
-import { mediaConstraints } from './devices.js';
+import { capturePreferredMedia } from './device-capture.js';
 import { classifyConnection, deriveStats } from './callstats.js';
 import { buildIceServers, probeIceCandidates, classifyConnectivity } from './connectivity.js';
-
-const _dev = (k) => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
 
 export const CALL_TIMEOUT_MS = 30000;
 
@@ -466,8 +464,7 @@ export function createVoice(deps) {
             const request = { epoch, actor, socket, scope };
             request.promise = Promise.resolve().then(async () => {
                 try {
-                    const stream = await navigator.mediaDevices.getUserMedia(
-                        mediaConstraints({ micId: _dev('proxion_mic_id'), video: false }));
+                    const stream = await capturePreferredMedia({ current });
                     if (!current()) { stream.getTracks().forEach(track => track.stop()); return null; }
                     state.localStream = stream; _mediaOwner = { actor, socket, scope };
                     return stream;
@@ -619,8 +616,7 @@ export function createVoice(deps) {
                 }
                 let cam;
                 try {
-                    const camId = _dev('proxion_cam_id');
-                    cam = await navigator.mediaDevices.getUserMedia({ video: camId ? { deviceId: { exact: camId } } : true, audio: false });
+                    cam = await capturePreferredMedia({ audio: false, video: true, current });
                 } catch (err) { if (current()) showToast(t('voice.cameraError', { error: (err && err.name) || err }), 'error'); return false; }
                 if (!current()) { cam.getTracks().forEach(track => track.stop()); return false; }
                 const track = cam.getVideoTracks()[0];

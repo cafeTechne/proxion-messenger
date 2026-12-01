@@ -267,6 +267,20 @@ try {
   if (await bob.evaluate(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none')) throw Error('Stale preview navigation rang the peer');
   console.log('  ✓ navigating from a ready preview closes the dialog, ends capture and cannot place a stale call');
 
+  step = 'preview-missing-saved-devices';
+  await alice.evaluate(() => {
+    localStorage.setItem('proxion_cam_id', 'unplugged-fixture-camera');
+    localStorage.setItem('proxion_mic_id', 'unplugged-fixture-microphone');
+    document.getElementById('start-video-call-btn').click();
+  });
+  await alice.waitForFunction(() => !document.getElementById('preview-join').disabled
+      && localStorage.getItem('proxion_cam_id') !== 'unplugged-fixture-camera'
+      && localStorage.getItem('proxion_mic_id') !== 'unplugged-fixture-microphone', { timeout: 10000 });
+  if (!await alice.evaluate(() => document.getElementById('preview-camera').value === localStorage.getItem('proxion_cam_id')
+      && document.getElementById('preview-mic').value === localStorage.getItem('proxion_mic_id'))) throw Error('Recovered capture and device selectors disagree');
+  await alice.click('#preview-cancel');
+  console.log('  ✓ missing saved camera/microphone IDs recover to available devices and leave the next call usable');
+
   step = 'alice-video-call';
   // Alice starts a video call; the pre-join preview opens, then Join.
   await alice.waitForFunction(() => { const b = document.getElementById('start-video-call-btn'); return b && b.offsetParent !== null; }, { timeout: 8000, polling: 200 })

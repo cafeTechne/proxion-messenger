@@ -129,3 +129,16 @@ it('cancels the meter frame and handles an already-closing AudioContext', async 
     await h.open(vi.fn()); expect(h.host.requestAnimationFrame).toHaveBeenCalledOnce(); h.close(); await Promise.resolve();
     expect(h.host.cancelAnimationFrame).toHaveBeenCalledWith(1); expect(close).toHaveBeenCalledOnce();
 });
+it.each([['proxion_cam_id', 'video', 'videoinput'], ['proxion_mic_id', 'audio', 'audioinput']])('recovers the missing saved %s before enabling Join', async (key, kind, deviceKind) => {
+    const h = harness(), acquired = capture(); h.preferences.set(key, 'unplugged');
+    h.media.getUserMedia.mockImplementation(async constraints => {
+        if (constraints[kind]?.deviceId?.exact === 'unplugged') throw new DOMException('Device no longer exists', 'OverconstrainedError');
+        return acquired;
+    });
+    h.media.enumerateDevices.mockResolvedValue([{ kind: deviceKind, deviceId: 'replacement', label: 'Available replacement' }]);
+    await h.open(vi.fn());
+    expect(h.element('preview-join').disabled).toBe(false);
+    expect(h.element('preview-video').srcObject).toBe(acquired);
+    expect(h.preferences.get(key)).toBe('replacement');
+    expect(h.media.getUserMedia).toHaveBeenCalledTimes(2);
+});

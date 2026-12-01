@@ -992,6 +992,32 @@ describe('microphone ownership and routing', () => {
   });
 });
 
+it.each(['microphone', 'camera'])('recovers the saved missing %s through the shared capture policy', async kind => {
+  const descriptors = Object.fromEntries(['navigator', 'localStorage'].map(key => [key, Object.getOwnPropertyDescriptor(global, key)]));
+  const key = kind === 'camera' ? 'proxion_cam_id' : 'proxion_mic_id', values = new Map([[key, 'unplugged']]);
+  const track = { kind: kind === 'camera' ? 'video' : 'audio', stop: vi.fn() };
+  const stream = { getTracks: () => [track], getVideoTracks: () => kind === 'camera' ? [track] : [], getAudioTracks: () => kind === 'microphone' ? [track] : [] };
+  const acquire = vi.fn().mockRejectedValueOnce(new DOMException('Unplugged', 'OverconstrainedError')).mockResolvedValueOnce(stream);
+  Object.defineProperty(global, 'localStorage', { configurable: true, value: { getItem: name => values.get(name), setItem: (name, value) => values.set(name, value) } });
+  Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: acquire,
+    enumerateDevices: async () => [{ kind: kind === 'camera' ? 'videoinput' : 'audioinput', deviceId: 'available' }] } } });
+  const { voice } = makeVoice(), sender = { replaceTrack: vi.fn(async () => {}) };
+  try {
+    if (kind === 'camera') {
+      voice.state.pc = { close() {} }; voice.state._videoSender = sender;
+      expect(await voice.toggleCamera()).toBe(true); expect(sender.replaceTrack).toHaveBeenCalledWith(track);
+    } else {
+      expect(await voice.getMedia()).toBe(stream); expect(voice.state.localStream).toBe(stream);
+    }
+    expect(acquire).toHaveBeenCalledTimes(2); expect(values.get(key)).toBe('available');
+  } finally {
+    voice.hangupCleanup();
+    for (const [name, descriptor] of Object.entries(descriptors)) {
+      if (descriptor) Object.defineProperty(global, name, descriptor); else delete global[name];
+    }
+  }
+});
+
 it('stops a microphone completing under replaced credentials even with the same device identity', async () => {
   let scope = 'first', release;
   const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');

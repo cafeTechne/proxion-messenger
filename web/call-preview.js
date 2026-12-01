@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import { audioLevel } from './voice.js';
-import { mapDevices, mediaConstraints, preferredDeviceId } from './devices.js';
+import { mapDevices, preferredDeviceId } from './devices.js';
+import { capturePreferredMedia } from './device-capture.js';
 
 // Capture belongs to one preview and the account/view that opened it. The host
 // closes on navigation; admission also checks ownership before invoking Join.
@@ -69,9 +70,7 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         const closeStale = () => { if (preview === ticket && stamp === epoch) close(); };
         ready(false); stopStream();
         try {
-            const acquired = await mediaDevices.getUserMedia(mediaConstraints({
-                cameraId: preference('proxion_cam_id'), micId: preference('proxion_mic_id'), video: true,
-            }));
+            const acquired = await capturePreferredMedia({ video: true, current: isCurrent, mediaDevices, storage });
             if (!isCurrent()) { acquired.getTracks().forEach(track => track.stop()); closeStale(); return false; }
             stream = acquired;
             const video = element('preview-video');

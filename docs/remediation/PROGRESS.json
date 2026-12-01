@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-30",
-  "last_completed": "REV-29",
+  "active_task": "REV-31",
+  "last_completed": "REV-30",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -47,7 +47,8 @@
     "REV-27",
     "REV-28",
     "REV-29",
-    "REV-30"
+    "REV-30",
+    "REV-31"
   ],
   "tasks": [
     {
@@ -1898,10 +1899,10 @@
     {
       "id": "REV-30",
       "title": "Call preview can join after its conversation changes",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-30.md",
       "order": 43,
-      "implementation_commit": null,
+      "implementation_commit": "7f05a746ae28af50c5884c0ad99623046eea5d34",
       "validation": [
         "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending."
       ],
@@ -1916,10 +1917,41 @@
           "utc": "2026-12-01T20:27:51.015861+00:00",
           "operation": "verify",
           "note": "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending."
+        },
+        {
+          "utc": "2026-12-01T20:27:54.600684+00:00",
+          "operation": "commit",
+          "note": "7f05a746ae28af50c5884c0ad99623046eea5d34"
         }
       ],
-      "current_action": "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending.",
-      "updated_utc": "2026-12-01T20:27:51.015861+00:00"
+      "current_action": "7f05a746ae28af50c5884c0ad99623046eea5d34",
+      "updated_utc": "2026-12-01T20:27:54.600684+00:00"
+    },
+    {
+      "id": "REV-31",
+      "title": "Saved unavailable devices prevent capture despite available replacements",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-31.md",
+      "order": 44,
+      "implementation_commit": null,
+      "validation": [
+        "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue."
+      ],
+      "next_action": "Reproduce obsolete camera/microphone preferences, then centralize bounded device recovery across preview and voice capture.",
+      "events": [
+        {
+          "utc": "2026-12-01T20:28:49.983493+00:00",
+          "operation": "start",
+          "note": "Test saved IDs for unplugged camera/microphone devices; verify the dialog can recover without requiring an impossible change event on its sole remaining option."
+        },
+        {
+          "utc": "2026-12-01T20:34:11.517685+00:00",
+          "operation": "verify",
+          "note": "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue."
+        }
+      ],
+      "current_action": "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue.",
+      "updated_utc": "2026-12-01T20:34:11.517685+00:00"
     }
   ],
   "final_acceptance": {

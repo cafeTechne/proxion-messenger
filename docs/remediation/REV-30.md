@@ -1,6 +1,6 @@
 # REV-30: Call preview can join after its conversation changes
 
-Status: focused_verified. Created from follow-up monolith and lifecycle inspection.
+Status: committed_pending_final_acceptance. Created from follow-up monolith and lifecycle inspection.
 Order: 43. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -24,3 +24,5 @@ Not started. Resume from the first unchecked step.
 - 2026-12-01T20:22:41.912491+00:00: start: Reproduce stale ready-preview admission before extracting the dialog controller; retain a failing unit/browser checkpoint.
 
 - 2026-12-01T20:27:51.015861+00:00: verify: Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending.
+
+- 2026-12-01T20:27:54.600684+00:00: commit: 7f05a746ae28af50c5884c0ad99623046eea5d34
