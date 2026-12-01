@@ -1,0 +1,170 @@
+// Three isolated browser accounts, actual Solid storage/signaling and WebRTC
+// RTP counters. Synthetic capture does not certify physical devices or NAT.
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = fileURLToPath(new URL('.', import.meta.url));
+import puppeteer from 'puppeteer-core';
+import { startCss, provisionAccount } from './scripts/css-harness.mjs';
+import { buildAndServeHttps, signIn } from './scripts/e2e-signin.mjs';
+import { skipSmoke } from './scripts/smoke-status.mjs';
+
+const chrome = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && existsSync(p));
+if (!chrome) skipSmoke('Set PROXION_CHROME to a browser executable.');
+const wait = (page, fn, arg, timeout = 40000) => page.waitForFunction(fn, { polling: 250, timeout }, arg);
+const click = (page, id) => page.evaluate(id => document.getElementById(id).click(), id);
+let css, served, browser, step = 'setup';
+const pages = [], errors = [];
+try {
+    served = await buildAndServeHttps(HERE, resolve(HERE, 'scripts/build-web.mjs')).catch(() => null);
+    if (!served) throw Error('HTTPS fixture unavailable');
+    css = await startCss({ allowSelfSignedClientId: true });
+    browser = await puppeteer.launch({ executablePath: chrome, headless: 'new', defaultViewport: { width: 1280, height: 900 },
+        args: ['--no-sandbox', '--ignore-certificate-errors', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream',
+            '--autoplay-policy=no-user-gesture-required', '--disable-background-timer-throttling', '--disable-renderer-backgrounding'] });
+    const accounts = [];
+    for (const name of ['owner', 'member', 'third']) {
+        const account = await provisionAccount(css.url, { email: `room-voice-${name}-${Date.now()}@test.example`, password: 'fixture-password-123', label: name });
+        accounts.push(account);
+        const page = await (await browser.createBrowserContext()).newPage(); pages.push(page);
+        page.on('pageerror', error => errors.push(name + ': ' + error.message));
+        if (process.env.PROXION_SMOKE_DEBUG) page.on('console', msg => { if (['warn', 'error'].includes(msg.type())) console.error(name + ': ' + msg.text()); });
+        await signIn(page, { appOrigin: served.origin, cssUrl: css.url, cookies: account.cookies });
+        // Retain references to capture and peer connections so cleanup is
+        // verified independently of the app's own state flags.
+        await page.evaluate(() => {
+            window.__voiceTracks = []; window.__voicePcs = [];
+            const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+            navigator.mediaDevices.getUserMedia = async opts => { const stream = await capture(opts); window.__voiceTracks.push(...stream.getTracks()); return stream; };
+            const display = navigator.mediaDevices.getDisplayMedia?.bind(navigator.mediaDevices);
+            if (display) navigator.mediaDevices.getDisplayMedia = async opts => { const stream = await display(opts); window.__voiceTracks.push(...stream.getTracks()); return stream; };
+            const Native = window.RTCPeerConnection;
+            window.RTCPeerConnection = class extends Native { constructor(...args) { super(...args); window.__voicePcs.push(this); } };
+        });
+    }
+    const [a, b, c] = pages;
+    await a.evaluate(() => {
+        const play = HTMLMediaElement.prototype.play; window.__blockRoomAudioOnce = true;
+        HTMLMediaElement.prototype.play = function(...args) {
+            if (this.tagName === 'AUDIO' && this.dataset.vcWebid && window.__blockRoomAudioOnce) {
+                window.__blockRoomAudioOnce = false;
+                return Promise.reject(new DOMException('Fixture autoplay denial', 'NotAllowedError'));
+            }
+            return play.apply(this, args);
+        };
+    });
+    step = 'create'; await click(a, 'create-room-btn'); await a.type('#room-name-input', 'Gaming voice'); await click(a, 'room-create-submit');
+    await wait(a, () => document.getElementById('room-invite-url')?.textContent.includes('?join='));
+    const invite = await a.$eval('#room-invite-url', el => el.textContent.trim());
+    const roomId = new URL(invite).searchParams.get('join').split('~')[0]; await click(a, 'room-create-done-btn');
+    for (const page of [b, c]) {
+        step = 'approve-member'; await click(page, 'join-room-btn'); await page.type('#join-room-input', invite); await click(page, 'join-room-submit-btn');
+        await wait(a, () => getComputedStyle(document.getElementById('confirm-modal')).display !== 'none'); await click(a, 'confirm-ok');
+        await wait(page, id => !!document.getElementById('nav-' + id), roomId);
+    }
+    for (const page of pages) await page.evaluate(id => document.getElementById('nav-' + id).querySelector('.room-item-body').click(), roomId);
+    const joined = page => wait(page, () => document.getElementById('voice-channel-panel')?.style.display !== 'none');
+    step = 'join-three';
+    for (const page of pages) { await click(page, 'join-voice-btn'); await joined(page); }
+    await wait(a, () => document.getElementById('voice-channel-play-btn')?.hidden === false);
+    await a.click('#voice-channel-play-btn');
+    await wait(a, () => document.getElementById('voice-channel-play-btn').hidden
+        && getComputedStyle(document.getElementById('voice-channel-play-btn')).display === 'none');
+    console.log('  ✓ an autoplay denial exposes Enable sound and a real click resumes playback');
+    const receivesTwo = async page => {
+        await wait(page, async () => {
+            const peers = window.__voicePcs.filter(pc => pc.connectionState === 'connected');
+            let count = 0;
+            for (const pc of peers) {
+                let received = false;
+                (await pc.getStats()).forEach(row => { if (row.type === 'inbound-rtp' && row.kind === 'audio' && row.bytesReceived > 0) received = true; });
+                if (received) count++;
+            }
+            return count === 2;
+        }, null, 60000);
+        await wait(page, () => [...document.querySelectorAll('audio[data-vc-webid]')]
+            .filter(audio => audio.srcObject?.getAudioTracks().some(track => track.readyState === 'live')
+                && !audio.paused && !audio.muted && audio.currentTime > 0).length === 2);
+    };
+    for (const page of pages) await receivesTwo(page);
+    console.log('  ✓ three accepted members exchange RTP audio without friend requests or a gateway');
+    step = 'reconnect';
+    await b.evaluate(() => {
+        const pc = window.__voicePcs.find(pc => pc.connectionState === 'connected');
+        window.__restartedPeer = pc;
+        Object.defineProperty(pc, 'iceConnectionState', { configurable: true, get: () => 'failed' });
+        pc.oniceconnectionstatechange();
+    });
+    await wait(b, () => window.__restartedPeer.connectionState === 'closed' && window.__voicePcs.length >= 3);
+    for (const page of pages) await receivesTwo(page);
+    console.log('  ✓ a failed mesh peer rebuilds through a fresh signed negotiation and resumes audio');
+    step = 'mute'; await click(b, 'voice-channel-mute-btn');
+    assert(await b.evaluate(() => document.querySelector('#voice-channel-mute-btn').getAttribute('aria-pressed') === 'true'
+        && window.__voiceTracks.filter(t => t.kind === 'audio' && t.readyState === 'live').every(t => !t.enabled)));
+    await click(b, 'voice-channel-mute-btn');
+    assert(await b.evaluate(() => window.__voiceTracks.filter(t => t.kind === 'audio' && t.readyState === 'live').every(t => t.enabled)));
+    console.log('  ✓ mute/unmute changes the actual microphone tracks');
+    const receivesVideo = page => wait(page, async () => {
+        for (const pc of window.__voicePcs.filter(pc => pc.connectionState === 'connected')) {
+            let received = false;
+            (await pc.getStats()).forEach(row => { if (row.type === 'inbound-rtp' && row.kind === 'video' && row.bytesReceived > 0 && row.framesDecoded > 0) received = true; });
+            if (received) return true;
+        }
+        return false;
+    }, null, 40000);
+    step = 'camera'; await click(b, 'voice-channel-camera-btn');
+    await receivesVideo(a); await receivesVideo(c); await click(b, 'voice-channel-camera-btn');
+    console.log('  ✓ camera video is decoded by both other participants');
+    step = 'screen-share'; await click(a, 'voice-channel-screenshare-btn');
+    await wait(a, () => document.getElementById('voice-channel-screenshare-btn').getAttribute('aria-pressed') === 'true');
+    await receivesVideo(b); await receivesVideo(c);
+    step = 'leave-rejoin'; await click(c, 'leave-voice-channel-btn');
+    assert(await c.evaluate(() => window.__voiceTracks.every(t => t.readyState === 'ended') && window.__voicePcs.every(pc => pc.connectionState === 'closed')));
+    for (const page of [a, b]) await wait(page, () => window.proxionRoomVoice.state()?.peers.length === 1);
+    await click(c, 'join-voice-btn'); await joined(c);
+    for (const page of pages) await receivesTwo(page);
+    await receivesVideo(c); await click(a, 'voice-channel-screenshare-btn');
+    await wait(a, () => document.getElementById('voice-channel-screenshare-btn').getAttribute('aria-pressed') === 'false');
+    console.log('  ✓ screen sharing reaches both peers and a late joiner, then stops');
+    console.log('  ✓ leaving stops capture and connections; rejoining creates a working fresh mesh');
+    step = 'owner-leaves'; await click(a, 'leave-voice-channel-btn');
+    for (const page of [b, c]) await wait(page, () => window.proxionRoomVoice.state()?.peers.length === 1);
+    assert(await b.evaluate(() => window.__voicePcs.some(pc => pc.connectionState === 'connected')));
+    assert(await c.evaluate(() => window.__voicePcs.some(pc => pc.connectionState === 'connected')));
+    await click(a, 'join-voice-btn'); await joined(a);
+    for (const page of pages) await receivesTwo(page);
+    console.log('  ✓ the owner can leave while members stay connected, then join their channel again');
+    step = 'revoke';
+    await click(a, 'members-toggle');
+    await wait(a, webid => !!document.querySelector(`#members-list [data-webid="${CSS.escape(webid)}"]`), accounts[2].webId);
+    // Use the real owner command; the member's poll must observe its revoked
+    // Solid policy and release capture without a peer-only local mock.
+    // Owner moderation is exercised through the actual member context menu.
+    await a.evaluate(webid => document.querySelector(`#members-list [data-webid="${CSS.escape(webid)}"]`).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 500, clientY: 200 })), accounts[2].webId);
+    const kick = await a.$('#member-context-menu [data-role-action="kick"]');
+    assert(kick, 'owner kick control exists'); await kick.click();
+    await wait(a, () => getComputedStyle(document.getElementById('confirm-modal')).display !== 'none'); await click(a, 'confirm-ok');
+    await wait(c, () => !window.proxionRoomVoice.state(), null, 30000);
+    assert(await c.evaluate(() => window.__voiceTracks.every(t => t.readyState === 'ended')));
+    console.log('  ✓ owner removal revokes room voice and stops the removed member microphone');
+    step = 'reload'; await b.reload({ waitUntil: 'load' }); await wait(b, () => !!window.proxionRoomVoice);
+    assert.equal(await b.evaluate(() => window.proxionRoomVoice.state()), null);
+    await wait(a, () => window.proxionRoomVoice.state()?.peers.length === 0, null, 35000);
+    await wait(b, id => !!document.getElementById('nav-' + id), roomId);
+    await b.evaluate(id => document.getElementById('nav-' + id).querySelector('.room-item-body').click(), roomId);
+    await click(b, 'join-voice-btn'); await joined(b);
+    for (const page of [a, b]) await wait(page, () => [...document.querySelectorAll('audio[data-vc-webid]')]
+        .filter(audio => !audio.paused && !audio.muted && audio.currentTime > 0).length === 1);
+    console.log('  ✓ reload preserves the room, expires old voice, and resumes audio after a fresh explicit join');
+    await click(b, 'leave-voice-channel-btn');
+    await click(a, 'leave-voice-channel-btn');
+    assert.deepEqual(errors, []);
+    console.log('SMOKE PASSED: Solid browser group voice, mute, leave/rejoin, removal and explicit reload join');
+} catch (error) {
+    console.error(`SMOKE FAILED [${step}]: ${error.stack}`);
+    for (const [n, page] of pages.entries()) {
+        try { console.error(n, await page.evaluate(() => ({ state: window.proxionRoomVoice?.state(), toasts: [...document.querySelectorAll('.toast')].map(e => e.textContent), audio: [...document.querySelectorAll('audio[data-vc-webid]')].map(el => ({ paused: el.paused, time: el.currentTime, muted: el.muted })), peers: window.__voicePcs?.map(pc => ({ connection: pc.connectionState, ice: pc.iceConnectionState, local: pc.localDescription?.type, remote: pc.remoteDescription?.type })) }))); } catch { /* page closed */ }
+    }
+    process.exitCode = 1;
+} finally { await browser?.close(); served?.server.close(); css?.stop(); }

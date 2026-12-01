@@ -1254,5 +1254,12 @@
   "tab.switchFailed": "No se pudo activar esta pestaña. Inténtalo de nuevo.",
   "voice.previewError": "No se pudo iniciar la vista previa. Elige otro dispositivo o cancela e inténtalo de nuevo.",
   "voiceMsg.readFailed": "No se pudo leer la grabación. Vuelve a grabarla.",
-  "voiceMsg.recordFailed": "No se pudo iniciar la grabadora. Se ha liberado tu micrófono."
+  "voiceMsg.recordFailed": "No se pudo iniciar la grabadora. Se ha liberado tu micrófono.",
+  "voice.channelBusy": "Termina tu llamada actual antes de unirte al canal de voz.",
+  "voice.roomFull": "Este canal de voz está lleno (8 personas).",
+  "voice.roomOwnerSetup": "El propietario debe abrir esta sala una vez para activar el canal de voz.",
+  "voice.roomUnavailable": "No se pudo acceder al canal de voz. Comprueba tu conexión e inténtalo de nuevo.",
+  "voice.roomDisconnected": "Se perdió la conexión con el canal de voz. Comprueba tu acceso y conexión y vuelve a unirte.",
+  "voice.roomReplaced": "El canal de voz se abrió en otro dispositivo. Este dispositivo ha salido del canal.",
+  "voice.enableSound": "Activar sonido"
 }

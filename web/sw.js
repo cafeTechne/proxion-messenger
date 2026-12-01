@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v383";
+const CACHE = "proxion-shell-v384";
 const SHELL = [
   "./",
   "index.html",
@@ -79,6 +79,8 @@ const SHELL = [
   "account-transfer.js",
   "webpresence.js",
   "webcalls.js",
+  "room-voice.js",
+  "room-voice-io.js",
   "webjoin.js",
   "room-approvals.js",
   "webrooms.js",

@@ -67,7 +67,8 @@ const hearsSomeone = (p) => until(p, () => {
   const els = [...document.querySelectorAll('#voice-channel-videos [data-vc-webid]')];
   const live = els.some((a) => a.srcObject && a.srcObject.getAudioTracks().some((t) => t.readyState === 'live'));
   const pills = [...document.querySelectorAll('#voice-channel-participants [data-vc-webid]')];
-  return live && pills.some((e) => /: connected$/.test(e.title));
+  const audible = [...document.querySelectorAll('audio[data-vc-webid]')].some(a => !a.paused && !a.muted && a.currentTime > 0);
+  return live && audible && pills.some((e) => /: connected$/.test(e.title));
 }, null, 15000);
 
 const gw = await smokeGateway();

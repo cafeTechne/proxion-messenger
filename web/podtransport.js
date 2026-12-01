@@ -117,7 +117,7 @@ export function searchLoadedRooms(query, snapshots, limit = 50) {
         .slice(0, Math.max(0, Math.min(100, Number.isFinite(limit) ? Math.trunc(limit) : 50)));
 }
 
-export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, handleEvent: onEvent, pod, dm, calls, join, rooms, makeRoomInvite, history, blockStore, searchRooms }) {
+export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, handleEvent: onEvent, pod, dm, calls, roomVoice, join, rooms, makeRoomInvite, history, blockStore, searchRooms }) {
     const account = getSelfWebId(), session = getSessionId();
     let closed = false;
     const current = () => !closed && account === getSelfWebId() && session === getSessionId();
@@ -163,11 +163,16 @@ export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, han
         try {
             // WebRTC call signaling (R105): drop to the callee's pod call-inbox.
             if (cmd && _SIGNAL_CMDS.has(cmd.cmd)) {
-                if (!calls) fail(cmd, true);
+                if (cmd.channel_id) {
+                    if (!roomVoice?.isActive() || !await roomVoice.sendSignal(cmd)) fail(cmd);
+                } else if (!calls) fail(cmd, true);
                 else if (!(await calls.sendSignal(cmd))) fail(cmd);
                 return;
             }
             switch (cmd && cmd.cmd) {
+                case 'get_voice_channel_state':
+                    roomVoice?.observe(cmd.room_id);
+                    break;
                 case 'local_dm':
                 case 'send_dm': {
                     // main.js already ratchet-encrypted the payload; drop it into

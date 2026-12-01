@@ -1253,5 +1253,12 @@
   "dm.transcriptTitle": "Download DM transcript?",
   "dm.transcriptConfirm": "This file contains readable private messages retained by this account on this browser. Anyone with the file can read them. It includes file descriptions, but no attachment bytes, room history, keys or prepared sends. It cannot restore your identity or messaging sessions.",
   "dm.transcriptPrivate": "I will keep this file private.",
-  "dm.transcriptTooLarge": "This transcript exceeds the download limit of 20,000 messages or 16 MiB of text. Nothing was downloaded."
+  "dm.transcriptTooLarge": "This transcript exceeds the download limit of 20,000 messages or 16 MiB of text. Nothing was downloaded.",
+  "voice.channelBusy": "Leave your current call before joining room voice.",
+  "voice.roomFull": "This voice channel is full (8 people).",
+  "voice.roomOwnerSetup": "The room owner needs to open this room once to enable voice.",
+  "voice.roomUnavailable": "Could not join room voice. Check your connection and try again.",
+  "voice.roomDisconnected": "Room voice disconnected. Check your access and connection, then join again.",
+  "voice.roomReplaced": "Room voice was opened on another device. This device has left.",
+  "voice.enableSound": "Enable sound"
 }

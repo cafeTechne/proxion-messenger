@@ -3,7 +3,7 @@ import { webcrypto } from 'node:crypto';
 import { createWebCalls, SIGNAL_CMDS, callPeerWebId, createCallSigners, UNRESOLVED_SIGNER } from './webcalls.js';
 import { signFingerprint, classifyPeerSdp, ed25519PubToDid } from './callsec.js';
 
-function harness({ signals = [], isBlocked, isAllowedCaller } = {}) {
+function harness({ signals = [], isBlocked, isAllowedCaller, handleRoomSignal } = {}) {
     const events = [];
     const dropped = [];
     const deleted = [];
@@ -18,7 +18,7 @@ function harness({ signals = [], isBlocked, isAllowedCaller } = {}) {
         pod, notify, handleEvent: (e) => events.push(e),
         getSelfWebId: () => 'https://me/profile/card#me', getDisplayName: () => 'Me',
         peerPodRoot: (w) => w.replace(/profile\/card#me$/, ''),
-        isBlocked, isAllowedCaller,
+        isBlocked, isAllowedCaller, handleRoomSignal,
     });
     return { calls, pod, notify, events, dropped, deleted };
 }
@@ -240,5 +240,22 @@ describe('call inbox shutdown', () => {
         await drain;
         expect(h.events).toEqual([]);
         expect(h.deleted).toEqual([]);
+    });
+});
+
+
+describe('separate room signaling dispatch', () => {
+    it('routes room packets only to the membership-aware handler, independent of contact status', async () => {
+        const handler = vi.fn(async () => true), signal = { type: 'room_voice', from_webid: 'https://member.example/#me' };
+        const h = harness({ signals: [{ url: 'room', signal }], isAllowedCaller: () => false, handleRoomSignal: handler });
+        await h.calls.drainOnce(); expect(handler).toHaveBeenCalledWith(signal); expect(h.events).toEqual([]); expect(h.deleted).toEqual(['room']);
+    });
+    it('never falls back to normal call dispatch when room handling is absent or the peer is blocked', async () => {
+        const handler = vi.fn();
+        for (const handleRoomSignal of [undefined, handler]) {
+            const h = harness({ signals: [{ url: 'room', signal: { type: 'room_voice', from_webid: 'blocked' } }], isBlocked: () => true, handleRoomSignal });
+            await h.calls.drainOnce(); expect(h.events).toEqual([]);
+        }
+        expect(handler).not.toHaveBeenCalled();
     });
 });

@@ -23,7 +23,9 @@ local gateway can create an identity on your device.
 No install. Open the app, sign in with your Solid pod, and start messaging.
 
 **Browser MVP:** rooms and join approvals, friend requests, encrypted direct
-messages, attachments, and voice/video calls. Conversation types have different
+messages, attachments, voice/video calls, and drop-in room voice for up to eight
+browser participants. Camera and screen sharing depend on browser support.
+See [Calls](docs/CALLS.md). Conversation types have different
 storage and interoperability limits: see the [capability matrix](docs/CAPABILITIES.md).
 Deployment parity and physical iOS/macOS/provider signoff remain open; automated
 local acceptance and remaining work are recorded in the [progress ledger](docs/remediation/README.md).

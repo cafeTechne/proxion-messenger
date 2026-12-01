@@ -24,7 +24,7 @@ export const SIGNAL_CMDS = new Set(['voice_invite', 'voice_answer', 'ice_candida
 // client dispatch.
 const RECV_TYPES = SIGNAL_CMDS;
 
-export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisplayName, peerPodRoot, isBlocked, isAllowedCaller }) {
+export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisplayName, peerPodRoot, isBlocked, isAllowedCaller, handleRoomSignal }) {
     let _unsub = null;
     let _inbox = null;
     let _active = false;
@@ -72,7 +72,12 @@ export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisp
                         // signals are dropped too; they can still send a message request.
                         const allowed = !isAllowedCaller || !!(signal && isAllowedCaller(signal.from_webid)
                             && (!signal.caller_webid || signal.caller_webid === signal.from_webid));
-                        if (signal && !blocked && allowed && RECV_TYPES.has(signal.type)) handleEvent(signal);
+                        if (signal?.type === 'room_voice') {
+                            // Room membership is independent of friendship. Its
+                            // handler authenticates the roster, sender and session;
+                            // room packets never enter the ordinary app dispatch.
+                            if (!blocked && handleRoomSignal) await handleRoomSignal(signal);
+                        } else if (signal && !blocked && allowed && RECV_TYPES.has(signal.type)) handleEvent(signal);
                     } catch (err) {
                         console.warn('[webcalls] signal handling failed:', err);
                     }

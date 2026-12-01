@@ -8,6 +8,7 @@ import { createOwnerMembership } from './room-membership.js';
 // injected. Importing main.js itself would boot the entire browser application.
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function handlers(names, deps) {
+    deps = { _roomVoiceIo: { provision: vi.fn(async () => true) }, _voicePreparedRooms: new Set(), _browserRoomVoice: null, ...deps };
     const declarations = names.map((name) => {
         const match = new RegExp(`(?:async )?function ${name}\\(`).exec(source);
         if (!match) throw new Error(`Missing main.js handler: ${name}`);
@@ -85,6 +86,7 @@ function ownerHarness() {
         podStorageRoot: () => ROOT,
         chatRootUrl: () => CONTAINER,
         podGrantChatParticipants: vi.fn(async () => true),
+        _roomVoiceIo: { provision: vi.fn(async () => true) },
         podWriteRoomMembers: vi.fn(async () => true),
         podDeleteOwnedRoom: vi.fn(async () => true),
         webRoomSync: { untrack: vi.fn() },
@@ -170,6 +172,16 @@ describe('browser room owner approval', () => {
         expect(h.deps.podWriteRoomMembers).toHaveBeenCalled();
         expect(h.deps.window.proxionWebJoin.sendApproval).toHaveBeenCalledOnce();
     });
+    it('keeps approval retryable until the voice access policy is reconciled', async () => {
+        const h = ownerHarness(), req = { room_id: ROOM, from_webid: JOINER };
+        h.deps._roomVoiceIo.provision.mockResolvedValueOnce(false);
+        expect(await h._onWebJoinRequest(req)).toBe(false);
+        expect(h.deps.window.proxionWebJoin.sendApproval).not.toHaveBeenCalled();
+        expect(await h._onWebJoinRequest(req)).toBe(true);
+        expect(h.deps._askJoinOnce).toHaveBeenCalledOnce();
+        expect(h.deps._roomVoiceIo.provision).toHaveBeenCalledTimes(2);
+        expect(h.deps.window.proxionWebJoin.sendApproval).toHaveBeenCalledOnce();
+    });
 
     it('does not re-add someone banned while the approval prompt was open', async () => {
         const h = ownerHarness();
@@ -229,25 +241,26 @@ function createHarness() {
         podSetContainerAcl: vi.fn(async () => true),
         podWriteRoomMembers: vi.fn(async () => true),
         podRegisterRoomChat: vi.fn(async () => true),
+        _roomVoiceIo: { provision: vi.fn(async () => true) },
     };
     const writes = [deps.podWriteRoomDescriptor, deps.podSetContainerAcl,
-        deps.podWriteRoomMembers, deps.podRegisterRoomChat];
+        deps.podWriteRoomMembers, deps._roomVoiceIo.provision, deps.podRegisterRoomChat];
     return { deps, writes, ...handlers(['_webCreateRoom'], deps) };
 }
 
 describe('browser room creation', () => {
-    it.each(['descriptor', 'acl', 'members', 'registration'])('does not report success when the %s write fails', async (stage) => {
+    it.each(['descriptor', 'acl', 'members', 'voice', 'registration'])('does not report success when the %s write fails', async (stage) => {
         const h = createHarness();
-        const failedIndex = ['descriptor', 'acl', 'members', 'registration'].indexOf(stage);
+        const failedIndex = ['descriptor', 'acl', 'members', 'voice', 'registration'].indexOf(stage);
         h.writes[failedIndex].mockResolvedValueOnce(false);
 
         expect(await h._webCreateRoom(ROOM, 'Friends')).toBe(false);
         for (const write of h.writes.slice(failedIndex + 1)) expect(write).not.toHaveBeenCalled();
     });
 
-    it.each(['descriptor', 'acl', 'members', 'registration'])('waits for the %s write before exposing a completed room', async (stage) => {
+    it.each(['descriptor', 'acl', 'members', 'voice', 'registration'])('waits for the %s write before exposing a completed room', async (stage) => {
         const h = createHarness();
-        const blockedIndex = ['descriptor', 'acl', 'members', 'registration'].indexOf(stage);
+        const blockedIndex = ['descriptor', 'acl', 'members', 'voice', 'registration'].indexOf(stage);
         let release;
         const blocked = new Promise((resolve) => { release = resolve; });
         h.writes[blockedIndex].mockReturnValueOnce(blocked);

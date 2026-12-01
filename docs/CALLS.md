@@ -3,6 +3,41 @@
 Proxion supports 1:1 voice and video calls and screen sharing, plus group voice
 channels. This document describes how calls work and what makes them private.
 
+## Solid browser room voice
+
+Every Solid browser room has one drop-in voice channel for up to eight people.
+Open the room and choose **Join voice**, then allow microphone access. Accepted
+room members can join without becoming friends or placing individual calls.
+Use the channel panel to mute, enable video, share a screen or leave. Camera and
+screen capture require browser support and permission; concurrent video uses the
+mesh quality limits described below. Screen sharing carries video without system
+audio. Leave room voice before starting a one-to-one call.
+If the browser blocks playback, choose **Enable sound** in the channel panel.
+
+An older room gains the required resources when its owner opens it in the updated
+browser app. After that, accepted members can use voice while the owner is offline.
+Voice remains connected while navigating between conversations. Reloading or
+closing the app ends that device's participation; a reload never automatically
+enables its microphone. A disconnected peer expires after 20 seconds. Membership
+is checked while connected, and losing room access or an authenticated session
+ends local capture. An unreachable pod also ends the channel after its heartbeat
+deadline. Rejoin explicitly after recovering access or connectivity.
+
+Solid stores a signed owner roster, short-lived signed participant beacons and
+session-bound signals. Its access policies restrict discovery to current room
+members. The roster is owner-controlled; beacon writes grant no membership or
+additional chat editing rights. Beacons are replaced conditionally so a delayed
+heartbeat or leave cannot overwrite a newer device session. Each pair uses the
+existing signed WebRTC fingerprint checks. Audio and video use direct WebRTC or
+the configured TURN relay, separate from Solid storage.
+
+This channel is available in browser mode. Gateway-native voice channels use
+their existing gateway protocol; opening a Solid room in gateway mode does not
+join its browser group channel. Automated local WAC/ACP journeys cover three
+browser accounts, RTP audio, decoded camera/screen video, mute, late joins,
+removal and reload. Physical devices and real-network traversal remain recorded
+in [GAP-02](remediation/GAP-02.md) and [GAP-03](remediation/GAP-03.md).
+
 ## How the media flows
 
 Calls use WebRTC. The two devices connect peer to peer and exchange audio and video

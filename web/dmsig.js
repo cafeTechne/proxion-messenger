@@ -303,6 +303,21 @@ export async function verifyFriendIntent(snapshot) {
     catch { return null; }
 }
 
+// Room voice control records have their own domain. Sort object keys at every
+// level so serialization order cannot change the signed meaning. The proof is
+// excluded only at the outermost level; nested signal fields are all covered.
+function roomVoiceBytes(record) {
+    const ordered = value => Array.isArray(value) ? value.map(ordered)
+        : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])])) : value;
+    const { proof: _proof, ...payload } = record;
+    return _canonical(['domain', 'payload'], { domain: 'proxion-room-voice-v1', payload: JSON.stringify(ordered(payload)) });
+}
+export const signRoomVoice = (record, key, did) => _signProof(roomVoiceBytes(record), key, did);
+export async function verifyRoomVoice(record) {
+    try { return await _verifyProof(roomVoiceBytes(record), record.proof); }
+    catch { return null; }
+}
+
 // ── Authenticated reactions and un-reactions (#5 Part C) ──
 // A schema:LikeAction and its append-only un-react tombstone are otherwise
 // unauthenticated, so a member could forge a reaction as anyone or cancel

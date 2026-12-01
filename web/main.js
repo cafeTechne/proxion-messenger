@@ -112,6 +112,8 @@ import { createWebDm, createSenderVerifier, peerPodRootFromWebId, isDmPeerWebId 
 import { resolveDmSendMode, canScheduleInView, primaryKeyFromDevices, createDeviceKeyWaiter, isPlaintextOptedIn, setPlaintextOptIn, DmKeyMissingError } from './dmkey.js';
 import { createWebPresence } from './webpresence.js';
 import { createWebCalls, createCallSigners } from './webcalls.js';
+import { createRoomVoiceIo } from './room-voice-io.js';
+import { createRoomVoice } from './room-voice.js';
 import { createWebJoin, makeInvite, parseInvite } from './webjoin.js';
 import { chatRootUrl, dayFileAt, messageIriAt } from './longchat.js';
 import {
@@ -512,8 +514,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {};
+        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {}, _resetRoomVoice = () => {};
         function _resetTransientOperations() {
+            _resetRoomVoice();
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
             _resetAccountTransfers();
@@ -744,6 +747,18 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 catch { return true; }
             },
             getLocalDmPeers: () => localDmPeers, getCurrentRoomMembers: () => currentRoomMembers, getIsSharing: () => media.state.isSharing,
+            getScreenStream: () => media.state.screenStream,
+            canJoinRoomChannel: () => _conversationSupports('room-voice'),
+            useRoomChannel: () => transport.mode === 'web',
+            joinRoomChannel: async roomId => {
+                if (roomCreatorOf.has(roomId) && !_voicePreparedRooms.has(roomId)) {
+                    const result = await _ownerMembership.update(roomId, d => d);
+                    if (!result.ok) return { ok: false, reason: 'unavailable' };
+                }
+                return _browserRoomVoice?.join(roomId);
+            },
+            onRoomChannelReady: () => _browserRoomVoice?.ready(),
+            leaveRoomChannel: () => _browserRoomVoice?.leave(),
             getContactName: (did) => contactByDid(did)?.display_name || '',
             // R79: end-to-end call authentication — our identity key signs the DTLS
             // fingerprint; the peer's known identity verifies it.
@@ -767,6 +782,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             getOwnWebIds: () => (crossMode && crossMode.webId() ? [crossMode.webId()] : []),
             onCallStateChange: (st) => { if (crossMode) crossMode.setCallActive(st !== 'idle'); },
         });
+        _resetRoomVoice = () => voice.leaveVoiceChannel();
         // A browser-build (WebID) contact signs a call with the key their pod's
         // signer.json names (webcalls.js createCallSigners); '' for anyone else.
         let _webCallSigners = null;
@@ -2140,12 +2156,18 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         let webRoomAccess = null;     // checks joined-room access without posting
         let webRoomSync = null;        // web build: delivers new room messages from the pod (webrooms.js)
         let _webRoomEpoch = 0;
+        let _browserRoomVoice = null;
+        const _voicePreparedRooms = new Set();
         const _showRoomApprovalStatus = createRoomApprovalNotice({
             element: document.getElementById('room-approval-status'), translate: t,
             review: () => _activeJoinReview?.(),
         });
         const _webRoomSessionId = () => `${_webRoomEpoch}\n${solidSession.info.isLoggedIn}\n${selfWebId}\n${podStorageRoot()}`;
         function _invalidateWebRoomSession() {
+            _browserRoomVoice?.stop();
+            _browserRoomVoice = null;
+            _voicePreparedRooms.clear();
+            if (transport.mode === 'web') voice.leaveVoiceChannel();
             _webRoomEpoch++;
             _resetReferencePanels();
             closePinPanel();
@@ -3923,7 +3945,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "voice_invite":
                     // Group channel: if we're in a voice channel, auto-answer offers
                     // from channel peers instead of showing the 1:1 ringing banner.
-                    if (voice.state._inVoiceChannel && event.caller_webid) {
+                    if (transport.mode !== 'web' && voice.state._inVoiceChannel && event.caller_webid) {
                         voice._addChannelParticipant(event.caller_webid);
                         voice.initWebRTCForPeer(event.caller_webid, event.session_id, false, event.sdp_offer,
                             { session_id: event.session_id, fp_sig: event.fp_sig, fp_signer: event.fp_signer, fp_cert: event.fp_cert })
@@ -3937,7 +3959,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     break;
                 case "voice_answer":
                     // Group channel: route the answer to the per-peer connection.
-                    if (event.from_webid && voice.state.peerConnections[event.from_webid]) {
+                    if (transport.mode !== 'web' && event.from_webid && voice.state.peerConnections[event.from_webid]) {
                         voice.handleGroupVoiceAnswer(event);
                     } else {
                         voice.handleVoiceAnswer(event);
@@ -3945,7 +3967,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     break;
                 case "ice_candidate":
                     // Group channel: route the candidate to the per-peer connection.
-                    if (event.from_webid && voice.state.peerConnections[event.from_webid]) {
+                    if (transport.mode !== 'web' && event.from_webid && voice.state.peerConnections[event.from_webid]) {
                         voice.handleGroupIceCandidate(event);
                     } else {
                         voice.handleIceCandidate(event);
@@ -5352,6 +5374,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // is the member record, so it is updated first and every later approval
         // builds on it; the chat ACL is then rewritten from it, so letting one
         // person in never drops someone approved earlier.
+        const _roomVoiceIo = createRoomVoiceIo({
+            fetch: (url, options) => solidSession.fetch(url, options),
+            getSession: () => ({ id: _webRoomSessionId(), webId: selfWebId, root: podStorageRoot(), ready: !!solidSession.info.isLoggedIn }),
+            getSigner: () => ({ privKey: _identityPrivKey, signerDid: clientDid }),
+            fetchPeerSigner: podFetchPeerSigner,
+        });
         const _ownerMembership = createOwnerMembership({
             read: podReadRoomDescriptorVersion,
             write: podWriteRoomDescriptorVersion,
@@ -5369,6 +5397,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const container = chatRootUrl(podStorageRoot(), desc.room_id);
             if (!(await podGrantChatParticipants(container, desc.owner, members.filter(w => w !== desc.owner), version))) return false;
             if (!isCurrent()) return false;
+            if (!await _roomVoiceIo.provision(desc, version) || !isCurrent()) return false;
+            _voicePreparedRooms.add(desc.room_id);
             return podWriteRoomMembers(desc.room_id, members.map(w => ({ webid: w, role: w === desc.owner ? 'admin' : 'member' })));
         }
         async function _approveWebJoin(webid, roomId, current = () => true) {
@@ -5593,11 +5623,14 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (!(await podWriteRoomDescriptor(await signRoomDescriptor(full)))) return false;
             if (!(await podSetContainerAcl(`rooms/${roomId}/`, selfWebId, []))) return false;
             if (!(await podWriteRoomMembers(roomId, [{ webid: selfWebId, role: 'admin' }]))) return false;
+            if (!await _roomVoiceIo.provision(desc)) return false;
+            _voicePreparedRooms.add(roomId);
             return !!(await podRegisterRoomChat(roomId));
         }
 
         // Web build room actions behind the PodSocket (leave, delete, members).
         async function _webLeaveRoom(roomId) {
+            if (_browserRoomVoice?.state()?.roomId === roomId) voice.leaveVoiceChannel();
             const rr = _remoteRooms[roomId];
             if (!rr) return false;   // an owned room is deleted, not left
             if (!(await _updateJoinedRooms((list) => _remoteRooms[roomId] === rr ? withoutJoinedRecord(list, roomId, rr) : list))) return false;
@@ -5612,6 +5645,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             return _finishWebRoomDeletion(roomId);
         }
         async function _finishWebRoomDeletion(roomId) {
+            if (_browserRoomVoice?.state()?.roomId === roomId) voice.leaveVoiceChannel();
             const root = podStorageRoot();
             const result = await _ownerMembership.remove(roomId, () => root === podStorageRoot() && podDeleteOwnedRoom(roomId));
             if (!result.ok) {
@@ -5636,6 +5670,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Confirmed access removal also removes the durable joined record before
         // closing the room. A failed save stays tracked for a later retry.
         async function _webRemovedFromRoom(roomId) {
+            if (_browserRoomVoice?.state()?.roomId === roomId) voice.leaveVoiceChannel();
             const rec = _remoteRooms[roomId], actor = selfWebId;
             if (!rec) return true;
             if (!(await _updateJoinedRooms((list) => _remoteRooms[roomId] === rec ? withoutJoinedRecord(list, roomId, rec) : list))) return false;
@@ -5667,6 +5702,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             let list = null;
             if (rr) list = await podReadRoomMembersAt(rr.container);
             else {
+                // Existing rooms acquire voice resources when their owner opens
+                // them. Normal approval/removal reconciliation keeps them current.
+                if (!_voicePreparedRooms.has(roomId)) await _ownerMembership.update(roomId, d => d);
                 const d = await podReadRoomDescriptor(roomId);
                 if (d) list = d.members.filter(m => !m.banned);
             }
@@ -6391,6 +6429,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         document.getElementById("voice-channel-screenshare-btn")?.addEventListener("click", () => {
             media.state.isSharing ? stopScreenShare() : startScreenShare();
         });
+        document.getElementById('voice-channel-play-btn')?.addEventListener('click', () => voice.resumeChannelAudio());
         // R81 Q2: fullscreen the video area (Escape exits, native). 1:1 targets the
         // call widget's video area; the channel targets its video grid.
         function _toggleFullscreen(el) {
@@ -10105,7 +10144,27 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
                         peerPodRoot: (webid) => peerPodRootFromWebId(webid),
                         isBlocked: (w) => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
+                        handleRoomSignal: signal => _browserRoomVoice?.receive(signal),
                     });
+                    _browserRoomVoice?.stop();
+                    _browserRoomVoice = createRoomVoice({
+                        io: _roomVoiceIo, getSelfWebId: () => selfWebId, getSessionId: _webRoomSessionId,
+                        getRoom: roomId => _remoteRooms[roomId] ? { roomId, ..._remoteRooms[roomId] }
+                            : roomCreatorOf.has(roomId) ? { roomId, owner: selfWebId, container: chatRootUrl(podStorageRoot(), roomId) } : null,
+                        sendDrop: podDropSignal,
+                        isBlocked: w => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
+                        onState: (roomId, peers) => voice.setVoiceChannelState(roomId, peers),
+                        onPeerPresent: peer => voice.handleVoicePeerPresent({ peer_webid: peer }),
+                        onPeerLeft: peer => voice.handleVoicePeerLeft({ peer_webid: peer }),
+                        connectPeer: (...args) => voice.initWebRTCForPeer(...args),
+                        answerPeer: event => voice.handleGroupVoiceAnswer(event),
+                        icePeer: event => voice.handleGroupIceCandidate(event),
+                        onEnded: reason => {
+                            voice.leaveVoiceChannel();
+                            showToast(reason === 'full' ? t('voice.roomFull') : reason === 'replaced' ? t('voice.roomReplaced') : t('voice.roomDisconnected'), 'error');
+                        },
+                    });
+                    window.proxionRoomVoice = _browserRoomVoice;
                     // R106: gateway-free room join. Owner approves a join request
                     // (granting the joiner ACL on the room container); the joiner
                     // registers the room, which lives on the owner's pod.
@@ -10145,6 +10204,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         pod: { podListOwnedRoomDescriptors, podRegisterRoomChat },
                         dm: webDm,
                         calls: webCalls,
+                        roomVoice: _browserRoomVoice,
                         join: webJoin,
                         rooms: {
                             createOwned: (roomId, name) => _webCreateRoom(roomId, name),

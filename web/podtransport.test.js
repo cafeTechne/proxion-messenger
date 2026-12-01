@@ -309,3 +309,15 @@ describe('PodSocket user-operation errors', () => {
         ]);
     });
 });
+
+
+it('keeps active room signaling separate from one-to-one calls and observes channel discovery', async () => {
+    const calls = { sendSignal: vi.fn(async () => true) }, roomVoice = { isActive: () => true, sendSignal: vi.fn(async () => true), observe: vi.fn() };
+    const events = [], sock = createPodSocket({ getSelfWebId: () => 'https://me', handleEvent: e => events.push(e), pod: {}, calls, roomVoice });
+    await sock._route({ cmd: 'voice_invite', target_webid: 'https://peer', channel_id: 'gaming' });
+    expect(roomVoice.sendSignal).toHaveBeenCalledOnce(); expect(calls.sendSignal).not.toHaveBeenCalled();
+    await sock._route({ cmd: 'get_voice_channel_state', room_id: 'gaming' });
+    expect(roomVoice.observe).toHaveBeenCalledWith('gaming'); expect(events).toEqual([]);
+    await sock._route({ cmd: 'voice_hangup', target_webid: 'https://peer', session_id: 'one-to-one', reason: 'busy' });
+    expect(calls.sendSignal).toHaveBeenCalledOnce(); expect(roomVoice.sendSignal).toHaveBeenCalledOnce();
+});

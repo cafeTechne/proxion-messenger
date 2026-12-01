@@ -203,6 +203,10 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
                 const previous = sender.track || (voiceState.videoEnabled ? voiceState._cameraTrack : null) || null;
                 await sender.replaceTrack(screenTrack);
                 admitted.push({ sender, previous });
+                // A member can join while a sender replacement is pending.
+                // Include their newly negotiated sender before committing the
+                // sharing flag; later joiners see that flag in voice.js.
+                for (const joined of _videoSenders(getVoiceState())) if (!senders.includes(joined)) senders.push(joined);
             }
         } catch {
             // Roll back only while this capture still owns the call's senders.

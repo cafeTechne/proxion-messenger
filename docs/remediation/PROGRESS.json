@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "FEAT-01",
   "last_completed": "REV-24",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -40,7 +40,8 @@
     "GAP-12",
     "REV-22",
     "REV-23",
-    "REV-24"
+    "REV-24",
+    "FEAT-01"
   ],
   "tasks": [
     {
@@ -1650,6 +1651,42 @@
         }
       ],
       "updated_utc": "2026-12-01T17:30:46.672518+00:00"
+    },
+    {
+      "id": "FEAT-01",
+      "title": "Group voice channels in Solid browser rooms",
+      "state": "focused_verified",
+      "plan": "docs/remediation/FEAT-01.md",
+      "order": 37,
+      "implementation_commit": null,
+      "validation": [
+        "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet."
+      ],
+      "next_action": "Implement and verify a member-authorized browser room mesh with explicit join and media cleanup.",
+      "events": [
+        {
+          "utc": "2026-12-01T17:49:58.056574+00:00",
+          "operation": "start",
+          "note": "Implement member-scoped room discovery and signed, session-bound mesh signaling, then connect the existing group media engine and verify three browser accounts."
+        },
+        {
+          "utc": "2026-12-01T18:03:55.560614+00:00",
+          "operation": "action",
+          "note": "Three isolated browser members now exchange actual RTP audio, mute/unmute, leave/rejoin and lose voice on owner removal. Real WAC/ACP storage tests passed. Extend camera/screen/late-join/reload coverage, add lifecycle and routing regressions, and run the required shared-call/native and Solid suites."
+        },
+        {
+          "utc": "2026-12-01T18:29:01.416748+00:00",
+          "operation": "action",
+          "note": "WAC and ACP three-browser journeys now verify audible playback, explicit autoplay recovery, failed-peer reconnect with signed negotiation rounds, camera/screen decoding, late joins, owner leave/rejoin, removal and reload. Final frontend has 3403 passing tests and all 22 live Solid integration cases pass. Preserve the initial group video/playback failures and the corrected supplemental call invocation. Finish frozen-source browser follow-ups, static gates and the remaining native combined regression before final closeout."
+        },
+        {
+          "utc": "2026-12-01T18:30:17.143734+00:00",
+          "operation": "verify",
+          "note": "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet."
+        }
+      ],
+      "current_action": "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet.",
+      "updated_utc": "2026-12-01T18:30:17.143734+00:00"
     }
   ],
   "final_acceptance": {

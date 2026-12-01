@@ -24,7 +24,7 @@ export const FEATURES = ['rooms', 'history', 'invites', 'dm', 'presence', 'calls
 
 // Web build capabilities: pod-backed rooms/history/invites (R102), DMs through
 // the pod drop box (R103), heartbeat presence (R104), and 1:1 call signaling
-// over the pod (R105). The full gateway-free feature set.
+// over the pod (R105), plus member-scoped room voice.
 //
 // Message controls are excluded from this global set. Pod rooms enable their
 // signed edit/delete, reaction, pin and poll paths through the conversation
@@ -38,7 +38,7 @@ export const FEATURES = ['rooms', 'history', 'invites', 'dm', 'presence', 'calls
 // disappearing messages, bans, and the member moderation menu), nor is an owner
 // leaving their own room ('owner-leave'; the owner deletes it instead). The
 // room options menu checks these when it decides what to offer.
-const _WEB_ONLY_SUPPORTED = new Set(['rooms', 'history', 'invites', 'dm', 'presence', 'calls']);
+const _WEB_ONLY_SUPPORTED = new Set(['rooms', 'history', 'invites', 'dm', 'presence', 'calls', 'room-voice']);
 
 export class NotSupported extends Error {
     constructor(op) {
@@ -177,8 +177,8 @@ const _FEATURE_ROOT_CLASSES = {
     pins: 'gate-no-pins',
     polls: 'gate-no-polls',
     delete: 'gate-no-delete',
-    // Room voice runs through the gateway; the pod carries only 1:1 call
-    // signaling. Its button is shown per room, so it is hidden by class.
+    // Room voice is enabled for browser Solid rooms and native gateway rooms.
+    // Conversation gating keeps gateway views of Solid rooms distinct.
     'room-voice': 'gate-no-room-voice',
 };
 
@@ -255,6 +255,7 @@ const _GATEWAY_MESSAGE_FEATURES = new Set([
 ]);
 
 export function supportsConversationFeature(transport, feature, { podRoom = false, crossMode = false } = {}) {
+    if (feature === 'room-voice' && podRoom) return transport?.mode === 'web' && !crossMode;
     if (transport && podRoom && !crossMode && ['edit', 'delete', 'reactions', 'pins', 'polls', 'files', 'voice-messages'].includes(feature)) return true;
     if (transport && crossMode && ['files', 'voice-messages'].includes(feature)) return true;
     if (!transport?.supports(feature)) return false;

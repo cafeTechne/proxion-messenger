@@ -66,7 +66,7 @@ function makeVoice(over = {}) {
     showToast: over.showToast ?? (() => {}), renderMessage: () => {}, showOsNotification: () => {},
     sendCmd: () => {}, playNotificationSound: () => {}, normalizeRelayThreadId: (e) => e,
     stopScreenShare: () => {},
-    getSocket: () => socket, getActiveView: () => over.activeView ?? null, getSessionId: over.getSessionId,
+    getSocket: () => over.socket ?? socket, getActiveView: () => over.activeView ?? null, getSessionId: over.getSessionId,
     getSelfWebId: () => 'did:key:zSelf', getTurnUrl: () => null, getTurnSecret: () => null,
     getLocalDmPeers: () => over.localDmPeers ?? {}, getCurrentRoomMembers: () => over.members ?? [],
     getContactName: (did) => (over.contacts || {})[did] || '',
@@ -78,6 +78,8 @@ function makeVoice(over = {}) {
     getUserRelay: () => over.userRelay ?? null,
     // Default relay is on unless a test opts out (to exercise the STUN-only path).
     getUseDefaultRelay: () => over.useDefaultRelay ?? true,
+    joinRoomChannel: over.joinRoomChannel, leaveRoomChannel: over.leaveRoomChannel,
+    onRoomChannelReady: over.onRoomChannelReady,
   });
   return { voice, sent };
 }
@@ -117,6 +119,72 @@ describe('CallState enum', () => {
 });
 
 describe('joinVoice / leaveVoiceChannel', () => {
+  it('releases native channel capture even after its gateway socket has closed', () => {
+    const socket = { readyState: 3, send: vi.fn(() => { throw Error('closed'); }) }, stop = vi.fn();
+    const { voice } = makeVoice({ socket }); voice.state._inVoiceChannel = 'room';
+    voice.state.localStream = { getTracks: () => [{ stop }] };
+    expect(() => voice.leaveVoiceChannel()).not.toThrow(); expect(stop).toHaveBeenCalledOnce();
+    expect(socket.send).not.toHaveBeenCalled(); expect(voice.state._inVoiceChannel).toBeNull();
+  });
+  it('plays group audio independently of a dormant video track', async () => {
+    installRTC(); const previous = global.MediaStream;
+    global.MediaStream = class {
+      constructor(tracks = []) { this.tracks = [...tracks]; }
+      addTrack(track) { if (!this.tracks.includes(track)) this.tracks.push(track); }
+      getTracks() { return this.tracks; }
+      getVideoTracks() { return this.tracks.filter(t => t.kind === 'video'); }
+      getAudioTracks() { return this.tracks.filter(t => t.kind === 'audio'); }
+    };
+    const { voice } = makeVoice();
+    try {
+      voice.state._inVoiceChannel = 'room'; voice.state.localStream = { getTracks: () => [{ stop() {} }] };
+      await voice.initWebRTCForPeer('bob', 'pair', true);
+      const audio = { kind: 'audio' }, video = { kind: 'video', muted: true };
+      voice.state.peerConnections.bob.ontrack({ track: audio });
+      voice.state.peerConnections.bob.ontrack({ track: video });
+      expect(voice.state.peerAudioElements.bob.srcObject.getTracks()).toEqual([audio]);
+      expect(voice.state.peerVideoElements.bob.muted).toBe(true);
+      voice.leaveVoiceChannel(); expect(voice.state.peerAudioElements).toEqual({});
+    } finally { voice.leaveVoiceChannel(); if (previous === undefined) delete global.MediaStream; else global.MediaStream = previous; }
+  });
+  it('keeps Enable sound available until all blocked playback can resume', async () => {
+    const { voice } = makeVoice(); voice.state._inVoiceChannel = 'room';
+    voice.state.peerAudioElements.bob = { play: vi.fn().mockRejectedValueOnce(Error('blocked')).mockResolvedValue(undefined) };
+    await voice.resumeChannelAudio(); expect(document.getElementById('voice-channel-play-btn').hidden).toBe(false);
+    await voice.resumeChannelAudio(); expect(document.getElementById('voice-channel-play-btn').hidden).toBe(true);
+    voice.leaveVoiceChannel();
+  });
+  it('adopts offered group video and audio senders before answering', async () => {
+    installRTC();
+    const order = [], audioTrack = { kind: 'audio', stop() {} }, camera = { kind: 'video' };
+    const audio = { direction: 'recvonly', receiver: { track: { kind: 'audio' } }, sender: { replaceTrack: vi.fn(async () => order.push('audio')) } };
+    const video = { direction: 'recvonly', receiver: { track: { kind: 'video' } }, sender: { replaceTrack: vi.fn(async () => order.push('video')) } };
+    const Native = global.RTCPeerConnection;
+    global.RTCPeerConnection = class extends Native {
+      async setRemoteDescription() { order.push('remote'); this.remote = true; }
+      getTransceivers() { return this.remote ? [audio, video] : []; }
+      addTransceiver() { throw Error('Must adopt the offered video m-line'); }
+      async createAnswer() { order.push('answer'); return { type: 'answer', sdp: 'answer' }; }
+    };
+    const { voice } = makeVoice(); voice.state._inVoiceChannel = 'room';
+    voice.state.localStream = { getTracks: () => [audioTrack], getAudioTracks: () => [audioTrack] };
+    voice.state.videoEnabled = true; voice.state._cameraTrack = camera;
+    await voice.initWebRTCForPeer('bob', 'pair', false, 'offer');
+    expect(order).toEqual(['remote', 'audio', 'video', 'answer']);
+    expect(voice.state._peerVideoSenders.bob).toBe(video.sender);
+    expect(video.direction).toBe('sendrecv'); expect(video.sender.replaceTrack).toHaveBeenCalledWith(camera);
+    voice.leaveVoiceChannel();
+  });
+  it('buffers group ICE until the authenticated answer installs its remote description', async () => {
+    const { voice } = makeVoice();
+    const pc = { setRemoteDescription: vi.fn(async () => {}), addIceCandidate: vi.fn(async () => {}), _proxionGroupCandidates: [] };
+    voice.state.peerConnections.bob = pc;
+    await voice.handleGroupIceCandidate({ from_webid: 'bob', candidate: 'first' });
+    expect(pc.addIceCandidate).not.toHaveBeenCalled();
+    await voice.handleGroupVoiceAnswer({ from_webid: 'bob', sdp_answer: 'answer' });
+    expect(pc.setRemoteDescription).toHaveBeenCalledOnce();
+    expect(pc.addIceCandidate).toHaveBeenCalledWith(expect.objectContaining({ candidate: 'first' }));
+  });
   it('joinVoice sends the join command and records the channel', async () => {
     const { voice, sent } = makeVoice();
     voice.state.localStream = { getTracks: () => [{ stop() {} }] };  // skip getUserMedia
@@ -138,6 +206,34 @@ describe('joinVoice / leaveVoiceChannel', () => {
     expect(sent).toHaveLength(0);
     expect(voice.state._inVoiceChannel).toBeFalsy();
     expect(toasts).toContain('voice.micRequired');
+  });
+  it.each(['full', 'unavailable'])('a failed browser %s join stops capture and remains retryable', async reason => {
+    const stop = vi.fn(), joinRoomChannel = vi.fn(async () => ({ ok: false, reason }));
+    const { voice, sent } = makeVoice({ joinRoomChannel });
+    voice.state.localStream = { getTracks: () => [{ stop }] };
+    await voice.joinVoice('room');
+    expect(stop).toHaveBeenCalledOnce(); expect(voice.state.localStream).toBeNull();
+    expect(voice.state._inVoiceChannel).toBeNull(); expect(sent).toEqual([]);
+    expect(document.getElementById('join-voice-btn').disabled).toBe(false);
+  });
+  it('leaving during a pending browser join releases capture before the network finishes', async () => {
+    let finish;
+    const joinRoomChannel = vi.fn(() => new Promise(resolve => { finish = resolve; })), stop = vi.fn();
+    const { voice } = makeVoice({ joinRoomChannel, leaveRoomChannel: vi.fn() });
+    voice.state.localStream = { getTracks: () => [{ stop }] };
+    const pending = voice.joinVoice('room'); await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    voice.leaveVoiceChannel(); expect(stop).toHaveBeenCalledOnce(); expect(voice.state.localStream).toBeNull();
+    finish({ ok: true }); await pending; expect(voice.state._inVoiceChannel).toBeNull();
+  });
+  it('a browser join waits for confirmed storage before opening its media panel', async () => {
+    let finish;
+    const ready = vi.fn(), { voice, sent } = makeVoice({ joinRoomChannel: () => new Promise(resolve => { finish = resolve; }), onRoomChannelReady: ready });
+    voice.state.localStream = { getTracks: () => [{ stop() {} }] };
+    const joining = voice.joinVoice('room'); await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+    expect(voice.state._inVoiceChannel).toBeNull(); expect(ready).not.toHaveBeenCalled();
+    finish({ ok: true }); await joining;
+    expect(voice.state._inVoiceChannel).toBe('room'); expect(ready).toHaveBeenCalledOnce(); expect(sent).toEqual([]);
+    voice.leaveVoiceChannel();
   });
   it('leaveVoiceChannel sends leave, clears channel, closes peers', () => {
     const { voice, sent } = makeVoice();

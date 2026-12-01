@@ -3455,6 +3455,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 }
 /* Voice channel panel: an in-flow strip under the chat header (it used to be
    position:fixed across the bottom of the window, over the composer). */
+#voice-channel-play-btn[hidden] { display: none; }
 #voice-channel-panel {
     flex-direction: column; gap: var(--space-2); flex-shrink: 0;
     padding: var(--space-2) var(--space-4);

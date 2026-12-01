@@ -43,6 +43,11 @@ Execution events below are the durable resume log. Focused verification is not f
 
 ## Browser MVP scope
 
+The original scope below records the earlier MVP boundary. The subsequently
+requested [FEAT-01](FEAT-01.md) implements group voice for Solid browser rooms;
+see the current [capability matrix](../CAPABILITIES.md). Other exclusions below
+remain unchanged.
+
 Retain owner approval, room membership restoration, participant leave/removal,
 room closure and ACL reconciliation. Keep broader pod-room bans/ownership
 transfer, group room voice, scheduling and disappearing messages outside this

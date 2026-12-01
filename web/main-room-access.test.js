@@ -15,6 +15,7 @@ function removalHarness() {
     const room = { owner: 'https://owner.example/#me', container: 'https://owner.example/proxion/rooms/r/' };
     const deps = {
         selfWebId: SELF, _remoteRooms: { [ROOM]: room },
+        _browserRoomVoice: { state: () => ({ roomId: ROOM }) }, voice: { leaveVoiceChannel: vi.fn() },
         _updateJoinedRooms: vi.fn(async () => true), withoutJoinedRecord,
         webRoomSync: { untrack: vi.fn() }, webRoomAccess: { untrack: vi.fn() },
         _handleEventAsync: vi.fn(),

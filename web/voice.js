@@ -41,9 +41,12 @@ export function audioLevel(data) {
 
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
-        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange, getSessionId = () => '' } = deps;
+        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
+        canJoinRoomChannel = () => true, joinRoomChannel, onRoomChannelReady, leaveRoomChannel, getScreenStream, useRoomChannel = () => !!joinRoomChannel } = deps;
     let _cameraEpoch = 0, _lifecycleEpoch = 0, _startupEpoch = 0, _pendingMedia = null, _mediaOwner = null;
     const _peerStarts = new Map();
+    let _joiningChannel = null;
+    let _roomRoundSerial = 0;
     const state = {
             currentCall: null,
             localStream: null,
@@ -193,7 +196,7 @@ export function createVoice(deps) {
             if (!btn) return;
             const view = getActiveView();
             const isRoom = view && view.id === roomId && (view.type === "local_room" || view.type === "room");
-            btn.style.display = isRoom && !state._inVoiceChannel ? "inline-flex" : "none";
+            btn.style.display = isRoom && canJoinRoomChannel() && !state._inVoiceChannel ? "inline-flex" : "none";
             const n = (_channelState.get(roomId) || []).length;
             const count = document.getElementById("join-voice-count");
             if (count) { count.textContent = n ? String(n) : ''; count.hidden = !n; }
@@ -201,35 +204,68 @@ export function createVoice(deps) {
         }
 
         async function joinVoice(roomId) {
-            if (state._inVoiceChannel) return;
+            if (state._inVoiceChannel || _joiningChannel || !canJoinRoomChannel()) return;
+            if (state._callState !== CallState.IDLE || state.pc) { showToast(t('voice.channelBusy')); return; }
             const sock = getSocket();
-            if (!sock || sock.readyState !== 1) return;  // 1 = WebSocket.OPEN
-            const epoch = _lifecycleEpoch, actor = getSelfWebId?.(), scope = getSessionId();
-            const current = () => epoch === _lifecycleEpoch && sock === getSocket() && actor === getSelfWebId?.() && scope === getSessionId();
-            // Ask for the microphone now, so a refusal is explained here rather
-            // than leaving the user in a channel nobody can hear.
-            state._mediaDenied = false;
-            const stream = await getMedia();
-            if (!current()) return;
-            if (!stream) {
-                showToast(t('voice.micRequired'), "error");
-                return;
+            if (!sock || sock.readyState !== 1) return;
+            const stamp = {}, epoch = _lifecycleEpoch, actor = getSelfWebId?.(), scope = getSessionId();
+            _joiningChannel = stamp;
+            const current = () => _joiningChannel === stamp && epoch === _lifecycleEpoch && sock === getSocket()
+                && actor === getSelfWebId?.() && scope === getSessionId();
+            const button = document.getElementById('join-voice-btn');
+            if (button) button.disabled = true;
+            let stream = null, joined = false;
+            try {
+                state._mediaDenied = false;
+                stream = await getMedia();
+                if (!current()) return;
+                if (!stream) { showToast(t('voice.micRequired'), 'error'); return; }
+                if (useRoomChannel()) {
+                    const result = await joinRoomChannel(roomId);
+                    if (!current()) return;
+                    if (!result?.ok) {
+                        showToast(result?.reason === 'full' ? t('voice.roomFull')
+                            : result?.reason === 'owner_setup' ? t('voice.roomOwnerSetup') : t('voice.roomUnavailable'), 'error');
+                        return;
+                    }
+                } else sock.send(JSON.stringify({ cmd: 'join_voice_channel', room_id: roomId }));
+                state._inVoiceChannel = roomId;
+                joined = true;
+                _startStatsMonitor();
+                const leaveBtn = document.getElementById('leave-voice-channel-btn');
+                if (leaveBtn) leaveBtn.style.display = '';
+                updateVoiceChannels(roomId);
+                _showChannelPanel();
+                _renderChannelPanel();
+                if (state.localStream?.getAudioTracks?.().length) _speaking.attach(SELF, state.localStream);
+                onRoomChannelReady?.();
+            } catch { if (current()) showToast(t('voice.roomUnavailable'), 'error'); }
+            finally {
+                if (!joined && stream && state.localStream === stream) {
+                    stream.getTracks().forEach(track => track.stop()); state.localStream = null;
+                    state._mediaDenied = false; _mediaOwner = null;
+                }
+                if (_joiningChannel === stamp) { _joiningChannel = null; if (button) button.disabled = false; }
             }
-            sock.send(JSON.stringify({cmd: "join_voice_channel", room_id: roomId}));
-            state._inVoiceChannel = roomId;
-            _startStatsMonitor();
-            const leaveBtn = document.getElementById("leave-voice-channel-btn");
-            if (leaveBtn) leaveBtn.style.display = "";
-            updateVoiceChannels(roomId);
-            _showChannelPanel();
-            _renderChannelPanel();
-            if (state.localStream?.getAudioTracks?.().length) _speaking.attach(SELF, state.localStream);
         }
 
         function leaveVoiceChannel() {
             _cameraEpoch++; _lifecycleEpoch++; _pendingMedia = null; _mediaOwner = null; _peerStarts.clear();
-            if (!state._inVoiceChannel) return;
-            getSocket().send(JSON.stringify({cmd: "leave_voice_channel", room_id: state._inVoiceChannel}));
+            const wasJoining = !!_joiningChannel;
+            _joiningChannel = null;
+            const joinButton = document.getElementById('join-voice-btn');
+            if (joinButton) joinButton.disabled = false;
+            if (useRoomChannel()) leaveRoomChannel?.();
+            if (!state._inVoiceChannel) {
+                if (wasJoining && state.localStream) { state.localStream.getTracks().forEach(track => track.stop()); state.localStream = null; }
+                return;
+            }
+            if (!useRoomChannel()) {
+                try {
+                    const socket = getSocket();
+                    if (socket?.readyState === 1) socket.send(JSON.stringify({cmd: 'leave_voice_channel', room_id: state._inVoiceChannel}));
+                } catch (_) { /* a closed socket must not delay media cleanup */ }
+            }
             state._inVoiceChannel = null;
             const leaveBtn = document.getElementById("leave-voice-channel-btn");
             if (leaveBtn) leaveBtn.style.display = "none";
@@ -239,6 +275,7 @@ export function createVoice(deps) {
                 delete state.peerConnections[peerId];
             }
             for (const peerId of Object.keys(state.peerAudioElements)) {
+                try { state.peerAudioElements[peerId].pause?.(); state.peerAudioElements[peerId].remove?.(); } catch (_) {}
                 state.peerAudioElements[peerId].srcObject = null;
                 delete state.peerAudioElements[peerId];
             }
@@ -255,6 +292,13 @@ export function createVoice(deps) {
             const vgrid = document.getElementById('voice-channel-videos');
             if (vgrid) vgrid.style.display = 'none';
             state._channelSessionIds = {};
+            state._peerRemoteStreams = {};
+            state._peerVerifyState = {};
+            state.isMuted = false;
+            const playButton = document.getElementById('voice-channel-play-btn');
+            if (playButton) playButton.hidden = true;
+            const muteButton = document.getElementById('voice-channel-mute-btn');
+            if (muteButton) { muteButton.setAttribute('aria-pressed', 'false'); muteButton.textContent = t('btn.mute2'); }
             // Release the microphone — otherwise the OS/browser recording
             // indicator stays lit after leaving the channel.
             if (state.localStream) { state.localStream.getTracks().forEach(tr => tr.stop()); state.localStream = null; }
@@ -349,6 +393,7 @@ export function createVoice(deps) {
             // Already in a call (or ringing, or calling someone): don't let a second
             // invite overwrite the live call's state. Turn it away as busy, unless
             // it is the person we are calling right now calling us back (glare).
+            if (state._inVoiceChannel || _joiningChannel) { _rejectInvite(invite, 'busy'); return; }
             if (state._callState !== CallState.IDLE || state.pc) {
                 const sameSid = invite.session_id && invite.session_id === (state.currentCall && state.currentCall.session_id);
                 if (sameSid) return;   // duplicate delivery of the call already ringing
@@ -767,6 +812,7 @@ export function createVoice(deps) {
         }
 
         async function initWebRTCForPeer(targetWebid, sessionId, isCaller = false, sdpOffer = null, offerMeta = null) {
+            const roomRound = useRoomChannel() ? (isCaller ? ++_roomRoundSerial : offerMeta?.room_round || 0) : 0;
             const stamp = {}, lifecycle = _lifecycleEpoch, actor = getSelfWebId?.(), socket = getSocket(), channel = state._inVoiceChannel, scope = getSessionId();
             _peerStarts.set(targetWebid, stamp);
             let peerPc = null;
@@ -785,17 +831,18 @@ export function createVoice(deps) {
 
             const stream = await getMedia();
             if (!current()) return null;
-            if (stream) stream.getTracks().forEach(tr => peerPc.addTrack(tr, stream));
-            // Per-peer video m-line up front so camera/screen fan out via replaceTrack
-            // with no renegotiation (R80 C1). The transceiver is idle and free until
-            // someone actually shares, so we negotiate it regardless of call size — the
-            // concurrent-video CAP (R83) bounds how many send at once, not who can.
-            const vt = peerPc.addTransceiver('video', { direction: 'sendrecv' });
-            state._peerVideoSenders[targetWebid] = vt.sender;
-            _capSender(vt.sender);
-            // If our camera is already live, send it to this peer immediately.
-            if (state.videoEnabled && state._cameraTrack) {
-                try { await vt.sender.replaceTrack(state._cameraTrack); } catch (_) {}
+            peerPc._proxionGroupCandidates = [];
+            peerPc._proxionRemoteReady = false;
+            async function attachVideo(sender) {
+                state._peerVideoSenders[targetWebid] = sender;
+                _capSender(sender);
+                const liveVideo = getIsSharing?.() ? getScreenStream?.()?.getVideoTracks?.()[0]
+                    : state.videoEnabled ? state._cameraTrack : null;
+                if (liveVideo) { try { await sender.replaceTrack(liveVideo); } catch (_) {} }
+            }
+            if (isCaller) {
+                if (stream) stream.getTracks().forEach(tr => peerPc.addTrack(tr, stream));
+                await attachVideo(peerPc.addTransceiver('video', { direction: 'sendrecv' }).sender);
                 if (!current()) return null;
             }
 
@@ -806,6 +853,21 @@ export function createVoice(deps) {
                 let s = state._peerRemoteStreams[targetWebid];
                 if (!s) { s = new MediaStream(); state._peerRemoteStreams[targetWebid] = s; }
                 try { s.addTrack(event.track); } catch (_) { /* dup */ }
+                if (event.track.kind === 'audio') {
+                    let audio = state.peerAudioElements[targetWebid];
+                    if (!audio) {
+                        audio = document.createElement('audio'); audio.autoplay = true; audio.hidden = true;
+                        audio.dataset.vcWebid = targetWebid;
+                        state.peerAudioElements[targetWebid] = audio; document.body.appendChild(audio);
+                    }
+                    // A dormant negotiated video track can stall a video's
+                    // playback clock. Audio must have its own audio-only stream.
+                    audio.srcObject = new MediaStream([event.track]);
+                    audio.play?.().catch(() => {
+                        const button = document.getElementById('voice-channel-play-btn');
+                        if (current() && button) button.hidden = false;
+                    });
+                }
                 _renderPeerVideo(targetWebid, s);
                 _updateChannelParticipantUI(targetWebid, "connected");
                 _speaking.attach(targetWebid, s);
@@ -817,6 +879,8 @@ export function createVoice(deps) {
                 getSocket()?.send(JSON.stringify({
                     cmd: "ice_candidate",
                     target_webid: targetWebid,
+                    channel_id: channel || '',
+                    room_round: roomRound || undefined,
                     session_id: state._channelSessionIds[targetWebid] || sessionId || "",
                     candidate: e.candidate.candidate,
                     sdp_mid: e.candidate.sdpMid,
@@ -873,6 +937,7 @@ export function createVoice(deps) {
                     target_webid: targetWebid,
                     sdp_offer: offer.sdp,
                     channel_id: state._inVoiceChannel || "",
+                    room_round: roomRound || undefined,
                     ...fp,
                 }));
             } else if (sdpOffer) {
@@ -884,8 +949,27 @@ export function createVoice(deps) {
                     delete state.peerConnections[targetWebid];
                     return null;
                 }
+                // Adopt the offer's transceivers. A new video transceiver
+                // created before its offer has no negotiated sending m-line.
                 await peerPc.setRemoteDescription({ type: "offer", sdp: sdpOffer });
                 if (!current()) return null;
+                const transceivers = peerPc.getTransceivers?.() || [];
+                const audio = transceivers.find(tx => tx.receiver?.track?.kind === 'audio');
+                const video = transceivers.find(tx => tx.receiver?.track?.kind === 'video');
+                if (audio) {
+                    audio.direction = 'sendrecv';
+                    const track = stream?.getAudioTracks?.()[0];
+                    if (track) await audio.sender.replaceTrack(track);
+                } else if (stream) stream.getTracks().forEach(track => peerPc.addTrack(track, stream));
+                if (!current()) return null;
+                if (video) video.direction = 'sendrecv';
+                await attachVideo((video || peerPc.addTransceiver('video', { direction: 'sendrecv' })).sender);
+                if (!current()) return null;
+                peerPc._proxionRemoteReady = true;
+                for (const candidate of peerPc._proxionGroupCandidates.splice(0)) {
+                    if (!current()) return null;
+                    try { await peerPc.addIceCandidate(candidate); } catch (_) { /* stale candidate */ }
+                }
                 const answer = await peerPc.createAnswer();
                 if (!current()) return null;
                 await peerPc.setLocalDescription(answer);
@@ -900,6 +984,8 @@ export function createVoice(deps) {
                 getSocket()?.send(JSON.stringify({
                     cmd: "voice_answer",
                     target_webid: targetWebid,
+                    channel_id: channel || '',
+                    room_round: roomRound || undefined,
                     session_id: sessionId,
                     sdp_answer: answer.sdp,
                     ...fp,
@@ -974,7 +1060,7 @@ export function createVoice(deps) {
             let el = state.peerVideoElements[webid];
             if (!el) {
                 el = document.createElement('video');
-                el.autoplay = true; el.playsInline = true;
+                el.autoplay = true; el.playsInline = true; el.muted = true;
                 el.className = 'vc-video-tile';
                 el.dataset.vcWebid = webid;
                 state.peerVideoElements[webid] = el;
@@ -982,8 +1068,8 @@ export function createVoice(deps) {
             }
             el.srcObject = stream || null;
             el.play?.().catch(() => {});
-            // The element also plays the peer's audio, so it stays in the grid; the
-            // tile only shows while their camera or screen is actually sending.
+            // Audio plays independently; show a video tile only while that
+            // peer's camera or screen is actually sending.
             for (const tr of (stream ? stream.getVideoTracks() : [])) {
                 tr.onmute = tr.onunmute = tr.onended = () => _syncPeerTiles();
             }
@@ -1000,6 +1086,17 @@ export function createVoice(deps) {
                 if (sending) anyShown = true;
             }
             if (grid) grid.style.display = (anyShown || (state._inVoiceChannel && state.videoEnabled)) ? 'flex' : 'none';
+        }
+
+        async function resumeChannelAudio() {
+            const epoch = _lifecycleEpoch, channel = state._inVoiceChannel;
+            const results = await Promise.allSettled(Object.values(state.peerAudioElements).map(audio => audio.play?.()));
+            if (epoch !== _lifecycleEpoch || channel !== state._inVoiceChannel) return;
+            const button = document.getElementById('voice-channel-play-btn');
+            if (button) {
+                button.hidden = results.every(result => result.status === 'fulfilled');
+                if (button.hidden && document.activeElement === button) document.getElementById('voice-channel-mute-btn')?.focus?.();
+            }
         }
 
         function _addChannelParticipant(webid) {
@@ -1146,6 +1243,7 @@ export function createVoice(deps) {
         }
 
         async function initWebRTC(certId, sessionId, isCaller = false, sdpOffer = null, withVideo = false) {
+            if (useRoomChannel() && (state._inVoiceChannel || _joiningChannel)) { showToast(t('voice.channelBusy')); return; }
             if (isCaller && state._callState !== CallState.IDLE) return;
             state._mediaDenied = false;
             if (isCaller) { setCallState(CallState.CALLING); _startCallTimeout(); }
@@ -1551,11 +1649,13 @@ export function createVoice(deps) {
             const peerPc = state.peerConnections[event.peer_webid];
             if (peerPc) { try { peerPc.close(); } catch (_) {} delete state.peerConnections[event.peer_webid]; }
             const audio = state.peerAudioElements[event.peer_webid];
-            if (audio) { audio.srcObject = null; delete state.peerAudioElements[event.peer_webid]; }
+            if (audio) { try { audio.pause?.(); audio.remove?.(); } catch (_) {} audio.srcObject = null; delete state.peerAudioElements[event.peer_webid]; }
             const vtile = state.peerVideoElements[event.peer_webid];
             if (vtile) { try { vtile.srcObject = null; vtile.remove(); } catch (_) {} delete state.peerVideoElements[event.peer_webid]; }
             delete state._peerVideoSenders[event.peer_webid];
             delete state._channelSessionIds[event.peer_webid];
+            delete state._peerRemoteStreams[event.peer_webid];
+            delete state._peerVerifyState[event.peer_webid];
             _speaking.detach(event.peer_webid);
             _removeChannelParticipant(event.peer_webid);
             recapSenders();   // the mesh shrank: senders can reclaim bitrate
@@ -1647,6 +1747,11 @@ export function createVoice(deps) {
             try {
                 await peerPc.setRemoteDescription({ type: "answer", sdp: event.sdp_answer });
                 if (!current()) return;
+                peerPc._proxionRemoteReady = true;
+                for (const candidate of (peerPc._proxionGroupCandidates || []).splice(0)) {
+                    if (!current()) return;
+                    try { await peerPc.addIceCandidate(candidate); } catch (_) { /* stale candidate */ }
+                }
                 _updateChannelParticipantUI(event.from_webid, "connected");
             } catch (e) { console.warn("group answer error", e); }
         }
@@ -1654,13 +1759,14 @@ export function createVoice(deps) {
         async function handleGroupIceCandidate(event) {
             const peerPc = state.peerConnections[event.from_webid];
             if (!peerPc) return;
-            try {
-                await peerPc.addIceCandidate({
-                    candidate: event.candidate,
-                    sdpMid: event.sdp_mid,
-                    sdpMLineIndex: event.sdp_mline_index,
-                });
-            } catch (e) { console.warn("group ICE error", e); }
+            const candidate = { candidate: event.candidate, sdpMid: event.sdp_mid, sdpMLineIndex: event.sdp_mline_index };
+            if (!peerPc._proxionRemoteReady) {
+                const pending = peerPc._proxionGroupCandidates ||= [];
+                if (pending.length < 100) pending.push(candidate);
+                return;
+            }
+            try { await peerPc.addIceCandidate(candidate); }
+            catch (e) { console.warn('group ICE error', e); }
         }
 
         function _doHangup() {
@@ -1675,6 +1781,7 @@ export function createVoice(deps) {
 
     return {
         state,
+        resumeChannelAudio,
         initWebRTC,
         initWebRTCForPeer,
         _getIceServers,

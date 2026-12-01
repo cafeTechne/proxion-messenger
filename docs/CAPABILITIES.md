@@ -13,8 +13,8 @@ deployment, provider, physical-device or packaged-release signoff.
 | Edit, delete, reactions, pins, polls | Signed room operations supported | These operations remain unavailable for WebID DMs | Supported for compatible native conversations; cross-mode DMs have WebID limits |
 | Attachments and voice notes | Shared pod files and private copies | Encrypted transfers; native media depends on original primary-device custody | Transfer behavior depends on peer mode and linked-device support |
 | Scheduled/disappearing messages | Unavailable | Unavailable | Supported for compatible gateway conversations |
-| Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer, bans and group voice remain unavailable |
-| Calls | One-to-one calls through contact DMs; group room voice unavailable | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice |
+| Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer and bans remain unavailable |
+| Calls | Drop-in room voice for up to eight browser participants, mute, camera and screen sharing where supported; one-to-one calls through DMs | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice. Solid room group voice currently requires browser mode |
 | Local history and reset | Local reset covers Proxion accounts on this browser and preserves other apps | Some history, keys and pending files are device-bound | Gateway history and local browser caches are separate stores |
 | Backup/import/export | Local DM transcript download; gateway backup and account transfer unavailable in browser mode | Readable transcript of retained text and file descriptions; browser key/media recovery remains open | Same local transcript; gateway identity recovery kit and account data transfer are separate operations |
 | Notifications | Foreground/in-app | Foreground/in-app in browser mode | Optional closed-app delivery needs an acknowledged subscription, a running reachable gateway and working push/provider services |
@@ -27,6 +27,13 @@ The browser MVP targets iOS, macOS and Linux. Local Chromium and Linux Firefox
 automation cover fixtures; physical devices, solidcommunity.net and the live
 Pages deployment remain separate signoff items. Screen capture, media devices
 and real-network call traversal also depend on platform support and permissions.
+
+Open a Solid room and choose **Join voice** to enter its channel. Room membership
+is sufficient; a separate friend request is not required. An older room gains
+voice resources when its owner opens it in the updated browser app. Joining
+requires microphone permission. Leaving, confirmed access removal or session loss
+stops capture. A reload preserves room membership and requires another explicit
+voice join. Closing the browser ends the call. See [Calls](CALLS.md).
 
 Store device data carefully. Reopening a room from its pod does not recreate
 lost DM keys, unsent transfers, or every media file on a new device. Browser

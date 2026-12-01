@@ -1254,5 +1254,12 @@
   "tab.switchFailed": "Cet onglet n’a pas pu devenir actif. Réessayez.",
   "voice.previewError": "Impossible de démarrer l’aperçu. Choisissez un autre appareil ou annulez et réessayez.",
   "voiceMsg.readFailed": "Impossible de lire l’enregistrement. Enregistrez-le à nouveau.",
-  "voiceMsg.recordFailed": "Impossible de démarrer l’enregistreur. Votre microphone a été libéré."
+  "voiceMsg.recordFailed": "Impossible de démarrer l’enregistreur. Votre microphone a été libéré.",
+  "voice.channelBusy": "Terminez votre appel avant de rejoindre le salon vocal.",
+  "voice.roomFull": "Ce salon vocal est complet (8 personnes).",
+  "voice.roomOwnerSetup": "Le propriétaire doit ouvrir cette salle une fois pour activer le salon vocal.",
+  "voice.roomUnavailable": "Impossible de rejoindre le salon vocal. Vérifiez votre connexion et réessayez.",
+  "voice.roomDisconnected": "Le salon vocal est déconnecté. Vérifiez votre accès et votre connexion, puis rejoignez-le à nouveau.",
+  "voice.roomReplaced": "Le salon vocal a été ouvert sur un autre appareil. Cet appareil a quitté le salon.",
+  "voice.enableSound": "Activer le son"
 }

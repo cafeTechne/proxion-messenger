@@ -44,6 +44,7 @@ identified; completed work is not replayed automatically.
 | 34 | [REV-22: Retained inbox entries can hide later deliveries](REV-22.md) | completed_local |
 | 35 | [REV-23: Presence publication state survives account changes](REV-23.md) | completed_local |
 | 36 | [REV-24: Late member responses replace the active room roster](REV-24.md) | completed_local |
+| 37 | [FEAT-01: Group voice channels in Solid browser rooms](FEAT-01.md) | active |
 
 Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
 with zero warnings, and all 41 required browser cases. Optional unit/integration
@@ -61,7 +62,7 @@ and native release acceptance still separate.
 
 GAP-07 also completes 579 missing strings across French, German and Spanish.
 Together with Ukrainian, these four enforce full canonical-key coverage while
-remaining drafts. Eleven other draft locales still lack 193 keys each; native
+remaining drafts. Eleven other draft locales still lack 200 keys each; native
 language review remains open for all draft translations.
 See the [locale verification record](../acceptance/locales-2b1bfb93.json).
 

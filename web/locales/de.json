@@ -1254,5 +1254,12 @@
   "tab.switchFailed": "Dieser Tab konnte nicht aktiv werden. Versuche es erneut.",
   "voice.previewError": "Die Vorschau konnte nicht gestartet werden. Wähle ein anderes Gerät oder brich ab und versuche es erneut.",
   "voiceMsg.readFailed": "Die Aufnahme konnte nicht gelesen werden. Bitte nimm sie erneut auf.",
-  "voiceMsg.recordFailed": "Die Aufnahme konnte nicht gestartet werden. Dein Mikrofon wurde freigegeben."
+  "voiceMsg.recordFailed": "Die Aufnahme konnte nicht gestartet werden. Dein Mikrofon wurde freigegeben.",
+  "voice.channelBusy": "Beende deinen laufenden Anruf, bevor du dem Sprachkanal beitrittst.",
+  "voice.roomFull": "Dieser Sprachkanal ist voll (8 Personen).",
+  "voice.roomOwnerSetup": "Der Raumbesitzer muss diesen Raum einmal öffnen, um den Sprachkanal zu aktivieren.",
+  "voice.roomUnavailable": "Beitritt zum Sprachkanal fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.",
+  "voice.roomDisconnected": "Die Verbindung zum Sprachkanal wurde getrennt. Prüfe deinen Zugang und deine Verbindung und tritt erneut bei.",
+  "voice.roomReplaced": "Der Sprachkanal wurde auf einem anderen Gerät geöffnet. Dieses Gerät hat den Kanal verlassen.",
+  "voice.enableSound": "Ton aktivieren"
 }

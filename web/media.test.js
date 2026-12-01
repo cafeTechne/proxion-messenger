@@ -280,6 +280,18 @@ describe('recording request ownership', () => {
 });
 
 describe('screen-share admission', () => {
+  it('includes a peer that joins while screen sender admission is pending', async () => {
+    let release;
+    const screen = { kind: 'video', stop: vi.fn() };
+    global.navigator = { mediaDevices: { getDisplayMedia: async () => ({ getTracks: () => [screen], getVideoTracks: () => [screen] }) } };
+    const first = { replaceTrack: vi.fn(() => new Promise(resolve => { release = resolve; })) }, joined = { replaceTrack: vi.fn(async () => {}) };
+    const voiceState = { _peerVideoSenders: { first }, _inVoiceChannel: 'room' };
+    const { media } = make({ voiceState }); const sharing = media.startScreenShare();
+    await vi.waitFor(() => expect(release).toBeTypeOf('function'));
+    voiceState._peerVideoSenders.joined = joined; release(); await sharing;
+    expect(joined.replaceTrack).toHaveBeenCalledWith(screen); expect(media.state.isSharing).toBe(true);
+    media.stopScreenShare();
+  });
   it('rolls back a partial group admission without signaling success', async () => {
     const camera = { kind: 'video' }, screen = { kind: 'video', stop: vi.fn() };
     global.navigator = { mediaDevices: { getDisplayMedia: async () => ({ getTracks: () => [screen], getVideoTracks: () => [screen] }) } };
