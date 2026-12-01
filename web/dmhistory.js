@@ -38,6 +38,8 @@ let _openName = null;
 const MAX_PER_THREAD = 2000;
 // Earlier versions kept per message for the edit-history view.
 const MAX_EDITS = 50;
+export const MAX_TRANSCRIPT_MESSAGES = 20000;
+export const MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024;
 
 // User switch: "save DM history on this device". Default on; when off,
 // dmHistorySave no-ops (nothing new is cached) but existing history still loads
@@ -631,6 +633,53 @@ export async function dmHistoryExportRecent(maxPerThread = 40, maxTotal = 400) {
     } catch (_) {
         return [];
     }
+}
+
+// A read-only transcript, separate from pairing and protocol recovery. Select
+// fields explicitly so local file references, verification state and outbox
+// metadata cannot become portable recovery instructions. Never return a partial
+// result after a failed transaction, size limit or account change.
+export async function dmHistoryExportTranscript({ current: callerCurrent = () => true } = {}) {
+    const name = accountDbName(DB_NAME);
+    const current = () => name === accountDbName(DB_NAME) && callerCurrent();
+    if (!current()) throw Error('history-transcript-context');
+    const db = await _open();
+    if (!current()) throw Error('history-transcript-context');
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readonly'), rows = [];
+        const encoder = new TextEncoder();
+        let bytes = 0, failure;
+        const fail = reason => {
+            failure = Error(reason);
+            try { tx.abort(); } catch { reject(failure); }
+        };
+        tx.onabort = tx.onerror = () => reject(failure || tx.error || Error('history-transcript-storage'));
+        tx.oncomplete = () => current() ? resolve(rows) : reject(Error('history-transcript-context'));
+        const request = tx.objectStore(STORE).openCursor();
+        request.onsuccess = () => {
+            if (!current()) { fail('history-transcript-context'); return; }
+            const cursor = request.result;
+            if (!cursor) return;
+            try {
+                const record = cursor.value, row = {};
+                for (const key of ['message_id', 'thread_id', 'from_webid', 'from_display_name', 'content', 'timestamp', 'reply_to_id', 'edited_at']) {
+                    if (typeof record[key] === 'string') row[key] = record[key];
+                }
+                if (record.file && typeof record.file === 'object') {
+                    row.file = { bytes_included: false };
+                    for (const key of ['filename', 'mime_type']) {
+                        if (typeof record.file[key] === 'string') row.file[key] = record.file[key];
+                    }
+                    if (Number.isSafeInteger(record.file.size) && record.file.size >= 0) row.file.size = record.file.size;
+                }
+                if (record.delivery === 'pending') row.delivery = 'pending';
+                bytes += encoder.encode(JSON.stringify(row)).byteLength + 1;
+                if (rows.length >= MAX_TRANSCRIPT_MESSAGES || bytes > MAX_TRANSCRIPT_BYTES) { fail('history-transcript-limit'); return; }
+                rows.push(row);
+                cursor.continue();
+            } catch { fail('history-transcript-storage'); }
+        };
+    });
 }
 
 // Import records handed over at pairing time. Honors the enable switch and the

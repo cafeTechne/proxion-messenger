@@ -1247,5 +1247,11 @@
   "pairing.approving": "Approving…",
   "pairing.contacting": "Contacting the other device…",
   "pairing.awaitingApproval": "Waiting for approval. Confirm this code matches your other device:",
-  "pairing.reloading": "Linked! Reloading…"
+  "pairing.reloading": "Linked! Reloading…",
+  "dm.transcriptDownload": "Download DM transcript",
+  "dm.transcriptHint": "Save retained DM text as a readable JSON file. Attachment bytes and recovery keys are excluded.",
+  "dm.transcriptTitle": "Download DM transcript?",
+  "dm.transcriptConfirm": "This file contains readable private messages retained by this account on this browser. Anyone with the file can read them. It includes file descriptions, but no attachment bytes, room history, keys or prepared sends. It cannot restore your identity or messaging sessions.",
+  "dm.transcriptPrivate": "I will keep this file private.",
+  "dm.transcriptTooLarge": "This transcript exceeds the download limit of 20,000 messages or 16 MiB of text. Nothing was downloaded."
 }

@@ -1,6 +1,6 @@
 # GAP-09: Python/Rust advisories and packaged desktop
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 30. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -89,3 +89,7 @@ acceptance remain open, and the native publication gate remains in place.
 - 2026-12-01T01:04:35.490712+00:00: action: Cargo resolved four patch packages. Validate the locked native graph, attempt a native check, and re-query exact dependency versions before recording residual release blockers.
 
 - 2026-12-01T01:06:09.162773+00:00: verify: Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/.
+
+- 2026-12-01T01:06:38.840582+00:00: commit: 2c5775aa820d16c6c5d3d8ce8b24a9f23fbd14db
+
+- 2026-12-01T01:06:38.873193+00:00: external: Compatible patches are committed and compile-checked. Sixteen locked Rust versions still have advisory records; larger API upgrades, full native builds, binary inventories and physical installer/updater/keychain acceptance remain open. Publication remains gated.

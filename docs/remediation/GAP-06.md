@@ -1,6 +1,6 @@
 # GAP-06: Native media and local-history portability
 
-Status: needs_design. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 27. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -63,3 +63,59 @@ was reset, exported or replaced to manufacture a successful recovery result.
 - 2026-11-30T15:01:24.729644+00:00: commit: a1aaf70f5f1b522117d57c3f59999157473d7785
 
 - 2026-11-30T15:01:24.762473+00:00: defer: Browser key/media backup, portable custody and complete device-loss restore need a versioned recovery design. Existing cache-clear preservation is verified; this does not implement restore.
+
+- 2026-12-01T01:06:38.904138+00:00: start: Inspect account-scoped browser history and key custody, then implement a portable transcript archive without claiming identity or ratchet recovery.
+
+## Transcript portability and remaining recovery design
+
+The Privacy panel now offers an explicitly confirmed plaintext JSON transcript.
+Version 1 identifies the account, export time, included/excluded data and retained
+message rows. Its read-only transaction visits only this account's message store.
+It selects text and file descriptions, excluding attachment bytes and local asset
+handles, verification flags, old edit versions, protocol references and outbox job
+identifiers. Pending text is marked pending. Storage failure, account/session
+change or the 20,000-message/16-MiB budget fails the whole download. An empty
+successful read produces an empty transcript. There is no transcript import.
+
+This completes a bounded readable-text escape path. It does not close media,
+prepared-send or private-key recovery. The existing X25519/state keys are generated
+non-extractable in `web/e2e.js`; wrapping a JSON history file cannot export them.
+Existing installations must not silently regenerate keys to enable backup.
+
+The remaining recovery format must separate these cases before implementation:
+
+1. A transcript is an archive for reading. It never becomes authenticated message
+   input, peer verification, protocol state or a send instruction.
+2. Identity recovery needs a reviewed custody path established before device loss.
+   Existing non-extractable browser keys have no downloadable private-key path.
+   Signing back into Solid recovers pod access, not those private keys.
+3. Session recovery must avoid copying or rewinding a live ratchet onto a second
+   device. A reviewed device-link/new-session flow must establish ownership and
+   handle consumed-message state before any messaging resumes.
+4. Media recovery must inventory original retained bytes separately from linked
+   metadata, encrypt the archive under a specified recovery key, and verify every
+   file before reporting a complete restore. Missing bytes remain missing.
+5. Prepared sends need explicit reconciliation with delivery state. A restored
+   archive must not automatically resend text or transfer jobs.
+
+Acceptance still requires storage eviction/device loss, wrong-account and
+interrupted restore, duplicate restore and continued send/receive tests against
+the chosen custody design. A local transcript download cannot satisfy these.
+
+- 2026-12-01T01:08:03.340992+00:00: action: Add a versioned, read-only JSON transcript for this account: retained DM text and file descriptions only. Fail on storage/size/account changes; never read keys, native file bytes, drafts or protocol stores. Require explicit plaintext confirmation and preserve existing gateway backup gates.
+
+- 2026-12-01T01:11:56.669603+00:00: action: Transcript unit checks pass. Validate the complete frontend suite, required gateway/browser journeys including actual JSON downloads, static assembly, locale and asset gates. The first sandboxed i18n subprocess returned EPERM; the unrestricted gate passed with the existing draft warnings.
+
+- 2026-12-01T01:17:35.145404+00:00: action: User deferred physical checks and requested maximum local confidence. Keep the product changes fixed while running all required local Solid WAC/ACP/session journeys, the complete backend suite and existing gateway/native tiers. Manual provider/device acceptance stays pending.
+
+- 2026-12-01T01:18:45.695694+00:00: action: The actual transcript download passed in local Linux Firefox. Extend the signed-in Solid smoke to support Firefox as well, then verify its OIDC, room creation/reload and download journey. Product JavaScript remains fixed during the broader regression runs.
+
+- 2026-12-01T01:20:03.742842+00:00: action: Supplemental Firefox signed-in smoke reached the app but timed out waiting for the Solid consent screen. Record sanitized page-location/UI diagnostics and distinguish a Firefox fixture problem from an application sign-in failure before claiming this journey passed.
+
+- 2026-12-01T01:21:13.544378+00:00: action: Firefox reached the provider password screen correctly; the cookie-seeded fixture assumed consent would appear directly. Use the disposable provider account login form in Firefox and retain the original failures as test-fixture evidence.
+
+- 2026-12-01T01:22:15.364378+00:00: action: Firefox real-form OIDC and room creation passed. Its BiDi driver cannot grant clipboard-read permission; verify the actual clipboard write resolves with the exact invite link instead, retaining OS clipboard readback as external evidence. Continue room reload and transcript checks.
+
+- 2026-12-01T01:24:24.869849+00:00: action: Firefox completed login, posting, reload and download, but reported SameSite cookie warnings from the HTTP-only provider fixture. Add an isolated HTTPS provider option and keep the production CSP for Firefox instead of suppressing these diagnostics.
+
+- 2026-12-01T01:28:58.932529+00:00: verify: Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/.

@@ -1,4 +1,5 @@
 import { dmOutboxJourney } from './scripts/dm-outbox-journey.mjs';
+import { historyTranscriptJourney } from './scripts/history-transcript-journey.mjs';
 // E2E DM history smoke — proves DMs stay readable after reload/reopen.
 //
 // DMs are E2E (forward Double Ratchet), so the server holds only ciphertext the
@@ -295,6 +296,9 @@ try {
       ? `after reload the E2E DM shows "[could not decrypt]" — plaintext history NOT persisted`
       : `after reload the DM message "${MSG}" is missing from history`);
   }
+
+  step = 'transcript-download';
+  await historyTranscriptJourney(bob);
 
   // ── DM history OFF: a DM received while saving is off has no local copy, and
   // the gateway only holds its ciphertext. After a reload it must show the

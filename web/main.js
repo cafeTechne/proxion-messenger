@@ -145,7 +145,7 @@ import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
 import { showConfirm, showPromptModal, installDialogDismiss, installFieldErrorSync, setFieldError } from './dialogs.js';
-import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportRecent, dmHistoryImport, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered } from './dmhistory.js';
+import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportRecent, dmHistoryExportTranscript, dmHistoryImport, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered } from './dmhistory.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
 import { initI18n, applyStaticI18n, t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
 import { createIdentityResolver } from './identity.js';
@@ -2240,10 +2240,23 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             };
         }
         const _clearDmHistBtn = document.getElementById("settings-clear-dm-history-btn");
-        if (_clearDmHistBtn) {
-            _clearDmHistBtn.onclick = createHistorySettings({ getScope: _referenceScope,
-                clearHistory: dmHistoryClearAll, showConfirm, showToast }).requestClear;
-        }
+        const _transcriptBtn = document.getElementById('settings-dm-transcript-btn');
+        const historySettings = createHistorySettings({ getScope: _referenceScope,
+            clearHistory: dmHistoryClearAll, exportTranscript: dmHistoryExportTranscript,
+            getAccount: () => boundWebId() || identity.selfAccountDid(),
+            saveTranscript: blob => {
+                const url = URL.createObjectURL(blob), link = document.createElement('a');
+                try {
+                    link.href = url;
+                    link.download = `proxion-dm-transcript-${new Date().toISOString().slice(0, 10)}.json`;
+                    document.body.appendChild(link);
+                    link.click();
+                } finally { link.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000); }
+            },
+            onExportPending: pending => { if (_transcriptBtn) _transcriptBtn.disabled = pending; },
+            showConfirm, showToast });
+        if (_clearDmHistBtn) _clearDmHistBtn.onclick = historySettings.requestClear;
+        if (_transcriptBtn) _transcriptBtn.onclick = historySettings.requestTranscript;
 
         // playNotificationSound / requestNotifPermission / showOsNotification:
         // moved to notifications.js (createNotifications).

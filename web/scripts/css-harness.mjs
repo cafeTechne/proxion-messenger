@@ -48,8 +48,9 @@ async function waitForPort(port, timeoutMs, checkProcess) {
 // Start CSS (in-memory backend) on a free port. Returns { url, port, stop() } or
 // throws/returns null if CSS cannot be launched (offline, npx blocked).
 export async function startCss({ readyTimeoutMs = 120000, allowSelfSignedClientId = false,
-    accessControl = process.env.PROXION_CSS_ACP === '1' ? 'acp' : 'wac' } = {}) {
+    accessControl = process.env.PROXION_CSS_ACP === '1' ? 'acp' : 'wac', tls = null } = {}) {
     if (!['wac', 'acp'].includes(accessControl)) throw Error('Unsupported CSS access-control model');
+    if (tls && accessControl !== 'wac') throw Error('The HTTPS CSS fixture currently supports WAC only');
     const port = await freePort();
     // Sanitize the child env. Under vitest, NODE_ENV=test makes a CSS dependency
     // reference a `jest` global (500s with "jest is not defined"), and the vitest
@@ -67,8 +68,10 @@ export async function startCss({ readyTimeoutMs = 120000, allowSelfSignedClientI
     // CI provisions a pinned CSS binary before running required gates. Local
     // runs can keep using npx without needing a global installation.
     const executable = process.env.PROXION_CSS_EXECUTABLE;
-    const dataDir = accessControl === 'acp' ? mkdtempSync(join(tmpdir(), 'proxion-css-acp-')) : null;
-    const config = dataDir ? ['-c', '@css:config/file-acp.json', '-f', dataDir] : [];
+    const dataDir = accessControl === 'acp' || tls ? mkdtempSync(join(tmpdir(), 'proxion-css-')) : null;
+    const config = tls ? ['-c', '@css:config/https-file-cli.json', '--httpsKey', tls.keyPath, '--httpsCert', tls.certPath,
+        '-b', `https://localhost:${port}/`, '-f', dataDir]
+        : dataDir ? ['-c', '@css:config/file-acp.json', '-f', dataDir] : [];
     const proc = spawn(
         executable || 'npx', [...(executable ? [] : ['-y', '@solid/community-server']), ...config, '-p', String(port), '-l', 'warn'],
         // detached on POSIX puts CSS in its own process group so stop() can kill it.
@@ -103,7 +106,7 @@ export async function startCss({ readyTimeoutMs = 120000, allowSelfSignedClientI
         throw new Error(`${error.message}\n${log.slice(-800)}`, { cause: error });
     }
     return {
-        url: `http://localhost:${port}`,
+        url: `${tls ? 'https' : 'http'}://localhost:${port}`,
         port,
         accessControl,
         stop,

@@ -9,8 +9,11 @@
 // and (3) seeding CSS's account cookie so the consent screen can be authorized.
 //
 //   node web/smoke_web_signedin.mjs
-// Needs Chrome (or PROXION_CHROME), openssl, and npx (for CSS). Self-skips if
-// CSS or the cert cannot be produced.
+//   PROXION_BROWSER=firefox PROXION_FIREFOX=/path/to/firefox node web/smoke_web_signedin.mjs
+// Firefox uses an HTTPS provider, the real password form and the production CSP.
+// Its clipboard check observes a real write, without OS readback. Needs a Node
+// version with tls.setDefaultCACertificates for the isolated fixture trust.
+// Needs a browser, openssl and CSS. Missing prerequisites fail required runs.
 
 import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync, statSync } from 'fs';
 import { spawn } from 'child_process';
@@ -18,14 +21,17 @@ import { createServer as https } from 'https';
 import { createServer as net } from 'net';
 import { tmpdir } from 'os';
 import { join, extname, normalize, resolve } from 'path';
+import * as nodeTls from 'node:tls';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
 import { settleName, consentClick } from './scripts/e2e-signin.mjs';
+import { historyTranscriptJourney } from './scripts/history-transcript-journey.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('.', import.meta.url)));
-const CHROME = [
+const FIREFOX = process.env.PROXION_BROWSER === 'firefox';
+const BROWSER_EXECUTABLE = (FIREFOX ? [process.env.PROXION_FIREFOX, '/usr/bin/firefox'] : [
   process.env.PROXION_CHROME,
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
   'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
@@ -33,8 +39,9 @@ const CHROME = [
   'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/usr/bin/google-chrome', '/usr/bin/chromium',
-].filter(Boolean).find((p) => p && existsSync(p));
-if (!CHROME) skipSmoke('No Chrome/Edge found; set PROXION_CHROME.');
+]).filter(Boolean).find((p) => p && existsSync(p));
+if (!BROWSER_EXECUTABLE) skipSmoke(FIREFOX ? 'Set PROXION_FIREFOX to Firefox.' : 'No Chrome/Edge found; set PROXION_CHROME.');
+if (FIREFOX && typeof nodeTls.setDefaultCACertificates !== 'function') skipSmoke('The Firefox HTTPS fixture needs Node with tls.setDefaultCACertificates.');
 
 let step = 'init';
 const fail = (m) => { console.error(`  \u2717 [${step}] ${m}`); process.exitCode = 1; };
@@ -56,12 +63,13 @@ async function makeCert(dir) {
   return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
 }
 
-let browser = null, srv = null, css = null, buildDir = null, certDir = null;
+let browser = null, page = null, srv = null, css = null, buildDir = null, certDir = null, downloadDir = null, originalCa = null;
 async function cleanup() {
   try { if (browser) await browser.close(); } catch { /**/ }
   try { if (srv) srv.close(); } catch { /**/ }
   try { if (css) css.stop(); } catch { /**/ }
-  for (const d of [buildDir, certDir]) { try { if (d) rmSync(d, { recursive: true, force: true }); } catch { /**/ } }
+  for (const d of [buildDir, certDir, downloadDir]) { try { if (d) rmSync(d, { recursive: true, force: true }); } catch { /**/ } }
+  if (originalCa) nodeTls.setDefaultCACertificates(originalCa);
 }
 
 try {
@@ -76,7 +84,7 @@ try {
   // The test pod is http, so relax the https-only CSP; point the client-id doc at
   // this https origin so OIDC accepts it.
   const idxPath = join(buildDir, 'index.html');
-  writeFileSync(idxPath, readFileSync(idxPath, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''));
+  if (!FIREFOX) writeFileSync(idxPath, readFileSync(idxPath, 'utf8').replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''));
   const port = await freePort();
   const origin = `https://127.0.0.1:${port}/`;
   writeFileSync(join(buildDir, 'clientid.jsonld'), JSON.stringify({
@@ -99,13 +107,21 @@ try {
   ok('built + serving the web app over https');
 
   step = 'css';
-  css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
+  if (FIREFOX) {
+    originalCa = nodeTls.getCACertificates('default');
+    nodeTls.setDefaultCACertificates([...originalCa, tls.cert.toString()]);
+  }
+  css = await startCss({ allowSelfSignedClientId: true,
+    ...(FIREFOX ? { accessControl: 'wac', tls: { keyPath: join(certDir, 'key.pem'), certPath: join(certDir, 'cert.pem') } } : {}) }).catch(() => null);
   if (!css) { await cleanup(); skipSmoke('no CSS pod available (offline / npx blocked).'); }
   const acct = await provisionAccount(css.url, { email: `signedin-${Date.now()}@test.example`, password: 'pw-12345678', label: 'signedin' });
   ok('CSS pod up + account provisioned');
 
-  browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-gpu', '--ignore-certificate-errors'] });
-  const page = await browser.newPage();
+  if (FIREFOX) downloadDir = mkdtempSync(join(tmpdir(), 'proxion-transcript-firefox-'));
+  browser = await puppeteer.launch(FIREFOX ? { browser: 'firefox', executablePath: BROWSER_EXECUTABLE,
+    headless: true, acceptInsecureCerts: true, downloadBehavior: { policy: 'allow', downloadPath: downloadDir } }
+    : { executablePath: BROWSER_EXECUTABLE, headless: 'new', args: ['--no-sandbox', '--disable-gpu', '--ignore-certificate-errors'] });
+  page = await browser.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message));
   // Failed pod fetches (404 for a not-yet-created resource, 409 for an existing
@@ -113,13 +129,22 @@ try {
   // not JS errors. Only flag uncaught exceptions and other console errors.
   page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push('console.error: ' + m.text()); });
   const cssHost = new URL(css.url).hostname;
-  for (const [name, value] of Object.entries(acct.cookies)) await page.setCookie({ name, value, domain: cssHost, path: '/' });
+  if (!FIREFOX) for (const [name, value] of Object.entries(acct.cookies)) await page.setCookie({ name, value, domain: cssHost, path: '/' });
 
   // ── Sign in through the real OIDC + consent flow ──
   step = 'signin';
   await page.goto(origin + '?mode=web', { waitUntil: 'networkidle2', timeout: 30000 });
   await new Promise((r) => setTimeout(r, 500));
   await page.evaluate((u) => { window.proxionWebLogin(u); }, css.url);
+  if (FIREFOX) {
+    // Firefox does not adopt this fixture's injected account cookie. Exercise
+    // the provider's real form instead of assuming consent is the next page.
+    await page.waitForSelector('#email', { timeout: 25000 });
+    await page.type('#email', acct.email);
+    await page.type('#password', acct.password);
+    await page.waitForFunction(() => document.querySelector('#mainForm button[type="submit"]')?.disabled === false);
+    await page.click('#mainForm button[type="submit"]');
+  }
   await page.waitForSelector('input[name="webId"]', { timeout: 25000 });
   await page.click('input[name="webId"]');
   await consentClick(page, '#authorize');
@@ -158,14 +183,28 @@ try {
   // The dialog's Copy button puts the link itself on the clipboard (the
   // desktop share sheet used to hand over only the "Join me" text).
   step = 'invite-copy';
-  await browser.defaultBrowserContext().overridePermissions(origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']);
+  if (FIREFOX) {
+    // BiDi cannot grant Firefox clipboard-read permission. Observe the real
+    // write resolving instead; this does not verify the OS clipboard contents.
+    await page.evaluate(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = async value => {
+        await write(value);
+        window.__copiedInvite = value;
+      };
+    });
+  } else await browser.defaultBrowserContext().overridePermissions(origin, ['clipboard-read', 'clipboard-write', 'clipboard-sanitized-write']);
   await page.waitForSelector('#room-invite-copy-btn', { visible: true, timeout: 10000 });
   const shown = await page.evaluate(() => document.getElementById('room-invite-url').textContent.trim());
   await page.click('#room-invite-copy-btn');
   await new Promise((r) => setTimeout(r, 300));
-  const copied = await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
+  if (FIREFOX) await page.waitForFunction(() => !!window.__copiedInvite, { timeout: 5000 });
+  const copied = FIREFOX ? await page.evaluate(() => window.__copiedInvite || '')
+    : await page.evaluate(() => navigator.clipboard.readText()).catch(() => '');
   const shareShown = await page.evaluate(() => !document.getElementById('room-invite-share-btn').hidden);
-  if (/^https?:\/\//.test(copied) && copied === shown && !shareShown) ok('Copy invite link copies the link; no share sheet button on desktop');
+  if (/^https?:\/\//.test(copied) && copied === shown && !shareShown) ok(FIREFOX
+    ? 'Copy invite link completes a real clipboard write; OS readback not tested'
+    : 'Copy invite link copies the link; no share sheet button on desktop');
   else fail(`invite copy: shown=${JSON.stringify(shown)} copied=${JSON.stringify(copied)} shareShown=${shareShown}`);
 
   // Close the "Room created" step (it shows the invite link) so the composer
@@ -192,12 +231,22 @@ try {
   if (persisted) ok('after reload the room is still there (persisted to the pod)');
   else fail('room did not persist across reload');
 
+  step = 'transcript-download';
+  await historyTranscriptJourney(page, { downloadDirectory: downloadDir });
+
   if (errors.length) fail('page errors during the signed-in session:\n    ' + errors.slice(0, 8).join('\n    '));
   else ok('no page/console errors through the whole signed-in session');
 
   console.log(process.exitCode ? '\nSMOKE FAILED' : '\nSMOKE PASSED');
 } catch (e) {
   fail(e && e.stack ? e.stack : String(e));
+  if (step === 'css' && css) console.error('  · Provider fixture: ' + css._log().slice(-2500));
+  if (page) {
+    const diagnostic = await page.evaluate(() => ({ path: location.origin + location.pathname,
+      title: document.title, signinError: document.getElementById('web-signin-error')?.textContent,
+      prompt: document.querySelector('h1, h2')?.textContent })).catch(() => null);
+    if (diagnostic) console.error('  · Page state (no URL parameters): ' + JSON.stringify(diagnostic));
+  }
   console.log('\nSMOKE FAILED');
 } finally {
   await cleanup();

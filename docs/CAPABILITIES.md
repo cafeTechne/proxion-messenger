@@ -16,7 +16,7 @@ deployment, provider, physical-device or packaged-release signoff.
 | Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer, bans and group voice remain unavailable |
 | Calls | One-to-one calls through contact DMs; group room voice unavailable | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice |
 | Local history and reset | Local reset covers Proxion accounts on this browser and preserves other apps | Some history, keys and pending files are device-bound | Gateway history and local browser caches are separate stores |
-| Backup/import/export | Gateway backup and import/export unavailable in browser mode | Browser key recovery and complete portable DM history remain open | Identity recovery kit and account data transfer are separate operations; a kit is not a complete media/history backup |
+| Backup/import/export | Local DM transcript download; gateway backup and account transfer unavailable in browser mode | Readable transcript of retained text and file descriptions; browser key/media recovery remains open | Same local transcript; gateway identity recovery kit and account data transfer are separate operations |
 | Notifications | Foreground/in-app | Foreground/in-app in browser mode | Optional closed-app delivery needs an acknowledged subscription, a running reachable gateway and working push/provider services |
 
 Notification permission and a public origin establish prerequisites only. They
@@ -32,3 +32,12 @@ Store device data carefully. Reopening a room from its pod does not recreate
 lost DM keys, unsent transfers, or every media file on a new device. Browser
 key backup, full linked-device media fanout and device-loss recovery are not
 promised by the room persistence path.
+
+Settings > Privacy > Download DM transcript saves this account's retained DM
+text and file descriptions as a plaintext JSON file, after explicit confirmation.
+Keep the download private. It excludes attachment bytes, room history, private
+keys, protocol state and prepared sends. The versioned transcript is readable
+outside the app; it cannot restore an identity or messaging session and has no
+import action. Exports exceeding 20,000 messages or 16 MiB of message data fail
+without downloading a partial transcript. Disabling new history saves does not
+remove previously retained messages from this download.

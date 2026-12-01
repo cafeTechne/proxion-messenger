@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-09",
-  "last_completed": "REV-18",
+  "active_task": "GAP-06",
+  "last_completed": "GAP-09",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1077,16 +1077,17 @@
     {
       "id": "GAP-06",
       "title": "Native media and local-history portability",
-      "state": "needs_design",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-06.md",
       "order": 27,
       "implementation_commit": "a1aaf70f5f1b522117d57c3f59999157473d7785",
       "validation": [
-        "61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/."
+        "61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/.",
+        "Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/."
       ],
       "next_action": "Document retention/custody and browser recovery, then test storage eviction, device loss and restore without resetting prepared sends or ratchets.",
-      "current_action": "Browser key/media backup, portable custody and complete device-loss restore need a versioned recovery design. Existing cache-clear preservation is verified; this does not implement restore.",
-      "updated_utc": "2026-11-30T15:01:24.762473+00:00",
+      "current_action": "Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/.",
+      "updated_utc": "2026-12-01T01:28:58.932529+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:59:59.966223+00:00",
@@ -1107,6 +1108,56 @@
           "utc": "2026-11-30T15:01:24.762473+00:00",
           "operation": "defer",
           "note": "Browser key/media backup, portable custody and complete device-loss restore need a versioned recovery design. Existing cache-clear preservation is verified; this does not implement restore."
+        },
+        {
+          "utc": "2026-12-01T01:06:38.904138+00:00",
+          "operation": "start",
+          "note": "Inspect account-scoped browser history and key custody, then implement a portable transcript archive without claiming identity or ratchet recovery."
+        },
+        {
+          "utc": "2026-12-01T01:08:03.340992+00:00",
+          "operation": "action",
+          "note": "Add a versioned, read-only JSON transcript for this account: retained DM text and file descriptions only. Fail on storage/size/account changes; never read keys, native file bytes, drafts or protocol stores. Require explicit plaintext confirmation and preserve existing gateway backup gates."
+        },
+        {
+          "utc": "2026-12-01T01:11:56.669603+00:00",
+          "operation": "action",
+          "note": "Transcript unit checks pass. Validate the complete frontend suite, required gateway/browser journeys including actual JSON downloads, static assembly, locale and asset gates. The first sandboxed i18n subprocess returned EPERM; the unrestricted gate passed with the existing draft warnings."
+        },
+        {
+          "utc": "2026-12-01T01:17:35.145404+00:00",
+          "operation": "action",
+          "note": "User deferred physical checks and requested maximum local confidence. Keep the product changes fixed while running all required local Solid WAC/ACP/session journeys, the complete backend suite and existing gateway/native tiers. Manual provider/device acceptance stays pending."
+        },
+        {
+          "utc": "2026-12-01T01:18:45.695694+00:00",
+          "operation": "action",
+          "note": "The actual transcript download passed in local Linux Firefox. Extend the signed-in Solid smoke to support Firefox as well, then verify its OIDC, room creation/reload and download journey. Product JavaScript remains fixed during the broader regression runs."
+        },
+        {
+          "utc": "2026-12-01T01:20:03.742842+00:00",
+          "operation": "action",
+          "note": "Supplemental Firefox signed-in smoke reached the app but timed out waiting for the Solid consent screen. Record sanitized page-location/UI diagnostics and distinguish a Firefox fixture problem from an application sign-in failure before claiming this journey passed."
+        },
+        {
+          "utc": "2026-12-01T01:21:13.544378+00:00",
+          "operation": "action",
+          "note": "Firefox reached the provider password screen correctly; the cookie-seeded fixture assumed consent would appear directly. Use the disposable provider account login form in Firefox and retain the original failures as test-fixture evidence."
+        },
+        {
+          "utc": "2026-12-01T01:22:15.364378+00:00",
+          "operation": "action",
+          "note": "Firefox real-form OIDC and room creation passed. Its BiDi driver cannot grant clipboard-read permission; verify the actual clipboard write resolves with the exact invite link instead, retaining OS clipboard readback as external evidence. Continue room reload and transcript checks."
+        },
+        {
+          "utc": "2026-12-01T01:24:24.869849+00:00",
+          "operation": "action",
+          "note": "Firefox completed login, posting, reload and download, but reported SameSite cookie warnings from the HTTP-only provider fixture. Add an isolated HTTPS provider option and keep the production CSP for Firefox instead of suppressing these diagnostics."
+        },
+        {
+          "utc": "2026-12-01T01:28:58.932529+00:00",
+          "operation": "verify",
+          "note": "Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/."
         }
       ]
     },
@@ -1196,17 +1247,17 @@
     {
       "id": "GAP-09",
       "title": "Python/Rust advisories and packaged desktop",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-09.md",
       "order": 30,
-      "implementation_commit": "a90103bf64d00a29f31421a3caec640f243fed9e",
+      "implementation_commit": "2c5775aa820d16c6c5d3d8ce8b24a9f23fbd14db",
       "validation": [
         "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json.",
         "Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/."
       ],
       "next_action": "Audit the actual release dependency sets and binaries separately; verify install, update signature, rollback, keychain and platform permissions if desktop is to be supported.",
-      "current_action": "Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/.",
-      "updated_utc": "2026-12-01T01:06:09.162773+00:00",
+      "current_action": "Compatible patches are committed and compile-checked. Sixteen locked Rust versions still have advisory records; larger API upgrades, full native builds, binary inventories and physical installer/updater/keychain acceptance remain open. Publication remains gated.",
+      "updated_utc": "2026-12-01T01:06:38.873193+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:14:05.914118+00:00",
@@ -1247,6 +1298,16 @@
           "utc": "2026-12-01T01:06:09.162773+00:00",
           "operation": "verify",
           "note": "Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/."
+        },
+        {
+          "utc": "2026-12-01T01:06:38.840582+00:00",
+          "operation": "commit",
+          "note": "2c5775aa820d16c6c5d3d8ce8b24a9f23fbd14db"
+        },
+        {
+          "utc": "2026-12-01T01:06:38.873193+00:00",
+          "operation": "external",
+          "note": "Compatible patches are committed and compile-checked. Sixteen locked Rust versions still have advisory records; larger API upgrades, full native builds, binary inventories and physical installer/updater/keychain acceptance remain open. Publication remains gated."
         }
       ]
     },

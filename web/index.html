@@ -730,6 +730,10 @@
                 <span class="settings-toggle-text"><span data-i18n="settings.privacy.dmHistory">Save DM history on this device</span><span class="settings-hint" data-i18n="settings.privacy.dmHistoryHint">Encrypted DMs can't be re-read from the server; kept locally so they reload</span></span>
                 <input type="checkbox" id="settings-dm-history-toggle" checked>
               </label>
+              <div class="settings-actions">
+                <button type="button" id="settings-dm-transcript-btn" class="btn btn--outline" aria-describedby="dm-transcript-hint" data-i18n="dm.transcriptDownload">Download DM transcript</button>
+              </div>
+              <p id="dm-transcript-hint" class="settings-hint" data-i18n="dm.transcriptHint">Save retained DM text as a readable JSON file. Attachment bytes and recovery keys are excluded.</p>
               <!-- R61: opt-in DM archive to the pod (off by default). Label and hint
                    are separate i18n spans: data-i18n sets textContent, so the inline
                    hint markup cannot share a value with the label. -->
