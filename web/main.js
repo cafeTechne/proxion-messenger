@@ -53,6 +53,7 @@ import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState
 import { createVoice, CallState } from './voice.js';
 import { createCallPreview } from './call-preview.js';
 import { createContactEntry } from './contact-entry.js';
+import { createPeerDiscovery } from './peer-discovery.js';
 import { createNotifications } from './notifications.js';
 import { createOnboarding, obReopenStep } from './onboarding.js';
 import { createReactions } from './reactions.js';
@@ -2142,7 +2143,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         let peerDidToCertId = {};      // peer DID -> certificate_id (populated by renderContacts)
         let _threadNames = {};         // thread_id -> display_name (for tray unread menu)
         const _announceThrottle = {};  // thread_id -> last SR-announce time (ms)
-        let _pendingFriendRequest = false;
         // Invitation ids the gateway last listed as still pending (its full list,
         // sent on connect); null until then and in the browser build.
         let _gatewayPendingInvites = null;
@@ -4398,11 +4398,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                     break;
                 case "friend_request_sent": {
-                    _pendingFriendRequest = false;
-                    const _modal = document.getElementById("add-peer-modal");
-                    if (_modal) _modal.style.display = "none";
-                    const _sb = document.getElementById("add-peer-submit-btn");
-                    if (_sb) { _sb.disabled = false; _sb.textContent = t('contact.sendRequest'); }
+                    if (!contactEntry.acknowledge(event)) break;
                     const _addr = event.target_address || event.target_did || "";
                     const _short = _addr.includes("@") ? _addr.split("@").pop() : _addr.slice(0, 16) + "…";
                     // Their gateway is down: the request waits on the gateway's
@@ -4663,12 +4659,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                     // A contact lookup that the gateway could not resolve: show
                     // the inline not-found note now, not after the 8 s timeout.
-                    if (_peerDiscoveredResolve && (event.code === "peer_not_found" || event.code === "missing_address")) {
-                        const _r = _peerDiscoveredResolve;
-                        _peerDiscoveredResolve = null;
-                        _r(null);
-                        break;
-                    }
+                    if (peerDiscovery.receive(event)) break;
+
                     // A refused withdrawal: gone already (answered meanwhile) or
                     // its Cancel button works again.
                     // An accept that was refused: a request that is no longer
@@ -4694,15 +4686,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             if (_db && _card.dataset.accepting !== "true") _db.disabled = false;
                         }
                     }
-                    if (_pendingFriendRequest && (event.message in _friendRequestErrors || event.message === "delivery_failed" || event.message === "invalid_address")) {
-                        _pendingFriendRequest = false;
-                        const _sb2 = document.getElementById("add-peer-submit-btn");
-                        if (_sb2) { _sb2.disabled = false; _sb2.textContent = t('contact.sendRequest'); }
-                        const _errEl = document.getElementById("add-peer-error");
-                        if (_errEl) _errEl.style.color = "";
-                        if (_errEl) _errEl.textContent = _friendRequestErrors[event.message] ? t(_friendRequestErrors[event.message]) : (event.detail || event.message);
-                        break;
-                    }
+                    if (contactEntry.failed(event)) break;
                     // A refused "Connect a phone": end the status line instead
                     // of leaving the "Opening a secure link" text up behind a toast.
                     if (_tunnelRequestPending && event.message === "gateway_owner_only") {
@@ -6272,15 +6256,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Group call: a peer left
 
         // peer_discovered response handler — used by the Add Contact modal
-        let _peerDiscoveredResolve = null;
+        const peerDiscovery = createPeerDiscovery({ getSocket: () => socket, getContext: _referenceScope });
         // A start_tunnel sent from the QR panel that has had no answer yet.
         let _tunnelRequestPending = false;
-        function handlePeerDiscovered(event) {
-            if (_peerDiscoveredResolve) {
-                _peerDiscoveredResolve(event);
-                _peerDiscoveredResolve = null;
-            }
-        }
+        const handlePeerDiscovered = peerDiscovery.receive;
 
 
 
@@ -7675,15 +7654,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
 
         // --------------- Add Contact modal ---------------
-        const _friendRequestErrors = {
-            "invalid_address": "error.fr.invalid_address",
-            "delivery_failed": "error.fr.delivery_failed",
-            "invalid_signature": "error.fr.invalid_signature",
-            "expired": "error.fr.expired",
-            "invite_not_found": "error.fr.invite_not_found",
-            "contact_revoked": "error.fr.contact_revoked",
-            "cannot_add_self": "error.fr.cannot_add_self",
-        };
+
 
         function _openAddFriend(webid) {
             if (!webid || webid === selfWebId || webid === clientDid || blocks.isBlocked(webid)) return;
@@ -7735,26 +7706,18 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
 
         const contactEntry = createContactEntry({
-            getContext: () => JSON.stringify([_referenceScope(), _addPeerDialogGeneration]),
+            getContext: () => JSON.stringify([_referenceScope(), _addPeerDialogGeneration]), getAccountContext: _referenceScope,
             getMode: () => transport.mode, getPurpose: () => _addPeerPurpose, getSocket: () => socket,
             getFriends: () => _browserFriends, canLookupWebId: () => !!crossMode?.isReady(),
             lookupWebId: webid => transport.mode === 'web'
                 ? fetchAndCachePeerPub(webid, peerPodRootFromWebId(webid))
                 : crossMode.fetchPeerPub(webid),
             openWebId: _openDirectMessage,
-            discoverPeer: raw => new Promise(resolve => {
-                _peerDiscoveredResolve = resolve;
-                socket.send(JSON.stringify({ cmd: 'discover_peer', address: raw }));
-                setTimeout(() => {
-                    if (_peerDiscoveredResolve === resolve) _peerDiscoveredResolve = null;
-                    resolve(null);
-                }, 8000);
-            }),
-            setPendingRequest: value => { _pendingFriendRequest = value; }, showToast,
+            discoverPeer: peerDiscovery.request, showToast,
         });
         const submitAddPeer = contactEntry.submit;
         _resetContactEntry = (close = false) => {
-            contactEntry.reset();
+            contactEntry.reset(); peerDiscovery.reset();
             if (close) {
                 _addPeerDialogGeneration++; _addPeerPurpose = 'contact';
                 document.getElementById('add-peer-modal').style.display = 'none';

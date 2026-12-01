@@ -23,7 +23,7 @@ export const GROUPS = {
        'smoke_keyboard.mjs', 'smoke_pseudo.mjs', 'smoke_firstrun.mjs', 'smoke_recovery.mjs', 'smoke_sw_update.mjs', 'smoke_shell_offline.mjs', 'smoke_notification_navigation.mjs', 'smoke_owner_claim.mjs'],
   // Two gateways talking to each other: friend requests, E2E DMs, reactions,
   // linked devices, calls, two tabs of one account.
-  'cross-gateway': ['smoke_federation.mjs', 'smoke_dm_history.mjs', 'smoke_dm_reaction.mjs',
+  'cross-gateway': ['smoke_federation.mjs', 'smoke_contact_entry.mjs', 'smoke_dm_history.mjs', 'smoke_dm_reaction.mjs',
                     'smoke_call.mjs', 'smoke_pairing.mjs', 'smoke_tabs.mjs', 'smoke_native_forward.mjs'],
   // Independent required native tiers, plus the full interaction gate.
   'native-references': ['native-references'],

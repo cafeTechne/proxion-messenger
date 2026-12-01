@@ -1,13 +1,21 @@
 import { t } from './i18n.js';
 import { contactAddressFromInput, contactInputKind } from './invite.js';
 import { isDmPeerWebId } from './webdm.js';
+import { friendlyErrorKey } from './errors.js';
+
+const REQUEST_ERRORS = {
+    invalid_address: 'error.fr.invalid_address', delivery_failed: 'error.fr.delivery_failed',
+    invalid_signature: 'error.fr.invalid_signature', expired: 'error.fr.expired', invite_not_found: 'error.fr.invite_not_found',
+    contact_revoked: 'error.fr.contact_revoked', cannot_add_self: 'error.fr.cannot_add_self',
+};
 
 // One form intent owns its async work. A replacement account, socket or dialog
 // cannot inherit its navigation, requests, busy state or delayed feedback.
-export function createContactEntry({ getContext, getMode, getPurpose, getSocket, getFriends,
-    canLookupWebId, lookupWebId, openWebId, discoverPeer, setPendingRequest, showToast,
-    document: doc = globalThis.document, delay = setTimeout }) {
-    let generation = 0, active = null;
+export function createContactEntry({ getContext, getAccountContext = getContext, getMode, getPurpose, getSocket, getFriends,
+    canLookupWebId, lookupWebId, openWebId, discoverPeer, setPendingRequest = () => {}, showToast,
+    document: doc = globalThis.document, delay = setTimeout, requestId = () => crypto.randomUUID() }) {
+    let generation = 0, active = null, pendingRequest = null;
+    const sent = new Map(), ambiguous = new WeakSet();
     const element = id => doc.getElementById(id);
     const matches = intent => intent.generation === generation && intent.context === getContext()
         && intent.socket === getSocket() && intent.mode === getMode() && intent.purpose === getPurpose()
@@ -16,7 +24,48 @@ export function createContactEntry({ getContext, getMode, getPurpose, getSocket,
         const button = element('add-peer-submit-btn'); button.disabled = value;
         if (key) button.textContent = t(key);
     }
-    function reset() { ++generation; active = null; busy(false); setPendingRequest(false); }
+    function reset() {
+        if (pendingRequest) ambiguous.add(pendingRequest.socket);
+        ++generation; active = null; pendingRequest = null; busy(false); setPendingRequest(false);
+    }
+    function responseRecord(event) {
+        if (event.request_id != null) return sent.get(event.request_id);
+        const record = pendingRequest;
+        if (!record || ambiguous.has(record.socket)) return null;
+        if (event.type === 'friend_request_sent' && event.target_address !== record.target
+            && event.target_did !== record.target.slice(0, record.target.lastIndexOf('@'))) return null;
+        return record;
+    }
+    function owned(record) { return record && !record.settled && record.account === getAccountContext() && record.socket === getSocket(); }
+    function acknowledge(event) {
+        if (event?.type !== 'friend_request_sent') return false;
+        const record = responseRecord(event);
+        if (!owned(record)) return false;
+        record.settled = true;
+        if (record === pendingRequest) {
+            pendingRequest = null; setPendingRequest(false);
+            if (matches(record.intent)) { busy(false, 'contact.sendRequest'); element('add-peer-modal').style.display = 'none'; }
+        }
+        return true;
+    }
+    function failed(event) {
+        if (event?.type !== 'error') return false;
+        const record = responseRecord(event);
+        const tagged = event.cmd === 'send_friend_request';
+        if (!tagged && (event.cmd || !REQUEST_ERRORS[event.message] || !record)) return false;
+        if (owned(record)) {
+            record.settled = true;
+            if (record === pendingRequest) {
+                pendingRequest = null; setPendingRequest(false);
+                if (matches(record.intent)) {
+                    busy(false, 'contact.sendRequest');
+                    const error = element('add-peer-error'); error.style.color = '';
+                    error.textContent = t(REQUEST_ERRORS[event.message] || friendlyErrorKey(event.message));
+                }
+            }
+        }
+        return true;
+    }
     function submit() {
         if (active && matches(active)) return active.promise;
         if (element('add-peer-submit-btn').disabled) return Promise.resolve(false);
@@ -80,12 +129,18 @@ export function createContactEntry({ getContext, getMode, getPurpose, getSocket,
         }
         if (!matches(intent) || intent.socket.readyState !== 1) return false;
         busy(true, 'contact.sending'); setPendingRequest(true);
-        if (raw.includes('@')) intent.socket.send(JSON.stringify({ cmd: 'send_friend_request', target_address: raw }));
+        if (raw.includes('@')) {
+            const id = requestId(), record = { intent, target: raw, socket: intent.socket, account: getAccountContext() };
+            sent.set(id, record); pendingRequest = record;
+            while (sent.size > 100) sent.delete(sent.keys().next().value);
+            try { intent.socket.send(JSON.stringify({ cmd: 'send_friend_request', target_address: raw, request_id: id })); }
+            catch (sendError) { sent.delete(id); pendingRequest = null; throw sendError; }
+        }
         else {
             intent.socket.send(JSON.stringify({ cmd: 'resolve_did', did: raw }));
             setPendingRequest(false); busy(false, 'contact.sendRequest'); element('add-peer-modal').style.display = 'none';
         }
         return true;
     }
-    return { submit, reset };
+    return { submit, reset, acknowledge, failed };
 }

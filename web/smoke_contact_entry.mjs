@@ -23,7 +23,8 @@ try {
                     super(...args);
                     super.addEventListener('message', event => {
                         let data; try { data = JSON.parse(event.data); } catch { return; }
-                        if (window.__holdContactDiscovery && data.type === 'peer_discovered') {
+                        if (window.__holdContactDiscovery && data.type === 'peer_discovered'
+                            || window.__holdContactAck && data.type === 'friend_request_sent') {
                             event.stopImmediatePropagation(); window.__heldDiscovery.push({ socket: this, data: event.data });
                         }
                     });
@@ -54,8 +55,39 @@ try {
     assert.equal(await a.$eval('#add-peer-input', input => input.value), 'replacement draft');
     assert.equal(await a.$eval('#add-peer-modal', modal => modal.style.display), 'flex');
     console.log('  ✓ cancelled discovery cannot send a request or replace the reopened dialog');
+    step = 'out-of-order-discovery'; console.log(step);
     await a.click('#add-peer-cancel-btn'); await a.click('#add-peer-btn'); await a.type('#add-peer-input', address);
-    await a.click('#add-peer-submit-btn');
+    await a.evaluate(() => { window.__holdContactDiscovery = true; document.getElementById('add-peer-submit-btn').click(); });
+    await a.waitForFunction(() => window.__heldDiscovery.length === 1, { polling: 200 });
+    await a.click('#add-peer-cancel-btn'); await a.click('#add-peer-btn'); await a.type('#add-peer-input', address); await a.click('#add-peer-submit-btn');
+    await a.waitForFunction(() => window.__heldDiscovery.length === 2, { polling: 200 });
+    await a.evaluate(() => {
+        window.__holdContactDiscovery = false;
+        const old = window.__heldDiscovery.shift(); old.socket.dispatchEvent(new MessageEvent('message', { data: old.data }));
+        window.__holdContactDiscovery = true;
+    });
+    assert.equal(await a.evaluate(() => window.__contactCommands.filter(command => command.cmd === 'send_friend_request').length), 0,
+        'an old response cannot complete the replacement discovery');
+    assert(await a.$eval('#add-peer-submit-btn', button => button.disabled));
+    await a.evaluate(() => {
+        window.__holdContactDiscovery = false; window.__holdContactAck = true;
+        const fresh = window.__heldDiscovery.shift();
+        if (!JSON.parse(fresh.data).request_id) throw Error('Gateway discovery omitted the operation ID');
+        fresh.socket.dispatchEvent(new MessageEvent('message', { data: fresh.data }));
+    });
+    await a.waitForFunction(() => window.__heldDiscovery.some(row => JSON.parse(row.data).type === 'friend_request_sent'), { polling: 200 });
+    step = 'late-acknowledgement'; console.log(step);
+    await a.click('#add-peer-cancel-btn'); await a.click('#add-peer-btn'); await a.type('#add-peer-input', 'new acknowledgement draft');
+    await a.evaluate(() => {
+        window.__holdContactAck = false;
+        const ack = window.__heldDiscovery.shift();
+        if (!JSON.parse(ack.data).request_id) throw Error('Gateway acknowledgement omitted the operation ID');
+        ack.socket.dispatchEvent(new MessageEvent('message', { data: ack.data }));
+    });
+    assert.equal(await a.$eval('#add-peer-modal', modal => modal.style.display), 'flex');
+    assert.equal(await a.$eval('#add-peer-input', input => input.value), 'new acknowledgement draft');
+    await a.click('#add-peer-cancel-btn');
+    console.log('  ✓ out-of-order discovery and acknowledgements preserve the replacement dialog');
     step = 'fresh-request'; console.log(step); await b.bringToFront();
     await b.waitForFunction(() => !!document.querySelector('#friend-request-list li [data-fr-action="accept"]'), { timeout: 20000, polling: 200 });
     await b.click('#friend-request-list li [data-fr-action="accept"]');

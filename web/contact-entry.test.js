@@ -10,7 +10,7 @@ function harness(mode = 'gateway', raw = BOB) {
     const lookup = deferred(), discovery = deferred(), timers = [], firstSocket = { readyState: 1, send: vi.fn() }, secondSocket = { readyState: 1, send: vi.fn() };
     let socket = firstSocket;
     friends = { view: () => ({ ready: true }), request: vi.fn(async () => ({ ok: true })), stateFor: () => ({ queued: false }) };
-    const deps = { getContext: () => JSON.stringify([scope, dialog]), getMode: () => currentMode, getPurpose: () => purpose,
+    const deps = { getContext: () => JSON.stringify([scope, dialog]), getAccountContext: () => scope, getMode: () => currentMode, getPurpose: () => purpose,
         getSocket: () => socket, getFriends: () => friends, canLookupWebId: vi.fn(() => true), lookupWebId: vi.fn(() => lookup.promise),
         openWebId: vi.fn(), discoverPeer: vi.fn(() => discovery.promise), setPendingRequest: vi.fn(), showToast: vi.fn(),
         document: { getElementById: id => elements[id] }, delay: fn => timers.push(fn) };
@@ -67,7 +67,7 @@ it('keeps invalid gateway addresses in the dialog without sending', async () => 
 });
 it('sends a current discovered address once and leaves pending acknowledgement busy', async () => {
     const h=harness('gateway',ADDRESS), pending=h.submit(); h.discovery.resolve({did:'did:key:bob',display_name:'Bob'}); await pending;
-    expect(h.firstSocket.send).toHaveBeenCalledWith(JSON.stringify({cmd:'send_friend_request',target_address:ADDRESS}));
+    expect(JSON.parse(h.firstSocket.send.mock.calls[0][0])).toMatchObject({cmd:'send_friend_request',target_address:ADDRESS});
     expect(h.elements['add-peer-submit-btn'].disabled).toBe(true); await h.submit(); expect(h.deps.discoverPeer).toHaveBeenCalledOnce();
 });
 it('resolves a short invite before sending the canonical target address', async () => {
@@ -103,4 +103,52 @@ it('ignores a browser friend result after its relationship controller is replace
 it('keeps a refused browser friendship request editable and retryable', async () => {
     const h=harness('web');h.friendPurpose();h.friends.request.mockResolvedValueOnce({ok:false,reason:'blocked'});await h.submit();
     expect(h.elements['add-peer-submit-btn'].disabled).toBe(false);expect(h.elements['add-peer-error'].textContent).not.toBe('');
+});
+async function pendingNative(h) {
+ const pending=h.submit();h.discovery.resolve({did:'did:key:bob'});await pending;
+ return JSON.parse(h.firstSocket.send.mock.calls.at(-1)[0]).request_id;
+}
+it('closes only the current native request acknowledgement and ignores its duplicate',async()=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h),event={type:'friend_request_sent',request_id:id,target_address:ADDRESS};
+ expect(h.acknowledge(event)).toBe(true);expect(h.elements['add-peer-modal'].style.display).toBe('none');expect(h.acknowledge(event)).toBe(false);
+});
+it('keeps acknowledgement of a cancelled same-account request visible without closing the new form',async()=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h);h.reopen();h.elements['add-peer-input'].value='new draft';
+ expect(h.acknowledge({type:'friend_request_sent',request_id:id})).toBe(true);
+ expect(h.elements['add-peer-modal'].style.display).toBe('flex');expect(h.elements['add-peer-input'].value).toBe('new draft');
+});
+it.each(['changeAccount','replaceSocket'])('suppresses request notifications after %s',async change=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h);h[change]();expect(h.acknowledge({type:'friend_request_sent',request_id:id})).toBe(false);
+});
+it('does not accept another request id while its own acknowledgement is pending',async()=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h);expect(h.acknowledge({type:'friend_request_sent',request_id:'other'})).toBe(false);
+ expect(h.elements['add-peer-submit-btn'].disabled).toBe(true);expect(h.acknowledge({type:'friend_request_sent',request_id:id})).toBe(true);
+});
+it('keeps a matching request refusal retryable with inline feedback',async()=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h);
+ expect(h.failed({type:'error',cmd:'send_friend_request',request_id:id,message:'delivery_failed'})).toBe(true);
+ expect(h.elements['add-peer-modal'].style.display).toBe('flex');expect(h.elements['add-peer-submit-btn'].disabled).toBe(false);expect(h.elements['add-peer-error'].textContent).not.toBe('');
+});
+it('does not put an old refusal in a replacement form',async()=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h);h.reopen();h.elements['add-peer-error'].textContent='new failure';
+ expect(h.failed({type:'error',cmd:'send_friend_request',request_id:id,message:'invalid_address'})).toBe(true);
+ expect(h.elements['add-peer-error'].textContent).toBe('new failure');
+});
+it('does not let an older refusal clear the next request busy state',async()=>{
+ const h=harness('gateway',ADDRESS),oldId=await pendingNative(h);h.reopen();const id=await pendingNative(h);
+ h.failed({type:'error',cmd:'send_friend_request',request_id:oldId,message:'delivery_failed'});
+ expect(h.elements['add-peer-submit-btn'].disabled).toBe(true);expect(h.acknowledge({type:'friend_request_sent',request_id:id})).toBe(true);
+});
+it('supports an ordinary legacy acknowledgement before any cancellation',async()=>{
+ const h=harness('gateway',ADDRESS);await pendingNative(h);expect(h.acknowledge({type:'friend_request_sent',target_address:ADDRESS})).toBe(true);
+});
+it('rejects ambiguous legacy acknowledgement after cancellation on that socket',async()=>{
+ const h=harness('gateway',ADDRESS);await pendingNative(h);h.reopen();const id=await pendingNative(h);
+ expect(h.acknowledge({type:'friend_request_sent',target_address:ADDRESS})).toBe(false);expect(h.elements['add-peer-submit-btn'].disabled).toBe(true);
+ expect(h.acknowledge({type:'friend_request_sent',request_id:id})).toBe(true);
+});
+it('does not claim other feature errors or non-acknowledgement events',async()=>{
+ const h=harness('gateway',ADDRESS),id=await pendingNative(h);
+ expect(h.failed({type:'error',cmd:'another_feature',message:'invalid_address'})).toBe(false);
+ expect(h.acknowledge({type:'error',request_id:id})).toBe(false);expect(h.failed({type:'friend_request_sent',request_id:id})).toBe(false);
 });

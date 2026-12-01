@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-32",
-  "last_completed": "REV-31",
+  "active_task": "REV-33",
+  "last_completed": "REV-32",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -49,7 +49,8 @@
     "REV-29",
     "REV-30",
     "REV-31",
-    "REV-32"
+    "REV-32",
+    "REV-33"
   ],
   "tasks": [
     {
@@ -1979,10 +1980,10 @@
     {
       "id": "REV-32",
       "title": "Cancelled contact lookups mutate a replacement dialog or account",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-32.md",
       "order": 45,
-      "implementation_commit": null,
+      "implementation_commit": "d1fbfc4548b27f99899ea8fec19d611649165570",
       "validation": [
         "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending."
       ],
@@ -1997,10 +1998,41 @@
           "utc": "2026-12-01T21:33:21.580835+00:00",
           "operation": "verify",
           "note": "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending."
+        },
+        {
+          "utc": "2026-12-01T21:33:24.329029+00:00",
+          "operation": "commit",
+          "note": "d1fbfc4548b27f99899ea8fec19d611649165570"
         }
       ],
-      "current_action": "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending.",
-      "updated_utc": "2026-12-01T21:33:21.580835+00:00"
+      "current_action": "d1fbfc4548b27f99899ea8fec19d611649165570",
+      "updated_utc": "2026-12-01T21:33:24.329029+00:00"
+    },
+    {
+      "id": "REV-33",
+      "title": "Uncorrelated gateway replies settle replacement contact operations",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-33.md",
+      "order": 46,
+      "implementation_commit": null,
+      "validation": [
+        "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/."
+      ],
+      "next_action": "Reproduce out-of-order discovery and request acknowledgements; bind replies to current request IDs.",
+      "events": [
+        {
+          "utc": "2026-12-01T21:35:14.990400+00:00",
+          "operation": "start",
+          "note": "Reproduce out-of-order discovery, stale request acknowledgement UI and missing gateway correlation before adding scoped reply handling."
+        },
+        {
+          "utc": "2026-12-01T21:45:15.314836+00:00",
+          "operation": "verify",
+          "note": "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/."
+        }
+      ],
+      "current_action": "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/.",
+      "updated_utc": "2026-12-01T21:45:15.314836+00:00"
     }
   ],
   "final_acceptance": {

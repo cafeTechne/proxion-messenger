@@ -21,6 +21,14 @@ _VALID_ROLES = frozenset({"owner", "admin", "mod", "member"})
 _TEXT_FIELDS = frozenset({"display_name", "room_name", "name", "status_message", "bot_name", "topic"})
 _CONTROL_CHAR_RE = _re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 
+
+def contact_request_correlation(cmd, data: dict) -> dict:
+    """Echo a bounded client operation ID without changing legacy replies."""
+    request_id = data.get("request_id")
+    if cmd in ("discover_peer", "send_friend_request") and isinstance(request_id, str) and 0 < len(request_id) <= 200:
+        return {"cmd": cmd, "request_id": request_id}
+    return {}
+
 def normalize_text_field(value: str) -> str:
     """NFC normalize and strip control characters from a user-visible text field."""
     normalized = _unicodedata.normalize("NFC", value)

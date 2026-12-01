@@ -11,6 +11,8 @@ Requires on self: _client_webids, _user_presence, _display_names, _store,
 """
 from __future__ import annotations
 
+from .command_validation import contact_request_correlation
+
 from .network import async_validate_url
 import asyncio
 import hashlib
@@ -3068,9 +3070,10 @@ class MiscHandlerMixin:
 
     async def _handle_discover_peer(self, websocket, data: dict) -> None:
         """Resolve a peer's Proxion address to their gateway info."""
+        correlation = contact_request_correlation("discover_peer", data)
         address = data.get("address", "").strip()
         if not address:
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error", "code": "missing_address", "message": "address required",
             }))
             return
@@ -3079,7 +3082,7 @@ class MiscHandlerMixin:
             address = await self._resolve_short_invite(address)
         result = await self._discover_peer_gateway(address) if address else None
         if not result:
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error", "code": "peer_not_found",
                 "message": "Could not reach peer gateway — check the address and try again.",
             }))
@@ -3094,7 +3097,7 @@ class MiscHandlerMixin:
         except Exception:
             pass
 
-        await websocket.send(json.dumps({
+        await websocket.send(json.dumps({**correlation,
             "type": "peer_discovered",
             "did": discovered_did,
             "gateway_http_url": result.get("gateway_http_url", ""),

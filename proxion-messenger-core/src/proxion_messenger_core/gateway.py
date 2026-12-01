@@ -38,7 +38,7 @@ from ._gateway_podbridge import PodBridgeMixin
 from ._gateway_owner import OwnerMixin
 from .linkpreview import is_safe_url
 from .relay import _validate_relay_target as _is_safe_gateway_url
-from .command_validation import (validate_command_payload, SchemaError, AUTH_RATE_COMMANDS, HEAVY_COMMANDS,
+from .command_validation import (contact_request_correlation, validate_command_payload, SchemaError, AUTH_RATE_COMMANDS, HEAVY_COMMANDS,
                                  SNAPSHOT_READ_COMMANDS)
 from .security_policy import get_policy
 
@@ -1325,6 +1325,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 pass
             return
         cmd = data.get("cmd", "")
+        _contact = contact_request_correlation(cmd, data)
         _RATE_EXEMPT = {"ping", "pong"}
         # pair_submit / pair_cancel are sent by a NOT-yet-registered new device
         # (it has no account identity until it receives the delegation cert), so
@@ -1342,15 +1343,15 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         # Call signaling: its own budget (see _check_signal_rate_limit).
         if cmd in self._SIGNAL_RATE_COMMANDS:
             if not self._check_signal_rate_limit(websocket):
-                await websocket.send(json.dumps({"type": "error", "code": "E_RATE", "message": "rate_limited"}))
+                await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited"}))
                 return
         elif cmd in ("file_chunk", "native_media_part", "native_media_fetch"):
             if not self._check_file_chunk_rate_limit(websocket):
                 if cmd in ("native_media_part", "native_media_fetch"):
-                    await websocket.send(json.dumps({"type": "error", "code": "E_RATE", "message": "rate_limited",
+                    await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited",
                         "cmd": cmd, "seq": data.get("seq"), **_mid}))
                 else:
-                    await websocket.send(json.dumps({"type": "file_send_failed", "file_id": data.get("file_id", ""),
+                    await websocket.send(json.dumps({**_contact, "type": "file_send_failed", "file_id": data.get("file_id", ""),
                                                      "reason": "rate_limited"}))
                 return
         # Pod bridge: its own budget, enforced in the handlers (_gateway_podbridge),
@@ -1361,23 +1362,23 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         # refusal names the command so the client can retry it.
         elif cmd in SNAPSHOT_READ_COMMANDS:
             if not self._check_read_rate_limit(websocket):
-                await websocket.send(json.dumps({
+                await websocket.send(json.dumps({**_contact,
                     "type": "error", "code": "E_RATE", "message": "rate_limited", "cmd": cmd,
                     "retry_after": self._rate_retry_after(self._rate_read_counters, websocket)}))
                 return
         # Global rate limit: 60 cmd per 10s
         elif cmd not in _RATE_EXEMPT and not self._check_ws_rate_limit(websocket):
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**_contact,
                 "type": "error", "code": "E_RATE", "message": "rate_limited", "cmd": cmd,
                 "retry_after": self._rate_retry_after(self._rate_counters, websocket), **_mid}))
             return
         # Auth-specific limit: 5/min
         if cmd in AUTH_RATE_COMMANDS and not self._check_auth_rate_limit(websocket):
-            await websocket.send(json.dumps({"type": "error", "code": "E_RATE", "message": "rate_limited"}))
+            await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited"}))
             return
         # Heavy command limit: 10/min
         if cmd in HEAVY_COMMANDS and not self._check_heavy_rate_limit(websocket):
-            await websocket.send(json.dumps({"type": "error", "code": "E_RATE", "message": "rate_limited",
+            await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited",
                                              "cmd": cmd, **_mid}))
             return
 
@@ -1387,7 +1388,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
 
         # Heartbeat (web/connection.js): any reply proves the socket is alive.
         if cmd == "ping":
-            await websocket.send(json.dumps({"type": "pong"}))
+            await websocket.send(json.dumps({**_contact, "type": "pong"}))
             return
 
         # R1: Reject commands from unregistered clients; internal stubs bypass.
@@ -1396,7 +1397,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         is_internal = websocket in self._system_ws or isinstance(websocket, getattr(self, "_NullWs", type(None)))
         if cmd not in _AUTH_EXEMPT and websocket not in self._client_webids and not is_internal:
             logger.warning("Rejecting unauthenticated command '%s' from %s", cmd, websocket)
-            await websocket.send(json.dumps({"type": "error", "message": "Not registered"}))
+            await websocket.send(json.dumps({**_contact, "type": "error", "message": "Not registered"}))
             return
 
         # Schema validation (after auth — unregistered clients get "Not registered" not schema errors)
@@ -1404,7 +1405,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             validate_command_payload(cmd, data)
         except SchemaError as _se:
             logger.warning("Schema error cmd=%s: %s", cmd, _se)
-            await websocket.send(json.dumps({"type": "error", "code": "E_SCHEMA", "message": "invalid payload"}))
+            await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_SCHEMA", "message": "invalid payload"}))
             if self._store:
                 _ip = (self._session_meta.get(websocket) or {}).get("ip_addr", "")
                 _webid = self._client_webids.get(websocket, "")
@@ -1421,7 +1422,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         if blocked_when_locked(cmd) and websocket in self._client_webids:
             _sender_wid = self._client_webids[websocket]
             if _sender_wid in getattr(self, "_revoked_dids", set()):
-                await websocket.send(json.dumps({
+                await websocket.send(json.dumps({**_contact,
                     "type": "error", "code": "E_REVOKED",
                     "message": "identity_revoked",
                 }))
@@ -1445,7 +1446,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             _caller_webid_pol = _owner_did_pol
         _pol_decision = get_policy().evaluate_ws_command(cmd, _caller_webid_pol, _owner_did_pol)
         if not _pol_decision.allow:
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**_contact,
                 "type": "error",
                 "code": _pol_decision.deny_code or "E_FORBIDDEN",
                 "message": _pol_decision.deny_reason or "policy_deny",
@@ -1474,13 +1475,13 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 from .authz import is_room_member, is_room_owner
                 if cmd in _ROOM_MEMBER_CMDS:
                     if not is_room_member(self._store, self._local_rooms, _room_id_acl, _caller_webid_acl, websocket):
-                        await websocket.send(json.dumps({
+                        await websocket.send(json.dumps({**_contact,
                             "type": "error", "code": "E_FORBIDDEN", "message": "not_room_member", **_mid,
                         }))
                         return
                 if cmd in _ROOM_OWNER_CMDS:
                     if not is_room_owner(self._store, self._local_rooms, _room_id_acl, _caller_webid_acl):
-                        await websocket.send(json.dumps({
+                        await websocket.send(json.dumps({**_contact,
                             "type": "error", "code": "E_FORBIDDEN", "message": "not_room_owner",
                         }))
                         return
@@ -1490,7 +1491,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             if _thread_id_acl and not _thread_id_acl.startswith("room-"):
                 from .authz import is_dm_participant
                 if not is_dm_participant(self._store, _thread_id_acl, _caller_webid_acl):
-                    await websocket.send(json.dumps({
+                    await websocket.send(json.dumps({**_contact,
                         "type": "error", "code": "E_FORBIDDEN", "message": "not_dm_participant",
                     }))
                     return
@@ -1499,14 +1500,14 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         import os as _os_sm
         if _os_sm.environ.get("PROXION_SAFE_MODE") == "1":
             if blocked_when_locked(cmd):
-                await websocket.send(json.dumps({"type": "error", "code": "E_SAFE_MODE", "message": "safe_mode_enabled"}))
+                await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_SAFE_MODE", "message": "safe_mode_enabled"}))
                 return
 
         # R8: DB integrity guard — block mutating WebSocket commands when DB is corrupt
         if self._store and not getattr(self._store, "_integrity_ok", True):
             from .command_validation import MUTATING_COMMANDS as _MUT_CMDS_IC
             if cmd in _MUT_CMDS_IC:
-                await websocket.send(json.dumps({"type": "error", "code": "E_DB_INTEGRITY", "message": "db_integrity_failed"}))
+                await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_DB_INTEGRITY", "message": "db_integrity_failed"}))
                 return
 
         try:
@@ -1516,7 +1517,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 if _op_id and self._store:
                     _prior = self._store.get_operation_result(_op_id)
                     if _prior is not None:
-                        await websocket.send(json.dumps({"type": "send_dm_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
+                        await websocket.send(json.dumps({**_contact, "type": "send_dm_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
                     else:
                         await self._handle_send_dm(websocket, data)
                         self._store.record_operation_result(_op_id, "send_dm", _actor, data.get("device_id"), "ok")
@@ -1530,7 +1531,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 if _op_id and self._store:
                     _prior = self._store.get_operation_result(_op_id)
                     if _prior is not None:
-                        await websocket.send(json.dumps({"type": "send_room_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
+                        await websocket.send(json.dumps({**_contact, "type": "send_room_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
                     else:
                         await self._handle_send_room(websocket, data)
                         self._store.record_operation_result(_op_id, "send_room", _actor, data.get("device_id"), "ok")
@@ -1661,7 +1662,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 if _op_id and self._store:
                     _prior = self._store.get_operation_result(_op_id)
                     if _prior is not None:
-                        await websocket.send(json.dumps({"type": "distribute_sender_key_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
+                        await websocket.send(json.dumps({**_contact, "type": "distribute_sender_key_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
                     else:
                         await self._handle_distribute_sender_key(websocket, data)
                         self._store.record_operation_result(_op_id, "distribute_sender_key", _actor, data.get("device_id"), "ok")
@@ -2010,7 +2011,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 await self._handle_get_recovery_drill_report(websocket, data)
             else:
                 logger.warning(f"Unknown command: {cmd}")
-                await websocket.send(json.dumps({"type": "error", "message": f"Unknown command: {cmd}"}))
+                await websocket.send(json.dumps({**_contact, "type": "error", "message": f"Unknown command: {cmd}"}))
 
         except Exception as exc:
             # A client closing its tab mid-command is not a gateway error: the
@@ -2027,17 +2028,18 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                         or cmd == "send_file" and data.get("native_media_v") == 1):
                     await self._native_storage_refusal(websocket, data, cmd)
                     return
-                await websocket.send(json.dumps({"type": "error", "code": "E_INTERNAL", "message": "internal error"}))
+                await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_INTERNAL", "message": "internal error"}))
             except Exception:
                 pass  # socket may have died between the failure and the reply
 
     async def _handle_send_friend_request(self, websocket, data: dict):
         """Handle send_friend_request command."""
+        correlation = contact_request_correlation("send_friend_request", data)
         target_address = data.get("target_address", "")
         
         # Split on last @
         if "@" not in target_address:
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error", "message": "invalid_address",
                 "detail": "Expected format: did:key:…@wss://gateway or did:key:…@https://gateway",
             }))
@@ -2048,7 +2050,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         target_gateway_url = target_address[last_at + 1:]
 
         if not target_did or not target_gateway_url:
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error", "message": "invalid_address",
                 "detail": "Expected format: did:key:…@wss://gateway or did:key:…@https://gateway",
             }))
@@ -2061,7 +2063,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             target_pub_hex = target_pub_bytes.hex()
         except Exception as exc:
             logger.warning(f"Failed to parse DID {target_did}: {exc}")
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error", "message": "invalid_address",
                 "detail": f"Could not parse DID '{target_did}' — check the address and try again.",
             }))
@@ -2070,7 +2072,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         # Our own address: the invite would land in our own request list as a
         # request "from" ourselves.
         if target_did == self._own_gateway_did():
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error", "message": "cannot_add_self",
                 "detail": "That is your own address.",
             }))
@@ -2103,7 +2105,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         # POST invite to target gateway — accept both http:// and ws:// target URLs
         http_target = target_gateway_url.replace("wss://", "https://").replace("ws://", "http://")
         if not (await async_validate_url(_is_safe_gateway_url, http_target)):
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error",
                 "message": "invalid_address",
                 "detail": "Target gateway URL resolves to a private or disallowed address.",
@@ -2112,7 +2114,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         # R7: HTTPS enforcement for federation endpoints
         if not os.environ.get("PROXION_ALLOW_INSECURE_FEDERATION") == "1":
             if http_target.startswith("http://"):
-                await websocket.send(json.dumps({
+                await websocket.send(json.dumps({**correlation,
                     "type": "error",
                     "message": "insecure_federation_endpoint",
                     "detail": "Federation endpoints must use HTTPS. Set PROXION_ALLOW_INSECURE_FEDERATION=1 to override.",
@@ -2121,7 +2123,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
         from .network import async_safe_post
         sent = await async_safe_post(f"{http_target}/invite", invite.to_dict())
         if not sent and not self._store:
-            await websocket.send(json.dumps({
+            await websocket.send(json.dumps({**correlation,
                 "type": "error",
                 "message": "delivery_failed",
                 "detail": f"Could not reach {http_target} — check the address and try again.",
@@ -2144,7 +2146,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                  "_q_sender": ""},
                 expires_at=invite.expires_at)
 
-        await websocket.send(json.dumps({
+        await websocket.send(json.dumps({**correlation,
             "type": "friend_request_sent",
             "invitation_id": invite.invitation_id,
             "target_did": target_did,
