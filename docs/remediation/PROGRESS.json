@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-29",
-  "last_completed": "REV-28",
+  "active_task": null,
+  "last_completed": "REV-29",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1712,14 +1712,15 @@
     {
       "id": "REV-25",
       "title": "An old room voice poll can block a new channel session",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-25.md",
       "order": 38,
       "implementation_commit": "093a1df652bcbdb9128c75dcf8f291831ed7515a",
       "validation": [
-        "Two deterministic failures reproduced stale poll blocking. Poll ownership is now scoped to the lifecycle and late old completion cannot clear a newer lock; an added idle-observation regression also passes. 123 focused tests and the full frontend suite passed (3406 passed, 70 optional skips); lint and whitespace passed. The new real-browser held-request rejoin check exposed a separate stale remote-peer-session offer rejection. Preserve that failure in artifacts/remediation/REV-25/browser.log and address it as REV-26 before cumulative browser acceptance."
+        "Two deterministic failures reproduced stale poll blocking. Poll ownership is now scoped to the lifecycle and late old completion cannot clear a newer lock; an added idle-observation regression also passes. 123 focused tests and the full frontend suite passed (3406 passed, 70 optional skips); lint and whitespace passed. The new real-browser held-request rejoin check exposed a separate stale remote-peer-session offer rejection. Preserve that failure in artifacts/remediation/REV-25/browser.log and address it as REV-26 before cumulative browser acceptance.",
+        "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Reproduce delayed polls crossing leave and rejoin, then scope polling ownership to the active lifecycle.",
+      "next_action": "Bounded local item complete; retain the recorded external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T19:16:40.766180+00:00",
@@ -1735,22 +1736,28 @@
           "utc": "2026-12-01T19:21:20.201613+00:00",
           "operation": "commit",
           "note": "093a1df652bcbdb9128c75dcf8f291831ed7515a"
+        },
+        {
+          "utc": "2026-12-01T19:58:54.108829+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "093a1df652bcbdb9128c75dcf8f291831ed7515a",
-      "updated_utc": "2026-12-01T19:21:20.201613+00:00"
+      "current_action": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T19:58:54.108829+00:00"
     },
     {
       "id": "REV-26",
       "title": "Cached voice peer sessions discard a returning participant\u2019s offer",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-26.md",
       "order": 39,
       "implementation_commit": "4d10b160dca597f92051e73f258eb79e91c84808",
       "validation": [
-        "Both new stale-peer tests failed before the fix and now pass. A changed sender session triggers authoritative presence refresh; early signed packets wait only for a matching session and cannot loop through the waiting queue. All 125 focused checks passed. The real held-request rejoin journey now restores three-way audio, then passes camera, screen, removal and reload under WAC; ACP also restored the held-request mesh and is finishing its reload check. Evidence: artifacts/remediation/REV-26/. Final broad acceptance remains pending."
+        "Both new stale-peer tests failed before the fix and now pass. A changed sender session triggers authoritative presence refresh; early signed packets wait only for a matching session and cannot loop through the waiting queue. All 125 focused checks passed. The real held-request rejoin journey now restores three-way audio, then passes camera, screen, removal and reload under WAC; ACP also restored the held-request mesh and is finishing its reload check. Evidence: artifacts/remediation/REV-26/. Final broad acceptance remains pending.",
+        "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Reproduce returning-caller offers against a cached old session, then refresh and queue only session-bound control traffic.",
+      "next_action": "Bounded local item complete; retain the recorded external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T19:21:53.457544+00:00",
@@ -1766,22 +1773,28 @@
           "utc": "2026-12-01T19:24:08.739509+00:00",
           "operation": "commit",
           "note": "4d10b160dca597f92051e73f258eb79e91c84808"
+        },
+        {
+          "utc": "2026-12-01T19:58:54.108829+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "4d10b160dca597f92051e73f258eb79e91c84808",
-      "updated_utc": "2026-12-01T19:24:08.739509+00:00"
+      "current_action": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T19:58:54.108829+00:00"
     },
     {
       "id": "REV-27",
       "title": "Camera controls replace an active screen share",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-27.md",
       "order": 40,
       "implementation_commit": "3ddd81878c724352e76201d1d03beb17e1420ae9",
       "validation": [
-        "Three camera/source regressions and a separate group/one-to-one control interaction failed before the fixes. Camera toggles now preserve screen sender ownership, and one-to-one control refresh no longer stops group sharing. All 191 focused media/lifecycle tests pass. The real three-browser journey verifies the actual screen track remains on every sender through camera on/off, then stopping sharing restores the current camera; full WAC journey passes. Evidence: artifacts/remediation/REV-27/. Shared native and Solid regression groups continue in the background."
+        "Three camera/source regressions and a separate group/one-to-one control interaction failed before the fixes. Camera toggles now preserve screen sender ownership, and one-to-one control refresh no longer stops group sharing. All 191 focused media/lifecycle tests pass. The real three-browser journey verifies the actual screen track remains on every sender through camera on/off, then stopping sharing restores the current camera; full WAC journey passes. Evidence: artifacts/remediation/REV-27/. Shared native and Solid regression groups continue in the background.",
+        "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Reproduce camera toggles while screen sharing, preserve the shared track, and verify camera restoration.",
+      "next_action": "Bounded local item complete; retain the recorded external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T19:25:02.117082+00:00",
@@ -1797,22 +1810,28 @@
           "utc": "2026-12-01T19:29:28.952815+00:00",
           "operation": "commit",
           "note": "3ddd81878c724352e76201d1d03beb17e1420ae9"
+        },
+        {
+          "utc": "2026-12-01T19:58:54.108829+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "3ddd81878c724352e76201d1d03beb17e1420ae9",
-      "updated_utc": "2026-12-01T19:29:28.952815+00:00"
+      "current_action": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T19:58:54.108829+00:00"
     },
     {
       "id": "REV-28",
       "title": "The group camera button has a different accessible name from its visible label",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-28.md",
       "order": 41,
       "implementation_commit": "d12e6f94b21b7a35b30329eabc080c640c3f701a",
       "validation": [
-        "The active voice panel failed axe label-content-name-mismatch before the fix. Its camera accessible name now uses the same translated Video key as the visible label, retaining its title and pressed state. The new required voice UI journey passes axe, pointer hit testing, composer visibility and real keyboard navigation at 1280/768/390/320 pixels. A first pointer check ran during the off-canvas sidebar transition; the test now awaits finite drawer animations and preserves its initial diagnostics. The complete room media journey continues; final WAC/ACP acceptance will include the next chat-feed keyboard fix. Evidence: artifacts/remediation/REV-28/."
+        "The active voice panel failed axe label-content-name-mismatch before the fix. Its camera accessible name now uses the same translated Video key as the visible label, retaining its title and pressed state. The new required voice UI journey passes axe, pointer hit testing, composer visibility and real keyboard navigation at 1280/768/390/320 pixels. A first pointer check ran during the off-canvas sidebar transition; the test now awaits finite drawer animations and preserves its initial diagnostics. The complete room media journey continues; final WAC/ACP acceptance will include the next chat-feed keyboard fix. Evidence: artifacts/remediation/REV-28/.",
+        "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Add the active-room voice accessibility journey and align the translated camera control name.",
+      "next_action": "Bounded local item complete; retain the recorded external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T19:29:57.481437+00:00",
@@ -1828,22 +1847,28 @@
           "utc": "2026-12-01T19:34:27.180572+00:00",
           "operation": "commit",
           "note": "d12e6f94b21b7a35b30329eabc080c640c3f701a"
+        },
+        {
+          "utc": "2026-12-01T19:58:54.108829+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "d12e6f94b21b7a35b30329eabc080c640c3f701a",
-      "updated_utc": "2026-12-01T19:34:27.180572+00:00"
+      "current_action": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T19:58:54.108829+00:00"
     },
     {
       "id": "REV-29",
       "title": "The compact chat feed cannot be scrolled with the keyboard",
-      "state": "focused_verified",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-29.md",
       "order": 42,
-      "implementation_commit": null,
+      "implementation_commit": "48eaa7c1bcfd0bcab3777a248a2e9eb9def0eec5",
       "validation": [
-        "The full active-room page reproduced scrollable-region-focusable at 320 pixels before the fix. The chat log is now keyboard reachable while retaining its log/live-announcement semantics. The required browser journey passes full-page axe, hit testing and composer visibility at 1280/768/390/320 pixels, then uses real Tab/Space/PageDown events to mute, navigate controls and scroll the compact log. Full frontend passed: 3412 tests, 70 optional skips. Evidence: artifacts/remediation/REV-29/ and artifacts/remediation/voice-followup/frontend.json. Final complete WAC/ACP and shared regressions remain pending."
+        "The full active-room page reproduced scrollable-region-focusable at 320 pixels before the fix. The chat log is now keyboard reachable while retaining its log/live-announcement semantics. The required browser journey passes full-page axe, hit testing and composer visibility at 1280/768/390/320 pixels, then uses real Tab/Space/PageDown events to mute, navigate controls and scroll the compact log. Full frontend passed: 3412 tests, 70 optional skips. Evidence: artifacts/remediation/REV-29/ and artifacts/remediation/voice-followup/frontend.json. Final complete WAC/ACP and shared regressions remain pending.",
+        "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Exercise the complete active room page at phone widths and verify keyboard focus and scrolling in the chat log.",
+      "next_action": "Bounded local item complete; retain the recorded external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T19:35:04.040008+00:00",
@@ -1854,10 +1879,20 @@
           "utc": "2026-12-01T19:37:34.323257+00:00",
           "operation": "verify",
           "note": "The full active-room page reproduced scrollable-region-focusable at 320 pixels before the fix. The chat log is now keyboard reachable while retaining its log/live-announcement semantics. The required browser journey passes full-page axe, hit testing and composer visibility at 1280/768/390/320 pixels, then uses real Tab/Space/PageDown events to mute, navigate controls and scroll the compact log. Full frontend passed: 3412 tests, 70 optional skips. Evidence: artifacts/remediation/REV-29/ and artifacts/remediation/voice-followup/frontend.json. Final complete WAC/ACP and shared regressions remain pending."
+        },
+        {
+          "utc": "2026-12-01T19:37:36.886155+00:00",
+          "operation": "commit",
+          "note": "48eaa7c1bcfd0bcab3777a248a2e9eb9def0eec5"
+        },
+        {
+          "utc": "2026-12-01T19:58:54.108829+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "The full active-room page reproduced scrollable-region-focusable at 320 pixels before the fix. The chat log is now keyboard reachable while retaining its log/live-announcement semantics. The required browser journey passes full-page axe, hit testing and composer visibility at 1280/768/390/320 pixels, then uses real Tab/Space/PageDown events to mute, navigate controls and scroll the compact log. Full frontend passed: 3412 tests, 70 optional skips. Evidence: artifacts/remediation/REV-29/ and artifacts/remediation/voice-followup/frontend.json. Final complete WAC/ACP and shared regressions remain pending.",
-      "updated_utc": "2026-12-01T19:37:34.323257+00:00"
+      "current_action": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T19:58:54.108829+00:00"
     }
   ],
   "final_acceptance": {
@@ -1921,5 +1956,18 @@
     "record": "docs/acceptance/room-voice-69328e1.json",
     "all_required_cases_have_passing_results": true,
     "initial_failures_retained": true
+  },
+  "voice_ux_followup": {
+    "commit": "93f5d0b2c8f23dceb4a2f12c2143860f9646b96a",
+    "record": "docs/acceptance/voice-ux-followup-93f5d0b.json",
+    "all_required_cases_have_passing_results": true,
+    "initial_failures_retained": true,
+    "completed_ids": [
+      "REV-25",
+      "REV-26",
+      "REV-27",
+      "REV-28",
+      "REV-29"
+    ]
   }
 }

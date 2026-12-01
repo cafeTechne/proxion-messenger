@@ -45,6 +45,11 @@ identified; completed work is not replayed automatically.
 | 35 | [REV-23: Presence publication state survives account changes](REV-23.md) | completed_local |
 | 36 | [REV-24: Late member responses replace the active room roster](REV-24.md) | completed_local |
 | 37 | [FEAT-01: Group voice channels in Solid browser rooms](FEAT-01.md) | completed_local |
+| 38 | [REV-25: Old voice polls block a new session](REV-25.md) | completed_local |
+| 39 | [REV-26: Cached peer sessions discard a returning caller](REV-26.md) | completed_local |
+| 40 | [REV-27: Camera controls replace screen sharing](REV-27.md) | completed_local |
+| 41 | [REV-28: Camera accessible name differs from its label](REV-28.md) | completed_local |
+| 42 | [REV-29: Compact chat feed cannot scroll with the keyboard](REV-29.md) | completed_local |
 
 Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
 with zero warnings, and all 41 required browser cases. Optional unit/integration
@@ -75,8 +80,8 @@ CI. All 42 required browser cases have passing results across the recorded
 checkpoints, including the WAC room-profile follow-up. The initial failure stays
 in the evidence. Current Firefox HTTPS sign-in, invite copy, posting and room
 reload also passed. The backend was unchanged; its prior acceptance is linked
-rather than counted as a new run. Thirty bounded items are locally complete,
-with the same six external/design gaps still open.
+rather than counted as a new run. That checkpoint closed thirty bounded items
+locally, with six external/design gaps still open.
 
 The requested [browser room voice feature](FEAT-01.md) adds one drop-in channel
 per Solid room for up to eight people, with mute, camera and screen sharing where
@@ -85,8 +90,20 @@ records 3,403 frontend tests, 22 live Solid cases and passing results for all 44
 required browser cases across the documented checkpoints. Both committed-source
 WAC/ACP journeys verify audio actually playing, decoded video, reconnect, access
 removal and explicit rejoin after reload. The initial media failures remain in the
-evidence. Thirty-one bounded items are now locally complete; the same six gaps
-remain open.
+evidence. That feature checkpoint closed thirty-one bounded items locally; the
+same six gaps remained open.
+
+The [voice and UI follow-up record](../acceptance/voice-ux-followup-93f5d0b.json)
+closes two rejoin failures, camera/screen interference, the camera accessible name
+and compact chat keyboard scrolling. Nine new unit regressions bring the frontend
+to 3,412 passing tests; 22 live Solid cases and all 44 required browser cases have
+passing results across the recorded checkpoints. Final WAC/ACP journeys cover
+capture errors, failed-join cleanup and retry, simultaneous room text and voice,
+screen/camera source restoration, removal and reload. Both permission models also
+pass full-page accessibility and control/composer checks at four widths, with real
+keyboard interaction. Current Firefox HTTPS sign-in/reload, general keyboard and
+axe journeys pass. Initial product and fixture failures remain in the evidence.
+Thirty-six bounded items are locally complete, with the same six gaps open.
 
 `completed_local` closes the bounded item. GAP-04/05 preserve the original MVP
 exclusions; FEAT-01 adds browser room voice. GAP-10 adds diagnostics; its historical
