@@ -1,6 +1,6 @@
 # GAP-09: Python/Rust advisories and packaged desktop
 
-Status: needs_external_evidence. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 30. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -56,7 +56,7 @@ New native publication now runs the same audit against each platform's installed
 Python inputs and the locked Rust graph, retains its report and fails on advisory
 records or incomplete lookup. The current native graph is not cleared for a new
 release. Do not hand-edit lock versions or force a Tauri major upgrade without
-compiling, startup, updater and keychain checks. This workspace has no Rust
+compiling, startup, updater and keychain checks. The initial audit had no Rust
 toolchain or physical desktop release environment; supported dependency upgrades,
 actual binary SBOM and installer/update/rollback evidence remain open. Browser
 Pages publication is independent of this native-release gate.
@@ -66,3 +66,26 @@ Pages publication is independent of this native-release gate.
 - 2026-11-30T15:17:32.692827+00:00: commit: a90103bf64d00a29f31421a3caec640f243fed9e
 
 - 2026-11-30T15:17:32.725370+00:00: external: Local input audit completed, but the Rust graph has unresolved records and is not cleared for a new native release. Rust build/applicability upgrades, non-registry source review, release-binary SBOM and physical installer/updater/keychain evidence remain unavailable. Native publication is gated.
+
+- 2026-12-01T01:00:17.461102+00:00: start: Provision an isolated Rust toolchain and resolve compatible locked dependency updates before considering any native API migration.
+
+- 2026-12-01T01:01:37.644042+00:00: action: Rust 1.100.1 is available under /tmp. Ask Cargo to resolve patched rustix 1.1.6, URL 2.5.9 and Tokio 1.53.3 with the existing Tauri APIs, then inspect the lockfile diff.
+
+## Compatible patch follow-up
+
+Cargo updated rustix to 1.1.6, URL to 2.5.9, its form_urlencoded dependency to
+1.2.3, and Tokio to 1.53.3. Locked metadata resolves and the three patched crates
+compile with the resolved Linux features. Both git plugin commits are unchanged.
+Cargo also resolved several existing Windows dependency edges; Windows build
+acceptance remains open.
+
+The exact-version advisory query completed again. Sixteen locked Rust versions
+retain records, down from nineteen. The full desktop check stopped at missing
+pkg-config/OpenSSL development prerequisites. The isolated Rust toolchain does
+not provide the system libraries or physical release environment. Larger
+dependency/API migrations, binary inventory and installer/updater/keychain
+acceptance remain open, and the native publication gate remains in place.
+
+- 2026-12-01T01:04:35.490712+00:00: action: Cargo resolved four patch packages. Validate the locked native graph, attempt a native check, and re-query exact dependency versions before recording residual release blockers.
+
+- 2026-12-01T01:06:09.162773+00:00: verify: Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/.

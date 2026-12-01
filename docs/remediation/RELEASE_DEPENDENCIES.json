@@ -1,8 +1,8 @@
 {
-  "checked_at": "2026-11-30T15:14:53.502854+00:00",
+  "checked_at": "2026-12-01T01:04:49.085338+00:00",
   "scope": "installed Python environment and all registry packages in Cargo.lock, not release binaries",
   "complete": true,
-  "cargo_lock_sha256": "fc3ccca70e5e644a7c0d90584cda37dba1fa29fca7af3339fd08831e0ca9688f",
+  "cargo_lock_sha256": "198063d4ebeab6e2ca8f4e6571ab14c8900bdcdd98fdcb5c3dc032a0e445ba99",
   "python_packages_queried": 42,
   "python_packages_with_records": 0,
   "rust_package_versions_queried": 590,
@@ -130,20 +130,6 @@
     {
       "package": {
         "ecosystem": "crates.io",
-        "name": "rustix"
-      },
-      "version": "1.1.5",
-      "advisories": [
-        {
-          "id": "RUSTSEC-2026-0486",
-          "modified": "2026-11-11T08:45:02.466292Z"
-        }
-      ],
-      "complete": true
-    },
-    {
-      "package": {
-        "ecosystem": "crates.io",
         "name": "rustls-pemfile"
       },
       "version": "1.0.4",
@@ -151,34 +137,6 @@
         {
           "id": "RUSTSEC-2025-0134",
           "modified": "2025-12-05T19:07:59.622592Z"
-        }
-      ],
-      "complete": true
-    },
-    {
-      "package": {
-        "ecosystem": "crates.io",
-        "name": "tokio"
-      },
-      "version": "1.53.1",
-      "advisories": [
-        {
-          "id": "RUSTSEC-2026-0386",
-          "modified": "2026-10-23T14:45:03.847864Z"
-        }
-      ],
-      "complete": true
-    },
-    {
-      "package": {
-        "ecosystem": "crates.io",
-        "name": "url"
-      },
-      "version": "2.5.8",
-      "advisories": [
-        {
-          "id": "RUSTSEC-2026-0592",
-          "modified": "2026-11-22T10:00:02.260974Z"
         }
       ],
       "complete": true
@@ -520,18 +478,6 @@
       "fixed_versions": []
     },
     {
-      "id": "RUSTSEC-2026-0386",
-      "summary": "`AsyncFd::new` and related constructors violate I/O safety",
-      "severity": null,
-      "classification": "advisory_requires_applicability_review",
-      "aliases": [],
-      "withdrawn": null,
-      "fixed_versions": [
-        "1.51.6",
-        "1.53.3"
-      ]
-    },
-    {
       "id": "RUSTSEC-2026-0429",
       "summary": "zip: `ZipArchive::extract` aborts the process on a symlink entry with a large declared size",
       "severity": null,
@@ -543,19 +489,6 @@
       "withdrawn": null,
       "fixed_versions": [
         "9.0.0"
-      ]
-    },
-    {
-      "id": "RUSTSEC-2026-0486",
-      "summary": "xattr functions mark unwritten bytes as initialized when given a zero-length buffer",
-      "severity": null,
-      "classification": "advisory_requires_applicability_review",
-      "aliases": [
-        "GHSA-jh2m-fhpj-3vr7"
-      ],
-      "withdrawn": null,
-      "fixed_versions": [
-        "1.1.6"
       ]
     },
     {
@@ -594,24 +527,11 @@
       "fixed_versions": [
         "9.0.5"
       ]
-    },
-    {
-      "id": "RUSTSEC-2026-0592",
-      "summary": "Stack overflow in `Url::origin()` on nested `blob:` URLs",
-      "severity": null,
-      "classification": "advisory_requires_applicability_review",
-      "aliases": [
-        "GHSA-hrj5-67jp-wqp9"
-      ],
-      "withdrawn": null,
-      "fixed_versions": [
-        "2.5.9"
-      ]
     }
   ],
   "publication_policy": "Release jobs now query their installed Python dependencies and the locked Rust graph before publication, failing on advisory records or incomplete scans. The current Rust graph is not cleared for a new release.",
   "remaining": [
-    "Rust applicability and supported dependency/Tauri upgrades need build validation; there is no Rust toolchain in this workspace.",
+    "Remaining advisory records need supported dependency/API migrations and platform build validation. An isolated Rust toolchain is available; a full desktop check is blocked by missing native development prerequisites.",
     "The installed Linux test environment is not an SBOM of a released sidecar.",
     "Installer, updater signatures/rollback, keychain and OS permission acceptance remain not_run on physical release platforms.",
     "Non-registry git plugins and the local application need separate source/commit review; the registry scan does not cover those sources."
@@ -638,5 +558,17 @@
       "name": "tauri-plugin-single-instance",
       "reason": "non-registry source requires separate review"
     }
-  ]
+  ],
+  "compatible_patch_followup": {
+    "resolved_by_cargo": {
+      "rustix": "1.1.5 -> 1.1.6",
+      "url": "2.5.8 -> 2.5.9",
+      "form_urlencoded": "1.2.2 -> 1.2.3",
+      "tokio": "1.53.1 -> 1.53.3"
+    },
+    "locked_metadata": "passed; both git plugin commits unchanged",
+    "patched_crate_check": "passed for rustix, url and Tokio with the resolved features on Linux",
+    "desktop_check": "blocked at openssl-sys: pkg-config and native development libraries unavailable",
+    "raw_evidence": "artifacts/remediation/GAP-09/followup/"
+  }
 }

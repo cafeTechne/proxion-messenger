@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "GAP-09",
   "last_completed": "REV-18",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -1196,16 +1196,17 @@
     {
       "id": "GAP-09",
       "title": "Python/Rust advisories and packaged desktop",
-      "state": "needs_external_evidence",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-09.md",
       "order": 30,
       "implementation_commit": "a90103bf64d00a29f31421a3caec640f243fed9e",
       "validation": [
-        "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json."
+        "OSV lookup completed for 632 exact package versions: 42 installed Python packages returned no advisory IDs; 19 of 590 locked registry Rust entries returned records. Classified maintenance versus vulnerability metadata and aliases; retained non-registry exclusions. Native release jobs now audit their actual installed inputs and fail before publication on records or lookup failure. YAML/order and Python compile checks passed. No Rust compiler, installer binaries or physical release environment is available; supported upgrades/applicability and binary/update/keychain signoff remain open. Evidence: artifacts/remediation/GAP-09/ and RELEASE_DEPENDENCIES.json.",
+        "Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/."
       ],
       "next_action": "Audit the actual release dependency sets and binaries separately; verify install, update signature, rollback, keychain and platform permissions if desktop is to be supported.",
-      "current_action": "Local input audit completed, but the Rust graph has unresolved records and is not cleared for a new native release. Rust build/applicability upgrades, non-registry source review, release-binary SBOM and physical installer/updater/keychain evidence remain unavailable. Native publication is gated.",
-      "updated_utc": "2026-11-30T15:17:32.725370+00:00",
+      "current_action": "Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/.",
+      "updated_utc": "2026-12-01T01:06:09.162773+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:14:05.914118+00:00",
@@ -1226,6 +1227,26 @@
           "utc": "2026-11-30T15:17:32.725370+00:00",
           "operation": "external",
           "note": "Local input audit completed, but the Rust graph has unresolved records and is not cleared for a new native release. Rust build/applicability upgrades, non-registry source review, release-binary SBOM and physical installer/updater/keychain evidence remain unavailable. Native publication is gated."
+        },
+        {
+          "utc": "2026-12-01T01:00:17.461102+00:00",
+          "operation": "start",
+          "note": "Provision an isolated Rust toolchain and resolve compatible locked dependency updates before considering any native API migration."
+        },
+        {
+          "utc": "2026-12-01T01:01:37.644042+00:00",
+          "operation": "action",
+          "note": "Rust 1.100.1 is available under /tmp. Ask Cargo to resolve patched rustix 1.1.6, URL 2.5.9 and Tokio 1.53.3 with the existing Tauri APIs, then inspect the lockfile diff."
+        },
+        {
+          "utc": "2026-12-01T01:04:35.490712+00:00",
+          "operation": "action",
+          "note": "Cargo resolved four patch packages. Validate the locked native graph, attempt a native check, and re-query exact dependency versions before recording residual release blockers."
+        },
+        {
+          "utc": "2026-12-01T01:06:09.162773+00:00",
+          "operation": "verify",
+          "note": "Cargo resolved rustix 1.1.6, URL 2.5.9 (form_urlencoded 1.2.3) and Tokio 1.53.3. Locked metadata and Linux compile checks for the patched crates passed; git plugin commits unchanged. Exact OSV re-query completed: 42 Python entries without records; 16 of 590 Rust entries retain records, down from 19. Full desktop compile stopped at missing pkg-config/OpenSSL development prerequisites. New native publication remains gated. Evidence: artifacts/remediation/GAP-09/followup/."
         }
       ]
     },
