@@ -1,0 +1,550 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T21:58:35.151713+00:00",
+  "source_snapshot_commit": "f661d7f3f7eb470931c0104cf15e6154a22688a7",
+  "product_commit": "f5a7655c7f021cd4e4c20b3744c8cdf8e30f43ad",
+  "implementation_commits": {
+    "REV-32": "d1fbfc4548b27f99899ea8fec19d611649165570",
+    "REV-33": "f5a7655c7f021cd4e4c20b3744c8cdf8e30f43ad"
+  },
+  "scope": "Contact entry cancellation, duplicate submission, stale discovery/acknowledgement handling and bounded gateway reply correlation. All current required groups have passing results. Their independent runs began on the final product source; the final test-support commit adds a passing refusal/retry assertion without changing product behavior.",
+  "source_sha256": {
+    "proxion-messenger-core/src/proxion_messenger_core/_gateway_misc.py": "e30cec3181e3997d14c3133ed52edae0f04bb481ec0adbd9d52a1ef4f5cfac88",
+    "proxion-messenger-core/src/proxion_messenger_core/command_validation.py": "22b38649c1ea5f552de6a5c096019a5665666aa36797176c78021ffd194b278f",
+    "proxion-messenger-core/src/proxion_messenger_core/gateway.py": "f0a751b8e30a22c711c1745be6387ac981fef22f04aaf223bdde118921722730",
+    "proxion-messenger-core/tests/test_contact_request_ids.py": "144419046da233012c27bf165c70165625fe1a3cda35784c29a875d2a54d42e8",
+    "web/contact-ack.test.js": "490d6132a5a83156b41229424d635263160d6228dda199fcbddf4197307c209a",
+    "web/contact-entry.js": "ed112c095111782fe06484c4214b3daaee4666463dbacb7ed1177d2066cd5c72",
+    "web/contact-entry.test.js": "42c846a12906751f0d1367a0542cff8a38c2533e207a5126863701a552d85807",
+    "web/eslint.config.mjs": "b8f3d99f0bbde4af207e439131171b925772c931f3e9b12bb9fb5207425b6080",
+    "web/main.js": "95df57297874af1f15d1c2c3ef7a48d5abf71fcbe76ff5721f3a2bac363a3e89",
+    "web/package.json": "18c96d2722abe16c11c6a49b51013355a2597413caa375a41626b78d8660b8d5",
+    "web/peer-discovery.js": "5f78f0e23f74d464642301221e400c36be98ebe3e2f0a9ceaab2afffd9401ae4",
+    "web/peer-discovery.test.js": "86c67713ae2fedb65959c09784443187f777eb19f9ccc19d9b138cc95b194c0c",
+    "web/scripts/run-smokes.mjs": "0625ae1cda96e62810d4b9f00084bb7973ef6c6d272b8995151611a549c99908",
+    "web/smoke_contact_entry.mjs": "0654a1a56a6790efec23e79418297fa6fad7ae3f5ca6f71269bdeb3283c27bcc",
+    "web/sw-cache.test.js": "f53112d8f671bef6f8f42688bb5051c9db1c1900bc75cbf7952a44121b2489b1",
+    "web/sw.js": "cf08fbdebe770f2641d9c46eea03a00889ad73b59239a38a7cb816a7b6486871"
+  },
+  "frontend": {
+    "passed": 3512,
+    "failed": 0,
+    "optional_skipped": 70,
+    "new_cases": 58,
+    "json": "artifacts/remediation/REV-33/frontend.json",
+    "shuffled_json": "artifacts/remediation/contact-followup/frontend-shuffled.json",
+    "shuffle_seed": 93714
+  },
+  "backend": {
+    "passed": 4990,
+    "failed": 0,
+    "optional_skipped": 15,
+    "warnings": 0,
+    "new_cases": 19,
+    "log": "artifacts/remediation/REV-33/backend-full.log"
+  },
+  "live_solid": {
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "log": "artifacts/remediation/contact-followup/live-solid.log",
+    "provider": "Disposable local Community Solid Server 7.3.0, WAC and ACP"
+  },
+  "required_browser": {
+    "cases_with_passing_results": 46,
+    "required_skipped": 0,
+    "failed": 0,
+    "cases": [
+      {
+        "group": "ui",
+        "file": "smoke_browser.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_webrtc.mjs",
+        "status": "pass",
+        "seconds": 3,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_journey.mjs",
+        "status": "pass",
+        "seconds": 5,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_rooms.mjs",
+        "status": "pass",
+        "seconds": 13,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_members_scope.mjs",
+        "status": "pass",
+        "seconds": 2,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_voice_channel.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_media_context.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_reference_controls.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_a11y.mjs",
+        "status": "pass",
+        "seconds": 15,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_keyboard.mjs",
+        "status": "pass",
+        "seconds": 15,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_pseudo.mjs",
+        "status": "pass",
+        "seconds": 9,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_firstrun.mjs",
+        "status": "pass",
+        "seconds": 9,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_recovery.mjs",
+        "status": "pass",
+        "seconds": 3,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_sw_update.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_shell_offline.mjs",
+        "status": "pass",
+        "seconds": 2,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_notification_navigation.mjs",
+        "status": "pass",
+        "seconds": 26,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_owner_claim.mjs",
+        "status": "pass",
+        "seconds": 5,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_federation.mjs",
+        "status": "pass",
+        "seconds": 26,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_contact_entry.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_history.mjs",
+        "status": "pass",
+        "seconds": 42,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_reaction.mjs",
+        "status": "pass",
+        "seconds": 51,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_call.mjs",
+        "status": "pass",
+        "seconds": 13,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_pairing.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_tabs.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_native_forward.mjs",
+        "status": "pass",
+        "seconds": 57,
+        "log": "artifacts/remediation/contact-followup/browser.log"
+      },
+      {
+        "group": "native-references",
+        "file": "native-references",
+        "status": "pass",
+        "seconds": 499,
+        "log": "artifacts/remediation/contact-followup/native-references.log"
+      },
+      {
+        "group": "native-transfers",
+        "file": "native-transfers",
+        "status": "pass",
+        "seconds": 336,
+        "log": "artifacts/remediation/contact-followup/native-transfers.log"
+      },
+      {
+        "group": "native-combined",
+        "file": "native-combined",
+        "status": "pass",
+        "seconds": 712,
+        "log": "artifacts/remediation/contact-followup/native-combined.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_room_voice.mjs",
+        "status": "pass",
+        "seconds": 102,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_room_attachments.mjs",
+        "status": "pass",
+        "seconds": 16,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_dm_attachments.mjs",
+        "status": "pass",
+        "seconds": 15,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_rooms.mjs",
+        "status": "pass",
+        "seconds": 83,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_friends.mjs",
+        "status": "pass",
+        "seconds": 24,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "status": "pass",
+        "seconds": 292,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_join_link.mjs",
+        "status": "pass",
+        "seconds": 29,
+        "log": "artifacts/remediation/contact-followup/pod-required.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_web_room_voice.mjs",
+        "status": "pass",
+        "seconds": 93,
+        "log": "artifacts/remediation/contact-followup/pod-acp.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_pod_access.mjs",
+        "status": "pass",
+        "seconds": 19,
+        "log": "artifacts/remediation/contact-followup/pod-acp.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_room_attachments.mjs",
+        "status": "pass",
+        "seconds": 14,
+        "log": "artifacts/remediation/contact-followup/pod-acp.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_dm_attachments.mjs",
+        "status": "pass",
+        "seconds": 14,
+        "log": "artifacts/remediation/contact-followup/pod-acp.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_dm.mjs",
+        "status": "pass",
+        "seconds": 176,
+        "log": "artifacts/remediation/contact-followup/pod-acp.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "status": "pass",
+        "seconds": 291,
+        "log": "artifacts/remediation/contact-followup/pod-acp.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_signedin.mjs",
+        "status": "pass",
+        "seconds": 29,
+        "log": "artifacts/remediation/contact-followup/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_session.mjs",
+        "status": "pass",
+        "seconds": 46,
+        "log": "artifacts/remediation/contact-followup/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_account.mjs",
+        "status": "pass",
+        "seconds": 21,
+        "log": "artifacts/remediation/contact-followup/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_cross_mode_call.mjs",
+        "status": "pass",
+        "seconds": 46,
+        "log": "artifacts/remediation/contact-followup/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_dm.mjs",
+        "status": "pass",
+        "seconds": 78,
+        "log": "artifacts/remediation/contact-followup/pod-session.log"
+      }
+    ],
+    "new_case": "cross-gateway/smoke_contact_entry.mjs",
+    "execution": "Independent fixture groups ran in parallel with separate gateways, accounts and evidence directories. No skipped prerequisites are counted as passes.",
+    "remote_ci_run": false
+  },
+  "extractions": [
+    {
+      "module": "web/contact-entry.js",
+      "responsibility": "Account/socket/dialog-owned submission, coalescing, retry feedback and acknowledgement admission",
+      "direct_tests": 39
+    },
+    {
+      "module": "web/peer-discovery.js",
+      "responsibility": "Request-ID matching, coalescing, cancellation, timeout cleanup and bounded legacy handling",
+      "direct_tests": 18
+    }
+  ],
+  "host_integration_test": "web/contact-ack.test.js executes the actual acknowledgement dispatch with the imported contact controller",
+  "code_size": {
+    "main_before": 10240,
+    "main_after": 10122,
+    "contact_entry_module": 146,
+    "discovery_module": 43
+  },
+  "contact_journey": {
+    "log": "artifacts/remediation/contact-followup/contacts-final.log",
+    "checks": [
+      "Actual gateway discovery response held until Cancel and dialog reopen",
+      "Late cancelled response sends no friend request and preserves replacement draft",
+      "Real lookup refusal remains inline, editable and retryable",
+      "Two discovery responses delivered out of order; old response cannot complete the newer request",
+      "Fresh discovery and acknowledgement carry operation IDs",
+      "Delayed valid acknowledgement after reopen preserves the new draft while retaining same-account sent-request feedback",
+      "Fresh peer request arrives once, can be accepted and creates the DM contact on both clients"
+    ]
+  },
+  "reply_contract": {
+    "commands": [
+      "discover_peer",
+      "send_friend_request"
+    ],
+    "request_id_max_chars": 200,
+    "fields": [
+      "cmd",
+      "request_id"
+    ],
+    "refusals": "Pre-handler rate, registration, schema, policy, safe-mode, integrity and internal-error paths retain the operation ID when supplied",
+    "legacy": "Requests without a valid ID keep their prior response shape. Frontend ordinary legacy replies work on a clean socket. After cancellation/timeout makes an untagged reply ambiguous, it is rejected until the connection changes; current tagged replies remain usable.",
+    "federation_payload_changed": false,
+    "notification_scope": "A bounded recent-request map admits sent-request notifications only for their original account and socket; acknowledgement duplicates do not repeat UI changes"
+  },
+  "reproductions": [
+    {
+      "id": "REV-32",
+      "unit": "artifacts/remediation/REV-32/before.log",
+      "failed_cases": 8,
+      "browser": "artifacts/remediation/REV-32/browser-before-focused.log",
+      "outcome": "Late gateway/WebID completions and duplicate submissions can publish or navigate after replacement. The browser sent a request from a cancelled lookup."
+    },
+    {
+      "id": "REV-33",
+      "unit": "artifacts/remediation/REV-33/before.log",
+      "failed_frontend_cases": 3,
+      "backend": "artifacts/remediation/REV-33/backend-before-valid.log",
+      "failed_backend_cases": 4,
+      "outcome": "An older response can settle a new lookup; unrelated acknowledgement closes a replacement dialog; gateway replies lacked the requested correlation ID."
+    }
+  ],
+  "retained_setup_failures": [
+    {
+      "logs": [
+        "artifacts/remediation/REV-32/browser-before.log",
+        "artifacts/remediation/REV-32/browser-final.log"
+      ],
+      "resolution": "Use foreground controls, fixed-interval polling for the peer tab and bounded protocol timeout. The focused before-run reproduced the product failure; subsequent corrected runs pass."
+    },
+    {
+      "log": "artifacts/remediation/REV-33/backend-before.log",
+      "resolution": "Corrected test-file path for the backend working directory; backend-before-valid.log retains the actual four failing cases."
+    },
+    {
+      "logs": [
+        "artifacts/remediation/REV-33/lint.log",
+        "artifacts/remediation/REV-33/lint-final.log"
+      ],
+      "resolution": "Renamed shadowed locals; lint-release.log and the final gates pass."
+    }
+  ],
+  "firefox": {
+    "log": "artifacts/remediation/contact-followup/firefox.log",
+    "scope": "Linux Firefox HTTPS Solid sign-in, display name, room creation, invite copy, posting, reload and acknowledged transcript download with production CSP"
+  },
+  "gates": [
+    {
+      "command": "npm run lint",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/lint.log"
+    },
+    {
+      "command": "npm run check:i18n",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-i18n.log"
+    },
+    {
+      "command": "npm run check:authn",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-authn.log"
+    },
+    {
+      "command": "npm run check:contrast",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-contrast.log"
+    },
+    {
+      "command": "npm run check:spacing",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-spacing.log"
+    },
+    {
+      "command": "npm run check:type",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-type.log"
+    },
+    {
+      "command": "npm run check:inline-styles",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-inline-styles.log"
+    },
+    {
+      "command": "npm run check:js-colors",
+      "exit_code": 0,
+      "log": "artifacts/remediation/contact-followup/check-js-colors.log"
+    }
+  ],
+  "static_build": {
+    "schema": 1,
+    "revision": "f661d7f3f7eb470931c0104cf15e6154a22688a7",
+    "assets": {
+      "index.html": "24e29c2cdfe6f4f1033929cc96b42a648c387fce7a13d06c57f14260d972a1a1",
+      "sw.js": "cf08fbdebe770f2641d9c46eea03a00889ad73b59239a38a7cb816a7b6486871",
+      "main.js": "95df57297874af1f15d1c2c3ef7a48d5abf71fcbe76ff5721f3a2bac363a3e89",
+      "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+      "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+    }
+  },
+  "service_worker_cache": "proxion-shell-v393",
+  "next_testability_candidates": [
+    {
+      "target": "web/main.js:handleEvent",
+      "first_tests": "Room/member/DM event ownership, stale responses and asynchronous effect completion before feature-handler extraction"
+    },
+    {
+      "target": "proxion-messenger-core/src/proxion_messenger_core/gateway.py:friend-request delivery",
+      "first_tests": "Durable delivery retry, queued invite acceptance and restart contracts before extracting a service with explicit storage/transport dependencies"
+    }
+  ],
+  "remaining_open": [
+    "GAP-01",
+    "GAP-02",
+    "GAP-03",
+    "GAP-06",
+    "GAP-07",
+    "GAP-09"
+  ],
+  "external_signoff": "Not performed. Actual deployment/provider, physical iOS/macOS/Linux capture/networks and native release acceptance remain separate.",
+  "evidence_archive": {
+    "path": "artifacts/contact-entry-f661d7f.tar.gz",
+    "bytes": 912605,
+    "sha256": "6d5a0678a32bd5ba4af06a6d66f07be05ae71d393f301443d190a6c2aaef53ad"
+  }
+}

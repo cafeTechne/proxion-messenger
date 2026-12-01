@@ -52,6 +52,8 @@ identified; completed work is not replayed automatically.
 | 42 | [REV-29: Compact chat feed cannot scroll with the keyboard](REV-29.md) | completed_local |
 | 43 | [REV-30: Preview survives a conversation change](REV-30.md) | completed_local |
 | 44 | [REV-31: Unavailable saved devices block capture](REV-31.md) | completed_local |
+| 45 | [REV-32: Cancelled contact lookup completion](REV-32.md) | completed_local |
+| 46 | [REV-33: Stale contact replies and acknowledgements](REV-33.md) | completed_local |
 
 Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
 with zero warnings, and all 41 required browser cases. Optional unit/integration
@@ -116,9 +118,21 @@ across the recorded checkpoints. The new required case boots the real static app
 offline with production CSP, HTTP cache disabled and both extracted modules cached.
 Final-source audio-only, preview and in-call camera recovery, WAC/ACP room voice,
 keyboard/accessibility and Firefox sign-in/reload pass. Initial product, fixture
-and environment failures remain in the evidence. Thirty-eight bounded items are
-locally complete; the same six external/design gaps remain open. The record also
+and environment failures remain in the evidence. That checkpoint closed thirty-eight
+bounded items locally; the same six external/design gaps remained open. The record also
 identifies the next contact, event-dispatch and gateway service seams to test.
+
+The [contact entry record](../acceptance/contact-entry-f661d7f.json) closes late
+contact lookup actions, duplicate submission and uncorrelated discovery/request
+replies. Submission and discovery now have imported controllers with direct tests.
+The frontend passes 3,512 tests in normal and shuffled order, adding 58 cases;
+the backend passes 4,990 tests with zero warnings, adding 19 cases. All 22 live Solid
+tests and all 46 required browser cases pass. The new required browser journey
+holds actual gateway replies across cancellation/reopen, refusal/retry and
+out-of-order delivery, then completes peer acceptance. Ordinary legacy replies
+retain their wire shape; ambiguous untagged replies after cancellation require
+a new connection. Full evidence and initial failures are retained. Forty bounded
+items are locally complete, with the same six external/design gaps still open.
 
 `completed_local` closes the bounded item. GAP-04/05 preserve the original MVP
 exclusions; FEAT-01 adds browser room voice. GAP-10 adds diagnostics; its historical

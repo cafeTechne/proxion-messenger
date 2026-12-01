@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-33",
-  "last_completed": "REV-32",
+  "active_task": null,
+  "last_completed": "REV-33",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1980,14 +1980,15 @@
     {
       "id": "REV-32",
       "title": "Cancelled contact lookups mutate a replacement dialog or account",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-32.md",
       "order": 45,
       "implementation_commit": "d1fbfc4548b27f99899ea8fec19d611649165570",
       "validation": [
-        "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending."
+        "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending.",
+        "Final local acceptance: 3512 frontend tests pass in normal and shuffled order (70 optional skips); 4990 backend tests pass (15 optional skips, zero warnings); 22 live Solid tests and all 46 required browser cases pass. The actual contact cancellation/refusal/out-of-order/acknowledgement/acceptance journey and Firefox sign-in/reload pass. Record: docs/acceptance/contact-entry-f661d7f.json. External/design and native release evidence remain separate."
       ],
-      "next_action": "Reproduce late and duplicate contact submissions, then extract a context-owned entry controller.",
+      "next_action": "Bounded local item complete; continue with event-dispatch and durable delivery service tests.",
       "events": [
         {
           "utc": "2026-12-01T21:25:15.945488+00:00",
@@ -2003,22 +2004,28 @@
           "utc": "2026-12-01T21:33:24.329029+00:00",
           "operation": "commit",
           "note": "d1fbfc4548b27f99899ea8fec19d611649165570"
+        },
+        {
+          "utc": "2026-12-01T21:58:35.151713+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3512 frontend tests pass in normal and shuffled order (70 optional skips); 4990 backend tests pass (15 optional skips, zero warnings); 22 live Solid tests and all 46 required browser cases pass. The actual contact cancellation/refusal/out-of-order/acknowledgement/acceptance journey and Firefox sign-in/reload pass. Record: docs/acceptance/contact-entry-f661d7f.json. External/design and native release evidence remain separate."
         }
       ],
-      "current_action": "d1fbfc4548b27f99899ea8fec19d611649165570",
-      "updated_utc": "2026-12-01T21:33:24.329029+00:00"
+      "current_action": "Final local acceptance: 3512 frontend tests pass in normal and shuffled order (70 optional skips); 4990 backend tests pass (15 optional skips, zero warnings); 22 live Solid tests and all 46 required browser cases pass. The actual contact cancellation/refusal/out-of-order/acknowledgement/acceptance journey and Firefox sign-in/reload pass. Record: docs/acceptance/contact-entry-f661d7f.json. External/design and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T21:58:35.151713+00:00"
     },
     {
       "id": "REV-33",
       "title": "Uncorrelated gateway replies settle replacement contact operations",
-      "state": "focused_verified",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-33.md",
       "order": 46,
-      "implementation_commit": null,
+      "implementation_commit": "f5a7655c7f021cd4e4c20b3744c8cdf8e30f43ad",
       "validation": [
-        "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/."
+        "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/.",
+        "Final local acceptance: 3512 frontend tests pass in normal and shuffled order (70 optional skips); 4990 backend tests pass (15 optional skips, zero warnings); 22 live Solid tests and all 46 required browser cases pass. The actual contact cancellation/refusal/out-of-order/acknowledgement/acceptance journey and Firefox sign-in/reload pass. Record: docs/acceptance/contact-entry-f661d7f.json. External/design and native release evidence remain separate."
       ],
-      "next_action": "Reproduce out-of-order discovery and request acknowledgements; bind replies to current request IDs.",
+      "next_action": "Bounded local item complete; continue with event-dispatch and durable delivery service tests.",
       "events": [
         {
           "utc": "2026-12-01T21:35:14.990400+00:00",
@@ -2029,10 +2036,25 @@
           "utc": "2026-12-01T21:45:15.314836+00:00",
           "operation": "verify",
           "note": "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/."
+        },
+        {
+          "utc": "2026-12-01T21:45:20.950756+00:00",
+          "operation": "commit",
+          "note": "f5a7655c7f021cd4e4c20b3744c8cdf8e30f43ad"
+        },
+        {
+          "utc": "2026-12-01T21:49:51.881931+00:00",
+          "operation": "action",
+          "note": "Source fixes are checkpointed. Full frontend passes 3512 tests in normal and shuffled order (70 optional skips); full backend passes 4990 tests (15 optional skips, no warnings summary); all 22 live Solid tests, Firefox sign-in/reload and final contact refusal/out-of-order/acknowledgement journey pass. Frontend gates pass. Finish all required browser groups before closing acceptance; independent group logs are under artifacts/remediation/contact-followup/."
+        },
+        {
+          "utc": "2026-12-01T21:58:35.151713+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3512 frontend tests pass in normal and shuffled order (70 optional skips); 4990 backend tests pass (15 optional skips, zero warnings); 22 live Solid tests and all 46 required browser cases pass. The actual contact cancellation/refusal/out-of-order/acknowledgement/acceptance journey and Firefox sign-in/reload pass. Record: docs/acceptance/contact-entry-f661d7f.json. External/design and native release evidence remain separate."
         }
       ],
-      "current_action": "Three frontend regressions and four backend cases failed before correlation. Current gateway discovery/request replies and pre-handler refusals now echo bounded operation IDs. Imported discovery/contact controllers reject stale results, keep ordinary clean-socket legacy replies, suppress ambiguous legacy replies after cancellation, and fence acknowledgement notifications by account/socket. The actual out-of-order discovery/acknowledgement journey passes through request acceptance. Full frontend passes 3512 tests with 70 optional skips; 49 focused backend cases pass. Lint caught shadowed local names, now corrected; full backend and shared regressions remain pending. Evidence: artifacts/remediation/REV-33/.",
-      "updated_utc": "2026-12-01T21:45:15.314836+00:00"
+      "current_action": "Final local acceptance: 3512 frontend tests pass in normal and shuffled order (70 optional skips); 4990 backend tests pass (15 optional skips, zero warnings); 22 live Solid tests and all 46 required browser cases pass. The actual contact cancellation/refusal/out-of-order/acknowledgement/acceptance journey and Firefox sign-in/reload pass. Record: docs/acceptance/contact-entry-f661d7f.json. External/design and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T21:58:35.151713+00:00"
     }
   ],
   "final_acceptance": {
@@ -2064,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Prioritize contact lookup cancellation and feature event-dispatch extraction with behavioral tests. Existing GAP-06/07 design/locale work and GAP-01/02/03/09 external acceptance remain distinct.",
+  "next_action": "Test room/member/DM event ownership before extracting host event handlers, then test durable gateway friend-request delivery/restart contracts. Existing external/design gaps remain separate.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2118,6 +2140,16 @@
       "REV-31"
     ],
     "all_current_required_cases_have_passing_results": true,
+    "initial_failures_retained": true
+  },
+  "contact_entry_followup": {
+    "commit": "f661d7f3f7eb470931c0104cf15e6154a22688a7",
+    "record": "docs/acceptance/contact-entry-f661d7f.json",
+    "completed_ids": [
+      "REV-32",
+      "REV-33"
+    ],
+    "all_current_required_cases_passed": true,
     "initial_failures_retained": true
   }
 }
