@@ -65,12 +65,13 @@ function makeVoice(over = {}) {
   const voice = createVoice({
     showToast: over.showToast ?? (() => {}), renderMessage: () => {}, showOsNotification: () => {},
     sendCmd: () => {}, playNotificationSound: () => {}, normalizeRelayThreadId: (e) => e,
-    stopScreenShare: () => {},
+    stopScreenShare: over.stopScreenShare || (() => {}),
     getSocket: () => over.socket ?? socket, getActiveView: () => over.activeView ?? null, getSessionId: over.getSessionId,
     getSelfWebId: () => 'did:key:zSelf', getTurnUrl: () => null, getTurnSecret: () => null,
     getLocalDmPeers: () => over.localDmPeers ?? {}, getCurrentRoomMembers: () => over.members ?? [],
     getContactName: (did) => (over.contacts || {})[did] || '',
-    getIsSharing: () => false,
+    getIsSharing: over.getIsSharing || (() => false),
+    getScreenStream: over.getScreenStream,
     getExpectedPeerDid: over.getExpectedPeerDid || (() => over.expectedPeerDid ?? ''),
     getDeviceCert: () => over.deviceCert ?? null,
     getPeerBindsCalls: () => over.peerBindsCalls ?? false,
@@ -874,6 +875,37 @@ describe('microphone startup cancellation', () => {
 });
 
 describe('camera transition replacement', () => {
+  it('updating one-to-one controls does not stop a group screen share', () => {
+    const stopScreenShare = vi.fn(), { voice } = makeVoice({ getIsSharing: () => true, stopScreenShare });
+    voice.state._inVoiceChannel = 'room'; voice._updateCallUI();
+    expect(stopScreenShare).not.toHaveBeenCalled();
+    voice.state._inVoiceChannel = null; voice._updateCallUI();
+    expect(stopScreenShare).toHaveBeenCalledOnce();
+  });
+  it('turning the camera off preserves an active screen sender', async () => {
+    const screen = { kind: 'video' }, camera = { kind: 'video', stop: vi.fn() };
+    const sender = { track: screen, replaceTrack: vi.fn(async value => { sender.track = value; }) };
+    const { voice } = makeVoice({ getIsSharing: () => true });
+    voice.state._inVoiceChannel = 'room'; voice.state._peerVideoSenders.bob = sender;
+    voice.state.videoEnabled = true; voice.state._cameraTrack = camera;
+    expect(await voice.toggleCamera()).toBe(false);
+    expect(sender.track).toBe(screen); expect(sender.replaceTrack).not.toHaveBeenCalled();
+    expect(camera.stop).toHaveBeenCalledOnce(); voice.leaveVoiceChannel();
+  });
+  it.each([true, false])('camera capture preserves a screen share that is active=%s on completion', async sharingAtStart => {
+    let sharing = sharingAtStart, finish;
+    const screen = { kind: 'video' }, camera = { kind: 'video', stop: vi.fn() };
+    const sender = { track: screen, replaceTrack: vi.fn(async value => { sender.track = value; }) };
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: () => new Promise(resolve => { finish = resolve; }) } });
+    const { voice } = makeVoice({ getIsSharing: () => sharing });
+    voice.state._inVoiceChannel = 'room'; voice.state._peerVideoSenders.bob = sender;
+    try {
+      const pending = voice.toggleCamera(); await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+      sharing = true; finish({ getTracks: () => [camera], getVideoTracks: () => [camera] });
+      expect(await pending).toBe(true); expect(sender.track).toBe(screen);
+      expect(sender.replaceTrack).not.toHaveBeenCalled(); expect(voice.state._cameraTrack).toBe(camera);
+    } finally { voice.leaveVoiceChannel(); vi.unstubAllGlobals(); }
+  });
   it('does not let an old disable overwrite a replacement call camera', async () => {
     let release;
     const { voice } = makeVoice();

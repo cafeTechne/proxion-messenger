@@ -138,13 +138,31 @@ try {
     step = 'screen-share'; await click(a, 'voice-channel-screenshare-btn');
     await wait(a, () => document.getElementById('voice-channel-screenshare-btn').getAttribute('aria-pressed') === 'true');
     await receivesVideo(b); await receivesVideo(c);
+    await a.evaluate(() => {
+        window.__sharedScreen = window.__voicePcs.find(pc => pc.connectionState === 'connected').getSenders().find(s => s.track?.kind === 'video').track;
+    });
+    for (const expected of ['true', 'false']) {
+        await click(a, 'voice-channel-camera-btn');
+        await wait(a, value => document.getElementById('voice-channel-camera-btn').getAttribute('aria-pressed') === value, expected);
+        assert(await a.evaluate(() => window.__sharedScreen.readyState === 'live'
+            && window.__voicePcs.filter(pc => pc.connectionState === 'connected').every(pc => pc.getSenders().find(s => s.track?.kind === 'video')?.track === window.__sharedScreen)));
+    }
+    console.log('  ✓ camera on/off preserves the live screen on every peer sender');
     step = 'leave-rejoin'; await click(c, 'leave-voice-channel-btn');
     assert(await c.evaluate(() => window.__voiceTracks.every(t => t.readyState === 'ended') && window.__voicePcs.every(pc => pc.connectionState === 'closed')));
     for (const page of [a, b]) await wait(page, () => window.proxionRoomVoice.state()?.peers.length === 1);
     await click(c, 'join-voice-btn'); await joined(c);
     for (const page of pages) await receivesTwo(page);
-    await receivesVideo(c); await click(a, 'voice-channel-screenshare-btn');
+    await receivesVideo(c);
+    await click(a, 'voice-channel-camera-btn');
+    await wait(a, () => document.getElementById('voice-channel-camera-btn').getAttribute('aria-pressed') === 'true');
+    await a.evaluate(() => { window.__restoreCamera = window.__voiceTracks.find(track => track.kind === 'video' && track.readyState === 'live' && track !== window.__sharedScreen); });
+    await click(a, 'voice-channel-screenshare-btn');
     await wait(a, () => document.getElementById('voice-channel-screenshare-btn').getAttribute('aria-pressed') === 'false');
+    assert(await a.evaluate(() => window.__sharedScreen.readyState === 'ended' && window.__restoreCamera?.readyState === 'live'
+        && window.__voicePcs.filter(pc => pc.connectionState === 'connected').every(pc => pc.getSenders().find(s => s.track?.kind === 'video')?.track === window.__restoreCamera)));
+    await click(a, 'voice-channel-camera-btn');
+    console.log('  ✓ stopping screen sharing restores the current camera track');
     console.log('  ✓ screen sharing reaches both peers and a late joiner, then stops');
     console.log('  ✓ leaving stops capture and connections; rejoining creates a working fresh mesh');
     step = 'owner-leaves'; await click(a, 'leave-voice-channel-btn');

@@ -608,7 +608,7 @@ export function createVoice(deps) {
                 state.videoEnabled = false;
                 _renderVideo(selfView, null);
                 _updateCallUI();
-                for (const s of senders) { try { await s.replaceTrack(null); } catch (_) {} }
+                if (!getIsSharing?.()) for (const s of senders) { try { await s.replaceTrack(null); } catch (_) {} }
                 if (!current()) return false;
             } else {
                 // R83: in a group call, cap how many people share video at once so a
@@ -626,7 +626,9 @@ export function createVoice(deps) {
                 const track = cam.getVideoTracks()[0];
                 if (!track) { cam.getTracks().forEach(candidate => candidate.stop()); return false; }
                 state._cameraTrack = track;
-                for (const s of senders) { try { await s.replaceTrack(track); } catch (_) {} }
+                // Camera state controls what is restored after sharing. While
+                // sharing, its screen track retains ownership of video senders.
+                if (!getIsSharing?.()) for (const s of senders) { try { await s.replaceTrack(track); } catch (_) {} }
                 if (!current()) { track.stop(); if (state._cameraTrack === track) state._cameraTrack = null; return false; }
                 state.videoEnabled = true;
                 _renderVideo(selfView, cam, { mirror: true, muted: true });
@@ -686,7 +688,7 @@ export function createVoice(deps) {
                     state.remoteStream.getVideoTracks && state.remoteStream.getVideoTracks().length);
                 fsBtn.style.display = connected && hasVideo ? "flex" : "none";
             }
-            if (!connected && getIsSharing()) stopScreenShare();
+            if (!connected && !state._inVoiceChannel && getIsSharing()) stopScreenShare();
             // Privacy: an always-visible indicator whenever our camera or screen is live.
             const capEl = document.getElementById("vw-capture-indicator");
             if (capEl) {

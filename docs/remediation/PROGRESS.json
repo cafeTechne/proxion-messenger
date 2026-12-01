@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-26",
-  "last_completed": "REV-25",
+  "active_task": "REV-27",
+  "last_completed": "REV-26",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -43,7 +43,8 @@
     "REV-24",
     "FEAT-01",
     "REV-25",
-    "REV-26"
+    "REV-26",
+    "REV-27"
   ],
   "tasks": [
     {
@@ -1740,10 +1741,10 @@
     {
       "id": "REV-26",
       "title": "Cached voice peer sessions discard a returning participant\u2019s offer",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-26.md",
       "order": 39,
-      "implementation_commit": null,
+      "implementation_commit": "4d10b160dca597f92051e73f258eb79e91c84808",
       "validation": [
         "Both new stale-peer tests failed before the fix and now pass. A changed sender session triggers authoritative presence refresh; early signed packets wait only for a matching session and cannot loop through the waiting queue. All 125 focused checks passed. The real held-request rejoin journey now restores three-way audio, then passes camera, screen, removal and reload under WAC; ACP also restored the held-request mesh and is finishing its reload check. Evidence: artifacts/remediation/REV-26/. Final broad acceptance remains pending."
       ],
@@ -1758,10 +1759,41 @@
           "utc": "2026-12-01T19:24:06.590895+00:00",
           "operation": "verify",
           "note": "Both new stale-peer tests failed before the fix and now pass. A changed sender session triggers authoritative presence refresh; early signed packets wait only for a matching session and cannot loop through the waiting queue. All 125 focused checks passed. The real held-request rejoin journey now restores three-way audio, then passes camera, screen, removal and reload under WAC; ACP also restored the held-request mesh and is finishing its reload check. Evidence: artifacts/remediation/REV-26/. Final broad acceptance remains pending."
+        },
+        {
+          "utc": "2026-12-01T19:24:08.739509+00:00",
+          "operation": "commit",
+          "note": "4d10b160dca597f92051e73f258eb79e91c84808"
         }
       ],
-      "current_action": "Both new stale-peer tests failed before the fix and now pass. A changed sender session triggers authoritative presence refresh; early signed packets wait only for a matching session and cannot loop through the waiting queue. All 125 focused checks passed. The real held-request rejoin journey now restores three-way audio, then passes camera, screen, removal and reload under WAC; ACP also restored the held-request mesh and is finishing its reload check. Evidence: artifacts/remediation/REV-26/. Final broad acceptance remains pending.",
-      "updated_utc": "2026-12-01T19:24:06.590895+00:00"
+      "current_action": "4d10b160dca597f92051e73f258eb79e91c84808",
+      "updated_utc": "2026-12-01T19:24:08.739509+00:00"
+    },
+    {
+      "id": "REV-27",
+      "title": "Camera controls replace an active screen share",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-27.md",
+      "order": 40,
+      "implementation_commit": null,
+      "validation": [
+        "Three camera/source regressions and a separate group/one-to-one control interaction failed before the fixes. Camera toggles now preserve screen sender ownership, and one-to-one control refresh no longer stops group sharing. All 191 focused media/lifecycle tests pass. The real three-browser journey verifies the actual screen track remains on every sender through camera on/off, then stopping sharing restores the current camera; full WAC journey passes. Evidence: artifacts/remediation/REV-27/. Shared native and Solid regression groups continue in the background."
+      ],
+      "next_action": "Reproduce camera toggles while screen sharing, preserve the shared track, and verify camera restoration.",
+      "events": [
+        {
+          "utc": "2026-12-01T19:25:02.117082+00:00",
+          "operation": "start",
+          "note": "Add regression tests proving camera toggles currently replace a live screen sender, including a screen share started during camera acquisition."
+        },
+        {
+          "utc": "2026-12-01T19:29:26.706085+00:00",
+          "operation": "verify",
+          "note": "Three camera/source regressions and a separate group/one-to-one control interaction failed before the fixes. Camera toggles now preserve screen sender ownership, and one-to-one control refresh no longer stops group sharing. All 191 focused media/lifecycle tests pass. The real three-browser journey verifies the actual screen track remains on every sender through camera on/off, then stopping sharing restores the current camera; full WAC journey passes. Evidence: artifacts/remediation/REV-27/. Shared native and Solid regression groups continue in the background."
+        }
+      ],
+      "current_action": "Three camera/source regressions and a separate group/one-to-one control interaction failed before the fixes. Camera toggles now preserve screen sender ownership, and one-to-one control refresh no longer stops group sharing. All 191 focused media/lifecycle tests pass. The real three-browser journey verifies the actual screen track remains on every sender through camera on/off, then stopping sharing restores the current camera; full WAC journey passes. Evidence: artifacts/remediation/REV-27/. Shared native and Solid regression groups continue in the background.",
+      "updated_utc": "2026-12-01T19:29:26.706085+00:00"
     }
   ],
   "final_acceptance": {
