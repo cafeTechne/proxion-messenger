@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-23",
-  "last_completed": "REV-22",
+  "active_task": "REV-24",
+  "last_completed": "REV-23",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -39,7 +39,8 @@
     "GAP-11",
     "GAP-12",
     "REV-22",
-    "REV-23"
+    "REV-23",
+    "REV-24"
   ],
   "tasks": [
     {
@@ -1563,15 +1564,15 @@
     {
       "id": "REV-23",
       "title": "Presence publication state survives an account or pod change",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-23.md",
       "order": 35,
-      "implementation_commit": null,
+      "implementation_commit": "9003b2ed609012cf6cf17830277fc1fada57f1e4",
       "validation": [
         "Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/."
       ],
       "next_action": "Reproduce the shared presence-policy flag across account/pod changes and delayed completions, then bind it to the active owner.",
-      "current_action": "Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/.",
+      "current_action": "9003b2ed609012cf6cf17830277fc1fada57f1e4",
       "events": [
         {
           "utc": "2026-12-01T02:24:09.129746+00:00",
@@ -1587,9 +1588,45 @@
           "utc": "2026-12-01T02:29:42.478097+00:00",
           "operation": "verify",
           "note": "Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/."
+        },
+        {
+          "utc": "2026-12-01T02:29:44.680596+00:00",
+          "operation": "commit",
+          "note": "9003b2ed609012cf6cf17830277fc1fada57f1e4"
         }
       ],
-      "updated_utc": "2026-12-01T02:29:42.478097+00:00"
+      "updated_utc": "2026-12-01T02:29:44.680596+00:00"
+    },
+    {
+      "id": "REV-24",
+      "title": "Late room member responses replace the active room roster",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-24.md",
+      "order": 36,
+      "implementation_commit": null,
+      "validation": [
+        "Thirteen failing dispatch cases now pass: mismatched rooms/DM/no view, malformed or untagged payloads, and delayed descriptor work after account changes. 32 focused tests and full frontend passed (3337 passed, 68 optional skips). A real gateway background response preserves active row identity and keyboard focus; native room moderation passed. The original browser member-profile/Add friend/DM/reload journey and its ACP counterpart both passed. Lint/i18n/static build/bundle provenance/whitespace passed. The intermittent original failure is retained and not treated as proof of a sole cause. The new gateway test is part of the required UI group. Evidence: artifacts/remediation/REV-24/."
+      ],
+      "next_action": "Reproduce background room roster replacement using the actual dispatch case, then preserve active room UI and metadata behavior.",
+      "current_action": "Thirteen failing dispatch cases now pass: mismatched rooms/DM/no view, malformed or untagged payloads, and delayed descriptor work after account changes. 32 focused tests and full frontend passed (3337 passed, 68 optional skips). A real gateway background response preserves active row identity and keyboard focus; native room moderation passed. The original browser member-profile/Add friend/DM/reload journey and its ACP counterpart both passed. Lint/i18n/static build/bundle provenance/whitespace passed. The intermittent original failure is retained and not treated as proof of a sole cause. The new gateway test is part of the required UI group. Evidence: artifacts/remediation/REV-24/.",
+      "events": [
+        {
+          "utc": "2026-12-01T02:30:02.515522+00:00",
+          "operation": "start",
+          "note": "Reproduce actual room_members dispatch replacing a different active room\u2019s roster, and test malformed payloads before changing the handler."
+        },
+        {
+          "utc": "2026-12-01T02:32:44.119365+00:00",
+          "operation": "action",
+          "note": "Actual dispatch tests confirm stale/background rosters overwrite the active view and malformed/untagged events reach UI/descriptor code. Delayed descriptor work also lacks an account fence. Scope visible updates, validate payloads and fence background descriptor reads/signing before writes."
+        },
+        {
+          "utc": "2026-12-01T17:25:42.407673+00:00",
+          "operation": "verify",
+          "note": "Thirteen failing dispatch cases now pass: mismatched rooms/DM/no view, malformed or untagged payloads, and delayed descriptor work after account changes. 32 focused tests and full frontend passed (3337 passed, 68 optional skips). A real gateway background response preserves active row identity and keyboard focus; native room moderation passed. The original browser member-profile/Add friend/DM/reload journey and its ACP counterpart both passed. Lint/i18n/static build/bundle provenance/whitespace passed. The intermittent original failure is retained and not treated as proof of a sole cause. The new gateway test is part of the required UI group. Evidence: artifacts/remediation/REV-24/."
+        }
+      ],
+      "updated_utc": "2026-12-01T17:25:42.407673+00:00"
     }
   ],
   "final_acceptance": {

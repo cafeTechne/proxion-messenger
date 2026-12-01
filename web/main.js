@@ -4043,10 +4043,14 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     break;
                 }
                 case "room_members": {
-                    currentRoomMembers = event.members || [];
-                    renderMembersPanel(event.members);
-                    _updateHeaderSubtitle();
-                    {
+                    const roomId = event.room_id, members = event.members;
+                    if (typeof roomId !== 'string' || !roomId || !Array.isArray(members)
+                        || members.some(member => !member || typeof member.webid !== 'string' || !member.webid
+                            || member.display_name != null && typeof member.display_name !== 'string')) break;
+                    if (activeView && ['room', 'local_room'].includes(activeView.type) && activeView.id === roomId) {
+                        currentRoomMembers = members;
+                        renderMembersPanel(members);
+                        _updateHeaderSubtitle();
                         // Members arrive after history: refresh the "no messages" hint.
                         const _empty = document.querySelector('#message-feed [data-feed-empty="new-thread"]');
                         if (_empty && allMessages.length === 0) _empty.replaceWith(_newThreadEmptyState());
@@ -4055,13 +4059,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // only (only the owner's pod holds the room's descriptor), and
                     // only when logged in. Read-modify-write preserves title/owner.
                     {
-                        const _rid = event.room_id || (activeView && activeView.id);
+                        const _rid = roomId;
                         // A browser-build list was read FROM the descriptor: nothing to write.
                         if (_rid && !event.from_pod && roomCreatorOf.has(_rid) && solidSession.info.isLoggedIn) {
+                            const scope = _referenceScope();
+                            const current = () => scope === _referenceScope() && roomCreatorOf.has(_rid) && solidSession.info.isLoggedIn;
                             podReadRoomDescriptor(_rid).then((desc) => {
-                                if (!desc) return;
-                                return signRoomDescriptor(withMembers(desc, event.members || []))
-                                    .then((signed) => podWriteRoomDescriptor(signed));
+                                if (!desc || !current()) return;
+                                return signRoomDescriptor(withMembers(desc, members))
+                                    .then((signed) => signed && current() ? podWriteRoomDescriptor(signed) : false);
                             }).catch(() => {});
                         }
                     }

@@ -1,6 +1,6 @@
 # REV-23: Presence publication state survives account changes
 
-Status: focused_verified. Created from follow-up inspection after inbox backlog tests.
+Status: committed_pending_final_acceptance. Created from follow-up inspection after inbox backlog tests.
 Order: 35. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -55,3 +55,5 @@ Not started. Resume from the first unchecked step.
 - 2026-12-01T02:26:19.528206+00:00: action: Nine focused cases and both real WAC/ACP account-replacement cases failed before the fix. The new heartbeat is saved but publicly unreadable (HTTP 401). Scope publication success by WebID/resource and check ownership after heartbeat, policy discovery and policy write awaits.
 
 - 2026-12-01T02:29:42.478097+00:00: verify: Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/.
+
+- 2026-12-01T02:29:44.680596+00:00: commit: 9003b2ed609012cf6cf17830277fc1fada57f1e4
