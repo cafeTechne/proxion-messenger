@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-01",
-  "last_completed": "GAP-06",
+  "active_task": "GAP-10",
+  "last_completed": "GAP-01",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -893,17 +893,17 @@
     {
       "id": "GAP-01",
       "title": "Deployed revision and actual two-person journey",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-01.md",
       "order": 22,
-      "implementation_commit": "014ad5637cfc5c791bcc6293f3e55701a9fa10a7",
+      "implementation_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
       "validation": [
         "Static assembly and 11 build tests passed, including version/asset-hash metadata. Pages stamps the exact CI revision. Read-only public parity check found build-info.json HTTP 404, so deployed parity cannot be established yet. Added the two-owner solidcommunity.net acceptance procedure; no sign-in or production data changes. Evidence: artifacts/remediation/GAP-01/.",
         "Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/."
       ],
       "next_action": "Record the deployed SHA/assets/worker, then invite, approve, chat, friend, DM, reload and restore with each participant owning once.",
-      "current_action": "Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/.",
-      "updated_utc": "2026-12-01T01:43:30.115543+00:00",
+      "current_action": "Local WAC/ACP join and rejoin recovery is committed and tested through lost responses. User deferred physical/provider testing. Exact public deployment parity, active device workers and real solidcommunity.net two-person acceptance remain pending.",
+      "updated_utc": "2026-12-01T01:43:33.727310+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:56:54.853247+00:00",
@@ -944,6 +944,16 @@
           "utc": "2026-12-01T01:43:30.115543+00:00",
           "operation": "verify",
           "note": "Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/."
+        },
+        {
+          "utc": "2026-12-01T01:43:33.696509+00:00",
+          "operation": "commit",
+          "note": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929"
+        },
+        {
+          "utc": "2026-12-01T01:43:33.727310+00:00",
+          "operation": "external",
+          "note": "Local WAC/ACP join and rejoin recovery is committed and tested through lost responses. User deferred physical/provider testing. Exact public deployment parity, active device workers and real solidcommunity.net two-person acceptance remain pending."
         }
       ]
     },
@@ -1345,17 +1355,18 @@
     {
       "id": "GAP-10",
       "title": "Historical empty ACP inbox resource",
-      "state": "completed_local",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-10.md",
       "order": 31,
       "implementation_commit": "1daa713604301e803dfab8ee38d448c4a71d4552",
       "validation": [
         "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.",
-        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json."
+        "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json.",
+        "Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/."
       ],
       "next_action": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated.",
-      "current_action": "1daa713604301e803dfab8ee38d448c4a71d4552",
-      "updated_utc": "2026-11-30T23:57:09.577296+00:00",
+      "current_action": "Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/.",
+      "updated_utc": "2026-12-01T01:48:44.131707+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:17:32.758209+00:00",
@@ -1376,6 +1387,16 @@
           "utc": "2026-11-30T23:57:09.577296+00:00",
           "operation": "final_acceptance",
           "note": "Frozen candidate 06c4bf3: 3251 frontend passed/64 optional skips, 4971 backend passed/15 optional skips/zero warnings, 41 required browser cases passed. Build/style/lint/i18n/provenance and supplemental Firefox/startup checks passed. External/design evidence stays separate."
+        },
+        {
+          "utc": "2026-12-01T01:43:33.758382+00:00",
+          "operation": "start",
+          "note": "The ACP blocked-DM smoke conflated deletion of a blocked delivery with an empty inbox, despite preserved malformed resources. Track the exact confirmed blocked POST and require its deletion while deliberately retaining a separate empty object. Keep the historical empty-object cause unproven."
+        },
+        {
+          "utc": "2026-12-01T01:48:44.131707+00:00",
+          "operation": "verify",
+          "note": "Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/."
         }
       ],
       "resolution": "Safe recurrence diagnostics verified; historical empty-resource root cause remains unconfirmed."

@@ -1,6 +1,6 @@
 # GAP-01: Deployed revision and actual two-person journey
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 22. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -96,3 +96,7 @@ the precise last successful step. No production acceptance was performed here.
 - 2026-12-01T01:37:53.347875+00:00: action: The first live fault tests completed rejoin but failed their injection assertion: the connection binds WebSocket.send before the test replaces its prototype. Move fault injection to a fresh production podio instance using the real gateway fetch, and assert both injected failures actually execute.
 
 - 2026-12-01T01:43:30.115543+00:00: verify: Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/.
+
+- 2026-12-01T01:43:33.696509+00:00: commit: 7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929
+
+- 2026-12-01T01:43:33.727310+00:00: external: Local WAC/ACP join and rejoin recovery is committed and tested through lost responses. User deferred physical/provider testing. Exact public deployment parity, active device workers and real solidcommunity.net two-person acceptance remain pending.

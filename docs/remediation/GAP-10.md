@@ -1,6 +1,6 @@
 # GAP-10: Historical empty ACP inbox resource
 
-Status: completed_local. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 31. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -43,6 +43,21 @@ Execution events below are the durable resume log. Focused verification is not f
 
 ## Recurrence diagnostics
 
+### Blocked-delivery acceptance follow-up
+
+An expanded ACP run found an empty resource still in the inbox when the
+blocked-message test expected the whole inbox to be empty. That assertion did
+not identify the blocked delivery and was incompatible with preserving malformed
+objects. It does not establish how the empty object was created.
+
+The messaging journey now confirms the sender's signed ciphertext POST and its
+returned resource URL against the exact message ID, then requires a 404 for that
+resource and no displayed plaintext. A separate deliberately empty object must
+remain readable, unchanged and represented by content-free diagnostics. Only
+that disposable fixture is removed explicitly by the test owner afterwards.
+This distinguishes successful blocked-delivery cleanup from unrelated inbox
+contents without changing the application's preservation policy.
+
 `window.proxionInboxDiagnostics()` returns at most 50 recent failure-metadata
 records for the current account, in browser and gateway-pod modes. Records hold
 only inbox kind, an in-memory opaque resource number, HTTP status, declared
@@ -62,3 +77,7 @@ close that historical root-cause question; this task completes safe diagnostics.
 - 2026-11-30T15:20:26.683010+00:00: commit: 1daa713604301e803dfab8ee38d448c4a71d4552
 
 - 2026-11-30T23:57:09.577296+00:00: final_acceptance: Local acceptance passed on `06c4bf3`; see [acceptance record](../acceptance/remediation-06c4bf3.json). This closes the bounded local work, not external signoff or unavailable protocol parity.
+
+- 2026-12-01T01:43:33.758382+00:00: start: The ACP blocked-DM smoke conflated deletion of a blocked delivery with an empty inbox, despite preserved malformed resources. Track the exact confirmed blocked POST and require its deletion while deliberately retaining a separate empty object. Keep the historical empty-object cause unproven.
+
+- 2026-12-01T01:48:44.131707+00:00: verify: Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/.

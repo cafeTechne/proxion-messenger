@@ -397,12 +397,40 @@ try {
   await pageA.waitForSelector('#sctx-block:not([hidden])', { timeout: 5000 });
   await pageA.click('#sctx-block');
   await sleep(800);
-  await send(pageB, 'xmode-blocked-1');
-  await sleep(8000);
-  const blockedShown = (await feedText(pageA)).includes('xmode-blocked-1');
+  // A malformed resource can be retained for investigation. It must neither
+  // make this blocked delivery look undeleted nor be deleted to satisfy a test.
+  const inbox = alice.storageRoot + 'proxion/dm-inbox/';
+  const empty = await aliceSession.fetch(inbox, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '' });
+  if (!empty.ok || !empty.headers.get('location')) throw Error('Could not create the retained empty fixture');
+  const emptyUrl = new URL(empty.headers.get('location'), inbox).href;
+  const confirmedDrops = [];
+  const recordDrop = response => {
+    const request = response.request();
+    if (request.method() !== 'POST' || request.url() !== inbox || !response.ok()) return;
+    try {
+      const envelope = JSON.parse(request.postData() || '');
+      const location = response.headers().location;
+      if (location && envelope.e2e === true && envelope.signer && envelope.sig) {
+        confirmedDrops.push({ id: envelope.message_id, url: new URL(location, inbox).href });
+      }
+    } catch { /* Other response kinds cannot confirm this delivery. */ }
+  };
+  pageB.on('response', recordDrop);
+  let blockedDrop;
+  try {
+    if (await send(pageB, 'xmode-blocked-1') !== true) throw Error('The blocked message was not confirmed sent');
+    const messageId = await pageB.evaluate(() => [...document.querySelectorAll('#message-feed .message')]
+      .find(row => row.textContent.includes('xmode-blocked-1'))?.dataset.messageId);
+    blockedDrop = confirmedDrops.find(row => row.id === messageId);
+    if (!blockedDrop || !blockedDrop.url.startsWith(inbox)) throw Error('No confirmed signed ciphertext resource for the blocked message');
+  } finally { pageB.off('response', recordDrop); }
   let blockedGone = false;
-  for (let i = 0; i < 15 && !blockedGone; i++) { blockedGone = await inboxEmpty(); if (!blockedGone) await sleep(1000); }
-  if (!blockedShown && blockedGone) ok('after Alice blocks Bob his DM is deleted unread');
+  for (let i = 0; i < 30 && !blockedGone; i++) {
+    blockedGone = (await aliceSession.fetch(blockedDrop.url, { method: 'HEAD' })).status === 404;
+    if (!blockedGone) await sleep(1000);
+  }
+  const blockedShown = (await feedText(pageA)).includes('xmode-blocked-1');
+  if (!blockedShown && blockedGone) ok('after Alice blocks Bob, the exact confirmed DM resource is deleted unread');
   else {
     const listing = await (await aliceSession.fetch(alice.storageRoot + 'proxion/dm-inbox/', { headers: { Accept: 'text/turtle' } })).text();
     console.error('blocked inbox diagnostics', listing, await pageA.evaluate(() => ({ device: localStorage.getItem('proxion_identity_did'), bridge: window.proxionCrossMode?.state(), blocked: document.getElementById('settings-blocked-list')?.innerText })));
@@ -413,6 +441,15 @@ try {
     }).catch(error => ({ error: error.message })));
     fail(`blocked DM: shown=${blockedShown} deleted=${blockedGone}`);
   }
+  const retained = await aliceSession.fetch(emptyUrl);
+  if (!retained.ok || (await retained.text()).length !== 0) throw Error('Unrelated empty resource was changed or removed');
+  const hasEmptyDiagnostic = await pageA.evaluate(async () => {
+    await window.proxionCrossMode.bridge.io.podReadDmDrops();
+    return window.proxionInboxDiagnostics().some(row => row.reason === 'empty' && row.status === 200 && row.chars === 0);
+  });
+  if (!hasEmptyDiagnostic) throw Error('Retained empty resource has no content-free diagnostic');
+  ok('an unrelated empty inbox resource is preserved independently of blocked-message deletion');
+  if (!(await aliceSession.fetch(emptyUrl, { method: 'DELETE' })).ok) throw Error('Empty test-fixture cleanup failed');
 
   step = 'external-device-takeover';
   const signerUrl = alice.storageRoot + 'proxion/identity/signer.json';
