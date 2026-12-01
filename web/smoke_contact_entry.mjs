@@ -55,6 +55,14 @@ try {
     assert.equal(await a.$eval('#add-peer-input', input => input.value), 'replacement draft');
     assert.equal(await a.$eval('#add-peer-modal', modal => modal.style.display), 'flex');
     console.log('  ✓ cancelled discovery cannot send a request or replace the reopened dialog');
+    step = 'refused-discovery'; console.log(step);
+    const ownAddress = await a.evaluate(() => window.proxionAddress);
+    const mismatched = ownAddress.slice(0, ownAddress.lastIndexOf('@')) + '@' + peer.url.replace(/\/$/, '');
+    await a.click('#add-peer-cancel-btn'); await a.click('#add-peer-btn'); await a.type('#add-peer-input', mismatched); await a.click('#add-peer-submit-btn');
+    await a.waitForFunction(() => !document.getElementById('add-peer-submit-btn').disabled
+        && !!document.getElementById('add-peer-error').textContent, { timeout: 10000, polling: 200 });
+    assert.equal(await a.$eval('#add-peer-modal', modal => modal.style.display), 'flex');
+    console.log('  ✓ a real lookup refusal is inline and retryable without sending a friend request');
     step = 'out-of-order-discovery'; console.log(step);
     await a.click('#add-peer-cancel-btn'); await a.click('#add-peer-btn'); await a.type('#add-peer-input', address);
     await a.evaluate(() => { window.__holdContactDiscovery = true; document.getElementById('add-peer-submit-btn').click(); });
