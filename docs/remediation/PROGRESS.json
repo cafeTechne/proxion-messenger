@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "REV-32",
   "last_completed": "REV-31",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -48,7 +48,8 @@
     "REV-28",
     "REV-29",
     "REV-30",
-    "REV-31"
+    "REV-31",
+    "REV-32"
   ],
   "tasks": [
     {
@@ -1974,6 +1975,32 @@
       ],
       "current_action": "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate.",
       "updated_utc": "2026-12-01T20:59:39.495550+00:00"
+    },
+    {
+      "id": "REV-32",
+      "title": "Cancelled contact lookups mutate a replacement dialog or account",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-32.md",
+      "order": 45,
+      "implementation_commit": null,
+      "validation": [
+        "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending."
+      ],
+      "next_action": "Reproduce late and duplicate contact submissions, then extract a context-owned entry controller.",
+      "events": [
+        {
+          "utc": "2026-12-01T21:25:15.945488+00:00",
+          "operation": "start",
+          "note": "Reproduce cancelled/reopened dialog, changed account/socket and duplicate submission behavior before extracting contact entry."
+        },
+        {
+          "utc": "2026-12-01T21:33:21.580835+00:00",
+          "operation": "verify",
+          "note": "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending."
+        }
+      ],
+      "current_action": "Eight regressions reproduced stale lookup/discovery actions and duplicate submissions. The actual cancelled discovery sent a friend request after its dialog reopened. Contact submission now lives in an importable account/socket/dialog-owned controller with 28 direct cases; 77 focused checks and the full frontend suite pass (3482 tests, 70 optional skips). Lint passes. The foreground/fixed-interval browser journey rejects the old response and completes a fresh cross-gateway request/acceptance. Initial inactive-tab fixture timeouts are retained separately. Evidence: artifacts/remediation/REV-32/. Final shared acceptance remains pending.",
+      "updated_utc": "2026-12-01T21:33:21.580835+00:00"
     }
   ],
   "final_acceptance": {

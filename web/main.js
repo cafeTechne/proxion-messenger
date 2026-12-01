@@ -52,6 +52,7 @@ import { createFileTransfer } from './filetransfer.js';
 import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
 import { createVoice, CallState } from './voice.js';
 import { createCallPreview } from './call-preview.js';
+import { createContactEntry } from './contact-entry.js';
 import { createNotifications } from './notifications.js';
 import { createOnboarding, obReopenStep } from './onboarding.js';
 import { createReactions } from './reactions.js';
@@ -104,7 +105,7 @@ import { createPodSocket, searchLoadedRooms } from './podtransport.js';
 import { purgeWebAccount, adoptWebAccount, shouldPromptForName, markNamePrompted } from './web-account.js';
 import { createRendering, replyQuoteHtml, replySnippet } from './rendering.js';
 import { createView, appendSidebarEmpty, mergeDmSnapshot, dropSupersededContactRows } from './view.js';
-import { createInvite, contactAddressFromInput, contactInputKind, isLoopbackUrl, addressIsOnHost, stashPendingJoin, readPendingJoin, PENDING_JOIN_KEY } from './invite.js';
+import { createInvite, isLoopbackUrl, addressIsOnHost, stashPendingJoin, readPendingJoin, PENDING_JOIN_KEY } from './invite.js';
 import { createPush, closedAppPushStatus } from './push.js';
 import { subscribeWebhook, watchResource } from './notify.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
@@ -516,6 +517,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         let activeView = null;
         let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {}, _resetRoomVoice = () => {};
         function _resetTransientOperations() {
+            _resetContactEntry(true);
             _resetRoomVoice();
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -537,7 +539,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetBlocks();
             _resetSendStatus();
         }
-        let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _resetCallPreview = () => {}, _forwarding = null;
+        let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _resetCallPreview = () => {}, _resetContactEntry = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
         let unreadCounts = {}; // id -> count
         const unreadMentions = new Set(); // ids with an unread @mention (distinct sidebar badge)
@@ -2717,6 +2719,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         let _addPeerPurpose = 'contact';
         let _addPeerDialogGeneration = 0;
         document.getElementById("add-peer-btn").onclick = () => {
+            _resetContactEntry();
             _addPeerDialogGeneration++;
             _addPeerPurpose = 'contact';
             document.getElementById('add-peer-submit-btn').disabled = false;
@@ -7731,117 +7734,32 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             return true;
         }
 
-        async function submitAddPeer() {
-            let raw = document.getElementById("add-peer-input").value.trim();
-            const errEl = document.getElementById("add-peer-error");
-            const submitBtn = document.getElementById("add-peer-submit-btn");
-            if (!raw) { errEl.textContent = t('contact.enterAddress'); return; }
-            // Browser friendships use two private, actor-owned pod intents.
-            if (transport.mode === 'web') {
-                // A link may carry the WebID in ?from=.
-                if (raw.startsWith('http')) {
-                    try { const p = new URL(raw).searchParams.get('from'); if (p && isDmPeerWebId(p)) raw = p; } catch (_) {}
-                }
-                const _kind = contactInputKind(raw);
-                if (_kind === 'proxion') { errEl.textContent = t('contact.desktopAddressInWeb'); return; }
-                if (_kind !== 'webid') { errEl.textContent = t('contact.notAWebId'); return; }
-                const webid = raw;
-                if (_addPeerPurpose !== 'friend') {
-                    submitBtn.disabled = true; submitBtn.textContent = t('contact.lookingUp');
-                    const session = _webRoomSessionId(), dialog = _addPeerDialogGeneration;
-                    await fetchAndCachePeerPub(webid, peerPodRootFromWebId(webid)).catch(() => {});
-                    if (session !== _webRoomSessionId() || dialog !== _addPeerDialogGeneration) return;
-                    submitBtn.disabled = false; submitBtn.textContent = t('btn.add');
-                    _openDirectMessage(webid);
-                    document.getElementById('add-peer-modal').style.display = 'none';
-                    return;
-                }
-                const controller = _browserFriends, session = _webRoomSessionId(), dialog = _addPeerDialogGeneration;
-                if (!controller || !controller.view().ready) { errEl.textContent = t('friends.loading'); return; }
-                if (submitBtn.disabled) return;
-                submitBtn.disabled = true; submitBtn.textContent = t('contact.sending');
-                let result;
-                try { result = await controller.request(webid); } catch { result = { ok: false }; }
-                if (session !== _webRoomSessionId() || controller !== _browserFriends || dialog !== _addPeerDialogGeneration) return;
-                submitBtn.disabled = false; submitBtn.textContent = t('friends.sendRequest');
-                if (!result?.ok) { errEl.textContent = t(result?.reason === 'blocked' ? 'contact.unblockToAdd' : 'friends.actionFailed'); return; }
-                document.getElementById('add-peer-modal').style.display = 'none';
-                showToast(t(controller.stateFor(webid).queued ? 'friends.savedForDelivery' : 'friends.requestSent'));
-                return;
-            }
-            if (!socket || socket.readyState !== WebSocket.OPEN) {
-                errEl.textContent = t('conn.notConnectedGateway'); return;
-            }
-            // A Solid WebID names a browser-build account: reached through the
-            // pod the gateway is connected to (crossmode.js), when there is one.
-            if (contactInputKind(raw) === 'webid') {
-                if (!crossMode || !crossMode.isReady() || !isDmPeerWebId(raw)) {
-                    errEl.textContent = t('contact.webIdNeedsPod'); return;
-                }
-                if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = t('contact.lookingUp'); }
-                await crossMode.fetchPeerPub(raw).catch(() => false);
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t('btn.add'); }
-                _addCrossModeContact(raw, null);
-                openLocalDmThread(raw, localDmPeers[raw].display_name || dmFallbackName(raw), raw);
-                document.getElementById("add-peer-modal").style.display = "none";
-                return;
-            }
-            // An invite link (https or proxion://) carries the address in
-            // ?from=; a short link (https://gw/i/<token>) is resolved by the gateway.
-            const _parsed = contactAddressFromInput(raw);
-            raw = _parsed.address;
-            errEl.textContent = "";
-            errEl.style.color = "";
-            // Neither an address (did@gateway) nor a bare did:key: say so here
-            // rather than closing the dialog on a generic error toast.
-            if (!_parsed.shortLink && !raw.includes("@") && !raw.startsWith("did:key:")) {
-                errEl.textContent = t('error.fr.invalid_address');
-                return;
-            }
-
-            // If address looks like a cross-gateway Proxion address, discover peer first
-            if (_parsed.shortLink || (raw.includes("@") && (raw.includes("http") || raw.startsWith("did:")))) {
-                if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = t('contact.lookingUp'); }
-                const discovered = await new Promise(resolve => {
-                    _peerDiscoveredResolve = resolve;
-                    socket.send(JSON.stringify({ cmd: "discover_peer", address: raw }));
-                    setTimeout(() => {
-                        if (_peerDiscoveredResolve === resolve) _peerDiscoveredResolve = null;
-                        resolve(null);
-                    }, 8000);
-                });
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t('contact.sendRequest'); }
-                if (!discovered) {
-                    errEl.textContent = t('error.fr.delivery_failed');
-                    return;
-                }
-                if (_parsed.shortLink) {
-                    raw = discovered.address
-                        || (discovered.did && discovered.gateway_http_url ? `${discovered.did}@${discovered.gateway_http_url}` : "");
-                    if (!raw.includes("@")) { errEl.textContent = t('error.fr.delivery_failed'); return; }
-                }
-                // Show discovered info briefly, then send friend request
-                errEl.style.color = "var(--color-success-soft)";
-                const _foundText = t('contact.found', { name: discovered.display_name || discovered.did.slice(0, 20), fingerprint: discovered.fingerprint || "" });
-                errEl.textContent = _foundText;
-                // Clear only the "Found" note: an error that replaced it must stay.
+        const contactEntry = createContactEntry({
+            getContext: () => JSON.stringify([_referenceScope(), _addPeerDialogGeneration]),
+            getMode: () => transport.mode, getPurpose: () => _addPeerPurpose, getSocket: () => socket,
+            getFriends: () => _browserFriends, canLookupWebId: () => !!crossMode?.isReady(),
+            lookupWebId: webid => transport.mode === 'web'
+                ? fetchAndCachePeerPub(webid, peerPodRootFromWebId(webid))
+                : crossMode.fetchPeerPub(webid),
+            openWebId: _openDirectMessage,
+            discoverPeer: raw => new Promise(resolve => {
+                _peerDiscoveredResolve = resolve;
+                socket.send(JSON.stringify({ cmd: 'discover_peer', address: raw }));
                 setTimeout(() => {
-                    if (errEl.textContent === _foundText) { errEl.textContent = ""; errEl.style.color = ""; }
-                }, 3000);
+                    if (_peerDiscoveredResolve === resolve) _peerDiscoveredResolve = null;
+                    resolve(null);
+                }, 8000);
+            }),
+            setPendingRequest: value => { _pendingFriendRequest = value; }, showToast,
+        });
+        const submitAddPeer = contactEntry.submit;
+        _resetContactEntry = (close = false) => {
+            contactEntry.reset();
+            if (close) {
+                _addPeerDialogGeneration++; _addPeerPurpose = 'contact';
+                document.getElementById('add-peer-modal').style.display = 'none';
             }
-
-            if (submitBtn) { submitBtn.disabled = true; submitBtn.textContent = t('contact.sending'); }
-            _pendingFriendRequest = true;
-            if (raw.includes("@")) {
-                socket.send(JSON.stringify({cmd: "send_friend_request", target_address: raw}));
-            } else {
-                socket.send(JSON.stringify({cmd: "resolve_did", did: raw}));
-                // resolve_did doesn't use the friend-request flow; close immediately
-                _pendingFriendRequest = false;
-                document.getElementById("add-peer-modal").style.display = "none";
-                if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = t('contact.sendRequest'); }
-            }
-        }
+        };
         // The modal body is a <form>: the Add button and Enter both submit it.
         document.getElementById("add-peer-form").addEventListener("submit", e => {
             e.preventDefault();
@@ -7862,6 +7780,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             document.getElementById("join-room-modal").style.display = "none";
         });
         document.getElementById("add-peer-cancel-btn").addEventListener("click", () => {
+            _resetContactEntry();
             document.getElementById("add-peer-modal").style.display = "none";
             _addPeerPurpose = 'contact'; _addPeerDialogGeneration++;
         });
