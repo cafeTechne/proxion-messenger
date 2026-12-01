@@ -374,41 +374,59 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
 
     async function podWritePendingJoin(roomId, ownerWebId) {
         if (!roomId || !ownerWebId) return false;
-        const root = _root();
+        const root = _root(), self = webId();
         if (!root || !_loggedIn()) return false;
+        const current = () => _loggedIn() && root === _root() && self === webId();
         const path = await _pendingJoinPath(roomId, ownerWebId);
-        try {
-            const res = await fetch(root + path, {
-                method: 'PUT',
-                // These records are application state. Store opaque JSON so a
-                // pod's RDF conversion cannot reshape their keys and values.
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    '@context': { px: 'https://proxion.dev/vocab/v1#' },
-                    '@type': 'px:PendingJoin',
-                    'px:roomId': String(roomId),
-                    'px:ownerWebId': String(ownerWebId),
-                    'px:updatedAt': new Date().toISOString(),
-                }),
-            });
-            return !!(res && res.ok);
-        } catch (err) {
-            console.warn('[pod] _writePxDoc failed:', path, err);
-            return false;
+        if (!current()) return false;
+        const body = JSON.stringify({
+            '@context': { px: 'https://proxion.dev/vocab/v1#' },
+            '@type': 'px:PendingJoin',
+            'px:roomId': String(roomId),
+            'px:ownerWebId': String(ownerWebId),
+            'px:updatedAt': new Date().toISOString(),
+        });
+        // Creating the same marker is replayable. A lost response may mean it
+        // already committed: verify that exact room/owner before publishing a
+        // request, and never overwrite an existing or concurrently changed doc.
+        for (let attempt = 0; attempt < 2; attempt++) {
+            if (!current()) return false;
+            let status = 0;
+            try {
+                const res = await fetch(root + path, {
+                    method: 'PUT',
+                    // Keep opaque JSON so RDF conversion cannot reshape it.
+                    headers: { 'Content-Type': 'application/json', 'If-None-Match': '*' }, body,
+                });
+                if (!current()) return false;
+                if (res?.ok) return true;
+                status = res?.status || 0;
+            } catch { /* The server may have committed before the reply was lost. */ }
+            if (!current() || ![0, 409, 412, 502, 503, 504].includes(status)) return false;
+            const exists = await podHasPendingJoin(roomId, ownerWebId);
+            if (!current()) return false;
+            if (exists === true) return true;
+            if (status === 409 || status === 412) return false;
         }
+        return false;
     }
 
     // true: matching request, false: absent/mismatched, null: unavailable.
     // A transient read failure must keep the approval in the inbox for retry.
     async function podHasPendingJoin(roomId, ownerWebId) {
-        const root = _root();
+        const root = _root(), self = webId();
         if (!root || !_loggedIn() || !roomId || !ownerWebId) return null;
+        const current = () => _loggedIn() && root === _root() && self === webId();
         try {
-            const res = await fetch(root + await _pendingJoinPath(roomId, ownerWebId),
+            const path = await _pendingJoinPath(roomId, ownerWebId);
+            if (!current()) return null;
+            const res = await fetch(root + path,
                 { headers: { Accept: 'application/json, application/ld+json;q=0.9' } });
+            if (!current()) return null;
             if (res && res.status === 404) return false;
             if (!res || !res.ok) return null;
             const text = await res.text();
+            if (!current()) return null;
             if (text.length > MAX_POD_JSON_BYTES) return null;
             const doc = JSON.parse(text);
             // Older markers were RDF: accept expanded JSON-LD as well as the

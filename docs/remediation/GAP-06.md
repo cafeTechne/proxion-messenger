@@ -1,6 +1,6 @@
 # GAP-06: Native media and local-history portability
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_design. Created from the application review at `46d3ea2`.
 Order: 27. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -119,3 +119,7 @@ the chosen custody design. A local transcript download cannot satisfy these.
 - 2026-12-01T01:24:24.869849+00:00: action: Firefox completed login, posting, reload and download, but reported SameSite cookie warnings from the HTTP-only provider fixture. Add an isolated HTTPS provider option and keep the production CSP for Firefox instead of suppressing these diagnostics.
 
 - 2026-12-01T01:28:58.932529+00:00: verify: Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/.
+
+- 2026-12-01T01:29:13.185783+00:00: commit: f649415e3d3f699bfd8aa983278e64ddab92ff43
+
+- 2026-12-01T01:29:13.218368+00:00: defer: Readable transcript portability is committed and verified. Identity, ratchet/session, attachment-byte and prepared-send recovery remain unimplemented under the documented custody design. A transcript has no restore/import authority.

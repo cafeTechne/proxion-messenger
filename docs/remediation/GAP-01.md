@@ -1,6 +1,6 @@
 # GAP-01: Deployed revision and actual two-person journey
 
-Status: needs_external_evidence. Created from the application review at `46d3ea2`.
+Status: focused_verified. Created from the application review at `46d3ea2`.
 Order: 22. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -24,6 +24,25 @@ No deployed commit parity or real two-account/provider signoff was performed. Th
 ## Acceptance
 
 Record the deployed SHA/assets/worker, then invite, approve, chat, friend, DM, reload and restore with each participant owning once.
+
+## Local rejoin follow-up
+
+The expanded local WAC journey caught `RemoteProtocolError` while the gateway
+saved a joiner's pending marker. This write precedes the request to the owner,
+so its failure correctly prevented publication but left that attempt undelivered.
+It was an unconditional PUT, outside the gateway's guarded transport retry path.
+
+Pending markers now use create-only `If-None-Match: *`. A lost response or
+temporary upstream failure triggers a read of that exact room/owner marker. A
+matching durable record permits publication; an absent record permits one more
+conditional attempt with identical bytes. Conflicts with mismatched/malformed
+records, denied access, exhausted retry and account changes fail without sending
+the request. Existing records are never overwritten by this recovery path.
+
+The local room journey now injects a failure before dispatch and a lost response
+after a real gateway write. It asserts those cases actually execute and then
+exercises owner approval, reload, removal and rejoin under WAC and ACP. These
+fixture results remain separate from the live provider/device acceptance above.
 
 ## Checkpoint protocol
 
@@ -69,3 +88,11 @@ the precise last successful step. No production acceptance was performed here.
 - 2026-11-30T14:58:17.665296+00:00: commit: 014ad5637cfc5c791bcc6293f3e55701a9fa10a7
 
 - 2026-11-30T14:58:17.696791+00:00: external: Preparation committed. Public build-info.json is not deployed; exact live asset parity, both active workers and the real two-person solidcommunity.net journey remain unverified.
+
+- 2026-12-01T01:29:13.254924+00:00: start: The expanded local journey found an upstream disconnect during pending-join persistence. Make marker creation conditional and reconcile a committed/lost response before publishing the request, without replaying arbitrary mutations. Preserve the failed WAC evidence and rerun both WAC/ACP room joins.
+
+- 2026-12-01T01:32:27.642584+00:00: action: Conditional pending-join creation and readback reconciliation pass 91 focused tests, including lost replies, bounded retry, conflict/refusal and account changes. Add real-gateway pre-commit and post-commit reply-loss cases to the WAC/ACP room journey, then rerun both models.
+
+- 2026-12-01T01:37:53.347875+00:00: action: The first live fault tests completed rejoin but failed their injection assertion: the connection binds WebSocket.send before the test replaces its prototype. Move fault injection to a fresh production podio instance using the real gateway fetch, and assert both injected failures actually execute.
+
+- 2026-12-01T01:43:30.115543+00:00: verify: Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/.

@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-06",
-  "last_completed": "GAP-09",
+  "active_task": "GAP-01",
+  "last_completed": "GAP-06",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -893,16 +893,17 @@
     {
       "id": "GAP-01",
       "title": "Deployed revision and actual two-person journey",
-      "state": "needs_external_evidence",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-01.md",
       "order": 22,
       "implementation_commit": "014ad5637cfc5c791bcc6293f3e55701a9fa10a7",
       "validation": [
-        "Static assembly and 11 build tests passed, including version/asset-hash metadata. Pages stamps the exact CI revision. Read-only public parity check found build-info.json HTTP 404, so deployed parity cannot be established yet. Added the two-owner solidcommunity.net acceptance procedure; no sign-in or production data changes. Evidence: artifacts/remediation/GAP-01/."
+        "Static assembly and 11 build tests passed, including version/asset-hash metadata. Pages stamps the exact CI revision. Read-only public parity check found build-info.json HTTP 404, so deployed parity cannot be established yet. Added the two-owner solidcommunity.net acceptance procedure; no sign-in or production data changes. Evidence: artifacts/remediation/GAP-01/.",
+        "Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/."
       ],
       "next_action": "Record the deployed SHA/assets/worker, then invite, approve, chat, friend, DM, reload and restore with each participant owning once.",
-      "current_action": "Preparation committed. Public build-info.json is not deployed; exact live asset parity, both active workers and the real two-person solidcommunity.net journey remain unverified.",
-      "updated_utc": "2026-11-30T14:58:17.696791+00:00",
+      "current_action": "Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/.",
+      "updated_utc": "2026-12-01T01:43:30.115543+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:56:54.853247+00:00",
@@ -923,6 +924,26 @@
           "utc": "2026-11-30T14:58:17.696791+00:00",
           "operation": "external",
           "note": "Preparation committed. Public build-info.json is not deployed; exact live asset parity, both active workers and the real two-person solidcommunity.net journey remain unverified."
+        },
+        {
+          "utc": "2026-12-01T01:29:13.254924+00:00",
+          "operation": "start",
+          "note": "The expanded local journey found an upstream disconnect during pending-join persistence. Make marker creation conditional and reconcile a committed/lost response before publishing the request, without replaying arbitrary mutations. Preserve the failed WAC evidence and rerun both WAC/ACP room joins."
+        },
+        {
+          "utc": "2026-12-01T01:32:27.642584+00:00",
+          "operation": "action",
+          "note": "Conditional pending-join creation and readback reconciliation pass 91 focused tests, including lost replies, bounded retry, conflict/refusal and account changes. Add real-gateway pre-commit and post-commit reply-loss cases to the WAC/ACP room journey, then rerun both models."
+        },
+        {
+          "utc": "2026-12-01T01:37:53.347875+00:00",
+          "operation": "action",
+          "note": "The first live fault tests completed rejoin but failed their injection assertion: the connection binds WebSocket.send before the test replaces its prototype. Move fault injection to a fresh production podio instance using the real gateway fetch, and assert both injected failures actually execute."
+        },
+        {
+          "utc": "2026-12-01T01:43:30.115543+00:00",
+          "operation": "verify",
+          "note": "Conditional pending markers and bounded lost-response reconciliation passed 3283 full frontend tests plus the added concurrency regression in 92 focused checks; lint/i18n/whitespace passed. Both WAC and ACP full room journeys passed with asserted pre-dispatch and post-write response loss, automatic join/rejoin, owner retry after reload, two-way files/voice/polls, removal and closure. The 16 optional live-pod integration cases also passed without skips. The separate 25-case UI/cross-gateway/native run completed with no failures. Initial WAC upstream failure and unsuccessful test-hook attempts remain retained. Public/provider and physical-device parity remain unverified. Evidence: artifacts/remediation/GAP-01/rejoin/ and GAP-06/."
         }
       ]
     },
@@ -1077,17 +1098,17 @@
     {
       "id": "GAP-06",
       "title": "Native media and local-history portability",
-      "state": "focused_verified",
+      "state": "needs_design",
       "plan": "docs/remediation/GAP-06.md",
       "order": 27,
-      "implementation_commit": "a1aaf70f5f1b522117d57c3f59999157473d7785",
+      "implementation_commit": "f649415e3d3f699bfd8aa983278e64ddab92ff43",
       "validation": [
         "61 focused history/native-draft/ratchet-state tests passed. Added a real IndexedDB regression showing local history clear preserves protocol tombstones and separate prepared media. Documented original-primary custody and loss boundaries. Full browser key/media backup and device-loss restore remain unimplemented and require a recovery-format/retention design; no parity is claimed. Evidence: artifacts/remediation/GAP-06/.",
         "Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/."
       ],
       "next_action": "Document retention/custody and browser recovery, then test storage eviction, device loss and restore without resetting prepared sends or ratchets.",
-      "current_action": "Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/.",
-      "updated_utc": "2026-12-01T01:28:58.932529+00:00",
+      "current_action": "Readable transcript portability is committed and verified. Identity, ratchet/session, attachment-byte and prepared-send recovery remain unimplemented under the documented custody design. A transcript has no restore/import authority.",
+      "updated_utc": "2026-12-01T01:29:13.218368+00:00",
       "events": [
         {
           "utc": "2026-11-30T14:59:59.966223+00:00",
@@ -1158,6 +1179,16 @@
           "utc": "2026-12-01T01:28:58.932529+00:00",
           "operation": "verify",
           "note": "Read-only account-scoped transcript implemented and documented with explicit plaintext acknowledgement, size limits, field allowlist and context checks. 3267 frontend tests passed (64 optional skips); 4971 backend tests passed (15 optional skips). All 15 UI and 7 cross-gateway journeys passed. Actual downloads passed in Chromium gateway/browser modes and Linux Firefox; Firefox real-form HTTPS Solid sign-in, room post/reload and download passed with production CSP and no page/console errors. Broader native/pod checks are still running; a separate WAC rejoin attempt failed while persisting its pending marker after RemoteProtocolError and is retained for GAP-01 follow-up. Full key/media/device-loss recovery stays open. Evidence: artifacts/remediation/GAP-06/."
+        },
+        {
+          "utc": "2026-12-01T01:29:13.185783+00:00",
+          "operation": "commit",
+          "note": "f649415e3d3f699bfd8aa983278e64ddab92ff43"
+        },
+        {
+          "utc": "2026-12-01T01:29:13.218368+00:00",
+          "operation": "defer",
+          "note": "Readable transcript portability is committed and verified. Identity, ratchet/session, attachment-byte and prepared-send recovery remain unimplemented under the documented custody design. A transcript has no restore/import authority."
         }
       ]
     },

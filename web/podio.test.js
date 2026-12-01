@@ -180,10 +180,89 @@ describe('pending room authorization', () => {
         const [url, opts] = fetch.mock.calls[0];
         expect(url).toMatch(/join-requests\/[0-9a-f]{64}\.jsonld$/);
         expect(opts.headers['Content-Type']).toBe('application/json');
+        expect(opts.headers['If-None-Match']).toBe('*');
         expect(JSON.parse(opts.body)).toMatchObject(marker);
         fetch.mockResolvedValue(res(503));
         expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(false);
         expect(await io(fetch, { loggedIn: false }).podWritePendingJoin('room-1', owner)).toBe(false);
+    });
+
+    it('recognizes a marker committed before its conditional PUT response was lost', async () => {
+        const fetch = vi.fn().mockResolvedValueOnce(res(412)).mockResolvedValueOnce(res(200, JSON.stringify(marker)));
+        expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(true);
+        expect(fetch.mock.calls.map(([, opts]) => opts.method || 'GET')).toEqual(['PUT', 'GET']);
+    });
+
+    it.each(['disconnect', 502, 503, 504])('safely retries an uncommitted marker after %s', async failure => {
+        const fetch = vi.fn();
+        if (failure === 'disconnect') fetch.mockRejectedValueOnce(Error('connection closed'));
+        else fetch.mockResolvedValueOnce(res(failure));
+        fetch.mockResolvedValueOnce(res(404)).mockResolvedValueOnce(res(201));
+        expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(true);
+        const [first, read, retry] = fetch.mock.calls;
+        expect(read[1].method).toBeUndefined();
+        expect(retry).toEqual(first);
+        expect(first[1].headers['If-None-Match']).toBe('*');
+    });
+
+    it('reconciles an ambiguous upstream failure without replaying an already committed marker', async () => {
+        const fetch = vi.fn().mockResolvedValueOnce(res(502)).mockResolvedValueOnce(res(200, JSON.stringify(marker)));
+        expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(true);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('allows two concurrent joins to share one durable marker without overwriting it', async () => {
+        let saved = null, creations = 0;
+        const fetch = vi.fn(async (_url, options) => {
+            if (options.method === 'PUT') {
+                if (saved) return res(412);
+                saved = JSON.parse(options.body); creations++;
+                return res(201);
+            }
+            return res(200, JSON.stringify(saved));
+        });
+        const p = io(fetch);
+        expect(await Promise.all([p.podWritePendingJoin('room-1', owner), p.podWritePendingJoin('room-1', owner)])).toEqual([true, true]);
+        expect(creations).toBe(1);
+        expect(saved).toMatchObject(marker);
+    });
+
+    it('bounds repeated transport failure without reporting success', async () => {
+        const fetch = vi.fn(async () => { throw Error('offline'); });
+        expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(false);
+        expect(fetch.mock.calls.map(([, opts]) => opts.method || 'GET')).toEqual(['PUT', 'GET', 'PUT', 'GET']);
+    });
+
+    it.each([400, 401, 403, 404, 429])('does not retry or infer permission from HTTP %s', async status => {
+        const fetch = vi.fn(async () => res(status));
+        expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(false);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([JSON.stringify({ ...marker, 'px:ownerWebId': 'https://other.example/#me' }), '{invalid'])('does not replace a conflicting or unreadable existing marker', async body => {
+        const fetch = vi.fn().mockResolvedValueOnce(res(412)).mockResolvedValueOnce(res(200, body));
+        expect(await io(fetch).podWritePendingJoin('room-1', owner)).toBe(false);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops after an account change while the marker write is pending', async () => {
+        let self = ME, finish;
+        const fetch = vi.fn(() => new Promise(resolve => { finish = resolve; }));
+        const p = createPodIo({ fetch, isLoggedIn: () => true, storageRoot: () => ROOT, webId: () => self });
+        const pending = p.podWritePendingJoin('room-1', owner);
+        await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+        self = 'https://other.example/#me'; finish(res(502));
+        expect(await pending).toBe(false);
+        expect(fetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not accept a verification body after its account changes', async () => {
+        let self = ME;
+        const fetch = vi.fn().mockResolvedValueOnce(res(412)).mockResolvedValueOnce({ ...res(200),
+            text: async () => { self = 'https://other.example/#me'; return JSON.stringify(marker); } });
+        const p = createPodIo({ fetch, isLoggedIn: () => true, storageRoot: () => ROOT, webId: () => self });
+        expect(await p.podWritePendingJoin('room-1', owner)).toBe(false);
+        expect(fetch).toHaveBeenCalledTimes(2);
     });
 
     it('distinguishes absent and mismatched requests from temporarily unreadable ones', async () => {

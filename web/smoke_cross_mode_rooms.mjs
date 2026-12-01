@@ -281,6 +281,38 @@ async function requestJoin(page, invite) {
   await page.click('#join-room-submit-btn');
 }
 
+// Interrupt just the marker exchange, never the request sent to the owner.
+// One case fails before dispatch; the other loses a real server response after
+// the conditional write. Both must recover without a user reload or second join.
+async function armMarkerFailure(page, mode) {
+  await page.evaluate(async mode => {
+    const { createPodIo } = await import('./podio.js');
+    const host = window.proxionCrossMode, bridge = host.bridge;
+    const original = bridge.io.podWritePendingJoin;
+    let armed = true;
+    window.__markerFaultRecovered = false;
+    const io = createPodIo({ storageRoot: () => host.state().pod_root,
+      webId: () => host.state().webid, isLoggedIn: () => host.isReady(),
+      fetch: async (url, options) => {
+        if (armed && options?.method === 'PUT' && url.includes('/proxion/join-requests/')) {
+          armed = false;
+          if (options.headers['If-None-Match'] !== '*') throw Error('Join marker write must be conditional');
+          if (mode === 'after') {
+            const response = await bridge.fetch(url, options);
+            if (!response.ok && response.status !== 412) return response;
+          }
+          window.__markerFaultRecovered = true;
+          return { ok: false, status: 502 };
+        }
+        return bridge.fetch(url, options);
+      } });
+    bridge.io.podWritePendingJoin = async (...args) => {
+      try { return await io.podWritePendingJoin(...args); }
+      finally { bridge.io.podWritePendingJoin = original; }
+    };
+  }, mode);
+}
+
 // Drain a join inbox until `check` holds (the drop travels by polling).
 async function drainUntil(page, drain, check, arg, tries = 20) {
   for (let i = 0; i < tries; i++) {
@@ -430,9 +462,11 @@ try {
       request.abort('failed').catch(() => {});
     } else request.continue().catch(() => {});
   });
+  await armMarkerFailure(pageA, 'before');
   await requestJoin(pageA, inviteB);
   if (await waitFor(pageA, () => document.getElementById('join-pending-banner')?.classList.contains('visible'), undefined, 20000)) ok('Alice\'s desktop sent a join request from the browser-build link');
   else fail('no pending join on Alice\'s side');
+  if (!await pageA.evaluate(() => window.__markerFaultRecovered)) throw Error('Pre-write pending join failure was not exercised');
   if (await drainUntil(pageB, drainWeb, isPrompted)) { await pageB.click('#confirm-ok'); ok('Bob was asked and approved'); }
   else fail('Bob was never prompted');
   const approvalFailed = () => document.getElementById('room-approval-status')?.classList.contains('visible')
@@ -715,6 +749,7 @@ try {
       ownerDrain: drainDesk, peerDrain: drainWeb, label: 'desktop' },
   ]) {
     step = flow.label + '-deletes';
+    if (flow.peerPage === pageA) await armMarkerFailure(pageA, 'after');
     await requestJoin(flow.peerPage, flow.invite);
     if (!(await drainUntil(flow.ownerPage, flow.ownerDrain, isPrompted))) {
       const snapshot = () => ({ pending: document.getElementById('join-pending-banner')?.className,
@@ -726,6 +761,7 @@ try {
     }
     await flow.ownerPage.click('#confirm-ok');
     if (!(await drainUntil(flow.peerPage, flow.peerDrain, hasRoom, flow.id))) throw new Error('rejoin not restored');
+    if (flow.peerPage === pageA && !await pageA.evaluate(() => window.__markerFaultRecovered)) throw Error('Pending join reply-loss case was not exercised');
     await openRoom(flow.peerPage, flow.id);
     await openRoom(flow.ownerPage, flow.id);
     await flow.ownerPage.keyboard.press('Escape');
