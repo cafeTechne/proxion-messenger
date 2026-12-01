@@ -166,6 +166,25 @@ describe('explicit room voice membership', () => {
 });
 
 describe('signed room session routing', () => {
+    it('refreshes a cached old peer before handling the returning caller offer', async () => {
+        const { a, b } = await pair(), old = a.engine.state().session;
+        await a.engine.leave(); await joined(a);
+        expect(a.engine.state().session).not.toBe(old);
+        await a.engine.sendSignal({ cmd: 'voice_invite', target_webid: B, sdp_offer: 'returning-offer' });
+        const offer = a.drops.at(-1);
+        expect(await b.engine.receive(offer)).toBe(true);
+        expect(b.callbacks.connectPeer).toHaveBeenCalledWith(A, offer.session_id, false, 'returning-offer', expect.any(Object));
+    });
+    it('retains a returning peer offer while its presence refresh is pending', async () => {
+        const { a, b } = await pair(); let finish;
+        b.io.readRoster.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const polling = b.engine.poll();
+        await a.engine.leave(); await joined(a);
+        await a.engine.sendSignal({ cmd: 'voice_invite', target_webid: B, sdp_offer: 'queued-return' });
+        await b.engine.receive(a.drops.at(-1)); expect(b.callbacks.connectPeer).not.toHaveBeenCalled();
+        finish({ ok: true, roster: { members: [A, B, C] } }); await polling;
+        expect(b.callbacks.connectPeer).toHaveBeenCalledWith(A, expect.any(String), false, 'queued-return', expect.any(Object));
+    });
     it('retains an offer received after presence publication but before the media owner is ready', async () => {
         const a = harness(), b = harness(B, a.shared);
         await joined(a); expect(await b.engine.join('games')).toEqual({ ok: true });

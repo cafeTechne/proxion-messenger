@@ -130,7 +130,7 @@ export function createRoomVoice({ io, getRoom, getSelfWebId, getSessionId, sendD
                 await reconcile(a, found);
                 for (const [id, doc] of waiting) {
                     if (!current(a)) break;
-                    if (doc.created < now() - ROOM_VOICE_TTL || a.peers.has(doc.from_webid)) {
+                    if (doc.created < now() - ROOM_VOICE_TTL || a.peers.get(doc.from_webid)?.session === doc.from_session) {
                         waiting.delete(id);
                         if (doc.created >= now() - ROOM_VOICE_TTL) await receive(doc);
                     }
@@ -172,11 +172,21 @@ export function createRoomVoice({ io, getRoom, getSelfWebId, getSessionId, sendD
             || !a.roster.members.includes(doc.from_webid) || isBlocked(doc.from_webid)) return false;
         if (!await io.verifySignal(doc) || !current(a)) return false;
         if (!a.ready) { if (waiting.size < 100) waiting.set(doc.id, doc); return true; }
-        if (!a.peers.has(doc.from_webid)) await poll();
+        const cached = a.peers.get(doc.from_webid);
+        // Presence can change between polls when somebody rejoins. Refresh a
+        // changed session as well as a missing peer before routing its offer.
+        if (!cached || cached.session !== doc.from_session) await poll();
         const peer = a.peers.get(doc.from_webid);
         if (!current(a)) return false;
         if (!peer) { if (waiting.size < 100) waiting.set(doc.id, doc); return true; }
-        if (doc.from_session !== peer.session || doc.session_id !== peer.pair) return false;
+        if (doc.from_session !== peer.session) {
+            // A current poll may already be pending. Keep the signed packet
+            // until its matching presence is visible; never dispatch it using
+            // the cached old session or repeatedly drain it in this poll.
+            if (waiting.size < 100) waiting.set(doc.id, doc);
+            return false;
+        }
+        if (doc.session_id !== peer.pair) return false;
         const round = doc.payload.room_round;
         if (!Number.isSafeInteger(round) || round < 1 || round < peer.round) return false;
         seen.set(doc.id, now());
