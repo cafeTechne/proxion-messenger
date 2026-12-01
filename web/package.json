@@ -50,6 +50,7 @@
     "smoke:multidevice": "node smoke_multidevice_dm.mjs",
     "smoke:tabs": "node smoke_tabs.mjs",
     "smoke:sw-update": "node smoke_sw_update.mjs",
+    "smoke:shell-offline": "node smoke_shell_offline.mjs",
     "smoke:web-account": "node smoke_web_account.mjs",
     "smoke:a11y": "node smoke_a11y.mjs",
     "smoke:keyboard": "node smoke_keyboard.mjs",
