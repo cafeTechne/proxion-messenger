@@ -11,7 +11,7 @@
 //   node web/smoke_pseudo.mjs
 //   PROXION_SMOKE_URL=http://127.0.0.1:PORT/ node web/smoke_pseudo.mjs
 
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, rmSync, readFileSync } from 'fs';
 import { spawn } from 'child_process';
 import { createServer, connect } from 'net';
 import { tmpdir } from 'os';
@@ -176,6 +176,52 @@ try {
       geo ? `left=${geo.left} right=${geo.right}` : 'no drawer');
     check('no page errors (RTL)', errs.length === 0, errs.slice(0, 2).join(' | '));
     await page.close();
+  }
+
+  // Complete-key draft locales also exercise their real settings picker and
+  // privacy confirmation. Layout is checked inside the dialog, not just on a
+  // root whose fixed overlay might conceal overflowing buttons.
+  for (const locale of ['fr', 'de', 'es']) {
+    console.log(`${locale} (complete-key draft):`);
+    const translated = JSON.parse(readFileSync(join(WEB, 'locales', locale + '.json'), 'utf8'));
+    const context = await browser.createBrowserContext(), page = await context.newPage(), errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    try {
+      await page.setViewport({ width: 1280, height: 800 });
+      await page.evaluateOnNewDocument(() => {
+        localStorage.setItem('proxion_display_name', 'Locale Tester');
+        localStorage.setItem('proxion_pod_setup_skipped', '1');
+      });
+      await page.goto(url, { waitUntil: 'load' });
+      await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'));
+      await page.click('#settings-btn');
+      await Promise.all([page.waitForNavigation({ waitUntil: 'load' }), page.select('#settings-locale', locale)]);
+      await page.waitForFunction(code => document.documentElement.lang === code && document.querySelector('.dot')?.classList.contains('online'), {}, locale);
+      check(`${locale}: picker selection survives reload`, await page.evaluate(() => localStorage.getItem('proxion_locale')) === locale);
+      await page.click('#settings-btn');
+      check(`${locale}: native review remains a draft`, await page.$eval(`#settings-locale option[value="${locale}"]`, (option, draft) => option.textContent.includes(draft), translated['label.draft']));
+      await page.click('[data-settings-target="settings-sec-privacy"]');
+      check(`${locale}: transcript control is translated`, await page.$eval('#settings-dm-transcript-btn', button => button.textContent) === translated['dm.transcriptDownload']);
+      for (const width of [1280, 360]) {
+        await page.setViewport({ width, height: 800 });
+        await page.click('#settings-dm-transcript-btn');
+        check(`${locale}: privacy copy is translated @${width}`, await page.$eval('#confirm-msg', text => text.textContent) === translated['dm.transcriptConfirm']);
+        check(`${locale}: privacy acknowledgement required @${width}`, await page.$eval('#confirm-ok', button => button.disabled));
+        const layout = await page.evaluate(() => {
+          const panel = document.querySelector('#confirm-modal .modal__panel').getBoundingClientRect();
+          const button = document.getElementById('confirm-ok'), bounds = button.getBoundingClientRect();
+          return { root: document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+            panel: panel.left >= -1 && panel.right <= innerWidth + 1,
+            button: bounds.left >= panel.left && bounds.right <= panel.right + 1 && button.scrollWidth <= button.clientWidth + 1 };
+        });
+        check(`${locale}: dialog and button fit @${width}`, layout.root && layout.panel && layout.button, JSON.stringify(layout));
+        await page.click('#confirm-cancel');
+      }
+      await page.reload({ waitUntil: 'load' });
+      await page.waitForFunction(code => document.documentElement.lang === code, {}, locale);
+      check(`${locale}: selected language survives another reload`, await page.evaluate(() => document.documentElement.lang) === locale);
+      check(`${locale}: no page errors`, errors.length === 0, errors.join(' | '));
+    } finally { await context.close(); }
   }
 } catch (e) {
   console.error('  ✗ threw: ' + (e.stack || e.message));

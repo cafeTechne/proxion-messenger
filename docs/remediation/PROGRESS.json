@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "GAP-07",
   "last_completed": "GAP-10",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -1205,16 +1205,17 @@
     {
       "id": "GAP-07",
       "title": "Draft language completeness and human review",
-      "state": "needs_external_evidence",
+      "state": "focused_verified",
       "plan": "docs/remediation/GAP-07.md",
       "order": 28,
       "implementation_commit": "c9d134cb8e6188e7b2032fe944ce24bc4edfeea8",
       "validation": [
-        "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/."
+        "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/.",
+        "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/."
       ],
       "next_action": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser.",
-      "current_action": "Native-language review is not available here. Ukrainian automated parity passes; 14 draft locales still intentionally use English fallback for the recorded 187 untranslated keys each.",
-      "updated_utc": "2026-11-30T15:03:02.394018+00:00",
+      "current_action": "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/.",
+      "updated_utc": "2026-12-01T02:08:15.313751+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:01:24.794626+00:00",
@@ -1235,6 +1236,21 @@
           "utc": "2026-11-30T15:03:02.394018+00:00",
           "operation": "external",
           "note": "Native-language review is not available here. Ukrainian automated parity passes; 14 draft locales still intentionally use English fallback for the recorded 187 untranslated keys each."
+        },
+        {
+          "utc": "2026-12-01T01:54:46.816145+00:00",
+          "operation": "start",
+          "note": "Complete the missing French, German and Spanish interface strings, preserving placeholders and draft review status. Enforce complete-key coverage for these locales and verify dynamic/RTL layout checks before committing."
+        },
+        {
+          "utc": "2026-12-01T02:03:41.419291+00:00",
+          "operation": "action",
+          "note": "French, German and Spanish now each include all 193 missing translations. Keep draft=true, enforce completeKeys=true, add runtime checks for regional selection/plurals/interpolation and extend the existing browser locale smoke to exercise the real picker, privacy dialog and narrow layouts."
+        },
+        {
+          "utc": "2026-12-01T02:08:15.313751+00:00",
+          "operation": "verify",
+          "note": "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/."
         }
       ]
     },

@@ -8,7 +8,7 @@ Proxion's web client resolves its user-facing strings from a per-locale JSON fil
 | File | Role |
 |------|------|
 | `en.json` | **Canonical.** The single source of truth, every key lives here first. |
-| `ar de es fr id it ja ko pl pt uk tr vi zh-hans zh-hant` `.json` | 15 translations, all marked `_meta.draft: true`. They may lag `en.json`; a missing key falls back to English per key, and `check:i18n` lists the gaps as warnings. |
+| `ar de es fr id it ja ko pl pt uk tr vi zh-hans zh-hant` `.json` | 15 draft translations. German, Spanish, French and Ukrainian enforce complete canonical-key coverage. The other 11 currently use English fallback for missing keys, listed by `check:i18n` as warnings. |
 | `qps.json` | **Generated, test-only** pseudo-locale. Do not edit by hand, run `npm run gen:pseudo`. Never listed in `SUPPORTED_LOCALES`, so it's only reachable via an explicit `localStorage.proxion_locale = "qps"`. |
 
 ## Key conventions
@@ -66,5 +66,9 @@ back to the browser's supported languages and then English.
 
 `_meta.completeKeys: true` makes missing keys fail the checker. All translated
 strings preserve interpolation parameters; plural forms may add `{count}`.
+German, Spanish and French also set `completeKeys: true`. Their newer join,
+friendship, transfer, pending-send and transcript controls have key and placeholder
+coverage. The browser locale smoke exercises their language picker, reload,
+privacy confirmation and narrow layouts. They remain drafts pending native review.
 Other draft locales retain English fallback for untranslated keys. Native review
 is tracked separately in [GAP-07](../../docs/remediation/GAP-07.md).

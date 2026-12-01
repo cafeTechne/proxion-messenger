@@ -56,6 +56,11 @@ The HTTPS Firefox journey also passed with the production app CSP. This is
 cumulative verification across the recorded checkpoints, with physical/provider
 and native release acceptance still separate.
 
+GAP-07 also completes 579 missing strings across French, German and Spanish.
+Together with Ukrainian, these four enforce full canonical-key coverage while
+remaining drafts. Eleven other draft locales still lack 193 keys each; native
+language review remains open for all draft translations.
+
 `completed_local` closes the bounded item. GAP-04/05 record MVP exclusions, not
 new protocol parity. GAP-10 adds diagnostics; its historical cause remains unknown.
 Six items remain open: deployed/provider and physical OS/network evidence
