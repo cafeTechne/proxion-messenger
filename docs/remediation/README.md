@@ -47,6 +47,15 @@ with zero warnings, and all 41 required browser cases. Optional unit/integration
 skips remain separate. Linux Firefox and three startup/gating cases also passed.
 See the [acceptance record](../acceptance/remediation-06c4bf3.json).
 
+The [follow-up record](../acceptance/remediation-followup-7fe5a2b.json) covers
+conditional join recovery, readable DM transcript downloads and compatible native
+dependency patches. It records 3,284 frontend tests, 4,971 backend tests and 16
+additional live-pod integration cases. All 41 required browser cases have passing
+results after two focused follow-ups; the initial failures remain in the evidence.
+The HTTPS Firefox journey also passed with the production app CSP. This is
+cumulative verification across the recorded checkpoints, with physical/provider
+and native release acceptance still separate.
+
 `completed_local` closes the bounded item. GAP-04/05 record MVP exclusions, not
 new protocol parity. GAP-10 adds diagnostics; its historical cause remains unknown.
 Six items remain open: deployed/provider and physical OS/network evidence

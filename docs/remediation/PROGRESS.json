@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-10",
-  "last_completed": "GAP-01",
+  "active_task": null,
+  "last_completed": "GAP-10",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1355,18 +1355,18 @@
     {
       "id": "GAP-10",
       "title": "Historical empty ACP inbox resource",
-      "state": "focused_verified",
+      "state": "completed_local",
       "plan": "docs/remediation/GAP-10.md",
       "order": 31,
-      "implementation_commit": "1daa713604301e803dfab8ee38d448c4a71d4552",
+      "implementation_commit": "d8eea0569817628c4bdde77ae4644391b96c4076",
       "validation": [
         "93 focused tests passed. Current-account inbox diagnostics retain only bounded content-free read metadata, reset on account/root changes, make no extra requests and never delete empty/malformed objects. Lint/whitespace passed. Historical empty ACP cause remains unknown; the final ACP acceptance will not be labeled proof of its cause. Evidence: artifacts/remediation/GAP-10/.",
         "Final local acceptance passed on 06c4bf3; docs/acceptance/remediation-06c4bf3.json.",
         "Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/."
       ],
       "next_action": "On recurrence, capture redacted request/status/resource metadata and precise revision. Keep malformed/unreadable content intact until a safe ownership/retry policy is demonstrated.",
-      "current_action": "Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/.",
-      "updated_utc": "2026-12-01T01:48:44.131707+00:00",
+      "current_action": "Follow-up local acceptance passed; exact blocked delivery and empty-resource preservation verified under WAC/ACP. Historical empty-object origin remains unproven. See docs/acceptance/remediation-followup-7fe5a2b.json.",
+      "updated_utc": "2026-12-01T01:50:20.578675+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:17:32.758209+00:00",
@@ -1397,6 +1397,16 @@
           "utc": "2026-12-01T01:48:44.131707+00:00",
           "operation": "verify",
           "note": "Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/."
+        },
+        {
+          "utc": "2026-12-01T01:48:46.266918+00:00",
+          "operation": "commit",
+          "note": "d8eea0569817628c4bdde77ae4644391b96c4076"
+        },
+        {
+          "utc": "2026-12-01T01:50:20.578675+00:00",
+          "operation": "followup_acceptance",
+          "note": "Follow-up local acceptance passed; exact blocked delivery and empty-resource preservation verified under WAC/ACP. Historical empty-object origin remains unproven. See docs/acceptance/remediation-followup-7fe5a2b.json."
         }
       ],
       "resolution": "Safe recurrence diagnostics verified; historical empty-resource root cause remains unconfirmed."
@@ -1506,5 +1516,13 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Resolve the recorded external evidence and recovery design gaps. Native publication is gated pending Rust dependency review/upgrades."
+  "next_action": "Resolve the recorded external evidence and recovery design gaps. Native publication is gated pending Rust dependency review/upgrades.",
+  "followup_acceptance": {
+    "utc": "2026-12-01T01:50:20.578675+00:00",
+    "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
+    "test_support_commit": "d8eea0569817628c4bdde77ae4644391b96c4076",
+    "record": "docs/acceptance/remediation-followup-7fe5a2b.json",
+    "all_required_cases_have_passing_results": true,
+    "initial_failures_retained": true
+  }
 }

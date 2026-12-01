@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T01:50:20.578675+00:00",
+  "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
+  "final_test_support_commit": "d8eea0569817628c4bdde77ae4644391b96c4076",
+  "scope": "Cumulative follow-up verification across the listed checkpoints. Initial failures and test-fixture repairs are retained. This does not replace physical/provider or native release signoff.",
+  "implementation_checkpoints": {
+    "compatible_native_patches": "2c5775aa820d16c6c5d3d8ce8b24a9f23fbd14db",
+    "transcript_and_firefox_support": "f649415e3d3f699bfd8aa983278e64ddab92ff43",
+    "conditional_join_recovery": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
+    "exact_blocked_delivery_test": "d8eea0569817628c4bdde77ae4644391b96c4076"
+  },
+  "source_sha256": {
+    "web/main.js": "f41c7e4953be0fe83ddceb1bcb0fbb6a8562764a0985ec5ffabe6169b6482bb4",
+    "web/dmhistory.js": "41ccebb084d6177db1c3490de756080f3d620e3925934b631a1646e73c793e29",
+    "web/history-settings.js": "fd63ed86f492c065281006c04ed1968f56892270e9a9c09f16666a0f757a1a30",
+    "web/podio.js": "a1feffa70fa0f8fe6391763493d7dad0db0cedfed54109fd73321f3b8bdf9e3a",
+    "web/index.html": "48c39a5c41044d79eecb8e26960071892c270454c5da703bf7fc62727cead1b0",
+    "web/sw.js": "b779cafd8f755887624c1f6ada7952e5c5410b9b8b0c85aaf6477b48adbc65c8",
+    "web/locales/en.json": "e1ebca033e6938edb84ffa45fb73d33d398ab08d5292e2492e4f013017c76c82",
+    "web/locales/uk.json": "f7c4ba28b0c75dda4100cc90390914f756c48a816329cae44aa58f2181048bdd",
+    "tauri-app/src-tauri/Cargo.lock": "198063d4ebeab6e2ca8f4e6571ab14c8900bdcdd98fdcb5c3dc032a0e445ba99"
+  },
+  "frontend": {
+    "passed": 3284,
+    "optional_skipped": 64,
+    "log": "artifacts/remediation/GAP-10/blocked-delivery/frontend-final.log"
+  },
+  "backend": {
+    "passed": 4971,
+    "optional_skipped": 15,
+    "reported_warnings": 0,
+    "runtime_and_unraisable_warnings_fatal": true,
+    "source_changed_in_followup": false,
+    "log": "artifacts/remediation/GAP-06/transcript-backend.log"
+  },
+  "additional_live_pod_integration": {
+    "passed": 16,
+    "skipped": 0,
+    "log": "artifacts/remediation/GAP-01/rejoin/pod-integration.log"
+  },
+  "required_browser_cases": {
+    "cases_with_passing_results": 41,
+    "required_skipped": 0,
+    "initial_passed": 39,
+    "initial_failed": 2,
+    "ui_cross_gateway_native": {
+      "passed": 25,
+      "failed": 0,
+      "log": "artifacts/remediation/GAP-06/transcript-smoke-ci.log"
+    },
+    "initial_pod_groups": {
+      "passed": 14,
+      "failed": 2,
+      "log": "artifacts/remediation/GAP-06/transcript-pod.log"
+    },
+    "resolved_initial_failures": [
+      {
+        "case": "WAC cross-mode rooms",
+        "resolution": "Create-only pending join marker, bounded retry and durable readback; pre-dispatch and post-write response loss asserted in the real gateway journey.",
+        "log": "artifacts/remediation/GAP-01/rejoin/wac-final.log"
+      },
+      {
+        "case": "ACP cross-mode DM",
+        "resolution": "Confirm deletion of the exact accepted signed-ciphertext resource. Preserve and diagnose a separate empty object; whole-inbox emptiness cannot identify a blocked delivery.",
+        "log": "artifacts/remediation/GAP-10/blocked-delivery/acp.log"
+      }
+    ],
+    "additional_access_model_followups": [
+      "artifacts/remediation/GAP-01/rejoin/acp-final.log",
+      "artifacts/remediation/GAP-10/blocked-delivery/wac.log"
+    ]
+  },
+  "supplemental_firefox": {
+    "passed": true,
+    "provider": "disposable local HTTPS CSS, WAC",
+    "production_app_csp_preserved": true,
+    "journey": [
+      "provider password and consent",
+      "room creation and post",
+      "room persistence after reload",
+      "real invite clipboard write",
+      "actual transcript download"
+    ],
+    "os_clipboard_readback_verified": false,
+    "physical_device_signoff": false,
+    "log": "artifacts/remediation/GAP-10/blocked-delivery/firefox-final.log"
+  },
+  "static_build": {
+    "schema": 1,
+    "revision": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
+    "assets": {
+      "index.html": "5fb258b0bebbffa6dec6814f336332838ce2020fd409a1e57b4b9498dc7fc488",
+      "sw.js": "b779cafd8f755887624c1f6ada7952e5c5410b9b8b0c85aaf6477b48adbc65c8",
+      "main.js": "f41c7e4953be0fe83ddceb1bcb0fbb6a8562764a0985ec5ffabe6169b6482bb4",
+      "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+      "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+    }
+  },
+  "other_gates": [
+    "lint",
+    "i18n with 14 explicit draft coverage warnings",
+    "bundle provenance",
+    "spacing/type/contrast",
+    "inline styles and JS colors",
+    "cold paths",
+    "whitespace"
+  ],
+  "native_input_followup": {
+    "patched_crates_compile_checked": true,
+    "full_desktop_compile": "blocked by missing native development prerequisites",
+    "advisory_package_versions_before": 19,
+    "advisory_package_versions_after": 16,
+    "registry_query_complete": true,
+    "publication_gated": true,
+    "report": "docs/remediation/RELEASE_DEPENDENCIES.json"
+  },
+  "failed_attempts_retained": [
+    {
+      "path": "artifacts/remediation/GAP-06/transcript-pod.log",
+      "reason": "Initial WAC upstream disconnect and ACP whole-inbox assertion; both have focused follow-up results above."
+    },
+    {
+      "path": "artifacts/remediation/GAP-06/transcript-firefox-solid*.log",
+      "reason": "Cookie-seeded/HTTP-provider and clipboard-permission fixture assumptions, before HTTPS real-form support."
+    },
+    {
+      "path": "artifacts/remediation/GAP-06/transcript-firefox-https.log",
+      "reason": "HTTPS fixture initially advertised an HTTP base URL; corrected before final passing run."
+    },
+    {
+      "path": "artifacts/remediation/GAP-01/rejoin/wac.log and acp.log",
+      "reason": "Fault-injection assertion correctly detected that replacing the WebSocket prototype missed an already-bound send; the final runs inject around the production podio function."
+    }
+  ],
+  "remaining": [
+    "GAP-01: deployed parity and real solidcommunity.net two-person acceptance",
+    "GAP-02: physical Firefox iOS/macOS/Linux",
+    "GAP-03: actual capture devices, OS integration and real networks",
+    "GAP-06: identity/session/media/prepared-send recovery design",
+    "GAP-07: draft translations and native-language review",
+    "GAP-09: residual native advisories, full platform builds and installer/updater/keychain acceptance"
+  ],
+  "manual_checks_deferred_by_user": true,
+  "deployed_revision_verified": false,
+  "production_signin_messages_deployment_or_identity_reset_performed": false,
+  "historical_empty_object_origin": "unproven; passing preservation/deletion tests do not establish its cause",
+  "evidence_archive": {
+    "path": "artifacts/remediation-followup-7fe5a2b.tar.gz",
+    "bytes": 806708,
+    "sha256": "8e5e0db803b9a7919e18c0a9194f1db8cad0bac277e117f476ed1ebcec863f3a"
+  }
+}

@@ -1,6 +1,6 @@
 # GAP-10: Historical empty ACP inbox resource
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: completed_local. Created from the application review at `46d3ea2`.
 Order: 31. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -81,3 +81,7 @@ close that historical root-cause question; this task completes safe diagnostics.
 - 2026-12-01T01:43:33.758382+00:00: start: The ACP blocked-DM smoke conflated deletion of a blocked delivery with an empty inbox, despite preserved malformed resources. Track the exact confirmed blocked POST and require its deletion while deliberately retaining a separate empty object. Keep the historical empty-object cause unproven.
 
 - 2026-12-01T01:48:44.131707+00:00: verify: Both complete WAC and ACP cross-mode DM journeys passed: exact signed-ciphertext POST/location matched to the sender message ID, that resource became 404 without displayed plaintext, and a separate empty resource remained unchanged with bounded content-free diagnostics. Signer takeover/reclaim also passed. Final frontend: 3284 passed, 64 optional skips. Final Firefox HTTPS provider/password/consent, room post/reload, clipboard write and actual transcript download passed with production CSP and no page/console errors. Static build, bundle provenance, cold paths and whitespace passed. Historical empty-object origin remains unknown and no production object was deleted. Evidence: artifacts/remediation/GAP-10/blocked-delivery/.
+
+- 2026-12-01T01:48:46.266918+00:00: commit: d8eea0569817628c4bdde77ae4644391b96c4076
+
+- 2026-12-01T01:50:20.578675+00:00: followup_acceptance: Follow-up local acceptance passed; exact blocked delivery and empty-resource preservation verified under WAC/ACP. Historical empty-object origin remains unproven. See docs/acceptance/remediation-followup-7fe5a2b.json.

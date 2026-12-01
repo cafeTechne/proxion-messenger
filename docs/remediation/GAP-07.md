@@ -11,7 +11,7 @@ Complete key/placeholder coverage where promised and obtain human review. Exerci
 
 - Review gap record and relevant application/runtime evidence.
 
-The current checker warns about 177 missing keys in each of 14 draft locales. Ukrainian has key parity but still needs native-language review; dynamic hardcoded text is a separate finding.
+The review initially found 177 missing keys in each of 14 draft locales. The current inventory includes 193, including the transcript controls added in the follow-up. Ukrainian has key parity but still needs native-language review; dynamic hardcoded text is a separate finding.
 
 ## Steps
 
@@ -45,7 +45,7 @@ Execution events below are the durable resume log. Focused verification is not f
 
 [LOCALE_COVERAGE.json](LOCALE_COVERAGE.json) records exact missing keys against
 the canonical hash. Ukrainian has full key coverage; each of the other 14 draft
-locales currently falls back to English for 187 keys. Do not fill these with
+locales currently falls back to English for 193 keys. Do not fill these with
 copied English and label them translated. The checker now rejects placeholder
 changes for all existing translations and missing keys for complete-key locales.
 The real Firefox journey in REV-20 exercised Ukrainian selection/reload and
