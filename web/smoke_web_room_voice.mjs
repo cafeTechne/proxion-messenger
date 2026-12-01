@@ -37,7 +37,15 @@ try {
         await page.evaluate(() => {
             window.__voiceTracks = []; window.__voicePcs = [];
             const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
-            navigator.mediaDevices.getUserMedia = async opts => { const stream = await capture(opts); window.__voiceTracks.push(...stream.getTracks()); return stream; };
+            navigator.mediaDevices.getUserMedia = async opts => {
+                // Chromium's fake-media UI bypasses permission overrides. Inject
+                // the platform error once to exercise the app's denial path.
+                if (window.__denyRoomCaptureOnce) {
+                    window.__denyRoomCaptureOnce = false;
+                    throw new DOMException('Fixture microphone denial', 'NotAllowedError');
+                }
+                const stream = await capture(opts); window.__voiceTracks.push(...stream.getTracks()); return stream;
+            };
             const display = navigator.mediaDevices.getDisplayMedia?.bind(navigator.mediaDevices);
             if (display) navigator.mediaDevices.getDisplayMedia = async opts => { const stream = await display(opts); window.__voiceTracks.push(...stream.getTracks()); return stream; };
             const Native = window.RTCPeerConnection;
@@ -66,6 +74,31 @@ try {
     }
     for (const page of pages) await page.evaluate(id => document.getElementById('nav-' + id).querySelector('.room-item-body').click(), roomId);
     const joined = page => wait(page, () => document.getElementById('voice-channel-panel')?.style.display !== 'none');
+    step = 'microphone-denial';
+    await c.evaluate(() => { window.__denyRoomCaptureOnce = true; });
+    await click(c, 'join-voice-btn');
+    await wait(c, () => !document.getElementById('join-voice-btn').disabled
+        && [...document.querySelectorAll('.toast')].some(e => e.textContent.includes('Microphone is required')));
+    assert.equal(await c.evaluate(() => window.proxionRoomVoice.state()), null);
+    assert(await c.evaluate(() => !window.__denyRoomCaptureOnce && window.__voiceTracks.every(track => track.readyState === 'ended')));
+    console.log('  ✓ a simulated microphone permission error leaves room voice closed and retryable');
+    step = 'failed-presence-write';
+    let refused = false;
+    const rejectPresence = request => {
+        if (request.method() === 'PUT' && request.url().startsWith(accounts[0].storageRoot + `proxion/rooms/${roomId}/voice/`) && request.url().endsWith('.json')) {
+            refused = true; request.respond({ status: 503, contentType: 'application/json', body: '{}' }).catch(() => {});
+        } else request.continue().catch(() => {});
+    };
+    await b.setRequestInterception(true); b.on('request', rejectPresence);
+    try {
+        await click(b, 'join-voice-btn');
+        await wait(b, () => !document.getElementById('join-voice-btn').disabled
+            && [...document.querySelectorAll('.toast')].some(e => e.textContent.includes('Could not join room voice')));
+        assert(refused, 'the actual participant presence write was refused');
+        assert.equal(await b.evaluate(() => window.proxionRoomVoice.state()), null);
+        assert(await b.evaluate(() => window.__voiceTracks.length > 0 && window.__voiceTracks.every(track => track.readyState === 'ended')));
+    } finally { await b.setRequestInterception(false); b.off('request', rejectPresence); }
+    console.log('  ✓ a failed join write releases microphone capture and leaves Join voice retryable');
     step = 'join-three';
     for (const page of pages) { await click(page, 'join-voice-btn'); await joined(page); }
     await wait(a, () => document.getElementById('voice-channel-play-btn')?.hidden === false);
