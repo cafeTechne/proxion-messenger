@@ -47,4 +47,36 @@ describe('podReadInboxNotifications flood cap', () => {
         expect(out.length).toBeLessThanOrEqual(100);
         expect(out.length).toBeGreaterThan(0);
     });
+
+    it('reaches a later invitation while retaining unreadable earlier notifications', async () => {
+        const urls = [...Array.from({ length: 110 }, (_, n) => INBOX + `old-${String(n).padStart(3, '0')}`), INBOX + 'zz-valid'];
+        _session.fetch.mockImplementation(async url => {
+            if (url === ME) return { ok: true, json: async () => ({ [LDP + 'inbox']: [{ '@id': INBOX }] }) };
+            if (url === INBOX) return { ok: true, json: async () => ({ contains: urls }) };
+            return url.endsWith('zz-valid') ? invite('last') : { ok: true, json: async () => null };
+        });
+        const seen = [];
+        for (let attempt = 0; attempt < 3; attempt++) {
+            _session.fetch.mockClear();
+            seen.push(...await podReadInboxNotifications());
+            expect(_session.fetch.mock.calls.filter(([url]) => url !== ME && url !== INBOX).length).toBeLessThanOrEqual(100);
+            expect(_session.fetch.mock.calls.every(([, options]) => !options?.method || options.method === 'GET')).toBe(true);
+        }
+        expect(seen.some(row => row.id === INBOX + 'zz-valid')).toBe(true);
+    });
+
+    it('does not return the previous account’s invitations after an account switch during a read', async () => {
+        let finish;
+        _session.fetch.mockImplementation(async url => {
+            if (url === ME) return { ok: true, json: async () => ({ [LDP + 'inbox']: [{ '@id': INBOX }] }) };
+            if (url === INBOX) return { ok: true, json: async () => ({ contains: [INBOX + 'old'] }) };
+            return { ok: true, json: () => new Promise(resolve => { finish = resolve; }) };
+        });
+        const pending = podReadInboxNotifications();
+        await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+        _session = { info: { isLoggedIn: true, webId: 'https://other.pod/#me' }, fetch: vi.fn() };
+        finish(await invite('private').json());
+        expect(await pending).toEqual([]);
+        expect(_session.fetch).not.toHaveBeenCalled();
+    });
 });

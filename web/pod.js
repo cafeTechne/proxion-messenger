@@ -15,7 +15,7 @@ import {
 } from './typeindex.js';
 import { parseRoomDescriptor } from './roomdesc.js';
 import {
-    buildInviteNotification, parseInboxListing, parseInviteNotification, INBOX_PRED,
+    buildInviteNotification, parseInboxListing, inboxReadWindow, parseInviteNotification, INBOX_PRED,
 } from './ldn.js';
 import { accessControlUrl, detectAclModel, buildAcpAcr } from './acl.js';
 import {
@@ -877,6 +877,7 @@ export async function podSendChatInvite(recipientWebId, { container, title = '' 
 // unbounded number of sequential fetches (R80 A1). Pruning the inbox is the pod
 // operator's lever; we just refuse to process an unbounded batch at once.
 const MAX_INBOX_NOTIFICATIONS = 100;
+let _notificationCursor = null;
 
 /**
  * Read our inbox and return the pending chat invitations: [{ id, from, container,
@@ -885,28 +886,39 @@ const MAX_INBOX_NOTIFICATIONS = 100;
  * per call.
  */
 export async function podReadInboxNotifications() {
-    const inbox = await podDiscoverInbox(solidSession?.info?.webId);
-    if (!inbox) return [];
+    const session = solidSession, owner = session?.info?.webId, root = podStorageRoot();
+    const current = () => session === solidSession && session?.info?.isLoggedIn
+        && session.info.webId === owner && podStorageRoot() === root;
+    if (!owner || !current()) return [];
+    const inbox = await podDiscoverInbox(owner);
+    if (!inbox || !current()) return [];
     let urls = [];
     try {
         const json = await _fetchJsonCapped(inbox, { headers: { Accept: 'application/ld+json' } }, MAX_POD_LISTING_BYTES);
-        if (!json) return [];
+        if (!json || !current()) return [];
         urls = parseInboxListing(json, inbox);
     } catch (err) {
         console.warn('[pod] podReadInboxNotifications listing failed:', err);
         return [];
     }
-    if (urls.length > MAX_INBOX_NOTIFICATIONS) urls = urls.slice(0, MAX_INBOX_NOTIFICATIONS);
+    if (!_notificationCursor || _notificationCursor.session !== session || _notificationCursor.owner !== owner
+        || _notificationCursor.root !== root || _notificationCursor.inbox !== inbox) {
+        _notificationCursor = { session, owner, root, inbox, after: null };
+    }
+    urls = inboxReadWindow(urls, _notificationCursor.after, MAX_INBOX_NOTIFICATIONS);
+    if (urls.length) _notificationCursor.after = urls[urls.length - 1];
     const out = [];
     for (const url of urls) {
+        if (!current()) return [];
         try {
             const j = await _fetchJsonCapped(url, { headers: { Accept: 'application/ld+json' } });
+            if (!current()) return [];
             if (!j) continue;
             const inv = parseInviteNotification(j);
             if (inv && inv.container) out.push({ id: url, from: inv.from, container: inv.container, title: inv.title });
         } catch { /* skip a single unreadable notification */ }
     }
-    return out;
+    return current() ? out : [];
 }
 
 /** Delete a processed notification from our inbox. */

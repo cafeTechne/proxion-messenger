@@ -14,7 +14,7 @@
 //     webId()           -> our WebID, or null
 
 import { isPeerPodRootAllowed } from './ssrf.js';
-import { parseInboxListing } from './ldn.js';
+import { parseInboxListing, inboxReadWindow } from './ldn.js';
 import { accessControlUrl, detectAclModel, buildAcpAcr } from './acl.js';
 import { normalizeJoinedRecord, LEGACY_JOINED_ROOMS_UNREADABLE } from './webrooms.js';
 
@@ -96,11 +96,13 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
     let _presenceAclWritten = false;
     let diagnosticOwner = '', diagnosticSerial = 0;
     const inboxDiagnostics = [], diagnosticIds = new Map();
+    const inboxCursors = new Map();
     function syncDiagnosticOwner() {
         const owner = JSON.stringify([_loggedIn(), _root(), webId()]);
         if (owner !== diagnosticOwner) {
             diagnosticOwner = owner; diagnosticSerial = 0;
             inboxDiagnostics.length = 0; diagnosticIds.clear();
+            inboxCursors.clear();
         }
     }
     function recordInboxRead(path, url, metadata) {
@@ -237,6 +239,7 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
         if (!root || !_loggedIn()) return [];
         const owner = webId();
         const current = () => _loggedIn() && _root() === root && webId() === owner;
+        syncDiagnosticOwner();
         const observe = url => metadata => { if (current()) recordInboxRead(path, url, metadata); };
         const inbox = root.replace(/\/?$/, '/') + path;
         let urls = [];
@@ -250,7 +253,10 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
             console.warn('[pod] drop-box listing failed:', err);
             return [];
         }
-        if (urls.length > MAX_DROPS) urls = urls.slice(0, MAX_DROPS);
+        urls = inboxReadWindow(urls, inboxCursors.get(inbox), MAX_DROPS);
+        // Reserve this window before awaiting its items so overlapping readers
+        // do not repeatedly start at the same retained prefix.
+        if (urls.length) inboxCursors.set(inbox, urls[urls.length - 1]);
         const out = [];
         for (const url of urls) {
             if (!current()) return [];
@@ -262,7 +268,7 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
                 if (item != null) out.push({ url, item });
             } catch { /* skip one unreadable drop */ }
         }
-        return out;
+        return current() ? out : [];
     }
 
     /** Delete a consumed drop by URL. */

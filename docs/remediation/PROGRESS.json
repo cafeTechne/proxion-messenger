@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "REV-22",
   "last_completed": "GAP-07",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -37,7 +37,8 @@
     "GAP-09",
     "GAP-10",
     "GAP-11",
-    "GAP-12"
+    "GAP-12",
+    "REV-22"
   ],
   "tasks": [
     {
@@ -1511,6 +1512,47 @@
         }
       ],
       "resolution": "Bounded host seams/tests improved; broad refactoring and independent protocol review are not declared complete."
+    },
+    {
+      "id": "REV-22",
+      "title": "Retained inbox entries can prevent later deliveries from being read",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-22.md",
+      "order": 34,
+      "implementation_commit": null,
+      "validation": [
+        "Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/."
+      ],
+      "next_action": "Reproduce repeated reads of a bounded inbox backlog, then rotate bounded read windows without deleting malformed entries or mixing account cursors.",
+      "current_action": "Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/.",
+      "events": [
+        {
+          "utc": "2026-12-01T02:12:08.352986+00:00",
+          "operation": "start",
+          "note": "Test whether repeated capped inbox reads ever reach a valid entry after retained empty resources. Cover DMs, call signals, joins and friend requests before changing implementation."
+        },
+        {
+          "utc": "2026-12-01T02:15:09.398613+00:00",
+          "operation": "action",
+          "note": "Four regression cases confirm later DM/call/join/friend entries remain unread across repeated bounded polls. Check the same first-page cap in standard Solid invitation notifications, then share a stable rotating selection while preserving account checks and resource caps."
+        },
+        {
+          "utc": "2026-12-01T02:19:41.580496+00:00",
+          "operation": "action",
+          "note": "Shared drop-box and standard invitation reads now rotate bounded URL windows. All six initially failing cases pass; expanded tests cover changed ordering, removed prefixes, independent inboxes, unavailable listings, overlapping reads and account switches. Validate real WAC/ACP backlogs and the full frontend/browser gates."
+        },
+        {
+          "utc": "2026-12-01T02:20:57.866453+00:00",
+          "operation": "action",
+          "note": "A new regression confirms a second read bug: if the final item fails after an account switch, earlier rows from the old account escape the shared reader. Add a final ownership check before returning any batch; keep the failing reproduction."
+        },
+        {
+          "utc": "2026-12-01T02:22:48.382675+00:00",
+          "operation": "verify",
+          "note": "Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/."
+        }
+      ],
+      "updated_utc": "2026-12-01T02:22:48.382675+00:00"
     }
   ],
   "final_acceptance": {

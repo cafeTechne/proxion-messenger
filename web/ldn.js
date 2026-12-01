@@ -109,6 +109,17 @@ export function parseInboxListing(json, inboxUrl = '') {
     return out;
 }
 
+// Select a bounded, rotating batch from a listing. A stable URL order and an
+// anchor (rather than a numeric offset) keep progress when the server reorders
+// entries or consumed resources disappear. Unreadable entries remain eligible
+// on later cycles, without preventing later resources from ever being read.
+export function inboxReadWindow(urls, after, limit) {
+    const ordered = [...new Set(urls)].sort();
+    const next = after ? ordered.findIndex(url => url > after) : 0;
+    const start = next < 0 ? 0 : next;
+    return Array.from({ length: Math.min(limit, ordered.length) }, (_, index) => ordered[(start + index) % ordered.length]);
+}
+
 /**
  * Parse a single notification into { from, container, title, verified }, or null
  * if it does not reference a chat container. `object` may be an IRI or a nested
