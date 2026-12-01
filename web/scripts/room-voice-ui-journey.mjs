@@ -42,7 +42,7 @@ export async function roomVoiceUiJourney(page) {
                     return { id: e.id, left: r.left, top: r.top, right: r.right, bottom: r.bottom,
                         hit: hit?.closest('button,select,input,textarea')?.id || '', target: hit ? { tag: hit.tagName, id: hit.id, classes: String(hit.className), html: hit.outerHTML.slice(0, 250) } : null };
                 });
-                const audit = await window.axe.run(document.getElementById('voice-channel-panel'), { runOnly: { type: 'tag', values: tags } });
+                const audit = await window.axe.run(document, { runOnly: { type: 'tag', values: tags } });
                 return { width: innerWidth, height: innerHeight, documentWidth: document.documentElement.scrollWidth,
                     controls, violations: audit.violations.map(v => ({ id: v.id, impact: v.impact, nodes: v.nodes.map(n => ({ html: n.html, summary: n.failureSummary })) })) };
             }, TAGS);
@@ -69,6 +69,12 @@ export async function roomVoiceUiJourney(page) {
             await page.keyboard.press('Tab');
             assert.equal(await page.evaluate(() => document.activeElement.id), id, 'voice controls have a usable keyboard order');
         }
-        console.log('  ✓ active voice controls pass accessibility, pointer reachability, composer visibility and keyboard checks at four viewport sizes');
+        await page.keyboard.press('Tab');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'message-feed', 'the chat log is reachable after the voice controls');
+        const scroll = await page.$eval('#message-feed', feed => ({ top: feed.scrollTop, max: feed.scrollHeight - feed.clientHeight }));
+        assert(scroll.max > 0, 'compact empty room exposes the scrollable chat log');
+        await page.keyboard.press('PageDown');
+        await page.waitForFunction(top => document.getElementById('message-feed').scrollTop > top, {}, scroll.top);
+        console.log('  ✓ the active room passes full-page accessibility, pointer/composer checks at four widths, plus keyboard mute, control navigation and chat scrolling');
     } finally { if (original) await page.setViewport(original); }
 }
