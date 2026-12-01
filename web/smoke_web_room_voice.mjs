@@ -9,6 +9,7 @@ import puppeteer from 'puppeteer-core';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
 import { buildAndServeHttps, signIn } from './scripts/e2e-signin.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
+import { roomVoiceUiJourney } from './scripts/room-voice-ui-journey.mjs';
 
 const chrome = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && existsSync(p));
 if (!chrome) skipSmoke('Set PROXION_CHROME to a browser executable.');
@@ -89,6 +90,7 @@ try {
     };
     for (const page of pages) await receivesTwo(page);
     console.log('  ✓ three accepted members exchange RTP audio without friend requests or a gateway');
+    step = 'voice-ui'; await roomVoiceUiJourney(a);
     step = 'delayed-old-poll-rejoin';
     let held, releaseCapture;
     const captured = new Promise(resolve => { releaseCapture = resolve; });
