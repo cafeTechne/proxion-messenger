@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T02:09:09.443899+00:00",
+  "commit": "2b1bfb93abde574f02eef8c9f054dfef7ec3c733",
+  "scope": "French, German and Spanish draft-key completion and locale runtime/layout verification; no native-language, physical-device or provider signoff.",
+  "added_translations": {
+    "fr": 193,
+    "de": 193,
+    "es": 193
+  },
+  "canonical_keys": 1250,
+  "complete_key_locales": [
+    "de",
+    "es",
+    "fr",
+    "uk"
+  ],
+  "remaining_partial_locales": {
+    "ar": 193,
+    "id": 193,
+    "it": 193,
+    "ja": 193,
+    "ko": 193,
+    "pl": 193,
+    "pt": 193,
+    "tr": 193,
+    "vi": 193,
+    "zh-hans": 193,
+    "zh-hant": 193
+  },
+  "native_review": "not_recorded; all translations retain draft status",
+  "frontend": {
+    "passed": 3293,
+    "optional_skipped": 64,
+    "log": "artifacts/remediation/GAP-07/complete-drafts/frontend.log"
+  },
+  "focused_locale_tests": {
+    "passed": 48,
+    "failed": 0,
+    "log": "artifacts/remediation/GAP-07/complete-drafts/unit-final.log"
+  },
+  "browser": {
+    "passed_checks": 45,
+    "failed": 0,
+    "log": "artifacts/remediation/GAP-07/complete-drafts/browser.log",
+    "cases": [
+      "actual language picker with persisted selection and two reloads",
+      "draft label retained",
+      "translated privacy copy and required acknowledgement",
+      "dialog and button bounds at 1280 and 360 pixels",
+      "pseudo-locale expansion",
+      "320-pixel reflow and text spacing",
+      "Arabic RTL document and member drawer"
+    ]
+  },
+  "other_checks": [
+    "i18n: zero failures, 11 partial-draft warnings",
+    "lint",
+    "static assembly",
+    "authentication bundle provenance",
+    "whitespace"
+  ],
+  "unchanged_logic": "No messaging, encryption, gateway or backend implementation changed. Prior protocol/provider fixture acceptance remains in remediation-followup-7fe5a2b.json.",
+  "cache": "proxion-shell-v380",
+  "source_sha256": {
+    "web/locales/de.json": "cf0c7480612fc82b9c6ad1049c2e2f3e14d432875485bbe359845db7bcf8ff62",
+    "web/locales/es.json": "ef1f564612da5b4d6f840c69ecb2bacada7b70e240689efd7b4b7a06ba050c4a",
+    "web/locales/fr.json": "7aeae6929b6817e5ef54fe798e99a8763d84d2e4862c16de799f9690db515cde",
+    "web/sw.js": "8974fa125bab13c4e38accf11e6299f41aca9a842264f732c5ba1df7c24d046e",
+    "web/complete-locales.test.js": "1c6d29ead851aa6c2d52fc1ab17b33e000043963b0af52afa2e6971b7846605f",
+    "web/smoke_pseudo.mjs": "f9a968b29f0aed6f866e75bc77cf336be3f1eb51d3ed23d1da8df16e5819393b"
+  },
+  "initial_test_fixture_failure": {
+    "log": "artifacts/remediation/GAP-07/complete-drafts/unit.log",
+    "reason": "The initial mock reused parsed locale objects, whose metadata is removed by the loader. Each mocked JSON response now returns a fresh clone; all runtime cases then passed."
+  },
+  "evidence_archive": {
+    "path": "artifacts/locales-2b1bfb93.tar.gz",
+    "bytes": 163991,
+    "sha256": "22c4e8c02341d71dd368064083ffd5ecc2e0aeaccc28c6f18cd1b944c7ba8544"
+  }
+}

@@ -60,6 +60,7 @@ GAP-07 also completes 579 missing strings across French, German and Spanish.
 Together with Ukrainian, these four enforce full canonical-key coverage while
 remaining drafts. Eleven other draft locales still lack 193 keys each; native
 language review remains open for all draft translations.
+See the [locale verification record](../acceptance/locales-2b1bfb93.json).
 
 `completed_local` closes the bounded item. GAP-04/05 record MVP exclusions, not
 new protocol parity. GAP-10 adds diagnostics; its historical cause remains unknown.

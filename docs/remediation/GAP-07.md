@@ -1,6 +1,6 @@
 # GAP-07: Draft language completeness and human review
 
-Status: focused_verified. Created from the application review at `46d3ea2`.
+Status: needs_external_evidence. Created from the application review at `46d3ea2`.
 Order: 28. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -19,7 +19,7 @@ The review initially found 177 missing keys in each of 14 draft locales, later 1
 - [x] Confirm the reported behavior using the least intrusive relevant check.
 - [x] Implement the bounded change, or record precisely which external evidence is missing.
 - [x] Run focused regression checks and record commands, outcomes and limitations.
-- [ ] Update the review/ledger and commit this task before starting the next item.
+- [x] Update the review/ledger and commit this task before starting the next item.
 
 ## Acceptance
 
@@ -80,3 +80,9 @@ text-spacing/reflow and Arabic RTL checks remain in that smoke.
 - 2026-12-01T02:03:41.419291+00:00: action: French, German and Spanish now each include all 193 missing translations. Keep draft=true, enforce completeKeys=true, add runtime checks for regional selection/plurals/interpolation and extend the existing browser locale smoke to exercise the real picker, privacy dialog and narrow layouts.
 
 - 2026-12-01T02:08:15.313751+00:00: verify: Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/.
+
+- 2026-12-01T02:08:19.035347+00:00: commit: 2b1bfb93abde574f02eef8c9f054dfef7ec3c733
+
+- 2026-12-01T02:08:19.066208+00:00: external: French, German, Spanish and Ukrainian enforce full canonical-key/placeholder coverage and remain drafts. Eleven other draft locales still fall back to English for 193 keys each. Native-language review remains unrecorded; key coverage and local browser checks do not establish native approval.
+
+Verification record: [locale completion](../acceptance/locales-2b1bfb93.json). The other draft translations and native review remain open.

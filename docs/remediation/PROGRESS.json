@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "GAP-07",
-  "last_completed": "GAP-10",
+  "active_task": null,
+  "last_completed": "GAP-07",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1205,17 +1205,17 @@
     {
       "id": "GAP-07",
       "title": "Draft language completeness and human review",
-      "state": "focused_verified",
+      "state": "needs_external_evidence",
       "plan": "docs/remediation/GAP-07.md",
       "order": 28,
-      "implementation_commit": "c9d134cb8e6188e7b2032fe944ce24bc4edfeea8",
+      "implementation_commit": "2b1bfb93abde574f02eef8c9f054dfef7ec3c733",
       "validation": [
         "21 locale/placeholder/Ukrainian tests passed; i18n passed with 14 explicit draft coverage warnings. Ukrainian complete-key policy is enforced and all existing translations preserve placeholders. Recorded each missing key and native-review field. English fallback remains intentional; native human review and 14 partial language translations are not declared complete. Evidence: artifacts/remediation/GAP-07/.",
         "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/."
       ],
       "next_action": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser.",
-      "current_action": "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/.",
-      "updated_utc": "2026-12-01T02:08:15.313751+00:00",
+      "current_action": "French, German, Spanish and Ukrainian enforce full canonical-key/placeholder coverage and remain drafts. Eleven other draft locales still fall back to English for 193 keys each. Native-language review remains unrecorded; key coverage and local browser checks do not establish native approval.",
+      "updated_utc": "2026-12-01T02:08:19.066208+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:01:24.794626+00:00",
@@ -1251,6 +1251,16 @@
           "utc": "2026-12-01T02:08:15.313751+00:00",
           "operation": "verify",
           "note": "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/."
+        },
+        {
+          "utc": "2026-12-01T02:08:19.035347+00:00",
+          "operation": "commit",
+          "note": "2b1bfb93abde574f02eef8c9f054dfef7ec3c733"
+        },
+        {
+          "utc": "2026-12-01T02:08:19.066208+00:00",
+          "operation": "external",
+          "note": "French, German, Spanish and Ukrainian enforce full canonical-key/placeholder coverage and remain drafts. Eleven other draft locales still fall back to English for 193 keys each. Native-language review remains unrecorded; key coverage and local browser checks do not establish native approval."
         }
       ]
     },
@@ -1540,5 +1550,11 @@
     "record": "docs/acceptance/remediation-followup-7fe5a2b.json",
     "all_required_cases_have_passing_results": true,
     "initial_failures_retained": true
+  },
+  "locale_followup": {
+    "commit": "2b1bfb93abde574f02eef8c9f054dfef7ec3c733",
+    "record": "docs/acceptance/locales-2b1bfb93.json",
+    "translations_added": 579,
+    "native_review_pending": true
   }
 }
