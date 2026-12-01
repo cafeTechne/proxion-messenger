@@ -93,7 +93,7 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
     const _loggedIn = () => { try { return !!isLoggedIn(); } catch { return false; } };
     const _root = () => storageRoot() || null;
     const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, _root());   // SSRF gate
-    let _presenceAclWritten = false;
+    let _presenceAclOwner = null;
     let diagnosticOwner = '', diagnosticSerial = 0;
     const inboxDiagnostics = [], diagnosticIds = new Map();
     const inboxCursors = new Map();
@@ -575,16 +575,19 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
         const me = webId();
         if (!root || !me || !_loggedIn()) return false;
         const url = root.replace(/\/?$/, '/') + PRESENCE_PATH;
+        const owner = JSON.stringify([me, url]);
+        const current = () => _loggedIn() && _root() === root && webId() === me;
         try {
             const res = await fetch(url, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ v: 1, status, heartbeat: Date.now() }),
             });
-            if (!res || !res.ok) return false;
-            if (!_presenceAclWritten) {
+            if (!res || !res.ok || !current()) return false;
+            if (_presenceAclOwner !== owner) {
                 try {
                     const { url: aclUrl, model } = await discoverAccessControl(url);
+                    if (!current()) return false;
                     const aclRes = await fetch(aclUrl, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'text/turtle' },
@@ -592,12 +595,13 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
                     });
                     // Only latch on success, else a failed ACL PUT is never retried and
                     // peers see the user permanently offline (mirrors putInboxAcl).
-                    if (aclRes && aclRes.ok) _presenceAclWritten = true;
+                    if (!current()) return false;
+                    if (aclRes && aclRes.ok) _presenceAclOwner = owner;
                 } catch (err) {
                     console.warn('[pod] presence ACL failed:', err);
                 }
             }
-            return true;
+            return current();
         } catch (err) {
             console.warn('[pod] podWritePresence failed:', err);
             return false;

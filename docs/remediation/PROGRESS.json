@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-22",
-  "last_completed": "GAP-07",
+  "active_task": "REV-23",
+  "last_completed": "REV-22",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -38,7 +38,8 @@
     "GAP-10",
     "GAP-11",
     "GAP-12",
-    "REV-22"
+    "REV-22",
+    "REV-23"
   ],
   "tasks": [
     {
@@ -1516,15 +1517,15 @@
     {
       "id": "REV-22",
       "title": "Retained inbox entries can prevent later deliveries from being read",
-      "state": "focused_verified",
+      "state": "committed_pending_final_acceptance",
       "plan": "docs/remediation/REV-22.md",
       "order": 34,
-      "implementation_commit": null,
+      "implementation_commit": "226521b39d86c61f5226e9c550d2ee86aeb9726c",
       "validation": [
         "Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/."
       ],
       "next_action": "Reproduce repeated reads of a bounded inbox backlog, then rotate bounded read windows without deleting malformed entries or mixing account cursors.",
-      "current_action": "Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/.",
+      "current_action": "226521b39d86c61f5226e9c550d2ee86aeb9726c",
       "events": [
         {
           "utc": "2026-12-01T02:12:08.352986+00:00",
@@ -1550,9 +1551,45 @@
           "utc": "2026-12-01T02:22:48.382675+00:00",
           "operation": "verify",
           "note": "Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/."
+        },
+        {
+          "utc": "2026-12-01T02:22:53.959776+00:00",
+          "operation": "commit",
+          "note": "226521b39d86c61f5226e9c550d2ee86aeb9726c"
         }
       ],
-      "updated_utc": "2026-12-01T02:22:48.382675+00:00"
+      "updated_utc": "2026-12-01T02:22:53.959776+00:00"
+    },
+    {
+      "id": "REV-23",
+      "title": "Presence publication state survives an account or pod change",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-23.md",
+      "order": 35,
+      "implementation_commit": null,
+      "validation": [
+        "Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/."
+      ],
+      "next_action": "Reproduce the shared presence-policy flag across account/pod changes and delayed completions, then bind it to the active owner.",
+      "current_action": "Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/.",
+      "events": [
+        {
+          "utc": "2026-12-01T02:24:09.129746+00:00",
+          "operation": "start",
+          "note": "Reproduce cached presence-policy publication across WAC/ACP account and pod replacements, including old requests completing late."
+        },
+        {
+          "utc": "2026-12-01T02:26:19.528206+00:00",
+          "operation": "action",
+          "note": "Nine focused cases and both real WAC/ACP account-replacement cases failed before the fix. The new heartbeat is saved but publicly unreadable (HTTP 401). Scope publication success by WebID/resource and check ownership after heartbeat, policy discovery and policy write awaits."
+        },
+        {
+          "utc": "2026-12-01T02:29:42.478097+00:00",
+          "operation": "verify",
+          "note": "Confirmed nine unit failures and two live HTTP 401 visibility failures before the fix. Presence publication success is now keyed to WebID and resource, with ownership checks after all async stages. 90 focused tests passed, including new-root/same-WebID, shared-root/new-WebID, failed-policy retry and late old completion. All 20 live Solid integration tests passed, including WAC/ACP public reads after account replacement and backlog recovery. Full frontend: 3322 passed, 68 optional skips. Lint/i18n/build passed. Broader browser regressions continue; one unrelated room member-profile smoke failure is retained for separate triage. Evidence: artifacts/remediation/REV-23/."
+        }
+      ],
+      "updated_utc": "2026-12-01T02:29:42.478097+00:00"
     }
   ],
   "final_acceptance": {

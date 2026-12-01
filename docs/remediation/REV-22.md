@@ -1,6 +1,6 @@
 # REV-22: Retained inbox entries can hide later deliveries
 
-Status: focused_verified. Created from follow-up inspection after locale completion.
+Status: committed_pending_final_acceptance. Created from follow-up inspection after locale completion.
 Order: 34. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -63,3 +63,5 @@ Not started. Resume from the first unchecked step.
 - 2026-12-01T02:20:57.866453+00:00: action: A new regression confirms a second read bug: if the final item fails after an account switch, earlier rows from the old account escape the shared reader. Add a final ownership check before returning any batch; keep the failing reproduction.
 
 - 2026-12-01T02:22:48.382675+00:00: verify: Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/.
+
+- 2026-12-01T02:22:53.959776+00:00: commit: 226521b39d86c61f5226e9c550d2ee86aeb9726c
