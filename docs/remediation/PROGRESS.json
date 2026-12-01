@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "REV-25",
   "last_completed": "FEAT-01",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -41,7 +41,8 @@
     "REV-22",
     "REV-23",
     "REV-24",
-    "FEAT-01"
+    "FEAT-01",
+    "REV-25"
   ],
   "tasks": [
     {
@@ -1703,6 +1704,32 @@
       ],
       "current_action": "Local browser room voice implementation and acceptance are complete.",
       "updated_utc": "2026-12-01T18:35:50.101259+00:00"
+    },
+    {
+      "id": "REV-25",
+      "title": "An old room voice poll can block a new channel session",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-25.md",
+      "order": 38,
+      "implementation_commit": null,
+      "validation": [
+        "Two deterministic failures reproduced stale poll blocking. Poll ownership is now scoped to the lifecycle and late old completion cannot clear a newer lock; an added idle-observation regression also passes. 123 focused tests and the full frontend suite passed (3406 passed, 70 optional skips); lint and whitespace passed. The new real-browser held-request rejoin check exposed a separate stale remote-peer-session offer rejection. Preserve that failure in artifacts/remediation/REV-25/browser.log and address it as REV-26 before cumulative browser acceptance."
+      ],
+      "next_action": "Reproduce delayed polls crossing leave and rejoin, then scope polling ownership to the active lifecycle.",
+      "events": [
+        {
+          "utc": "2026-12-01T19:16:40.766180+00:00",
+          "operation": "start",
+          "note": "Add regressions for an old pending discovery poll blocking leave/rejoin, and for its late completion clearing a newer poll lock."
+        },
+        {
+          "utc": "2026-12-01T19:21:16.894401+00:00",
+          "operation": "verify",
+          "note": "Two deterministic failures reproduced stale poll blocking. Poll ownership is now scoped to the lifecycle and late old completion cannot clear a newer lock; an added idle-observation regression also passes. 123 focused tests and the full frontend suite passed (3406 passed, 70 optional skips); lint and whitespace passed. The new real-browser held-request rejoin check exposed a separate stale remote-peer-session offer rejection. Preserve that failure in artifacts/remediation/REV-25/browser.log and address it as REV-26 before cumulative browser acceptance."
+        }
+      ],
+      "current_action": "Two deterministic failures reproduced stale poll blocking. Poll ownership is now scoped to the lifecycle and late old completion cannot clear a newer lock; an added idle-observation regression also passes. 123 focused tests and the full frontend suite passed (3406 passed, 70 optional skips); lint and whitespace passed. The new real-browser held-request rejoin check exposed a separate stale remote-peer-session offer rejection. Preserve that failure in artifacts/remediation/REV-25/browser.log and address it as REV-26 before cumulative browser acceptance.",
+      "updated_utc": "2026-12-01T19:21:16.894401+00:00"
     }
   ],
   "final_acceptance": {

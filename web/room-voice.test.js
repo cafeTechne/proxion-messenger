@@ -108,6 +108,42 @@ describe('explicit room voice membership', () => {
         const pending = h.engine.join('games'); await h.engine.leave(); finish({ ok: true, roster: { members: [A] } });
         expect((await pending).ok).toBe(false); expect(h.engine.state()).toBeNull();
     });
+    it('a hanging old poll does not block discovery after leaving and joining again', async () => {
+        const h = harness(); await joined(h);
+        let finish;
+        h.io.readRoster.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        const oldPoll = h.engine.poll();
+        await h.engine.leave();
+        expect(await h.engine.join('games')).toEqual({ ok: true });
+        h.engine.ready();
+        const reads = h.io.readPeers.mock.calls.length;
+        await vi.waitFor(() => expect(h.io.readPeers.mock.calls.length).toBeGreaterThan(reads));
+        finish({ ok: true, roster: { members: [A, B] } }); await oldPoll;
+        expect(h.engine.state()).not.toBeNull();
+    });
+    it('a delayed idle-room observation cannot block an explicit voice join', async () => {
+        const h = harness(); let finish;
+        h.io.readRoster.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        h.engine.observe('games');
+        expect(await h.engine.join('games')).toEqual({ ok: true });
+        const reads = h.io.readPeers.mock.calls.length; h.engine.ready();
+        await vi.waitFor(() => expect(h.io.readPeers.mock.calls.length).toBeGreaterThan(reads));
+        finish({ ok: true, roster: { members: [A, B] } });
+    });
+    it('a late old poll cannot release the lock of a newer pending poll', async () => {
+        const h = harness(); await joined(h);
+        let finishOld, finishNew;
+        h.io.readRoster.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+        const oldPoll = h.engine.poll(); await h.engine.leave();
+        expect(await h.engine.join('games')).toEqual({ ok: true });
+        h.io.readRoster.mockImplementationOnce(() => new Promise(resolve => { finishNew = resolve; }));
+        h.engine.ready();
+        await vi.waitFor(() => expect(finishNew).toBeTypeOf('function'));
+        finishOld({ ok: true, roster: { members: [A, B] } }); await oldPoll;
+        const reads = h.io.readRoster.mock.calls.length;
+        await h.engine.poll(); expect(h.io.readRoster).toHaveBeenCalledTimes(reads);
+        finishNew({ ok: true, roster: { members: [A, B] } });
+    });
     it('expires a hanging initial join and allows retry before that old request finishes', async () => {
         const h = harness(); h.io.readRoster.mockImplementationOnce(() => new Promise(() => {}));
         void h.engine.join('games'); await vi.advanceTimersByTimeAsync(20000);

@@ -89,6 +89,25 @@ try {
     };
     for (const page of pages) await receivesTwo(page);
     console.log('  ✓ three accepted members exchange RTP audio without friend requests or a gateway');
+    step = 'delayed-old-poll-rejoin';
+    let held, releaseCapture;
+    const captured = new Promise(resolve => { releaseCapture = resolve; });
+    const intercept = request => {
+        if (!held && request.method() === 'GET' && request.url() === accounts[0].storageRoot + 'proxion/identity/signer.json') {
+            held = request; releaseCapture();
+        } else request.continue().catch(() => {});
+    };
+    await a.setRequestInterception(true); a.on('request', intercept);
+    try {
+        await a.evaluate(() => { void window.proxionRoomVoice.poll(); });
+        await Promise.race([captured, new Promise((_, reject) => setTimeout(() => reject(Error('Old poll was not held')), 15000))]);
+        await click(a, 'leave-voice-channel-btn'); await click(a, 'join-voice-btn'); await joined(a);
+        for (const page of pages) await receivesTwo(page);
+        console.log('  ✓ leave/rejoin restores the mesh while the previous session request is still held');
+    } finally {
+        if (held && !held.isInterceptResolutionHandled()) await held.continue().catch(() => {});
+        a.off('request', intercept); await a.setRequestInterception(false);
+    }
     step = 'reconnect';
     await b.evaluate(() => {
         const pc = window.__voicePcs.find(pc => pc.connectionState === 'connected');

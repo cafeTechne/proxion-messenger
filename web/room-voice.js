@@ -9,7 +9,7 @@ export function createRoomVoice({ io, getRoom, getSelfWebId, getSessionId, sendD
     onState = () => {}, onPeerPresent = () => {}, onPeerLeft = () => {}, connectPeer,
     answerPeer, icePeer, onEnded = () => {}, isBlocked = () => false,
     now = Date.now, interval = 5000 }) {
-    let active = null, observed = null, epoch = 0, joining = false, joinDeadline = null, polling = false, stopped = false;
+    let active = null, observed = null, epoch = 0, joining = false, joinDeadline = null, polling = null, stopped = false;
     const seen = new Map(), waiting = new Map();
     const scope = () => JSON.stringify([getSelfWebId(), getSessionId()]);
     const current = a => !stopped && active === a && a.scope === scope();
@@ -101,8 +101,11 @@ export function createRoomVoice({ io, getRoom, getSelfWebId, getSessionId, sendD
         }
     }
     async function poll() {
-        if (polling || stopped || joining) return;
-        polling = true;
+        if (polling?.epoch === epoch || stopped || joining) return;
+        // A previous session may still have an awaited request. Serialize only
+        // within this lifecycle; its finally must not unlock a newer poll.
+        const ticket = { epoch };
+        polling = ticket;
         const a = active;
         try {
             if (a) {
@@ -140,7 +143,7 @@ export function createRoomVoice({ io, getRoom, getSelfWebId, getSessionId, sendD
             }
         } catch {
             if (a && current(a) && now() - a.confirmed >= ROOM_VOICE_TTL) await end('unavailable');
-        } finally { polling = false; }
+        } finally { if (polling === ticket) polling = null; }
     }
     async function sendSignal(cmd) {
         const a = active, peer = a?.peers.get(cmd?.target_webid);
