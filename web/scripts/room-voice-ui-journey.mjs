@@ -59,6 +59,21 @@ export async function roomVoiceUiJourney(page) {
                 assert.equal(control.hit, control.id, `${control.id} is reachable without overlap at ${width}px`);
             }
         }
+        // An empty room may fit completely when its participant labels are
+        // shorter. Exercise scrolling with real persisted content instead of
+        // assuming a particular welcome-card height or changing application CSS.
+        await page.click('#message-input');
+        for (let line = 1; line <= 12; line++) {
+            await page.type('#message-input', `Voice keyboard scroll line ${line}`);
+            if (line < 12) {
+                await page.keyboard.down('Shift'); await page.keyboard.press('Enter'); await page.keyboard.up('Shift');
+            }
+        }
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => [...document.querySelectorAll('#message-feed .message')]
+            .some(message => message.textContent.includes('Voice keyboard scroll line 1') && message.textContent.includes('Voice keyboard scroll line 12')));
+        const populated = await page.evaluate(async tags => (await window.axe.run(document, { runOnly: { type: 'tag', values: tags } })).violations, TAGS);
+        assert.deepEqual(populated, [], 'populated compact room remains accessible');
         await page.focus('#voice-channel-mute-btn');
         const before = await page.$eval('#voice-channel-mute-btn', e => e.getAttribute('aria-pressed'));
         await page.keyboard.press('Space');
@@ -71,8 +86,10 @@ export async function roomVoiceUiJourney(page) {
         }
         await page.keyboard.press('Tab');
         assert.equal(await page.evaluate(() => document.activeElement.id), 'message-feed', 'the chat log is reachable after the voice controls');
-        const scroll = await page.$eval('#message-feed', feed => ({ top: feed.scrollTop, max: feed.scrollHeight - feed.clientHeight }));
-        assert(scroll.max > 0, 'compact empty room exposes the scrollable chat log');
+        const scroll = await page.$eval('#message-feed', feed => {
+            feed.scrollTop = 0; return { top: feed.scrollTop, max: feed.scrollHeight - feed.clientHeight };
+        });
+        assert(scroll.max > 0, 'compact populated room exposes the scrollable chat log');
         await page.keyboard.press('PageDown');
         await page.waitForFunction(top => document.getElementById('message-feed').scrollTop > top, {}, scroll.top);
         console.log('  ✓ the active room passes full-page accessibility, pointer/composer checks at four widths, plus keyboard mute, control navigation and chat scrolling');

@@ -198,6 +198,18 @@ try {
     if (process.exitCode) throw new Error('stop');
   }
 
+  step = 'audio-call-missing-saved-microphone'; await alice.bringToFront();
+  await alice.evaluate(() => {
+    localStorage.setItem('proxion_mic_id', 'unplugged-audio-microphone');
+    document.getElementById('start-call-btn').click();
+  });
+  await bob.waitForFunction(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none', { timeout: 20000, polling: 200 });
+  if (!await alice.evaluate(() => localStorage.getItem('proxion_mic_id') !== 'unplugged-audio-microphone')) throw Error('Audio-only capture did not repair its saved microphone');
+  await alice.click('#end-call');
+  await bob.waitForFunction(() => getComputedStyle(document.getElementById('voice-banner')).display === 'none', { timeout: 5000, polling: 200 });
+  await alice.waitForFunction(() => window.__callTracks.every(track => track.readyState === 'ended'), { timeout: 5000 });
+  console.log('  ✓ an audio-only call recovers its missing saved microphone, rings the peer and cleans up after Cancel');
+
   step = 'pending-microphone-cancel'; await alice.bringToFront();
   await alice.evaluate(() => { window.__holdNextCallMedia = true; window.__releaseCallMedia = null; });
   await alice.evaluate(() => document.getElementById('start-call-btn').click());
@@ -326,7 +338,11 @@ try {
   if (process.exitCode) throw new Error('stop');
   await bob.evaluate(() => document.getElementById('voice-answer').click());
   await sleep(800);
-  await bob.evaluate(() => document.getElementById('camera-btn')?.click());   // Bob adds video
+  await bob.evaluate(() => {
+    localStorage.setItem('proxion_cam_id', 'unplugged-in-call-camera');
+    document.getElementById('camera-btn')?.click();
+  });   // Bob adds video after his saved camera has disappeared.
+  await bob.waitForFunction(() => localStorage.getItem('proxion_cam_id') !== 'unplugged-in-call-camera', { timeout: 10000, polling: 200 });
 
   step = 'assert-media';
   // Both sides must receive a live remote VIDEO track within the ICE/negotiation window.
