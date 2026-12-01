@@ -1,0 +1,119 @@
+import { t } from './i18n.js';
+import { audioLevel } from './voice.js';
+import { mapDevices, mediaConstraints, preferredDeviceId } from './devices.js';
+
+// Capture belongs to one preview and the account/view that opened it. The host
+// closes on navigation; admission also checks ownership before invoking Join.
+export function createCallPreview({ getContext, showToast, document: doc = globalThis.document,
+    window: host = globalThis.window, mediaDevices = globalThis.navigator?.mediaDevices,
+    storage = () => globalThis.localStorage }) {
+    let preview = null, epoch = 0, stream = null, meter = null, frame = null;
+    const element = id => doc.getElementById(id);
+    const current = ticket => !!ticket && preview === ticket && ticket.context === getContext()
+        && element('call-preview')?.style.display === 'flex';
+    function preference(key) { try { return storage().getItem(key) || ''; } catch { return ''; } }
+    function ready(value) {
+        if (preview) preview.ready = value;
+        const button = element('preview-join'); if (button) button.disabled = !value;
+    }
+    function stopStream() {
+        if (frame !== null) { host.cancelAnimationFrame(frame); frame = null; }
+        if (meter) { try { meter.close()?.catch(() => {}); } catch { /* Already closed. */ } meter = null; }
+        if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
+        const video = element('preview-video'); if (video) video.srcObject = null;
+        const bar = element('preview-mic-level'); if (bar) bar.style.width = '0%';
+    }
+    function startMeter(value) {
+        try {
+            const Context = host.AudioContext || host.webkitAudioContext;
+            if (!Context) return;
+            meter = new Context();
+            const source = meter.createMediaStreamSource(value), analyser = meter.createAnalyser();
+            analyser.fftSize = 256; source.connect(analyser);
+            const data = new Uint8Array(analyser.fftSize), bar = element('preview-mic-level');
+            const tick = () => {
+                analyser.getByteTimeDomainData(data);
+                if (bar) bar.style.width = Math.min(100, Math.round(audioLevel(data) * 320)) + '%';
+                frame = host.requestAnimationFrame(tick);
+            };
+            tick();
+        } catch { /* Metering is optional; capture and Join remain available. */ }
+    }
+    async function populateDevices(isCurrent) {
+        let infos;
+        try { infos = await mediaDevices.enumerateDevices(); } catch { return; }
+        if (!isCurrent()) return;
+        const { cameras, mics } = mapDevices(infos);
+        for (const [id, list, key] of [['preview-camera', cameras, 'proxion_cam_id'], ['preview-mic', mics, 'proxion_mic_id']]) {
+            const select = element(id); if (!select) continue;
+            select.innerHTML = '';
+            for (const device of list) {
+                const option = doc.createElement('option');
+                option.value = device.id; option.textContent = device.label || device.id.slice(0, 8) || 'Device';
+                select.appendChild(option);
+            }
+            select.value = preferredDeviceId(list, preference(key));
+        }
+    }
+    function close() {
+        const former = preview;
+        ++epoch; ready(false); preview = null;
+        stopStream();
+        const dialog = element('call-preview'); if (dialog) dialog.style.display = 'none';
+        try { former?.opener?.focus?.(); } catch { /* Opener may have been removed. */ }
+    }
+    async function refresh() {
+        const ticket = preview, stamp = ++epoch;
+        if (!current(ticket)) { close(); return false; }
+        const isCurrent = () => stamp === epoch && current(ticket);
+        const closeStale = () => { if (preview === ticket && stamp === epoch) close(); };
+        ready(false); stopStream();
+        try {
+            const acquired = await mediaDevices.getUserMedia(mediaConstraints({
+                cameraId: preference('proxion_cam_id'), micId: preference('proxion_mic_id'), video: true,
+            }));
+            if (!isCurrent()) { acquired.getTracks().forEach(track => track.stop()); closeStale(); return false; }
+            stream = acquired;
+            const video = element('preview-video');
+            if (video) { video.srcObject = stream; video.play?.()?.catch(() => {}); }
+            startMeter(stream); ready(true);
+            await populateDevices(isCurrent);
+            if (!isCurrent()) { closeStale(); return false; }
+            element('preview-join')?.focus();
+            return true;
+        } catch {
+            if (!isCurrent()) { closeStale(); return false; }
+            ready(false);
+            showToast(t('voice.previewError'), 'error');
+            await populateDevices(isCurrent);
+            if (!isCurrent()) closeStale();
+            return false;
+        }
+    }
+    async function open(onJoin) {
+        close();
+        const dialog = element('call-preview');
+        if (!dialog) return false;
+        preview = { context: getContext(), onJoin, opener: doc.activeElement, ready: false };
+        dialog.style.display = 'flex';
+        return refresh();
+    }
+    function join() {
+        const ticket = preview;
+        if (!current(ticket)) { close(); return false; }
+        if (!ticket.ready || element('preview-join')?.disabled) return false;
+        close(); ticket.onJoin?.(); return true;
+    }
+    for (const [id, key] of [['preview-camera', 'proxion_cam_id'], ['preview-mic', 'proxion_mic_id']]) {
+        element(id)?.addEventListener('change', event => {
+            if (!current(preview)) { close(); return; }
+            try { storage().setItem(key, event.target.value); } catch { /* Storage may be disabled. */ }
+            void refresh();
+        });
+    }
+    element('preview-cancel')?.addEventListener('click', close);
+    element('preview-join')?.addEventListener('click', join);
+    element('call-preview')?.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
+    host.addEventListener('pagehide', close);
+    return { open, close, refresh, join };
+}

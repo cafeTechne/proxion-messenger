@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v389";
+const CACHE = "proxion-shell-v390";
 const SHELL = [
   "./",
   "index.html",
@@ -37,6 +37,7 @@ const SHELL = [
   "native-media-chunks-receive.js",
   "native-media-chunks-send.js",
   "voice.js",
+  "call-preview.js",
   "notifications.js",
   "onboarding.js",
   "reactions.js",

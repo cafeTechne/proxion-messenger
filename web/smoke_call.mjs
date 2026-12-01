@@ -251,6 +251,22 @@ try {
   await alice.click('#preview-cancel');
   console.log('  ✓ preview readiness, late enumeration after reopen and capture failure preserve explicit call entry');
 
+  step = 'preview-navigation';
+  await alice.evaluate(() => document.getElementById('start-video-call-btn').click());
+  await alice.waitForFunction(() => !document.getElementById('preview-join').disabled
+      && document.getElementById('preview-video').srcObject?.getTracks().some(track => track.readyState === 'live'), { timeout: 10000 });
+  await alice.evaluate(() => {
+    window.__formerPreviewTracks = document.getElementById('preview-video').srcObject.getTracks();
+    // Notification and saved-reference navigation can change views while a
+    // modal is open. Exercise the actual sidebar/view setter through that path.
+    document.querySelector('#dm-list li.dm-item').click();
+  });
+  await alice.waitForFunction(() => document.getElementById('call-preview').style.display === 'none'
+      && window.__formerPreviewTracks.every(track => track.readyState === 'ended'), { timeout: 5000 });
+  await alice.evaluate(() => document.getElementById('preview-join').click());
+  if (await bob.evaluate(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none')) throw Error('Stale preview navigation rang the peer');
+  console.log('  ✓ navigating from a ready preview closes the dialog, ends capture and cannot place a stale call');
+
   step = 'alice-video-call';
   // Alice starts a video call; the pre-join preview opens, then Join.
   await alice.waitForFunction(() => { const b = document.getElementById('start-video-call-btn'); return b && b.offsetParent !== null; }, { timeout: 8000, polling: 200 })

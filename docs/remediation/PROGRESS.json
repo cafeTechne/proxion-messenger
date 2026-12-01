@@ -1,7 +1,7 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": null,
+  "active_task": "REV-30",
   "last_completed": "REV-29",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
@@ -46,7 +46,8 @@
     "REV-26",
     "REV-27",
     "REV-28",
-    "REV-29"
+    "REV-29",
+    "REV-30"
   ],
   "tasks": [
     {
@@ -1893,6 +1894,32 @@
       ],
       "current_action": "Final local acceptance: 3412 frontend tests with 70 optional skips, 22 live Solid tests, all 44 required browser cases passing across recorded checkpoints, and final WAC/ACP voice/text/accessibility journeys. Firefox HTTPS sign-in/reload, keyboard, axe and frontend gates also pass. Record: docs/acceptance/voice-ux-followup-93f5d0b.json. Physical/provider and native release evidence remain separate.",
       "updated_utc": "2026-12-01T19:58:54.108829+00:00"
+    },
+    {
+      "id": "REV-30",
+      "title": "Call preview can join after its conversation changes",
+      "state": "focused_verified",
+      "plan": "docs/remediation/REV-30.md",
+      "order": 43,
+      "implementation_commit": null,
+      "validation": [
+        "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending."
+      ],
+      "next_action": "Reproduce a ready preview joining after context changes; extract its controller and verify lifecycle cleanup through unit and real browser tests.",
+      "events": [
+        {
+          "utc": "2026-12-01T20:22:41.912491+00:00",
+          "operation": "start",
+          "note": "Reproduce stale ready-preview admission before extracting the dialog controller; retain a failing unit/browser checkpoint."
+        },
+        {
+          "utc": "2026-12-01T20:27:51.015861+00:00",
+          "operation": "verify",
+          "note": "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending."
+        }
+      ],
+      "current_action": "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending.",
+      "updated_utc": "2026-12-01T20:27:51.015861+00:00"
     }
   ],
   "final_acceptance": {

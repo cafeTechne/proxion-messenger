@@ -50,8 +50,8 @@ import {
 } from './util.js';
 import { createFileTransfer } from './filetransfer.js';
 import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
-import { createVoice, CallState, audioLevel } from './voice.js';
-import { mapDevices, preferredDeviceId, mediaConstraints } from './devices.js';
+import { createVoice, CallState } from './voice.js';
+import { createCallPreview } from './call-preview.js';
 import { createNotifications } from './notifications.js';
 import { createOnboarding, obReopenStep } from './onboarding.js';
 import { createReactions } from './reactions.js';
@@ -537,7 +537,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _resetBlocks();
             _resetSendStatus();
         }
-        let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _forwarding = null;
+        let _referenceViewRevision = 0, _resetReferencePanels = () => {}, _resetCallPreview = () => {}, _forwarding = null;
         const _roomCodes = {};            // room_id -> invite code (for REST history catch-up)
         let unreadCounts = {}; // id -> count
         const unreadMentions = new Set(); // ids with an unread @mention (distinct sidebar badge)
@@ -1940,7 +1940,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             addRoomToSidebar, renameRoomInSidebar, populateSidebar, _navigateToThread,
         } = createView({
             getSocket: () => socket,
-            setActiveView: (v) => { _closeImageTools(); _closeReactionPicker(); _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
+            setActiveView: (v) => { _resetCallPreview(); _closeImageTools(); _closeReactionPicker(); _resetEditing(); _resetTyping(); closeContactProfile(); _referenceViewRevision++; _stashWebRoom(); closePinPanel(); activeView = v; _applyCrossModeThreadGating(); },
             setMessageMap: (m) => { messageMap = m; },
             setAllMessages: (a) => { allMessages = a; },
             setCurrentRoomMembers: (c) => { currentRoomMembers = c; },
@@ -6290,131 +6290,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             await voice.initWebRTC(activeView.id, null, true);
         };
 
-        // R81 R2: pre-join camera/mic preview. Shows your camera, a live mic meter,
-        // and device pickers before the call connects. `onJoin` starts the actual call.
-        let _previewStream = null, _previewAC = null, _previewRAF = 0, _previewOnJoin = null, _previewOpener = null, _previewEpoch = 0;
-        function _previewSetReady(ready) {
-            const button = document.getElementById('preview-join');
-            if (button) button.disabled = !ready;
-        }
-        async function _previewAcquire() {
-            const stamp = ++_previewEpoch, scope = _referenceScope(), revision = _referenceViewRevision;
-            _previewSetReady(false);
-            const camId = (() => { try { return localStorage.getItem('proxion_cam_id') || ''; } catch { return ''; } })();
-            const micId = (() => { try { return localStorage.getItem('proxion_mic_id') || ''; } catch { return ''; } })();
-            _previewStopStream();
-            const stream = await navigator.mediaDevices.getUserMedia(mediaConstraints({ cameraId: camId, micId, video: true }));
-            if (stamp !== _previewEpoch || scope !== _referenceScope() || revision !== _referenceViewRevision
-                || document.getElementById('call-preview')?.style.display !== 'flex') {
-                stream.getTracks().forEach(track => track.stop()); return false;
-            }
-            _previewStream = stream;
-            const v = document.getElementById('preview-video');
-            if (v) { v.srcObject = _previewStream; v.play?.().catch(() => {}); }
-            _previewMeter(_previewStream);
-            _previewSetReady(true);
-            return true;
-        }
-        function _previewMeter(stream) {
-            try {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                _previewAC = new AC();
-                const src = _previewAC.createMediaStreamSource(stream);
-                const an = _previewAC.createAnalyser(); an.fftSize = 256;
-                src.connect(an);
-                const data = new Uint8Array(an.fftSize);
-                const bar = document.getElementById('preview-mic-level');
-                const tick = () => {
-                    an.getByteTimeDomainData(data);
-                    if (bar) bar.style.width = Math.min(100, Math.round(audioLevel(data) * 320)) + '%';
-                    _previewRAF = requestAnimationFrame(tick);
-                };
-                tick();
-            } catch (_) { /* meter is best-effort */ }
-        }
-        function _previewStopStream() {
-            if (_previewRAF) { cancelAnimationFrame(_previewRAF); _previewRAF = 0; }
-            if (_previewAC) { try { _previewAC.close(); } catch (_) {} _previewAC = null; }
-            if (_previewStream) { _previewStream.getTracks().forEach(tr => tr.stop()); _previewStream = null; }
-        }
-        async function _previewPopulateDevices(current = () => true) {
-            let infos = [];
-            try { infos = await navigator.mediaDevices.enumerateDevices(); } catch (_) { return; }
-            if (!current()) return;
-            const { cameras, mics } = mapDevices(infos);
-            const fill = (sel, list, savedKey) => {
-                if (!sel) return;
-                sel.innerHTML = '';
-                for (const d of list) {
-                    const o = document.createElement('option');
-                    o.value = d.id; o.textContent = d.label || d.id.slice(0, 8) || 'Device';
-                    sel.appendChild(o);
-                }
-                let saved = ''; try { saved = localStorage.getItem(savedKey) || ''; } catch { /* ignore */ }
-                sel.value = preferredDeviceId(list, saved);
-            };
-            fill(document.getElementById('preview-camera'), cameras, 'proxion_cam_id');
-            fill(document.getElementById('preview-mic'), mics, 'proxion_mic_id');
-        }
-        function closeCallPreview() {
-            _previewEpoch++;
-            _previewSetReady(false);
-            _previewStopStream();
-            const d = document.getElementById('call-preview'); if (d) d.style.display = 'none';
-            _previewOnJoin = null;
-            // Return focus to whatever opened the preview (screen-reader friendly).
-            try { _previewOpener?.focus?.(); } catch (_) { /* ignore */ }
-            _previewOpener = null;
-        }
-        async function _refreshCallPreview() {
-            const stamp = _previewEpoch + 1, scope = _referenceScope(), revision = _referenceViewRevision;
-            const current = () => stamp === _previewEpoch && scope === _referenceScope()
-                && revision === _referenceViewRevision && document.getElementById('call-preview')?.style.display === 'flex';
-            try {
-                if (!await _previewAcquire() || !current()) return;
-                await _previewPopulateDevices(current);
-                if (current()) document.getElementById('preview-join')?.focus();
-            } catch (_) {
-                if (!current()) return;
-                _previewSetReady(false);
-                showToast(t('voice.previewError'), 'error');
-                await _previewPopulateDevices(current);
-            }
-        }
-        async function openCallPreview(onJoin) {
-            _previewOnJoin = onJoin;
-            _previewOpener = document.activeElement;
-            const d = document.getElementById('call-preview');
-            if (!d) { onJoin?.(); return; }
-            d.style.display = 'flex';
-            await _refreshCallPreview();
-        }
-        document.getElementById('preview-camera')?.addEventListener('change', async (e) => {
-            try { localStorage.setItem('proxion_cam_id', e.target.value); } catch { /* ignore */ }
-            await _refreshCallPreview();
+        const callPreview = createCallPreview({
+            getContext: () => JSON.stringify([_referenceScope(), _referenceViewRevision]), showToast,
         });
-        document.getElementById('preview-mic')?.addEventListener('change', async (e) => {
-            try { localStorage.setItem('proxion_mic_id', e.target.value); } catch { /* ignore */ }
-            await _refreshCallPreview();
-        });
-        window.addEventListener('pagehide', closeCallPreview);
-        document.getElementById('preview-cancel')?.addEventListener('click', closeCallPreview);
-        document.getElementById('preview-join')?.addEventListener('click', event => {
-            if (event.currentTarget.disabled) return;
-            const go = _previewOnJoin;
-            closeCallPreview();
-            go?.();
-        });
-        document.getElementById('call-preview')?.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape') closeCallPreview();
-        });
-
-        // R79/R81: start a video call. Show the camera/mic preview first (R2); Join
-        // proceeds into the call. Falls back to a direct call if the preview fails.
+        const { open: openCallPreview, close: closeCallPreview } = callPreview;
+        _resetCallPreview = closeCallPreview;
         document.getElementById("start-video-call-btn")?.addEventListener("click", () => {
             if (!activeView || (activeView.type !== "dm" && activeView.type !== "local_dm")) return;
-            openCallPreview(() => voice.initWebRTC(activeView.id, null, true, null, true));
+            const target = activeView.id;
+            openCallPreview(() => voice.initWebRTC(target, null, true, null, true));
         });
         document.getElementById("camera-btn")?.addEventListener("click", () => {
             voice.toggleCamera();
