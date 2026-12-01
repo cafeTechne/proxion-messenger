@@ -124,6 +124,21 @@ try {
     for (const page of pages) await receivesTwo(page);
     console.log('  ✓ three accepted members exchange RTP audio without friend requests or a gateway');
     step = 'voice-ui'; await roomVoiceUiJourney(a);
+    step = 'text-during-voice';
+    const desktopText = 'Desktop text while room voice is active';
+    const compactText = 'Phone-width text while room voice is active';
+    const seesText = (page, text) => wait(page, value => [...document.querySelectorAll('#message-feed .message')]
+        .some(message => message.textContent.includes(value)), text);
+    await a.click('#message-input'); await a.type('#message-input', desktopText); await a.keyboard.press('Enter');
+    for (const page of pages) await seesText(page, desktopText);
+    const memberViewport = b.viewport();
+    try {
+        await b.setViewport({ width: 390, height: 844 });
+        await b.click('#message-input'); await b.type('#message-input', compactText); await b.keyboard.press('Enter');
+        for (const page of pages) await seesText(page, compactText);
+    } finally { await b.setViewport(memberViewport); }
+    for (const page of pages) await receivesTwo(page);
+    console.log('  ✓ desktop and phone-width members exchange text while three-way voice stays connected');
     step = 'delayed-old-poll-rejoin';
     let held, releaseCapture;
     const captured = new Promise(resolve => { releaseCapture = resolve; });
@@ -225,6 +240,7 @@ try {
     await wait(a, () => window.proxionRoomVoice.state()?.peers.length === 0, null, 35000);
     await wait(b, id => !!document.getElementById('nav-' + id), roomId);
     await b.evaluate(id => document.getElementById('nav-' + id).querySelector('.room-item-body').click(), roomId);
+    await seesText(b, desktopText); await seesText(b, compactText);
     await click(b, 'join-voice-btn'); await joined(b);
     for (const page of [a, b]) await wait(page, () => [...document.querySelectorAll('audio[data-vc-webid]')]
         .filter(audio => !audio.paused && !audio.muted && audio.currentTime > 0).length === 1);
