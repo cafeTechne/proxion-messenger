@@ -1,6 +1,6 @@
 # FEAT-01: Group voice channels in Solid browser rooms
 
-Status: focused_verified. Created from the request for drop-in gaming voice in browser rooms.
+Status: completed_local. Created from the request for drop-in gaming voice in browser rooms.
 Order: 37. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -17,8 +17,8 @@ through WebRTC. Browser media permissions and network traversal still apply.
 - [x] Provision member-only WAC/ACP voice resources and reconcile access on approval, removal and closure.
 - [x] Connect browser room discovery/signaling to the existing group media engine and controls.
 - [x] Handle failed joins, stale peers, account changes, permission failures and leave without retaining capture.
-- [ ] Test protocol/lifecycle cases and real three-browser room joins, audio, mute, leave/rejoin and removal under WAC/ACP.
-- [ ] Run affected call/room regressions, update capability documentation and commit evidence.
+- [x] Test protocol/lifecycle cases and real three-browser room joins, audio, mute, leave/rejoin and removal under WAC/ACP.
+- [x] Run affected call/room regressions, update capability documentation and commit evidence.
 
 ## Acceptance
 
@@ -85,3 +85,7 @@ Policy references: [Solid resource writes](https://solidproject.org/TR/protocol#
 - 2026-12-01T18:29:01.416748+00:00: action: WAC and ACP three-browser journeys now verify audible playback, explicit autoplay recovery, failed-peer reconnect with signed negotiation rounds, camera/screen decoding, late joins, owner leave/rejoin, removal and reload. Final frontend has 3403 passing tests and all 22 live Solid integration cases pass. Preserve the initial group video/playback failures and the corrected supplemental call invocation. Finish frozen-source browser follow-ups, static gates and the remaining native combined regression before final closeout.
 
 - 2026-12-01T18:30:17.143734+00:00: verify: Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet.
+
+- 2026-12-01T18:30:26.636182+00:00: commit: 69328e10c4080f4658da4a90f089f9bbc2dfac47
+
+- 2026-12-01T18:35:50.101259+00:00: final_acceptance: Local feature acceptance passed: 3403 frontend tests (70 optional skips), all 22 live Solid cases, and all 44 required browser cases have passing results after the recorded two group-media fixes. Both committed-source WAC/ACP three-browser journeys pass actual playback, reconnect, camera/screen/late join, removal and fresh explicit rejoin after reload. Shared native voice and one-to-one calls pass. Initial failures and source windows retained in docs/acceptance/room-voice-69328e1.json. External/provider/device signoff remains open.

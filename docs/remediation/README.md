@@ -44,7 +44,7 @@ identified; completed work is not replayed automatically.
 | 34 | [REV-22: Retained inbox entries can hide later deliveries](REV-22.md) | completed_local |
 | 35 | [REV-23: Presence publication state survives account changes](REV-23.md) | completed_local |
 | 36 | [REV-24: Late member responses replace the active room roster](REV-24.md) | completed_local |
-| 37 | [FEAT-01: Group voice channels in Solid browser rooms](FEAT-01.md) | active |
+| 37 | [FEAT-01: Group voice channels in Solid browser rooms](FEAT-01.md) | completed_local |
 
 Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
 with zero warnings, and all 41 required browser cases. Optional unit/integration
@@ -78,8 +78,19 @@ reload also passed. The backend was unchanged; its prior acceptance is linked
 rather than counted as a new run. Thirty bounded items are locally complete,
 with the same six external/design gaps still open.
 
-`completed_local` closes the bounded item. GAP-04/05 record MVP exclusions, not
-new protocol parity. GAP-10 adds diagnostics; its historical cause remains unknown.
+The requested [browser room voice feature](FEAT-01.md) adds one drop-in channel
+per Solid room for up to eight people, with mute, camera and screen sharing where
+supported. The [feature acceptance record](../acceptance/room-voice-69328e1.json)
+records 3,403 frontend tests, 22 live Solid cases and passing results for all 44
+required browser cases across the documented checkpoints. Both committed-source
+WAC/ACP journeys verify audio actually playing, decoded video, reconnect, access
+removal and explicit rejoin after reload. The initial media failures remain in the
+evidence. Thirty-one bounded items are now locally complete; the same six gaps
+remain open.
+
+`completed_local` closes the bounded item. GAP-04/05 preserve the original MVP
+exclusions; FEAT-01 adds browser room voice. GAP-10 adds diagnostics; its historical
+cause remains unknown.
 Six items remain open: deployed/provider and physical OS/network evidence
 (GAP-01/02/03), browser key/media recovery design (GAP-06), native-language review
 and partial draft translations (GAP-07), and native release dependency/binary

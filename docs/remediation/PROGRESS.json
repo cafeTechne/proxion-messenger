@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "FEAT-01",
-  "last_completed": "REV-24",
+  "active_task": null,
+  "last_completed": "FEAT-01",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1218,8 +1218,8 @@
         "Filled 579 missing interface strings: 193 each in French, German and Spanish. All three retain draft=true and now enforce completeKeys=true alongside Ukrainian. All placeholders pass the canonical checker; 11 remaining partial drafts emit explicit 193-key warnings. 48 focused runtime/cache/locale tests and the full frontend suite passed (3293 passed, 64 optional skips). The required browser locale smoke passed 45 checks covering the real picker and reload, translated privacy acknowledgement, internal dialog/button bounds at 1280/360 pixels, pseudo reflow/text spacing and Arabic RTL. Lint, static assembly, bundle provenance and whitespace passed. Initial unit fixtures shared parsed objects which the loader mutates; fresh cloned JSON responses fixed the test fixture. Native review and the other 11 partial translations remain open. Evidence: artifacts/remediation/GAP-07/complete-drafts/."
       ],
       "next_action": "Complete key/placeholder coverage where promised and obtain human review. Exercise RTL and dynamic UI in a real browser.",
-      "current_action": "French, German, Spanish and Ukrainian enforce full canonical-key/placeholder coverage and remain drafts. Eleven other draft locales still fall back to English for 193 keys each. Native-language review remains unrecorded; key coverage and local browser checks do not establish native approval.",
-      "updated_utc": "2026-12-01T02:08:19.066208+00:00",
+      "current_action": "Seven room-voice strings have English/Ukrainian/French/German/Spanish key coverage. Four translated locales remain complete drafts; 11 partial drafts use English fallback for 200 keys each. Native-language review remains open.",
+      "updated_utc": "2026-12-01T18:35:50.101259+00:00",
       "events": [
         {
           "utc": "2026-11-30T15:01:24.794626+00:00",
@@ -1265,6 +1265,11 @@
           "utc": "2026-12-01T02:08:19.066208+00:00",
           "operation": "external",
           "note": "French, German, Spanish and Ukrainian enforce full canonical-key/placeholder coverage and remain drafts. Eleven other draft locales still fall back to English for 193 keys each. Native-language review remains unrecorded; key coverage and local browser checks do not establish native approval."
+        },
+        {
+          "utc": "2026-12-01T18:35:50.101259+00:00",
+          "operation": "feature_followup",
+          "note": "Seven room-voice strings have English/Ukrainian/French/German/Spanish key coverage. Four translated locales remain complete drafts; 11 partial drafts use English fallback for 200 keys each. Native-language review remains open."
         }
       ]
     },
@@ -1655,14 +1660,15 @@
     {
       "id": "FEAT-01",
       "title": "Group voice channels in Solid browser rooms",
-      "state": "focused_verified",
+      "state": "completed_local",
       "plan": "docs/remediation/FEAT-01.md",
       "order": 37,
-      "implementation_commit": null,
+      "implementation_commit": "69328e10c4080f4658da4a90f089f9bbc2dfac47",
       "validation": [
-        "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet."
+        "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet.",
+        "Local feature acceptance passed: 3403 frontend tests (70 optional skips), all 22 live Solid cases, and all 44 required browser cases have passing results after the recorded two group-media fixes. Both committed-source WAC/ACP three-browser journeys pass actual playback, reconnect, camera/screen/late join, removal and fresh explicit rejoin after reload. Shared native voice and one-to-one calls pass. Initial failures and source windows retained in docs/acceptance/room-voice-69328e1.json. External/provider/device signoff remains open."
       ],
-      "next_action": "Implement and verify a member-authorized browser room mesh with explicit join and media cleanup.",
+      "next_action": "Retain the required WAC/ACP group voice and shared-media regressions in CI.",
       "events": [
         {
           "utc": "2026-12-01T17:49:58.056574+00:00",
@@ -1683,10 +1689,20 @@
           "utc": "2026-12-01T18:30:17.143734+00:00",
           "operation": "verify",
           "note": "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet."
+        },
+        {
+          "utc": "2026-12-01T18:30:26.636182+00:00",
+          "operation": "commit",
+          "note": "69328e10c4080f4658da4a90f089f9bbc2dfac47"
+        },
+        {
+          "utc": "2026-12-01T18:35:50.101259+00:00",
+          "operation": "final_acceptance",
+          "note": "Local feature acceptance passed: 3403 frontend tests (70 optional skips), all 22 live Solid cases, and all 44 required browser cases have passing results after the recorded two group-media fixes. Both committed-source WAC/ACP three-browser journeys pass actual playback, reconnect, camera/screen/late join, removal and fresh explicit rejoin after reload. Shared native voice and one-to-one calls pass. Initial failures and source windows retained in docs/acceptance/room-voice-69328e1.json. External/provider/device signoff remains open."
         }
       ],
-      "current_action": "Implemented eight-person Solid browser room voice with membership-aware WAC/ACP policies, explicit joins, signed beacons/session and negotiation-round signals, early ICE buffering, bounded join/heartbeat expiry, device replacement and media cleanup. Full frontend: 3403 passed, 70 optional skips. All 22 live Solid integration tests passed. Three-browser WAC and ACP journeys pass actual audio playback/autoplay recovery, peer rebuild, decoded camera/screen video, late joins, mute, owner leave/rejoin, removal and reload without auto-capture. Native voice playback and one-to-one call follow-ups passed. Lint/i18n (1257 keys, 11 existing partial-draft warnings)/authn/whitespace passed. Added final explicit post-reload rejoin assertion for the committed-source follow-up. Required broad native combined phase remains running; do not mark final acceptance complete yet.",
-      "updated_utc": "2026-12-01T18:30:17.143734+00:00"
+      "current_action": "Local browser room voice implementation and acceptance are complete.",
+      "updated_utc": "2026-12-01T18:35:50.101259+00:00"
     }
   ],
   "final_acceptance": {
@@ -1744,5 +1760,11 @@
       "REV-23",
       "REV-24"
     ]
+  },
+  "room_voice_feature": {
+    "commit": "69328e10c4080f4658da4a90f089f9bbc2dfac47",
+    "record": "docs/acceptance/room-voice-69328e1.json",
+    "all_required_cases_have_passing_results": true,
+    "initial_failures_retained": true
   }
 }

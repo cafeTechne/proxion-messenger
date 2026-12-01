@@ -1,0 +1,589 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T18:35:50.101259+00:00",
+  "product_commit": "69328e10c4080f4658da4a90f089f9bbc2dfac47",
+  "scope": "Solid browser room group voice. Cumulative broad regression results span implementation checkpoints; both committed-source WAC/ACP feature journeys and the listed shared-media follow-ups pass. Initial failures are retained. This is not a single frozen run of every browser case or physical/provider signoff.",
+  "feature": {
+    "participants": 8,
+    "channels_per_room": 1,
+    "mode": "Solid browser rooms",
+    "friendship_required": false,
+    "automatic_rejoin": false,
+    "supports": [
+      "voice",
+      "mute",
+      "camera",
+      "screen video without system audio",
+      "peer reconnect",
+      "playback permission recovery"
+    ],
+    "presence_poll_ms": 5000,
+    "join_and_presence_deadline_ms": 20000,
+    "protocol": "signed room roster, expiring conditional beacons, pair/session/negotiation-round-bound signals"
+  },
+  "source_sha256": {
+    "web/dmsig.js": "5880ea1185a19013abbb0f42eff712395bad07cbdcf4494b06f38b54099c58e5",
+    "web/index.html": "806b0cc876d7b7efa6b4ad6748531a00ac4b590428db0d9551bb953d40d2fabf",
+    "web/locales/de.json": "80261ae03e982080d3138b713db2cb022c8d4934c9589b1cb0ba15a641f8a4f1",
+    "web/locales/en.json": "885709f1155fc83a3429230fb79ef84cb179dc6365aea2778c9ed0098e66ac2f",
+    "web/locales/es.json": "a8aea2fe88f2e9532150b9315f87532734da47417bf133ce8681ad13549cb21f",
+    "web/locales/fr.json": "afda5ef10a8c1a4314834d08c2c43463840253ccfeb178e11de10fb3769fce45",
+    "web/locales/qps.json": "52e72657aed932122505619e775237b1a428c2b75a213cdc394808871f4eaf99",
+    "web/locales/uk.json": "613f74738b9e52c1788c40f77045770833e0f14e57d2ef39473bc3ffee7447ac",
+    "web/main-room-access.test.js": "f54212f33d95deae8b01fbac81e9f8a4185cb5172126054af3acd13fbcbc61f5",
+    "web/main-room-lifecycle.test.js": "5c0a1e98eefc2a64a50951333c659b1172fe5625b4ece8fdccc5b20e6b3074ea",
+    "web/main.js": "5b98c10950ba8bd225045950ae93851e5629879d5b6ad5deba384b4137d14c6c",
+    "web/media.js": "de495e31946f81ac5e4435f2e592c2120cb897797f5f624d4c894c63831ff885",
+    "web/media.test.js": "b6ce18a68fb414645adf46bb60e3d6e484bdbc06417f812b1824334657265983",
+    "web/package.json": "fd07b34d82f4567c520faf247a93275d328d4eaea4a84ce981d4c82a78e41296",
+    "web/podtransport.js": "729a4165a735bbc53c782fd46d9d86422650f955309ade79bf5a9b981f52b73b",
+    "web/podtransport.test.js": "ecfa6c741077b01e1ae33727581d3b665758dfb6c642aad372059e3b05055d78",
+    "web/room-voice-io.js": "e3f2bdd57f92ba8ffdea7356b50c387a8d57f3df209b706dfa71a59a40f1cb05",
+    "web/room-voice-io.test.js": "59aa441a7c057c87559a2b754a34fe0ccbd19e1edc65c65944c8244e204bfa2b",
+    "web/room-voice.integration.test.js": "bd7cd0431bd0b9d7afd36d1f9fd436021eb2051b40bc370a29218375ae760ee6",
+    "web/room-voice.js": "f0bc74541d6e2c4104ecffa193812d99ecfcb47285a9eb7d5d2a198ce9784e3f",
+    "web/room-voice.test.js": "807749c6cc0411bcec976b08697a9eb5b49485d4ed34acfac89ebcaf9354783d",
+    "web/scripts/run-smokes.mjs": "e36ae7532c110a76644999b1e0f73acdd4160316fc5f4a416ba95c3fb25dd96c",
+    "web/smoke_voice_channel.mjs": "c341303d604a62c17402cc5bba491ad19ccfe3fdd583b0f9594eeeaa28852aa2",
+    "web/smoke_web_room_voice.mjs": "ee00a5561327ce7847e4b83e1ab6ad65a18d1024895f287b6999e4e6ea4ba9bc",
+    "web/style.css": "28b24a88a047e34972abae8ce344a6bbc79207af0998b6b491f65a100d792011",
+    "web/sw-cache.test.js": "98392400d954efe3d0c7c7f46e0dcb92f95805bc49836d69c5f07f42f1c24a9c",
+    "web/sw.js": "54167307aab80d73d29f65eb6615eea673479153e61da03807cf0bf3a5ada55e",
+    "web/transport.js": "9669fa6476723c0940e30b68a2bfab4d97016f6d8a0e6f4e9dad6678fb23e073",
+    "web/transport.test.js": "8a3f5d8220456027cae68eac58c7142f9aed3f393d6957661b8601395cdd08bd",
+    "web/voice.js": "e18ccc076462422d6f75b8167158ec53bf012bebdca3f70b3421fadf8e6f8680",
+    "web/voice.test.js": "1b6107809fd7a1860e2404f34f405608c1cb4a35274a80cd423cda65add1cf69",
+    "web/webcalls.js": "bb1a41b8c46e8cb116a7b5535a01fa4f8ea91b04fee890e98b80e8bd87eb715d",
+    "web/webcalls.test.js": "b5d008676e6ff5a29abf057fc8d3f2194616c54b2342b10eb17c01bf19b5bad0"
+  },
+  "frontend": {
+    "passed": 3403,
+    "failed": 0,
+    "optional_skipped": 70,
+    "json": "artifacts/remediation/FEAT-01/frontend-release.json",
+    "log": "artifacts/remediation/FEAT-01/frontend-release.log"
+  },
+  "live_solid": {
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "provider": "disposable local Community Solid Server 7.3.0, WAC and ACP",
+    "log": "artifacts/remediation/FEAT-01/live-acceptance.log",
+    "required_in_ci": true,
+    "remote_ci_run": false
+  },
+  "new_cases": {
+    "frontend": 66,
+    "live_solid": 2,
+    "required_browser": 2,
+    "baseline_frontend": 3337,
+    "baseline_required_browser": 42
+  },
+  "required_browser": {
+    "cases_with_passing_results": 44,
+    "required_skipped": 0,
+    "initial_passed": 42,
+    "initial_failed": 2,
+    "all_failures_have_passing_followups": true,
+    "cases": [
+      {
+        "group": "ui",
+        "file": "smoke_browser.mjs",
+        "initial_status": "pass",
+        "seconds": 5,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_webrtc.mjs",
+        "initial_status": "pass",
+        "seconds": 4,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_journey.mjs",
+        "initial_status": "pass",
+        "seconds": 5,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 7,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_members_scope.mjs",
+        "initial_status": "pass",
+        "seconds": 2,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_voice_channel.mjs",
+        "initial_status": "pass",
+        "seconds": 4,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "final_source_followup": "artifacts/remediation/FEAT-01/native-voice-release.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_media_context.mjs",
+        "initial_status": "pass",
+        "seconds": 6,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_reference_controls.mjs",
+        "initial_status": "pass",
+        "seconds": 4,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_a11y.mjs",
+        "initial_status": "pass",
+        "seconds": 14,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_keyboard.mjs",
+        "initial_status": "pass",
+        "seconds": 15,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_pseudo.mjs",
+        "initial_status": "pass",
+        "seconds": 8,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_firstrun.mjs",
+        "initial_status": "pass",
+        "seconds": 8,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_recovery.mjs",
+        "initial_status": "pass",
+        "seconds": 3,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_sw_update.mjs",
+        "initial_status": "pass",
+        "seconds": 4,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_notification_navigation.mjs",
+        "initial_status": "pass",
+        "seconds": 23,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_owner_claim.mjs",
+        "initial_status": "pass",
+        "seconds": 5,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_federation.mjs",
+        "initial_status": "pass",
+        "seconds": 25,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_history.mjs",
+        "initial_status": "pass",
+        "seconds": 44,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_reaction.mjs",
+        "initial_status": "pass",
+        "seconds": 54,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_call.mjs",
+        "initial_status": "pass",
+        "seconds": 13,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "final_source_followup": "artifacts/remediation/FEAT-01/native-call-cwd-fixed.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_pairing.mjs",
+        "initial_status": "pass",
+        "seconds": 9,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_tabs.mjs",
+        "initial_status": "pass",
+        "seconds": 10,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_native_forward.mjs",
+        "initial_status": "pass",
+        "seconds": 55,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "native-references",
+        "file": "native-references",
+        "initial_status": "pass",
+        "seconds": 503,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "native-transfers",
+        "file": "native-transfers",
+        "initial_status": "pass",
+        "seconds": 329,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "native-combined",
+        "file": "native-combined",
+        "initial_status": "pass",
+        "seconds": 728,
+        "initial_log": "artifacts/remediation/FEAT-01/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/browser-ci.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_room_voice.mjs",
+        "initial_status": "FAIL",
+        "seconds": 70,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/committed-wac.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_room_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 8,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_dm_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 11,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 64,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_friends.mjs",
+        "initial_status": "pass",
+        "seconds": 56,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 303,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_join_link.mjs",
+        "initial_status": "pass",
+        "seconds": 69,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_web_room_voice.mjs",
+        "initial_status": "FAIL",
+        "seconds": 96,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/committed-acp.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_pod_access.mjs",
+        "initial_status": "pass",
+        "seconds": 16,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_room_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 9,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_dm_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 11,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_dm.mjs",
+        "initial_status": "pass",
+        "seconds": 171,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 279,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_signedin.mjs",
+        "initial_status": "pass",
+        "seconds": 23,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_session.mjs",
+        "initial_status": "pass",
+        "seconds": 46,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_account.mjs",
+        "initial_status": "pass",
+        "seconds": 17,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_cross_mode_call.mjs",
+        "initial_status": "pass",
+        "seconds": 39,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_dm.mjs",
+        "initial_status": "pass",
+        "seconds": 85,
+        "initial_log": "artifacts/remediation/FEAT-01/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/FEAT-01/pod.log"
+      }
+    ]
+  },
+  "feature_browser_journeys": {
+    "source": "committed browser sources",
+    "logs": [
+      "artifacts/remediation/FEAT-01/committed-wac.log",
+      "artifacts/remediation/FEAT-01/committed-acp.log"
+    ],
+    "checks": [
+      "three accepted members without friend requests or a gateway",
+      "two remote audio streams actually playing per participant",
+      "autoplay denial and explicit Enable sound recovery",
+      "failed peer rebuild and resumed audio",
+      "mute and unmute actual capture tracks",
+      "camera frames decoded on both peers",
+      "screen frames decoded on peers and a late joiner",
+      "leave/rejoin with capture and connection cleanup",
+      "owner leaves while other members remain connected",
+      "owner removal stops removed-member capture",
+      "reload retains room and requires explicit join before audio resumes"
+    ],
+    "synthetic_capture": true,
+    "physical_device_signoff": false,
+    "real_network_traversal_signoff": false
+  },
+  "shared_media_followups": {
+    "native_group_playback": "artifacts/remediation/FEAT-01/native-voice-release.log",
+    "one_to_one_calls": "artifacts/remediation/FEAT-01/native-call-cwd-fixed.log"
+  },
+  "initial_failures": [
+    {
+      "evidence": "artifacts/remediation/FEAT-01/pod.log",
+      "case": "WAC group screen video and ACP actual playback",
+      "resolution": "Adopt offered answerer transceivers; play audio through separate audio-only streams; retain explicit autoplay recovery and actual playback assertions."
+    },
+    {
+      "evidence": "artifacts/remediation/FEAT-01/native-call-final.log",
+      "case": "supplemental call smoke launched from the repository root",
+      "resolution": "Run the existing smoke from web; no product change for this invocation error."
+    },
+    {
+      "evidence": "artifacts/remediation/FEAT-01/frontend-first.json",
+      "case": "initial test execution",
+      "resolution": "Supply new injected dependencies to composition-root tests and run subprocess-dependent checks in the test execution environment; final full suite passes."
+    }
+  ],
+  "other_gates": [
+    "lint",
+    "i18n: 1257 canonical keys; 11 partial-draft warnings",
+    "authentication bundle provenance",
+    "contrast",
+    "spacing",
+    "type",
+    "inline styles",
+    "JS colors",
+    "whitespace",
+    "revision-bound static assembly"
+  ],
+  "locales": {
+    "complete_drafts": [
+      "de",
+      "es",
+      "fr",
+      "uk"
+    ],
+    "new_keys": 7,
+    "partial_drafts": 11,
+    "missing_keys_per_partial_draft": 200,
+    "native_review": "pending"
+  },
+  "static_build": {
+    "schema": 1,
+    "revision": "69328e10c4080f4658da4a90f089f9bbc2dfac47",
+    "assets": {
+      "index.html": "bb5ae167a14e737e3c344e11e762ea62cd4ea05e3a4ae1c8af335f34ca249525",
+      "sw.js": "54167307aab80d73d29f65eb6615eea673479153e61da03807cf0bf3a5ada55e",
+      "main.js": "5b98c10950ba8bd225045950ae93851e5629879d5b6ad5deba384b4137d14c6c",
+      "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+      "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+    }
+  },
+  "backend_and_native_release": {
+    "source_changed": false,
+    "backend_rerun_this_feature": false,
+    "prior_backend_passed": 4971,
+    "prior_record": "docs/acceptance/remediation-followup-7fe5a2b.json",
+    "packaged_platform_signoff": "not performed"
+  },
+  "remaining_open": [
+    "GAP-01",
+    "GAP-02",
+    "GAP-03",
+    "GAP-06",
+    "GAP-07",
+    "GAP-09"
+  ],
+  "external_signoff": "not performed; actual Pages deployment, solidcommunity.net and physical iOS/macOS/Linux devices/networks remain separate",
+  "evidence_archive": {
+    "path": "artifacts/room-voice-69328e1.tar.gz",
+    "bytes": 1019858,
+    "sha256": "94f0efa666253334637318fca609c1c88b8355bef6f0411bdc813ec507b5fe5f"
+  }
+}
