@@ -50,6 +50,8 @@ identified; completed work is not replayed automatically.
 | 40 | [REV-27: Camera controls replace screen sharing](REV-27.md) | completed_local |
 | 41 | [REV-28: Camera accessible name differs from its label](REV-28.md) | completed_local |
 | 42 | [REV-29: Compact chat feed cannot scroll with the keyboard](REV-29.md) | completed_local |
+| 43 | [REV-30: Preview survives a conversation change](REV-30.md) | completed_local |
+| 44 | [REV-31: Unavailable saved devices block capture](REV-31.md) | completed_local |
 
 Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
 with zero warnings, and all 41 required browser cases. Optional unit/integration
@@ -103,7 +105,20 @@ screen/camera source restoration, removal and reload. Both permission models als
 pass full-page accessibility and control/composer checks at four widths, with real
 keyboard interaction. Current Firefox HTTPS sign-in/reload, general keyboard and
 axe journeys pass. Initial product and fixture failures remain in the evidence.
-Thirty-six bounded items are locally complete, with the same six gaps open.
+That checkpoint closed thirty-six bounded items locally, with the same six gaps open.
+
+The [preview extraction record](../acceptance/preview-extraction-5b697be.json)
+closes stale preview capture after navigation and missing saved-device capture.
+Preview lifecycle and shared device recovery now have importable modules with
+direct behavior tests. The frontend passes 3,454 tests, including 42 new cases;
+22 live Solid tests and all 45 current required browser cases have passing results
+across the recorded checkpoints. The new required case boots the real static app
+offline with production CSP, HTTP cache disabled and both extracted modules cached.
+Final-source audio-only, preview and in-call camera recovery, WAC/ACP room voice,
+keyboard/accessibility and Firefox sign-in/reload pass. Initial product, fixture
+and environment failures remain in the evidence. Thirty-eight bounded items are
+locally complete; the same six external/design gaps remain open. The record also
+identifies the next contact, event-dispatch and gateway service seams to test.
 
 `completed_local` closes the bounded item. GAP-04/05 preserve the original MVP
 exclusions; FEAT-01 adds browser room voice. GAP-10 adds diagnostics; its historical

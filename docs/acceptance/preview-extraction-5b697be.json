@@ -1,0 +1,561 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T20:59:39.495550+00:00",
+  "source_snapshot_commit": "5b697be6d61fca7b00e490b1df77f6ccd5a22fdd",
+  "product_commit": "c9ffbc300f1d3da67120787b99c704eb717353fc",
+  "implementation_commits": {
+    "REV-30": "7f05a746ae28af50c5884c0ad99623046eea5d34",
+    "REV-31": "c9ffbc300f1d3da67120787b99c704eb717353fc"
+  },
+  "scope": "Two reproduced capture lifecycle/device findings, two importable modules extracted from host/voice behavior, and a required real-app offline smoke. Passing browser results are cumulative across implementation checkpoints; final-source calls, WAC/ACP room voice and current UI follow-ups pass.",
+  "source_sha256": {
+    "web/call-preview.js": "afd3162c83b8925e433fc26275e94807ff95df6c58e3735bf56e78beb653ea7d",
+    "web/call-preview.test.js": "47aeda46d67b8cb72617b596f335103a28b4779f013d85d2ee4a1c6ffadf212c",
+    "web/device-capture.js": "3f3e7897cb2ca1b4806ed90f8fa18b88ec9ffc977cb51451d5bf9d5b763de859",
+    "web/device-capture.test.js": "214d78f98101456c1c74399a31ce39e65f80c829bdf69dc97e9cde965e76a6e2",
+    "web/eslint.config.mjs": "502ea86ea993cfcc0b1bcf7fd1e6ae1b37fcce5eee94887fbe1f4acc6f1b1112",
+    "web/main.js": "a2cf832bc608921335e53419e09705cad629c0de2f61dfd8675afe541533b616",
+    "web/package.json": "cbab9d1f3ea979944eb4fca53c1c8cf5dbc46ffd3a657c269534910e89a720d5",
+    "web/scripts/room-voice-ui-journey.mjs": "373ee9dedfd32e6b45712a2dfd4c5ecd720264d12c7c122fd63e9e4e349756ad",
+    "web/scripts/run-smokes.mjs": "52faf560739acec6446ab36dc0885949237a1308d89dad21bf50c283a6ed072d",
+    "web/smoke_call.mjs": "464d28a58fde328df66551da3b2da2cf57dfb5181965f60b72ab6a49c769aa25",
+    "web/smoke_shell_offline.mjs": "62a87dda622d5a6a202c0194d4ed30ae49182068c58a14faa4cbdfd3febeb6da",
+    "web/sw-cache.test.js": "399b535796d19c0bc5ba8ed6ad76678f8a9462688f79ce955dda5c2f7642474d",
+    "web/sw.js": "f8135be0b1354d209c6d15a217c0ea183abd5fed3c29ad3c01dc019377834bdb",
+    "web/voice.js": "8417a8fd09c8c8f1d5f08390508721d17cabc02f9397aa10b6f7e6c53f46fe73",
+    "web/voice.test.js": "e0a8c0fc68cbdcc3ea4c29235371b789c1e2ab0b38c85fe712c517d8752c741e"
+  },
+  "extractions": [
+    {
+      "module": "web/call-preview.js",
+      "responsibility": "Account/view-owned preview capture, readiness, device lists, metering, cancellation and explicit Join",
+      "tests": "web/call-preview.test.js",
+      "prior_tests": "Three source-sliced host tests",
+      "current_tests": "Twenty-two imported-controller cases"
+    },
+    {
+      "module": "web/device-capture.js",
+      "responsibility": "One bounded recovery policy for preview, call microphone and camera capture",
+      "tests": "web/device-capture.test.js",
+      "current_tests": "Twenty-one direct policy cases plus two voice integration cases"
+    }
+  ],
+  "code_size": {
+    "main_before": 10356,
+    "main_after": 10240,
+    "voice_before": 1834,
+    "voice_after": 1830,
+    "preview_module": 118,
+    "capture_module": 38
+  },
+  "frontend": {
+    "passed": 3454,
+    "failed": 0,
+    "optional_skipped": 70,
+    "new_cases": 42,
+    "json": "artifacts/remediation/REV-31/frontend-final.json",
+    "shuffled_seed": 93713,
+    "shuffled_json": "artifacts/remediation/preview-followup/frontend-shuffled.json",
+    "smoke_registry_followup": "artifacts/remediation/preview-followup/smoke-runner.log"
+  },
+  "live_solid": {
+    "passed": 22,
+    "failed": 0,
+    "skipped": 0,
+    "log": "artifacts/remediation/preview-followup/live-solid.log",
+    "provider": "Disposable local Community Solid Server 7.3.0, WAC and ACP"
+  },
+  "required_browser": {
+    "cases_with_passing_results": 45,
+    "required_skipped": 0,
+    "failed": 0,
+    "cases": [
+      {
+        "group": "cross-gateway",
+        "file": "smoke_federation.mjs",
+        "status": "pass",
+        "seconds": 25,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_history.mjs",
+        "status": "pass",
+        "seconds": 42,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_reaction.mjs",
+        "status": "pass",
+        "seconds": 51,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_call.mjs",
+        "status": "pass",
+        "seconds": 12,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_pairing.mjs",
+        "status": "pass",
+        "seconds": 6,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_tabs.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_native_forward.mjs",
+        "status": "pass",
+        "seconds": 55,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "native-references",
+        "file": "native-references",
+        "status": "pass",
+        "seconds": 479,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "native-transfers",
+        "file": "native-transfers",
+        "status": "pass",
+        "seconds": 350,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "native-combined",
+        "file": "native-combined",
+        "status": "pass",
+        "seconds": 737,
+        "log": "artifacts/remediation/preview-followup/ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_browser.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_webrtc.mjs",
+        "status": "pass",
+        "seconds": 3,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_journey.mjs",
+        "status": "pass",
+        "seconds": 3,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_rooms.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_members_scope.mjs",
+        "status": "pass",
+        "seconds": 2,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_voice_channel.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_media_context.mjs",
+        "status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_reference_controls.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_a11y.mjs",
+        "status": "pass",
+        "seconds": 15,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_keyboard.mjs",
+        "status": "pass",
+        "seconds": 15,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_pseudo.mjs",
+        "status": "pass",
+        "seconds": 9,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_firstrun.mjs",
+        "status": "pass",
+        "seconds": 9,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_recovery.mjs",
+        "status": "pass",
+        "seconds": 3,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_sw_update.mjs",
+        "status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_shell_offline.mjs",
+        "status": "pass",
+        "seconds": 1,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_notification_navigation.mjs",
+        "status": "pass",
+        "seconds": 24,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_owner_claim.mjs",
+        "status": "pass",
+        "seconds": 5,
+        "log": "artifacts/remediation/preview-followup/final-ui.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_room_voice.mjs",
+        "status": "pass",
+        "seconds": 78,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_room_attachments.mjs",
+        "status": "pass",
+        "seconds": 8,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_dm_attachments.mjs",
+        "status": "pass",
+        "seconds": 10,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_rooms.mjs",
+        "status": "pass",
+        "seconds": 75,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_friends.mjs",
+        "status": "pass",
+        "seconds": 23,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "status": "pass",
+        "seconds": 270,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_join_link.mjs",
+        "status": "pass",
+        "seconds": 30,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_web_room_voice.mjs",
+        "status": "pass",
+        "seconds": 80,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_pod_access.mjs",
+        "status": "pass",
+        "seconds": 11,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_room_attachments.mjs",
+        "status": "pass",
+        "seconds": 12,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_dm_attachments.mjs",
+        "status": "pass",
+        "seconds": 14,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_dm.mjs",
+        "status": "pass",
+        "seconds": 175,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "status": "pass",
+        "seconds": 283,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_signedin.mjs",
+        "status": "pass",
+        "seconds": 24,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_session.mjs",
+        "status": "pass",
+        "seconds": 47,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_account.mjs",
+        "status": "pass",
+        "seconds": 20,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_cross_mode_call.mjs",
+        "status": "pass",
+        "seconds": 40,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_dm.mjs",
+        "status": "pass",
+        "seconds": 83,
+        "log": "artifacts/remediation/preview-followup/pod.log"
+      }
+    ],
+    "new_case": "ui/smoke_shell_offline.mjs",
+    "provenance": "The original required 44-case groups began after preview extraction; device recovery landed during those groups. The final 17-case UI group replaces the earlier UI checkpoint and adds real-app offline bootstrap. Supplemental final-source calls and both Solid voice journeys verify final capture behavior. This is cumulative verification, not one frozen run of all cases."
+  },
+  "call_journey": {
+    "log": "artifacts/remediation/preview-followup/capture-paths-polling.log",
+    "checks": [
+      "Actual audio-only call with missing saved microphone repairs its preference, rings the peer and ends capture after Cancel",
+      "Pending microphone cancellation and permission/missing/busy errors leave no ringing or retained capture",
+      "Preview cancellation, late enumeration and capture failure preserve explicit entry",
+      "Navigation from ready preview closes the dialog and stops tracks; stale Join cannot ring the peer",
+      "Preview missing saved camera/microphone IDs recover to available devices with matching selectors",
+      "Connected call camera activation recovers a missing saved camera",
+      "Both sides receive video and show verified identity",
+      "Rejected/ended screen tracks and delayed capture are cleaned up",
+      "Offline peer, cancel/redial, throttle and decline retain existing behavior"
+    ]
+  },
+  "room_voice_followups": {
+    "wac": {
+      "log": "artifacts/remediation/preview-followup/populated-wac.log",
+      "layout_and_axe": "artifacts/remediation/preview-followup/populated-wac-ui/room-voice-ui-wac.json",
+      "axe_violations": 0
+    },
+    "acp": {
+      "log": "artifacts/remediation/preview-followup/populated-acp.log",
+      "layout_and_axe": "artifacts/remediation/preview-followup/populated-acp-ui/room-voice-ui-acp.json",
+      "axe_violations": 0
+    }
+  },
+  "offline_shell": {
+    "log": "artifacts/remediation/preview-followup/offline-shell.log",
+    "required_in_ci": true,
+    "checks": [
+      "Real static build",
+      "Production app CSP",
+      "Service worker active",
+      "HTTP cache disabled",
+      "Network disabled for fresh reload",
+      "App boots without page errors",
+      "Extracted preview and capture modules import from the cached shell"
+    ]
+  },
+  "firefox": {
+    "log": "artifacts/remediation/preview-followup/firefox.log",
+    "scope": "Linux Firefox HTTPS Solid sign-in, display name, room creation, invite copy, posting, reload and acknowledged transcript download with production CSP"
+  },
+  "reproductions": [
+    {
+      "id": "REV-30",
+      "unit": "artifacts/remediation/REV-30/before-contexts.log",
+      "browser": "artifacts/remediation/REV-30/browser-before.log",
+      "outcome": "Ready preview retains capture after navigation and admits stale Join; fixed by explicit preview/context ownership and host navigation cleanup"
+    },
+    {
+      "id": "REV-31",
+      "unit": "artifacts/remediation/REV-31/before.log",
+      "browser": "artifacts/remediation/REV-31/browser-before.log",
+      "outcome": "Exact saved IDs for absent devices block preview despite available replacements; fixed by discovery-backed one-time recovery shared across all capture paths"
+    }
+  ],
+  "retained_fixture_failures": [
+    {
+      "log": "artifacts/remediation/REV-31/focused.log",
+      "cause": "Nested test rows supplied a device object instead of an array; corrected the test table"
+    },
+    {
+      "log": "artifacts/remediation/REV-31/frontend.json",
+      "cause": "The new camera integration test peer omitted close(); supplied the required cleanup method"
+    },
+    {
+      "log": "artifacts/remediation/preview-followup/voice-acp.log",
+      "cause": "An empty-room overflow assumption depended on participant label lengths; the final journey sends a real multiline message before PageDown"
+    },
+    {
+      "log": "artifacts/remediation/preview-followup/capture-paths.log",
+      "cause": "New inactive-tab predicate used animation-frame polling; use the existing journey fixed-interval polling"
+    },
+    {
+      "log": "artifacts/remediation/preview-followup/locale-environment.json",
+      "cause": "Restricted spawnSync returned EPERM, which the locale checker labels stale; unrestricted check passed without changing a locale"
+    }
+  ],
+  "gates": [
+    {
+      "command": "npm run check:i18n",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-i18n-final.log",
+      "initial_exit_code": 1,
+      "initial_log": "artifacts/remediation/preview-followup/check-i18n.log"
+    },
+    {
+      "command": "npm run check:authn",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-authn.log"
+    },
+    {
+      "command": "npm run check:contrast",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-contrast.log"
+    },
+    {
+      "command": "npm run check:spacing",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-spacing.log"
+    },
+    {
+      "command": "npm run check:type",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-type.log"
+    },
+    {
+      "command": "npm run check:inline-styles",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-inline-styles.log"
+    },
+    {
+      "command": "npm run check:js-colors",
+      "exit_code": 0,
+      "log": "artifacts/remediation/preview-followup/check-js-colors.log"
+    }
+  ],
+  "lint": "artifacts/remediation/REV-31/lint.log",
+  "static_build": {
+    "schema": 1,
+    "revision": "5b697be6d61fca7b00e490b1df77f6ccd5a22fdd",
+    "assets": {
+      "index.html": "24e29c2cdfe6f4f1033929cc96b42a648c387fce7a13d06c57f14260d972a1a1",
+      "sw.js": "f8135be0b1354d209c6d15a217c0ea183abd5fed3c29ad3c01dc019377834bdb",
+      "main.js": "a2cf832bc608921335e53419e09705cad629c0de2f61dfd8675afe541533b616",
+      "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+      "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+    }
+  },
+  "service_worker_cache": "proxion-shell-v391",
+  "next_testability_candidates": [
+    {
+      "target": "web/main.js:submitAddPeer",
+      "first_tests": "Cancel/reopen and account/socket replacement while gateway lookup or discovery is pending; duplicate submissions",
+      "reason": "Gateway and browser paths retain different asynchronous ownership checks; static inspection candidate, not a reproduced finding in this pass"
+    },
+    {
+      "target": "web/main.js:handleEvent",
+      "first_tests": "Route room/member/DM events through imported feature handlers with explicit current-account/view context",
+      "reason": "Large host dispatcher still needs source-sliced fixtures for several domains"
+    },
+    {
+      "target": "proxion-messenger-core/src/proxion_messenger_core/gateway.py:friend-request delivery",
+      "first_tests": "Delivery retry, account ownership and durable outbox restart contract before extracting a service with explicit storage/transport dependencies",
+      "reason": "The gateway already uses many mixins; the useful next boundary is state ownership and dependencies"
+    }
+  ],
+  "backend_and_native_release": {
+    "source_changed": false,
+    "backend_rerun_this_followup": false,
+    "prior_backend_passed": 4971,
+    "prior_record": "docs/acceptance/remediation-followup-7fe5a2b.json",
+    "packaged_platform_signoff": "not performed"
+  },
+  "remaining_open": [
+    "GAP-01",
+    "GAP-02",
+    "GAP-03",
+    "GAP-06",
+    "GAP-07",
+    "GAP-09"
+  ],
+  "external_signoff": "Not performed. Actual Pages deployment, solidcommunity.net, physical iOS/macOS/Linux capture and real networks remain separate.",
+  "evidence_archive": {
+    "path": "artifacts/preview-extraction-5b697be.tar.gz",
+    "bytes": 1768929,
+    "sha256": "e6ee9da2b0d5d8ae89d4e65d1ae00f7ff9342fcb0bb70d741902f93387fed8a4"
+  }
+}

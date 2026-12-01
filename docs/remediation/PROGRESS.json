@@ -1,8 +1,8 @@
 {
   "baseline": "46d3ea21e0dfc701caace8ebe4d7076b60957038",
   "review": "docs/APPLICATION_REVIEW.json",
-  "active_task": "REV-31",
-  "last_completed": "REV-30",
+  "active_task": null,
+  "last_completed": "REV-31",
   "policy": "Execute one item at a time. Save current action before work, validate and commit before advancing. Implemented, locally verified and external signoff are distinct. No safeguard bypass.",
   "order": [
     "REV-03",
@@ -1899,14 +1899,15 @@
     {
       "id": "REV-30",
       "title": "Call preview can join after its conversation changes",
-      "state": "committed_pending_final_acceptance",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-30.md",
       "order": 43,
       "implementation_commit": "7f05a746ae28af50c5884c0ad99623046eea5d34",
       "validation": [
-        "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending."
+        "Two ready-preview admission tests failed before the fix, and the actual navigation journey left camera/microphone tracks live before timing out. Preview capture, device lists, meter and dialog events now live in an importable controller; the host closes it on view navigation and admission rechecks account/view ownership. Twenty controller cases and 159 focused checks pass; full frontend passed 3429 tests with 70 optional skips, lint passed, and the real cross-gateway video/preview journey passed. main.js is 116 lines shorter. Evidence: artifacts/remediation/REV-30/. Broad required regressions remain pending.",
+        "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Reproduce a ready preview joining after context changes; extract its controller and verify lifecycle cleanup through unit and real browser tests.",
+      "next_action": "Bounded local item complete; continue with the recorded testability candidates and external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T20:22:41.912491+00:00",
@@ -1922,22 +1923,28 @@
           "utc": "2026-12-01T20:27:54.600684+00:00",
           "operation": "commit",
           "note": "7f05a746ae28af50c5884c0ad99623046eea5d34"
+        },
+        {
+          "utc": "2026-12-01T20:59:39.495550+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "7f05a746ae28af50c5884c0ad99623046eea5d34",
-      "updated_utc": "2026-12-01T20:27:54.600684+00:00"
+      "current_action": "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T20:59:39.495550+00:00"
     },
     {
       "id": "REV-31",
       "title": "Saved unavailable devices prevent capture despite available replacements",
-      "state": "focused_verified",
+      "state": "completed_local",
       "plan": "docs/remediation/REV-31.md",
       "order": 44,
-      "implementation_commit": null,
+      "implementation_commit": "c9ffbc300f1d3da67120787b99c704eb717353fc",
       "validation": [
-        "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue."
+        "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue.",
+        "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate."
       ],
-      "next_action": "Reproduce obsolete camera/microphone preferences, then centralize bounded device recovery across preview and voice capture.",
+      "next_action": "Bounded local item complete; continue with the recorded testability candidates and external/design gaps.",
       "events": [
         {
           "utc": "2026-12-01T20:28:49.983493+00:00",
@@ -1948,10 +1955,25 @@
           "utc": "2026-12-01T20:34:11.517685+00:00",
           "operation": "verify",
           "note": "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue."
+        },
+        {
+          "utc": "2026-12-01T20:34:13.739758+00:00",
+          "operation": "commit",
+          "note": "c9ffbc300f1d3da67120787b99c704eb717353fc"
+        },
+        {
+          "utc": "2026-12-01T20:48:15.508138+00:00",
+          "operation": "action",
+          "note": "Final browser sources are checkpointed at 5b697be. Normal and shuffled frontend suites pass 3454 tests with 70 optional skips; 22 live Solid tests, current 17-case UI group, all three real capture paths, populated WAC/ACP room voice, Firefox and frontend gates pass. Native references and transfer tiers pass. Continue the combined native and remaining pod-session browser cases before final acceptance; logs: artifacts/remediation/preview-followup/. Preserve original product, fixture and restricted-subprocess failures."
+        },
+        {
+          "utc": "2026-12-01T20:59:39.495550+00:00",
+          "operation": "final_acceptance",
+          "note": "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate."
         }
       ],
-      "current_action": "Missing saved camera/microphone regressions failed before recovery, and actual browser exact-ID capture timed out before the fix. Shared capture policy now serves preview, call microphone and camera startup, retries only missing-device errors with a discovered replacement, checks context around every awaited stage, and saves repaired choices only after success without overwriting newer preferences. Full frontend passes 3454 tests with 70 optional skips; lint and actual cross-gateway video/preview/device recovery pass. The initial helper row fixture and fake peer cleanup errors are retained separately from product reproductions. Evidence: artifacts/remediation/REV-31/. Broad required regressions continue.",
-      "updated_utc": "2026-12-01T20:34:11.517685+00:00"
+      "current_action": "Final local acceptance: 3454 frontend tests with 70 optional skips, 22 live Solid tests and passing results for all 45 current required browser cases across recorded checkpoints. Final-source capture paths, WAC/ACP room voice, current UI, real-app offline bootstrap and Firefox sign-in/reload pass. Record: docs/acceptance/preview-extraction-5b697be.json. Physical/provider and native release evidence remain separate.",
+      "updated_utc": "2026-12-01T20:59:39.495550+00:00"
     }
   ],
   "final_acceptance": {
@@ -1983,7 +2005,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Use the existing GAP-06 recovery design and GAP-07 draft-language plans for further local work. GAP-01/02/03 and native release acceptance remain dependent on provider, device or platform evidence.",
+  "next_action": "Prioritize contact lookup cancellation and feature event-dispatch extraction with behavioral tests. Existing GAP-06/07 design/locale work and GAP-01/02/03/09 external acceptance remain distinct.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2028,5 +2050,15 @@
       "REV-28",
       "REV-29"
     ]
+  },
+  "testability_followup": {
+    "commit": "5b697be6d61fca7b00e490b1df77f6ccd5a22fdd",
+    "record": "docs/acceptance/preview-extraction-5b697be.json",
+    "completed_ids": [
+      "REV-30",
+      "REV-31"
+    ],
+    "all_current_required_cases_have_passing_results": true,
+    "initial_failures_retained": true
   }
 }
