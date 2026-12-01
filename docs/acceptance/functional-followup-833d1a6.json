@@ -1,0 +1,512 @@
+{
+  "schema": 1,
+  "checked_at_utc": "2026-12-01T17:30:46.672518+00:00",
+  "source_checkpoint": "833d1a62d1af8f0d59bbc73b9904f3de195df13f",
+  "scope": "Cumulative local verification across three implementation checkpoints. The broad browser run began before the final roster fix; focused gateway, WAC/ACP and Firefox follow-ups verify that change. This is not a single frozen browser run or external provider/device signoff.",
+  "implementation_checkpoints": {
+    "retained_inbox_progress": "226521b39d86c61f5226e9c550d2ee86aeb9726c",
+    "presence_owner_scope": "9003b2ed609012cf6cf17830277fc1fada57f1e4",
+    "member_response_scope": "9fcc26a9695664e5e2d935ea595ed8ab9737c566",
+    "live_integration_ci": "833d1a62d1af8f0d59bbc73b9904f3de195df13f"
+  },
+  "source_sha256": {
+    "web/main.js": "6384933ac6800cad3172fdff30f98df7cd2ea8c89133b8e95fe29ae06c9c1d0f",
+    "web/podio.js": "948260259be9513fca47ce3d918abc8f66eb9c92984b1629a0eb66a51e1d3248",
+    "web/pod.js": "439bac5ab6c8f46f73c3ca51806407e0538aa9707ff05807dc9ba05714bd4e7a",
+    "web/ldn.js": "ea10907a0b20ed4519621c9dbe62a7050ce6b4ab4fecbcdf28f8bd8423ae3075",
+    "web/sw.js": "be3c52c1a6f55f42bc2b542908b29fed2d3df9e5c679b3abf8dc793e4da91a2c",
+    "web/sw-cache.test.js": "a4e9afcf2b6020b147ed608ae31af375a63d6337a2fd3dff8c902bdb89a05311",
+    "web/package.json": "8db62943458ac97298b4bf26970dbbbce5cca3c39fc93ef5d969e7e275658294",
+    "web/scripts/run-smokes.mjs": "16607a666b56ec73807c344470e2ee642901be08c97ece8e3b94b431d140d8fa",
+    "web/podio-backlog.test.js": "f9697e9c428933fd2baffb9d527c60bb2fa1d002e1ba9576f0933380e2bb4162",
+    "web/podio-backlog.integration.test.js": "ce85a85b5f159a03c0ff02522e04bcb0fdc56d6e7eed442f7757ecc90b0abd7d",
+    "web/podio-presence-scope.test.js": "34e2e78bbdcabfb14bd69e2b39e3eaa70949a2b79faf59140983f2f4d79fc1f5",
+    "web/podio-presence.integration.test.js": "790577a10e1317c1de06e4b17166c29588993c6afc6c5b18e90d958f8a6216a9",
+    "web/main-members-scope.test.js": "5b62bbcc411dccba340df94d6f7b1cee7b5786524a6b9ea512e15a455e314722",
+    "web/smoke_members_scope.mjs": "4ec6ac88cb70c83ee51482b5475fba5b59d0fd2a67e4902f1105ce107392d28f",
+    ".github/workflows/ci.yml": "582465e3c9ea50bcec584d70eb6c441271b12b9752cb47288beee9587a0d5048"
+  },
+  "frontend": {
+    "passed": 3337,
+    "failed": 0,
+    "optional_skipped": 68,
+    "json": "artifacts/remediation/REV-24/frontend.json",
+    "log": "artifacts/remediation/REV-24/frontend.log"
+  },
+  "new_regressions": {
+    "unit_cases": 44,
+    "live_integration_cases": 4,
+    "required_browser_cases": 1
+  },
+  "live_solid_integration": {
+    "passed": 20,
+    "failed": 0,
+    "skipped": 0,
+    "provider": "disposable local Community Solid Server 7.3.0, WAC and ACP",
+    "log": "artifacts/remediation/REV-23/live-final.log",
+    "ci_required": true,
+    "remote_ci_executed": false
+  },
+  "backend": {
+    "source_changed": false,
+    "rerun_this_batch": false,
+    "prior_record": "docs/acceptance/remediation-followup-7fe5a2b.json",
+    "prior_passed": 4971,
+    "prior_optional_skipped": 15
+  },
+  "required_browser_cases": {
+    "cases_with_passing_results": 42,
+    "required_skipped": 0,
+    "initial_passed": 40,
+    "initial_failed": 1,
+    "new_case_passed": 1,
+    "initial_failure_retained": true,
+    "cases": [
+      {
+        "group": "ui",
+        "file": "smoke_browser.mjs",
+        "initial_status": "pass",
+        "seconds": 6,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_webrtc.mjs",
+        "initial_status": "pass",
+        "seconds": 5,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_journey.mjs",
+        "initial_status": "pass",
+        "seconds": 5,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 9,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_members_scope.mjs",
+        "passing_result": true,
+        "initial_status": "new_required_case",
+        "passing_log": "artifacts/remediation/REV-24/gateway.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_voice_channel.mjs",
+        "initial_status": "pass",
+        "seconds": 5,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_media_context.mjs",
+        "initial_status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_reference_controls.mjs",
+        "initial_status": "pass",
+        "seconds": 6,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_a11y.mjs",
+        "initial_status": "pass",
+        "seconds": 18,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_keyboard.mjs",
+        "initial_status": "pass",
+        "seconds": 16,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_pseudo.mjs",
+        "initial_status": "pass",
+        "seconds": 12,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_firstrun.mjs",
+        "initial_status": "pass",
+        "seconds": 10,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_recovery.mjs",
+        "initial_status": "pass",
+        "seconds": 3,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_sw_update.mjs",
+        "initial_status": "pass",
+        "seconds": 4,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_notification_navigation.mjs",
+        "initial_status": "pass",
+        "seconds": 24,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "ui",
+        "file": "smoke_owner_claim.mjs",
+        "initial_status": "pass",
+        "seconds": 9,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_federation.mjs",
+        "initial_status": "pass",
+        "seconds": 29,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_history.mjs",
+        "initial_status": "pass",
+        "seconds": 44,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_dm_reaction.mjs",
+        "initial_status": "pass",
+        "seconds": 53,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_call.mjs",
+        "initial_status": "pass",
+        "seconds": 12,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_pairing.mjs",
+        "initial_status": "pass",
+        "seconds": 6,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_tabs.mjs",
+        "initial_status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "cross-gateway",
+        "file": "smoke_native_forward.mjs",
+        "initial_status": "pass",
+        "seconds": 56,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "native-references",
+        "file": "native-references",
+        "initial_status": "pass",
+        "seconds": 488,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "native-transfers",
+        "file": "native-transfers",
+        "initial_status": "pass",
+        "seconds": 333,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "native-combined",
+        "file": "native-combined",
+        "initial_status": "pass",
+        "seconds": 712,
+        "log": "artifacts/remediation/REV-22/browser-ci.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/browser-ci.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_room_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 22,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_dm_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 22,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_rooms.mjs",
+        "initial_status": "FAIL",
+        "seconds": 58,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-24/web-rooms.log",
+        "resolution": "A deterministic dispatch regression established active-room scope and malformed-data bugs. Those are fixed; the original intermittent failure is retained without claiming its sole cause is proven."
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_friends.mjs",
+        "initial_status": "pass",
+        "seconds": 27,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 289,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-required",
+        "file": "smoke_web_join_link.mjs",
+        "initial_status": "pass",
+        "seconds": 29,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_pod_access.mjs",
+        "initial_status": "pass",
+        "seconds": 7,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_room_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 8,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_dm_attachments.mjs",
+        "initial_status": "pass",
+        "seconds": 11,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_dm.mjs",
+        "initial_status": "pass",
+        "seconds": 176,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-acp",
+        "file": "smoke_cross_mode_rooms.mjs",
+        "initial_status": "pass",
+        "seconds": 278,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_signedin.mjs",
+        "initial_status": "pass",
+        "seconds": 22,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_session.mjs",
+        "initial_status": "pass",
+        "seconds": 40,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_account.mjs",
+        "initial_status": "pass",
+        "seconds": 18,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_cross_mode_call.mjs",
+        "initial_status": "pass",
+        "seconds": 37,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      },
+      {
+        "group": "pod-session",
+        "file": "smoke_web_dm.mjs",
+        "initial_status": "pass",
+        "seconds": 73,
+        "log": "artifacts/remediation/REV-22/pod.log",
+        "passing_result": true,
+        "passing_log": "artifacts/remediation/REV-22/pod.log"
+      }
+    ]
+  },
+  "additional_followups": {
+    "acp_room_profile_friends_dm_reload": "artifacts/remediation/REV-24/web-rooms-acp.log",
+    "gateway_room_moderation": "artifacts/remediation/REV-24/gateway-rooms.log",
+    "firefox": {
+      "passed": true,
+      "log": "artifacts/remediation/REV-24/firefox.log",
+      "provider": "disposable local HTTPS WAC server",
+      "production_app_csp_preserved": true,
+      "journey": [
+        "password and consent",
+        "create room",
+        "write invite link to clipboard",
+        "post message",
+        "reload persistent room",
+        "download acknowledged text transcript"
+      ],
+      "os_clipboard_readback": false,
+      "physical_device_signoff": false
+    }
+  },
+  "reproductions": {
+    "retained_inbox_and_stale_results": [
+      "artifacts/remediation/REV-22/before.log",
+      "artifacts/remediation/REV-22/before-all.log",
+      "artifacts/remediation/REV-22/terminal-account-before.log"
+    ],
+    "presence_scope": [
+      "artifacts/remediation/REV-23/before.log",
+      "artifacts/remediation/REV-23/live-before.log"
+    ],
+    "member_response_scope": [
+      "artifacts/remediation/REV-24/before.log"
+    ]
+  },
+  "static_build": {
+    "schema": 1,
+    "revision": "833d1a62d1af8f0d59bbc73b9904f3de195df13f",
+    "assets": {
+      "index.html": "5fb258b0bebbffa6dec6814f336332838ce2020fd409a1e57b4b9498dc7fc488",
+      "sw.js": "be3c52c1a6f55f42bc2b542908b29fed2d3df9e5c679b3abf8dc793e4da91a2c",
+      "main.js": "6384933ac6800cad3172fdff30f98df7cd2ea8c89133b8e95fe29ae06c9c1d0f",
+      "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+      "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+    }
+  },
+  "other_checks": {
+    "lint": "passed",
+    "i18n": "passed with 11 existing partial-draft warnings",
+    "authentication_bundle_provenance": "passed",
+    "whitespace": "passed",
+    "ci_yaml": "parsed and required-step contract checked; no remote run"
+  },
+  "cache": "proxion-shell-v383",
+  "remaining_open": [
+    "GAP-01",
+    "GAP-02",
+    "GAP-03",
+    "GAP-06",
+    "GAP-07",
+    "GAP-09"
+  ],
+  "external_signoff": "not performed; actual deployment and solidcommunity.net parity, physical iOS/macOS/Linux and networks remain open",
+  "recovery_and_native_limits": "Full identity/session/media recovery design and native release dependency/build acceptance remain open. Draft translations still require native-language review and 11 locales retain 193 missing keys each.",
+  "evidence_archive": {
+    "path": "artifacts/functional-followup-833d1a6.tar.gz",
+    "sha256": "2e976cd75147a59ab8c06ca44cadb44d7fa3d28acf3ec5a4710265f3d6c23737",
+    "bytes": 678993
+  }
+}

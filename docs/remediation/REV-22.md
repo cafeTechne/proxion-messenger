@@ -1,6 +1,6 @@
 # REV-22: Retained inbox entries can hide later deliveries
 
-Status: committed_pending_final_acceptance. Created from follow-up inspection after locale completion.
+Status: completed_local. Created from follow-up inspection after locale completion.
 Order: 34. Progress source: [PROGRESS.json](PROGRESS.json).
 
 ## Bounded outcome
@@ -17,11 +17,11 @@ A bounded regression must establish whether a later valid entry is ever reached.
 
 ## Steps
 
-- [ ] Reproduce the later-entry failure with bounded local tests.
-- [ ] Implement fair bounded reads, preserving resources and account ownership.
-- [ ] Cover listing changes, independent inboxes and account changes.
-- [ ] Run focused tests and affected browser/provider journeys.
-- [ ] Record results and commit before advancing to another finding.
+- [x] Reproduce the later-entry failure with bounded local tests.
+- [x] Implement fair bounded reads, preserving resources and account ownership.
+- [x] Cover listing changes, independent inboxes and account changes.
+- [x] Run focused tests and affected browser/provider journeys.
+- [x] Record results and commit before advancing to another finding.
 
 ## Checkpoint protocol
 
@@ -52,7 +52,7 @@ and ACP servers both verified that a valid entry after 220 empty objects is
 reached and the empty objects remain readable. The explicit live integration
 command now includes these cases.
 
-Not started. Resume from the first unchecked step.
+Execution events below are the durable resume log. External evidence remains separate.
 
 - 2026-12-01T02:12:08.352986+00:00: start: Test whether repeated capped inbox reads ever reach a valid entry after retained empty resources. Cover DMs, call signals, joins and friend requests before changing implementation.
 
@@ -65,3 +65,5 @@ Not started. Resume from the first unchecked step.
 - 2026-12-01T02:22:48.382675+00:00: verify: Seven initially failing regression cases are now fixed: repeated-read starvation in four drop-box kinds and standard invitations, plus stale account results in standard and shared readers (including final-item failure). 87 focused checks and the full frontend suite passed (3311 passed, 66 optional skips); both real WAC/ACP backlog tests passed. Lint/i18n/build/whitespace passed. Complete required browser/provider regressions continue in the background and are not yet final acceptance. Evidence: artifacts/remediation/REV-22/.
 
 - 2026-12-01T02:22:53.959776+00:00: commit: 226521b39d86c61f5226e9c550d2ee86aeb9726c
+
+- 2026-12-01T17:30:46.672518+00:00: final_acceptance: Cumulative follow-up acceptance: 3337 frontend tests passed (68 optional skips), all 20 live WAC/ACP integration cases passed, and all 42 required browser cases have passing results after the recorded room-profile follow-up. Current Firefox HTTPS journey also passed. Initial failure retained; source-window and external limits are recorded in docs/acceptance/functional-followup-833d1a6.json.

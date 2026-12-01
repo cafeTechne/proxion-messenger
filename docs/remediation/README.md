@@ -41,6 +41,9 @@ identified; completed work is not replayed automatically.
 | 31 | [GAP-10: Historical empty ACP inbox resource](GAP-10.md) | completed_local |
 | 32 | [GAP-11: Static OIDC configuration](GAP-11.md) | completed_local |
 | 33 | [GAP-12: Monolithic host and incomplete proof of absence](GAP-12.md) | completed_local |
+| 34 | [REV-22: Retained inbox entries can hide later deliveries](REV-22.md) | completed_local |
+| 35 | [REV-23: Presence publication state survives account changes](REV-23.md) | completed_local |
+| 36 | [REV-24: Late member responses replace the active room roster](REV-24.md) | completed_local |
 
 Local acceptance passed on `06c4bf3`: 3,251 frontend tests, 4,971 backend tests
 with zero warnings, and all 41 required browser cases. Optional unit/integration
@@ -61,6 +64,18 @@ Together with Ukrainian, these four enforce full canonical-key coverage while
 remaining drafts. Eleven other draft locales still lack 193 keys each; native
 language review remains open for all draft translations.
 See the [locale verification record](../acceptance/locales-2b1bfb93.json).
+
+The [functional follow-up record](../acceptance/functional-followup-833d1a6.json)
+closes retained-inbox starvation, presence publication after account/pod changes,
+and stale room roster handling. It adds 44 unit cases, four live integration
+cases and one required gateway browser case. The full frontend suite passed
+3,337 tests; all 20 live Solid integration cases passed and now run in required
+CI. All 42 required browser cases have passing results across the recorded
+checkpoints, including the WAC room-profile follow-up. The initial failure stays
+in the evidence. Current Firefox HTTPS sign-in, invite copy, posting and room
+reload also passed. The backend was unchanged; its prior acceptance is linked
+rather than counted as a new run. Thirty bounded items are locally complete,
+with the same six external/design gaps still open.
 
 `completed_local` closes the bounded item. GAP-04/05 record MVP exclusions, not
 new protocol parity. GAP-10 adds diagnostics; its historical cause remains unknown.
