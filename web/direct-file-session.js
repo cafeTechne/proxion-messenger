@@ -1,0 +1,305 @@
+// One accepted transfer owns one data-only connection. The host supplies a
+// durable protected-control publisher and an account/device lifetime fence.
+// No capture, HTTP attachment writer, text composer or legacy fallback lives here.
+import { directFileControl, directFilePrincipal, directFileConversation, sameFilePrincipal, encodeDirectFileControl } from './direct-file-protocol.js';
+import { createDirectFileState, observeDirectFileControl, observeDirectFileLocal } from './direct-file-state.js';
+import { DIRECT_FRAME_BYTES, DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd, createDirectFileAssembler, verifyDirectFile } from './direct-file-frames.js';
+import { buildIceServers, candidateType } from './connectivity.js';
+
+export const DIRECT_BUFFER_BYTES = 65536;
+export const DIRECT_CANDIDATE_LIMIT = 32;
+export const DIRECT_SESSION_QUEUE_LIMIT = 64;
+const finished = new Set(['saved', 'delivered', 'declined', 'cancelled']);
+const encoder = new TextEncoder();
+function connectionConfig(config, allowRelay) {
+    if (config?.iceTransportPolicy === 'relay' && !allowRelay) throw Error('File relay permission required');
+    const iceServers = (config?.iceServers ?? buildIceServers({ includeDefaultRelay: false })).flatMap(server => {
+        const urls = (Array.isArray(server.urls) ? server.urls : [server.urls])
+            .filter(url => typeof url === 'string' && (allowRelay ? /^(?:stuns?|turns?):/i : /^stuns?:/i).test(url));
+        return urls.length ? [{ ...server, urls }] : [];
+    });
+    return { iceServers, iceTransportPolicy: config?.iceTransportPolicy || 'all' };
+}
+
+export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, commitReceived,
+    current = () => true, onState = () => {}, onError = () => {}, PC = globalThis.RTCPeerConnection,
+    rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(),
+    timeoutMs = 60000, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    let state = createDirectFileState(offer, { self, authenticatedFrom, now: now() });
+    if (!state || typeof publish !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs < 1) throw Error('Invalid direct file session');
+    offer = state.offer;
+    let disposed = false, operation = 0, pc = null, channel = null, timer = null, chain = Promise.resolve();
+    let pumping = false, receiver = null, receivedBlob = null, committing = null, receipt = null, receiptPending = false, queued = 0;
+    let remoteDescription = null, descriptionSubmitted = false, acceptControl = null;
+    const earlyCandidates = [], localCandidates = [], seenCandidates = new Set(), issued = new Map(), waits = new Set();
+    let outgoing = Promise.resolve(), localCandidateCount = 0;
+    const owner = () => !disposed && current() && !!directFileControl(offer, { now: now() });
+    const active = () => owner() && !finished.has(state.phase) && state.phase !== 'failed';
+    const snapshot = () => Object.freeze({ ...state, receiptPending, disposed });
+    const notify = () => { try { onState(snapshot()); } catch { /* Rendering cannot change custody. */ } };
+    const report = reason => { try { onError(reason); } catch { /* Keep cleanup independent of UI. */ } };
+    const local = (type, extra = {}) => { state = observeDirectFileLocal(state, { type, sessionId: state.sessionId, ...extra }); notify(); };
+    function stopConnection() {
+        if (timer !== null) clearTimer(timer); timer = null;
+        for (const finish of [...waits]) finish(false);
+        earlyCandidates.length = 0; localCandidates.length = 0;
+        if (channel) { channel.onopen = channel.onmessage = channel.onclose = channel.onerror = null; try { channel.close(); } catch { /* Closed. */ } }
+        if (pc) { pc.onicecandidate = pc.ondatachannel = pc.onconnectionstatechange = null; try { pc.close(); } catch { /* Closed. */ } }
+        channel = null; pc = null; receiver?.clear(); receiver = null;
+    }
+    function fail(reason) {
+        if (disposed || finished.has(state.phase) || state.phase === 'failed') return;
+        operation++; receivedBlob = null; stopConnection(); local('failure', { reason }); report(reason);
+    }
+    function touch() {
+        if (timer !== null) clearTimer(timer);
+        if (!active()) { timer = null; return; }
+        timer = setTimer(() => { timer = null; if (active()) fail('connection_failed'); else if (!owner()) dispose(); }, timeoutMs);
+    }
+    async function bound() {
+        if (!owner()) return false;
+        const conversation = await directFileConversation(state.self, state.peer);
+        return owner() && conversation === offer.conversationId;
+    }
+    function make(kind, data) {
+        const stamp = now(), ttl = kind === 'signal' ? 120000 : 7 * 86400000;
+        const control = directFileControl({ v: 1, kind, eventId: uuid(), transferId: offer.transferId,
+            conversationId: offer.conversationId, from: state.self, to: state.peer, createdAt: stamp,
+            expiresAt: Math.min(offer.expiresAt, stamp + ttl), offerEventId: offer.eventId, ...data }, { now: stamp });
+        if (!control || issued.size >= 96) throw Error('Direct file control limit');
+        issued.set(control.eventId, encodeDirectFileControl(control, { now: stamp })); return control;
+    }
+    async function submit(control) {
+        if (!owner()) return false;
+        try { return (await publish(control))?.ok === true && owner(); } catch { return false; }
+    }
+    function signal(value) {
+        let control;
+        try { control = make('signal', { sessionId: state.sessionId, signal: value }); }
+        catch { fail('unsupported'); return Promise.resolve(false); }
+        const epoch = operation, connection = pc;
+        const job = outgoing.then(async () => {
+            if (!active() || epoch !== operation || pc !== connection) return false;
+            const ok = await submit(control);
+            if (!ok && active()) fail('metadata_unconfirmed');
+            return ok;
+        });
+        outgoing = job.catch(() => false); return job;
+    }
+    async function describe(type) {
+        const connection = pc, epoch = operation;
+        const value = type === 'offer' ? await connection.createOffer() : await connection.createAnswer();
+        if (!active() || epoch !== operation) return false;
+        await connection.setLocalDescription(value);
+        if (!active() || epoch !== operation) return false;
+        if (!await signal({ kind: 'description', type, sdp: value.sdp })) return false;
+        descriptionSubmitted = true;
+        for (const candidate of localCandidates.splice(0)) {
+            if (!active() || !await signal(candidate)) return false;
+        }
+        return active();
+    }
+    function waitForCapacity(size) {
+        const target = channel;
+        if (!active() || target?.readyState !== 'open') return Promise.resolve(false);
+        if (target.bufferedAmount + size <= DIRECT_BUFFER_BYTES) return Promise.resolve(true);
+        return new Promise(resolve => {
+            const low = () => { if (target.bufferedAmount + size <= DIRECT_BUFFER_BYTES) finish(true); };
+            const closed = () => finish(false);
+            const finish = ok => {
+                target.removeEventListener('bufferedamountlow', low); target.removeEventListener('close', closed); target.removeEventListener('error', closed);
+                waits.delete(finish); resolve(ok && active() && target.readyState === 'open');
+            };
+            waits.add(finish); target.addEventListener('bufferedamountlow', low); target.addEventListener('close', closed); target.addEventListener('error', closed);
+            low();
+        });
+    }
+    async function pump() {
+        if (pumping || !active()) return;
+        pumping = true; const epoch = operation, live = () => active() && epoch === operation;
+        let sourceReady = false;
+        try {
+            const blob = await loadSource?.({ offer, current: live });
+            if (!live()) return;
+            if (!await verifyDirectFile(blob, offer.file, live)) { if (live()) fail('source_unavailable'); return; }
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            if (!live()) return;
+            sourceReady = true;
+            for (let offset = 0, index = 0; offset < bytes.length; offset += DIRECT_CHUNK_BYTES, index++) {
+                const frame = encodeDirectFileChunk(index, bytes.subarray(offset, offset + DIRECT_CHUNK_BYTES));
+                if (!await waitForCapacity(frame.byteLength) || !live()) return;
+                channel.send(frame);
+                if (state.phase === 'connecting') local('channel-open');
+                local('progress', { bytes: Math.min(offset + DIRECT_CHUNK_BYTES, bytes.length) }); touch();
+            }
+            const endFrame = encodeDirectFileEnd(offer, state.sessionId);
+            if (!await waitForCapacity(encoder.encode(endFrame).length) || !live()) return;
+            channel.send(endFrame); local('sent'); touch();
+        } catch { if (live()) fail(sourceReady ? 'connection_failed' : 'source_unavailable'); }
+    }
+    async function retryReceipt() {
+        if (!owner() || !receipt || !state.received) return false;
+        receiptPending = true; notify();
+        const ok = await submit(receipt);
+        if (owner() && ok) { receiptPending = false; notify(); }
+        return ok;
+    }
+    function retryCommit() {
+        if (committing) return committing;
+        if (!active() || !receivedBlob || !['verifying', 'waiting-storage'].includes(state.phase)) return Promise.resolve(false);
+        const blob = receivedBlob, epoch = operation, live = () => active() && epoch === operation;
+        const job = (async () => {
+            try {
+                local('verify');
+                if (!await verifyDirectFile(blob, offer.file, live)) { if (live()) fail('invalid_frame'); return false; }
+                const result = await commitReceived?.({ offer, blob, sessionId: state.sessionId, current: live });
+                if (!live()) return false;
+                if (result?.committed !== true || result.transferId !== offer.transferId || result.offerEventId !== offer.eventId
+                    || result.sessionId !== state.sessionId || result.digest !== offer.file.digest || result.size !== offer.file.size) throw Error('Local file commit unconfirmed');
+                receipt = make('receipt', { sessionId: state.sessionId, digest: offer.file.digest, size: offer.file.size, status: 'committed' });
+                receiptPending = true; local('receiver-committed', { digest: result.digest, size: result.size });
+                receivedBlob = null; stopConnection();
+                await retryReceipt(); return true;
+            } catch { if (live()) { local('storage-failed'); stopConnection(); report('storage_unconfirmed'); } return false; }
+        })();
+        committing = job;
+        job.finally(() => { if (committing === job) committing = null; }).catch(() => {});
+        return job;
+    }
+    function attach(target) {
+        const label = `proxion-direct-file-v1:${offer.transferId}:${state.sessionId}`;
+        if (!active() || channel || target.label !== label || target.protocol !== 'proxion-direct-file-v1'
+            || target.ordered !== true || target.maxRetransmits != null || target.maxPacketLifeTime != null) {
+            try { target.close(); } catch { /* Closed. */ } fail('unsupported'); return;
+        }
+        channel = target; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = DIRECT_BUFFER_BYTES / 2;
+        if (state.role === 'recipient') receiver = createDirectFileAssembler(offer, state.sessionId);
+        channel.onopen = () => {
+            if (channel !== target) return;
+            if (!active()) { stopConnection(); return; }
+            if (pc?.sctp?.maxMessageSize && pc.sctp.maxMessageSize < DIRECT_FRAME_BYTES) { fail('unsupported'); return; }
+            local('channel-open'); touch(); if (state.role === 'sender') pump();
+        };
+        channel.onmessage = event => {
+            if (!active() || channel !== target) return;
+            if (state.role !== 'recipient') { fail('invalid_frame'); return; }
+            try {
+                const result = receiver.push(event.data);
+                if (state.phase === 'connecting') local('channel-open');
+                local('progress', { bytes: result.bytes }); touch();
+                if (result.blob) {
+                    if (timer !== null) clearTimer(timer); timer = null;
+                    receivedBlob = result.blob; local('verify'); retryCommit();
+                }
+            } catch { fail('invalid_frame'); }
+        };
+        channel.onclose = channel.onerror = () => {
+            if (channel === target && active() && !['awaiting-receipt', 'verifying', 'waiting-storage'].includes(state.phase)) fail('connection_failed');
+        };
+    }
+    function connect() {
+        if (pc) return true;
+        if (!active() || typeof PC !== 'function') { fail('unsupported'); return false; }
+        const connection = pc = new PC(connectionConfig(rtcConfiguration, allowRelay));
+        pc.onicecandidate = event => {
+            if (!active() || pc !== connection || !event.candidate) return;
+            const value = event.candidate.toJSON();
+            if (!allowRelay && candidateType(value) === 'relay') return;
+            if (++localCandidateCount > DIRECT_CANDIDATE_LIMIT) { fail('unsupported'); return; }
+            const candidate = { kind: 'candidate', candidate: value.candidate, sdpMid: value.sdpMid, sdpMLineIndex: value.sdpMLineIndex,
+                ...(value.usernameFragment === undefined ? {} : { usernameFragment: value.usernameFragment }) };
+            if (!descriptionSubmitted) localCandidates.push(candidate); else signal(candidate);
+        };
+        pc.ondatachannel = event => {
+            if (pc !== connection || !active()) { event.channel.close(); return; }
+            if (state.role === 'recipient') attach(event.channel); else { event.channel.close(); fail('unsupported'); }
+        };
+        pc.onconnectionstatechange = () => {
+            if (!active() || pc !== connection) return;
+            if (pc.connectionState === 'failed') fail('connection_failed');
+            else if (pc.connectionState === 'disconnected') local('disconnected');
+            else if (pc.connectionState === 'connected' && channel?.readyState === 'open') local('channel-open');
+        };
+        touch(); return true;
+    }
+    async function applySignal(value) {
+        if (!active() || !['connecting', 'transferring'].includes(state.phase) || !connect()) return false;
+        const connection = pc, epoch = operation, live = () => active() && epoch === operation;
+        if (value.kind === 'candidate') {
+            if (!allowRelay && candidateType(value) === 'relay') return false;
+            const key = JSON.stringify(value);
+            if (seenCandidates.has(key)) return true;
+            if (seenCandidates.size >= DIRECT_CANDIDATE_LIMIT) { fail('unsupported'); return false; }
+            seenCandidates.add(key);
+            const { kind, ...candidate } = value;
+            if (!remoteDescription) earlyCandidates.push(candidate);
+            else await connection.addIceCandidate(candidate);
+            return live();
+        }
+        const expected = state.role === 'sender' ? 'answer' : 'offer';
+        if (value.type !== expected || !allowRelay && value.sdp.split(/\r?\n/).some(line => line.startsWith('a=candidate:') && candidateType(line.slice(2)) === 'relay')) {
+            fail('unsupported'); return false;
+        }
+        if (remoteDescription) {
+            if (remoteDescription.sdp !== value.sdp || remoteDescription.type !== value.type) fail('unsupported');
+            return active();
+        }
+        await connection.setRemoteDescription({ type: value.type, sdp: value.sdp });
+        if (!live()) return false;
+        remoteDescription = value;
+        for (const candidate of earlyCandidates.splice(0)) {
+            await connection.addIceCandidate(candidate); if (!live()) return false;
+        }
+        return state.role === 'recipient' ? describe('answer') : true;
+    }
+    const serialized = task => {
+        if (disposed || queued >= DIRECT_SESSION_QUEUE_LIMIT) return Promise.resolve(false);
+        queued++;
+        const result = chain.then(task).catch(() => { if (active()) fail('connection_failed'); return false; }).finally(() => { queued--; });
+        chain = result; return result;
+    };
+    function receive(value, identity) {
+        const control = directFileControl(value, { now: now() }), verified = directFilePrincipal(identity);
+        return serialized(async () => {
+            if (!control || !verified || !await bound()) return false;
+            const next = observeDirectFileControl(state, control, { authenticatedFrom: verified, now: now() });
+            if (next === state) return false;
+            const previousSession = state.sessionId; state = next; notify();
+            if (finished.has(state.phase)) { operation++; stopConnection(); return true; }
+            if (state.phase === 'failed') return false;
+            if (control.kind === 'accept' && !previousSession) {
+                if (!connect()) return false;
+                attach(pc.createDataChannel(`proxion-direct-file-v1:${offer.transferId}:${state.sessionId}`, { ordered: true, protocol: 'proxion-direct-file-v1' }));
+                return active() && describe('offer');
+            }
+            return control.kind === 'signal' ? applySignal(control.signal) : true;
+        });
+    }
+    function announce() {
+        return serialized(async () => {
+            if (state.role !== 'sender' || !await bound() || !active()) return false;
+            const ok = await submit(offer); if (ok && active()) local('metadata-submitted'); return ok;
+        });
+    }
+    function accept() {
+        return serialized(async () => {
+            if (state.role !== 'recipient' || !await bound() || !active() || state.sessionId) return false;
+            acceptControl = make('accept', { sessionId: uuid() }); local('accept', { sessionId: acceptControl.sessionId });
+            if (!connect()) return false;
+            const ok = await submit(acceptControl); if (!ok && active()) fail('metadata_unconfirmed'); return ok;
+        });
+    }
+    async function end(kind) {
+        if (!await bound() || !owner() || finished.has(state.phase) || kind === 'decline' && (state.role !== 'recipient' || state.sessionId)) return false;
+        const control = make(kind, { reason: kind === 'decline' ? 'declined' : 'cancelled' });
+        operation++; local(kind); stopConnection(); receivedBlob = null;
+        return submit(control);
+    }
+    function dispose() { disposed = true; operation++; receivedBlob = null; stopConnection(); notify(); }
+    return { announce, accept, receive, cancel: () => end('cancel'), decline: () => end('decline'),
+        retryCommit, retryReceipt, snapshot, dispose,
+        authorizes: value => {
+            try { return owner() && !!value && sameFilePrincipal(value.from, state.self) && sameFilePrincipal(value.to, state.peer)
+                && issued.get(value.eventId) === encodeDirectFileControl(value, { now: now() }); } catch { return false; }
+        } };
+}

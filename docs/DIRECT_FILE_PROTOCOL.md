@@ -157,8 +157,10 @@ probe. It validates browser-generated SDP/candidates with this codec and transfe
 an exact file over a data-only channel into local IndexedDB, without capture or
 HTTP attachment writes. It is not the application's authenticated DM/file journey.
 
-Next: connect the protected DM adapter, source/offer UI and per-transfer session
-controller, then verify actual signed-in file sending without pod payload writes.
+The [per-transfer session controller](DIRECT_FILE_SESSION.md) now implements
+bounded framing, explicit acceptance, byte verification and receipt ordering.
+Next: connect the protected DM adapter and source/offer UI, then verify actual
+signed-in file sending without pod payload writes.
 
 For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
 executable before running the smoke. Firefox data-only `sendrecv` SDP attributes

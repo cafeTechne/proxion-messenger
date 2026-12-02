@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Implement direct-transfer milestone 2: connect the version-1 protocol/outbox/source store to a per-transfer WebRTC session controller and the existing protected DM transport, then replace the browser DM composer route only after an actual signed-in file journey proves no pod payload writes. Keep legacy attachments readable. Preserve the earlier review backlog under direct_file_transfer_roadmap.remaining_bug_review.",
+  "next_action": "Continue direct-transfer milestone 2: connect protected metadata publication and receive dispatch to the durable encrypted DM contracts, negotiate authenticated peer/device version 1, add offer/status/history UI, then switch the supported browser DM composer only after the actual signed-in file journey proves no pod payload writes. The session controller/framing and controlled Chromium/Firefox journeys are implemented. Keep legacy attachments and prepared sends recoverable; preserve the earlier review backlog.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2181,6 +2181,24 @@
     "verification_status": "completed_local",
     "product_commit": "d331f7632e1d1603fb2543bcab4fcf9bc6005231",
     "record": "docs/acceptance/direct-file-protocol-2026-12-02.json",
-    "all_current_required_cases_passed": true
+    "all_current_required_cases_passed": true,
+    "session_contract": "docs/DIRECT_FILE_SESSION.md",
+    "milestone_2": {
+      "status": "in_progress",
+      "session_layer": "implemented_shared_verification_in_progress",
+      "implemented": [
+        "per-transfer data-only WebRTC controller",
+        "bounded binary framing and backpressure",
+        "explicit acceptance, decline, cancellation and connection timeout",
+        "source/receiver integrity and local commit/receipt rules",
+        "controlled Chromium/Firefox outbox and IndexedDB journey"
+      ],
+      "remaining": [
+        "protected application DM adapter and durable encrypted envelope ownership",
+        "authenticated peer/device capability negotiation",
+        "offer/status/history UI and composer routing",
+        "actual signed-in no-pod-payload acceptance"
+      ]
+    }
   }
 }

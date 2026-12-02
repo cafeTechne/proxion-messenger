@@ -86,4 +86,32 @@ describe('direct file ownership and completion model', () => {
         expect(observeDirectFileControl(h.state, lease, { now, authenticatedFrom: bob })).toBe(h.state);
         expect(observeDirectFileControl(h.state, lease, { now: now + 60000, authenticatedFrom: alice })).toBe(h.state);
     });
+    it('does not regress sent bytes to connecting when acceptance is retransmitted with a new event id', async () => {
+        const h = await fixture(); let state = h.peer(h.state, h.accept);
+        state = observeDirectFileLocal(state, { type: 'channel-open', sessionId: uuid(4) });
+        state = observeDirectFileLocal(state, { type: 'progress', sessionId: uuid(4), bytes: h.value.file.size });
+        state = observeDirectFileLocal(state, { type: 'sent', sessionId: uuid(4) });
+        state = h.peer(state, { ...h.accept, eventId: uuid(91) });
+        expect(state).toMatchObject({ phase: 'awaiting-receipt', bytes: h.value.file.size, delivered: false });
+        expect(observeDirectFileLocal(state, { type: 'disconnected', sessionId: uuid(4) })).toMatchObject({ phase: 'awaiting-receipt' });
+    });
+    it('allows an exact late receipt after connection failure while refusing delayed progress or signals', async () => {
+        const h = await fixture(); let state = h.peer(h.state, h.accept);
+        state = observeDirectFileLocal(state, { type: 'failure', sessionId: uuid(4), reason: 'connection_failed' });
+        expect(state).toMatchObject({ phase: 'failed', delivered: false });
+        expect(observeDirectFileLocal(state, { type: 'channel-open', sessionId: uuid(4) })).toBe(state);
+        expect(h.peer(state, { ...h.accept, eventId: uuid(92) })).toBe(state);
+        const delivered = h.peer(state, h.receipt);
+        expect(delivered.phase).toBe('delivered'); expect(delivered.reason).toBeUndefined();
+        state = observeDirectFileLocal(state, { type: 'cancel' }); expect(h.peer(state, h.receipt)).toBe(state);
+    });
+    it('keeps recipient verification and storage recovery independent from connection loss', async () => {
+        const h = await fixture(bob); let state = observeDirectFileLocal(h.state, { type: 'accept', sessionId: uuid(4) });
+        state = observeDirectFileLocal(state, { type: 'channel-open', sessionId: uuid(4) });
+        state = observeDirectFileLocal(state, { type: 'progress', sessionId: uuid(4), bytes: h.value.file.size });
+        state = observeDirectFileLocal(state, { type: 'verify', sessionId: uuid(4) });
+        expect(observeDirectFileLocal(state, { type: 'disconnected', sessionId: uuid(4) }).phase).toBe('verifying');
+        state = observeDirectFileLocal(state, { type: 'storage-failed', sessionId: uuid(4) });
+        expect(observeDirectFileLocal(state, { type: 'disconnected', sessionId: uuid(4) }).phase).toBe('waiting-storage');
+    });
 });

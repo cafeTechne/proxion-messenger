@@ -1,6 +1,8 @@
 # Direct file transfer with pod rendezvous
 
-Status: in progress. Milestone 1 is complete locally; milestone 2 is next.
+Status: in progress. Milestone 1 is complete locally. Milestone 2 has a working
+[session controller](DIRECT_FILE_SESSION.md); protected application DM publication,
+capability negotiation, offer UI and composer integration remain open.
 The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
 source audit and the boundary to application integration. The current browser
 attachment routes still upload chunks to pods; this roadmap specifies their
@@ -150,7 +152,9 @@ Exit: a reviewable protocol and executable metadata-only publication contract.
 
 - [ ] Implement small modules for rendezvous, sessions, framing, state and local
   storage. Reuse verified signaling and ICE settings through explicit adapters.
-- [ ] Handle connection collisions, refused offers, timeouts and cancellation.
+- [x] Handle connection collisions, refused offers, timeouts and cancellation
+  in the session controller. The sender is the sole offerer; duplicate acceptance
+  preserves the existing connection and progress.
 - [ ] Transfer exact bytes between two signed-in browsers without an active call
   or microphone permission; exercise backpressure and receiver storage refusal.
 - [ ] Show waiting, connecting, transferring, verifying, saved, declined and failed
@@ -158,6 +162,20 @@ Exit: a reviewable protocol and executable metadata-only publication contract.
 
 Exit: a real browser DM journey transfers exact bytes with only allowed metadata
 on the pod. An incompatible peer receives a clear capability message.
+
+The session substep now has bounded binary framing, source/receiver verification,
+backpressure and commit/receipt ordering, with real Chromium/Firefox probes.
+Its controlled signaling bridge does not complete this exit criterion. Next:
+
+1. Connect protected metadata publication and receipt handling to the existing
+   durable encrypted DM send/receive contracts. Preserve exact encrypted envelopes
+   after lost acknowledgements, local failures and reload; keep controls out of
+   text history, transcript exports and notifications.
+2. Negotiate version 1 and the exact recipient device through authenticated peer
+   identity. Refuse unsupported peers explicitly before selecting a file route.
+3. Add offer acceptance, transfer status and local history/source presentation,
+   then switch the supported browser DM composer after the actual signed-in
+   journey proves no pod payload writes. Keep legacy reads and prepared sends.
 
 ### 3. Resume and source retention
 

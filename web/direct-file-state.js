@@ -22,11 +22,14 @@ export function observeDirectFileControl(state, value, { authenticatedFrom, now 
         || control.offerEventId !== offer.eventId || !sameFilePrincipal(authenticatedFrom, control.from)
         || !sameFilePrincipal(control.from, state.peer) || !sameFilePrincipal(control.to, state.self)
         || state.events.includes(control.eventId) || state.events.length >= 256) return state;
+    if (state.phase === 'failed' && !['receipt', 'cancel', 'decline'].includes(control.kind)) return state;
     const next = { ...state, events: [...state.events, control.eventId] };
     switch (control.kind) {
         case 'accept':
             if (state.role !== 'sender' || state.sessionId && state.sessionId !== control.sessionId) return state;
-            next.sessionId = control.sessionId; next.phase = 'connecting'; break;
+            next.sessionId = control.sessionId;
+            if (!state.sessionId) next.phase = 'connecting';
+            break;
         case 'decline':
             if (state.role !== 'sender') return state;
             next.phase = 'declined'; break;
@@ -42,30 +45,36 @@ export function observeDirectFileControl(state, value, { authenticatedFrom, now 
             break;
         case 'receipt':
             if (state.role !== 'sender' || state.sessionId !== control.sessionId || control.digest !== offer.file.digest || control.size !== offer.file.size) return state;
-            next.phase = 'delivered'; next.delivered = true; break;
+            next.phase = 'delivered'; next.delivered = true; delete next.reason; break;
         default: return state;
     }
     return snapshot(next);
 }
 export function observeDirectFileLocal(state, event) {
     if (!state || !event || terminal.has(state.phase)) return state;
+    if (state.phase === 'failed' && event.type !== 'cancel') return state;
     const next = { ...state };
     if (event.type === 'metadata-submitted') next.metadataSubmitted = true;
     else if (event.type === 'accept' && state.role === 'recipient' && !state.sessionId
         && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(event.sessionId || '')) {
         next.sessionId = event.sessionId; next.phase = 'connecting';
     } else if (event.type === 'cancel') next.phase = 'cancelled';
+    else if (event.type === 'decline' && state.role === 'recipient' && !state.sessionId) next.phase = 'declined';
     else if (event.type === 'source-missing') next.phase = 'waiting-source';
     else {
         if (!state.sessionId || event.sessionId !== state.sessionId) return state;
-        if (event.type === 'channel-open' && state.phase === 'connecting') next.phase = 'transferring';
+        if (event.type === 'failure' && ['connection_failed', 'invalid_frame', 'source_unavailable', 'metadata_unconfirmed', 'unsupported'].includes(event.reason)) {
+            next.phase = 'failed'; next.reason = event.reason;
+        }
+        else if (event.type === 'channel-open' && state.phase === 'connecting') next.phase = 'transferring';
         else if (event.type === 'progress' && state.phase === 'transferring' && Number.isSafeInteger(event.bytes)
             && event.bytes >= state.bytes && event.bytes <= state.offer.file.size) next.bytes = event.bytes;
         else if (event.type === 'verify' && ['transferring', 'waiting-storage'].includes(state.phase) && state.bytes === state.offer.file.size) next.phase = 'verifying';
         else if (event.type === 'storage-failed' && state.role === 'recipient') next.phase = 'waiting-storage';
         else if (event.type === 'receiver-committed' && state.role === 'recipient' && state.phase === 'verifying'
             && event.digest === state.offer.file.digest && event.size === state.offer.file.size) { next.phase = 'saved'; next.received = true; }
-        else if (event.type === 'disconnected') next.phase = 'connecting';
+        else if (event.type === 'sent' && state.role === 'sender' && state.phase === 'transferring' && state.bytes === state.offer.file.size) next.phase = 'awaiting-receipt';
+        else if (event.type === 'disconnected' && !['awaiting-receipt', 'failed', 'waiting-storage', 'verifying'].includes(state.phase)) next.phase = 'connecting';
         else return state;
     }
     return snapshot(next);

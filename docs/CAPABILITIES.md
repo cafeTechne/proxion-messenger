@@ -9,9 +9,10 @@ The planned attachment architecture uses pods for control metadata and transfers
 file bytes between authorized devices. See the [direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
 for protocol, availability, migration and acceptance work. The table below records
 current behavior; browser attachments still use pod-hosted chunks today. The
-[protocol foundations](DIRECT_FILE_PROTOCOL.md) now include local source/control
-separation and a real data-channel interoperability probe; composer integration
-is the next milestone.
+[protocol foundations](DIRECT_FILE_PROTOCOL.md) include local source/control
+separation. The [session controller](DIRECT_FILE_SESSION.md) now handles bounded
+data-channel transfers and local storage/receipt retry in Chromium and Firefox
+probes. Protected application DM publication and composer integration remain open.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |
