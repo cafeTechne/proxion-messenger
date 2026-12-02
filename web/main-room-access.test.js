@@ -82,6 +82,7 @@ function failedWriteHarness(response, accessState) {
         webRoomAccess: { check: vi.fn(async () => accessState) },
         podQueueAdd: vi.fn(), podQueueRemove: vi.fn(), _schedulePodQueueRetry: vi.fn(),
     };
+    deps._retainPodWrite = deps.podQueueAdd;
     const start = source.indexOf('                        sendStatus.trackPodWrite(clientMsgId, async () => {', source.indexOf('if (_remoteRoom) {'));
     const end = source.indexOf('                        });', start);
     new Function(...Object.keys(deps), source.slice(start, end + '                        });'.length))(...Object.values(deps));

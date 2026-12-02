@@ -1592,6 +1592,10 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 /* Unclaimed public gateway: claim with the code from the gateway log */
 #owner-claim-banner { display: none; }
 #owner-claim-banner.visible { display: flex; }
+#pod-storage-banner { display: none; flex-wrap: wrap; }
+#pod-storage-banner.visible { display: flex; }
+#pod-storage-banner .banner__text { flex-basis: 100%; overflow-wrap: anywhere; }
+#pod-storage-banner .banner__action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 /* 13.7: Inline image preview */
 .msg-image-preview {

@@ -16,6 +16,8 @@
 // onChange(state) fires on every change. onRecovered() fires when a pod call
 // succeeds after one failed, so queued writes and undelivered sends can go out.
 
+import { isStorageRefusal } from './pod-storage.js';
+
 const RETRY_MIN_MS = 5000;
 const RETRY_MAX_MS = 60000;
 
@@ -112,6 +114,7 @@ export function createPodHealth({
     }
 
     function _observe(status) {
+        if (status === 507) return;
         if (status === 401) {
             if (!session.info.isLoggedIn) return;   // signed out: an anonymous read was refused
             authFails++;
@@ -139,7 +142,7 @@ export function createPodHealth({
                 if (own && current() && !(err && err.name === 'AbortError')) _networkFailure();
                 throw err;
             }
-            if (own && current() && res && typeof res.status === 'number') _observe(res.status);
+            if (own && current() && res && typeof res.status === 'number' && !isStorageRefusal(res)) _observe(res.status);
             return res;
         };
         wrapped._podHealth = true;

@@ -17,6 +17,7 @@ deployment, provider, physical-device or packaged-release signoff.
 | Calls | Drop-in room voice for up to eight browser participants, mute, camera and screen sharing where supported; one-to-one calls through DMs | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice. Solid room group voice currently requires browser mode |
 | Local history and reset | Local reset covers Proxion accounts on this browser and preserves other apps | Some history, keys and pending files are device-bound | Gateway history and local browser caches are separate stores |
 | Backup/import/export | Local DM transcript download; gateway backup and account transfer unavailable in browser mode | Readable transcript of retained text and file descriptions; browser key/media recovery remains open | Same local transcript; gateway identity recovery kit and account data transfer are separate operations |
+| Pod capacity and cleanup | Provider-reported usage and quota where exposed; explicit full-storage recovery; conditional removal of selected own room files | Destination storage refusals block automatic writes until explicit retry | Room inventory remains read-only through the gateway bridge; capacity metadata may be unavailable |
 | Notifications | Foreground/in-app | Foreground/in-app in browser mode | Optional closed-app delivery needs an acknowledged subscription, a running reachable gateway and working push/provider services |
 
 Notification permission and a public origin establish prerequisites only. They
@@ -48,3 +49,20 @@ outside the app; it cannot restore an identity or messaging session and has no
 import action. Exports exceeding 20,000 messages or 16 MiB of message data fail
 without downloading a partial transcript. Disabling new history saves does not
 remove previously retained messages from this download.
+
+
+Settings > Pod & sync > Pod capacity reads the provider's advertised storage
+metadata. Missing values remain unknown; a provider software default is not an
+account measurement. Stored room files shows a partial page subtotal and can
+order that page by size. The browser client can download a versioned stored file
+(up to 16 MiB) and remove it after a separate confirmation. Chunks are individual
+stored pieces, not complete attachment backups. Shared message references remain
+in place, so deleting a needed piece can make an attachment unavailable to members.
+
+An explicit storage refusal pauses writes to that destination, including a room
+owner's or recipient's pod. Healthy reads and reload do not release the pause.
+Use Retry writes after the owner frees space, or retry an individual message.
+The room retry queue preserves existing entries when full and warns if another
+message cannot be retained for reload recovery. Browser eviction or unavailable
+browser storage can still prevent local recovery. The bounded implementation and
+verification record are in [the storage plan](POD_STORAGE_PLAN.md).

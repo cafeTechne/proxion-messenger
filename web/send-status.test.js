@@ -121,6 +121,29 @@ describe('createSendStatus', () => {
 });
 
 describe('trackPodWrite (D2 write-through)', () => {
+    it('releases the storage pause before an explicit in-session pod retry', async () => {
+        let blocked = true;
+        const order = [], ss = createSendStatus({ beforePodRetry: () => { order.push('retry'); blocked = false; } });
+        els['msg-storage'] = mkMsgEl();
+        await ss.trackPodWrite('storage', async () => { order.push('write'); return !blocked; });
+        const note = els['msg-storage']._children.find(child => child.className === 'msg-pod-note');
+        note._kids.find(child => child.type === 'button')._on();
+        await Promise.resolve();
+        expect(order).toEqual(['write', 'retry', 'write']);
+    });
+    it('resumes other queued writes only after the individual retry succeeds', async () => {
+        const onPodRetry = vi.fn(), ss = createSendStatus({ onPodRetry });
+        els['msg-resume'] = mkMsgEl();
+        let succeeds = false;
+        await ss.trackPodWrite('resume', async () => succeeds);
+        let note = els['msg-resume']._children.filter(child => child.className === 'msg-pod-note').at(-1);
+        note._kids.find(child => child.type === 'button')._on();
+        await Promise.resolve(); await Promise.resolve(); expect(onPodRetry).not.toHaveBeenCalled();
+        succeeds = true;
+        note = els['msg-resume']._children.filter(child => child.className === 'msg-pod-note').at(-1);
+        note._kids.find(child => child.type === 'button')._on();
+        await Promise.resolve(); await Promise.resolve(); expect(onPodRetry).toHaveBeenCalledExactlyOnceWith('resume');
+    });
     const noteOf = (el) => el._children.find(c => c.className === 'msg-pod-note');
 
     it('shows no note when the pod write succeeds', async () => {

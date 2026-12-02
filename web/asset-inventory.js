@@ -100,6 +100,7 @@ export function createAssetInventory({ root, fetch, current = () => true, signal
                 const response = await fetch(row.url, { method: 'HEAD', cache: 'no-store', redirect: 'error', signal });
                 if (!current()) return failed('context_changed');
                 row.available = response.ok;
+                row.etag = response.ok ? response.headers?.get('etag') || null : null;
                 const length = response.headers?.get('content-length');
                 row.size = response.ok && typeof length === 'string' && /^\d+$/.test(length) && Number.isSafeInteger(Number(length)) ? Number(length) : null;
                 if (!response.ok) partial = true;

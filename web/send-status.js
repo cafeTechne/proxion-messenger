@@ -43,7 +43,7 @@ export function seenByText(readers, selfWebId) {
 //
 // The state lives here, not only on the bubble: switching threads or reloading
 // redraws the feed, and applyTo() paints each redrawn bubble from it.
-export function createSendStatus({ isUncertain = () => false, isOnline, onRetry, onState, resendFor, podNoteText, onPodRetry, getScope = () => '' } = {}) {
+export function createSendStatus({ isUncertain = () => false, isOnline, onRetry, onState, resendFor, podNoteText, onPodRetry, beforePodRetry, getScope = () => '' } = {}) {
     const pending = new Map();      // msgId -> { timer, resend, waiting, failed }
     const podUnsaved = new Map();   // msgId -> pod write to retry (null: replay the queue)
     const writes = new Map();
@@ -257,9 +257,13 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
         let actionable = true;
         retry.addEventListener('click', () => {
             if (!actionable || !valid() || !podUnsaved.has(msgId) || podUnsaved.get(msgId) !== saved) return;
+            try { beforePodRetry?.(msgId); } catch { return; }
+            if (!valid() || !podUnsaved.has(msgId) || podUnsaved.get(msgId) !== saved) return;
             actionable = false; note.remove();
             const writeFn = podUnsaved.get(msgId);
-            if (writeFn) trackPodWrite(msgId, writeFn);
+            if (writeFn) trackPodWrite(msgId, writeFn).then(ok => {
+                if (ok && valid() && onPodRetry) { try { Promise.resolve(onPodRetry(msgId)).catch(() => {}); } catch (_) { /* The selected write already succeeded. */ } }
+            });
             else if (onPodRetry) { try { Promise.resolve(onPodRetry(msgId)).catch(() => {}); } catch (_) { /* best-effort */ } }
         });
         note.appendChild(label);

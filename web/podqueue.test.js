@@ -141,8 +141,16 @@ describe('podQueueFlush', () => {
     });
 });
 
-describe('podQueueAdd size cap (drop-oldest)', () => {
-    it('never keeps more than the cap, evicting the oldest by queued_at', async () => {
+describe('podQueueAdd size cap (refuse-new)', () => {
+    it('retains pending writes and stops acknowledging/replaying when the account changes during a write', async () => {
+        await podQueueAdd(entry('first')); await podQueueAdd(entry('next'));
+        let active = true;
+        const write = vi.fn(async () => { active = false; return true; }), acknowledged = vi.fn();
+        expect(await podQueueFlush(write, acknowledged, null, { current: () => active })).toMatchObject({ flushed: 0, remaining: 2 });
+        expect(write).toHaveBeenCalledTimes(1); expect(acknowledged).not.toHaveBeenCalled();
+        expect((await podQueueList()).map(row => row.message_id)).toEqual(['first', 'next']);
+    });
+    it('preserves the existing backlog and refuses new entries when full', async () => {
         // Cap is 200; enqueue 205 and assert the 5 oldest are gone.
         for (let i = 0; i < 205; i++) {
             // queued_at starts at 1: `0 || Date.now()` would make m000 the newest.
@@ -150,9 +158,22 @@ describe('podQueueAdd size cap (drop-oldest)', () => {
         }
         expect(await podQueueCount()).toBe(200);
         const ids = new Set((await podQueueList()).map((r) => r.message_id));
-        expect(ids.has('m000')).toBe(false);   // oldest evicted
-        expect(ids.has('m004')).toBe(false);
+        expect(ids.has('m000')).toBe(true);
+        expect(ids.has('m004')).toBe(true);
         expect(ids.has('m005')).toBe(true);    // first kept
-        expect(ids.has('m204')).toBe(true);    // newest kept
+        expect(ids.has('m204')).toBe(false);
+        expect(await podQueueAdd({ message_id: 'extra', room_id: 'r' })).toBe(false);
+        expect(await podQueueAdd({ message_id: 'm000', room_id: 'r', msg: { content: 'updated' } })).toBe(true);
+    });
+    it('atomically bounds concurrent additions without evicting accepted entries', async () => {
+        const results = await Promise.all(Array.from({ length: 210 }, (_, index) => podQueueAdd(entry('parallel-' + index))));
+        expect(results.filter(Boolean)).toHaveLength(200); expect(await podQueueCount()).toBe(200);
+    });
+    it('skips blocked destinations and drains other queued room writes', async () => {
+        await podQueueAdd(entry('blocked')); await podQueueAdd(entry('ready'));
+        const write = vi.fn(async () => true);
+        expect(await podQueueFlush(write, null, null, { canWrite: row => row.message_id !== 'blocked' })).toMatchObject({ flushed: 1, remaining: 1, blocked: 1 });
+        expect(write.mock.calls.map(([row]) => row.message_id)).toEqual(['ready']);
+        expect((await podQueueList()).map(row => row.message_id)).toEqual(['blocked']);
     });
 });

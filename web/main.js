@@ -46,7 +46,7 @@ import {
     escHtml, formatTimestamp, webidColor, renderMarkdown, markdownToPlain, didIdTag, dmFallbackName, nameWithIdTag, timeAgo,
     expireLabel as _expireLabel, u8ToB64 as _u8ToB64, b64ToU8 as _b64ToU8, scrollBehavior,
     composerEnterAction, isCoarsePointer, supportsFieldSizing, canShareLinks, shareLink,
-    gatewayUrl, gatewayHttpBase, readStringListPreference,
+    gatewayUrl, gatewayHttpBase, readStringListPreference, formatFileSize,
 } from './util.js';
 import { createFileTransfer } from './filetransfer.js';
 import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
@@ -77,6 +77,8 @@ import { createNativeReferences } from './native-references.js';
 import { createDmOutbox } from './dm-outbox.js';
 import { createDmOutboxUi } from './dm-outbox-ui.js';
 import { createAssetInventoryUi } from './asset-inventory-ui.js';
+import { createPodCapacityUi } from './pod-capacity-ui.js';
+import { createPodStorage } from './pod-storage.js';
 import { createForwarding } from './forwarding.js';
 import { createModals, canForwardExisting } from './modals.js';
 import { createProfile } from './profile.js';
@@ -659,7 +661,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 });
             },
         });
-        let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null;
+        let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
         function _isPodDmView(view) {
             return !!(view && (view.type === 'local_dm' || view.type === 'dm')
                 && isDmPeerWebId(view.peerWebid || view.peerDid || view.id));
@@ -938,6 +940,26 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Browser build: the pod session and network state (podhealth.js), set
         // once the pod socket is installed. Null in gateway mode.
         let _podHealth = null;
+        const _podStorage = createPodStorage({
+            getContext: () => {
+                const storageIdentity = _inventoryIdentity();
+                return storageIdentity ? { ...storageIdentity, session: _webRoomSessionId() } : null;
+            },
+            store: (() => { try { return localStorage; } catch { return null; } })(),
+            onChange: rows => {
+                const banner = document.getElementById('pod-storage-banner');
+                if (banner) banner.classList.toggle('visible', !!rows.length);
+                const text = document.getElementById('pod-storage-text');
+                if (text && rows.length) text.textContent = t(rows[0].own ? 'storage.refusedOwn' : 'storage.refusedOther', { destination: rows[0].destination });
+            },
+        });
+        const _storageRetry = () => { _podStorage.retry(); if (transport.mode === 'web') _webResume(); };
+        document.getElementById('pod-storage-retry')?.addEventListener('click', _storageRetry);
+        document.getElementById('pod-storage-settings')?.addEventListener('click', () => {
+            document.getElementById('settings-btn').click();
+            document.querySelector('[data-settings-target="settings-sec-pod"]')?.click();
+            _podCapacity?.refresh();
+        });
         let _browserFriends = null, _browserFriendsUi = null;
         // Browser build: our own DMs not yet confirmed delivered, by message id,
         // from this session's sends and the cached records a reload restores.
@@ -947,7 +969,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             isUncertain: id => _dmOutbox.has(id),
             isOnline: () => (_podHealth ? _podHealth.state() === 'ok'
                 : !!socket && socket.readyState === WebSocket.OPEN),
-            onRetry: () => (_podHealth ? _podHealth.probe() : probeConnection()),
+            onRetry: () => { _podStorage.retry(); return _podHealth ? _podHealth.probe() : probeConnection(); },
             // Keep an undelivered DM flagged on its cached record so a reload
             // still shows it, and retries it.
             onState: (id, st) => {
@@ -962,6 +984,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             },
             // In the browser build the pod write is the delivery itself.
             podNoteText: () => t(transport.mode === 'web' ? 'send.notSent' : 'send.notSavedToPod'),
+            beforePodRetry: () => _podStorage.retry(),
             onPodRetry: () => flushPodQueue(),
         });
         _resetSendStatus = () => sendStatus.isUndelivered('');
@@ -1920,7 +1943,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 try { localStorage.setItem('proxion_bridge_actor::' + clientDid, st.webid); } catch { /* private mode */ }
             }
             _pendingSendsUi.contextChanged();
-            _assetInventory?.sync();
+            _assetInventory?.sync(); _podCapacity?.sync(); _podStorage.sync();
             const el = document.getElementById('settings-crossmode-status');
             if (!el) return;
             if (st.ready) el.textContent = st.conflict ? t('crossmode.conflict') : t('crossmode.ready');
@@ -2171,6 +2194,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _voicePreparedRooms.clear();
             if (transport.mode === 'web') voice.leaveVoiceChannel();
             _webRoomEpoch++;
+            _assetInventory?.reset(); _podCapacity?.reset(); _podStorage.sync();
             _resetReferencePanels();
             closePinPanel();
             window.proxionWebJoin?.stop();
@@ -2553,7 +2577,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (_res) _res.style.display = "none";
             } catch (_) {}
             document.getElementById("settings-modal").style.display = "flex";
-            _assetInventory?.reset(); _assetInventory?.sync();
+            _assetInventory?.reset(); _podCapacity?.reset(); _assetInventory?.sync(); _podCapacity?.sync(); _podStorage.sync();
             _pendingSendsUi.refresh();
             // G1: always open with Advanced collapsed (openSettingsToPod re-expands it).
             document.getElementById("settings-advanced").style.display = "none";
@@ -2684,7 +2708,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         function _closeSettings() {
             _pendingSendsUi.reset();
-            _assetInventory?.reset();
+            _assetInventory?.reset(); _podCapacity?.reset();
             _nameSaver.flush();
             _statusSaver.flush();
             document.getElementById("settings-modal").style.display = "none";
@@ -7139,12 +7163,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                                 const access = await webRoomAccess?.check(_roomId, { denied: true });
                                 if (access === 'removed') podQueueRemove(clientMsgId);
                                 else {
-                                    podQueueAdd({ message_id: clientMsgId, room_id: _roomId, from_webid: _podMsg.from_webid,
+                                    await _retainPodWrite({ message_id: clientMsgId, room_id: _roomId, from_webid: _podMsg.from_webid,
                                         msg: _podMsg, container: _remoteRoom.container });
                                     _schedulePodQueueRetry();
                                 }
                             } else {
-                                podQueueAdd({ message_id: clientMsgId, room_id: _roomId, from_webid: _podMsg.from_webid,
+                                await _retainPodWrite({ message_id: clientMsgId, room_id: _roomId, from_webid: _podMsg.from_webid,
                                     msg: _podMsg, container: _remoteRoom.container });
                                 _schedulePodQueueRetry();
                             }
@@ -7160,7 +7184,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             const ok = await podWriteMessageJsonLd(_roomId, clientMsgId, _podMsg, true);
                             if (ok) podQueueRemove(clientMsgId);
                             else {
-                                podQueueAdd({ message_id: clientMsgId, room_id: _roomId, from_webid: _podMsg.from_webid, msg: _podMsg });
+                                await _retainPodWrite({ message_id: clientMsgId, room_id: _roomId, from_webid: _podMsg.from_webid, msg: _podMsg });
                                 _schedulePodQueueRetry();
                             }
                             return ok;
@@ -7318,11 +7342,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const state = crossMode?.state();
             return crossMode?.isReady() && state.webid && state.pod_root ? { actor: state.webid, root: state.pod_root } : null;
         }
-        _assetInventory = createAssetInventoryUi({
-            getContext: () => {
+        function _storageContext() {
                 const inventoryAccount = _inventoryIdentity(), capturedSocket = socket, session = _webRoomSessionId();
                 if (!inventoryAccount || document.getElementById('settings-modal').style.display !== 'flex') return null;
-                return { ...inventoryAccount,
+                return { ...inventoryAccount, binary: transport.mode === 'web', cleanup: transport.mode === 'web',
                     fetch: (url, options) => transport.mode === 'web' ? solidSession.fetch(url, options) : crossMode.bridge.fetch(url, options),
                     current: () => {
                         const now = _inventoryIdentity();
@@ -7330,7 +7353,24 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             && session === _webRoomSessionId() && document.getElementById('settings-modal').style.display === 'flex';
                     },
                 };
+        }
+        _podCapacity = createPodCapacityUi({ getContext: _storageContext });
+        _assetInventory = createAssetInventoryUi({
+            getContext: _storageContext,
+            confirmRemove: ({ room, row }) => {
+                let cancel;
+                const promise = new Promise(resolve => { cancel = showConfirm(
+                    t('storage.confirm', { room, name: row.name, size: row.size === null ? t('storage.unknown') : formatFileSize(row.size) }),
+                    () => resolve(true), () => resolve(false),
+                    { title: t('storage.remove'), confirmLabel: t('storage.remove'), danger: true, checkLabel: t('storage.confirmCheck') }); });
+                return { promise, cancel };
             },
+            saveFile: (bytes, name) => {
+                const url = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' })), link = document.createElement('a');
+                link.href = url; link.download = name; document.body.appendChild(link); link.click(); link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 60000);
+            },
+            onRemoved: () => _podCapacity.refresh(),
             getRoomName: id => _threadNames[id] || crossRooms?.room(id)?.title || id,
             getReferences: id => allMessages.filter(message => message.thread_id === id && message.sender_verified && !message.deleted)
                 .flatMap(message => parseRoomAttachment(message.content)?.chunks || [])
@@ -8167,8 +8207,16 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // D3: drain the durable offline queue of room pod writes, in send order,
         // when the pod is reachable again (login, reconnect, or the browser coming
         // back online). Each success clears that message's "not saved" note.
+        async function _retainPodWrite(entry) {
+            const retentionAccount = selfWebId, retentionSession = _webRoomSessionId();
+            const retained = await podQueueAdd(entry);
+            if (!retained && retentionAccount === selfWebId && retentionSession === _webRoomSessionId()) showToast(t('storage.queueFull'), 'error');
+            return retained;
+        }
         function flushPodQueue() {
             if (!solidSession.info.isLoggedIn) return;
+            const replayActor = selfWebId, replaySession = _webRoomSessionId();
+            const replayCurrent = () => solidSession.info.isLoggedIn && selfWebId === replayActor && _webRoomSessionId() === replaySession;
             // Account-bind the replay: only this account's queued room writes are
             // flushed to its pod; entries queued by another account are dropped.
             // A joined room's write goes to its owner's Long Chat container.
@@ -8177,16 +8225,23 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     ? podWriteChatMessageAt(_remoteRooms[entry.room_id]?.container || entry.container, entry.message_id, entry.msg)
                     : podWriteMessageJsonLd(entry.room_id, entry.message_id, entry.msg, true)),
                 (id) => sendStatus.podSaved(id),
-                selfWebId
-            ).then(({ remaining }) => { if (remaining) _schedulePodQueueRetry(); }).catch(() => {});
+                selfWebId,
+                { current: replayCurrent, canWrite: entry => replayCurrent() && _podStorage.canWrite(entry.container || chatRootUrl(podStorageRoot(), entry.room_id)) }
+            ).then(async ({ remaining, blocked = 0 }) => {
+                const rows = await podQueueList();
+                if (!replayCurrent()) return;
+                if (remaining > blocked && rows.some(entry => _podStorage.canWrite(entry.container || chatRootUrl(podStorageRoot(), entry.room_id)))) _schedulePodQueueRetry();
+            }).catch(() => {});
         }
         window.addEventListener('online', flushPodQueue);
         // A pod that fails with the network up (a 5xx, a brief outage) fires no
         // `online` event: retry the queued writes with backoff while any remain.
         let _podQueueTimer = null;
         let _podQueueDelay = 5000;
-        function _schedulePodQueueRetry() {
+        async function _schedulePodQueueRetry() {
             if (_podQueueTimer) return;
+            const rows = await podQueueList();
+            if (_podQueueTimer || !rows.some(entry => _podStorage.canWrite(entry.container || chatRootUrl(podStorageRoot(), entry.room_id)))) return;
             _podQueueTimer = setTimeout(async () => {
                 _podQueueTimer = null;
                 if (!(await podQueueCount())) { _podQueueDelay = 5000; return; }
@@ -9004,7 +9059,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             // room/message history. The user's DID, display name, and all rooms are preserved.
             async function _signOutOfPod() {
                 _pendingSendsUi.reset();
-                _assetInventory?.reset();
+                _assetInventory?.reset(); _podCapacity?.reset();
                 // Browser build: there is no gateway holding pod credentials. End
                 // the Solid session, forget this account here, and reload to the
                 // sign-in screen.
@@ -9996,6 +10051,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     document.querySelector(".dot").className = "dot online";
                     // Notice a lapsed session, an unreachable pod and a lost
                     // network instead of sending into them (podhealth.js).
+                    solidSession.fetch = _podStorage.wrap(solidSession.fetch.bind(solidSession));
                     _podHealth = createPodHealth({
                         session: solidSession,
                         ownOrigins: () => [podStorageRoot(), boundWebId()].filter(Boolean),
