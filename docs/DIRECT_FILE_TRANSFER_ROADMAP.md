@@ -1,7 +1,8 @@
 # Direct file transfer with pod rendezvous
 
-Status: planned. High-priority architecture follow-up requested after the pod
-storage work. The current browser attachment routes still upload chunks to pods;
+Status: in progress. Milestone 1 foundations are implemented; shared verification
+is in progress. The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas,
+custody, source audit and the boundary to application integration. The current browser attachment routes still upload chunks to pods;
 this roadmap specifies their replacement, not an already shipped capability.
 
 ## Outcome and scope
@@ -131,15 +132,15 @@ a pod or a content-storing relay.
 
 ### 1. Protocol and ownership contract
 
-- [ ] Inventory every payload path, including inline files, voice notes, GIFs,
+- [x] Inventory every payload path, including inline files, voice notes, GIFs,
   previews, history, export, retries and compatibility routes.
-- [ ] Specify versioned offers, acceptance, source leases, signaling, cancellation
+- [x] Specify versioned offers, acceptance, source leases, signaling, cancellation
   and receipts, with size/expiry limits and provider-visible information.
-- [ ] Define account/device/conversation binding and local retention ownership.
+- [x] Define account/device/conversation binding and local retention ownership.
   Start with browser DM keys; specify room recipient/device key distribution.
-- [ ] Add executable invariants that reject payload bodies in the new pod control
+- [x] Add executable invariants that reject payload bodies in the new pod control
   publisher, including encrypted/inline files and binary-derived previews.
-- [ ] Test state transitions and crash/replay behavior before changing composers.
+- [x] Test state transitions and crash/replay behavior before changing composers.
   Preserve existing prepared sends and their exact ciphertext.
 
 Exit: a reviewable protocol and executable metadata-only publication contract.

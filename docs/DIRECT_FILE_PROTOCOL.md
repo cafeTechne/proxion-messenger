@@ -1,0 +1,165 @@
+# Direct-file control protocol, version 1
+
+Status: foundation implemented. The application composer and its protected DM
+adapter are not connected to this protocol yet. Existing attachment delivery
+still uses the routes listed below. This is milestone 1 of the
+[direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
+
+## Payload route audit
+
+| Producer or consumer | Current byte path | Migration requirement |
+| --- | --- | --- |
+| [Room attachments](../web/room-attachments.js), [room drafts](../web/room-media.js) | JSON/base64 chunks posted to the room owner's pod | Replace new uploads with retained sources and device transfers |
+| [WebID DM attachments](../web/dm-attachments.js), [DM drafts](../web/dm-media.js) | Prepared encrypted chunks PUT on the sender's pod; protected manifest sent as a DM | Keep offer metadata protected and move all ciphertext/file chunks off pods |
+| [Legacy file send](../web/main.js), [file transport](../web/filetransfer.js) | Inline or chunked gateway commands; local-room sends can also call `podUploadFile` | Remove the additional pod copy when the new route is enabled; do not select this as a hidden fallback |
+| [Native inline sender](../web/native-media-send.js) | Prepared encrypted bytes submitted through gateway commands | Preserve source identity, key holds and exact prepared envelopes while negotiating a new route |
+| [Native chunk sender](../web/native-media-chunks-send.js), [receiver](../web/native-media-chunks-receive.js) | Durable gateway ciphertext and per-chunk custody; final client verification/history | Gateway custody is distinct from recipient commit; transport migration must preserve this boundary |
+| [GIF favorite synchronization](../web/pod.js), [GIF tray](../web/gifs.js) | `podSyncAddGifFavorite` PUTs image bytes plus a metadata pointer | A saved favorite must not reintroduce a pod payload copy of a new direct attachment |
+| [Profile storage](../web/pod.js) | `podWriteProfile` can PUT an avatar image | Separate existing binary producer. Resolve profile-media policy before claiming globally binary-free pod traffic |
+| [Local DM history](../web/dmhistory.js), [media drafts](../web/native-media-drafts.js) | IndexedDB blobs or local byte records | Retain endpoint custody; linked descriptions and metadata are not copies of bytes |
+| [Transcript export](../web/history-settings.js) | Local plaintext text/descriptions, with no attachment bytes | Preserve the distinction between transcript portability and file backup |
+| [Legacy file cleanup](../web/asset-cleanup.js) | Selected pod file downloaded to the device, then optionally removed | Preserve old file reads and explicit cleanup during migration |
+
+Files, voice notes, GIFs, forwarding and derived previews must all use the same
+new byte boundary when enabled. Source inspection and protocol invariants do not
+yet prove that every current application route is metadata-only.
+
+## Wire envelope
+
+The serialized prefix is `[proxion-direct-file:v1]`, followed by canonical JSON.
+Objects have explicit field lists. Arrays, blobs, typed arrays, inherited fields,
+accessors, hidden serializers and unknown fields are rejected. Keys are sorted
+for stable retries; the validated snapshot is detached and immutable.
+
+Every control includes:
+
+| Field | Meaning |
+| --- | --- |
+| `v`, `kind` | Version 1 and one of the control kinds below |
+| `eventId` | Immutable UUIDv4 for this exact control body |
+| `transferId` | UUIDv4 identifying the retained file/offer lifecycle |
+| `conversationId` | SHA-256 of the domain-separated, sorted pair of WebIDs |
+| `from`, `to` | Exact `{webId, deviceId}` principals; device IDs use Ed25519 `did:key` form |
+| `createdAt`, `expiresAt` | Integer Unix milliseconds, bounded lifetime and 30-second future-clock tolerance |
+
+V1 is for two distinct WebID accounts. Conversation identity is symmetric; local
+storage scope additionally binds the direction and both device keys. Same-account
+linked-device transfer and room distribution require later adapters and admission
+rules rather than reusing this DM scope by assumption.
+
+| Kind | Additional fields | Maximum lifetime |
+| --- | --- | --- |
+| `offer` | `file` | 7 days |
+| `accept` | `offerEventId`, `sessionId` | 7 days |
+| `decline`, `cancel` | `offerEventId`, enumerated `reason` | 7 days |
+| `lease` | `offerEventId`, `available`, `leaseUntil` | 60 seconds |
+| `signal` | `offerEventId`, `sessionId`, typed `signal` | 2 minutes |
+| `receipt` | `offerEventId`, `sessionId`, exact `digest`, `size`, `status: committed` | 7 days |
+
+An available lease must still be live. Expired records can be inspected locally
+but cannot be retried as live outgoing controls. Source leases are hints and do
+not interrupt a working channel or establish possession/delivery.
+
+The manifest contains `name`, `mime`, `size`, plaintext SHA-256 `digest`, `kind`
+and `spoiler`; voice notes also require `durationMs`. It preserves the existing
+2 MiB browser file cap and MIME/filename rules. Voice duration is 500 to 60,000 ms.
+There is no file data, ciphertext body, preview, chunk list, data URL or file key
+field. The planned byte transport uses authenticated DTLS; a separate file
+encryption/key format is not introduced by this control codec.
+
+All encoded control text is capped at 16 KiB. Data-only SDP is capped at 8 KiB,
+uses one application media line and one distinct SHA-256 DTLS fingerprint, and
+permits only the supported connection attributes. Candidates have a typed,
+bounded schema. There is no arbitrary application-content attribute in SDP.
+
+## Identity and confidentiality boundary
+
+The codec checks structure and bindings; it does not prove that a device speaks
+for a WebID. The application adapter must verify the current published signer,
+authenticate and decrypt incoming DM envelopes, and pass the independently
+verified principal into the transfer model. A claim in an appendable pod record
+does not satisfy that requirement.
+
+The outgoing adapter must use the existing protected DM transport and be
+idempotent by event ID and exact control text. If an acknowledgement is lost,
+it must retain/reuse the original encrypted envelope without advancing the ratchet
+again. The new outbox's injected adapter contract is tested with controlled
+doubles; production encryption/signaling integration remains milestone 2.
+
+Require an explicit peer protocol version before publishing an offer. Host
+readiness also requires the current identity, permission and conversation context.
+Session-specific controls default to denied until the host supplies an admission
+decision. Verify SDP/candidates against the accepted session before feeding them
+to a peer connection. An unconfigured adapter has no raw HTTP or legacy fallback.
+
+For room distribution, use per-recipient protected controls and independently
+authenticated DTLS sessions. This avoids putting a shared file key on the pod.
+Admission must bind each recipient to the signed room identity, current membership
+revision, sender device and transfer. Recheck future serving when membership
+changes; friendship alone is neither sufficient nor required. The actual room
+admission adapter, key discovery and late-join policy remain milestone 4 work.
+
+## Local custody and publication ordering
+
+[The local store](../web/direct-file-store.js) separates `sources` and `controls`
+in `proxion-direct-files-v1`. The source store verifies actual size, digest and
+existing file-signature restrictions before its IndexedDB transaction commits.
+Sources are immutable per transfer ID. Each transfer also binds one immutable
+offer event; competing offer IDs are refused atomically. Metadata has its own
+immutable event ID. Admission reads use a scope index rather than loading other
+accounts or conversations.
+
+[The outbox](../web/direct-file-outbox.js) follows this order:
+
+1. Capture exact account/device/peer/epoch ownership and peer protocol support.
+2. Require a committed local source for an offer or live source advertisement.
+3. Persist the canonical pending control before handing it to the protected route.
+4. Accept only the matching event acknowledgement. Persist `submitted` afterwards.
+5. Retain pending metadata after refusal or a failed status write. Retry the same
+   event and exact text; stop after account, device, epoch or capability changes.
+
+`submitted` means metadata transport submission only. It is not a file receipt.
+The initial limits are 10 retained sources and 128 controls per local scope.
+Admission is atomic and refuses new records at the limit without evicting old
+pending work. User retention controls and receipt/expiry-based reclamation belong
+to the next milestones. Local quota refusal must reach that future UI explicitly.
+
+Full local reset now includes the new store and the previously omitted room/DM
+media-draft databases. It avoids creating absent databases and removes existing empty owned shells so
+first-use schema initialization can run. It preserves other applications on the
+same origin. It is
+intentional erasure, not a recovery action. Browser eviction and device loss remain
+the separate [GAP-06](remediation/GAP-06.md) design boundary.
+
+## Completion state model
+
+[The pure model](../web/direct-file-state.js) separates metadata submission,
+acceptance, channel opening, byte progress, verification, local storage failure,
+recipient commit and sender delivery. An authenticated receipt must match the
+accepted session, offer, transfer, conversation, recipient device, digest and size.
+
+Only the endpoint persistence/history adapter may produce a local receive-commit
+event, after verifying and committing the complete file. That event is not a wire
+control and cannot be decoded from pod metadata. The model itself performs no
+storage or authentication effects; integration must maintain this trust boundary.
+Cancelled/declined/completed work cannot be revived by delayed controls. Accepted
+session identity and duplicate-event tracking survive serialized state restoration.
+
+## Evidence and remaining integration
+
+The protocol/store/outbox/model tests cover file-body rejection, bounded metadata,
+identity/time checks, account changes, local quota/refusal, exact retries,
+transaction admission, source substitution, acknowledgement mismatch, missing
+sources, completion rules and full local reset with real IndexedDB behavior.
+
+`npm run smoke:direct-file-protocol` is a real two-context browser interoperability
+probe. It validates browser-generated SDP/candidates with this codec and transfers
+an exact file over a data-only channel into local IndexedDB, without capture or
+HTTP attachment writes. It is not the application's authenticated DM/file journey.
+
+Next: connect the protected DM adapter, source/offer UI and per-transfer session
+controller, then verify actual signed-in file sending without pod payload writes.
+
+For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
+executable before running the smoke. Firefox data-only `sendrecv` SDP attributes
+are supported; audio/video media lines remain refused.

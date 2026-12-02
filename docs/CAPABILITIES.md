@@ -8,7 +8,10 @@ deployment, provider, physical-device or packaged-release signoff.
 The planned attachment architecture uses pods for control metadata and transfers
 file bytes between authorized devices. See the [direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
 for protocol, availability, migration and acceptance work. The table below records
-current behavior; browser attachments still use pod-hosted chunks today.
+current behavior; browser attachments still use pod-hosted chunks today. The
+[protocol foundations](DIRECT_FILE_PROTOCOL.md) now include local source/control
+separation and a real data-channel interoperability probe; composer integration
+is the next milestone.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |

@@ -1,0 +1,133 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, it, expect } from 'vitest';
+import { createDirectFileStore } from './direct-file-store.js';
+import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
+import { resetLocalData } from './local-data.js';
+import { createRoomMediaStore } from './room-media.js';
+import { alice, bob, now, uuid, offer } from './scripts/direct-file-fixtures.mjs';
+const scope = directFileScope(alice, bob), blob = () => new Blob(['direct bytes stay local']);
+
+describe('local direct-file sources and metadata outbox', () => {
+    it('reset repairs an existing empty owned database so the real schema can initialize', async () => {
+        const dbApi = new IDBFactory();
+        const db = await new Promise(resolve => { const request = dbApi.open('proxion-direct-files-v1', 1); request.onsuccess = () => resolve(request.result); });
+        db.close();
+        const empty = { length: 0, key: () => null };
+        expect(await resetLocalData({ local: empty, session: empty, databases: dbApi })).toBe(true);
+        const store = createDirectFileStore({ dbApi }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        expect(await store.source(scope, value.transferId)).not.toBe(null);
+    });
+    it('reset without enumeration does not create empty databases that poison subsequent source or draft initialization', async () => {
+        const dbApi = new IDBFactory(), unavailableEnumeration = { open: dbApi.open.bind(dbApi) };
+        const empty = { length: 0, key: () => null };
+        expect(await resetLocalData({ local: empty, session: empty, databases: unavailableEnumeration })).toBe(false);
+        const store = createDirectFileStore({ dbApi }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        expect(await (await store.source(scope, value.transferId)).blob.text()).toBe('direct bytes stay local');
+        const drafts = createRoomMediaStore(dbApi);
+        await drafts.put({ key: 'draft', actor: alice.webId, blob: blob() });
+        expect(await drafts.list(alice.webId)).toHaveLength(1);
+    });
+    it('full reset clears direct sources, controls and old media drafts while preserving another app', async () => {
+        const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        await store.putControl(scope, encodeDirectFileControl(value, { now }));
+        async function row(database, write = false) {
+            const db = await new Promise((resolve, reject) => {
+                const request = dbApi.open(database, 1); request.onupgradeneeded = () => request.result.createObjectStore('rows');
+                request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+            });
+            try { return await new Promise((resolve, reject) => {
+                const tx = db.transaction('rows', write ? 'readwrite' : 'readonly');
+                const request = write ? tx.objectStore('rows').put('retained private file', 'row') : tx.objectStore('rows').get('row');
+                let result; request.onsuccess = () => { result = request.result; };
+                tx.oncomplete = () => resolve(result); tx.onerror = () => reject(tx.error);
+            }); } finally { db.close(); }
+        }
+        for (const database of ['proxion-room-media-v1', 'proxion-dm-media-v1', 'other-app']) await row(database, true);
+        const empty = { length: 0, key: () => null };
+        expect(await resetLocalData({ local: empty, session: empty, databases: dbApi })).toBe(true);
+        expect(await store.source(scope, value.transferId)).toBe(null); expect(await store.control(scope, value.eventId)).toBe(null);
+        expect(await row('proxion-room-media-v1')).toBe(undefined); expect(await row('proxion-dm-media-v1')).toBe(undefined);
+        expect(await row('other-app')).toBe('retained private file');
+    });
+    it('retains and reloads exact bytes independently from canonical control metadata', async () => {
+        const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        const text = encodeDirectFileControl(value, { now }); await store.putControl(scope, text);
+        const restored = createDirectFileStore({ dbApi });
+        expect(await (await restored.source(scope, value.transferId)).blob.text()).toBe('direct bytes stay local');
+        const row = await restored.control(scope, value.eventId);
+        expect(row).toMatchObject({ text, state: 'pending' }); expect(JSON.stringify(row)).not.toContain('direct bytes stay local');
+        expect(row).not.toHaveProperty('blob');
+    });
+    it('rejects a same-size substituted source and changed manifest identity', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        await expect(store.retainSource(scope, value.transferId, value.file, new Blob(['x'.repeat(value.file.size)]))).rejects.toThrow('changed');
+        expect(await store.source(scope, value.transferId)).toBe(null);
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        await expect(store.retainSource(scope, value.transferId, { ...value.file, name: 'renamed.txt' }, blob())).rejects.toThrow('identity');
+        expect((await store.source(scope, value.transferId)).file.name).toBe('note.txt');
+    });
+    it('isolates accounts, devices and conversations and stops changed-context operations', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        expect(await store.source(directFileScope(bob, alice), value.transferId)).toBe(null);
+        await expect(store.putControl(scope, encodeDirectFileControl(value, { now }), () => false)).rejects.toThrow();
+        expect(await store.control(scope, value.eventId)).toBe(null);
+    });
+    it('preserves the original event body when an ID is reused', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        const text = encodeDirectFileControl(value, { now }); await store.putControl(scope, text);
+        await expect(store.putControl(scope, encodeDirectFileControl({ ...value, file: { ...value.file, name: 'other.txt' } }, { now }))).rejects.toThrow('identity');
+        expect((await store.control(scope, value.eventId)).text).toBe(text);
+    });
+    it('atomically binds one immutable offer event to each retained transfer', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        const results = await Promise.allSettled([value, { ...value, eventId: uuid(90) }].map(event => store.putControl(scope, encodeDirectFileControl(event, { now }))));
+        expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+        expect(results.filter(result => result.status === 'rejected')).toHaveLength(1);
+    });
+    it('does not let submitted metadata become a file-delivery receipt', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        await store.putControl(scope, encodeDirectFileControl(value, { now }));
+        await store.submitted(scope, value.eventId);
+        const row = await store.control(scope, value.eventId);
+        expect(row.state).toBe('submitted'); expect(row).not.toHaveProperty('delivered'); expect(row).not.toHaveProperty('received');
+    });
+    it('atomically bounds concurrent source retention without evicting accepted sources', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        const results = await Promise.allSettled(Array.from({ length: 11 }, (_, index) => store.retainSource(scope, uuid(20 + index), value.file, blob())));
+        expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(10);
+        expect(results.filter(result => result.status === 'rejected')).toHaveLength(1);
+        for (let index = 0; index < results.length; index++) if (results[index].status === 'fulfilled') expect(await store.source(scope, uuid(20 + index))).not.toBe(null);
+    });
+    it('bounds metadata admission without evicting older pending controls', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        const results = await Promise.allSettled(Array.from({ length: 129 }, (_, index) => store.putControl(scope,
+            encodeDirectFileControl({ ...value, eventId: uuid(index + 100), transferId: uuid(index + 1000) }, { now }))));
+        expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(128);
+        expect(await store.control(scope, uuid(100))).not.toBe(null);
+    });
+    it('does not overwrite submitted state on an idempotent retry', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer(), text = encodeDirectFileControl(value, { now });
+        await store.putControl(scope, text); await store.submitted(scope, value.eventId);
+        expect((await store.putControl(scope, text)).state).toBe('submitted');
+    });
+    it('rejects wrong-scope, binary, malformed and unversioned control input', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        await expect(store.putControl(directFileScope(bob, alice), encodeDirectFileControl(value, { now }))).rejects.toThrow();
+        await expect(store.putControl(scope, new Blob(['bytes']))).rejects.toThrow();
+        await expect(store.source(scope, '../elsewhere')).rejects.toThrow();
+        await expect(store.putControl(scope, '[proxion-attachment:v1]{}')).rejects.toThrow();
+    });
+    it('closes a blocked database when its delayed open eventually succeeds', async () => {
+        let request;
+        const dbApi = { open: () => request = {} }, store = createDirectFileStore({ dbApi });
+        const pending = store.source(scope, uuid(1)); request.onblocked();
+        await expect(pending).rejects.toThrow('blocked');
+        let closed = false; request.result = { close: () => { closed = true; } }; request.onsuccess();
+        expect(closed).toBe(true);
+    });
+});

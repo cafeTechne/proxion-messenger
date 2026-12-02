@@ -1,0 +1,72 @@
+// Pure transfer observations, not storage or authentication effects. Incoming
+// controls require the independently verified peer identity; local commit events
+// are reserved for the endpoint storage/history adapter, never pod messages.
+import { directFileControl, sameFilePrincipal } from './direct-file-protocol.js';
+
+const terminal = new Set(['delivered', 'saved', 'declined', 'cancelled']);
+const snapshot = value => Object.freeze({ ...value, events: Object.freeze([...value.events]) });
+export function createDirectFileState(offer, { self, authenticatedFrom, now = Date.now() } = {}) {
+    const control = directFileControl(offer, { now });
+    if (control?.kind !== 'offer' || !sameFilePrincipal(authenticatedFrom, control.from)) return null;
+    const sender = sameFilePrincipal(self, control.from), recipient = sameFilePrincipal(self, control.to);
+    if (!sender && !recipient) return null;
+    return snapshot({ offer: control, self: sender ? control.from : control.to,
+        peer: sender ? control.to : control.from, role: sender ? 'sender' : 'recipient', phase: 'waiting-peer',
+        metadataSubmitted: false, sessionId: null, bytes: 0, received: false, delivered: false,
+        sourceUntil: 0, events: [] });
+}
+export function observeDirectFileControl(state, value, { authenticatedFrom, now = Date.now() } = {}) {
+    if (!state || terminal.has(state.phase)) return state;
+    const control = directFileControl(value, { now }), offer = state.offer;
+    if (!control || control.kind === 'offer' || control.transferId !== offer.transferId || control.conversationId !== offer.conversationId
+        || control.offerEventId !== offer.eventId || !sameFilePrincipal(authenticatedFrom, control.from)
+        || !sameFilePrincipal(control.from, state.peer) || !sameFilePrincipal(control.to, state.self)
+        || state.events.includes(control.eventId) || state.events.length >= 256) return state;
+    const next = { ...state, events: [...state.events, control.eventId] };
+    switch (control.kind) {
+        case 'accept':
+            if (state.role !== 'sender' || state.sessionId && state.sessionId !== control.sessionId) return state;
+            next.sessionId = control.sessionId; next.phase = 'connecting'; break;
+        case 'decline':
+            if (state.role !== 'sender') return state;
+            next.phase = 'declined'; break;
+        case 'cancel': next.phase = 'cancelled'; break;
+        case 'lease':
+            if (state.role !== 'recipient') return state;
+            next.sourceUntil = control.available ? control.leaseUntil : 0;
+            if (!control.available && ['waiting-peer', 'waiting-source'].includes(state.phase)) next.phase = 'waiting-source';
+            else if (state.phase === 'waiting-source') next.phase = 'waiting-peer';
+            break;
+        case 'signal':
+            if (!state.sessionId || state.sessionId !== control.sessionId) return state;
+            break;
+        case 'receipt':
+            if (state.role !== 'sender' || state.sessionId !== control.sessionId || control.digest !== offer.file.digest || control.size !== offer.file.size) return state;
+            next.phase = 'delivered'; next.delivered = true; break;
+        default: return state;
+    }
+    return snapshot(next);
+}
+export function observeDirectFileLocal(state, event) {
+    if (!state || !event || terminal.has(state.phase)) return state;
+    const next = { ...state };
+    if (event.type === 'metadata-submitted') next.metadataSubmitted = true;
+    else if (event.type === 'accept' && state.role === 'recipient' && !state.sessionId
+        && /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(event.sessionId || '')) {
+        next.sessionId = event.sessionId; next.phase = 'connecting';
+    } else if (event.type === 'cancel') next.phase = 'cancelled';
+    else if (event.type === 'source-missing') next.phase = 'waiting-source';
+    else {
+        if (!state.sessionId || event.sessionId !== state.sessionId) return state;
+        if (event.type === 'channel-open' && state.phase === 'connecting') next.phase = 'transferring';
+        else if (event.type === 'progress' && state.phase === 'transferring' && Number.isSafeInteger(event.bytes)
+            && event.bytes >= state.bytes && event.bytes <= state.offer.file.size) next.bytes = event.bytes;
+        else if (event.type === 'verify' && ['transferring', 'waiting-storage'].includes(state.phase) && state.bytes === state.offer.file.size) next.phase = 'verifying';
+        else if (event.type === 'storage-failed' && state.role === 'recipient') next.phase = 'waiting-storage';
+        else if (event.type === 'receiver-committed' && state.role === 'recipient' && state.phase === 'verifying'
+            && event.digest === state.offer.file.digest && event.size === state.offer.file.size) { next.phase = 'saved'; next.received = true; }
+        else if (event.type === 'disconnected') next.phase = 'connecting';
+        else return state;
+    }
+    return snapshot(next);
+}

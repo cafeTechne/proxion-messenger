@@ -6,6 +6,7 @@ export const LOCAL_DATABASES = [
     'proxion-saved-messages', 'proxion-gif-tray', 'proxion-send-queue',
     'proxion-pod-queue', 'proxion-i18n', 'proxion-native-media-v1',
     'proxion-native-reactions-v1',
+    'proxion-room-media-v1', 'proxion-dm-media-v1', 'proxion-direct-files-v1',
 ];
 export const ownsLocalDatabase = name => typeof name === 'string' &&
     LOCAL_DATABASES.some(base => name === base || name.startsWith(base + '::'));
@@ -22,9 +23,15 @@ function clearKeys(storage) {
 
 function clearDatabase(api, name) {
     return new Promise(resolve => {
-        let request, failed = false;
+        let request, failed = false, absent = false;
         try { request = api.open(name); } catch { resolve(false); return; }
-        request.onerror = request.onblocked = () => { failed = true; resolve(false); };
+        request.onupgradeneeded = event => {
+            // Nothing existed to erase. Abort creation so the owning module
+            // can install its real schema on first use after this reset.
+            if (event.oldVersion === 0) { absent = true; request.transaction.abort(); }
+        };
+        request.onerror = () => { failed = true; resolve(absent); };
+        request.onblocked = () => { failed = true; resolve(false); };
         request.onsuccess = () => {
             const db = request.result;
             if (failed) { db.close(); return; }
@@ -32,7 +39,15 @@ function clearDatabase(api, name) {
             let tx;
             try {
                 const stores = Array.from(db.objectStoreNames);
-                if (!stores.length) { done(true); return; }
+                if (!stores.length) {
+                    // A previous reset may have left an empty version-1 DB.
+                    // Remove that shell so first-use schema creation can run.
+                    db.close();
+                    const remove = api.deleteDatabase(name);
+                    remove.onsuccess = () => resolve(true);
+                    remove.onerror = remove.onblocked = () => resolve(false);
+                    return;
+                }
                 // Clearing rows works with other live connections. No blocked
                 // delete is misreported as a successful identity reset.
                 tx = db.transaction(stores, 'readwrite');
