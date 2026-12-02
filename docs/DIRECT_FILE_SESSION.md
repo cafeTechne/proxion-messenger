@@ -88,8 +88,10 @@ remain milestone 3. Complete device loss remains [GAP-06](remediation/GAP-06.md)
 
 `npm run smoke:direct-file-session` exercises the actual controller, framing,
 outbox and IndexedDB modules between independent browser contexts. It covers
-exact bytes, a lost receipt acknowledgement, storage refusal/retry, empty files,
-decline and cancellation. It asserts no microphone/camera use or HTTP writes.
+exact bytes through the full 2 MiB limit, a lost receipt acknowledgement,
+storage refusal/retry, empty files, decline and cancellation of an established
+connection. It measures the actual send buffer against the 64 KiB ceiling and
+asserts no media tracks, microphone/camera use or HTTP writes.
 Set `PROXION_DIRECT_FILE_FIREFOX` to a Firefox executable for a Chromium-to-Firefox
 run. The case also runs in the required UI group.
 

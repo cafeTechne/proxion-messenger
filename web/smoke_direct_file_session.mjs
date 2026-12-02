@@ -55,7 +55,7 @@ try {
         }
         throw Error('Timed out: ' + JSON.stringify(await Promise.all(pages.map(page => page.evaluate(() => window.sessionProbe.session.snapshot())))));
     }
-    async function prepare({ size = 180000, refuseStorage = false } = {}) {
+    async function prepare({ size = 180000, refuseStorage = false, holdSource = false } = {}) {
         queue.length = 0;
         const offer = await pages[0].evaluate(async size => {
             window.sessionProbe?.session.dispose();
@@ -69,27 +69,37 @@ try {
                 file: { name: 'session.txt', mime: 'text/plain', size, digest, kind: 'file', spoiler: false } };
             window.sessionProbeSource = blob; return value;
         }, size);
-        for (let index = 0; index < pages.length; index++) await pages[index].evaluate(async (offer, sender, refuseStorage) => {
+        for (let index = 0; index < pages.length; index++) await pages[index].evaluate(async (offer, sender, refuseStorage, holdSource) => {
             window.sessionProbe?.session.dispose();
             const protocol = await import('./direct-file-protocol.js');
             const { createDirectFileStore } = await import('./direct-file-store.js');
             const { createDirectFileOutbox } = await import('./direct-file-outbox.js');
             const { createDirectFileSession } = await import('./direct-file-session.js');
             const self = sender ? offer.from : offer.to, peer = sender ? offer.to : offer.from, store = createDirectFileStore();
-            const scope = protocol.directFileScope(self, peer), probe = window.sessionProbe = { protocol, store, scope, self, peer, refuseStorage, commits: 0 };
+            const scope = protocol.directFileScope(self, peer), probe = window.sessionProbe = { protocol, store, scope, self, peer, refuseStorage, commits: 0, peakBuffer: 0, connections: [] };
+            const sourceGate = holdSource ? new Promise(resolve => { probe.releaseSource = resolve; }) : Promise.resolve();
             if (sender) await store.retainSource(scope, offer.transferId, offer.file, window.sessionProbeSource);
             const outbox = createDirectFileOutbox({ getContext: () => ({ ready: true, peerVersion: 1, self, peer, epoch: 1 }), store,
                 authorize: value => probe.session.authorizes(value),
                 sendProtected: ({ id, text, current }) => current() ? window.sessionProbePublish(id, text) : { accepted: false, id } });
             navigator.mediaDevices.getUserMedia = () => { throw Error('Transfer requested microphone/camera'); };
+            class ObservedConnection extends RTCPeerConnection {
+                constructor(config) { super(config); probe.connections.push(this); }
+                createDataChannel(label, options) {
+                    const channel = super.createDataChannel(label, options), nativeSend = channel.send.bind(channel);
+                    channel.send = data => { nativeSend(data); probe.peakBuffer = Math.max(probe.peakBuffer, channel.bufferedAmount); };
+                    return channel;
+                }
+            }
             probe.session = createDirectFileSession({ offer, self, authenticatedFrom: offer.from, rtcConfiguration: { iceServers: [] },
-                publish: outbox.publish, loadSource: async ({ current }) => (await store.source(scope, offer.transferId, current))?.blob,
+                PC: ObservedConnection, publish: outbox.publish,
+                loadSource: async ({ current }) => { await sourceGate; return (await store.source(scope, offer.transferId, current))?.blob; },
                 commitReceived: async ({ offer: value, blob, sessionId, current }) => {
                     if (probe.refuseStorage) throw Error('Injected local quota refusal');
                     await store.retainSource(scope, value.transferId, value.file, blob, current); probe.commits++;
                     return { committed: true, transferId: value.transferId, offerEventId: value.eventId, sessionId, digest: value.file.digest, size: value.file.size };
                 } });
-        }, offer, index === 0, refuseStorage);
+        }, offer, index === 0, refuseStorage, holdSource && index === 0);
         assert.equal(await pages[0].evaluate(() => window.sessionProbe.session.announce()), true);
         return offer;
     }
@@ -99,6 +109,9 @@ try {
             return { text: await source.blob.text(), commits: probe.commits };
         }, offer.transferId);
         assert.equal(result.text, 'x'.repeat(offer.file.size)); assert.equal(result.commits, 1);
+        const sender = await pages[0].evaluate(() => ({ peak: window.sessionProbe.peakBuffer,
+            media: window.sessionProbe.connections.reduce((count, connection) => count + connection.getSenders().length + connection.getTransceivers().length, 0) }));
+        assert.ok(sender.peak <= 65536, 'Actual browser send buffer must stay bounded'); assert.equal(sender.media, 0);
     }
     step = 'bounded byte flow and lost receipt acknowledgement';
     let offer = await prepare(); loseReceiptAck = true;
@@ -118,16 +131,25 @@ try {
     await drainUntil(states => states[0].delivered && states[1].received); await checkBytes(offer);
     console.log('✓ Receiver storage refusal retains verified bytes for explicit retry and publishes no premature completion');
 
+    step = 'maximum file size and real browser backpressure';
+    offer = await prepare({ size: 2 * 1024 * 1024 }); await pages[1].evaluate(() => window.sessionProbe.session.accept());
+    await drainUntil(states => states[0].delivered && states[1].received); await checkBytes(offer);
+    console.log('✓ Full 2 MiB file commits exactly once; the actual browser send buffer stays within 64 KiB and no media tracks exist');
+
     step = 'zero-byte file and local cancellation';
     offer = await prepare({ size: 0 }); await pages[1].evaluate(() => window.sessionProbe.session.accept());
     await drainUntil(states => states[0].delivered && states[1].received); await checkBytes(offer);
     await prepare(); assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.decline()), true);
     states = await drainUntil(states => states.every(state => state.phase === 'declined'));
     assert.equal(states[0].delivered, false); assert.equal(states[1].received, false);
-    await prepare(); await pages[1].evaluate(() => window.sessionProbe.session.accept());
+    await prepare({ holdSource: true }); await pages[1].evaluate(() => window.sessionProbe.session.accept());
+    await drainUntil(states => states.every(state => state.phase === 'transferring'));
     assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.cancel()), true);
     states = await drainUntil(states => states.every(state => state.phase === 'cancelled'));
     assert.equal(states[0].delivered, false); assert.equal(states[1].received, false);
+    await pages[0].evaluate(() => window.sessionProbe.releaseSource());
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(await pages[1].evaluate(() => window.sessionProbe.commits), 0);
     assert.deepEqual(writes, []); assert.deepEqual(errors, []);
     console.log('✓ Empty files, decline and cancellation keep exact completion semantics; no capture or HTTP attachment writes');
     console.log('SESSION PROBE PASSED: the protected application DM adapter and composer remain a separate integration step');
