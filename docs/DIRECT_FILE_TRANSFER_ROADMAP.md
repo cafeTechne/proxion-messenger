@@ -1,8 +1,8 @@
 # Direct file transfer with pod rendezvous
 
 Status: in progress. Milestone 1 is complete locally. Milestone 2 has a working
-[session controller](DIRECT_FILE_SESSION.md); protected application DM publication,
-capability negotiation, offer UI and composer integration remain open.
+[session controller](DIRECT_FILE_SESSION.md) and [protected DM adapter](DIRECT_FILE_DM.md).
+Capability advertisement, offer UI and composer integration remain open.
 The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
 source audit and the boundary to application integration. The current browser
 attachment routes still upload chunks to pods; this roadmap specifies their
@@ -150,12 +150,12 @@ Exit: a reviewable protocol and executable metadata-only publication contract.
 
 ### 2. Browser DM direct-transfer prototype
 
-- [ ] Implement small modules for rendezvous, sessions, framing, state and local
+- [x] Implement small modules for rendezvous, sessions, framing, state and local
   storage. Reuse verified signaling and ICE settings through explicit adapters.
 - [x] Handle connection collisions, refused offers, timeouts and cancellation
   in the session controller. The sender is the sole offerer; duplicate acceptance
   preserves the existing connection and progress.
-- [ ] Transfer exact bytes between two signed-in browsers without an active call
+- [x] Transfer exact bytes between two signed-in browsers without an active call
   or microphone permission; exercise backpressure and receiver storage refusal.
 - [ ] Show waiting, connecting, transferring, verifying, saved, declined and failed
   states. Delivery completion follows the durable recipient receipt.
@@ -163,17 +163,15 @@ Exit: a reviewable protocol and executable metadata-only publication contract.
 Exit: a real browser DM journey transfers exact bytes with only allowed metadata
 on the pod. An incompatible peer receives a clear capability message.
 
-The session substep now has bounded binary framing, source/receiver verification,
-backpressure and commit/receipt ordering, with real Chromium/Firefox probes.
-Its controlled signaling bridge does not complete this exit criterion. Next:
+The session and protected-metadata substeps now have bounded framing, local
+verification and commit/receipt ordering. The signed-in Solid transport journey
+uses the actual encrypted DM adapter; its session UI driver is still a fixture.
+Next:
 
-1. Connect protected metadata publication and receipt handling to the existing
-   durable encrypted DM send/receive contracts. Preserve exact encrypted envelopes
-   after lost acknowledgements, local failures and reload; keep controls out of
-   text history, transcript exports and notifications.
-2. Negotiate version 1 and the exact recipient device through authenticated peer
-   identity. Refuse unsupported peers explicitly before selecting a file route.
-3. Add offer acceptance, transfer status and local history/source presentation,
+1. Connect version-1 advertisement to a ready offer UI. Discovery already checks
+   the owner-published version, exact device and encryption key; unsupported peers
+   still need a visible explanation before selecting a file route.
+2. Add offer acceptance, transfer status and local history/source presentation,
    then switch the supported browser DM composer after the actual signed-in
    journey proves no pod payload writes. Keep legacy reads and prepared sends.
 

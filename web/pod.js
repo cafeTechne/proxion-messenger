@@ -971,7 +971,7 @@ const _rooms = createPodRoomIo({
 const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, podStorageRoot());   // SSRF gate
 
 // ── DM sender identity (R107) ──
-export function podPublishSigner(signerDid, accountDid) { return _io.podPublishSigner(signerDid, accountDid); }
+export function podPublishSigner(signerDid, accountDid, options) { return _io.podPublishSigner(signerDid, accountDid, options); }
 export function podPublishIdentityAcl(resourceUrl) { return _io.podPublishIdentityAcl(resourceUrl); }
 /** Fetch a peer's published signer identity, or null. Guarded against SSRF. */
 export function podFetchPeerSigner(peerPodRoot) { return _io.podFetchPeerSigner(peerPodRoot); }

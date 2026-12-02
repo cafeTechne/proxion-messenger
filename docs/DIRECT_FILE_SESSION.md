@@ -1,7 +1,7 @@
 # Direct file session controller
 
-Status: the milestone 2 session layer is implemented. Application DM publication,
-capability negotiation, the offer UI and composer routing remain open in the
+Status: the milestone 2 session layer and [protected DM transport](DIRECT_FILE_DM.md)
+are implemented. Capability advertisement, offer UI and composer routing remain open in the
 [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md). Existing file sending still uses its
 current pod/native routes.
 
@@ -102,9 +102,10 @@ run. The case also runs in the required UI group.
 
 The control bridge is a controlled transport double. These results do not stand
 in for the pending signed-in Solid DM journey or physical device/NAT acceptance.
-Before changing the composer, connect the existing authenticated DM route with
-durable encrypted-control ownership, add peer capability negotiation, persist the
-offer/history presentation, and prove its pod writes contain no file payloads.
+The separate protected-DM journey now exercises the actual authenticated route
+and durable encrypted-control ownership. Before changing the composer, connect
+capability advertisement and offer/history presentation, then prove that actual
+file-picker journey uses no pod payload writes.
 
 Final source hashes, test counts and raw-log provenance are recorded in the
 [December 2 local session acceptance](acceptance/direct-file-session-2026-12-02.json).

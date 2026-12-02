@@ -134,6 +134,16 @@ describe('createPodIo', () => {
         expect(await io(fetch).podPublishSigner('did:key:zDev', null, { requirePublic: true })).toBe(false);
         expect(await io(fetch).podPublishSigner('did:key:zDev')).toBe(true);
     });
+    it('publishes a file capability only by explicit version and preserves it on verified peer discovery', async () => {
+        const fetch = vi.fn(async (url, options = {}) => {
+            if (!options.method && url.endsWith('signer.json')) return res(200, JSON.stringify({ signer: 'did:key:zDev', direct_file_v: 1 }));
+            if (!options.method && url.endsWith('.acl')) return res(200, 'acl:Read');
+            return res(201);
+        });
+        const pod = io(fetch); expect(await pod.podPublishSigner('did:key:zDev', null, { directFileVersion: 1 })).toBe(true);
+        expect(JSON.parse(fetch.mock.calls[0][1].body).direct_file_v).toBe(1);
+        expect(await pod.podFetchPeerSigner('https://pod.example/bob/')).toEqual({ signer: 'did:key:zDev', account_did: null, direct_file_v: 1 });
+    });
 
     it('reads presence with the server Last-Modified', async () => {
         const lm = 'Tue, 01 Sep 2026 10:00:00 GMT';

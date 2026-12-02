@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb';
 import { describe, it, expect } from 'vitest';
-import { createDirectFileStore } from './direct-file-store.js';
+import { createDirectFileStore, DIRECT_INBOX_LIMIT } from './direct-file-store.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { resetLocalData } from './local-data.js';
 import { createRoomMediaStore } from './room-media.js';
@@ -8,6 +8,51 @@ import { alice, bob, now, uuid, offer } from './scripts/direct-file-fixtures.mjs
 const scope = directFileScope(alice, bob), blob = () => new Blob(['direct bytes stay local']);
 
 describe('local direct-file sources and metadata outbox', () => {
+    it('upgrades version 1 without losing retained bytes or prepared controls', async () => {
+        const dbApi = new IDBFactory(), value = await offer(), text = encodeDirectFileControl(value, { now });
+        const db = await new Promise(resolve => {
+            const request = dbApi.open('proxion-direct-files-v1', 1);
+            request.onupgradeneeded = () => { for (const name of ['sources', 'controls']) request.result.createObjectStore(name, { keyPath: 'key' }).createIndex('scope', 'scope'); };
+            request.onsuccess = () => resolve(request.result);
+        });
+        await new Promise(resolve => {
+            const tx = db.transaction(['sources', 'controls'], 'readwrite');
+            tx.objectStore('sources').put({ key: JSON.stringify([scope, value.transferId]), scope, id: value.transferId, file: value.file, blob: blob() });
+            tx.objectStore('controls').put({ key: JSON.stringify([scope, value.eventId]), scope, id: value.eventId, text, state: 'pending' });
+            tx.oncomplete = resolve;
+        }); db.close();
+        const store = createDirectFileStore({ dbApi });
+        expect(await (await store.source(scope, value.transferId)).blob.text()).toBe('direct bytes stay local');
+        expect((await store.control(scope, value.eventId)).text).toBe(text);
+        await store.receiveControl(text, { self: bob, authenticatedFrom: alice, receiveId: 'a'.repeat(64) });
+        expect(await store.incoming(bob)).toHaveLength(1);
+    });
+    it('bounds incoming controls atomically per owner and preserves pending work at capacity', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        const packet = { self: bob, authenticatedFrom: alice, receiveId: 'a'.repeat(64) };
+        for (let index = 0; index < DIRECT_INBOX_LIMIT - 1; index++)
+            await store.receiveControl(encodeDirectFileControl({ ...value, eventId: uuid(1000 + index), transferId: uuid(3000 + index) }, { now }), packet);
+        const results = await Promise.allSettled([1, 2].map(index => store.receiveControl(encodeDirectFileControl({ ...value, eventId: uuid(2000 + index), transferId: uuid(4000 + index) }, { now }), packet)));
+        expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+        expect(await store.incoming(bob)).toHaveLength(DIRECT_INBOX_LIMIT);
+        expect((await store.incoming(bob)).every(row => row.state === 'pending')).toBe(true);
+        expect(await store.incoming(alice)).toEqual([]);
+    });
+    it('keeps readiness distinct from inbox persistence and does not revive applied records', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer(), text = encodeDirectFileControl(value, { now });
+        const row = await store.receiveControl(text, { self: bob, authenticatedFrom: alice, receiveId: 'a'.repeat(64) });
+        await expect(store.applied(row.scope, row.id)).rejects.toThrow('unfinished');
+        await store.ready(row.scope, row.id); await store.applied(row.scope, row.id); await store.ready(row.scope, row.id);
+        await store.receiveControl(text, { self: bob, authenticatedFrom: alice, receiveId: 'a'.repeat(64) });
+        expect((await store.incoming(bob))[0].state).toBe('applied');
+    });
+    it('atomically preserves the first incoming offer identity for a transfer', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        const results = await Promise.allSettled([value, { ...value, eventId: uuid(999) }].map(control => store.receiveControl(
+            encodeDirectFileControl(control, { now }), { self: bob, authenticatedFrom: alice, receiveId: 'a'.repeat(64) })));
+        expect(results.filter(result => result.status === 'fulfilled')).toHaveLength(1);
+        expect(await store.incoming(bob)).toHaveLength(1);
+    });
     it('reset repairs an existing empty owned database so the real schema can initialize', async () => {
         const dbApi = new IDBFactory();
         const db = await new Promise(resolve => { const request = dbApi.open('proxion-direct-files-v1', 1); request.onsuccess = () => resolve(request.result); });

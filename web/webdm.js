@@ -37,6 +37,9 @@ export function isDmPeerWebId(id) {
     return u.protocol === 'http:' && _LOOPBACK.has(u.hostname);
 }
 
+// Reserved control text is never ordinary chat, including unknown versions.
+export const isDirectFileText = text => typeof text === 'string' && text.startsWith('[proxion-direct-file:');
+
 // Build the wire envelope from an (already-encrypted) DM command payload.
 export function envelopeFromDmPayload(payload, selfWebId, displayName = '') {
     return {
@@ -108,6 +111,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
     const MAX_CONSUMED = 1024;
     let reconciliationScope = '', durableCursor = '', memoryCursor = '';
     let durableFirst = false;
+    let controlHandlers = null;
 
     const scope = () => JSON.stringify([getSelfWebId() || '', getMyDeviceId ? getMyDeviceId() || '' : '']);
     async function _remember(context) {
@@ -188,9 +192,9 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
     }
 
     // Drop an (already-encrypted) DM to the recipient's pod inbox.
-    async function dropDm(payload) {
+    async function dropDm(payload, { requireSigned = false, current: callerCurrent = () => true } = {}) {
         const generation = _generation, accountScope = scope(), session = getGeneration();
-        const current = () => generation === _generation && accountScope === scope() && session === getGeneration();
+        const current = () => generation === _generation && accountScope === scope() && session === getGeneration() && callerCurrent();
         const to = payload.target_webid || payload.to_webid;
         if (!to) return false;
         const root = peerPodRootFromWebId(to);
@@ -199,6 +203,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         // R107: sign the envelope so the recipient can confirm it really came from
         // this WebID's owner (best effort — an unsigned drop still delivers).
         if (signEnvelope) { try { const _s = await signEnvelope(env); if (_s) Object.assign(env, _s); } catch { /* deliver unsigned */ } }
+        if (requireSigned && (!env.e2e || !env.sig || !env.signer || env.signer !== getMyDeviceId?.())) return false;
         if (!current()) return false;
         return pod.podDropDm(root, env);
     }
@@ -368,6 +373,21 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         // for a verified envelope: the send path (isE2EEnabled) trusts this cache to
         // skip the authenticated pod-key fetch, so an unverified key must never land.
         if (env.e2e && env.x25519_pub && sender_verified) e2e.cachePeerPub(from, env.x25519_pub);
+        if (isDirectFileText(content)) {
+            // Controls require both encryption and independently verified device
+            // authorship. Do not fall through to chat/history/notifications.
+            if (!env.e2e || !sender_verified || !controlHandlers?.persist) return;
+            const handlers = controlHandlers;
+            const packet = { text: content, messageId: env.message_id, receiveId: context.fingerprint,
+                authenticatedFrom: { webId: from, deviceId: env.signer }, current: context.current };
+            if (await handlers.persist(packet) !== true || !context.current()) return;
+            await _remember(context);
+            if (context.recoverable && !context.durable) return;
+            if (!await _finishRecovery(context, from) || !context.current()) return;
+            try { if (await handlers.ready?.(packet) === false) return; } catch { return; }
+            if (context.current()) await _acknowledge(url, context);
+            return;
+        }
         const message = {
             type: 'message',
             message_id: env.message_id,
@@ -428,7 +448,16 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                     catch { /* encrypted recovery still prevents losing a spent key */ }
                     if (!current()) return;
                     if (context.durable) {
-                        if (await _finishRecovery(context, receivePeer(d.envelope))) await _acknowledge(d.url, context);
+                        if (await _finishRecovery(context, receivePeer(d.envelope))) {
+                            if (!current()) return;
+                            if (controlHandlers?.recovered && d.envelope.kind !== 'fanout') {
+                                try {
+                                    if (await controlHandlers.recovered({ messageId: d.envelope.message_id, receiveId: fingerprint,
+                                        authenticatedFrom: { webId: d.envelope.from_webid, deviceId: d.envelope.signer }, current }) === false) continue;
+                                } catch { continue; }
+                            }
+                            await _acknowledge(d.url, context);
+                        }
                         continue;
                     }
                     try { if (await receipts.hasSpace(accountScope) === false) continue; }
@@ -509,7 +538,9 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         _drainAgain = false;
         _starting = null;
         if (_unsub) { try { _unsub(); } catch { /* ignore */ } _unsub = null; }
+        controlHandlers = null;
     }
 
-    return { dropDm, dropFanout, drainOnce, start, stop };
+    return { dropDm, dropFanout, drainOnce, start, stop,
+        setControlHandlers: handlers => { controlHandlers = handlers; } };
 }

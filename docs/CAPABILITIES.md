@@ -12,7 +12,9 @@ current behavior; browser attachments still use pod-hosted chunks today. The
 [protocol foundations](DIRECT_FILE_PROTOCOL.md) include local source/control
 separation. The [session controller](DIRECT_FILE_SESSION.md) now handles bounded
 data-channel transfers and local storage/receipt retry in Chromium and Firefox
-probes. Protected application DM publication and composer integration remain open.
+probes. The [protected DM adapter](DIRECT_FILE_DM.md) also passes a signed-in Solid
+transport journey. Offer UI, capability advertisement and composer integration
+remain open; normal file sends continue to use the current routes below.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |

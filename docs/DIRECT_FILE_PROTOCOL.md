@@ -1,8 +1,8 @@
 # Direct-file control protocol, version 1
 
-Status: foundation implemented. The application composer and its protected DM
-adapter are not connected to this protocol yet. Existing attachment delivery
-still uses the routes listed below. This is milestone 1 of the
+Status: foundation and the [protected DM adapter](DIRECT_FILE_DM.md) implemented.
+Application offer UI and composer routing remain open. Existing attachment
+delivery still uses the routes listed below. The foundation is milestone 1 of the
 [direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
 
 ## Payload route audit
@@ -159,8 +159,8 @@ HTTP attachment writes. It is not the application's authenticated DM/file journe
 
 The [per-transfer session controller](DIRECT_FILE_SESSION.md) now implements
 bounded framing, explicit acceptance, byte verification and receipt ordering.
-Next: connect the protected DM adapter and source/offer UI, then verify actual
-signed-in file sending without pod payload writes.
+The protected DM transport now has a signed-in Solid journey without pod payload
+writes. Next: connect source/offer UI and verify the actual composer journey.
 
 For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
 executable before running the smoke. Firefox data-only `sendrecv` SDP attributes

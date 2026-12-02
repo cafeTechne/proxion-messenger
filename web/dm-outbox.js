@@ -33,7 +33,7 @@ function validReplyPlan(job) {
 // bridge a crash between encryption and saving the fully prepared wire frames.
 export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActive = () => true, send,
     persistMessage, clearDelivery, canSend = () => true, planStatus = () => 'ready', nativeReferencesReady = () => false, onCancelled = () => {}, onPending = () => {}, onConfirmed = () => {},
-    onError = err => console.warn('[dm-outbox] pending:', err), now = Date.now }) {
+    onError = err => console.warn('[dm-outbox] pending:', err), canRelease = async () => true, now = Date.now }) {
     const failures = new Set(), headerWaiting = new Set();
     const rememberFailure = (id, err) => {
         if (err?.name === 'E2EHeaderPendingError') headerWaiting.add(id);
@@ -114,6 +114,9 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
     async function cleanup(job, ctx) {
         if (!await settleAccepted(job, ctx)) return false;
         if (job.media && !job.mediaReleased) return true; // draft/history owns final release
+        // A control publisher may still need the exact frames after transport
+        // acceptance, until its separate typed journal commits that boundary.
+        if (!await canRelease(job, ctx.current)) return true;
         if (!ctx.current() || await e2e.removeDmSendJob(job.id, ctx.current) === false) return false;
         jobs.delete(job.id); attempts.delete(job.id); notified.delete(job.id);
         settled.add(job.id);

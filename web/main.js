@@ -64,6 +64,8 @@ import { createRoomMedia } from './room-media.js';
 import { createDmAttachments, parseDmAttachment, DM_ASSET_MAX, DM_ASSET_PREFIX } from './dm-attachments.js';
 import { createDmMedia, createDmMediaStore, deliverDmMedia, forwardDmMedia } from './dm-media.js';
 import { createDmReceiptStore } from './dm-receipts.js';
+import { createDirectFileStore } from './direct-file-store.js';
+import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createGatewayDmReceiver, isGatewayDmReceive } from './gateway-dm-receive.js';
 import { createNativeMedia } from './native-media.js';
 import { createNativeEdits } from './native-edits.js';
@@ -112,7 +114,7 @@ import { createInvite, isLoopbackUrl, addressIsOnHost, stashPendingJoin, readPen
 import { createPush, closedAppPushStatus } from './push.js';
 import { subscribeWebhook, watchResource } from './notify.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
-import { createWebDm, createSenderVerifier, peerPodRootFromWebId, isDmPeerWebId } from './webdm.js';
+import { createWebDm, createSenderVerifier, peerPodRootFromWebId, isDmPeerWebId, isDirectFileText } from './webdm.js';
 import { resolveDmSendMode, canScheduleInView, primaryKeyFromDevices, createDeviceKeyWaiter, isPlaintextOptedIn, setPlaintextOptIn, DmKeyMissingError } from './dmkey.js';
 import { createWebPresence } from './webpresence.js';
 import { createWebCalls, createCallSigners } from './webcalls.js';
@@ -521,6 +523,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {}, _resetRoomVoice = () => {};
         function _resetTransientOperations() {
             _resetContactEntry(true);
+            _resetDirectControls();
             _resetRoomVoice();
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
@@ -662,6 +665,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             },
         });
         let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
+        let _browserDirectControls = null;
+        let _resetDirectControls = () => {};
         function _isPodDmView(view) {
             return !!(view && (view.type === 'local_dm' || view.type === 'dm')
                 && isDmPeerWebId(view.peerWebid || view.peerDid || view.id));
@@ -3150,6 +3155,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 // is keyed by the PEER, carried in the payload — from_webid would
                 // resolve to ourselves. Peer messages use our own cert mapping.
                 if (fromPod && typeof event._dmCurrent === 'function' && !event._dmCurrent()) return false;
+                // V1 file controls use the verified primary browser-DM adapter.
+                // Unsupported fanout copies must not become ordinary chat text.
+                if (isDirectFileText(text)) return false;
                 const isSelfCopy = fromAcct === selfWebId;
                 const threadId = isSelfCopy
                     ? (p.thread_id || peerDidToCertId[p.thread_peer] || p.thread_peer)
@@ -3545,6 +3553,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     _nativeEdits.start(event.native_edit_v);
                     _nativeRefs.start(event.native_ref_v, event.native_action_v);
                     _dmOutbox.start();
+                    _browserDirectControls?.start().catch(() => {});
                     if (transport.mode !== 'web') _gatewayReceives.start();
                     if (event.turn) voice.state._turnIceServer = event.turn;
                     accountSync.setAccount(event.webid);
@@ -9954,6 +9963,26 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         },
                     });
                     // R105: gateway-free call signaling over the pod call-inbox.
+                    _browserDirectControls?.stop();
+                    _browserDirectControls = createDirectFileDmTransport({
+                        getContext: () => ({ ready: !!solidSession.info.isLoggedIn && !!clientDid && !accountDid && tabLock.isLeader(),
+                            self: { webId: selfWebId, deviceId: clientDid }, pub: myX25519PubB64u(), epoch: authContext().epoch }),
+                        store: createDirectFileStore(),
+                        e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
+                        dropDm: (frame, options) => webDm.dropDm(frame, options),
+                        isPeerAllowed: peer => !blocks.isBlocked(peer) && !_webBlockStore.load().includes(peer),
+                        resolvePeer: async peer => {
+                            const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root);
+                            if (signer?.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return null;
+                            return { version: 1, principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
+                        },
+                    });
+                    webDm.setControlHandlers(_browserDirectControls);
+                    _resetDirectControls = () => _browserDirectControls?.stop();
+                    _browserDirectControls.start().catch(() => {});
+                    window.proxionDirectFileControls = _browserDirectControls;
+                    // Capability advertisement remains off until the offer UI
+                    // and composer can own the full supported attachment journey.
                     _webCallSigners = createCallSigners({
                         fetchSigner: (webid) => podFetchPeerSigner(peerPodRootFromWebId(webid)),
                     });

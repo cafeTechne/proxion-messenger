@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { IDBFactory } from 'fake-indexeddb';
 import { readFileSync } from 'node:fs';
 import { dmHistorySave, dmHistorySetEnabled } from './dmhistory.js';
-import { createWebDm } from './webdm.js';
+import { createWebDm, isDirectFileText } from './webdm.js';
 import { createGatewayDmReceiver, gatewayDmEnvelope } from './gateway-dm-receive.js';
 import { createDmOutbox } from './dm-outbox.js';
 import { createDmReceiptStore, dmEnvelopeFingerprint } from './dm-receipts.js';
@@ -804,7 +804,7 @@ describe('recoverable pod DM receives', () => {
         const persist = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
         const deps = {
             crossMode: null, crossRooms: null, clientDid: 'bob-device', selfWebId: 'bob',
-            cachePeerPub: vi.fn(), ratchetDecrypt, E2EDecryptError,
+            cachePeerPub: vi.fn(), ratchetDecrypt, E2EDecryptError, isDirectFileText,
             isSealedPlain: () => false, isUndecryptable: text => text.startsWith('[could not decrypt]') || text.startsWith('[decryption error]'),
             peerDidToCertId: {}, handleEvent: msg => events.push(msg), dmHistorySave: persist,
         };

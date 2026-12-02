@@ -1,0 +1,165 @@
+import { IDBFactory } from 'fake-indexeddb';
+import { describe, expect, it, vi } from 'vitest';
+import { createDirectFileDmTransport } from './direct-file-dm.js';
+import { createDirectFileStore } from './direct-file-store.js';
+import { createDirectFileOutbox } from './direct-file-outbox.js';
+import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
+import { alice, bob, now, uuid, offer } from './scripts/direct-file-fixtures.mjs';
+
+const clone = value => structuredClone(value), pub = 'A'.repeat(43), peerPub = 'B'.repeat(43);
+async function fixture(self = alice) {
+    const value = await offer(), text = encodeDirectFileControl(value, { now }), store = createDirectFileStore({ dbApi: new IDBFactory() });
+    const disk = new Map(), preparations = new Map(), frames = [], errors = [];
+    let epoch = 1, allowed = true, advances = 0;
+    const e2e = {
+        listDmSendJobs: vi.fn(async () => [...disk.values()].map(clone)),
+        saveDmSendJob: vi.fn(async (job, current) => { if (!current()) throw Error('stale'); disk.set(job.id, clone(job)); }),
+        removeDmSendJob: vi.fn(async (id, current) => { if (!current()) return false; disk.delete(id); return true; }),
+        ratchetEncrypt: vi.fn(async (_peer, _text, opts) => {
+            if (!preparations.has(opts.sendId)) preparations.set(opts.sendId, { ciphertext: 'cipher-' + (++advances), nonce: 'nonce', msgNum: advances - 1, ratchetPub: 'ratchet', pn: 0 });
+            return clone(preparations.get(opts.sendId));
+        }),
+        finishDmSend: vi.fn(async (_peer, id, current) => { if (!current()) return false; preparations.delete(id); return true; }),
+    };
+    const getContext = () => ({ ready: true, self, epoch, pub });
+    const resolvePeer = vi.fn(async () => ({ version: 1, principal: bob, pub: peerPub }));
+    const dropDm = vi.fn(async (frame, options) => { expect(options.requireSigned).toBe(true); expect(options.current()).toBe(true); frames.push(clone(frame)); return true; });
+    const options = { getContext, resolvePeer, dropDm, e2e, store, now: () => now, isPeerAllowed: () => allowed, onError: error => errors.push(error) };
+    let transport = createDirectFileDmTransport(options);
+    const publisher = () => createDirectFileOutbox({ getContext: () => ({ ready: true, self: alice, peer: bob, epoch, peerVersion: 1 }),
+        store, now: () => now, sendProtected: request => transport.sendProtected(request) });
+    await store.retainSource(directFileScope(alice, bob), value.transferId, value.file, new Blob(['direct bytes stay local']));
+    const packet = { text, messageId: value.eventId, authenticatedFrom: alice, receiveId: 'a'.repeat(64), current: () => true };
+    return { value, text, store, disk, e2e, frames, options, dropDm, resolvePeer, errors, publisher, packet,
+        get transport() { return transport; }, advances: () => advances, epoch: () => { epoch++; }, block: () => { allowed = false; },
+        restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; } };
+}
+describe('protected direct-file DM publisher', () => {
+    it('persists metadata intent before encryption and retains exact frames until the typed journal commits', async () => {
+        const h = await fixture();
+        const write = h.store.submitted; let confirmed;
+        h.store.submitted = async (...args) => {
+            confirmed = clone(h.disk.get(h.value.eventId)); expect(confirmed.peerConfirmed).toBe(true);
+            expect(confirmed.record.content).toBe(h.text); return write(...args);
+        };
+        expect((await h.publisher().publish(h.value)).ok).toBe(true);
+        expect(h.frames).toHaveLength(1); expect(h.frames[0].content).toBe('cipher-1');
+        expect(JSON.stringify(h.frames)).not.toContain('direct bytes stay local');
+        expect(h.frames[0]).toMatchObject({ e2e: true, x25519_pub: pub, from_display_name: '', timestamp: new Date(now).toISOString() });
+        await h.transport.sweep(); expect(h.disk.size).toBe(0); expect(h.advances()).toBe(1);
+    });
+    it('reuses exact ciphertext after a lost pod acknowledgement and reload', async () => {
+        const h = await fixture(); h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });
+        expect((await h.publisher().publish(h.value)).ok).toBe(false);
+        h.restart(); expect((await h.publisher().publish(h.value)).ok).toBe(true);
+        expect(h.frames).toHaveLength(2); expect(h.frames[0]).toEqual(h.frames[1]); expect(h.advances()).toBe(1);
+    });
+    it('retains confirmed frames after typed acknowledgement storage fails without encrypting or sending again', async () => {
+        const h = await fixture(), submitted = h.store.submitted;
+        h.store.submitted = vi.fn(async () => { throw Error('quota'); });
+        expect((await h.publisher().publish(h.value)).ok).toBe(false); expect(h.disk.get(h.value.eventId).confirmed).toBe(true);
+        await h.transport.sweep(); expect(h.disk.size).toBe(1);
+        h.store.submitted = submitted; h.restart();
+        expect((await h.publisher().publish(h.value)).ok).toBe(true);
+        expect(h.dropDm).toHaveBeenCalledTimes(1); expect(h.advances()).toBe(1);
+        await h.transport.sweep(); expect(h.disk.size).toBe(0);
+        expect((await h.publisher().publish(h.value)).ok).toBe(true); expect(h.advances()).toBe(1);
+    });
+    it('does not advance keys if intent storage fails and restores a failed prepared-frame write exactly', async () => {
+        const h = await fixture(); h.e2e.saveDmSendJob.mockRejectedValueOnce(Error('quota'));
+        expect((await h.publisher().publish(h.value)).ok).toBe(false); expect(h.advances()).toBe(0);
+        const save = h.e2e.saveDmSendJob.getMockImplementation(); let failed = false;
+        h.e2e.saveDmSendJob.mockImplementation(async (job, current) => { if (job.frames && !failed) { failed = true; throw Error('prepared write'); } return save(job, current); });
+        expect((await h.publisher().publish(h.value)).ok).toBe(false); expect(h.frames).toHaveLength(0); expect(h.advances()).toBe(1);
+        h.restart(); expect((await h.publisher().publish(h.value)).ok).toBe(true); expect(h.frames[0].content).toBe('cipher-1'); expect(h.advances()).toBe(1);
+    });
+    it('requires the negotiated exact peer device/key and refuses blocked peers without a fallback', async () => {
+        for (const change of [{ version: 0 }, { principal: { ...bob, deviceId: alice.deviceId } }, { pub: null }]) {
+            const h = await fixture(); h.resolvePeer.mockResolvedValue({ version: 1, principal: bob, pub: peerPub, ...change });
+            expect((await h.publisher().publish(h.value)).ok).toBe(false); expect(h.advances()).toBe(0); expect(h.frames).toHaveLength(0);
+        }
+        const h = await fixture(); h.block(); expect((await h.publisher().publish(h.value)).ok).toBe(false); expect(h.resolvePeer).not.toHaveBeenCalled();
+    });
+    it('fences a peer lookup when the account generation changes', async () => {
+        const h = await fixture(); h.resolvePeer.mockImplementation(async () => { h.epoch(); return { version: 1, principal: bob, pub: peerPub }; });
+        expect((await h.publisher().publish(h.value)).ok).toBe(false); expect(h.advances()).toBe(0); expect(h.frames).toHaveLength(0);
+    });
+    it('refuses changed control IDs, bytes, device claims and missing typed intents', async () => {
+        const h = await fixture(), request = { id: h.value.eventId, transferId: h.value.transferId, text: h.text, self: alice, peer: bob, current: () => true };
+        for (const change of [{ id: uuid(90) }, { transferId: uuid(91) }, { text: '[proxion-dm-asset]{"data":"file"}' },
+            { self: bob }, { peer: alice }, {}, { text: new Blob(['bytes']) }]) {
+            expect((await h.transport.sendProtected({ ...request, ...change })).accepted).toBe(false);
+        }
+        expect(h.advances()).toBe(0); expect(h.frames).toHaveLength(0);
+    });
+    it('never auto-transmits pending controls when sweeping after reload', async () => {
+        const h = await fixture(); h.dropDm.mockResolvedValue(false); await h.publisher().publish(h.value);
+        h.restart(); await h.transport.sweep(); expect(h.dropDm).toHaveBeenCalledTimes(1); expect(h.disk.size).toBe(1);
+    });
+});
+describe('authenticated direct-file control inbox', () => {
+    it('commits incoming metadata before making it ready, and never presents it as ordinary history', async () => {
+        const h = await fixture(bob);
+        expect(await h.transport.persist(h.packet)).toBe(true); expect(await h.transport.pending()).toEqual([]);
+        const subscriber = vi.fn(); h.transport.subscribe(subscriber);
+        expect(await h.transport.ready(h.packet)).toBe(true); expect(subscriber).toHaveBeenCalledTimes(1);
+        const pending = await h.transport.pending(); expect(pending).toHaveLength(1); expect(pending[0].control.file).toEqual(h.value.file);
+        const handler = vi.fn(async (control, principal, current) => { expect(control.eventId).toBe(h.value.eventId); expect(principal).toEqual(alice); expect(current()).toBe(true); return true; });
+        await h.transport.drain(handler); expect(handler).toHaveBeenCalledTimes(1); expect(await h.transport.pending()).toEqual([]);
+        expect(h.frames).toHaveLength(0); expect(h.advances()).toBe(0);
+    });
+    it('rejects unbound message IDs, device claims, destinations and conversation identities', async () => {
+        const h = await fixture(bob);
+        for (const change of [{ messageId: uuid(90) }, { authenticatedFrom: bob }, { authenticatedFrom: { ...alice, deviceId: bob.deviceId } },
+            { text: encodeDirectFileControl({ ...h.value, conversationId: 'b'.repeat(64) }, { now }) },
+            { text: encodeDirectFileControl({ ...h.value, to: { ...bob, deviceId: alice.deviceId } }, { now }) },
+            { receiveId: 'not-a-receipt' }, { text: h.text + ' ' }, { current: () => false }])
+            expect(await h.transport.persist({ ...h.packet, ...change })).toBe(false);
+        expect(await h.store.incoming(bob)).toEqual([]);
+    });
+    it('keeps controls recoverable after storage refusal and a failed ready commit', async () => {
+        const h = await fixture(bob), receive = h.store.receiveControl, ready = h.store.ready;
+        h.store.receiveControl = async () => { throw Error('quota'); }; expect(await h.transport.persist(h.packet)).toBe(false);
+        h.store.receiveControl = receive; expect(await h.transport.persist(h.packet)).toBe(true);
+        h.store.ready = async () => { throw Error('quota'); }; expect(await h.transport.ready(h.packet)).toBe(false);
+        h.store.ready = ready; h.restart(); expect(await h.transport.recovered({ ...h.packet, text: undefined })).toBe(true);
+        expect(await h.transport.pending()).toHaveLength(1);
+    });
+    it('deduplicates received/applied controls across recreation and refuses changed bodies', async () => {
+        const h = await fixture(bob); await h.transport.persist(h.packet); await h.transport.ready(h.packet);
+        await h.transport.drain(async () => true); h.restart();
+        expect(await h.transport.persist(h.packet)).toBe(true); expect(await h.transport.ready(h.packet)).toBe(true); expect(await h.transport.pending()).toEqual([]);
+        const changed = encodeDirectFileControl({ ...h.value, file: { ...h.value.file, name: 'renamed.txt' } }, { now });
+        expect(await h.transport.persist({ ...h.packet, text: changed })).toBe(false);
+    });
+    it('retains unhandled events and fences a handler overtaken by account change', async () => {
+        const h = await fixture(bob); await h.transport.persist(h.packet); await h.transport.ready(h.packet);
+        await h.transport.drain(async () => false); expect(await h.transport.pending()).toHaveLength(1);
+        await h.transport.drain(async (_control, _from, current) => { h.epoch(); expect(current()).toBe(false); return true; });
+        expect(await h.transport.pending()).toHaveLength(1);
+    });
+    it('does not make another account/device inbox or a changed-generation arrival ready', async () => {
+        const h = await fixture(bob); await h.transport.persist(h.packet);
+        expect(await h.store.incoming(alice)).toEqual([]); expect(await h.store.incoming({ ...bob, deviceId: alice.deviceId })).toEqual([]);
+        expect(await h.transport.ready({ ...h.packet, current: () => false })).toBe(false);
+        expect(await h.transport.recovered({ ...h.packet, text: undefined, receiveId: 'b'.repeat(64) })).toBe(false);
+        expect(await h.transport.pending()).toEqual([]);
+    });
+    it('does not hold ordinary recovered DM cleanup when no device signer was recorded', async () => {
+        const h = await fixture(bob);
+        expect(await h.transport.recovered({ messageId: 'ordinary', authenticatedFrom: { webId: alice.webId, deviceId: undefined }, current: () => true })).toBe(true);
+        expect(await h.transport.recovered({ messageId: uuid(900), authenticatedFrom: alice, current: () => true })).toBe(true);
+    });
+    it('drains a control that becomes ready while an earlier owner callback is still running', async () => {
+        const h = await fixture(bob); let release, entered;
+        const gate = new Promise(resolve => { release = resolve; }), started = new Promise(resolve => { entered = resolve; });
+        let count = 0;
+        const handler = vi.fn(async () => { if (++count === 1) { entered(); await gate; } return true; });
+        h.transport.subscribe(() => h.transport.drain(handler));
+        await h.transport.persist(h.packet); await h.transport.ready(h.packet); await started;
+        const next = { ...h.value, eventId: uuid(800), transferId: uuid(801) };
+        const packet = { ...h.packet, text: encodeDirectFileControl(next, { now }), messageId: next.eventId, receiveId: 'b'.repeat(64) };
+        await h.transport.persist(packet); await h.transport.ready(packet); release();
+        await h.transport.drain(handler); expect(handler).toHaveBeenCalledTimes(2); expect(await h.transport.pending()).toEqual([]);
+    });
+});

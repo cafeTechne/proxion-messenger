@@ -1,11 +1,13 @@
 // Local sources and control outbox are separate stores. No pod I/O or receipt
 // generation lives here. Writes complete only after their IDB transaction commits.
-import { directFileId, directFileManifest, decodeDirectFileControl, directFileScope } from './direct-file-protocol.js';
+import { directFileId, directFilePrincipal, directFileManifest, decodeDirectFileControl, directFileScope, sameFilePrincipal } from './direct-file-protocol.js';
 import { isBlockedMagic } from './e2e-secondary.js';
 
 const DATABASE = 'proxion-direct-files-v1';
 export const DIRECT_SOURCE_LIMIT = 10;
 export const DIRECT_OUTBOX_LIMIT = 128;
+export const DIRECT_INBOX_LIMIT = 256;
+const ownerKey = self => JSON.stringify(['proxion-direct-file-inbox-v1', self.webId, self.deviceId]);
 const key = (scope, id) => JSON.stringify([scope, id]);
 function valid(scope, id) { return typeof scope === 'string' && scope.length > 0 && scope.length <= 8192 && directFileId(id); }
 export function createDirectFileStore({ dbApi = globalThis.indexedDB } = {}) {
@@ -13,10 +15,15 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB } = {}) {
         if (!current() || !dbApi) throw Error('Direct file storage unavailable');
         const db = await new Promise((resolve, reject) => {
             let blocked = false;
-            const request = dbApi.open(DATABASE, 1);
+            const request = dbApi.open(DATABASE, 2);
             request.onupgradeneeded = () => {
-                request.result.createObjectStore('sources', { keyPath: 'key' }).createIndex('scope', 'scope');
-                request.result.createObjectStore('controls', { keyPath: 'key' }).createIndex('scope', 'scope');
+                for (const name of ['sources', 'controls']) if (!request.result.objectStoreNames.contains(name)) {
+                    request.result.createObjectStore(name, { keyPath: 'key' }).createIndex('scope', 'scope');
+                }
+                if (!request.result.objectStoreNames.contains('inbox')) {
+                    const inbox = request.result.createObjectStore('inbox', { keyPath: 'key' });
+                    inbox.createIndex('scope', 'scope'); inbox.createIndex('owner', 'owner');
+                }
             };
             request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
             request.onerror = () => reject(request.error);
@@ -47,7 +54,7 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB } = {}) {
             request.onsuccess = () => {
                 if (!active()) { fail(Error('Direct file context changed')); return; }
                 const existing = request.result.find(item => item.key === row.key);
-                const identity = item => table === 'controls' ? item.text : JSON.stringify(item.file);
+                const identity = item => table === 'sources' ? JSON.stringify(item.file) : item.text;
                 if (existing && identity(existing) !== identity(row)) { fail(Error('Direct file identity already retained')); return; }
                 if (table === 'controls' && row.kind === 'offer' && request.result.some(item => item.scope === row.scope
                     && item.transferId === row.transferId && item.kind === 'offer' && item.id !== row.id)) {
@@ -84,7 +91,47 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB } = {}) {
             };
         }, current);
     }
-    return { retainSource, putControl, submitted,
+    async function receiveControl(text, { self, authenticatedFrom, receiveId, current = () => true } = {}) {
+        const control = decodeDirectFileControl(text), principal = directFilePrincipal(self);
+        if (!control || !principal || !sameFilePrincipal(control.to, principal) || !sameFilePrincipal(control.from, authenticatedFrom)
+            || typeof receiveId !== 'string' || !/^[a-f0-9]{64}$/.test(receiveId)) throw Error('Invalid incoming direct control');
+        const scope = directFileScope(principal, control.from), owner = ownerKey(principal);
+        const row = { key: key(scope, control.eventId), scope, owner, id: control.eventId, transferId: control.transferId, kind: control.kind, text, receiveId, state: 'pending' };
+        return run('inbox', 'readwrite', (objectStore, finish, fail, active) => {
+            const request = objectStore.index('owner').getAll(owner);
+            request.onsuccess = () => {
+                if (!active()) { fail(Error('Direct file context changed')); return; }
+                const existing = request.result.find(item => item.key === row.key);
+                if (existing && existing.text !== row.text) { fail(Error('Incoming direct control identity changed')); return; }
+                if (row.kind === 'offer' && request.result.some(item => item.scope === row.scope && item.kind === 'offer'
+                    && item.transferId === row.transferId && item.id !== row.id)) { fail(Error('Incoming offer already retained')); return; }
+                if (!existing && request.result.length >= DIRECT_INBOX_LIMIT) { fail(Error('Direct file inbox is full')); return; }
+                objectStore.put(existing || row); finish(existing || row);
+            };
+        }, current);
+    }
+    async function incoming(self, current = () => true) {
+        const principal = directFilePrincipal(self); if (!principal) throw Error('Invalid incoming owner');
+        return run('inbox', 'readonly', (objectStore, finish) => {
+            const request = objectStore.index('owner').getAll(ownerKey(principal));
+            request.onsuccess = () => finish(request.result);
+        }, current);
+    }
+    async function incomingState(scope, id, state, current = () => true) {
+        if (!valid(scope, id)) throw Error('Invalid direct file inbox key');
+        return run('inbox', 'readwrite', (objectStore, finish, fail, active) => {
+            const request = objectStore.get(key(scope, id));
+            request.onsuccess = () => {
+                if (!active() || !request.result) { fail(Error('Incoming direct control unavailable')); return; }
+                if (state === 'applied' && request.result.state === 'pending') { fail(Error('Incoming control recovery is unfinished')); return; }
+                const row = { ...request.result, state: request.result.state === 'applied' ? 'applied' : state }; objectStore.put(row); finish(row);
+            };
+        }, current);
+    }
+    return { retainSource, putControl, submitted, receiveControl, incoming,
+        ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
+        applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
+        incomingControl: (scope, id, current) => get('inbox', scope, id, current),
         source: (scope, id, current) => get('sources', scope, id, current),
         control: (scope, id, current) => get('controls', scope, id, current) };
 }

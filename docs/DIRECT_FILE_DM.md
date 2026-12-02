@@ -1,0 +1,93 @@
+# Protected direct-file DM transport
+
+Status: the application control adapter and signed-in transport journey are
+implemented. The offer/status/history UI and attachment composer remain on the
+[roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md). Ordinary clients do not yet advertise
+the new route or switch their file uploads.
+
+## Outgoing ownership
+
+`web/direct-file-dm.js` accepts only canonical version-1 control text with a matching
+event/message ID, transfer, conversation and exact account/device principals. A
+typed pending control must already exist in `direct-file-store.js`. It rejects
+file bodies, changed event contents, missing intents, blocked peers and mismatched
+recipient identities before spending an encryption key.
+
+The adapter uses `createDmOutbox` in a separate account/device scope. Its frozen
+intent and prepared encrypted frames survive reload and lost pod acknowledgements.
+These records do not enter ordinary pending-send UI, chat history, transcript
+exports or notifications. The source file stays in endpoint storage; only control
+text enters ratchet encryption and the DM pod inbox.
+
+Transport acceptance confirms control metadata only. A confirmed encrypted job
+remains retained until the typed outbox durably marks the exact control submitted.
+The shared DM outbox's `canRelease` hook supplies this handoff; its default keeps
+the existing text/native behavior. If the typed write fails, the next attempt
+finds the confirmed original job without re-encrypting or posting another copy.
+Background sweeps release eligible confirmed jobs and do not transmit pending
+controls without a currently authorized publication attempt.
+
+The adapter always requests a signed, encrypted envelope from `createWebDm`.
+Signing failure or an obsolete caller/account/device generation prevents the POST.
+Timestamp, display-name fields, ciphertext and ratchet material remain frozen
+across retries. Provider version/device discovery and the frozen recipient key
+must agree; there is no plaintext, old-attachment or pod-payload fallback.
+
+## Capability boundary
+
+The recipient's owner-published signer document can include `direct_file_v: 1`.
+Discovery reads this value together with the primary device signer and obtains
+the peer encryption key through the existing pod-key route. The new protocol
+remains bound to that exact device.
+
+`podPublishSigner(..., {directFileVersion: 1})` advertises support explicitly.
+Ordinary application startup leaves it off while the offer UI is unfinished.
+The browser journey installs its session owner and enables the capability only
+on its throwaway accounts. Linked-device fanout and native/cross-mode version-1
+attachments remain later adapters.
+
+## Incoming ownership
+
+`createWebDm` reserves the direct-file text namespace, including unknown versions.
+It never presents that namespace as normal chat. Live v1 controls require an
+encrypted message and a sender signature independently authorized against the
+sender's pod identity. The typed adapter also checks the envelope message ID,
+sender device, destination, conversation, schema and canonical text.
+
+The local incoming journal has three stages:
+
+1. **Pending:** authenticated metadata is durable, but ratchet recovery may still
+   need to finish. No session owner receives it yet.
+2. **Ready:** the exact-envelope receipt and ratchet recovery committed; the
+   transfer owner can process the control.
+3. **Applied:** the owner accepted responsibility for the control. Duplicate
+   envelopes cannot revive it or replace its content.
+
+An inbox or ready-state write failure leaves the pod copy for retry. The durable
+receipt recovery path can finish readiness without decrypting the spent envelope
+again. Handler failure keeps a ready row pending for its owner. Concurrent ready
+notifications request another drain rather than disappearing behind an earlier
+callback. Account/device changes fence writes and handler completion.
+
+The direct-file database is now schema version 2. Its additive migration preserves
+v1 sources and outgoing controls and adds an incoming store, indexed by owner and
+conversation scope. Incoming admission is atomic and bounded at 256 rows per
+account/device, refuses new work at capacity and preserves pending records. The
+first incoming offer fixes its transfer identity. Full local reset clears the
+incoming journal with the other owned stores.
+
+## Verification and next integration
+
+`npm run smoke:direct-file-dm` uses the actual application control adapter, two
+Solid-OIDC browser sessions and a throwaway Solid server. It checks a full 2 MiB
+file, identical encrypted retry after lost acknowledgement and sender reload,
+local history/storage refusal, exact completion receipts and readable recipient
+bytes after reload. Pod request inspection rejects attachment-resource writes
+and checks that encrypted DM controls remain bounded independently of file size.
+
+The session UI driver is a fixture. It does not exercise the file picker or an
+application offer card. The remaining milestone-2 work is to provide those controls,
+bind the capability advertisement to their readiness, display unavailable peers
+and pending states, and route supported browser DM files, voice notes, GIFs and
+forwarding through the new service. Keep old stored files and prepared legacy
+sends readable; do not select a hidden legacy upload for new direct transfers.
