@@ -1,0 +1,199 @@
+{
+  "status": "completed_local",
+  "client_date": "2026-12-02",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-02T15:36:38.550112+00:00",
+  "product_commit": "113cfe93ba0a10a2f1e2e0744236e8618676c035",
+  "verified_source_commit": "6b3ce10db33de3091d49a1d8b94454fc27ad585e",
+  "supporting_commits": [
+    "ab7d3c8",
+    "259eeae",
+    "6b3ce10db33de3091d49a1d8b94454fc27ad585e"
+  ],
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_SESSION.md",
+  "completed_milestones": [
+    1
+  ],
+  "milestone_2_status": "in_progress",
+  "completed_substep": "Milestone 2 data-only session controller, bounded framing and controlled browser journey",
+  "scope": [
+    "One explicit accepted recipient/session per independent data-only connection",
+    "Bounded framing, source/receiver integrity, send backpressure and early ICE/control queues",
+    "Decline, cancellation, timeout, transient-disconnect recovery and exact pending terminal-control retry",
+    "Local commit fencing and receipt publication/retry without premature file delivery",
+    "Real Chromium and Chromium-to-Firefox controller/outbox/IndexedDB journeys through controlled signaling"
+  ],
+  "tests": {
+    "frontend_passed": 3712,
+    "frontend_optional_skipped": 70,
+    "frontend_added_since_protocol_foundations": 47,
+    "shuffled_seed": 93714,
+    "required_browser_passed": 30,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 19,
+      "cross_gateway": 8,
+      "native": 3
+    },
+    "membership_fixture_repeated_passes": 10,
+    "controller_variants": [
+      "Chromium to Chromium",
+      "Chromium to Firefox"
+    ],
+    "maximum_file_bytes_tested": 2097152,
+    "actual_send_buffer_ceiling_asserted_bytes": 65536,
+    "controller_browser_cases": [
+      "exact bytes",
+      "lost receipt acknowledgement",
+      "storage refusal and explicit retry",
+      "full 2 MiB file",
+      "empty file",
+      "decline",
+      "established connection cancellation",
+      "lost cancellation acknowledgement"
+    ],
+    "quality_gates": [
+      "lint",
+      "i18n",
+      "authentication provenance",
+      "static build",
+      "inline styles",
+      "JavaScript colors",
+      "contrast",
+      "spacing",
+      "typography"
+    ],
+    "existing_partial_locale_warnings": 11
+  },
+  "evidence": {
+    "frontend": {
+      "path": "artifacts/direct-file-session/frontend-verified.log",
+      "sha256": "688f52d1cba404ec0a4d384c6432570fa06e369306a4dc9da2fc3abbf1dec10d",
+      "bytes": 277
+    },
+    "frontend_shuffled": {
+      "path": "artifacts/direct-file-session/frontend-shuffled-verified.log",
+      "sha256": "6c68e29e33e0308df5999b769ea897d790009122f677fb3e72049a4a2032f4ec",
+      "bytes": 315
+    },
+    "ui": {
+      "path": "artifacts/direct-file-session/ui-final-verified.log",
+      "sha256": "e66729046867a5c798c0a0df71541189909539488671c07c3a1cb8cf89fb7fac",
+      "bytes": 1051
+    },
+    "cross_gateway": {
+      "path": "artifacts/direct-file-session/cross-gateway.log",
+      "sha256": "9f3d33a7d21d952bb92ce6c999b05a85f5b0141b301466a8dbcc750446dab4d7",
+      "bytes": 462
+    },
+    "native": {
+      "path": "artifacts/direct-file-session/native.log",
+      "sha256": "644ba006d638c1c961696d272099a8625a18241c1683ae982d107c640e23bdb7",
+      "bytes": 203
+    },
+    "chromium_controller": {
+      "path": "artifacts/direct-file-session/chromium-verified.log",
+      "sha256": "81ebe81ff6dd97bba40b9754d10267f135c3620935bf5d51a9faea2fffe35de4",
+      "bytes": 580
+    },
+    "chromium_to_firefox_controller": {
+      "path": "artifacts/direct-file-session/firefox-verified.log",
+      "sha256": "81ebe81ff6dd97bba40b9754d10267f135c3620935bf5d51a9faea2fffe35de4",
+      "bytes": 580
+    },
+    "lint": {
+      "path": "artifacts/direct-file-session/lint-verified.log",
+      "sha256": "baefcecc25b7bb6bc923ae5a318796db24f488ab4b1d942f51a82437375e4ec9",
+      "bytes": 2385
+    },
+    "locales": {
+      "path": "artifacts/direct-file-session/i18n.log",
+      "sha256": "69bf0f3cd01aa6d52fb23c384fe413f37ed1aa4b8adf6742f898e67625e641e7",
+      "bytes": 1123
+    },
+    "authentication_provenance": {
+      "path": "artifacts/direct-file-session/authn.log",
+      "sha256": "fd020667b5ef5dee954e1fa14f706d568c3684a7688bd98d48dd0b771d0bffb8",
+      "bytes": 58
+    },
+    "static_build": {
+      "path": "artifacts/direct-file-session/build-verified.log",
+      "sha256": "9fe7937405e8ff646c893a4c126c54b2339df7cd8fa9a8928ab0766931efefe0",
+      "bytes": 86
+    },
+    "inline_styles": {
+      "path": "artifacts/direct-file-session/inline.log",
+      "sha256": "f1f5594f65e7adb033a276d199690a76d3bcde96e872edde48e359e62eb6055e",
+      "bytes": 89
+    },
+    "javascript_colors": {
+      "path": "artifacts/direct-file-session/colors.log",
+      "sha256": "d128586b2f96a94575e2cefd033a7c040d3f3f197d332ffdf011a7f4b8c6cad8",
+      "bytes": 50
+    },
+    "contrast": {
+      "path": "artifacts/direct-file-session/contrast.log",
+      "sha256": "2f3bf555d8198955ddea3ed3c8b480a4215c1325958b9855a3a13b8bf7b52c50",
+      "bytes": 16506
+    },
+    "spacing": {
+      "path": "artifacts/direct-file-session/spacing.log",
+      "sha256": "b94ce9d6173b70d938bac0c1575c428904b1689a1a82b5c30fb54449479dca48",
+      "bytes": 78
+    },
+    "typography": {
+      "path": "artifacts/direct-file-session/type.log",
+      "sha256": "b37ede80349f52dff27cff9909002d7667712154d8cee2783434d33f4cfafcc8",
+      "bytes": 101
+    }
+  },
+  "product_files_sha256": {
+    "web/direct-file-frames.js": "7079e38bf6e887914e265e04f9c54d724f7e979bc8489ec79ca7d68bd56b696f",
+    "web/direct-file-frames.test.js": "9eb0dff1e4383b19fdcfe97329211ba76233261e6c4beb1fb26e4264fc8d5ea0",
+    "web/direct-file-session.js": "fb79e49c21edd2adfa10c73cb4bbed7f341773d498598cead588664cc74d880c",
+    "web/direct-file-session.test.js": "23f5dd8a691d8c84d3f54a98f6a4dc0dc235ed01a6345215d60c837f2f674543",
+    "web/direct-file-state.js": "a405fcd8a81afbdf07b453f0e11c38dce9dfc3ecd31a3b848997cf0bc3ca0255",
+    "web/direct-file-state.test.js": "04c7432941621ec7188844fa98324b70cf1683f2b5afc33970028c3a815c197f",
+    "web/eslint.config.mjs": "7e638eaf798f3462638c777e16f57d6e5584d62a6af613192e5bb5573dc11965",
+    "web/package.json": "a33797989fa621c0c3a6b81460bcefe2814495fb6bec123afbdc0fe39eacbab6",
+    "web/scripts/run-smokes.mjs": "b62aa29ed0c6d7aec05b7e86b199c3e70d1c84e33b3a7c1377ad07d020cd067a",
+    "web/smoke_direct_file_session.mjs": "f2e84435d170a4824ccf3c6daf9d79f131825e0b59bf88775e71561868e32cb1",
+    "web/smoke_members_scope.mjs": "dca0c53a24c5961c807a86139bbb5c20559688468958295362545869d3c6b70f",
+    "web/sw-cache.test.js": "9b3c3af16f636203982f187263bae5eeadabaf6bfb652921021197bd5d710fbf",
+    "web/sw.js": "337587644bd84072c92f4fc6e853d072668daa2f658e3e288e7b37ab96e8eb21"
+  },
+  "fixes_confirmed": [
+    "Receiving the end frame now transitions into verification before attempting local commit.",
+    "Repeated acceptance preserves progress and does not allocate another connection.",
+    "Late callbacks/signaling cannot reopen a closed connection during storage recovery.",
+    "Valid data resuming before the connected callback still advances exact sender/receiver progress.",
+    "Pending cancellation/decline retries preserve the original control and keep local activity stopped.",
+    "The room-membership fixture now waits for interactive controls and uses keyboard activation; its prior settling-layout pointer failure is retained and ten fresh-gateway runs pass."
+  ],
+  "limits": [
+    "Milestone 2 is not complete: authenticated protected-DM adapter integration, peer/device capability negotiation, offer/status/history UI and composer routing remain open.",
+    "The browser control bridge is a controlled transport double. These are not the actual signed-in Solid DM attachment journeys.",
+    "The commit adapter must idempotently persist verified bytes and readable local history and check the supplied lifetime fence. The probe commits local custody, not application DM history.",
+    "Current browser attachment routes still upload payloads to pods; no production file route was switched.",
+    "Persisted range resume, session restoration, durable cancellation discovery, source retention controls and alternative sources remain later work.",
+    "Room/native version-1 distribution, physical iOS/macOS devices, separate-network NAT and configured file relay acceptance remain open.",
+    "No production accounts, production pod writes, push or deployment. Full device-loss key/media recovery remains GAP-06."
+  ],
+  "verification_notes": [
+    "The final normal and shuffled frontend runs and both final controller variants include pending cancellation retry coverage.",
+    "The required groups pass; the standalone final controller variants exercise the last cancellation extension after the UI group started. Existing main/E2E/gateway runtime files were unchanged."
+  ],
+  "initial_failures_retained": true,
+  "initial_runs": [
+    "The first focused controller run exposed the missing receive-to-verification transition; final tests pass.",
+    "An initial UI command lacked the local Python test environment on PATH; the corrected required group runs.",
+    "A repeated UI group reproduced a room-members fixture pointer timing failure. DOM diagnostics and the final keyboard-driven runs are retained.",
+    "The first standalone static build command omitted its source-directory argument; the corrected build passes."
+  ],
+  "raw_archive": {
+    "path": "artifacts/direct-file-session-6b3ce10.tar.gz",
+    "sha256": "537d9cd54f845023e8f78a79f4096df02a614c5c1baf8250583130fc41b647c2",
+    "bytes": 32991
+  }
+}

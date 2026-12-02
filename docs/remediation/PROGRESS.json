@@ -2185,7 +2185,7 @@
     "session_contract": "docs/DIRECT_FILE_SESSION.md",
     "milestone_2": {
       "status": "in_progress",
-      "session_layer": "implemented_shared_verification_in_progress",
+      "session_layer": "completed_local",
       "implemented": [
         "per-transfer data-only WebRTC controller",
         "bounded binary framing and backpressure",
@@ -2198,7 +2198,10 @@
         "authenticated peer/device capability negotiation",
         "offer/status/history UI and composer routing",
         "actual signed-in no-pod-payload acceptance"
-      ]
+      ],
+      "verified_source_commit": "6b3ce10db33de3091d49a1d8b94454fc27ad585e",
+      "record": "docs/acceptance/direct-file-session-2026-12-02.json",
+      "all_current_required_cases_passed": true
     }
   }
 }

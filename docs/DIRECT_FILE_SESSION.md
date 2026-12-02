@@ -105,3 +105,6 @@ in for the pending signed-in Solid DM journey or physical device/NAT acceptance.
 Before changing the composer, connect the existing authenticated DM route with
 durable encrypted-control ownership, add peer capability negotiation, persist the
 offer/history presentation, and prove its pod writes contain no file payloads.
+
+Final source hashes, test counts and raw-log provenance are recorded in the
+[December 2 local session acceptance](acceptance/direct-file-session-2026-12-02.json).

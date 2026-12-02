@@ -263,6 +263,26 @@ must connect the session controller and DM adapter, then prove a real signed-in
 file journey uses no pod payload writes. Evidence, hashes and remaining limits:
 [local acceptance record](acceptance/direct-file-protocol-2026-12-02.json).
 
+## Milestone 2 session checkpoint, December 2, 2026
+
+The session controller, framing and controlled browser journeys are verified
+locally through `6b3ce10`. Added 47 frontend regression tests. All 3,712 frontend
+tests pass in normal and shuffled order, with 70 optional skips. All 30 required
+browser cases pass: 19 UI, 8 cross-gateway and 3 native recovery cases.
+
+Chromium and Chromium-to-Firefox journeys cover the full 2 MiB file limit,
+measured send buffering within 64 KiB, local storage refusal/retry, empty files,
+decline, established-connection cancellation and lost receipt/cancellation
+acknowledgements. The room-membership fixture's settling-layout pointer failure
+was reproduced, corrected with interactive-control waits and keyboard activation,
+and verified against ten fresh gateways.
+
+Milestone 2 remains in progress. The control bridge is a transport double;
+protected application DM publication, capability negotiation, offer/status/history
+UI and composer routing still require implementation. Current attachment routes
+continue to use their existing storage behavior. Evidence and source hashes:
+[local session acceptance](acceptance/direct-file-session-2026-12-02.json).
+
 ## References
 
 - [WebRTC data-channel API and flow control](https://www.w3.org/TR/webrtc/#rtcdatachannel)
