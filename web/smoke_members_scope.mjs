@@ -34,8 +34,20 @@ try {
     await page.goto(gateway.url, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'));
     async function createRoom(name) {
-        await page.click('#create-room-btn'); await page.type('#room-name-input', name); await page.click('#room-create-submit');
-        await page.waitForSelector('#room-create-done-btn', { visible: true }); await page.click('#room-create-done-btn');
+        // Room creation changes sidebar layout and modal focus. Wait until the
+        // background is interactive, then activate actual controls by keyboard
+        // instead of reusing a pointer position while that layout settles.
+        await page.waitForFunction(() => {
+            const button = document.getElementById('create-room-btn');
+            return button?.getClientRects().length && !button.closest('[inert]');
+        });
+        await page.focus('#create-room-btn'); await page.keyboard.press('Enter');
+        await page.waitForSelector('#room-name-input', { visible: true });
+        await page.type('#room-name-input', name); await page.keyboard.press('Enter');
+        await page.waitForSelector('#room-create-done-btn', { visible: true });
+        await page.focus('#room-create-done-btn'); await page.keyboard.press('Enter');
+        await page.waitForFunction(() => getComputedStyle(document.getElementById('room-create-modal')).display === 'none'
+            && !document.getElementById('create-room-btn').closest('[inert]'));
         await page.waitForFunction(name => document.querySelector('#room-list li.active')?.textContent.includes(name), {}, name);
         return page.$eval('#room-list li.active', row => row.id.slice(4));
     }
