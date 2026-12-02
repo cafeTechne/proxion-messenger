@@ -293,4 +293,13 @@ describe('direct file session controller', () => {
         await wait(() => h.session.snapshot().phase === 'awaiting-receipt');
         expect(h.session.snapshot().bytes).toBe(h.value.file.size); expect(channel.sent).toHaveLength(2);
     });
+    it.each(['cancel', 'decline'])('retries the exact %s control after a lost metadata acknowledgement', async kind => {
+        let confirmed = false;
+        const publish = vi.fn(async () => ({ ok: confirmed })), h = await setup({ self: bob, publish });
+        expect(await h.session[kind]()).toBe(false);
+        expect(h.session.snapshot()).toMatchObject({ phase: kind === 'cancel' ? 'cancelled' : 'declined', endPending: true });
+        confirmed = true; expect(await h.session[kind]()).toBe(true);
+        expect(h.session.snapshot().endPending).toBe(false); expect(publish).toHaveBeenCalledTimes(2);
+        expect(publish.mock.calls[0][0]).toEqual(publish.mock.calls[1][0]); expect(h.pcs).toHaveLength(0);
+    });
 });

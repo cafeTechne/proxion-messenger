@@ -30,12 +30,12 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     offer = state.offer;
     let disposed = false, operation = 0, pc = null, channel = null, timer = null, chain = Promise.resolve();
     let pumping = false, receiver = null, receivedBlob = null, committing = null, receipt = null, receiptPending = false, queued = 0;
-    let remoteDescription = null, descriptionSubmitted = false, acceptControl = null;
+    let remoteDescription = null, descriptionSubmitted = false, acceptControl = null, endControl = null, endPending = false;
     const earlyCandidates = [], localCandidates = [], seenCandidates = new Set(), issued = new Map(), waits = new Set();
     let outgoing = Promise.resolve(), localCandidateCount = 0;
     const owner = () => !disposed && current() && !!directFileControl(offer, { now: now() });
     const active = () => owner() && !finished.has(state.phase) && state.phase !== 'failed';
-    const snapshot = () => Object.freeze({ ...state, receiptPending, disposed });
+    const snapshot = () => Object.freeze({ ...state, receiptPending, endPending, disposed });
     const notify = () => { try { onState(snapshot()); } catch { /* Rendering cannot change custody. */ } };
     const report = reason => { try { onError(reason); } catch { /* Keep cleanup independent of UI. */ } };
     const local = (type, extra = {}) => { state = observeDirectFileLocal(state, { type, sessionId: state.sessionId, ...extra }); notify(); };
@@ -290,10 +290,16 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         });
     }
     async function end(kind) {
-        if (!await bound() || !owner() || finished.has(state.phase) || kind === 'decline' && (state.role !== 'recipient' || state.sessionId)) return false;
-        const control = make(kind, { reason: kind === 'decline' ? 'declined' : 'cancelled' });
-        operation++; local(kind); stopConnection(); receivedBlob = null;
-        return submit(control);
+        if (!await bound() || !owner()) return false;
+        if (!endControl) {
+            if (finished.has(state.phase) || kind === 'decline' && (state.role !== 'recipient' || state.sessionId)) return false;
+            endControl = make(kind, { reason: kind === 'decline' ? 'declined' : 'cancelled' }); endPending = true;
+            operation++; local(kind); stopConnection(); receivedBlob = null;
+        }
+        if (endControl.kind !== kind) return false;
+        const ok = await submit(endControl);
+        if (owner() && ok) { endPending = false; notify(); }
+        return ok;
     }
     function dispose() { disposed = true; operation++; receivedBlob = null; stopConnection(); notify(); }
     return { announce, accept, receive, cancel: () => end('cancel'), decline: () => end('decline'),

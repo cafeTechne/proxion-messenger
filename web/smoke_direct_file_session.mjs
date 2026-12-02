@@ -23,7 +23,7 @@ try {
     const receiver = firefox ? await puppeteer.launch({ browser: 'firefox', executablePath: firefox, headless: true, acceptInsecureCerts: true }) : chrome;
     if (receiver !== chrome) browsers.push(receiver);
     pages = await Promise.all([chrome, receiver].map(async browser => (await browser.createBrowserContext()).newPage()));
-    let loseReceiptAck = false;
+    let lostAckKind = null;
     for (let index = 0; index < pages.length; index++) {
         const page = pages[index];
         page.on('pageerror', error => errors.push(error.message));
@@ -31,8 +31,8 @@ try {
         await page.exposeFunction('sessionProbePublish', async (id, text) => {
             const prior = texts.get(id); assert.ok(!prior || prior === text, 'Control retry must preserve exact text');
             if (!prior) { texts.set(id, text); queue.push({ index: 1 - index, text }); }
-            if (index === 1 && loseReceiptAck && text.includes('"kind":"receipt"')) {
-                loseReceiptAck = false; return { accepted: false, id };
+            if (index === 1 && lostAckKind && text.includes('"kind":"' + lostAckKind + '"')) {
+                lostAckKind = null; return { accepted: false, id };
             }
             return { accepted: true, id };
         });
@@ -114,7 +114,7 @@ try {
         assert.ok(sender.peak <= 65536, 'Actual browser send buffer must stay bounded'); assert.equal(sender.media, 0);
     }
     step = 'bounded byte flow and lost receipt acknowledgement';
-    let offer = await prepare(); loseReceiptAck = true;
+    let offer = await prepare(); lostAckKind = 'receipt';
     assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.accept()), true);
     let states = await drainUntil(states => states[0].delivered && states[1].received);
     assert.equal(states[1].receiptPending, true); await checkBytes(offer);
@@ -144,9 +144,13 @@ try {
     assert.equal(states[0].delivered, false); assert.equal(states[1].received, false);
     await prepare({ holdSource: true }); await pages[1].evaluate(() => window.sessionProbe.session.accept());
     await drainUntil(states => states.every(state => state.phase === 'transferring'));
-    assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.cancel()), true);
+    lostAckKind = 'cancel';
+    assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.cancel()), false);
     states = await drainUntil(states => states.every(state => state.phase === 'cancelled'));
     assert.equal(states[0].delivered, false); assert.equal(states[1].received, false);
+    assert.equal(states[1].endPending, true);
+    assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.cancel()), true);
+    assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.snapshot().endPending), false);
     await pages[0].evaluate(() => window.sessionProbe.releaseSource());
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(await pages[1].evaluate(() => window.sessionProbe.commits), 0);

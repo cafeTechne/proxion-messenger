@@ -84,6 +84,11 @@ These are live-session recovery rules. Persisted range resume, session restorati
 pending receipt discovery, durable cancellation and retention/reselection UI
 remain milestone 3. Complete device loss remains [GAP-06](remediation/GAP-06.md).
 
+Cancellation and decline stop local activity immediately. If their metadata
+acknowledgement is lost, `endPending` remains visible in the session snapshot.
+Repeating the same action retries its original control ID/text rather than making
+a new cancellation or reviving the transfer.
+
 ## Local browser journey
 
 `npm run smoke:direct-file-session` exercises the actual controller, framing,
