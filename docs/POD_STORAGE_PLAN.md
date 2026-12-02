@@ -2,6 +2,11 @@
 
 Status: completed_local. Stages 1, 2, and 3 are implemented and locally verified.
 
+Architecture follow-up: new attachments should use pods for control metadata and
+transfer file bytes between user devices. The [direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
+defines that planned replacement. The completed work below covers current pod
+storage behavior and existing files; it does not implement direct file delivery.
+
 ## Outcome
 
 Show what the provider actually reports about the signed-in pod's capacity,

@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Test room/member/DM event ownership before extracting host event handlers, then test durable gateway friend-request delivery/restart contracts. Existing external/design gaps remain separate.",
+  "next_action": "Begin milestone 1 in docs/DIRECT_FILE_TRANSFER_ROADMAP.md: audit payload paths, define the transfer and custody schemas, and add metadata-only pod publication tests. Keep the earlier event-ownership and durable friend-request review queued in direct_file_transfer_roadmap.remaining_bug_review. Existing external/design gaps remain separate.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2163,5 +2163,15 @@
     ],
     "all_current_required_cases_passed": true,
     "initial_failures_retained": true
+  },
+  "direct_file_transfer_roadmap": {
+    "status": "planned",
+    "priority": "high",
+    "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+    "target": "Pods carry bounded control metadata; authorized user devices exchange attachment bytes directly.",
+    "first_milestone": "Versioned transfer/receipt/availability contract and tests that prevent file payloads entering pod control records.",
+    "legacy_policy": "Keep existing attachments readable and prepared transfers recoverable; explicit migration/cleanup only.",
+    "remaining_bug_review": "Test room/member/DM event ownership before extracting host event handlers, then test durable gateway friend-request delivery/restart contracts. Existing external/design gaps remain separate.",
+    "implementation_started": false
   }
 }

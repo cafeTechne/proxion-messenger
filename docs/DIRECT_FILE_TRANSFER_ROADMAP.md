@@ -1,0 +1,236 @@
+# Direct file transfer with pod rendezvous
+
+Status: planned. High-priority architecture follow-up requested after the pod
+storage work. The current browser attachment routes still upload chunks to pods;
+this roadmap specifies their replacement, not an already shipped capability.
+
+## Outcome and scope
+
+Use Solid pods to exchange small, authenticated file offers, availability and
+connection information. Transfer attachment bytes between authorized user devices
+over encrypted WebRTC data channels. Cover documents, images, GIFs, recorded voice
+notes and derived previews. Encoding a file as JSON, base64 or encrypted content
+does not turn its payload into metadata.
+
+Build a separate transfer service with resumable local state. Reuse verified
+identity, receipt and connection primitives, keeping `main.js` as composition and
+UI wiring. File delivery has an independent lifecycle from voice calls. The
+existing text-message storage model is a separate concern.
+
+## Current paths
+
+| Path | Current behavior | Planned role |
+| --- | --- | --- |
+| `web/room-attachments.js`, `web/room-media.js` | Shared chunks are posted to the room owner's pod | Versioned room offers and direct device transfers |
+| `web/dm-attachments.js`, `web/dm-media.js` | Encrypted chunks are stored on the sender's pod | Protected offer/key metadata and direct delivery |
+| `web/filetransfer.js` | Bytes travel through gateway commands and relay routes | Compatibility adapter; audit each byte route before reuse |
+| `web/native-media-*.js`, `web/dm-outbox.js` | Prepared bytes, gateway custody, receipts and recovery | Reuse proven ownership and receipt contracts where compatible |
+| `web/voice.js`, `web/webcalls.js`, `web/callsec.js`, `web/connectivity.js` | WebRTC media, verified signaling and ICE configuration | Shared primitives for a separate data-only connection |
+| `web/asset-inventory*.js`, `web/asset-cleanup.js` | Review and cleanup of stored room files | Legacy management during and after migration |
+
+The completed storage meter and refusal handling remain useful for messages,
+bounded control records and existing files. They do not implement direct delivery.
+
+## Data placement contract
+
+| Data | Location | Constraints |
+| --- | --- | --- |
+| Transfer ID, version, identities, recipient scope and expiry | Authenticated messages or pod rendezvous records | Bounded schemas, deduplication and expiration |
+| Name, size, MIME, digest and file-key capability | Recipient-protected offer metadata | Document visibility; never put plaintext keys in public pod records |
+| Connection negotiation and ICE candidates | Recipient-bound signaling | Short lifetime and bounded candidate count |
+| Coarse source availability | Small, scoped availability leases | A hint to try a source, not proof of possession or delivery |
+| File bytes, encrypted chunks, thumbnails and generated previews | Endpoint storage and the data channel | No pod payload resources in the new protocol |
+| Detailed progress, verified chunk map and prepared ciphertext | Local transfer store | Account/device scoped; no per-chunk pod updates |
+| Completion receipt | Local journal and bounded control metadata | Exact transfer, recipient and verified file identity |
+
+Give typed control publication and byte transport separate APIs. The pod writer
+must not accept arbitrary attachment bodies. Audit decoded control schemas and
+network requests: a size limit alone cannot prove that an encrypted or small file
+was not hidden inside a metadata envelope.
+
+## Proposed flow
+
+```mermaid
+sequenceDiagram
+    participant S as Sender device
+    participant P as Solid pod rendezvous
+    participant R as Recipient device
+    S->>S: Retain source and prepare transfer identity
+    S->>P: Publish bounded protected offer
+    R->>P: Discover and accept offer
+    S->>P: Exchange verified connection metadata
+    R->>P: Exchange verified connection metadata
+    S->>R: Encrypted chunks over WebRTC data channel
+    R->>R: Verify and commit bytes and readable history
+    R-->>S: Exact durable completion receipt
+    S->>S: Apply source-retention policy
+```
+
+1. Freeze a transfer identity and retain its source or recoverable local handle
+   before advertising it. Bind the offer to the conversation, account, sender
+   device and recipients. Keep existing size limits until larger-file streaming
+   has separate implementation and evidence.
+2. Deliver a versioned offer through the authenticated message route. Acceptance
+   follows an explicit action or documented per-contact policy. Receiving an
+   offer does not imply accepting an unbounded download or serving it to others.
+3. Establish a data-only `RTCPeerConnection` without requesting microphone or
+   camera access. Bind its signaling and connection identity to the offer and
+   accepted device. Transfers must coexist with calls and screen sharing.
+4. Send bounded chunks with sequence identifiers, negotiated message limits and
+   flow control using `bufferedAmount` and `bufferedAmountLowThreshold`. Bind
+   verified chunks and the final digest to the protected manifest. Reuse reviewed
+   encryption primitives with a documented key/nonce design.
+5. Save verified progress locally and request only missing ranges after an
+   interruption. Resume against the exact same source identity and preserve
+   prepared keys/ciphertext and ratchet ownership.
+6. Confirm delivery after the recipient verifies the complete file, durably
+   commits bytes and readable history, and returns the matching receipt. Pod
+   acceptance, an open channel and transport acknowledgements are distinct states.
+
+## Availability without pod file hosting
+
+Use a small source catalog. The sender, followed by recipient devices that
+explicitly agree to retain and serve a verified copy, can advertise short-lived
+leases. A downloader can try an authorized online source and resume from another
+eligible source holding the same exact content.
+
+- Start with the original sender. Add alternative sources after single-source
+  custody and authorization pass their tests.
+- Keep discovery private to the intended conversation. A content digest is an
+  integrity identifier, not permission to fetch a file.
+- Track progress and completion per recipient/device in rooms. One completed
+  download does not establish delivery to every member.
+- Retaining a received file and agreeing to serve it are distinct choices.
+  Explain device storage use and removal of the last known source.
+- If all devices with the bytes are offline, show **Waiting for a source**.
+  If the only source is deleted or lost, show **Source unavailable** and allow
+  exact-file reselection or a new transfer.
+- Metadata and keys cannot recreate missing bytes. A closed or suspended browser
+  must not be presented as an always-online source. An optional always-on
+  user-owned device is a later source capability, not an assumed service.
+
+Tie retention and recovery to [GAP-06](remediation/GAP-06.md). Keep complete
+device-loss recovery open until its separate format and restore design is built.
+
+## Network policy
+
+Prefer a direct ICE candidate pair and inspect the selected route before labeling
+a transfer **Direct**. Some networks require a relay to connect peers.
+
+The initial policy is direct-only unless an explicit file-transfer relay policy
+is configured. Optional TURN can forward live encrypted packets without providing
+durable file hosting. Review its operator, bandwidth and configuration requirements
+before enabling it. Label that path **Relayed**. Existing call relay settings are
+inputs to review, not automatic permission to change file-transfer policy.
+
+When no allowed route exists, preserve the transfer and explain that it is waiting
+for a connection. The new protocol must not fall back to uploading file bytes to
+a pod or a content-storing relay.
+
+## Implementation sequence
+
+### 1. Protocol and ownership contract
+
+- [ ] Inventory every payload path, including inline files, voice notes, GIFs,
+  previews, history, export, retries and compatibility routes.
+- [ ] Specify versioned offers, acceptance, source leases, signaling, cancellation
+  and receipts, with size/expiry limits and provider-visible information.
+- [ ] Define account/device/conversation binding and local retention ownership.
+  Start with browser DM keys; specify room recipient/device key distribution.
+- [ ] Add executable invariants that reject payload bodies in the new pod control
+  publisher, including encrypted/inline files and binary-derived previews.
+- [ ] Test state transitions and crash/replay behavior before changing composers.
+  Preserve existing prepared sends and their exact ciphertext.
+
+Exit: a reviewable protocol and executable metadata-only publication contract.
+
+### 2. Browser DM direct-transfer prototype
+
+- [ ] Implement small modules for rendezvous, sessions, framing, state and local
+  storage. Reuse verified signaling and ICE settings through explicit adapters.
+- [ ] Handle connection collisions, refused offers, timeouts and cancellation.
+- [ ] Transfer exact bytes between two signed-in browsers without an active call
+  or microphone permission; exercise backpressure and receiver storage refusal.
+- [ ] Show waiting, connecting, transferring, verifying, saved, declined and failed
+  states. Delivery completion follows the durable recipient receipt.
+
+Exit: a real browser DM journey transfers exact bytes with only allowed metadata
+on the pod. An incompatible peer receives a clear capability message.
+
+### 3. Resume and source retention
+
+- [ ] Persist source ownership, verified chunk ranges and receipts. Define quota,
+  eviction and file-reselection behavior for each supported browser.
+- [ ] Recover from reload, dropped connections and lost acknowledgements without
+  repeating ratchet advancement or recording a second delivered attachment.
+- [ ] Resume missing bytes and refuse changed files or mismatched receipts.
+- [ ] Add optional recipient source leases and failover after explicit consent,
+  with bounded connections and local retention controls.
+
+Exit: interruption and failover preserve one verified file per recipient. Linked
+metadata is never interpreted as a recoverable copy of absent bytes.
+
+### 4. Solid room distribution
+
+- [ ] Bind sessions to signed room identity, sender, intended recipient and current
+  membership authority. Resolve the room file-key distribution contract.
+- [ ] Add bounded fanout and authorized source selection. A slow member must not
+  exhaust other participants' buffers or connections.
+- [ ] Define late-join/history eligibility and membership/expiry changes. Stop
+  future serving when authorization ends; downloaded copies remain with recipients.
+- [ ] Verify joins, removals, room deletion and reload during file transfers,
+  calls and screen sharing. Keep receipts per recipient/device.
+
+Exit: room files transfer between authorized devices without room-owner pod payload
+growth, including waiting recipients and disappearing sources.
+
+### 5. Native compatibility and existing attachments
+
+- [ ] Negotiate the transport with native and cross-mode peers. Audit gateway
+  custody, ratchet holds, inline offers and linked-device behavior before mapping
+  them to new receipts and ownership rules.
+- [ ] Make the new route the supported default after its required modes pass.
+  Unsupported peers must not trigger a hidden new legacy pod upload.
+- [ ] Keep existing pod-backed files readable during migration. Provide explicit
+  re-sharing and cleanup without automatic deletion or signed-history rewriting.
+- [ ] Update capability descriptions, pending-send controls, storage guidance,
+  locale keys, service-worker assets and availability wording.
+
+Exit: current and legacy files have explicit behavior, existing prepared sends
+remain recoverable, and new supported transfers meet the no-pod-payload contract.
+
+### 6. Acceptance and rollout
+
+- [ ] Unit tests: schema limits, ownership, duplicate/out-of-order frames,
+  integrity, backpressure, commit/receipt rules and metadata expiry.
+- [ ] Two-browser journeys: exact files, voice notes and GIFs; decline, cancellation,
+  offline recipient, source disappearance, reload/resume and local storage failure.
+- [ ] Room journeys: multiple recipients, late joins, membership changes, source
+  failover and concurrent voice/screen activity.
+- [ ] Compatibility: old/new clients, native/cross-mode delivery, linked devices,
+  stored pod-backed history and existing restart/exact-ciphertext regressions.
+- [ ] Audit every pod-bound write. Attachment byte growth belongs to the data
+  channel and endpoint stores; control records stay bounded and do not update
+  once per file chunk.
+- [ ] Automated Chromium/Firefox checks, followed by recorded physical iOS,
+  macOS/Linux and separate-network evidence. Exercise direct success, direct-only
+  connection failure and explicitly configured relay behavior.
+- [ ] Ship modes with passing acceptance and publish actual availability,
+  retention, compatibility and network behavior.
+
+## Completion criteria
+
+New supported attachments use metadata-only pod records and encrypted device
+transfers. Interrupted work resumes from retained exact bytes. Unavailable sources
+remain visibly unavailable, and every delivered indication has a durable recipient
+receipt. Existing attachments remain readable until explicitly removed. Physical
+device/network evidence and complete device-loss recovery keep separate statuses.
+
+## References
+
+- [WebRTC data-channel API and flow control](https://www.w3.org/TR/webrtc/#rtcdatachannel)
+- [RFC 8831: WebRTC data channels](https://www.rfc-editor.org/rfc/rfc8831.html)
+- [RFC 8656: TURN and networks that require a relay](https://www.rfc-editor.org/rfc/rfc8656.html)
+- [Current capabilities](CAPABILITIES.md)
+- [Completed storage work](POD_STORAGE_PLAN.md)
+- [Remaining custody/recovery design](remediation/GAP-06.md)

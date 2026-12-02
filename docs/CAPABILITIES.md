@@ -5,6 +5,11 @@ records the earlier baseline; [remediation progress](remediation/PROGRESS.json)
 records fixes and outstanding acceptance. A locally tested path does not establish
 deployment, provider, physical-device or packaged-release signoff.
 
+The planned attachment architecture uses pods for control metadata and transfers
+file bytes between authorized devices. See the [direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
+for protocol, availability, migration and acceptance work. The table below records
+current behavior; browser attachments still use pod-hosted chunks today.
+
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |
 | Sign-in and persistence | Solid account; pod memberships restored after reload | Solid account; encrypted protocol state and history also depend on this browser | Local identity and gateway storage; optional pod backing |
