@@ -1,6 +1,6 @@
 # Pod capacity, full-storage recovery, and cleanup
 
-Status: implementation complete in stages 1, 2, and 3. Final shared regression verification is in progress.
+Status: completed_local. Stages 1, 2, and 3 are implemented and locally verified.
 
 ## Outcome
 
@@ -150,3 +150,12 @@ requires a strong ETag; unsupported/unversioned files stay read-only. Downloadin
 one stored chunk or exporting a transcript does not back up a complete attachment.
 The actual solidcommunity.net account limits, physical-device behavior and full
 key/media backup or provider migration are separate from this local implementation.
+
+- Final acceptance: 3,584 frontend tests pass in normal and shuffled order (72 additional
+  regressions, 70 optional skips); all 22 live Solid tests and all 48 required browser
+  cases pass with no required skips. Lint, localization, contrast, spacing, type,
+  inline-style, JS-color, authentication provenance and static build checks pass.
+  Product commit: `a30cbef96f4087cca4a83f82d731e1bc7824e28f`. Evidence and file
+  digests: [storage acceptance](acceptance/pod-storage-2026-12-01.json). Raw local
+  logs, including the earlier fixture/layout failures, remain in
+  `artifacts/pod-storage/`. No production pod was filled or modified.

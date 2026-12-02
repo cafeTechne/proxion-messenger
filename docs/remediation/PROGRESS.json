@@ -2151,5 +2151,17 @@
     ],
     "all_current_required_cases_passed": true,
     "initial_failures_retained": true
+  },
+  "pod_storage_followup": {
+    "commit": "a30cbef96f4087cca4a83f82d731e1bc7824e28f",
+    "record": "docs/acceptance/pod-storage-2026-12-01.json",
+    "plan": "docs/POD_STORAGE_PLAN.md",
+    "stages": [
+      1,
+      2,
+      3
+    ],
+    "all_current_required_cases_passed": true,
+    "initial_failures_retained": true
   }
 }

@@ -1,0 +1,190 @@
+{
+  "status": "completed_local",
+  "client_date": "2026-12-01",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-02T01:50:38.348522+00:00",
+  "product_commit": "a30cbef96f4087cca4a83f82d731e1bc7824e28f",
+  "plan": "docs/POD_STORAGE_PLAN.md",
+  "scope": [
+    "provider-reported capacity with explicit unknown states",
+    "Solid browser destination storage refusals and bounded retry recovery",
+    "browser-only versioned own-room stored-file download and conditional cleanup"
+  ],
+  "tests": {
+    "frontend_passed": 3584,
+    "frontend_optional_skipped": 70,
+    "frontend_added_since_contact_followup": 72,
+    "shuffled_seed": 93714,
+    "live_solid_passed": 22,
+    "required_browser_passed": 48,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 17,
+      "cross_gateway": 8,
+      "native": 3,
+      "pod_required": 9,
+      "pod_acp": 6,
+      "pod_session": 5
+    }
+  },
+  "evidence": {
+    "frontend": {
+      "path": "artifacts/pod-storage/frontend-final.log",
+      "sha256": "7eb0e79494bbcde564bed0949b15e5a9be39ab643cf0ee5855cf8911e32a9e5c",
+      "bytes": 277
+    },
+    "frontend_shuffled": {
+      "path": "artifacts/pod-storage/frontend-shuffled.log",
+      "sha256": "0a6e9396e4ba891e4161363a0f24a26667bc528b394135bc7c87b510eb2c93b8",
+      "bytes": 315
+    },
+    "live_solid": {
+      "path": "artifacts/pod-storage/live-solid.log",
+      "sha256": "8843a15ae75512923b9e8c65bfc3420214abe1488e2b98ac79c6af1887744a27",
+      "bytes": 239
+    },
+    "ui": {
+      "path": "artifacts/pod-storage/ui-final.log",
+      "sha256": "f7d8b3af41b3eef7a352afc79e38ec858a647d43896510d20d073508ed36be89",
+      "bytes": 942
+    },
+    "cross_gateway": {
+      "path": "artifacts/pod-storage/cross-gateway.log",
+      "sha256": "f78808c1de5f1bae8c8d12387c0c6580a53fb27fe419d0168a7d9586553095a6",
+      "bytes": 461
+    },
+    "native": {
+      "path": "artifacts/pod-storage/native.log",
+      "sha256": "1941e8af06abb3dd974297152a6857749e846966bda6eeaf237fb8227218e058",
+      "bytes": 203
+    },
+    "pod_required": {
+      "path": "artifacts/pod-storage/pod-required-final.log",
+      "sha256": "b7e82f1af0000ef0df4eb9f7ed9e0d213facf321989ff31ad51dffa4ab4dd7a9",
+      "bytes": 518
+    },
+    "pod_acp": {
+      "path": "artifacts/pod-storage/pod-acp.log",
+      "sha256": "a63431cfc41fb899da785f60f4ccfd61461e819322502e0d0b64c0467d6a347c",
+      "bytes": 356
+    },
+    "pod_session": {
+      "path": "artifacts/pod-storage/pod-session.log",
+      "sha256": "1fface85f84f983b6b8f670ff427cd285ec96ded3a180642c42a90727ba7e2ec",
+      "bytes": 302
+    },
+    "storage_journey_final": {
+      "path": "artifacts/pod-storage/journey-verified.log",
+      "sha256": "c5358df7b95cd50a4fe908008a34b9ab1c46234ae3b65857b1023c1a3539c0fb",
+      "bytes": 249
+    },
+    "account_journey_final": {
+      "path": "artifacts/pod-storage/account-final.log",
+      "sha256": "b5f4c7c1a0252cfffb54aa641c86be964ad3733e1bee5f2fa3cb15be7fb43865",
+      "bytes": 569
+    },
+    "pseudo_reflow": {
+      "path": "artifacts/pod-storage/pseudo-final.log",
+      "sha256": "bfe202732cf546ef67e61eb0f1af6370f2c624a7bcf3b7b1f4e3cd4ae55f7093",
+      "bytes": 2360
+    },
+    "lint": {
+      "path": "artifacts/pod-storage/lint-final.log",
+      "sha256": "27caafb5a9b9a4cb7e073f7878522379bb412fdc0d5777246af28e78abfdb3b1",
+      "bytes": 2252
+    },
+    "locales": {
+      "path": "artifacts/pod-storage/i18n-final.log",
+      "sha256": "69bf0f3cd01aa6d52fb23c384fe413f37ed1aa4b8adf6742f898e67625e641e7",
+      "bytes": 1123
+    },
+    "contrast": {
+      "path": "artifacts/pod-storage/contrast.log",
+      "sha256": "2f3bf555d8198955ddea3ed3c8b480a4215c1325958b9855a3a13b8bf7b52c50",
+      "bytes": 16506
+    },
+    "spacing": {
+      "path": "artifacts/pod-storage/spacing.log",
+      "sha256": "b94ce9d6173b70d938bac0c1575c428904b1689a1a82b5c30fb54449479dca48",
+      "bytes": 78
+    },
+    "type": {
+      "path": "artifacts/pod-storage/type.log",
+      "sha256": "b37ede80349f52dff27cff9909002d7667712154d8cee2783434d33f4cfafcc8",
+      "bytes": 101
+    },
+    "inline-styles": {
+      "path": "artifacts/pod-storage/inline-styles.log",
+      "sha256": "68939cec382e8c6b836d1dc8d0aefb1811cf0088968132324c4ee19147c83b8b",
+      "bytes": 89
+    },
+    "js-colors": {
+      "path": "artifacts/pod-storage/js-colors.log",
+      "sha256": "fc4c9e55974a5cdf580a20b6ee15aeab04f5175b3f1b914f8d936535490ab87c",
+      "bytes": 50
+    },
+    "authn": {
+      "path": "artifacts/pod-storage/authn.log",
+      "sha256": "fd020667b5ef5dee954e1fa14f706d568c3684a7688bd98d48dd0b771d0bffb8",
+      "bytes": 58
+    },
+    "build-final": {
+      "path": "artifacts/pod-storage/build-final.log",
+      "sha256": "e205a13a588df111a57af6f4aca7493a2c4522f9393aa34036df108e8ea76772",
+      "bytes": 74
+    }
+  },
+  "product_files_sha256": {
+    "web/asset-cleanup.js": "64fa7fb97f9ba962cdbf1eb3b7cc4b0afc521f8425fb44cabce20b1f27ef839a",
+    "web/asset-cleanup.test.js": "ca82c43fa349b3009899f15f99f2fab9d0647bf48183c7d8613a1539ec40411f",
+    "web/asset-inventory-ui.js": "a9ecfb869f4a8fa3e9313502807743c2208eb806226ae2f18458ec058d6e944d",
+    "web/asset-inventory-ui.test.js": "29e261da50b5e0a5d5f2641d7ed0057901997919f2a00b9aae056262049699a0",
+    "web/asset-inventory.js": "2a4d427ba6cb398b6124daf95b81709215817d384d2ffacf3eebafe282e97487",
+    "web/eslint.config.mjs": "7d7c09e13ae93151b088f5c3111ec287bf014095482862fcfb6d5188e4773acf",
+    "web/index.html": "fa465074385a123847a029e107f69e0dd151ad8d4b4acda9599090ad949afeba",
+    "web/locales/de.json": "450b455bb381bf71450c27dc91f07ed316815c8a0e39e03a3c783c06d0cd79e7",
+    "web/locales/en.json": "4ff56e700bcd49eb55ed35799abd03ba91009d24128bdcaf4a05f2da10374f66",
+    "web/locales/es.json": "4a5bb816eef7c53b7dc89187d9de3c82dac369b6594c593c99b10ba11e6da6f9",
+    "web/locales/fr.json": "1c534bd4703e5731f0d32e8cb8a3869f6945f6dce5c9a4bb7399a323d0985066",
+    "web/locales/qps.json": "794a96f7f670af7b6e77f4794916c0818efe260d45cbd9047a1c6a52f593609c",
+    "web/locales/uk.json": "3b484252631dc27f8dc9df71a5f7faec33dabbf039fa95d150634a1443a9b6ed",
+    "web/main-room-access.test.js": "485678ef449a3111b84e9087d3c5f92f66e5f0e15e649c1e024385b9b724dc99",
+    "web/main.js": "cdd3f9377f00cfcb84c769415a33f5eb3d6bdad430c2917bfc6d82a4a2c3ab04",
+    "web/package.json": "e40d64005d4f178a6ee3d304421b01b1b8e8990b1fc6d0e554f0b9a445dfa45b",
+    "web/pod-capacity-ui.js": "60ebaa82b9261c1994d77a1084d9776ce24cacc63936f34b488a141aa4756fa4",
+    "web/pod-capacity.js": "cf361f7db2d1e987afbc74edb893390652f3c8651bab71122cf36a29aba75798",
+    "web/pod-capacity.test.js": "989b9a532c6d0d8de2a068579500a23a5da170e1a22c5765872ec5239aed0716",
+    "web/pod-storage.js": "eeda37568be0c2ac5e139dc69a79f1abe2a52be8611e1c256ea79cdc30c561f5",
+    "web/pod-storage.test.js": "80a717a0dadafa1aa0884116cd0cd61e8d707fc781e5f7bab1942ffb7d5f8160",
+    "web/podhealth.js": "a9c0599b6a45058b3bbed1d42d9f4660d1fe3c289b956f494f00b134225280c7",
+    "web/podqueue.js": "0050301ba1678fe909b01b9635d67ca009989986d6678601a2b4b7a530f40390",
+    "web/podqueue.test.js": "25db185daac2190d6f15b7e59f8f4d4ef004eb790cee57aedc3a2a85b965496e",
+    "web/scripts/run-smokes.mjs": "10297f01544330530121a2f3c59c784e8912dc18e8556c0c6d68b49a7ccd13bc",
+    "web/send-status.js": "45e8a84a88192e5bc09e2c5af9c4370b3fed46a642d2e057b528305044d7b31d",
+    "web/send-status.test.js": "1d5cdead319dd6918645dc283987f1fc425522004c7e91b1f1d17947b04e149f",
+    "web/smoke_pod_storage.mjs": "65f95757f28df662aa9d8eb227c71eab1890d9e820a479bb1063079b309d4784",
+    "web/status-banners.js": "69c6ae83b2a4d295141d80703253765ff26605ea8accbb25dfdaf6f46903937c",
+    "web/style.css": "b1845320069ff345cd7296cc8cd6b40dc65c71037e2f8d023f070c64f73f0fcf",
+    "web/sw-cache.test.js": "3f472824078b9351a518196d5ac8d20d3dd8ef5fab3d86823407cfd49dd36245",
+    "web/sw.js": "9ebcf27051594660bbe283f44b58f55a9758b2a7fe389c6fc19b88c021e0824a"
+  },
+  "limits": [
+    "Live solidcommunity.net account quotas were not inspected. Provider defaults are not account measurements.",
+    "No production writes, deployment, provider migration or automatic deletion.",
+    "Gateway file inventory remains read-only and bridge capacity metadata may be unavailable.",
+    "Unknown, unsupported or refused capacity metadata stays unknown.",
+    "Stored chunk downloads and transcript exports are not full attachment or key backups.",
+    "Physical iOS/macOS/Linux device checks remain separate; 11 existing partial draft locales retain English fallback."
+  ],
+  "initial_runs": [
+    "Initial browser fixture attempts used a nonexistent room field and incomplete metadata preflight; corrected to the real room invite and credentialed CORS. Keyboard activation removes a scrolling-coordinate race.",
+    "The initial shared UI run caught the storage banner being visible before refusal and overflowing narrow layouts. Corrected; final UI and pseudo runs pass.",
+    "The initial sandboxed frontend run could not start required subprocesses. The unrestricted local test run passes; the updated room-write source harness now names the retained-write dependency."
+  ],
+  "historical_attempts_directory": "artifacts/pod-storage/",
+  "raw_archive": {
+    "path": "artifacts/pod-storage-a30cbef.tar.gz",
+    "sha256": "be98f94f14cf614dbd76a70b4a092f20929c4e1bc9ffe77429eb95a6a34315d2",
+    "bytes": 591453
+  }
+}
