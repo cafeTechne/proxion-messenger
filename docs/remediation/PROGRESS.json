@@ -2178,6 +2178,9 @@
     ],
     "next_milestone": 2,
     "contract": "docs/DIRECT_FILE_PROTOCOL.md",
-    "verification_status": "final_shared_regressions_in_progress"
+    "verification_status": "completed_local",
+    "product_commit": "d331f7632e1d1603fb2543bcab4fcf9bc6005231",
+    "record": "docs/acceptance/direct-file-protocol-2026-12-02.json",
+    "all_current_required_cases_passed": true
   }
 }

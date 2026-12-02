@@ -1,9 +1,10 @@
 # Direct file transfer with pod rendezvous
 
-Status: in progress. Milestone 1 foundations are implemented; shared verification
-is in progress. The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas,
-custody, source audit and the boundary to application integration. The current browser attachment routes still upload chunks to pods;
-this roadmap specifies their replacement, not an already shipped capability.
+Status: in progress. Milestone 1 is complete locally; milestone 2 is next.
+The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
+source audit and the boundary to application integration. The current browser
+attachment routes still upload chunks to pods; this roadmap specifies their
+replacement, not an already shipped capability.
 
 ## Outcome and scope
 
@@ -226,6 +227,23 @@ transfers. Interrupted work resumes from retained exact bytes. Unavailable sourc
 remain visibly unavailable, and every delivered indication has a durable recipient
 receipt. Existing attachments remain readable until explicitly removed. Physical
 device/network evidence and complete device-loss recovery keep separate statuses.
+
+## Milestone 1 verification, December 2, 2026
+
+The protocol, local custody, control outbox and completion model are checkpointed
+in `d331f76`. Added 81 frontend regression tests. All 3,665 frontend tests pass in
+normal and shuffled order, with 70 optional skips. All 29 required browser cases
+pass: 18 UI, 8 cross-gateway and 3 native recovery cases.
+
+The data-only interoperability probe passes between Chromium contexts and from
+Chromium to Firefox. It exposed Firefox direction attributes rejected by the
+initial codec. Reset tests also found omitted media databases and empty database
+shells that prevented later initialization; both lifecycle issues are fixed.
+
+This probe does not exercise the application's protected DM route. Milestone 2
+must connect the session controller and DM adapter, then prove a real signed-in
+file journey uses no pod payload writes. Evidence, hashes and remaining limits:
+[local acceptance record](acceptance/direct-file-protocol-2026-12-02.json).
 
 ## References
 

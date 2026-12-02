@@ -163,3 +163,8 @@ controller, then verify actual signed-in file sending without pod payload writes
 For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
 executable before running the smoke. Firefox data-only `sendrecv` SDP attributes
 are supported; audio/video media lines remain refused.
+
+Milestone 1 local verification is recorded in the
+[December 2 acceptance record](acceptance/direct-file-protocol-2026-12-02.json),
+including source hashes, final test counts, both browser probe variants and the
+remaining application integration boundaries.

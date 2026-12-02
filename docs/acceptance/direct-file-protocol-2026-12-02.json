@@ -1,0 +1,172 @@
+{
+  "status": "completed_local",
+  "client_date": "2026-12-02",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-02T14:30:03.924942+00:00",
+  "product_commit": "d331f7632e1d1603fb2543bcab4fcf9bc6005231",
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_PROTOCOL.md",
+  "completed_milestones": [
+    1
+  ],
+  "next_milestone": 2,
+  "scope": [
+    "Bounded version-1 metadata schemas and recipient/device/conversation binding",
+    "Durable local source custody and exact pending/submitted control publication",
+    "Pure transfer completion state model with authenticated receipt and local commit boundaries",
+    "Real data-only browser interoperability probe and full local-reset lifecycle fixes"
+  ],
+  "tests": {
+    "frontend_passed": 3665,
+    "frontend_optional_skipped": 70,
+    "frontend_added_since_pod_storage": 81,
+    "shuffled_seed": 93714,
+    "focused_passed": 84,
+    "required_browser_passed": 29,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 18,
+      "cross_gateway": 8,
+      "native": 3
+    },
+    "data_channel_probe_variants": [
+      "Chromium to Chromium",
+      "Chromium to Firefox"
+    ],
+    "recovery_journey_final": "passed",
+    "quality_gates": [
+      "lint",
+      "i18n",
+      "authentication bundle provenance",
+      "static build",
+      "inline styles",
+      "JavaScript colors"
+    ],
+    "existing_partial_locale_warnings": 11
+  },
+  "evidence": {
+    "frontend": {
+      "path": "artifacts/direct-file-protocol/frontend-final.log",
+      "sha256": "4425c9f110c01fac36f82e384491427da3982bb3d35f3151002aa6ffaba0cbf3",
+      "bytes": 277
+    },
+    "frontend_shuffled": {
+      "path": "artifacts/direct-file-protocol/frontend-shuffled-final.log",
+      "sha256": "451f19e8a2a20b39805f4adc72de7fc8232de1d05e3d043a114035d1b8481ddd",
+      "bytes": 315
+    },
+    "focused": {
+      "path": "artifacts/direct-file-protocol/focused-final.log",
+      "sha256": "e6a2e466db60ba463820fa96510d411bffc3d775ab0cd8dd1b843e1329dde127",
+      "bytes": 237
+    },
+    "ui": {
+      "path": "artifacts/direct-file-protocol/ui.log",
+      "sha256": "25a58d93941c597326febac219973bbb9d599b9964b527ecf3c6370b4ee12cf2",
+      "bytes": 997
+    },
+    "cross_gateway": {
+      "path": "artifacts/direct-file-protocol/cross-gateway.log",
+      "sha256": "81fee5a8cc09f41f97d431c1b3d3177e1b76088bc51259e2b6bbb8768b8fbe31",
+      "bytes": 461
+    },
+    "native": {
+      "path": "artifacts/direct-file-protocol/native.log",
+      "sha256": "17f75cf788dea2cb85b0077bce458ec48365303e2ef2f36b26928e1f80474b15",
+      "bytes": 203
+    },
+    "chromium_data_channel_probe": {
+      "path": "artifacts/direct-file-protocol/chrome-verified.log",
+      "sha256": "9dcfdcf45f5e1c86a4a2b0f19df0d3070e170e3d971d562c6ddffe2d7a310bd9",
+      "bytes": 238
+    },
+    "chromium_to_firefox_data_channel_probe": {
+      "path": "artifacts/direct-file-protocol/firefox-verified.log",
+      "sha256": "9dcfdcf45f5e1c86a4a2b0f19df0d3070e170e3d971d562c6ddffe2d7a310bd9",
+      "bytes": 238
+    },
+    "recovery_journey_final": {
+      "path": "artifacts/direct-file-protocol/recovery-final.log",
+      "sha256": "0fa29d276ff59647e268122a0bf1f8d9e5eca6109d399b29310b7579baf02580",
+      "bytes": 379
+    },
+    "lint": {
+      "path": "artifacts/direct-file-protocol/lint-final.log",
+      "sha256": "043ca1834ba22015d5325223426912334e9052d80947dad799352ff1e54b87b4",
+      "bytes": 2340
+    },
+    "locales": {
+      "path": "artifacts/direct-file-protocol/i18n.log",
+      "sha256": "69bf0f3cd01aa6d52fb23c384fe413f37ed1aa4b8adf6742f898e67625e641e7",
+      "bytes": 1123
+    },
+    "authn": {
+      "path": "artifacts/direct-file-protocol/authn.log",
+      "sha256": "fd020667b5ef5dee954e1fa14f706d568c3684a7688bd98d48dd0b771d0bffb8",
+      "bytes": 58
+    },
+    "build": {
+      "path": "artifacts/direct-file-protocol/build-final.log",
+      "sha256": "b5f24af8b68a8f0d264af563c273cb265598b85679f808d247bf9732205a21a0",
+      "bytes": 78
+    },
+    "inline_styles": {
+      "path": "artifacts/direct-file-protocol/inline.log",
+      "sha256": "311460316ab4d5f66515e5a9c56bf9a01ce6d524ffa603d1e4b6bf219f282967",
+      "bytes": 89
+    },
+    "js_colors": {
+      "path": "artifacts/direct-file-protocol/colors.log",
+      "sha256": "a01c810214bf32f4e1ee9b5cc8b2432638a0414a2c8d44135b4b862469b44204",
+      "bytes": 50
+    }
+  },
+  "product_files_sha256": {
+    "web/direct-file-outbox.js": "c2b6c1a8476e73c98ec84cf90519b53f4497eff1c52e5825472d442a4f1479e9",
+    "web/direct-file-outbox.test.js": "3ecb16e3883953d9c2a46922a3cebb983176a84d24f6baa7de9ea72fd05fe6de",
+    "web/direct-file-protocol.js": "08e3576e8cfe76df7b7db3fac8382a241a456af72d21b5b0dc4b27024cb71c75",
+    "web/direct-file-protocol.test.js": "f4190c9f5bd070d7f69f2ca05fce553fe9b3e7501e42a536f4fb1952ecbc8e64",
+    "web/direct-file-state.js": "09e16f85b0139fb6f40a3eee185707a73032034b655c3d0b044743589b5ad37c",
+    "web/direct-file-state.test.js": "d7ea1505f211e8a150bce978e60b2781694e9754fb63024d423032f18203da74",
+    "web/direct-file-store.js": "d8010dac39c6468ed0b86ad6c142aafc0143d76f79bddf3634f0ecafebc3b6cb",
+    "web/direct-file-store.test.js": "abc481a8887bf2e81183e75feb0ad22157ff8b8671c5021033798d6365d0b691",
+    "web/eslint.config.mjs": "3264c5030bd56757b8b0ba649bcdf2bcf4d98f5b4963b50a07511a896f59349b",
+    "web/local-data.js": "d7b22dbeb8749140ad8f2f379d67ff1b1a7f501ac90ba2880c9959fd6be92ca7",
+    "web/package.json": "8100950daa9ac28da15b77e0be0fef898b49cc1383265cfa60fade43770ecd51",
+    "web/scripts/direct-file-fixtures.mjs": "578198eaeaf2d6a7fac35973e3278160ffd6d8a7b42db5f1f2540321513c7f13",
+    "web/scripts/run-smokes.mjs": "4bc5ad9250608b989bfaeb3c83578108f9187ca9bfa6912e30b0ec5fd5e49614",
+    "web/smoke_direct_file_protocol.mjs": "e79b82935aa39f2417474acc8f1edd3d66f4a06c95949cec16a5429d9e204e76",
+    "web/sw-cache.test.js": "ca30348ff6566a6b670696b5de4acdb2e61a50d2359db70979adcf8c017cfa96",
+    "web/sw.js": "8120f73dad858e2f6c8314c23c142516331bf7a6b10e0138dc496ee2cdbfd68f"
+  },
+  "fixes_confirmed": [
+    "Firefox data-only answers use sendrecv direction attributes; the codec now permits those without permitting audio/video media lines.",
+    "Full local reset now includes room/DM media drafts and the direct-file store.",
+    "Reset without database enumeration no longer creates absent empty databases; existing empty owned shells are repaired so first-use schema initialization can proceed."
+  ],
+  "limits": [
+    "Only milestone 1 foundations are complete. The DM composer and authenticated protected-message adapter have not been connected; current attachment routes still upload payloads to pods.",
+    "The browser probe uses independent local contexts and validates exact data-channel bytes and local IndexedDB commit. It is not the application signed-in authenticated DM journey.",
+    "The pure state model trusts explicit authenticated-peer and local-commit inputs. Future integration must establish those facts before dispatching them.",
+    "Resumable framing, live recipient history integration, user retention controls, alternative sources, room distribution and native version-1 compatibility remain later milestones.",
+    "No production accounts, pod writes, deployment or push. Physical iOS/macOS devices and real separate-network or relay behavior were not tested.",
+    "Full device-loss key/media recovery remains GAP-06; metadata is not a backup of missing file bytes."
+  ],
+  "verification_notes": [
+    "The required UI/cross-gateway/native groups passed; final source also passed both data-channel probe variants and the affected recovery journey after the reset lifecycle fixes.",
+    "The final normal and shuffled frontend runs include the Firefox SDP and both reset lifecycle regressions."
+  ],
+  "initial_failures_retained": true,
+  "initial_failure_evidence": [
+    "artifacts/direct-file-protocol/firefox.log",
+    "artifacts/direct-file-protocol/firefox-structure.log",
+    "artifacts/direct-file-protocol/firefox-before.log",
+    "artifacts/direct-file-protocol/reset-before.log",
+    "artifacts/direct-file-protocol/reset-existing-before.log"
+  ],
+  "raw_archive": {
+    "path": "artifacts/direct-file-protocol-d331f76.tar.gz",
+    "sha256": "6599e1fc36c98e4ed5ff4b4e77969a193ed1dc0ea329d0e7ccf7e057880c9249",
+    "bytes": 15196
+  }
+}
