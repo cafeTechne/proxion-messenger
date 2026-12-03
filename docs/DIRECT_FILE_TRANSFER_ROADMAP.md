@@ -374,6 +374,42 @@ Milestone 3 remains in progress. Next are authenticated reconnect generations,
 missing-range transfer resume and bounded journal compaction. The v1 wire schema
 and normal release route remain unchanged.
 
+## Milestone 3 explicit resume checkpoint, December 3, 2026
+
+Explicit missing-tail resume is implemented in `c49986b`, with the final ownership
+guard in `667af88`. Added 41 frontend tests; all 3,880 pass in normal and shuffled order, with 70 optional skips. All 37 required
+browser cases have passing results through the groups and complete native replay.
+The actual composer interrupts one 2 MiB file twice, reloads both endpoints and
+resumes from chunk indices 4 and 7. It verifies exactly the missing byte count,
+one offer/acceptance, one saved message and the original accepted-session receipt.
+Chromium-to-Firefox and ACP protected transport probes also resume after both
+endpoint reloads without pod attachment writes.
+
+Version-2 reconnect controls bind a journaled monotone attempt and two fresh event
+identities. The original v1 offer, acceptance and receipt schemas stay fixed.
+Schema 4 retains consumed connection identities so old SDP cannot reopen a
+connection after restart. Source/prefix mismatch returns authenticated feedback.
+Expired known metadata completes durable receive recovery without entering a live
+session. Pending cancellation/receipt owners survive cleanup, and presentation
+callbacks cannot take ownership away from the transfer.
+
+The initial browser run caught reconnect signaling using the longer receipt TTL;
+the lifetime and controller regression are fixed. A final unavailable-action
+regression also found a pending reconnect being disposed before phase validation.
+The guard now validates first; a real offline-sender UI journey preserves its
+acknowledgement owner and subsequently resumes. The combined native fixture
+also assumed an old message would remain in the current rendered window after
+adding 550 newer local rows. Its complete replay now verifies one exact retained
+plaintext record, opens it through real search and checks message focus.
+
+Milestone 3 remains in progress. Next are bounded control-journal retirement and
+compaction, followed by source availability and optional failover. The composer
+remains opt-in. Sparse ranges, room/native direct-file migration and physical
+device/network acceptance retain their separate boundaries.
+
+Evidence and source hashes:
+[explicit resume acceptance](acceptance/direct-file-resume-2026-12-03.json).
+
 ## References
 
 - [WebRTC data-channel API and flow control](https://www.w3.org/TR/webrtc/#rtcdatachannel)

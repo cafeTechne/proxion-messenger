@@ -1,0 +1,1100 @@
+{
+  "status": "completed_local_substep",
+  "client_date": "2026-12-03",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-03T16:24:25.571924+00:00",
+  "product_commit": "667af88374cd5f52a1962334af887f6087bb96ef",
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_RECOVERY.md",
+  "milestone": 3,
+  "milestone_status": "in_progress",
+  "completed_substep": "Explicit authenticated reconnect and missing-tail resume across both endpoint reloads with original offer/session identity",
+  "rollout": {
+    "build_flag": "PROXION_DIRECT_FILES=1",
+    "default_release_route_changed": false,
+    "file_limit_bytes": 2097152,
+    "chunk_payload_bytes": 16372,
+    "database_schema_version": 4,
+    "initial_control_version": 1,
+    "reconnect_control_version": 2,
+    "capabilities": [
+      "direct_file_v: 1",
+      "direct_file_resume_v: 1"
+    ],
+    "maximum_reconnect_attempts_per_transfer": 4,
+    "negotiation_ttl_ms": 120000,
+    "service_worker": "proxion-shell-v401"
+  },
+  "tests": {
+    "frontend_passed": 3880,
+    "frontend_optional_skipped": 70,
+    "frontend_added": 41,
+    "shuffled_seed": 93714,
+    "required_browser_passed": 37,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 19,
+      "cross_gateway": 8,
+      "native_references": 1,
+      "native_transfers": 1,
+      "native_combined": 1,
+      "pod_session": 7
+    },
+    "required_cases": [
+      {
+        "group": "ui",
+        "case": "smoke_browser.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_protocol.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_session.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_webrtc.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_journey.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_rooms.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_members_scope.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_voice_channel.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_media_context.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_reference_controls.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_a11y.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_keyboard.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_pseudo.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_firstrun.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_recovery.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_sw_update.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_shell_offline.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_notification_navigation.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_owner_claim.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_federation.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_contact_entry.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_history.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_reaction.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_call.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_pairing.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_tabs.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_native_forward.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-cross.log",
+        "mode": "required group"
+      },
+      {
+        "group": "native-references",
+        "case": "native-references",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/native-references.log",
+        "mode": "required group"
+      },
+      {
+        "group": "native-transfers",
+        "case": "native-transfers",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/native-transfers.log",
+        "mode": "required group"
+      },
+      {
+        "group": "native-combined",
+        "case": "native-combined",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/native-combined-replay.log",
+        "mode": "corrected required full-tier replay"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_ui.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/ui-guard-final.log",
+        "mode": "final ownership-guard full-case replay"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_dm.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/dm-chromium-final.log",
+        "mode": "final-source full-case replay including resume"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_signedin.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/pod-session.log",
+        "mode": "required group"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_session.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/pod-session.log",
+        "mode": "required group"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_account.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/pod-session.log",
+        "mode": "required group"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_cross_mode_call.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/pod-session.log",
+        "mode": "required group"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_dm.mjs",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-resume/pod-session.log",
+        "mode": "required group"
+      }
+    ],
+    "actual_ui_variants": {
+      "desktop": {
+        "evidence": "artifacts/direct-file-resume/ui-guard-final.log",
+        "encrypted_control_writes": 144,
+        "pod_attachment_writes": 0,
+        "application_page_errors": 0,
+        "resume_first_chunk_indices": [
+          4,
+          7
+        ],
+        "pending_offline_owner_guard_verified": true
+      },
+      "mobile_390px_touch": {
+        "evidence": "artifacts/direct-file-resume/ui-mobile-final.log",
+        "encrypted_control_writes": 144,
+        "pod_attachment_writes": 0,
+        "application_page_errors": 0,
+        "resume_first_chunk_indices": [
+          4,
+          7
+        ]
+      },
+      "acp": {
+        "evidence": "artifacts/direct-file-resume/ui-acp-final.log",
+        "encrypted_control_writes": 144,
+        "pod_attachment_writes": 0,
+        "application_page_errors": 0,
+        "resume_first_chunk_indices": [
+          4,
+          7
+        ]
+      }
+    },
+    "protected_transport_variants": [
+      "Chromium to Chromium",
+      "Chromium to Firefox",
+      "ACP Chromium"
+    ],
+    "quality_gates": [
+      "lint",
+      "i18n",
+      "authentication bundle provenance",
+      "Solid SDK policy",
+      "contrast",
+      "spacing",
+      "type scale",
+      "inline styles",
+      "JavaScript colors",
+      "normal static build and prototype flag exclusion",
+      "service-worker module inclusion"
+    ],
+    "partial_locale_warnings": 11
+  },
+  "verified": [
+    "V1 offer, acceptance and receipt schemas remain unchanged. A separately versioned reconnect extension references the original offer and accepted session and requires explicit compatible-device advertisement before encryption.",
+    "Only the original recipient requests resume. The source independently verifies its entire source and requested prefix before accepting, or returns authenticated source-missing/prefix-changed feedback without cancellation or delivery.",
+    "Durable monotone attempt records bind a fresh recipient request ID and source acknowledgement ID. Both sides consume the connection identity before opening it; reload cannot reopen an old negotiation.",
+    "Original and stale-generation SDP/ICE, substituted identities and old end frames cannot enter the fresh data channel. Checkpoint writes freeze at request admission and require the accepted pair thereafter.",
+    "The assembler starts with a verified prefix snapshot and expects only missing global chunk indices. Full reconstructed bytes still require complete manifest verification, durable source/history commit and the original accepted-session receipt.",
+    "The real composer interrupts a 2 MiB file twice and reloads both endpoints. Fresh connections begin at chunk indices 4 and 7, with exactly the remaining payload bytes and one offer, acceptance and saved attachment.",
+    "Chromium-to-Firefox and ACP protected transport probes reload both pages and resume a retained prefix from chunk 2. Verified receiver history matches the original source size and digest.",
+    "When every byte survived but the end did not, the fresh session sends only a new generation-bound end.",
+    "Lost request/source acknowledgement confirmation can retry exact control identities. The v2 protected-adapter test preserves exact ciphertext through reload with one ratchet preparation.",
+    "Cancellation, account/history changes, source changes, expiry, journal capacity and attempt limits prevent late connection admission. Pending receipt/cancellation owners exclude checkpoint discard and retain their retry lifecycle.",
+    "Authenticated known expired controls complete durable receive recovery and become historical Applied metadata without session activation. Previously Ready controls that aged while offline follow the same path; prepared sends are not erased.",
+    "Presentation callback failure cannot change durable negotiation ownership or prevent session startup.",
+    "Schema 4 preserves earlier source, control, inbox and retained-prefix data while adding the reconnect journal. Existing cleanup removes only selected checkpoint bytes and preserves consumed-attempt evidence.",
+    "All final UI variants preserve files, voice notes, GIFs, forwarding and history without pod attachment writes or uncaught page errors.",
+    "An unavailable Finish saving action leaves a pending reconnect owner intact. Its regression failed before the guard. The actual UI holds the sender offline during request acknowledgement, invokes the unavailable action, then resumes successfully when the sender returns."
+  ],
+  "failure_and_replay_accounting": [
+    "The first real resumed-transfer UI run failed because resume-signal inherited the long receipt TTL. The codec correctly refused it. The controller now applies the two-minute signaling TTL; a real-controller regression and final complete UI journeys pass.",
+    "The next UI run completed both resumptions and delivery but its final evidence read was refused by an inspection API that also enforced live-transfer admission. Read-only retained-journal inspection now reports terminal status, while every write admission still rejects completed or cancelled transfers.",
+    "The initial required combined native tier failed its old reopen assertion after the navigation fixture deliberately added 550 newer local rows. It inferred plaintext loss from absence in the rendered window and an unrelated feed decryption placeholder. The corrected complete replay verifies one exact retained original record, opens it through real search and checks message content and keyboard focus. All required combined phases and completion marker pass in the replay.",
+    "Code review identified expired known signaling being refused before durable receive recovery could finish. Explicit expired-metadata intake and Applied-state consumption now preserve that recovery boundary without activating a session. Focused tests cover expired intake and a Ready row aging while offline.",
+    "Cleanup could dispose a pending end-control owner. The manager and panel now exclude pending receipt/cancellation cleanup; the resumed child session remains owned long enough to publish cancellation, and its negotiation cannot restart.",
+    "Initial lint output identified request-variable shadowing in the new journal module. Names were corrected before final lint and complete normal/shuffled frontend validation.",
+    "Original UI and native failures remain in the evidence archive. All 37 required cases have passing results through original groups and explicit complete final-source/full-tier replays. Final transport and UI variants are recorded separately.",
+    "A final regression reproduced unavailable checkpoint action disposal of a pending reconnect owner before phase validation. Admission checks now precede lifecycle changes; the full normal/shuffled suites pass 3880 tests, and the complete desktop UI replay includes this offline pending-owner boundary."
+  ],
+  "evidence": {
+    "RUN.json": {
+      "path": "artifacts/direct-file-resume/RUN.json",
+      "sha256": "762853210b80bcc7ca74bbe32c928a11b60e25ba1ec85099b54741d51ea14119",
+      "bytes": 16283
+    },
+    "admission-transport.log": {
+      "path": "artifacts/direct-file-resume/admission-transport.log",
+      "sha256": "5b9d2ff09fe5a57df8fad257c2154d38c043b88fe3415bf19ec6a83ff12e2b9e",
+      "bytes": 237
+    },
+    "baseline.log": {
+      "path": "artifacts/direct-file-resume/baseline.log",
+      "sha256": "ddc8bc7c7abe1b36ea2d6d26412002e614eee3b485de3eae9fcb5a96fa598d12",
+      "bytes": 240
+    },
+    "check-authn.log": {
+      "path": "artifacts/direct-file-resume/check-authn.log",
+      "sha256": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152",
+      "bytes": 123
+    },
+    "check-contrast.log": {
+      "path": "artifacts/direct-file-resume/check-contrast.log",
+      "sha256": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7",
+      "bytes": 16569
+    },
+    "check-i18n.log": {
+      "path": "artifacts/direct-file-resume/check-i18n.log",
+      "sha256": "068cbe1a84f4cfdfafe0bbdd4444b47e9385123633540c13b6a5ded4b9d6df72",
+      "bytes": 1178
+    },
+    "check-inline-styles.log": {
+      "path": "artifacts/direct-file-resume/check-inline-styles.log",
+      "sha256": "1c396d42f1e037f84893582a8d9184c2d8fddeb51a6e1f1a895c23ae0f1597d5",
+      "bytes": 162
+    },
+    "check-js-colors.log": {
+      "path": "artifacts/direct-file-resume/check-js-colors.log",
+      "sha256": "2e783fb858ebdff31c563894ef2bd40626b06f32ae348d7bda4969fd43e64b96",
+      "bytes": 115
+    },
+    "check-solid-sdk.log": {
+      "path": "artifacts/direct-file-resume/check-solid-sdk.log",
+      "sha256": "e06f6b51395bc4a48da20a6e7dfad64739624dbb407222342b45998125eda9d0",
+      "bytes": 239
+    },
+    "check-spacing.log": {
+      "path": "artifacts/direct-file-resume/check-spacing.log",
+      "sha256": "9e401c0bbcfd33b7b01ce1ce3e29a3635b050894a6e121a27e502774e85de15d",
+      "bytes": 139
+    },
+    "check-type.log": {
+      "path": "artifacts/direct-file-resume/check-type.log",
+      "sha256": "e54d0bd73ea1c65656a009fc29e7df52928e92223df5170417be1d5732d87b29",
+      "bytes": 156
+    },
+    "dm-acp-final.log": {
+      "path": "artifacts/direct-file-resume/dm-acp-final.log",
+      "sha256": "ee0c59c1c061a838ca58f0676ef043ab169b144913e149664424146faf9b696d",
+      "bytes": 748
+    },
+    "dm-chromium-final.log": {
+      "path": "artifacts/direct-file-resume/dm-chromium-final.log",
+      "sha256": "ee0c59c1c061a838ca58f0676ef043ab169b144913e149664424146faf9b696d",
+      "bytes": 748
+    },
+    "dm-chromium.log": {
+      "path": "artifacts/direct-file-resume/dm-chromium.log",
+      "sha256": "ee0c59c1c061a838ca58f0676ef043ab169b144913e149664424146faf9b696d",
+      "bytes": 748
+    },
+    "dm-firefox-final.log": {
+      "path": "artifacts/direct-file-resume/dm-firefox-final.log",
+      "sha256": "c2e3fd44a504ce5674f37c7ff140aefbe9db334cd8a787ff9e0606cd0ce4e5ce",
+      "bytes": 1964
+    },
+    "dm-firefox.log": {
+      "path": "artifacts/direct-file-resume/dm-firefox.log",
+      "sha256": "e4aac87031b8b835bc6c6cd88c5c54e614603d3f00667e2620b8e7b29078e83b",
+      "bytes": 2188
+    },
+    "expired-controls.log": {
+      "path": "artifacts/direct-file-resume/expired-controls.log",
+      "sha256": "3db4582bfb6f78628017a4e7985a37b2f14daf0ab6f45f465070d9024ee90dbf",
+      "bytes": 237
+    },
+    "final-check-authn.log": {
+      "path": "artifacts/direct-file-resume/final-check-authn.log",
+      "sha256": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152",
+      "bytes": 123
+    },
+    "final-check-contrast.log": {
+      "path": "artifacts/direct-file-resume/final-check-contrast.log",
+      "sha256": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7",
+      "bytes": 16569
+    },
+    "final-check-i18n.log": {
+      "path": "artifacts/direct-file-resume/final-check-i18n.log",
+      "sha256": "068cbe1a84f4cfdfafe0bbdd4444b47e9385123633540c13b6a5ded4b9d6df72",
+      "bytes": 1178
+    },
+    "final-check-inline-styles.log": {
+      "path": "artifacts/direct-file-resume/final-check-inline-styles.log",
+      "sha256": "1c396d42f1e037f84893582a8d9184c2d8fddeb51a6e1f1a895c23ae0f1597d5",
+      "bytes": 162
+    },
+    "final-check-js-colors.log": {
+      "path": "artifacts/direct-file-resume/final-check-js-colors.log",
+      "sha256": "2e783fb858ebdff31c563894ef2bd40626b06f32ae348d7bda4969fd43e64b96",
+      "bytes": 115
+    },
+    "final-check-solid-sdk.log": {
+      "path": "artifacts/direct-file-resume/final-check-solid-sdk.log",
+      "sha256": "e06f6b51395bc4a48da20a6e7dfad64739624dbb407222342b45998125eda9d0",
+      "bytes": 239
+    },
+    "final-check-spacing.log": {
+      "path": "artifacts/direct-file-resume/final-check-spacing.log",
+      "sha256": "9e401c0bbcfd33b7b01ce1ce3e29a3635b050894a6e121a27e502774e85de15d",
+      "bytes": 139
+    },
+    "final-check-type.log": {
+      "path": "artifacts/direct-file-resume/final-check-type.log",
+      "sha256": "e54d0bd73ea1c65656a009fc29e7df52928e92223df5170417be1d5732d87b29",
+      "bytes": 156
+    },
+    "final-lint.log": {
+      "path": "artifacts/direct-file-resume/final-lint.log",
+      "sha256": "981d75f24dbc260a12892ef839628c7b39bb2c5e547789c10ee426a1f8eee142",
+      "bytes": 2578
+    },
+    "frontend-final.log": {
+      "path": "artifacts/direct-file-resume/frontend-final.log",
+      "sha256": "2533e32e82f0025f00ee2d64327af723342aaf0652c3924516e3b617755dd173",
+      "bytes": 278
+    },
+    "frontend-guard-final.log": {
+      "path": "artifacts/direct-file-resume/frontend-guard-final.log",
+      "sha256": "8517d73cbd3c063923e83082ca727d0b3e99f02fb002b2eb664e0a97692fcec8",
+      "bytes": 278
+    },
+    "frontend-shuffled-final.log": {
+      "path": "artifacts/direct-file-resume/frontend-shuffled-final.log",
+      "sha256": "fd9afbc3733015d7d3c2d78ab59da89c97f66a7335276b7c0deba50264b361d4",
+      "bytes": 316
+    },
+    "frontend-shuffled-guard-final.log": {
+      "path": "artifacts/direct-file-resume/frontend-shuffled-guard-final.log",
+      "sha256": "48781f96b01bed67b9c199ecdd049e966c4c30be53c05a8f0d2ea9571cfa5bd1",
+      "bytes": 315
+    },
+    "frontend-shuffled.log": {
+      "path": "artifacts/direct-file-resume/frontend-shuffled.log",
+      "sha256": "7418a3fe0cc514b8f7be7613adaa580400db5d7fd9ee4efa9f354028ea3bb758",
+      "bytes": 317
+    },
+    "frontend.log": {
+      "path": "artifacts/direct-file-resume/frontend.log",
+      "sha256": "1544949e2b819b104ab819bce309afe6d8d91e82e9daa2bbd9203795a4a4d1dd",
+      "bytes": 279
+    },
+    "guard-lint-final.log": {
+      "path": "artifacts/direct-file-resume/guard-lint-final.log",
+      "sha256": "981d75f24dbc260a12892ef839628c7b39bb2c5e547789c10ee426a1f8eee142",
+      "bytes": 2578
+    },
+    "lint-final.log": {
+      "path": "artifacts/direct-file-resume/lint-final.log",
+      "sha256": "dd3ae11b915790e0d4cf86d70009000cf8da372b6cd6d3ffce465459693bd479",
+      "bytes": 2786
+    },
+    "lint.log": {
+      "path": "artifacts/direct-file-resume/lint.log",
+      "sha256": "981d75f24dbc260a12892ef839628c7b39bb2c5e547789c10ee426a1f8eee142",
+      "bytes": 2578
+    },
+    "native-combined/native-combined.log": {
+      "path": "artifacts/direct-file-resume/native-combined/native-combined.log",
+      "sha256": "e5d189b590c30920bedeb65b31b6e2e946202f063c31857aa4d22d642cee9c15",
+      "bytes": 5816
+    },
+    "native-combined-replay/native-combined.log": {
+      "path": "artifacts/direct-file-resume/native-combined-replay/native-combined.log",
+      "sha256": "fc870b4a1fced7f3e765bce5492e1df82ece447d2fdb6006f7e2eeee7a1adb45",
+      "bytes": 6407
+    },
+    "native-combined-replay.log": {
+      "path": "artifacts/direct-file-resume/native-combined-replay.log",
+      "sha256": "be01f9a97e6133ac3c076e73dec101b494670086004318d0f720ebeb34b2ba33",
+      "bytes": 88
+    },
+    "native-combined.log": {
+      "path": "artifacts/direct-file-resume/native-combined.log",
+      "sha256": "8a7d6c46b3676734b49691cdd93f09a716db3de10ac65b70067f8b5bf56a0b09",
+      "bytes": 6121
+    },
+    "native-references/native-references.log": {
+      "path": "artifacts/direct-file-resume/native-references/native-references.log",
+      "sha256": "4b3e9381c1e2ba0b197416ac8467f99bc688d8cb966ce5173404804b3a2211d0",
+      "bytes": 3992
+    },
+    "native-references.log": {
+      "path": "artifacts/direct-file-resume/native-references.log",
+      "sha256": "d66a3c20d20091ffbcba2b7a1eb9392fec8243937d508f31f3b34b6992740d67",
+      "bytes": 90
+    },
+    "native-transfers/native-transfers.log": {
+      "path": "artifacts/direct-file-resume/native-transfers/native-transfers.log",
+      "sha256": "dec9c359ea6112e629903040266f1292738160578ac0eaa0ffaa73a9b8a37b69",
+      "bytes": 3808
+    },
+    "native-transfers.log": {
+      "path": "artifacts/direct-file-resume/native-transfers.log",
+      "sha256": "306914e64eb817fdc0356282ce6975662fbf84e22af35cb09e39d8139968e673",
+      "bytes": 89
+    },
+    "ownership-ui.log": {
+      "path": "artifacts/direct-file-resume/ownership-ui.log",
+      "sha256": "339c345513e23bab84ae3dc28f0992c1cd5306069ee06f0cbbbf18c6aa72ac1c",
+      "bytes": 237
+    },
+    "pod-session/smoke_cross_mode_call.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_cross_mode_call.mjs.log",
+      "sha256": "43ccce480f83bd54ff581207e0074f2958186141d0d610dad5c5814248c92daf",
+      "bytes": 961
+    },
+    "pod-session/smoke_direct_file_dm.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_direct_file_dm.mjs.log",
+      "sha256": "be70dc1406c6caae3bae5a698eea7889329b84d6a22186a8d2ffc46c7242d065",
+      "bytes": 730
+    },
+    "pod-session/smoke_direct_file_ui.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_direct_file_ui.mjs.log",
+      "sha256": "1f9d4f07b251cdae336e02dff3fb94ea823e1b22690ab04f4ec374d3e9f655da",
+      "bytes": 2329
+    },
+    "pod-session/smoke_web_account.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_web_account.mjs.log",
+      "sha256": "237a8567effaacff91daacdd04566c329992f28e874fd4682f333e46b2500399",
+      "bytes": 703
+    },
+    "pod-session/smoke_web_dm.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_web_dm.mjs.log",
+      "sha256": "b6ceb4e709f9f8608fbe0939432e58c1b16b3a257c746ed8a07f7942b4edc45e",
+      "bytes": 2439
+    },
+    "pod-session/smoke_web_session.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_web_session.mjs.log",
+      "sha256": "557cc92d5bdd91447c29b75f89f77d2f56dbb5691a3bec05858522b4555cbb08",
+      "bytes": 1336
+    },
+    "pod-session/smoke_web_signedin.mjs.log": {
+      "path": "artifacts/direct-file-resume/pod-session/smoke_web_signedin.mjs.log",
+      "sha256": "f6da7795dc5c67b3b25f4388f495421b4ef7cc70fde0f15cf9334d758a42669b",
+      "bytes": 774
+    },
+    "pod-session.log": {
+      "path": "artifacts/direct-file-resume/pod-session.log",
+      "sha256": "6f9b0507a2cfcca09a04c75d2798de5b115eaaa4c1b1eb092170b174ee5aacef",
+      "bytes": 410
+    },
+    "protocol-rounds.log": {
+      "path": "artifacts/direct-file-resume/protocol-rounds.log",
+      "sha256": "11715d36581b80f3e1c27f674a3d3b03f94b59e4404c74abd9348319931c5241",
+      "bytes": 237
+    },
+    "reconnect.log": {
+      "path": "artifacts/direct-file-resume/reconnect.log",
+      "sha256": "21f2c27b37fdb95b3673a3a6144a5476915f55eb480764ee78978475add6fc71",
+      "bytes": 237
+    },
+    "session-reconnect.log": {
+      "path": "artifacts/direct-file-resume/session-reconnect.log",
+      "sha256": "3d0bedf4aed04131c599a58d675e7839cbcebf974dd4fcf44432f26ab6de3f93",
+      "bytes": 237
+    },
+    "static-build-guard.log": {
+      "path": "artifacts/direct-file-resume/static-build-guard.log",
+      "sha256": "37061e68a4d00d9793ab909fbcd43929971dcaf00d77c06f95f0f44eaca1268e",
+      "bytes": 160
+    },
+    "static-build.log": {
+      "path": "artifacts/direct-file-resume/static-build.log",
+      "sha256": "4e5462848178d28cba61534bc4911d7c00a3b8680fc14b28a2ad701ba8e0b566",
+      "bytes": 191
+    },
+    "ui-acp-final.log": {
+      "path": "artifacts/direct-file-resume/ui-acp-final.log",
+      "sha256": "69273be28665aee6b46ad9b458438b46e0f907f7fe2dc2369fabd4dee5f661d4",
+      "bytes": 2192
+    },
+    "ui-acp.log": {
+      "path": "artifacts/direct-file-resume/ui-acp.log",
+      "sha256": "56962dc42088837e3269138e672f3e8bb24e9d2c8e0218bd6a179b8307a58dd6",
+      "bytes": 2192
+    },
+    "ui-cross/smoke_a11y.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_a11y.mjs.log",
+      "sha256": "2f7b567314992179408894533432dcf6fdf462a05f0f3f20263af4030babf581",
+      "bytes": 585
+    },
+    "ui-cross/smoke_browser.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_browser.mjs.log",
+      "sha256": "1d281686703aae28927bc8d21a415a29007603335319794c737e5e8ffd39a287",
+      "bytes": 392
+    },
+    "ui-cross/smoke_call.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_call.mjs.log",
+      "sha256": "f0b4e253b5139e540aac67676dd86908a0e16cee6737b4b48385e855da8f8b29",
+      "bytes": 1257
+    },
+    "ui-cross/smoke_contact_entry.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_contact_entry.mjs.log",
+      "sha256": "57da8ca772452712183e669123d1ad0dac9944e777eac2f0c186195bf0b37a14",
+      "bytes": 600
+    },
+    "ui-cross/smoke_direct_file_protocol.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_direct_file_protocol.mjs.log",
+      "sha256": "d60806ec1c3a533d25a3e63ec5833b72606799f3f6d94860ca7b4b13c0bdb42c",
+      "bytes": 381
+    },
+    "ui-cross/smoke_direct_file_session.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_direct_file_session.mjs.log",
+      "sha256": "6f2e80d6d1487ad9f909558a875542ee5d8fe4bfdba2b389fad8551605987c58",
+      "bytes": 722
+    },
+    "ui-cross/smoke_dm_history.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_dm_history.mjs.log",
+      "sha256": "598cef936264de4af747aaf44a635acdb847b74071e7bbc41853da1ef7d680c6",
+      "bytes": 948
+    },
+    "ui-cross/smoke_dm_reaction.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_dm_reaction.mjs.log",
+      "sha256": "08fa134100d914e7f774922ff56e52b710912008b65be12fe46489866f3e28a5",
+      "bytes": 779
+    },
+    "ui-cross/smoke_federation.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_federation.mjs.log",
+      "sha256": "ced2507f5c8960ff6803a7845d24dd33cf29752fa01ae96d520583225b401855",
+      "bytes": 495
+    },
+    "ui-cross/smoke_firstrun.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_firstrun.mjs.log",
+      "sha256": "6f6eb9c7fd081936e3690ab9d941b01f8243624adcf42b37d5af0c70f98e0e91",
+      "bytes": 1629
+    },
+    "ui-cross/smoke_journey.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_journey.mjs.log",
+      "sha256": "bd76ead6beaeacc32ccabd348a2eaa6eb6852f6e0aee778b12aabcdc7bb6600c",
+      "bytes": 333
+    },
+    "ui-cross/smoke_keyboard.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_keyboard.mjs.log",
+      "sha256": "8e9134fefa40a688f8ccd204cbc6a6b6574ae4865b5caf6ea5dd0b0949e068f7",
+      "bytes": 2317
+    },
+    "ui-cross/smoke_media_context.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_media_context.mjs.log",
+      "sha256": "206d9b27e2cc82e96f7f38462c6642ffef72400a0afbfb681cb2f528ceb24838",
+      "bytes": 516
+    },
+    "ui-cross/smoke_members_scope.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_members_scope.mjs.log",
+      "sha256": "c248765958c75322b7b07ce01a2b56546021d1340e5729a6ab7d02f0ac3df4fb",
+      "bytes": 209
+    },
+    "ui-cross/smoke_native_forward.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_native_forward.mjs.log",
+      "sha256": "e782252bdc715c875aeffff91c969961e7408005cf5543ccbb36008d06c40cf2",
+      "bytes": 654
+    },
+    "ui-cross/smoke_notification_navigation.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_notification_navigation.mjs.log",
+      "sha256": "0e6bbead6d6e23bbcc8c165383886b179f60200a980c0d1063825dbbfbdae72f",
+      "bytes": 657
+    },
+    "ui-cross/smoke_owner_claim.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_owner_claim.mjs.log",
+      "sha256": "5d56de2b589079be11b962ee02bbc67435e93c1f61abd0ce08b5b0ee12447587",
+      "bytes": 203
+    },
+    "ui-cross/smoke_pairing.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_pairing.mjs.log",
+      "sha256": "672605e097e323281642f6af1dc7a58e36801fcf3d1c7b7b73d25e603a2689b0",
+      "bytes": 262
+    },
+    "ui-cross/smoke_pseudo.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_pseudo.mjs.log",
+      "sha256": "bb4e8bedfa4599d40783db845899d0edf8aacd39e1acdcee94d0ce7e954df718",
+      "bytes": 2489
+    },
+    "ui-cross/smoke_recovery.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_recovery.mjs.log",
+      "sha256": "304ac9f7c923599dec426b096f56b5be6c23b252a8c40e10d83fba051d93d38d",
+      "bytes": 510
+    },
+    "ui-cross/smoke_reference_controls.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_reference_controls.mjs.log",
+      "sha256": "ea07c286ac4d227ccd74a73490e043530fc1bea1c8ef1937c9ba32b5e6caac3e",
+      "bytes": 970
+    },
+    "ui-cross/smoke_rooms.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_rooms.mjs.log",
+      "sha256": "76bf582f5dbe5f902a3605722f19928fcd9bd9fa7189d0b9ac9122e825851b09",
+      "bytes": 224
+    },
+    "ui-cross/smoke_shell_offline.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_shell_offline.mjs.log",
+      "sha256": "dc7af131a380ec83f312fd36757154ce3a0cd6d8138740f6b3d2bfbe61a1fc44",
+      "bytes": 253
+    },
+    "ui-cross/smoke_sw_update.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_sw_update.mjs.log",
+      "sha256": "41862bae46788b28697d67f0aeaee766a2c1e7a78822cf34883aae8652094496",
+      "bytes": 358
+    },
+    "ui-cross/smoke_tabs.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_tabs.mjs.log",
+      "sha256": "2a8d750904ac5299660db303335c8380049a3b6c0ca120cdfc3be2bbb68d9c77",
+      "bytes": 289
+    },
+    "ui-cross/smoke_voice_channel.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_voice_channel.mjs.log",
+      "sha256": "dba8a413ec18b890127a0d6392f15b5baa7895a2f9725f78619c7ca806f6a335",
+      "bytes": 247
+    },
+    "ui-cross/smoke_webrtc.mjs.log": {
+      "path": "artifacts/direct-file-resume/ui-cross/smoke_webrtc.mjs.log",
+      "sha256": "3569821217704246885fc020c7af0b66e73a83397e99fffe1b7b79b27d301668",
+      "bytes": 474
+    },
+    "ui-cross.log": {
+      "path": "artifacts/direct-file-resume/ui-cross.log",
+      "sha256": "41c2d52bb301b576ddbef04081a9ac78e34ad592e27444c4ddfaeab23ed45ae0",
+      "bytes": 1480
+    },
+    "ui-final.log": {
+      "path": "artifacts/direct-file-resume/ui-final.log",
+      "sha256": "bd4d720861917de3857ccb189ccf3b6ce79d13ec9688d03f2c40633d6d4ede22",
+      "bytes": 2192
+    },
+    "ui-first.log": {
+      "path": "artifacts/direct-file-resume/ui-first.log",
+      "sha256": "d3c4de8b49fcec2c4f26ff010a7cc9e3b33ade7e7027ad0d6a7eac034ed79e91",
+      "bytes": 34901
+    },
+    "ui-guard-final.log": {
+      "path": "artifacts/direct-file-resume/ui-guard-final.log",
+      "sha256": "69273be28665aee6b46ad9b458438b46e0f907f7fe2dc2369fabd4dee5f661d4",
+      "bytes": 2192
+    },
+    "ui-mobile-final.log": {
+      "path": "artifacts/direct-file-resume/ui-mobile-final.log",
+      "sha256": "69273be28665aee6b46ad9b458438b46e0f907f7fe2dc2369fabd4dee5f661d4",
+      "bytes": 2192
+    },
+    "ui-mobile.log": {
+      "path": "artifacts/direct-file-resume/ui-mobile.log",
+      "sha256": "bd4d720861917de3857ccb189ccf3b6ce79d13ec9688d03f2c40633d6d4ede22",
+      "bytes": 2192
+    },
+    "ui-second.log": {
+      "path": "artifacts/direct-file-resume/ui-second.log",
+      "sha256": "c730e3d41b010344d2eebe11e97199bc16d6380aeb88351ef7b7daaddd05908d",
+      "bytes": 11807
+    },
+    "unavailable-action-before.log": {
+      "path": "artifacts/direct-file-resume/unavailable-action-before.log",
+      "sha256": "85b5336b90f1ff693f37df54778f1e37df30c857170139d1d3e12c36fdf1119f",
+      "bytes": 3081
+    }
+  },
+  "archive": {
+    "path": "artifacts/direct-file-resume-667af88.tar.gz",
+    "sha256": "747c06af171c34eb39de2faa9f734b01c036c4e1067593c64312bfbd3c4cee92",
+    "bytes": 36428
+  },
+  "sources": {
+    "docs/CAPABILITIES.md": {
+      "path": "docs/CAPABILITIES.md",
+      "sha256": "b8018eb4263b4c1d39b5781df31dc8aac11bd79dd17542abd3e38af0fb7a5217",
+      "bytes": 7687
+    },
+    "docs/DIRECT_FILE_DM.md": {
+      "path": "docs/DIRECT_FILE_DM.md",
+      "sha256": "83afccae8399cd6cf8353bc27b775fe914a31b3b20669859fab58bfa1d169af7",
+      "bytes": 6774
+    },
+    "docs/DIRECT_FILE_PROTOCOL.md": {
+      "path": "docs/DIRECT_FILE_PROTOCOL.md",
+      "sha256": "e27452179c36995748bcc40b7e192913b8d40841df49c6fce4929064917b9d1e",
+      "bytes": 14510
+    },
+    "docs/DIRECT_FILE_RECOVERY.md": {
+      "path": "docs/DIRECT_FILE_RECOVERY.md",
+      "sha256": "f788e308cb320d82d8d6f3b85d8028b7454c696e33b8a3cba0fd24d2b1c2df1d",
+      "bytes": 15179
+    },
+    "docs/DIRECT_FILE_SESSION.md": {
+      "path": "docs/DIRECT_FILE_SESSION.md",
+      "sha256": "6def6f5abe7a6428f97e5549ed7f70fc36e766479f3bd8ef5931c20d5b1cc565",
+      "bytes": 7872
+    },
+    "docs/DIRECT_FILE_TRANSFER_ROADMAP.md": {
+      "path": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+      "sha256": "9e53670a141909730009398f5ccf7a40cc5fb9121d5bdd0d0a05152b656cb41b",
+      "bytes": 23064
+    },
+    "docs/DIRECT_FILE_UI.md": {
+      "path": "docs/DIRECT_FILE_UI.md",
+      "sha256": "5febfe82cde4304c1181d9aa7832e4bc67a89a7d2e7f762a694703057409b863",
+      "bytes": 6099
+    },
+    "docs/remediation/PROGRESS.json": {
+      "path": "docs/remediation/PROGRESS.json",
+      "sha256": "1be4ee6f59fae169ae90b607900621602ca9287914edea678754be865474fccb",
+      "bytes": 167875
+    },
+    "web/direct-file-checkpoints.js": {
+      "path": "web/direct-file-checkpoints.js",
+      "sha256": "83b3e05f933bb0727312ebc7ad784124c888c4c2d80a4a52bf4ee2a044ccc7dc",
+      "bytes": 15241
+    },
+    "web/direct-file-db.js": {
+      "path": "web/direct-file-db.js",
+      "sha256": "1031a1dd221ce2c0fc3e4ad9b1c8b22ee4a06acb4e3170c06e8d381e00f11e55",
+      "bytes": 2825
+    },
+    "web/direct-file-dm.js": {
+      "path": "web/direct-file-dm.js",
+      "sha256": "1c5269e551a062a514422035c81c6b38d134a06c8fcbcaca7b513587f0c3f61d",
+      "bytes": 12109
+    },
+    "web/direct-file-dm.test.js": {
+      "path": "web/direct-file-dm.test.js",
+      "sha256": "b04bef500ac21977b3426fc9353d8090281ba79a933770b696c3dde6570fdeaf",
+      "bytes": 17012
+    },
+    "web/direct-file-frames.js": {
+      "path": "web/direct-file-frames.js",
+      "sha256": "e66f52ab7315eb276df9f47616ad82b241c651a88d9c145cb5cb9614078afe1d",
+      "bytes": 5413
+    },
+    "web/direct-file-panel.js": {
+      "path": "web/direct-file-panel.js",
+      "sha256": "15b6215932595810832f3da3664f129b2e2b0f7fface6f87994a99fc5fbe4d43",
+      "bytes": 13984
+    },
+    "web/direct-file-panel.test.js": {
+      "path": "web/direct-file-panel.test.js",
+      "sha256": "918aa8496c6ab32908ee20100bddfd2ccae37e665ad62d787ab787c6e25df376",
+      "bytes": 12899
+    },
+    "web/direct-file-protocol.js": {
+      "path": "web/direct-file-protocol.js",
+      "sha256": "310b9aa364ce50fbf311d979c600799d0cf2d116fc82b1d7b50b7584fdff0801",
+      "bytes": 13630
+    },
+    "web/direct-file-reconnect.js": {
+      "path": "web/direct-file-reconnect.js",
+      "sha256": "3cd73d397532d8075d0c422a53cf27553160bb35cd32d068ad20935726b9087f",
+      "bytes": 9564
+    },
+    "web/direct-file-reconnect.test.js": {
+      "path": "web/direct-file-reconnect.test.js",
+      "sha256": "a652ab21b6ab91893e8ac047f34db5cfe4cfb6ad04ccee601556fa640b6b0e9d",
+      "bytes": 11331
+    },
+    "web/direct-file-resume-protocol.test.js": {
+      "path": "web/direct-file-resume-protocol.test.js",
+      "sha256": "27c56afadaca440d7dc66ad1dcc522732d3653cf57a2349287ca7de23bc008c0",
+      "bytes": 5504
+    },
+    "web/direct-file-rounds.js": {
+      "path": "web/direct-file-rounds.js",
+      "sha256": "3ba997b5fd9e21dabe27d2c7c763f2bb088bfa2e8710878ce7cea784d23bea0f",
+      "bytes": 12041
+    },
+    "web/direct-file-rounds.test.js": {
+      "path": "web/direct-file-rounds.test.js",
+      "sha256": "34c59357632e996b61e6e0da5d224d616bbb7ba6ac17eca0ee0d08a3dc8b9483",
+      "bytes": 10678
+    },
+    "web/direct-file-session.js": {
+      "path": "web/direct-file-session.js",
+      "sha256": "6bf045993ca1ee2c1ef178ed154b6d3931f93ef30355c7637276de3a603582a4",
+      "bytes": 24539
+    },
+    "web/direct-file-session.test.js": {
+      "path": "web/direct-file-session.test.js",
+      "sha256": "c10e1d65b0ca788e4c6b2507ff929edbf8b610a770729987049b706d6fbf9360",
+      "bytes": 37892
+    },
+    "web/direct-file-state.js": {
+      "path": "web/direct-file-state.js",
+      "sha256": "08f72e8440275056c14ced1fb59cb553de200a0fa3ed194c6a1fd115911500ac",
+      "bytes": 6679
+    },
+    "web/direct-file-store.js": {
+      "path": "web/direct-file-store.js",
+      "sha256": "76ededaa4d19c3993908f809b8f0b1e84ee0be1e5485dd71f306d59b837fc2f9",
+      "bytes": 13007
+    },
+    "web/direct-file-store.test.js": {
+      "path": "web/direct-file-store.test.js",
+      "sha256": "4b9aa4221d4db28a51e29258f86e4bcc4a6cd028b062de16c2003b311a444e72",
+      "bytes": 20538
+    },
+    "web/direct-files.js": {
+      "path": "web/direct-files.js",
+      "sha256": "f9e5ce30155f6062e9cc8c46024a6e56892efec48cfbfd9295b5e1486b9ae61c",
+      "bytes": 33603
+    },
+    "web/direct-files.test.js": {
+      "path": "web/direct-files.test.js",
+      "sha256": "725827b0fffd2e243b00e7ab2a209a37c852ce7da11e5574eedcaf363aa27811",
+      "bytes": 34970
+    },
+    "web/eslint.config.mjs": {
+      "path": "web/eslint.config.mjs",
+      "sha256": "799f7990bc0e970576315e65661035013a7768538cc3fee614b696e26570eb6b",
+      "bytes": 3928
+    },
+    "web/locales/de.json": {
+      "path": "web/locales/de.json",
+      "sha256": "3f7ee5ad9a373685b2db868c7aee75f5372b941a57e25441c49ac314bffd1703",
+      "bytes": 99578
+    },
+    "web/locales/en.json": {
+      "path": "web/locales/en.json",
+      "sha256": "46c02db5fc22393cc7785eaa5742ef37e0e63f64f7820d414f4991767300c21a",
+      "bytes": 85566
+    },
+    "web/locales/es.json": {
+      "path": "web/locales/es.json",
+      "sha256": "769c08b7be52c1421edd7e7f4e04b1e8909d1c69b8e8355465f231c22da7dde5",
+      "bytes": 96326
+    },
+    "web/locales/fr.json": {
+      "path": "web/locales/fr.json",
+      "sha256": "46a18400b627975e5e87d53a984d7867e2e1ff18412497f4e12c77ef714cd47d",
+      "bytes": 99833
+    },
+    "web/locales/qps.json": {
+      "path": "web/locales/qps.json",
+      "sha256": "11de0cff9e3a608eb3c421c5adcc61761752f4fd395c4cf05684805d5873c320",
+      "bytes": 172040
+    },
+    "web/locales/uk.json": {
+      "path": "web/locales/uk.json",
+      "sha256": "9c310d434d10259b2e1d203518b8e2635ca09d88ade3237b61a834816fd58ccd",
+      "bytes": 138362
+    },
+    "web/main.js": {
+      "path": "web/main.js",
+      "sha256": "4d7e2490cbbc280a6e34ddde8d99640085aa926e192feb4ddb1a2caecf12e9c8",
+      "bytes": 632440
+    },
+    "web/package.json": {
+      "path": "web/package.json",
+      "sha256": "31411922c80c9d0d6835703063a3c8488a0e36acf17c3c17884dc562049a28f0",
+      "bytes": 7996
+    },
+    "web/podio.js": {
+      "path": "web/podio.js",
+      "sha256": "3b3e554121d5dd9b5630f7ee8b99ca2bd3f37ef7cdea4b0ef35f7d9cfaebd97e",
+      "bytes": 37364
+    },
+    "web/podio.test.js": {
+      "path": "web/podio.test.js",
+      "sha256": "239a9099d586bb6b7d4204445b28c00a41f7052c34fe93517e59cbb890607355",
+      "bytes": 27690
+    },
+    "web/scripts/direct-file-resume-fixtures.mjs": {
+      "path": "web/scripts/direct-file-resume-fixtures.mjs",
+      "sha256": "ff797216fa750ad8f026aa459b7ef6cdaf38498a543ce767d8688868b08e0c62",
+      "bytes": 3573
+    },
+    "web/smoke_direct_file_dm.mjs": {
+      "path": "web/smoke_direct_file_dm.mjs",
+      "sha256": "b5d84ff927ac44f8f646354d42643bb9f653d7def5ad11bbcdf608da23045999",
+      "bytes": 23062
+    },
+    "web/smoke_direct_file_ui.mjs": {
+      "path": "web/smoke_direct_file_ui.mjs",
+      "sha256": "0020a5ec6b97c1ba7aefb78dd0e3fe8f5b6f63c80c07e241fa5fc558bee80775",
+      "bytes": 43576
+    },
+    "web/smoke_multidevice_dm.mjs": {
+      "path": "web/smoke_multidevice_dm.mjs",
+      "sha256": "7957730d43d54cd78bdf8ed187a6166304c51192203bd3946f25d5180bc5cfd5",
+      "bytes": 42963
+    },
+    "web/sw-cache.test.js": {
+      "path": "web/sw-cache.test.js",
+      "sha256": "a6f838ffdef496a8005f8c67e7844f5d8dee8005a196038edfefcc1365b2633f",
+      "bytes": 15549
+    },
+    "web/sw.js": {
+      "path": "web/sw.js",
+      "sha256": "d37fb0f44288daa10b58ab85c4fb8b91d7442662ed8623ca326d9895df6d01d3",
+      "bytes": 13156
+    }
+  },
+  "source_snapshot": "Source hashes identify files at product_commit; later acceptance notes are documentation-only changes.",
+  "remaining": [
+    "Bounded control-journal retirement/compaction remains milestone 3 work. Old prepared encrypted jobs and typed control intent are preserved, so journal capacity can refuse new attempts.",
+    "Source availability leases, optional recipient serving/failover, room distribution and native/cross-mode direct routing retain their roadmap stages.",
+    "Resume is an explicit recipient action for a contiguous retained prefix. Sparse range negotiation and automatic reconnect loops are not implemented.",
+    "The normal release route remains unchanged. Browser prototype acceptance does not establish deployment, live-provider, physical iOS/macOS/Linux, packaged release or separate-network/relay signoff.",
+    "Endpoint eviction or device loss can remove file bytes. Pods contain bounded control metadata, not backup copies of direct files."
+  ],
+  "external_signoff": "not performed",
+  "pushed": false,
+  "production_pod_writes": false,
+  "implementation_commit": "c49986b7554d095419c05a1beb0664055461c7b0"
+}

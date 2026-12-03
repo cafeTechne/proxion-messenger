@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Continue direct-transfer milestone 3 with bounded control-journal retirement/compaction, then explicit source availability and optional failover. Source recovery, durable checkpoints and explicit missing-tail resume are implemented locally. Keep the composer opt-in and preserve normal release routes and the earlier external/design backlog.",
+  "next_action": "Continue direct-transfer milestone 3 with bounded control-journal retirement/compaction, then explicit source availability and optional failover. Source recovery, durable checkpoints and explicit missing-tail resume are complete locally. Keep the composer opt-in and preserve normal release routes and the earlier external/design backlog.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2266,7 +2266,7 @@
         "record": "docs/acceptance/direct-file-checkpoints-2026-12-03.json"
       },
       "missing_tail_resume": {
-        "status": "implemented_local_verification",
+        "status": "completed_local_substep",
         "contract": "docs/DIRECT_FILE_RECOVERY.md",
         "database_schema_version": 4,
         "reconnect_control_version": 2,
@@ -2284,10 +2284,14 @@
           "authenticated expired metadata finishes receive recovery without live-session activation",
           "negotiation and custody survive presentation callback failure"
         ],
-        "frontend_added": 40,
-        "frontend_passed": 3879,
+        "frontend_added": 41,
+        "frontend_passed": 3880,
         "frontend_optional_skipped": 70,
-        "remaining_required_check": "Combined native full-case replay after replacing a rendered-window assumption with exact persisted-message search and focus verification."
+        "product_commit": "667af88374cd5f52a1962334af887f6087bb96ef",
+        "record": "docs/acceptance/direct-file-resume-2026-12-03.json",
+        "required_browser_passed": 37,
+        "all_current_required_cases_passed": true,
+        "implementation_commit": "c49986b7554d095419c05a1beb0664055461c7b0"
       }
     }
   }

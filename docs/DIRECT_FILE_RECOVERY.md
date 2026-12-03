@@ -246,3 +246,10 @@ records the checkpoint implementation at `49631af`: 42 added tests, 3,839 passin
 frontend tests in normal and shuffled order, all 37 required browser cases with
 passing results, and final desktop/mobile-width/ACP UI plus Firefox protected
 transport evidence. It retains the original failures and their full-case replays.
+
+The [explicit resume acceptance](acceptance/direct-file-resume-2026-12-03.json)
+records `c49986b` and its final ownership guard `667af88`: 41 further tests and
+3,880 passing frontend tests in both orders.
+All 37 required browser cases pass through the groups and complete native replay.
+Final composer variants and protected Firefox transport verify missing-tail resume
+after both endpoints reload. Journal compaction and alternative sources remain open.
