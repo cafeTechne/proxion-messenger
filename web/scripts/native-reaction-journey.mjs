@@ -27,7 +27,24 @@ export async function nativeReactionJourney({ sender, receiver, linked, sourceGa
     };
     const noPill = async (page, id) => {
         await page.bringToFront(); await page.waitForFunction(id => ![...(document.getElementById('reactions-' + id)?.querySelectorAll('.reaction') || [])]
-            .some(el => el.innerText.includes('👍')), { timeout: 45000 }, id);
+            .some(el => el.innerText.includes('👍')), { timeout: 45000 }, id).catch(async error => {
+                console.error('reaction removal diagnostic:', JSON.stringify({ id, rows: await rows(page),
+                    page: await page.evaluate(async id => ({ pill: document.getElementById('reactions-' + id)?.outerHTML, click: window.__reactionRemovalClick,
+                        toasts: [...document.querySelectorAll('.toast')].map(el => el.innerText),
+                        jobs: (await (await import('./e2e.js')).listDmSendJobs()).map(job => ({ id: job.id, control: job.nativeControl, prepared: !!job.frames, peerConfirmed: job.peerConfirmed })) }), id) }));
+                console.error((page._console || []).slice(-15).join('\n')); throw error;
+            });
+    };
+    const remove = async (page, id) => {
+        await page.bringToFront();
+        const selector = `[id="reactions-${id}"] .reaction.active`;
+        await page.$eval(selector, pill => pill.scrollIntoView({ block: 'center', behavior: 'instant' }));
+        await page.waitForFunction(selector => {
+            const pill = document.querySelector(selector), rect = pill?.getBoundingClientRect();
+            return rect?.width > 0 && rect.height > 0 && pill.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+        }, { timeout: 10000 }, selector);
+        await page.evaluate(() => document.addEventListener('click', event => { window.__reactionRemovalClick = event.target.outerHTML; }, { once: true, capture: true }));
+        await page.click(selector);
     };
     const idle = async page => { await page.bringToFront(); await page.waitForFunction(async () => (await (await import('./e2e.js')).listDmSendJobs()).length === 0, { timeout: 60000 }); };
     await idle(sender); await idle(receiver); await openSender(); await openReceiver();
@@ -74,7 +91,7 @@ export async function nativeReactionJourney({ sender, receiver, linked, sourceGa
     console.log('  · native reaction lost FULL ACK recovered after source restart');
     const first = (await rows(sender)).find(row => row.target === id && row.op === 'add');
     if (!first) throw Error('reaction token not retained');
-    await sender.bringToFront(); await sender.click(`[id="reactions-${id}"] .reaction.active`);
+    await remove(sender, id);
     await noPill(sender, id); await noPill(receiver, otherId); await idle(sender);
     await react(sender, id); await pill(sender, id, true); await pill(receiver, otherId, false); await idle(sender);
     const last = (await rows(sender)).find(row => row.target === id && row.op === 'add');
@@ -85,7 +102,7 @@ export async function nativeReactionJourney({ sender, receiver, linked, sourceGa
     const reverseUuid = reverseId.split(':').at(-1);
     const reverseOther = await sender.evaluate(async uuid => (await (await import('./dmhistory.js')).dmHistorySearch('native-caption')).find(row => row.file && row.message_id.endsWith(':' + uuid))?.message_id, reverseUuid);
     await react(receiver, reverseId); await pill(receiver, reverseId, true); await pill(sender, reverseOther, false); await idle(receiver);
-    await receiver.bringToFront(); await receiver.click(`[id="reactions-${reverseId}"] .reaction.active`);
+    await remove(receiver, reverseId);
     await noPill(receiver, reverseId); await noPill(sender, reverseOther); await idle(receiver);
     // Linked readers retain reaction state even without the original file.
     const linkedRows = await rows(linked);
