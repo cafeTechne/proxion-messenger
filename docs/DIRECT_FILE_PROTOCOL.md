@@ -1,9 +1,10 @@
 # Direct-file control protocol, version 1
 
-Status: foundation and the [protected DM adapter](DIRECT_FILE_DM.md) implemented.
-Application offer UI and composer routing remain open. Existing attachment
-delivery still uses the routes listed below. The foundation is milestone 1 of the
-[direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
+Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md), opt-in
+[browser composer](DIRECT_FILE_UI.md) and [local recovery](DIRECT_FILE_RECOVERY.md)
+implemented. The version-1 wire schema remains unchanged. Normal release builds
+still use the legacy byte routes below. Accepted-connection and missing-range
+resume remain milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
 
 ## Payload route audit
 
@@ -102,9 +103,11 @@ admission adapter, key discovery and late-join policy remain milestone 4 work.
 ## Local custody and publication ordering
 
 [The local store](../web/direct-file-store.js) separates `sources` and `controls`
-in `proxion-direct-files-v1`. The source store verifies actual size, digest and
+in `proxion-direct-files-v1`, with additive receive checkpoint tables in schema
+version 3. The source store verifies actual size, digest and
 existing file-signature restrictions before its IndexedDB transaction commits.
-Sources are immutable per transfer ID. Each transfer also binds one immutable
+Source manifests are immutable per transfer ID; exact reselection can repair
+damaged cached bytes. Each transfer also binds one immutable
 offer event; competing offer IDs are refused atomically. Metadata has its own
 immutable event ID. Admission reads use a scope index rather than loading other
 accounts or conversations.
@@ -121,8 +124,12 @@ accounts or conversations.
 `submitted` means metadata transport submission only. It is not a file receipt.
 The initial limits are 10 retained sources and 128 controls per local scope.
 Admission is atomic and refuses new records at the limit without evicting old
-pending work. User retention controls and receipt/expiry-based reclamation belong
-to the next milestones. Local quota refusal must reach that future UI explicitly.
+pending work. The prototype supports confirmed source-copy removal, exact-file
+reselection and visible quota refusals. Receive checkpoints reserve at most two
+slots per scope and eight per account/device. Partial bytes are not verified files;
+full-file save recovery still requires the original accepted session and complete
+digest verification. Confirmed progress removal preserves control records.
+Control-journal reclamation and missing-range resume remain open.
 
 Full local reset now includes the new store and the previously omitted room/DM
 media-draft databases. It avoids creating absent databases and removes existing empty owned shells so

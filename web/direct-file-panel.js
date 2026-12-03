@@ -3,26 +3,27 @@ import { formatFileSize } from './util.js';
 import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 
 // Reconcile keyed rows so progress updates do not replace focused controls.
-export function createDirectFilePanel({ service, getPeer, onError = () => {}, openHistory = () => {}, confirmRelease = async () => false, doc = document }) {
+export function createDirectFilePanel({ service, getPeer, onError = () => {}, openHistory = () => {}, confirmRelease = async () => false, confirmCheckpointDiscard = async () => false, doc = document }) {
     const root = doc.getElementById('direct-file-transfers'), rows = new Map();
     const hint = doc.getElementById('direct-file-hint');
     const storage = doc.getElementById('direct-file-storage'), confirming = new Set();
     let peer = null, version = 0, scheduled = false, destroyed = false;
     let usageKey = null;
-    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect'];
+    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint'];
     const labels = { accept: 'directFiles.accept', decline: 'btn.decline', cancel: 'btn.cancel', retry: 'btn.retry',
         history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download',
-        release: 'directFiles.release', reselect: 'directFiles.reselect' };
+        release: 'directFiles.release', reselect: 'directFiles.reselect', checkpoint: 'directFiles.checkpointFinish', 'discard-checkpoint': 'directFiles.checkpointDiscard' };
     function updateUsage(items) {
         if (!storage) return;
         storage.hidden = !peer; if (!peer) { usageKey = null; return; }
-        const key = JSON.stringify([peer, items.map(item => [item.offer.transferId, item.retainedSource])]);
+        const key = JSON.stringify([peer, items.map(item => [item.offer.transferId, item.retainedSource, item.checkpointPresent])]);
         if (key === usageKey) return;
         usageKey = key; const stamp = version, selected = peer;
         storage.textContent = t('directFiles.checkingCache');
         service.usage(selected).then(usage => {
             if (destroyed || stamp !== version || getPeer() !== selected || usageKey !== key) return;
             storage.textContent = t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes), limit: usage.perScopeLimit });
+            if (usage.checkpoints) storage.textContent += ' ' + t('directFiles.checkpointUsage', { count: usage.checkpoints.count, limit: usage.checkpoints.limit, perContact: usage.checkpoints.perScopeLimit });
         }).catch(() => {
             if (!destroyed && stamp === version && usageKey === key) storage.textContent = t('directFiles.cacheUnavailable');
         });
@@ -39,7 +40,10 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 : phase === 'awaiting-receipt' ? 'waitingReceipt' : phase;
         const progress = item.offer.file.size ? Math.floor(item.bytes * 10 / item.offer.file.size) * 10 : 0;
         const text = t(statuses[key] || 'directFiles.interrupted', { progress });
-        return text + (item.role === 'sender' && item.sourceAvailable === false ? ' ' + t('directFiles.sourceMissing') : '')
+        const retained = item.checkpointPresent && !['connecting', 'transferring', 'verifying'].includes(item.phase)
+            ? ' ' + (item.checkpointDamaged ? t('directFiles.checkpointDamaged') : item.checkpointComplete ? t('directFiles.checkpointComplete')
+                : t('directFiles.checkpointProgress', { size: formatFileSize(item.checkpointBytes) })) : '';
+        return text + retained + (item.role === 'sender' && item.sourceAvailable === false ? ' ' + t('directFiles.sourceMissing') : '')
             + (item.receiptPending || item.endPending ? ' ' + t('directFiles.confirmationPending') : '');
     }
     function update() {
@@ -91,6 +95,9 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 download: item.sourceAvailable,
                 release: canReleaseDirectSource(item),
                 reselect: canReselectDirectSource(item),
+                checkpoint: item.checkpointComplete && !item.checkpointDamaged && !item.historySaved
+                    && ['interrupted', 'failed', 'expired', 'waiting-storage'].includes(item.phase) && (!item.liveSession || item.disposed || item.phase === 'failed'),
+                'discard-checkpoint': item.checkpointPresent && (!item.liveSession || item.disposed || !['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(item.phase)),
             };
             for (const action of buttons) {
                 const button = row.buttons[action], focused = doc.activeElement === button;
@@ -136,6 +143,14 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 confirming.add(id); refresh();
                 if (!await confirmRelease(item) || !current()) return;
                 const result = await service.releaseSource(id, { current });
+                if (!result.ok && current()) onError(result.reason); return;
+            }
+            if (action === 'discard-checkpoint') {
+                const item = service.list(selected).find(value => value.offer.transferId === id);
+                if (!item?.checkpointPresent) return;
+                confirming.add(id); refresh();
+                if (!await confirmCheckpointDiscard(item) || !current()) return;
+                const result = await service.discardCheckpoint(id, { current });
                 if (!result.ok && current()) onError(result.reason); return;
             }
             if (action === 'download') {

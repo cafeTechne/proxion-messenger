@@ -104,7 +104,7 @@ try {
             const outbox = probe.outbox = createDirectFileOutbox({ store, getContext: () => ({ self, peer, epoch, ready: current(), peerVersion: 1 }),
                 sendProtected: controls.sendProtected, authorize: control => probe.session?.authorizes(control) });
             probe.makeSession = offer => createDirectFileSession({ offer, self, authenticatedFrom: offer.from, current,
-                rtcConfiguration: { iceServers: [] }, publish: outbox.publish,
+                rtcConfiguration: { iceServers: [] }, publish: outbox.publish, journal: store.checkpoints,
                 loadSource: async ({ current: active }) => (await store.source(scope, offer.transferId, active))?.blob,
                 commitReceived: async ({ offer: incoming, blob, sessionId, current: active }) => {
                     if (probe.refuseStorage) throw Error('Injected storage refusal');
@@ -189,9 +189,16 @@ try {
     await pumpUntil(states => !!states[1]); await pages[1].evaluate(() => window.dmFileProbe.session.accept());
     let states = await pumpUntil(states => states[1]?.phase === 'waiting-storage');
     assert.equal(states[0].delivered, false); assert.equal(states[1].received, false);
+    assert.equal(states[1].checkpointComplete, true);
+    assert.deepEqual(await pages[1].evaluate(async () => {
+        const probe = window.dmFileProbe, store = (await import('./direct-file-store.js')).createDirectFileStore();
+        const saved = await store.checkpoints.load({ offer: probe.offer, self: probe.self });
+        return { bytes: saved.bytes, digest: saved.prefixDigest, complete: saved.complete, sessionId: saved.sessionId };
+    }), { bytes: offer.file.size, digest: offer.file.digest, complete: true, sessionId: states[1].sessionId });
     assert.equal(await pages[1].evaluate(async () => { window.dmFileProbe.refuseStorage = false; return window.dmFileProbe.session.retryCommit(); }), true);
     states = await pumpUntil(states => states[0]?.delivered && states[1]?.received); await checkHistory(offer);
-    console.log('✓ Protected completion receipts wait for verified local bytes and readable history; refused storage retries without claiming delivery');
+    assert.equal(states[1].checkpointPresent, false);
+    console.log('✓ Durable received checkpoints preserve verified bytes during history refusal; protected receipts wait for source/history commit and exact-session retry');
 
     step = 'history isolation, reload and pod write audit';
     for (const page of pages) assert.equal(await page.evaluate(async () => {
@@ -215,7 +222,7 @@ try {
     assert.deepEqual(errors, []);
     for (const warning of fixtureWarnings) console.log('Local provider diagnostic:', warning);
     console.log('✓ Control IDs never become chat history; received bytes remain readable after reload; audited pod writes contain bounded encrypted controls and no attachment payload resources');
-    console.log('PROTECTED FILE JOURNEY PASSED: actual Solid DM transport; session UI fixture, composer rollout remains pending');
+    console.log('PROTECTED FILE JOURNEY PASSED: actual Solid DM transport and durable session probe');
 } catch (error) {
     console.error(`✗ ${step}:`, error);
     for (const [index, page] of (pages || []).entries()) {

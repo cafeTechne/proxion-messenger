@@ -15,7 +15,7 @@ const executable = [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/g
 if (!executable) skipSmoke('No Chromium configured for the direct file UI journey.');
 const temp = mkdtempSync(join(tmpdir(), 'proxion-direct-ui-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const errors = [], writes = [];
+const errors = [], writes = [], identityReads = [];
 let css, served, browser, pages = [], step = 'prototype build';
 const row = id => `[data-direct-transfer="${id}"]`;
 async function showSidebar(page) {
@@ -97,7 +97,9 @@ async function receivedOffer(page, peer, id) {
 async function clickAction(page, id, action) {
     await page.bringToFront(); await page.$$eval('.toast__close', buttons => buttons.forEach(button => button.click()));
     const selector = row(id) + ` [data-direct-action="${action}"]:not([hidden])`;
-    await page.waitForSelector(selector, { visible: true }); await page.focus(selector); await page.keyboard.press('Enter');
+    await page.waitForSelector(selector, { visible: true });
+    await page.waitForFunction(selector => { const button = document.querySelector(selector); return button && !button.disabled && button.getAttribute('aria-disabled') !== 'true'; }, {}, selector);
+    await page.focus(selector); await page.keyboard.press('Enter');
 }
 async function release(page, id, confirm = true) {
     await clickAction(page, id, 'release'); await page.waitForSelector('#confirm-modal', { visible: true });
@@ -166,6 +168,10 @@ try {
     }));
     for (const page of pages) {
         page.on('pageerror', error => errors.push(error.message));
+        page.on('response', response => {
+            if (/\/proxion\/identity\/(?:signer|x25519-pub)\.json$/.test(response.url()))
+                identityReads.push({ account: pages.indexOf(page), method: response.request().method(), url: response.url(), status: response.status() });
+        });
         page.on('request', request => {
             if (request.url().startsWith(css.url) && request.url().includes('/proxion/') && ['POST', 'PUT', 'PATCH'].includes(request.method()))
                 writes.push({ url: request.url(), method: request.method(), body: request.postData() || '' });
@@ -176,8 +182,14 @@ try {
         await signIn(pages[i], { appOrigin: served.origin, cssUrl: css.url, cookies: accounts[i].cookies, name: `File UI ${i}` }); await ready(pages[i]);
         await pages[i].evaluate(() => localStorage.setItem('proxion_dm_pod_archive', '1'));
         await pages[i].waitForFunction(async () => {
-            const { podFetchPeerSigner } = await import('./pod.js'), { solidSession } = await import('./auth.js'), { peerPodRootFromWebId } = await import('./webdm.js');
-            return (await podFetchPeerSigner(peerPodRootFromWebId(solidSession.info.webId)))?.direct_file_v === 1;
+            const { solidSession } = await import('./auth.js'), { peerPodRootFromWebId } = await import('./webdm.js'), { myX25519PubB64u } = await import('./e2e.js');
+            const root = peerPodRootFromWebId(solidSession.info.webId), options = { credentials: 'omit', cache: 'no-store', redirect: 'error' };
+            // Owner reads can see a new document before its public policy has
+            // committed. Both metadata resources must be available to peers.
+            const [signer, key] = await Promise.all(['signer.json', 'x25519-pub.json'].map(async name => {
+                try { const response = await fetch(root + 'proxion/identity/' + name, options); return response.ok ? response.json() : null; } catch { return null; }
+            }));
+            return signer?.direct_file_v === 1 && key?.version === 1 && key.pub === myX25519PubB64u();
         });
     }
     const [a, b] = pages, [alice, bob] = accounts;
@@ -217,6 +229,58 @@ try {
     await open(a, bob.webId); await open(b, alice.webId); await delivered(a, b, bob.webId, alice.webId, offer.transferId);
     assert.equal((await items(b, alice.webId))[0].retainedSource, false);
     console.log('✓ Confirmed transfer-cache removal preserves exact history, completed cards and downloadable/forwardable bytes after reload');
+
+    step = 'partial received bytes survive reload without a delivery claim';
+    const partial = await choose(a, 'partial.txt', bytes); await receivedOffer(b, alice.webId, partial.transferId);
+    await a.evaluate(id => {
+        const send = RTCDataChannel.prototype.send; let chunks = 0;
+        window.restoreDirectSend = () => { RTCDataChannel.prototype.send = send; };
+        RTCDataChannel.prototype.send = function (data) {
+            if (this.label.includes(id)) {
+                if (typeof data === 'string' || ++chunks > 4) return;
+            }
+            return send.call(this, data);
+        };
+    }, partial.transferId);
+    await clickAction(b, partial.transferId, 'accept');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === partial.transferId)?.checkpointBytes === 4 * 16372);
+    const partialBefore = (await items(b, alice.webId)).find(item => item.offer.transferId === partial.transferId);
+    assert.equal(partialBefore.received, false); assert.equal(partialBefore.checkpointComplete, false);
+    await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
+    await b.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .some(item => item.offer.transferId === id && item.checkpointPresent), {}, partial.transferId);
+    const partialAfter = (await items(b, alice.webId)).find(item => item.offer.transferId === partial.transferId);
+    assert.equal(partialAfter.checkpointBytes, partialBefore.checkpointBytes); assert.equal(partialAfter.sessionId, partialBefore.sessionId);
+    assert.equal(partialAfter.received, false); assert.equal(partialAfter.historySaved, false);
+    assert.equal(await b.evaluate(async id => !!await (await import('./dmhistory.js')).dmHistoryGet(id), partial.transferId), false);
+    await b.waitForSelector(row(partial.transferId) + ' [data-direct-action="checkpoint"]');
+    assert.equal(await b.$eval(row(partial.transferId) + ' [data-direct-action="checkpoint"]', el => el.hidden), true);
+    await b.evaluate(async value => {
+        const { directFileScope } = await import('./direct-file-protocol.js');
+        const db = await new Promise(resolve => { const request = indexedDB.open('proxion-direct-files-v1', 3); request.onsuccess = () => resolve(request.result); });
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction('checkpoints', 'readwrite'), store = tx.objectStore('checkpoints'), request = store.get(JSON.stringify([directFileScope(value.to, value.from), value.transferId]));
+            request.onsuccess = () => store.put({ ...request.result, bytes: -1 }); tx.oncomplete = resolve; tx.onabort = tx.onerror = () => reject(tx.error);
+        }); db.close();
+    }, partial);
+    await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
+    await b.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .some(item => item.offer.transferId === id && item.checkpointDamaged), {}, partial.transferId);
+    await b.waitForFunction(id => document.querySelector(`[data-direct-transfer="${id}"] .direct-file-status`)?.textContent.includes('could not be verified'), {}, partial.transferId);
+    await exactHistory(b, offer);
+    await accessible(b);
+    await clickAction(b, partial.transferId, 'discard-checkpoint'); await b.waitForSelector('#confirm-modal', { visible: true }); await b.click('#confirm-cancel');
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === partial.transferId).checkpointPresent, true);
+    await clickAction(b, partial.transferId, 'discard-checkpoint'); await b.waitForSelector('#confirm-modal', { visible: true }); await b.click('#confirm-ok');
+    await b.waitForFunction(id => !window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4)).find(item => item.offer.transferId === id)?.checkpointPresent, {}, partial.transferId);
+    assert.equal(await b.evaluate(async value => {
+        const { createDirectFileStore } = await import('./direct-file-store.js'), store = createDirectFileStore();
+        return (await store.outgoingTo(value.to, value.from.webId)).filter(row => row.transferId === value.transferId && row.kind === 'accept').length;
+    }, partial), 1);
+    await a.evaluate(() => window.restoreDirectSend()); await clickAction(a, partial.transferId, 'cancel');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === partial.transferId)?.phase === 'cancelled');
+    await release(a, partial.transferId); await usage(a, bob.webId, 0); await usage(b, alice.webId, 0);
+    console.log('✓ An interrupted channel retains its exact prefix and accepted session across reload; damaged progress stays reviewable and confirmed discard preserves the acceptance journal and other saved files');
 
     step = 'forward verified bytes with a fresh identity';
     await forward(b, offer.transferId, alice.webId);
@@ -259,7 +323,7 @@ try {
     await clickAction(b, waiting.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, waiting.transferId); await exactHistory(b, waiting);
     console.log('✓ A missing unaccepted source can be reselected after reload and complete under its original identity without a second offer');
 
-    step = 'local storage refusal and explicit retry';
+    step = 'local storage refusal, reload and finish saving';
     const refused = await choose(a, 'storage.txt', 'save only before receipt'); await receivedOffer(b, alice.webId, refused.transferId);
     await b.evaluate(() => {
         const transaction = IDBDatabase.prototype.transaction;
@@ -273,9 +337,16 @@ try {
     await clickAction(b, refused.transferId, 'accept');
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === refused.transferId)?.phase === 'waiting-storage');
     assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === refused.transferId).delivered, false);
-    await b.evaluate(() => { window.refuseFileHistory = false; }); await clickAction(b, refused.transferId, 'retry');
+    const refusedBefore = (await items(b, alice.webId)).find(item => item.offer.transferId === refused.transferId);
+    assert.equal(refusedBefore.checkpointComplete, true); assert.equal(refusedBefore.received, false);
+    await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
+    await b.waitForSelector(row(refused.transferId) + ' [data-direct-action="checkpoint"]:not([hidden])');
+    const refusedAfter = (await items(b, alice.webId)).find(item => item.offer.transferId === refused.transferId);
+    assert.equal(refusedAfter.sessionId, refusedBefore.sessionId); assert.equal(refusedAfter.checkpointComplete, true); assert.equal(refusedAfter.received, false);
+    await accessible(b); await clickAction(b, refused.transferId, 'checkpoint');
     await delivered(a, b, bob.webId, alice.webId, refused.transferId); await exactHistory(b, refused);
-    console.log('✓ Refused local history shows Retry and holds the delivery receipt until a readable file is committed');
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === refused.transferId).checkpointPresent, false);
+    console.log('✓ A full verified download survives refused history and reload; Finish saving commits readable history before acknowledging the original session');
 
     step = 'real voice recording and playback';
     await a.bringToFront(); await a.click('#voice-record-btn');
@@ -384,6 +455,7 @@ try {
                 return { id, inline: el?.style.cssText, display: el && getComputedStyle(el).display, rect: rect?.toJSON() }; }) })), null, 2));
         } catch { /* Closed page. */ }
     }
+    console.error('Identity metadata responses:', JSON.stringify(identityReads));
     console.error('Page errors:', errors); process.exitCode = 1;
 } finally {
     await browser?.close(); served?.server.close(); css?.stop();

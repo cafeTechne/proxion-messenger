@@ -1,0 +1,37 @@
+// Shared additive schema for sources, protected controls and receive checkpoints.
+export const DIRECT_FILE_DATABASE = 'proxion-direct-files-v1';
+export const DIRECT_FILE_DB_VERSION = 3;
+export const DIRECT_CONTROL_LIMIT = 128;
+export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
+    if (!current() || !dbApi) throw Error('Direct file storage unavailable');
+    const db = await new Promise((resolve, reject) => {
+        let blocked = false;
+        const request = dbApi.open(DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION);
+        request.onupgradeneeded = () => {
+            const database = request.result;
+            for (const name of ['sources', 'controls']) if (!database.objectStoreNames.contains(name)) database.createObjectStore(name, { keyPath: 'key' }).createIndex('scope', 'scope');
+            if (!database.objectStoreNames.contains('inbox')) {
+                const inbox = database.createObjectStore('inbox', { keyPath: 'key' }); inbox.createIndex('scope', 'scope'); inbox.createIndex('owner', 'owner');
+            }
+            if (!database.objectStoreNames.contains('checkpoints')) {
+                const checkpoints = database.createObjectStore('checkpoints', { keyPath: 'key' }); checkpoints.createIndex('scope', 'scope'); checkpoints.createIndex('owner', 'owner');
+            }
+            if (!database.objectStoreNames.contains('checkpoint_chunks')) database.createObjectStore('checkpoint_chunks', { keyPath: 'key' }).createIndex('transfer', 'transfer');
+        };
+        request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
+        request.onerror = () => reject(request.error);
+        request.onblocked = () => { blocked = true; reject(Error('Direct file database blocked')); };
+    });
+    try {
+        if (!current()) throw Error('Direct file context changed');
+        return await new Promise((resolve, reject) => {
+            const tx = db.transaction(tables, mode), stores = Array.isArray(tables)
+                ? Object.fromEntries(tables.map(name => [name, tx.objectStore(name)])) : tx.objectStore(tables);
+            let result, problem;
+            const fail = error => { problem = error; try { tx.abort(); } catch { /* Already settled. */ } };
+            tx.oncomplete = () => current() ? resolve(result) : reject(Error('Direct file context changed'));
+            tx.onerror = tx.onabort = () => reject(problem || tx.error || Error('Direct file storage failed'));
+            try { work(stores, value => { result = value; }, fail, current); } catch (error) { fail(error); }
+        });
+    } finally { db.close(); }
+}

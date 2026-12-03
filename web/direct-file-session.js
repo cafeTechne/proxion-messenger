@@ -21,7 +21,7 @@ function connectionConfig(config, allowRelay) {
     return { iceServers, iceTransportPolicy: config?.iceTransportPolicy || 'all' };
 }
 
-export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, commitReceived,
+export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, commitReceived, journal = null,
     current = () => true, onState = () => {}, onError = () => {}, PC = globalThis.RTCPeerConnection,
     rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(),
     timeoutMs = 60000, setTimer = setTimeout, clearTimer = clearTimeout }) {
@@ -33,9 +33,11 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     let remoteDescription = null, descriptionSubmitted = false, acceptControl = null, endControl = null, endPending = false;
     const earlyCandidates = [], localCandidates = [], seenCandidates = new Set(), issued = new Map(), waits = new Set();
     let outgoing = Promise.resolve(), localCandidateCount = 0;
+    let receiveChain = Promise.resolve(), receiveQueued = 0, receiveBytes = 0;
+    let checkpointPresent = false, checkpointBytes = 0, checkpointComplete = false, checkpointIssue = null;
     const owner = () => !disposed && current() && !!directFileControl(offer, { now: now() });
     const active = () => owner() && !finished.has(state.phase) && state.phase !== 'failed';
-    const snapshot = () => Object.freeze({ ...state, receiptPending, endPending, disposed });
+    const snapshot = () => Object.freeze({ ...state, receiptPending, endPending, disposed, checkpointPresent, checkpointBytes, checkpointComplete, checkpointIssue });
     const notify = () => { try { onState(snapshot()); } catch { /* Rendering cannot change custody. */ } };
     const report = reason => { try { onError(reason); } catch { /* Keep cleanup independent of UI. */ } };
     const local = (type, extra = {}) => { state = observeDirectFileLocal(state, { type, sessionId: state.sessionId, ...extra }); notify(); };
@@ -156,6 +158,13 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                 if (!live()) return false;
                 if (result?.committed !== true || result.transferId !== offer.transferId || result.offerEventId !== offer.eventId
                     || result.sessionId !== state.sessionId || result.digest !== offer.file.digest || result.size !== offer.file.size) throw Error('Local file commit unconfirmed');
+                if (journal) {
+                    try {
+                        await journal.drop({ offer, self: state.self, sessionId: state.sessionId, current: live });
+                        checkpointPresent = false; checkpointBytes = 0; checkpointComplete = false;
+                    } catch { /* Full bytes and history already committed; retain cleanup work. */ }
+                    if (!live()) return false;
+                }
                 receipt = make('receipt', { sessionId: state.sessionId, digest: offer.file.digest, size: offer.file.size, status: 'committed' });
                 receiptPending = true; local('receiver-committed', { digest: result.digest, size: result.size });
                 receivedBlob = null; stopConnection();
@@ -180,21 +189,41 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (pc?.sctp?.maxMessageSize && pc.sctp.maxMessageSize < DIRECT_FRAME_BYTES) { fail('unsupported'); return; }
             local('channel-open'); touch(); if (state.role === 'sender') pump();
         };
+        const consume = async value => {
+            const epoch = operation, live = () => active() && epoch === operation;
+            if (!live() || channel !== target) return;
+            const result = receiver.push(value);
+            if (journal) {
+                try {
+                    const saved = typeof value === 'string'
+                        ? await journal.finish({ offer, self: state.self, sessionId: state.sessionId, end: value, current: live })
+                        : await journal.append({ offer, self: state.self, sessionId: state.sessionId, frame: value, current: live });
+                    if (!live()) return;
+                    checkpointBytes = saved.bytes; checkpointComplete = saved.ended;
+                } catch { if (live()) { checkpointIssue = 'checkpoint_failed'; fail('checkpoint_unconfirmed'); } return; }
+            }
+            if (state.phase === 'connecting') local('channel-open');
+            local('progress', { bytes: result.bytes }); touch();
+            if (result.blob) {
+                if (timer !== null) clearTimer(timer); timer = null;
+                receivedBlob = result.blob; local('verify'); retryCommit();
+            }
+        };
         channel.onmessage = event => {
             if (!active() || channel !== target) return;
             if (state.role !== 'recipient') { fail('invalid_frame'); return; }
-            try {
-                const result = receiver.push(event.data);
-                if (state.phase === 'connecting') local('channel-open');
-                local('progress', { bytes: result.bytes }); touch();
-                if (result.blob) {
-                    if (timer !== null) clearTimer(timer); timer = null;
-                    receivedBlob = result.blob; local('verify'); retryCommit();
-                }
-            } catch { fail('invalid_frame'); }
+            const value = event.data, size = typeof value === 'string' ? encoder.encode(value).length : value instanceof ArrayBuffer ? value.byteLength : Infinity;
+            const frames = Math.ceil(offer.file.size / DIRECT_CHUNK_BYTES) + 1;
+            if (size > (typeof value === 'string' ? 512 : DIRECT_FRAME_BYTES) || receiveQueued >= frames || receiveBytes + size > frames * DIRECT_FRAME_BYTES + 512) { fail('invalid_frame'); return; }
+            const retained = typeof value === 'string' ? value : value.slice(0);
+            receiveQueued++; receiveBytes += size; touch();
+            const work = receiveChain.then(() => consume(retained)).catch(() => { if (active()) fail('invalid_frame'); })
+                .finally(() => { receiveQueued--; receiveBytes -= size; });
+            receiveChain = work;
         };
         channel.onclose = channel.onerror = () => {
-            if (channel === target && active() && !['awaiting-receipt', 'verifying', 'waiting-storage'].includes(state.phase)) fail('connection_failed');
+            const finish = () => { if (channel === target && active() && !['awaiting-receipt', 'verifying', 'waiting-storage'].includes(state.phase)) fail('connection_failed'); };
+            if (state.role === 'recipient' && receiveQueued) receiveChain.then(finish).catch(finish); else finish();
         };
     }
     function connect() {
@@ -284,7 +313,17 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     function accept() {
         return serialized(async () => {
             if (state.role !== 'recipient' || !await bound() || !active() || state.sessionId) return false;
-            acceptControl = make('accept', { sessionId: uuid() }); local('accept', { sessionId: acceptControl.sessionId });
+            if (!acceptControl) acceptControl = make('accept', { sessionId: uuid() });
+            if (journal) {
+                try {
+                    const saved = await journal.begin({ offer, self: state.self, accept: acceptControl, current: active });
+                    if (!active()) return false;
+                    checkpointPresent = true; checkpointBytes = saved.bytes; checkpointComplete = saved.ended; checkpointIssue = null;
+                } catch (error) {
+                    checkpointIssue = ['checkpoint_full', 'control_full'].includes(error?.code) ? error.code : 'checkpoint_failed'; notify(); return false;
+                }
+            }
+            local('accept', { sessionId: acceptControl.sessionId });
             if (!connect()) return false;
             const ok = await submit(acceptControl); if (!ok && active()) fail('metadata_unconfirmed'); return ok;
         });

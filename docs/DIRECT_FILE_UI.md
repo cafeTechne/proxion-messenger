@@ -35,7 +35,8 @@ uploading the new file to a pod.
    available while local save work is pending. Metadata publication is not delivery.
 4. The recipient verifies and retains the complete file and readable local
    history before returning its exact completion receipt. A refused local save
-   offers Retry and withholds the receipt. A sender history failure can be retried
+   offers Retry and withholds the receipt; after reload, a complete retained
+   download offers Finish saving. A sender history failure can be retried
    separately after delivery, without sending the bytes again.
 5. Download reads verified local bytes. Forward from the message menu reads that
    local source and creates a fresh recipient-bound transfer. Voice-note forwards
@@ -55,10 +56,14 @@ and voice playback survive reload on both sides. Late exact receipts update an
 interrupted sender without requiring another reload. A saved recipient can retry
 confirmation after a crash between local history commit and receipt creation.
 
-An accepted connection is not resumed after reload. Its card says Interrupted
-and the sender can explicitly Send again with a fresh transfer identity.
+An accepted connection is not reconnected after reload. Its card says Interrupted
+and shows any retained progress. Partial bytes never become Saved. A complete,
+verified checkpoint can Finish saving without retransmission; a partial file
+still needs an explicit fresh Send again from the sender. Discard retained
+progress requires confirmation and preserves control and saved-file records.
 [Local source recovery](DIRECT_FILE_RECOVERY.md) now supports verified history
-copies, exact-file reselection, extra transfer-copy removal and scoped cache usage.
+copies, exact-file reselection, extra transfer-copy removal, scoped cache usage
+and bounded receive checkpoints.
 Partial range resume, control-journal compaction and alternative sources remain
 milestone 3 work. Bounds refuse further admission when full; they do not silently
 evict retained sources. Device storage is not a pod backup.
@@ -68,7 +73,8 @@ evict retained sources. Device storage is not a pod backup.
 `npm run smoke:direct-file-ui` builds the prototype and signs two accounts into a
 temporary Solid server. It uses the actual picker, keyboard acceptance, message
 menu, recorder and GIF tray. It covers exact 2 MiB bytes, decline, cancellation,
-reload, local storage refusal/retry, file and voice forwarding, playable audio,
+reload, local storage refusal/retry, retained partial bytes, full-file save after
+reload, damaged-progress cleanup, file and voice forwarding, playable audio,
 GIF rendering, capability withdrawal, unsupported-peer UX and scoped accessibility
 checks. It audits pod writes, including with text archiving enabled, and checks
 that hidden controls remain absent from layout. The

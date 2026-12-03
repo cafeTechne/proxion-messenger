@@ -1332,5 +1332,14 @@
   "directFiles.sourceChanged": "Il s’agit d’un fichier différent. Choisissez le contenu original exact ; le nom peut être différent.",
   "directFiles.sourceFull": "Le cache des transferts de cet appareil du contact est plein. Supprimez une copie inutilisée, puis réessayez.",
   "directFiles.actionUnavailable": "Cette action sur le fichier n’est plus disponible. Vérifiez l’état du transfert.",
-  "directFiles.journalFull": "Le journal des transferts de cet appareil est plein. Les transferts existants sont conservés ; les nouveaux sont temporairement indisponibles."
+  "directFiles.journalFull": "Le journal des transferts de cet appareil est plein. Les transferts existants sont conservés ; les nouveaux sont temporairement indisponibles.",
+  "directFiles.checkpointFinish": "Terminer l’enregistrement",
+  "directFiles.checkpointDiscard": "Supprimer la progression conservée",
+  "directFiles.checkpointUsage": "Téléchargements inachevés : {count}/{limit} sur cet appareil ; maximum {perContact} par appareil de contact.",
+  "directFiles.checkpointDamaged": "La progression conservée n’a pas pu être vérifiée. Supprimez-la et redemandez le fichier.",
+  "directFiles.checkpointComplete": "Fichier reçu. Terminez l’enregistrement sur cet appareil pour confirmer la livraison.",
+  "directFiles.checkpointProgress": "{size} conservés sur cet appareil. Ce fichier partiel n’est pas encore enregistré.",
+  "directFiles.checkpointFull": "Trop de téléchargements inachevés sont conservés. Terminez un enregistrement ou supprimez une progression avant d’en accepter un autre.",
+  "directFiles.checkpointFailed": "La progression du téléchargement n’a pas pu être conservée. Aucune livraison n’a été confirmée.",
+  "directFiles.checkpointDiscardConfirm": "Supprimer la progression conservée pour {name} ? Les fichiers enregistrés du chat et les données de contrôle seront conservés. Un fichier partiel devra être renvoyé."
 }

@@ -1331,5 +1331,14 @@
   "directFiles.sourceChanged": "This is a different file. Choose the exact original contents; a renamed file is fine.",
   "directFiles.sourceFull": "The transfer cache for this contact device is full. Remove an unused transfer copy and try again.",
   "directFiles.actionUnavailable": "This file action is no longer available. Review the transfer status.",
-  "directFiles.journalFull": "This device’s transfer journal is full. Existing transfers are retained; new transfers are temporarily unavailable."
+  "directFiles.journalFull": "This device’s transfer journal is full. Existing transfers are retained; new transfers are temporarily unavailable.",
+  "directFiles.checkpointFinish": "Finish saving",
+  "directFiles.checkpointDiscard": "Discard retained progress",
+  "directFiles.checkpointUsage": "Unfinished downloads: {count}/{limit} on this device; maximum {perContact} per contact device.",
+  "directFiles.checkpointDamaged": "Retained progress could not be verified. Discard it and request the file again.",
+  "directFiles.checkpointComplete": "File received. Finish saving on this device to confirm delivery.",
+  "directFiles.checkpointProgress": "{size} retained on this device. This partial file is not saved yet.",
+  "directFiles.checkpointFull": "Too many unfinished downloads are retained. Finish saving or discard one before accepting another.",
+  "directFiles.checkpointFailed": "Download progress could not be retained. No delivery was confirmed.",
+  "directFiles.checkpointDiscardConfirm": "Discard retained progress for {name}? Saved chat files and control records remain. A partial file will need to be sent again."
 }

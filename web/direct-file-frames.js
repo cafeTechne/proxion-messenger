@@ -26,6 +26,20 @@ export function encodeDirectFileEnd(offer, sessionId) {
     if (!directFileManifest(offer?.file) || !directFileId(offer.transferId) || !directFileId(sessionId)) throw Error('Invalid direct file end');
     return JSON.stringify({ v: 1, kind: 'end', transferId: offer.transferId, sessionId, size: offer.file.size, digest: offer.file.digest });
 }
+export function validDirectFileEnd(value, offer, sessionId) {
+    if (typeof value !== 'string' || value.length > 512 || encoder.encode(value).length > 512) return false;
+    try {
+        const end = JSON.parse(value);
+        return metadataObject(end, ['v', 'kind', 'transferId', 'sessionId', 'size', 'digest']) && end.v === 1 && end.kind === 'end'
+            && end.transferId === offer.transferId && end.sessionId === sessionId && end.size === offer.file.size && end.digest === offer.file.digest;
+    } catch { return false; }
+}
+export function decodeDirectFileChunk(value) {
+    if (!(value instanceof ArrayBuffer) || value.byteLength <= 12 || value.byteLength > DIRECT_FRAME_BYTES) return null;
+    const header = new DataView(value), size = header.getUint32(8);
+    return header.getUint32(0) === MAGIC && size === value.byteLength - 12
+        ? { index: header.getUint32(4), bytes: value.slice(12) } : null;
+}
 export function createDirectFileAssembler(offer, sessionId) {
     if (!directFileManifest(offer?.file) || !directFileId(offer.transferId) || !directFileId(sessionId)) throw Error('Invalid direct file receive');
     offer = { transferId: offer.transferId, file: directFileManifest(offer.file) };
@@ -34,21 +48,15 @@ export function createDirectFileAssembler(offer, sessionId) {
     function push(value) {
         if (ended || refused) return invalid();
         if (typeof value === 'string') {
-            if (value.length > 512 || encoder.encode(value).length > 512) return invalid();
-            let end; try { end = JSON.parse(value); } catch { return invalid(); }
-            if (!metadataObject(end, ['v', 'kind', 'transferId', 'sessionId', 'size', 'digest']) || end.v !== 1 || end.kind !== 'end'
-                || end.transferId !== offer.transferId || end.sessionId !== sessionId || end.size !== offer.file.size
-                || end.digest !== offer.file.digest || length !== offer.file.size) return invalid();
+            if (!validDirectFileEnd(value, offer, sessionId) || length !== offer.file.size) return invalid();
             ended = true;
             const blob = new Blob(parts, { type: offer.file.mime }); parts.length = 0;
             return { bytes: length, blob };
         }
-        if (!(value instanceof ArrayBuffer) || value.byteLength <= 12 || value.byteLength > DIRECT_FRAME_BYTES) return invalid();
-        const header = new DataView(value), size = header.getUint32(8);
-        if (header.getUint32(0) !== MAGIC || header.getUint32(4) !== sequence || size !== value.byteLength - 12
-            || size !== Math.min(DIRECT_CHUNK_BYTES, offer.file.size - length)) return invalid();
+        const chunk = decodeDirectFileChunk(value), size = chunk?.bytes.byteLength;
+        if (!chunk || chunk.index !== sequence || size !== Math.min(DIRECT_CHUNK_BYTES, offer.file.size - length)) return invalid();
         // Snapshot the bytes: callers cannot mutate a previously accepted chunk.
-        parts.push(value.slice(12)); length += size; sequence++;
+        parts.push(chunk.bytes); length += size; sequence++;
         return { bytes: length, blob: null };
     }
     return { push, clear: () => { parts.length = 0; refused = true; } };

@@ -1332,5 +1332,14 @@
   "directFiles.sourceChanged": "Dies ist eine andere Datei. Wählen Sie den exakten Originalinhalt; ein anderer Dateiname ist erlaubt.",
   "directFiles.sourceFull": "Der Transfercache für dieses Kontaktgerät ist voll. Entfernen Sie eine ungenutzte Transferkopie und versuchen Sie es erneut.",
   "directFiles.actionUnavailable": "Diese Dateiaktion ist nicht mehr verfügbar. Prüfen Sie den Transferstatus.",
-  "directFiles.journalFull": "Das Transferjournal dieses Geräts ist voll. Bestehende Transfers bleiben erhalten; neue Transfers sind vorübergehend nicht verfügbar."
+  "directFiles.journalFull": "Das Transferjournal dieses Geräts ist voll. Bestehende Transfers bleiben erhalten; neue Transfers sind vorübergehend nicht verfügbar.",
+  "directFiles.checkpointFinish": "Speichern abschließen",
+  "directFiles.checkpointDiscard": "Gespeicherten Fortschritt verwerfen",
+  "directFiles.checkpointUsage": "Unfertige Downloads: {count}/{limit} auf diesem Gerät; höchstens {perContact} pro Kontaktgerät.",
+  "directFiles.checkpointDamaged": "Der gespeicherte Fortschritt konnte nicht geprüft werden. Verwirf ihn und fordere die Datei erneut an.",
+  "directFiles.checkpointComplete": "Datei empfangen. Schließe das Speichern auf diesem Gerät ab, um die Zustellung zu bestätigen.",
+  "directFiles.checkpointProgress": "{size} auf diesem Gerät behalten. Diese unvollständige Datei ist noch nicht gespeichert.",
+  "directFiles.checkpointFull": "Zu viele unfertige Downloads werden behalten. Schließe einen ab oder verwirf ihn, bevor du einen weiteren annimmst.",
+  "directFiles.checkpointFailed": "Der Downloadfortschritt konnte nicht gespeichert werden. Die Zustellung wurde nicht bestätigt.",
+  "directFiles.checkpointDiscardConfirm": "Gespeicherten Fortschritt für {name} verwerfen? Gespeicherte Chatdateien und Steuerdaten bleiben erhalten. Eine unvollständige Datei muss erneut gesendet werden."
 }

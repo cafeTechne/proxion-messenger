@@ -52,7 +52,7 @@ describe('local direct-file sources and metadata outbox', () => {
     it('repairs corrupt retained bytes with an exact source without changing immutable metadata', async () => {
         const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi }), value = await offer();
         await store.retainSource(scope, value.transferId, value.file, blob());
-        const db = await new Promise(resolve => { const req = dbApi.open('proxion-direct-files-v1', 2); req.onsuccess = () => resolve(req.result); });
+        const db = await new Promise(resolve => { const req = dbApi.open('proxion-direct-files-v1', 3); req.onsuccess = () => resolve(req.result); });
         await new Promise(resolve => {
             const tx = db.transaction('sources', 'readwrite');
             tx.objectStore('sources').put({ key: JSON.stringify([scope, value.transferId]), scope, id: value.transferId, file: value.file, blob: new Blob(['wrong']) });

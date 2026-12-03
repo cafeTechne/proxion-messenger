@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { createDirectFiles } from './direct-files.js';
 import { createDirectFileStore } from './direct-file-store.js';
-import { encodeDirectFileControl, directFileScope } from './direct-file-protocol.js';
+import { encodeDirectFileControl, decodeDirectFileControl, directFileScope } from './direct-file-protocol.js';
+import { encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
 import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fixtures.mjs';
 
 const live = [];
@@ -55,6 +56,107 @@ async function fixture(self = alice, { PC = class {} } = {}) {
         epoch: () => { epoch++; }, historyEnabled: value => { enabled = value; }, active: value => { active = value; }, peerVersion: value => { peerVersion = value; }, advance: ms => { clock += ms; } };
 }
 const file = () => new Blob(['direct bytes stay local'], { type: 'text/plain' });
+async function checkpointFixture({ complete = true } = {}) {
+    const h = await fixture(bob), value = await offer(), accept = control(value, 'accept', { sessionId: uuid(44) });
+    await h.incoming(value); const options = { offer: value, self: bob, sessionId: accept.sessionId };
+    await h.store.checkpoints.begin({ ...options, accept });
+    await h.store.checkpoints.append({ ...options, frame: encodeDirectFileChunk(0, new Uint8Array(await file().arrayBuffer())) });
+    if (complete) await h.store.checkpoints.finish({ ...options, end: encodeDirectFileEnd(value, accept.sessionId) });
+    h.service.stop(); expect(await h.service.restorePeer(alice.webId)).toBe(true);
+    return { ...h, value, accept, options, item: () => h.service.list(alice.webId).find(item => item.offer.transferId === value.transferId) };
+}
+describe('application checkpoint recovery', () => {
+    it('keeps a damaged checkpoint visible for explicit cleanup instead of aborting conversation restoration', async () => {
+        const h = await checkpointFixture(); h.store.checkpoints.info = vi.fn(async () => { throw Object.assign(Error('Damaged cursor'), { code: 'checkpoint_corrupt' }); });
+        h.service.stop(); expect(await h.service.restorePeer(alice.webId)).toBe(true);
+        expect(h.item()).toMatchObject({ checkpointPresent: true, checkpointDamaged: true, checkpointComplete: false, received: false });
+        expect((await h.service.discardCheckpoint(h.value.transferId)).ok).toBe(true);
+        expect(h.item().checkpointPresent).toBe(false); expect(h.sent).toHaveLength(0);
+    });
+    it('finishes verified bytes after reload under the original accepted session, then sends a receipt', async () => {
+        const h = await checkpointFixture(); expect(h.item()).toMatchObject({ phase: 'interrupted', received: false, historySaved: false, checkpointComplete: true, liveSession: false });
+        expect(h.records.size).toBe(0); expect(h.sent).toHaveLength(0);
+        h.transport.sendProtected.mockImplementation(async request => {
+            expect(decodeDirectFileControl(request.text)).toMatchObject({ kind: 'receipt', sessionId: h.accept.sessionId, offerEventId: h.value.eventId });
+            expect(h.records.get(h.value.transferId).file.data_b64).toBe(Buffer.from(await file().arrayBuffer()).toString('base64'));
+            expect(await h.store.checkpoints.info(h.options)).toBe(null);
+            h.sent.push(request); return { accepted: true, id: request.id };
+        });
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(true);
+        expect(h.item()).toMatchObject({ phase: 'saved', received: true, historySaved: true, checkpointPresent: false, receiptPending: false });
+        expect(h.sent).toHaveLength(1); expect(h.sessions).toHaveLength(1);
+        expect(await (await h.service.readSource(h.value.transferId)).blob.text()).toBe('direct bytes stay local');
+        expect((await h.service.usage(alice.webId)).checkpoints.count).toBe(0);
+    });
+    it('preserves a complete checkpoint and its save action through repeated history refusals', async () => {
+        const h = await checkpointFixture(); h.history.saveFile.mockResolvedValueOnce(false);
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(false);
+        expect(h.item()).toMatchObject({ received: false, checkpointPresent: true, checkpointComplete: true, historySaved: false });
+        expect(h.sent).toHaveLength(0); expect((await h.store.checkpoints.load(h.options)).complete).toBe(true);
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(true); expect(h.sent).toHaveLength(1);
+    });
+    it('keeps retained progress visible if detaching a live session is followed by a failed save', async () => {
+        const h = await fixture(bob), value = await offer(), accept = control(value, 'accept', { sessionId: uuid(44) }), options = { offer: value, self: bob, sessionId: uuid(44) };
+        await h.incoming(value); await h.store.checkpoints.begin({ ...options, accept });
+        await h.store.checkpoints.append({ ...options, frame: encodeDirectFileChunk(0, new Uint8Array(await file().arrayBuffer())) });
+        await h.store.checkpoints.finish({ ...options, end: encodeDirectFileEnd(value, accept.sessionId) });
+        h.sessions[0].emit({ phase: 'waiting-storage', sessionId: accept.sessionId, checkpointPresent: true, checkpointBytes: value.file.size, checkpointComplete: true });
+        h.history.saveFile.mockResolvedValueOnce(false); expect((await h.service.action(value.transferId, 'checkpoint')).ok).toBe(false);
+        expect(h.service.list(alice.webId)[0]).toMatchObject({ checkpointPresent: true, checkpointComplete: true, liveSession: false, received: false });
+        expect(h.sent).toHaveLength(0);
+    });
+    it('does not finish or acknowledge a prefix even when every byte arrived without an end frame', async () => {
+        const h = await checkpointFixture({ complete: false }); expect(h.item()).toMatchObject({ checkpointBytes: h.value.file.size, checkpointComplete: false, received: false });
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(false);
+        expect(h.records.size).toBe(0); expect(h.sent).toHaveLength(0); expect(await h.service.readSource(h.value.transferId)).toBe(null);
+    });
+    it('discards only explicitly selected retained bytes and preserves original control ownership', async () => {
+        const h = await checkpointFixture({ complete: false });
+        expect((await h.service.discardCheckpoint(h.value.transferId, { current: () => false })).ok).toBe(false);
+        expect(h.item().checkpointPresent).toBe(true);
+        expect((await h.service.discardCheckpoint(h.value.transferId)).ok).toBe(true); expect(h.item().checkpointPresent).toBe(false);
+        expect(await h.store.checkpoints.load(h.options)).toBe(null);
+        expect(await h.store.control(directFileScope(bob, alice), h.accept.eventId)).not.toBe(null);
+        expect((await h.store.incoming(bob)).find(row => row.id === h.value.eventId).state).toBe('applied');
+        expect(h.sent).toHaveLength(0); expect(h.records.size).toBe(0);
+    });
+    it('does not revive cancelled transfers even if their full checkpoint remains', async () => {
+        const h = await checkpointFixture(); await h.incoming(control(h.value, 'cancel', { reason: 'cancelled', eventId: uuid(87) }));
+        expect(h.item().phase).toBe('cancelled'); expect((await h.service.action(h.value.transferId, 'checkpoint')).reason).toBe('unavailable');
+        expect(h.records.size).toBe(0); expect(h.sent).toHaveLength(0); expect(h.item().checkpointComplete).toBe(true);
+        expect((await h.service.discardCheckpoint(h.value.transferId)).ok).toBe(true);
+    });
+    it('allows a fully received local file to finish saving after expiry without publishing expired controls', async () => {
+        const h = await checkpointFixture(); h.advance(3600001);
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(true);
+        expect(h.item()).toMatchObject({ phase: 'saved', received: true, receiptPending: false, checkpointPresent: false }); expect(h.sent).toHaveLength(0);
+    });
+    it('fences a late checkpoint load when its account changes', async () => {
+        const h = await checkpointFixture(), load = h.store.checkpoints.load;
+        h.store.checkpoints.load = async options => { h.epoch(); return load(options); };
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(false);
+        expect(h.records.size).toBe(0); expect(h.sent).toHaveLength(0); expect(h.service.list(alice.webId)).toEqual([]);
+        expect(await load(h.options)).toMatchObject({ complete: true });
+    });
+    it('cancels a held history save without a late receipt or removal of the retained bytes', async () => {
+        const h = await checkpointFixture(), save = h.history.saveFile; let finish;
+        h.history.saveFile = async (...args) => { await new Promise(resolve => { finish = resolve; }); return save(...args); };
+        const pending = h.service.action(h.value.transferId, 'checkpoint'); await vi.waitFor(() => expect(finish).toBeTypeOf('function'));
+        expect((await h.service.action(h.value.transferId, 'cancel')).ok).toBe(true); finish(); expect((await pending).ok).toBe(false);
+        expect(h.item()).toMatchObject({ phase: 'cancelled', received: false, checkpointPresent: true });
+        expect(h.records.size).toBe(0); expect(h.sent.every(request => decodeDirectFileControl(request.text).kind !== 'receipt')).toBe(true);
+        expect((await h.store.checkpoints.load(h.options)).complete).toBe(true);
+    });
+    it('retries the exact original receipt if publication is interrupted after recovery commits history', async () => {
+        const h = await checkpointFixture(); h.transport.sendProtected.mockResolvedValueOnce({ accepted: false });
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).ok).toBe(false);
+        expect(h.item()).toMatchObject({ phase: 'saved', received: true, receiptPending: true, checkpointPresent: false });
+        const first = h.transport.sendProtected.mock.calls[0][0]; h.service.stop(); await h.service.restorePeer(alice.webId);
+        expect((await h.service.action(h.value.transferId, 'retry')).ok).toBe(true);
+        expect(h.transport.sendProtected.mock.calls[1][0].text).toEqual(first.text);
+        expect(h.transport.sendProtected.mock.calls[1][0].id).toBe(first.id);
+    });
+});
 describe('application direct-file ownership', () => {
     it('retains source and offer before publication without creating a delivered history message', async () => {
         const h = await fixture(), admitted = vi.fn();

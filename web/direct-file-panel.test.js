@@ -20,17 +20,45 @@ function fixture() {
     let peer = 'bob'; const data = { bob: [], carol: [] };
     const service = { list: vi.fn(peer => data[peer]), restorePeer: vi.fn(async () => true), action: vi.fn(async () => ({ ok: true })),
         resend: vi.fn(async () => ({ ok: true })), readSource: vi.fn(),
-        releaseSource: vi.fn(async () => ({ ok: true })), reselect: vi.fn(async () => ({ ok: true })),
+        releaseSource: vi.fn(async () => ({ ok: true })), reselect: vi.fn(async () => ({ ok: true })), discardCheckpoint: vi.fn(async () => ({ ok: true })),
         usage: vi.fn(async () => ({ count: 0, bytes: 0, perScopeLimit: 10 })) };
     vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
-    const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease });
+    const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), confirmCheckpointDiscard = vi.fn(async () => true),
+        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard });
     const root = nodes['direct-file-transfers'], flush = () => frames.splice(0).forEach(fn => fn());
     const item = (id = 'one') => ({ offer: { transferId: id, file: { name: '<plain>.txt', size: 1000 } },
         role: 'recipient', phase: 'waiting-peer', bytes: 0, received: false, sourceAvailable: false });
     const button = action => root.children[0].children[3].children.find(node => node.dataset.directAction === action);
-    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
+    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
 }
 describe('direct-file card ownership and keyboard lifecycle', () => {
+    it('offers Finish saving only for a complete verified checkpoint and never calls a partial file Saved', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'interrupted', checkpointPresent: true, checkpointBytes: 100 }]; await h.panel.changed(); h.flush();
+        expect(h.button('checkpoint').hidden).toBe(true); expect(h.button('discard-checkpoint').hidden).toBe(false);
+        expect(h.root.children[0].children[2].textContent).toContain('directFiles.checkpointProgress');
+        h.data.bob[0].checkpointComplete = true; h.panel.refresh(); h.flush();
+        expect(h.button('checkpoint').hidden).toBe(false); expect(h.root.children[0].children[2].textContent).toContain('directFiles.checkpointComplete');
+        await h.root.click({ target: h.button('checkpoint') }); expect(h.service.action).toHaveBeenCalledWith('one', 'checkpoint');
+        h.data.bob[0].checkpointDamaged = true; h.panel.refresh(); h.flush();
+        expect(h.button('checkpoint').hidden).toBe(true); expect(h.root.children[0].children[2].textContent).toContain('directFiles.checkpointDamaged');
+    });
+    it('requires a current confirmation to discard retained progress and prevents duplicate prompts', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'interrupted', checkpointPresent: true }]; await h.panel.changed(); h.flush();
+        h.confirmCheckpointDiscard.mockResolvedValueOnce(false); await h.root.click({ target: h.button('discard-checkpoint') }); expect(h.service.discardCheckpoint).not.toHaveBeenCalled();
+        let approve; h.confirmCheckpointDiscard.mockImplementationOnce(() => new Promise(resolve => { approve = resolve; }));
+        const pending = h.root.click({ target: h.button('discard-checkpoint') }); await h.root.click({ target: h.button('discard-checkpoint') });
+        expect(h.confirmCheckpointDiscard).toHaveBeenCalledTimes(2); h.peer('carol'); await h.panel.changed(); approve(true); await pending;
+        expect(h.service.discardCheckpoint).not.toHaveBeenCalled();
+        h.peer('bob'); await h.panel.changed(); h.flush(); await h.root.click({ target: h.button('discard-checkpoint') });
+        expect(h.service.discardCheckpoint).toHaveBeenCalledWith('one', { current: expect.any(Function) });
+    });
+    it('keeps live receive actions separate from restored progress and displays bounded checkpoint usage', async () => {
+        const h = fixture(); h.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, checkpoints: { count: 2, limit: 8, perScopeLimit: 2 } });
+        h.data.bob = [{ ...h.item(), phase: 'waiting-storage', checkpointPresent: true, checkpointComplete: true, liveSession: true }];
+        await h.panel.changed(); h.flush(); await Promise.resolve();
+        expect(h.button('checkpoint').hidden).toBe(true); expect(h.button('discard-checkpoint').hidden).toBe(true); expect(h.button('retry').hidden).toBe(false);
+        expect(h.storage.textContent).toContain('directFiles.checkpointUsage'); expect(h.storage.textContent).toContain('"limit":8');
+    });
     it('preserves focused controls during progress and moves focus to status when the action ends', async () => {
         const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();
         const accept = h.button('accept'); accept.focus(); h.data.bob[0].busy = true; h.panel.refresh(); h.flush();

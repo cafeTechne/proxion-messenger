@@ -7313,7 +7313,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 file_invalid: 'directFiles.fileInvalid', storage_failed: 'directFiles.storageFailed',
                 context_changed: 'media.conversationChanged', interrupted: 'directFiles.interrupted',
                 metadata_unconfirmed: 'directFiles.metadataPending', source_changed: 'directFiles.sourceChanged',
-                source_full: 'directFiles.sourceFull', control_full: 'directFiles.journalFull', unavailable: 'directFiles.actionUnavailable' };
+                source_full: 'directFiles.sourceFull', control_full: 'directFiles.journalFull', unavailable: 'directFiles.actionUnavailable',
+                checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed' };
             showToast(t(keys[reason] || 'directFiles.metadataPending'), 'error');
         }
         async function _sendBrowserDmAttachment(blob, metadata, target) {
@@ -10041,6 +10042,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : null,
                             onError: _directFileError,
                             confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                            confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
                         });
                         _browserDirectFiles.start().catch(() => {});

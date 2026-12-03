@@ -59,6 +59,70 @@ function sendBytes(h, channel, bytes = new TextEncoder().encode('direct bytes st
     channel.fire('message', encodeDirectFileEnd(h.value, h.session.snapshot().sessionId));
 }
 const wait = predicate => vi.waitFor(() => expect(predicate()).toBeTruthy(), { timeout: 2000, interval: 5 });
+const checkpointJournal = () => ({
+    begin: vi.fn(async () => ({ bytes: 0, ended: false })),
+    append: vi.fn(async ({ offer: value }) => ({ bytes: value.file.size, ended: false })),
+    finish: vi.fn(async ({ offer: value }) => ({ bytes: value.file.size, ended: true })), drop: vi.fn(async () => true),
+});
+
+describe('durable receive barriers', () => {
+    it('reserves a durable acceptance before publishing it or opening a connection', async () => {
+        const journal = checkpointJournal(); let release;
+        journal.begin.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const h = await setup({ self: bob, journal }), pending = h.session.accept(); await wait(() => !!release);
+        expect(h.publish).not.toHaveBeenCalled(); expect(h.pcs).toHaveLength(0); expect(h.session.snapshot().sessionId).toBe(null);
+        release({ bytes: 0, ended: false }); expect(await pending).toBe(true);
+        expect(h.session.snapshot()).toMatchObject({ checkpointPresent: true, checkpointBytes: 0, checkpointComplete: false });
+        expect(journal.begin.mock.calls[0][0].accept).toEqual(h.publish.mock.calls[0][0]);
+    });
+    it('refuses acceptance on storage failure and retries the same immutable acceptance', async () => {
+        const journal = checkpointJournal(); journal.begin.mockRejectedValueOnce(Object.assign(Error('full'), { code: 'checkpoint_full' }));
+        const h = await setup({ self: bob, journal }); expect(await h.session.accept()).toBe(false);
+        expect(h.session.snapshot()).toMatchObject({ phase: 'waiting-peer', checkpointIssue: 'checkpoint_full', sessionId: null });
+        expect(h.publish).not.toHaveBeenCalled(); expect(h.pcs).toHaveLength(0);
+        expect(await h.session.accept()).toBe(true); expect(journal.begin.mock.calls[1][0].accept).toEqual(journal.begin.mock.calls[0][0].accept);
+    });
+    it('orders durable chunks and the verified end before history and a receipt, even if the channel closes', async () => {
+        const journal = checkpointJournal(); let append, end;
+        journal.append.mockImplementationOnce(() => new Promise(resolve => { append = resolve; }));
+        journal.finish.mockImplementationOnce(() => new Promise(resolve => { end = resolve; }));
+        const h = await setup({ self: bob, journal }), channel = await h.recipient(); sendBytes(h, channel); channel.close();
+        await wait(() => !!append); expect(h.session.snapshot().bytes).toBe(0); expect(journal.finish).not.toHaveBeenCalled(); expect(h.commit).not.toHaveBeenCalled();
+        append({ bytes: h.value.file.size, ended: false }); await wait(() => !!end);
+        expect(h.commit).not.toHaveBeenCalled(); expect(h.publish.mock.calls.some(([c]) => c.kind === 'receipt')).toBe(false);
+        end({ bytes: h.value.file.size, ended: true }); await wait(() => h.session.snapshot().received);
+        expect(h.commit).toHaveBeenCalledTimes(1); expect(journal.drop).toHaveBeenCalledWith(expect.objectContaining({ sessionId: h.session.snapshot().sessionId }));
+        await wait(() => !h.session.snapshot().receiptPending); expect(h.publish.mock.calls.filter(([c]) => c.kind === 'receipt')).toHaveLength(1);
+    });
+    it('retains complete progress after a history refusal without confirming delivery', async () => {
+        const journal = checkpointJournal(), h = await setup({ self: bob, journal, commitReceived: vi.fn(async () => { throw Error('history full'); }) });
+        sendBytes(h, await h.recipient()); await wait(() => h.session.snapshot().phase === 'waiting-storage');
+        expect(h.session.snapshot()).toMatchObject({ checkpointPresent: true, checkpointComplete: true, checkpointBytes: h.value.file.size, received: false });
+        expect(journal.drop).not.toHaveBeenCalled(); expect(h.publish.mock.calls.some(([c]) => c.kind === 'receipt')).toBe(false);
+    });
+    it('never advances progress, commits history or sends a receipt when a chunk cannot be retained', async () => {
+        const journal = checkpointJournal(); journal.append.mockRejectedValueOnce(Error('disk full'));
+        const h = await setup({ self: bob, journal }); sendBytes(h, await h.recipient()); await wait(() => h.session.snapshot().phase === 'failed');
+        expect(h.session.snapshot()).toMatchObject({ reason: 'checkpoint_unconfirmed', bytes: 0, received: false, checkpointPresent: true });
+        expect(h.commit).not.toHaveBeenCalled(); expect(journal.finish).not.toHaveBeenCalled(); expect(journal.drop).not.toHaveBeenCalled();
+        expect(h.publish.mock.calls.some(([c]) => c.kind === 'receipt')).toBe(false);
+    });
+    it.each(['cancel', 'owner'])('does not consume queued bytes after %s invalidates a held chunk write', async reason => {
+        const journal = checkpointJournal(); let release;
+        journal.append.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const h = await setup({ self: bob, journal }); sendBytes(h, await h.recipient()); await wait(() => !!release);
+        if (reason === 'cancel') await h.session.cancel(); else h.invalidate();
+        release({ bytes: h.value.file.size, ended: false }); await new Promise(resolve => setTimeout(resolve, 20));
+        expect(h.commit).not.toHaveBeenCalled(); expect(journal.finish).not.toHaveBeenCalled(); expect(h.session.snapshot().checkpointBytes).toBe(0);
+        expect(h.publish.mock.calls.some(([c]) => c.kind === 'receipt')).toBe(false);
+    });
+    it('keeps actual file custody when temporary checkpoint cleanup fails after the history commit', async () => {
+        const journal = checkpointJournal(); journal.drop.mockRejectedValueOnce(Error('cleanup blocked'));
+        const h = await setup({ self: bob, journal }); sendBytes(h, await h.recipient()); await wait(() => h.session.snapshot().received && !h.session.snapshot().receiptPending);
+        expect(h.session.snapshot()).toMatchObject({ phase: 'saved', checkpointPresent: true, checkpointComplete: true });
+        expect(h.publish.mock.calls.filter(([c]) => c.kind === 'receipt')).toHaveLength(1);
+    });
+});
 
 describe('direct file session controller', () => {
     it('does not open a connection or claim file delivery for an advertised offer', async () => {

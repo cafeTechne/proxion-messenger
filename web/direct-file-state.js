@@ -63,7 +63,7 @@ export function observeDirectFileLocal(state, event) {
     else if (event.type === 'source-missing') next.phase = 'waiting-source';
     else {
         if (!state.sessionId || event.sessionId !== state.sessionId) return state;
-        if (event.type === 'failure' && ['connection_failed', 'invalid_frame', 'source_unavailable', 'metadata_unconfirmed', 'unsupported'].includes(event.reason)) {
+        if (event.type === 'failure' && ['connection_failed', 'invalid_frame', 'source_unavailable', 'metadata_unconfirmed', 'unsupported', 'checkpoint_unconfirmed'].includes(event.reason)) {
             next.phase = 'failed'; next.reason = event.reason;
         }
         else if (event.type === 'channel-open' && state.phase === 'connecting') next.phase = 'transferring';

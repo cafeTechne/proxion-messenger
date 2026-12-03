@@ -3,46 +3,16 @@
 import { directFileId, directFilePrincipal, directFileManifest, decodeDirectFileControl, directFileScope, sameFilePrincipal } from './direct-file-protocol.js';
 import { isBlockedMagic } from './e2e-secondary.js';
 
-const DATABASE = 'proxion-direct-files-v1';
+import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
+import { createDirectFileCheckpoints } from './direct-file-checkpoints.js';
 export const DIRECT_SOURCE_LIMIT = 10;
-export const DIRECT_OUTBOX_LIMIT = 128;
+export const DIRECT_OUTBOX_LIMIT = DIRECT_CONTROL_LIMIT;
 export const DIRECT_INBOX_LIMIT = 256;
 const ownerKey = self => JSON.stringify(['proxion-direct-file-inbox-v1', self.webId, self.deviceId]);
 const key = (scope, id) => JSON.stringify([scope, id]);
 function valid(scope, id) { return typeof scope === 'string' && scope.length > 0 && scope.length <= 8192 && directFileId(id); }
 export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange = globalThis.IDBKeyRange } = {}) {
-    async function run(table, mode, work, current = () => true) {
-        if (!current() || !dbApi) throw Error('Direct file storage unavailable');
-        const db = await new Promise((resolve, reject) => {
-            let blocked = false;
-            const request = dbApi.open(DATABASE, 2);
-            request.onupgradeneeded = () => {
-                for (const name of ['sources', 'controls']) if (!request.result.objectStoreNames.contains(name)) {
-                    request.result.createObjectStore(name, { keyPath: 'key' }).createIndex('scope', 'scope');
-                }
-                if (!request.result.objectStoreNames.contains('inbox')) {
-                    const inbox = request.result.createObjectStore('inbox', { keyPath: 'key' });
-                    inbox.createIndex('scope', 'scope'); inbox.createIndex('owner', 'owner');
-                }
-            };
-            request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
-            request.onerror = () => reject(request.error);
-            request.onblocked = () => { blocked = true; reject(Error('Direct file database blocked')); };
-        });
-        try {
-            if (!current()) throw Error('Direct file context changed');
-            return await new Promise((resolve, reject) => {
-                const tx = db.transaction(table, mode), objectStore = Array.isArray(table)
-                    ? Object.fromEntries(table.map(name => [name, tx.objectStore(name)])) : tx.objectStore(table);
-                let result, problem;
-                const fail = error => { problem = error; try { tx.abort(); } catch { /* Already completed. */ } };
-                const finish = value => { result = value; };
-                tx.oncomplete = () => current() ? resolve(result) : reject(Error('Direct file context changed'));
-                tx.onerror = tx.onabort = () => reject(problem || tx.error || Error('Direct file storage failed'));
-                try { work(objectStore, finish, fail, current); } catch (error) { fail(error); }
-            });
-        } finally { db.close(); }
-    }
+    const run = (tables, mode, work, current) => directFileTransaction(dbApi, tables, mode, work, current);
     async function get(table, scope, id, current) {
         if (!valid(scope, id)) throw Error('Invalid direct file storage key');
         return run(table, 'readonly', (objectStore, finish) => {
@@ -197,7 +167,7 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             objectStore.delete(key(scope, id)); finish(true);
         }, current);
     }
-    return { retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
+    return { checkpoints: createDirectFileCheckpoints({ dbApi }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

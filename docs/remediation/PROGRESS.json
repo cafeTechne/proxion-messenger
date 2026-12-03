@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Continue direct-transfer milestone 3 with persistent partial receive checkpoints, authenticated reconnect generations and bounded journal retention/compaction. Verified history sources, exact-file reselection, explicit extra-copy cleanup, scoped usage and atomic source/offer admission are complete locally. Accepted-session/range resume and source availability/failover remain open. Keep the composer opt-in and preserve normal release routes and the earlier review backlog.",
+  "next_action": "Continue direct-transfer milestone 3 with authenticated reconnect generations, missing-range resume and bounded control-journal retention/compaction. Source recovery and durable receive checkpoints are complete locally. Keep the composer opt-in, preserve normal release routes and retain the earlier external/design backlog.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2237,13 +2237,33 @@
         "required_browser_passed": 37
       },
       "remaining": [
-        "persistent partial receive checkpoints",
         "authenticated reconnect generations and missing-range resume",
         "bounded control-journal retention/compaction",
         "explicit availability leases and optional source failover",
         "physical-device, live-provider and separate-network acceptance"
       ],
-      "default_release_route_changed": false
+      "default_release_route_changed": false,
+      "receive_checkpoints": {
+        "status": "completed_local_substep",
+        "contract": "docs/DIRECT_FILE_RECOVERY.md",
+        "database_schema_version": 3,
+        "wire_schema_version_changed": false,
+        "checkpoints_per_exact_scope": 2,
+        "checkpoints_per_account_device": 8,
+        "implemented": [
+          "atomic original acceptance and checkpoint admission",
+          "durable ordered chunks and progress with abort rollback",
+          "verified full-file save recovery after reload under the original session",
+          "confirmed scoped progress discard without deleting control or ratchet state",
+          "damaged cursor presentation and cleanup using independent control authority"
+        ],
+        "frontend_added": 42,
+        "network_resume_implemented": false,
+        "frontend_passed": 3839,
+        "frontend_optional_skipped": 70,
+        "required_browser_passed": 37,
+        "all_current_required_cases_passed": true
+      }
     }
   }
 }

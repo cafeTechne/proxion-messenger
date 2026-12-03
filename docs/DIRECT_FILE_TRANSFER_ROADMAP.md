@@ -171,7 +171,8 @@ Unsupported peers get a visible explanation with no automatic legacy upload.
 
 Keep the prototype opt-in while milestone 3 addresses accepted-session resume,
 source retention and recovery. Unaccepted offers and completed files survive
-reload; an accepted interrupted connection requires an explicit fresh send.
+reload. Complete received checkpoints can finish saving locally; a partially
+received interrupted connection still requires an explicit fresh send.
 Normal release builds retain existing composers, legacy reads and prepared sends.
 
 ### 3. Resume and source retention
@@ -179,8 +180,11 @@ Normal release builds retain existing composers, legacy reads and prepared sends
 The first local [source recovery and cache-retention checkpoint](DIRECT_FILE_RECOVERY.md)
 implements verified history sources, exact-file reselection, explicit extra-copy
 removal, scoped cache usage and atomic source/offer admission. Milestone 3 remains
-in progress. Continue with partial receive checkpoints, authenticated reconnect
-generations and bounded journal compaction before claiming accepted-session resume.
+in progress. Durable receive checkpoints also retain prefixes and fully received
+files awaiting local save. Quotas, explicit discard and damaged-cursor cleanup
+preserve separate control authority. Continue with authenticated reconnect
+generations, missing-range resume and bounded journal compaction before claiming
+accepted-session resume.
 
 - [ ] Persist source ownership, verified chunk ranges and receipts. Define quota,
   eviction and file-reselection behavior for each supported browser.

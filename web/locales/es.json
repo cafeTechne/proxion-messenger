@@ -1332,5 +1332,14 @@
   "directFiles.sourceChanged": "Es un archivo diferente. Elija el contenido original exacto; puede tener otro nombre.",
   "directFiles.sourceFull": "La caché de transferencias de este dispositivo de contacto está llena. Elimine una copia sin uso e inténtelo de nuevo.",
   "directFiles.actionUnavailable": "Esta acción de archivo ya no está disponible. Revise el estado de la transferencia.",
-  "directFiles.journalFull": "El registro de transferencias de este dispositivo está lleno. Las transferencias existentes se conservan; las nuevas no están disponibles temporalmente."
+  "directFiles.journalFull": "El registro de transferencias de este dispositivo está lleno. Las transferencias existentes se conservan; las nuevas no están disponibles temporalmente.",
+  "directFiles.checkpointFinish": "Terminar de guardar",
+  "directFiles.checkpointDiscard": "Descartar progreso conservado",
+  "directFiles.checkpointUsage": "Descargas sin terminar: {count}/{limit} en este dispositivo; máximo {perContact} por dispositivo de contacto.",
+  "directFiles.checkpointDamaged": "No se pudo verificar el progreso conservado. Descártalo y vuelve a solicitar el archivo.",
+  "directFiles.checkpointComplete": "Archivo recibido. Termina de guardarlo en este dispositivo para confirmar la entrega.",
+  "directFiles.checkpointProgress": "{size} conservados en este dispositivo. Este archivo parcial aún no está guardado.",
+  "directFiles.checkpointFull": "Hay demasiadas descargas sin terminar. Termina de guardar o descarta una antes de aceptar otra.",
+  "directFiles.checkpointFailed": "No se pudo conservar el progreso de la descarga. No se confirmó la entrega.",
+  "directFiles.checkpointDiscardConfirm": "¿Descartar el progreso conservado de {name}? Se conservarán los archivos guardados del chat y los registros de control. Un archivo parcial tendrá que enviarse de nuevo."
 }
