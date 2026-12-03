@@ -85,12 +85,13 @@ local history/storage refusal, exact completion receipts and readable recipient
 bytes after reload. Pod request inspection rejects attachment-resource writes
 and checks that encrypted DM controls remain bounded independently of file size.
 
-The session UI driver is a fixture. It does not exercise the file picker or an
-application offer card. The remaining milestone-2 work is to provide those controls,
-bind the capability advertisement to their readiness, display unavailable peers
-and pending states, and route supported browser DM files, voice notes, GIFs and
-forwarding through the new service. Keep old stored files and prepared legacy
-sends readable; do not select a hidden legacy upload for new direct transfers.
+This transport journey's session UI driver is a fixture. The separate
+[composer prototype](DIRECT_FILE_UI.md) now exercises the actual picker, offer
+cards, capability readiness and local file/history presentation. Its opt-in build
+routes browser DM files, voice notes, GIFs and forwarding through this adapter.
+File-route capability reads bypass the HTTP cache so a withdrawn version cannot
+silently select an obsolete route. Old stored files and prepared legacy sends
+retain their existing behavior; new prototype sends have no hidden upload fallback.
 
 The [December 2 protected-route acceptance](acceptance/direct-file-dm-2026-12-02.json)
 records source hashes, required browser results, provider/browser variants,

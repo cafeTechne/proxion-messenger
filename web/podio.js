@@ -353,12 +353,12 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
     }
 
     /** Fetch a peer's published signer identity, or null. Guarded against SSRF. */
-    async function podFetchPeerSigner(peerPodRoot) {
+    async function podFetchPeerSigner(peerPodRoot, { fresh = false } = {}) {
         if (!peerPodRoot || !_peerRootAllowed(peerPodRoot) || !_loggedIn()) return null;
         try {
             const d = await fetchJsonCapped(
                 peerPodRoot.replace(/\/?$/, '/') + SIGNER_PATH,
-                { headers: { Accept: 'application/json' }, redirect: 'error' },
+                { headers: { Accept: 'application/json' }, redirect: 'error', ...(fresh ? { cache: 'no-store' } : {}) },
             );
             if (d && typeof d.signer === 'string') {
                 return { signer: d.signer, account_did: typeof d.account_did === 'string' ? d.account_did : null,

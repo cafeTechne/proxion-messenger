@@ -10,7 +10,7 @@ export const DIRECT_INBOX_LIMIT = 256;
 const ownerKey = self => JSON.stringify(['proxion-direct-file-inbox-v1', self.webId, self.deviceId]);
 const key = (scope, id) => JSON.stringify([scope, id]);
 function valid(scope, id) { return typeof scope === 'string' && scope.length > 0 && scope.length <= 8192 && directFileId(id); }
-export function createDirectFileStore({ dbApi = globalThis.indexedDB } = {}) {
+export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange = globalThis.IDBKeyRange } = {}) {
     async function run(table, mode, work, current = () => true) {
         if (!current() || !dbApi) throw Error('Direct file storage unavailable');
         const db = await new Promise((resolve, reject) => {
@@ -128,7 +128,25 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB } = {}) {
             };
         }, current);
     }
-    return { retainSource, putControl, submitted, receiveControl, incoming,
+    async function outgoingTo(self, peerWebId, current = () => true) {
+        const principal = directFilePrincipal(self);
+        if (!principal || !directFilePrincipal({ webId: peerWebId, deviceId: principal.deviceId }) || !keyRange) throw Error('Direct file inventory unavailable');
+        // Scope strings are canonical JSON arrays. The closing peer quote and
+        // comma keep this prefix bound to the exact account/device/conversation,
+        // including offers addressed to an earlier device of the same peer.
+        const prefix = JSON.stringify(['proxion-direct-file-v1', principal.webId, principal.deviceId, peerWebId]).slice(0, -1) + ',';
+        return run('controls', 'readonly', (objectStore, finish, fail) => {
+            const request = objectStore.index('scope').getAll(keyRange.bound(prefix, prefix + '\uffff'), 513);
+            request.onsuccess = () => request.result.length > 512 ? fail(Error('Direct file inventory limit')) : finish(request.result);
+        }, current);
+    }
+    async function removeSource(scope, id, current = () => true) {
+        if (!valid(scope, id)) throw Error('Invalid direct file source key');
+        return run('sources', 'readwrite', (objectStore, finish) => {
+            objectStore.delete(key(scope, id)); finish(true);
+        }, current);
+    }
+    return { retainSource, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

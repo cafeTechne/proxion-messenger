@@ -35,6 +35,14 @@ describe('injectWebHead', () => {
         expect(injectWebHead(once)).toBe(once);
     });
 
+    it('enables the direct-file composer only in an explicit prototype build', () => {
+        const html = '<head></head>';
+        expect(injectWebHead(html)).not.toContain('proxion-direct-files');
+        const preview = injectWebHead(html, { directFiles: true });
+        expect(preview).toContain('<meta name="proxion-direct-files" content="1">');
+        expect(injectWebHead(preview, { directFiles: true })).toBe(preview);
+    });
+
     it('CSP restricts default-src to self and allows pod https/wss', () => {
         expect(WEB_CSP).toContain("default-src 'self'");
         expect(WEB_CSP).toContain('connect-src');

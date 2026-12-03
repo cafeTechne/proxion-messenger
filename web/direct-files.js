@@ -1,0 +1,280 @@
+// Application ownership for browser DM files. The controller owns live I/O;
+// journals and local file history own presentation after reload.
+import { directFilePrincipal, directFileControl, directFileConversation, directFileScope, directFileManifest,
+    sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
+import { createDirectFileOutbox } from './direct-file-outbox.js';
+import { createDirectFileSession } from './direct-file-session.js';
+import { verifyDirectFile } from './direct-file-frames.js';
+import { recoverDirectFileRecord, directFileHistoryMatches } from './direct-file-records.js';
+import { sanitizeFilename } from './e2e-secondary.js';
+
+const complete = new Set(['saved', 'delivered', 'declined', 'cancelled', 'expired', 'interrupted']);
+export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
+    onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration,
+    sessionFactory = createDirectFileSession }) {
+    const entries = new Map(), restores = new Map();
+    let generation = 0, unsubscribe = null, timer = null, starting = null;
+    const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
+    function context() {
+        const value = getContext(), self = directFilePrincipal(value?.self), epoch = value?.epoch, pub = value?.pub, version = generation;
+        if (!value?.ready || !self || !['string', 'number'].includes(typeof epoch)) return null;
+        return { self, epoch, pub, current: () => {
+            const live = getContext();
+            return version === generation && !!live?.ready && live.epoch === epoch && live.pub === pub && sameFilePrincipal(live.self, self);
+        } };
+    }
+    const validEntry = entry => entry?.ctx.current() && isPeerAllowed(entry.peer.webId);
+    const capable = () => !!context() && getContext()?.historyEnabled === true && typeof PC === 'function';
+    function messageFor(entry) {
+        const { offer, peer, ctx } = entry, file = offer.file;
+        return { type: 'message', message_id: offer.transferId, thread_id: peer.webId, from_webid: offer.from.webId,
+            content: file.name, timestamp: new Date(offer.createdAt).toISOString(), sender_verified: true,
+            own: sameFilePrincipal(ctx.self, offer.from), local: true, source: 'local_dm', e2e: false,
+            file: { filename: file.name, mime_type: file.mime, size: file.size, spoiler: file.spoiler,
+                _directHash: file.digest, _directKind: file.kind, ...(file.kind === 'voice' ? { _directDurationMs: file.durationMs } : {}) } };
+    }
+    async function present(entry) {
+        if (!validEntry(entry)) return;
+        try {
+            const message = await history.get(entry.offer.transferId);
+            if (validEntry(entry) && directFileHistoryMatches(message, entry.offer, entry.ctx.self)) await onMessage(messageForPresentation(message, entry));
+        } catch { /* The durable message remains available on the next open. */ }
+    }
+    function messageForPresentation(message, entry) {
+        return { ...message, type: 'message', source: 'local_dm', local: true, own: sameFilePrincipal(entry.ctx.self, entry.offer.from), sender_verified: true, e2e: false };
+    }
+    async function writeHistory(entry, blob, current) {
+        if (!current() || !getContext()?.historyEnabled) return false;
+        const message = messageFor(entry);
+        const saved = blob.size === 0 ? await history.save({ ...message, file: { ...message.file, data_b64: '' } }, { current })
+            : await history.saveFile(message, blob, { current });
+        if (!current() || saved !== true) return false;
+        entry.historySaved = true; await present(entry); return current();
+    }
+    function finishHistory(entry) {
+        if (entry.savingHistory) return entry.savingHistory;
+        const current = () => validEntry(entry) && getContext()?.historyEnabled === true;
+        const job = (async () => {
+            try {
+                const source = await store.source(entry.scope, entry.offer.transferId, current);
+                if (!source || !await verifyDirectFile(source.blob, entry.offer.file, current)) return false;
+                return await writeHistory(entry, source.blob, current);
+            } catch { return false; }
+        })().finally(() => { if (entry.savingHistory === job) entry.savingHistory = null; notify(); });
+        entry.savingHistory = job; return job;
+    }
+    function createEntry(offer, ctx, recovered = null) {
+        const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from;
+        const entry = { offer, ctx, peer, scope: directFileScope(ctx.self, peer), state: recovered,
+            historySaved: recovered?.historySaved === true, issued: new Set(), ownControls: [], sourceAvailable: false, busy: false };
+        const current = () => validEntry(entry) && getContext()?.historyEnabled === true;
+        entry.publisher = createDirectFileOutbox({ store, now,
+            getContext: () => ({ ready: validEntry(entry), self: ctx.self, peer, epoch: ctx.epoch, peerVersion: 1 }),
+            sendProtected: transport.sendProtected,
+            authorize: control => {
+                if (entry.session?.authorizes(control)) return true;
+                if (!validEntry(entry) || control.offerEventId !== offer.eventId || control.transferId !== offer.transferId
+                    || !sameFilePrincipal(control.from, ctx.self) || !sameFilePrincipal(control.to, peer)) return false;
+                const known = entry.issued.has(control.eventId) || entry.ownControls.some(row => row.id === control.eventId && row.text === encodeDirectFileControl(control, { now: now() }));
+                return known && (['cancel', 'decline'].includes(control.kind) || control.kind === 'receipt' && entry.historySaved
+                    && control.sessionId === entry.state.sessionId && control.digest === offer.file.digest && control.size === offer.file.size);
+            },
+        });
+        if (!recovered || !complete.has(recovered.phase)) {
+            entry.session = sessionFactory({ offer, self: ctx.self, authenticatedFrom: offer.from, current, now, PC, rtcConfiguration,
+                publish: entry.publisher.publish,
+                loadSource: async ({ current: active }) => (await store.source(entry.scope, offer.transferId, active))?.blob,
+                commitReceived: async ({ blob, sessionId, current: active }) => {
+                    await store.retainSource(entry.scope, offer.transferId, offer.file, blob, active);
+                    entry.sourceAvailable = true;
+                    if (!await writeHistory(entry, blob, active)) throw Error('Direct file history not committed');
+                    return { committed: true, transferId: offer.transferId, offerEventId: offer.eventId, sessionId, digest: offer.file.digest, size: offer.file.size };
+                },
+                onState: state => {
+                    entry.state = state;
+                    if (state.delivered && !entry.historySaved) finishHistory(entry);
+                    notify();
+                },
+            });
+            entry.state = entry.session.snapshot();
+        }
+        entries.set(offer.transferId, entry); return entry;
+    }
+    async function restorePeer(peerWebId) {
+        const ctx = context(); if (!ctx) return false;
+        const jobKey = JSON.stringify([ctx.self, ctx.epoch, peerWebId]);
+        if (restores.has(jobKey)) return restores.get(jobKey);
+        const run = (async () => {
+            const [outgoing, incoming] = await Promise.all([store.outgoingTo(ctx.self, peerWebId, ctx.current), store.incoming(ctx.self, ctx.current)]);
+            if (!ctx.current()) return false;
+            const offers = [...outgoing, ...incoming].flatMap(row => {
+                const offer = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
+                return offer?.kind === 'offer' && (sameFilePrincipal(offer.from, ctx.self) ? offer.to.webId === peerWebId : sameFilePrincipal(offer.to, ctx.self) && offer.from.webId === peerWebId) ? [offer] : [];
+            });
+            for (const offer of offers) {
+                if (!ctx.current()) return false;
+                if (entries.has(offer.transferId)) continue;
+                const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from, scope = directFileScope(ctx.self, peer);
+                const [saved, source] = await Promise.all([history.get(offer.transferId), store.source(scope, offer.transferId, ctx.current)]);
+                const available = !!source && await verifyDirectFile(source.blob, offer.file, ctx.current);
+                if (!ctx.current()) return false;
+                const recovered = recoverDirectFileRecord(offer, ctx.self, { outgoing, incoming, history: saved, source: available, now: now() });
+                if (!recovered) continue;
+                const entry = createEntry(offer, ctx, recovered); entry.sourceAvailable = available; entry.ownControls = outgoing;
+                if (recovered.metadataSubmitted && entry.session && recovered.role === 'sender') await entry.session.announce();
+                if (recovered.delivered && !entry.historySaved && available) finishHistory(entry);
+            }
+            notify(); return ctx.current();
+        })().catch(() => false).finally(() => { if (restores.get(jobKey) === run) restores.delete(jobKey); });
+        restores.set(jobKey, run); return run;
+    }
+    async function receive(control, from) {
+        const ctx = context(); if (!ctx || !isPeerAllowed(from.webId)) return false;
+        let entry = entries.get(control.transferId);
+        if (!entry) {
+            await restorePeer(from.webId); entry = entries.get(control.transferId);
+            if (!entry && control.kind === 'offer' && ctx.current()) entry = createEntry(control, ctx);
+            if (entry && control.kind === 'offer') { try { onOffer(control); } catch { /* The offer is already durable. */ } }
+        }
+        if (!entry || !validEntry(entry) || !sameFilePrincipal(entry.peer, from)) return false;
+        if (control.kind === 'offer') return control.eventId === entry.offer.eventId;
+        if (entry.session) await entry.session.receive(control, from);
+        else {
+            const prior = entry.state, current = () => validEntry(entry) && entry.state === prior;
+            const [outgoing, incoming, saved, source] = await Promise.all([store.outgoingTo(ctx.self, entry.peer.webId, current),
+                store.incoming(ctx.self, current), history.get(entry.offer.transferId), store.source(entry.scope, entry.offer.transferId, current)]);
+            const available = !!source && await verifyDirectFile(source.blob, entry.offer.file, current);
+            if (!current()) return false;
+            const recovered = recoverDirectFileRecord(entry.offer, ctx.self, { outgoing, incoming, history: saved, source: available, now: now() });
+            if (!recovered) return false;
+            entry.state = recovered; entry.historySaved = recovered.historySaved; entry.sourceAvailable = available; entry.ownControls = outgoing;
+            if (recovered.delivered && !entry.historySaved && available) finishHistory(entry);
+            notify();
+        }
+        return validEntry(entry);
+    }
+    const drain = () => transport.drain(receive);
+    async function send(peerWebId, blob, metadata = {}, { current: callerCurrent = () => true, onAdmitted = () => {}, transferId = crypto.randomUUID() } = {}) {
+        const ctx = context(), fail = reason => ({ ok: false, reason });
+        if (!ctx || !callerCurrent()) return fail('context_changed');
+        if (!getContext()?.historyEnabled) return fail('history_disabled');
+        if (typeof PC !== 'function') return fail('unsupported');
+        if (!(blob instanceof Blob) || blob.size > DIRECT_FILE_BYTES) return fail('file_invalid');
+        try {
+            const destination = await resolvePeer(peerWebId);
+            const peer = directFilePrincipal(destination?.principal), current = () => ctx.current() && isPeerAllowed(peerWebId);
+            if (!current() || !callerCurrent()) return fail('context_changed');
+            if (destination?.version !== 1 || !peer || peer.webId !== peerWebId || peer.webId === ctx.self.webId) return fail('unsupported_peer');
+            const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+            if (!current() || !callerCurrent()) return fail('context_changed');
+            const file = directFileManifest({ name: sanitizeFilename(metadata.name || 'file'), mime: metadata.mime || blob.type,
+                size: blob.size, digest, kind: metadata.kind || 'file', spoiler: metadata.spoiler === true,
+                ...(metadata.kind === 'voice' ? { durationMs: metadata.durationMs } : {}) });
+            if (!file) return fail('file_invalid');
+            const stamp = now(), offer = directFileControl({ v: 1, kind: 'offer', eventId: crypto.randomUUID(), transferId,
+                from: ctx.self, to: peer, conversationId: await directFileConversation(ctx.self, peer), createdAt: stamp, expiresAt: stamp + 7 * 86400000, file }, { now: stamp });
+            if (!offer || !current()) return fail('context_changed');
+            const scope = directFileScope(ctx.self, peer);
+            await store.retainSource(scope, offer.transferId, file, blob, current);
+            // Keep a reviewable offer even if the view changes during retention.
+            await store.putControl(scope, encodeDirectFileControl(offer, { now: now() }), current);
+            const entry = createEntry(offer, ctx); entry.sourceAvailable = true; notify();
+            try { onAdmitted(offer.transferId); } catch { /* The durable offer already owns this intent. */ }
+            if (!current() || !callerCurrent()) return { ...fail('context_changed'), transferId: offer.transferId };
+            const sent = await entry.session.announce();
+            return { ok: sent, transferId: offer.transferId, reason: sent ? null : 'metadata_unconfirmed' };
+        } catch { return fail(ctx.current() ? 'storage_failed' : 'context_changed'); }
+    }
+    async function action(id, name) {
+        const entry = entries.get(id); if (!validEntry(entry) || entry.busy && name !== 'cancel') return { ok: false, reason: 'context_changed' };
+        if (name === 'accept' && !getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
+        if (name === 'accept' && typeof PC !== 'function') return { ok: false, reason: 'unsupported' };
+        entry.jobs = (entry.jobs || 0) + 1; entry.busy = true; notify();
+        try {
+            if (name === 'history') return { ok: await finishHistory(entry) };
+            if (name === 'retry') {
+                if (entry.state.receiptPending && entry.session) return { ok: await entry.session.retryReceipt() };
+                if (entry.state.phase === 'waiting-storage' && entry.session) return { ok: await entry.session.retryCommit() };
+                if (entry.state.endPending && entry.session) return { ok: await entry.session[entry.state.phase === 'declined' ? 'decline' : 'cancel']() };
+                if (entry.state.endEventId || entry.state.receiptEventId) {
+                    const idToRetry = entry.state.endPending ? entry.state.endEventId : entry.state.receiptEventId;
+                    const result = await entry.publisher.retry(idToRetry);
+                    if (validEntry(entry) && result.ok) entry.state = { ...entry.state, ...(entry.state.endPending ? { endPending: false } : { receiptPending: false }) };
+                    return { ok: result.ok };
+                }
+                if (entry.state.receiptPending && entry.historySaved && entry.state.sessionId) {
+                    const source = await readSource(id), saved = await history.get(id);
+                    if (!source || !validEntry(entry) || !directFileHistoryMatches(saved, entry.offer, entry.ctx.self)) return { ok: false, reason: 'source_missing' };
+                    const stamp = now(), receipt = directFileControl({ v: 1, kind: 'receipt', eventId: crypto.randomUUID(), transferId: id,
+                        conversationId: entry.offer.conversationId, from: entry.ctx.self, to: entry.peer, createdAt: stamp,
+                        expiresAt: Math.min(entry.offer.expiresAt, stamp + 7 * 86400000), offerEventId: entry.offer.eventId,
+                        sessionId: entry.state.sessionId, status: 'committed', digest: entry.offer.file.digest, size: entry.offer.file.size }, { now: stamp });
+                    if (!receipt) return { ok: false, reason: 'expired' };
+                    entry.issued.add(receipt.eventId); entry.state = { ...entry.state, receiptEventId: receipt.eventId };
+                    const result = await entry.publisher.publish(receipt);
+                    if (validEntry(entry) && result.ok) entry.state = { ...entry.state, receiptPending: false };
+                    return { ok: result.ok };
+                }
+                if (entry.session && entry.state.role === 'sender' && entry.state.phase === 'waiting-peer') return { ok: await entry.session.announce() };
+                return { ok: false, reason: 'interrupted' };
+            }
+            if (entry.session && ['accept', 'decline', 'cancel'].includes(name)) return { ok: await entry.session[name]() };
+            if (['cancel', 'decline'].includes(name) && !['saved', 'delivered'].includes(entry.state.phase)) {
+                const stamp = now(), control = directFileControl({ v: 1, kind: name, eventId: crypto.randomUUID(), transferId: id,
+                    conversationId: entry.offer.conversationId, from: entry.ctx.self, to: entry.peer, createdAt: stamp,
+                    expiresAt: Math.min(entry.offer.expiresAt, stamp + 7 * 86400000), offerEventId: entry.offer.eventId,
+                    reason: name === 'cancel' ? 'cancelled' : 'declined' }, { now: stamp });
+                if (!control) return { ok: false, reason: 'expired' };
+                entry.issued.add(control.eventId);
+                entry.state = { ...entry.state, phase: name === 'cancel' ? 'cancelled' : 'declined', endPending: true, endEventId: control.eventId };
+                notify(); const result = await entry.publisher.publish(control);
+                if (validEntry(entry) && result.ok) entry.state = { ...entry.state, endPending: false };
+                return { ok: result.ok };
+            }
+            return { ok: false, reason: 'unavailable' };
+        } catch { return { ok: false, reason: 'storage_failed' }; }
+        finally { entry.jobs--; entry.busy = entry.jobs > 0; notify(); }
+    }
+    async function readSource(id) {
+        const entry = entries.get(id); if (!validEntry(entry)) return null;
+        const current = () => validEntry(entry);
+        try {
+            const source = await store.source(entry.scope, id, current);
+            if (!source || !await verifyDirectFile(source.blob, entry.offer.file, current)) return null;
+            return { blob: source.blob, file: entry.offer.file, current };
+        } catch { return null; }
+    }
+    async function resend(id, options) {
+        const entry = entries.get(id);
+        if (!validEntry(entry) || entry.state.role !== 'sender' || !['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(entry.state.phase)) return { ok: false, reason: 'unavailable' };
+        const source = await readSource(id); if (!source) return { ok: false, reason: 'source_missing' };
+        if (entry.session && !complete.has(entry.state.phase)) await entry.session.cancel();
+        return send(entry.peer.webId, source.blob, source.file, options);
+    }
+    function start() {
+        if (starting) return starting;
+        if (!unsubscribe) unsubscribe = transport.subscribe(() => drain());
+        if (!timer) timer = setInterval(() => {
+            for (const entry of entries.values()) {
+                if (!validEntry(entry)) entry.session?.dispose();
+                else if (entry.offer.expiresAt <= now() && !['saved', 'delivered', 'declined', 'cancelled', 'expired'].includes(entry.state.phase)) {
+                    entry.session?.dispose(); entry.session = null; entry.state = { ...entry.state, phase: 'expired' }; notify();
+                }
+                else if (!getContext()?.historyEnabled && ['connecting', 'transferring', 'verifying', 'waiting-storage', 'awaiting-receipt'].includes(entry.state.phase)) {
+                    entry.session?.dispose(); entry.session = null; entry.state = { ...entry.state, phase: 'interrupted' }; notify();
+                }
+            }
+            drain().catch(() => {});
+        }, 5000);
+        const run = drain(); starting = run; run.finally(() => { if (starting === run) starting = null; }).catch(() => {}); return run;
+    }
+    function stop() {
+        generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null;
+        for (const entry of entries.values()) entry.session?.dispose(); entries.clear(); restores.clear(); starting = null; notify();
+    }
+    return { start, stop, send, action, resend, restorePeer, readSource, drain, available: capable, has: id => entries.has(id),
+        list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
+            .map(entry => ({ ...entry.state, historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable, busy: entry.busy }))
+            .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),
+    };
+}

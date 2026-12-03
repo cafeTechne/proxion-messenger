@@ -60,10 +60,11 @@ export function clientDocumentForHost(template, appUrl) {
 
 // Pure: inject the web-mode meta, CSP, and frame-bust guard right after <head>.
 // Idempotent — if the mode meta is already present the html is returned unchanged.
-export function injectWebHead(html, { csp = WEB_CSP } = {}) {
+export function injectWebHead(html, { csp = WEB_CSP, directFiles = false } = {}) {
     if (/name=["']proxion-mode["']/.test(html)) return html;
     const inject =
         `\n    <meta name="proxion-mode" content="web">` +
+        (directFiles ? `\n    <meta name="proxion-direct-files" content="1">` : '') +
         `\n    <meta http-equiv="Content-Security-Policy" content="${csp}">` +
         `\n    <script>${FRAME_BUST}</script>`;
     // Insert after the opening <head> (tolerate attributes/whitespace).
@@ -100,7 +101,7 @@ async function main() {
     }
     const idxPath = join(outDir, 'index.html');
     const html = await readFile(idxPath, 'utf8');
-    await writeFile(idxPath, injectWebHead(html), 'utf8');
+    await writeFile(idxPath, injectWebHead(html, { directFiles: process.env.PROXION_DIRECT_FILES === '1' }), 'utf8');
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
     const assets = {};

@@ -1,0 +1,109 @@
+import { t } from './i18n.js';
+import { formatFileSize } from './util.js';
+
+// Reconcile keyed rows so progress updates do not replace focused controls.
+export function createDirectFilePanel({ service, getPeer, onError = () => {}, openHistory = () => {}, doc = document }) {
+    const root = doc.getElementById('direct-file-transfers'), rows = new Map();
+    const hint = doc.getElementById('direct-file-hint');
+    let peer = null, version = 0, scheduled = false, destroyed = false;
+    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download'];
+    const labels = { accept: 'directFiles.accept', decline: 'btn.decline', cancel: 'btn.cancel', retry: 'btn.retry',
+        history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download' };
+    const statuses = { waitingPeer: 'directFiles.waitingPeer', offered: 'directFiles.offered', connecting: 'directFiles.connecting',
+        transferring: 'directFiles.transferring', verifying: 'directFiles.verifying', saved: 'directFiles.saved', delivered: 'directFiles.delivered',
+        declined: 'directFiles.declined', cancelled: 'directFiles.cancelled', expired: 'directFiles.expired', interrupted: 'directFiles.interrupted',
+        failed: 'directFiles.failed', waitingStorage: 'directFiles.waitingStorage', waitingReceipt: 'directFiles.waitingReceipt', sourceMissing: 'directFiles.sourceMissing' };
+    function status(item) {
+        const phase = item.disposed && !['saved', 'delivered', 'declined', 'cancelled'].includes(item.phase) ? 'interrupted' : item.phase;
+        const key = phase === 'waiting-peer' ? (item.role === 'sender' ? 'waitingPeer' : 'offered')
+            : phase === 'waiting-source' ? 'sourceMissing' : phase === 'waiting-storage' ? 'waitingStorage'
+                : phase === 'awaiting-receipt' ? 'waitingReceipt' : phase;
+        const progress = item.offer.file.size ? Math.floor(item.bytes * 10 / item.offer.file.size) * 10 : 0;
+        const text = t(statuses[key] || 'directFiles.interrupted', { progress });
+        return text + (item.receiptPending || item.endPending ? ' ' + t('directFiles.confirmationPending') : '');
+    }
+    function update() {
+        scheduled = false; if (!root || destroyed) return;
+        const livePeer = getPeer();
+        if (livePeer !== peer) { peer = livePeer; rows.clear(); root.replaceChildren(); }
+        const items = peer ? service.list(peer) : [], ids = new Set(items.map(item => item.offer.transferId));
+        root.hidden = !items.length;
+        for (const [id, row] of rows) if (!ids.has(id)) { row.element.remove(); rows.delete(id); }
+        for (const item of items) {
+            const id = item.offer.transferId; let row = rows.get(id);
+            if (!row) {
+                const element = doc.createElement('div'); element.className = 'direct-file-row'; element.dataset.directTransfer = id;
+                const name = doc.createElement('strong'), detail = doc.createElement('span'), message = doc.createElement('span'), actions = doc.createElement('div');
+                name.className = 'direct-file-name'; detail.className = 'text-secondary'; message.className = 'direct-file-status';
+                name.id = 'direct-name-' + id; element.setAttribute('role', 'group'); element.setAttribute('aria-labelledby', name.id);
+                message.setAttribute('role', 'status'); message.tabIndex = -1; actions.className = 'btn-row';
+                element.append(name, detail, message, actions); row = { element, name, detail, message, actions, buttons: {} };
+                for (const action of buttons) {
+                    const button = doc.createElement('button'); button.type = 'button'; button.className = 'btn btn--sm';
+                    button.dataset.directAction = action; button.textContent = t(labels[action]); row.buttons[action] = button; actions.append(button);
+                }
+                rows.set(id, row); root.append(element);
+            }
+            row.name.textContent = item.offer.file.name;
+            row.detail.textContent = formatFileSize(item.offer.file.size);
+            const nextStatus = status(item); if (row.message.textContent !== nextStatus) row.message.textContent = nextStatus;
+            const terminal = ['saved', 'delivered', 'declined', 'cancelled', 'expired'].includes(item.phase);
+            const visible = {
+                accept: item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
+                decline: item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
+                cancel: !terminal,
+                retry: item.receiptPending || item.endPending || item.phase === 'waiting-storage'
+                    || item.role === 'sender' && item.phase === 'waiting-peer' && !item.metadataSubmitted,
+                history: item.role === 'sender' && item.delivered && !item.historySaved,
+                resend: item.role === 'sender' && item.sourceAvailable && ['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(item.phase),
+                download: item.sourceAvailable,
+            };
+            for (const action of buttons) {
+                const button = row.buttons[action], focused = doc.activeElement === button;
+                button.hidden = !visible[action];
+                const busy = item.busy && action !== 'cancel';
+                button.disabled = busy && !focused;
+                if (busy) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
+                if (focused && button.hidden) row.message.focus();
+            }
+        }
+    }
+    function refresh() {
+        if (!root || scheduled || destroyed) return; scheduled = true;
+        (globalThis.requestAnimationFrame || (fn => setTimeout(fn, 0)))(update);
+    }
+    async function changed() {
+        const stamp = ++version, selected = getPeer();
+        if (hint) { hint.hidden = !selected; hint.textContent = t('directFiles.preview'); }
+        if (selected !== peer) { peer = selected; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; }
+        if (selected) {
+            const ok = await service.restorePeer(selected);
+            if (stamp !== version || selected !== getPeer()) return;
+            if (!ok) onError('storage_failed');
+        }
+        refresh();
+    }
+    async function click(event) {
+        const button = event.target.closest?.('[data-direct-action]'), element = button?.closest?.('[data-direct-transfer]');
+        if (!button || !element || button.disabled || button.getAttribute('aria-disabled') === 'true' || getPeer() !== peer) return;
+        const id = element.dataset.directTransfer, action = button.dataset.directAction, selected = peer, stamp = version;
+        const current = () => stamp === version && getPeer() === selected;
+        try {
+            if (action === 'download') {
+                const source = await service.readSource(id);
+                if (!source || !current() || !source.current()) { onError('source_missing'); return; }
+                const url = URL.createObjectURL(source.blob), link = doc.createElement('a'); link.href = url; link.download = source.file.name;
+                doc.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); return;
+            }
+            const result = action === 'resend' ? await service.resend(id, { current }) : await service.action(id, action);
+            if (!result?.ok && current()) {
+                if (result?.reason === 'history_disabled') openHistory();
+                onError(result?.reason || 'metadata_unconfirmed');
+            }
+        } catch { if (current()) onError('storage_failed'); }
+        finally { refresh(); }
+    }
+    root?.addEventListener('click', click);
+    return { refresh, changed, reset() { version++; peer = null; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; },
+        destroy() { destroyed = true; root?.removeEventListener('click', click); this.reset(); } };
+}

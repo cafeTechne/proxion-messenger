@@ -1,0 +1,63 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createDirectFilePanel } from './direct-file-panel.js';
+vi.mock('./i18n.js', () => ({ t: key => key }));
+afterEach(() => vi.unstubAllGlobals());
+
+function fixture() {
+    const frames = [], nodes = {}, doc = { activeElement: null, getElementById: id => nodes[id], createElement: () => node() };
+    function node() {
+        const attrs = {}, value = { children: [], dataset: {}, hidden: false, disabled: false, textContent: '', parent: null,
+            append(...children) { children.forEach(child => { child.parent = this; this.children.push(child); }); },
+            replaceChildren() { this.children.forEach(child => { child.parent = null; }); this.children = []; },
+            remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); },
+            setAttribute(key, val) { attrs[key] = val; }, getAttribute: key => attrs[key], removeAttribute(key) { delete attrs[key]; },
+            focus() { doc.activeElement = this; },
+            addEventListener(key, fn) { this[key] = fn; }, removeEventListener(key) { delete this[key]; },
+            closest(selector) { return selector === '[data-direct-action]' && this.dataset.directAction || selector === '[data-direct-transfer]' && this.dataset.directTransfer ? this : this.parent?.closest(selector); },
+        }; return value;
+    }
+    nodes['direct-file-transfers'] = node(); nodes['direct-file-hint'] = node();
+    let peer = 'bob'; const data = { bob: [], carol: [] };
+    const service = { list: vi.fn(peer => data[peer]), restorePeer: vi.fn(async () => true), action: vi.fn(async () => ({ ok: true })),
+        resend: vi.fn(async () => ({ ok: true })), readSource: vi.fn() };
+    vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
+    const onError = vi.fn(), openHistory = vi.fn(), panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory });
+    const root = nodes['direct-file-transfers'], flush = () => frames.splice(0).forEach(fn => fn());
+    const item = (id = 'one') => ({ offer: { transferId: id, file: { name: '<plain>.txt', size: 1000 } },
+        role: 'recipient', phase: 'waiting-peer', bytes: 0, received: false, sourceAvailable: false });
+    const button = action => root.children[0].children[3].children.find(node => node.dataset.directAction === action);
+    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, peer: value => { peer = value; } };
+}
+describe('direct-file card ownership and keyboard lifecycle', () => {
+    it('preserves focused controls during progress and moves focus to status when the action ends', async () => {
+        const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();
+        const accept = h.button('accept'); accept.focus(); h.data.bob[0].busy = true; h.panel.refresh(); h.flush();
+        expect(h.button('accept')).toBe(accept); expect(h.doc.activeElement).toBe(accept);
+        expect(accept.disabled).toBe(false); expect(accept.getAttribute('aria-disabled')).toBe('true');
+        await h.root.click({ target: accept }); expect(h.service.action).not.toHaveBeenCalled();
+        h.data.bob[0] = { ...h.data.bob[0], phase: 'connecting', sessionId: 'sid', busy: false }; h.panel.refresh(); h.flush();
+        expect(accept.hidden).toBe(true); expect(h.doc.activeElement).toBe(h.root.children[0].children[2]);
+        expect(h.root.children[0].children[0].textContent).toBe('<plain>.txt');
+    });
+    it('clears the old conversation immediately while the next local inventory is loading', async () => {
+        const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();
+        let finish; h.service.restorePeer.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+        h.peer('carol'); const pending = h.panel.changed(); expect(h.root.children).toEqual([]); expect(h.root.hidden).toBe(true);
+        h.peer('bob'); await h.panel.changed(); h.flush(); finish(false); await pending;
+        expect(h.onError).not.toHaveBeenCalled(); expect(h.root.children).toHaveLength(1);
+    });
+    it('keeps cancellation available while local I/O is busy', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'waiting-storage', busy: true }]; await h.panel.changed(); h.flush();
+        expect(h.button('cancel').disabled).toBe(false); expect(h.button('retry').disabled).toBe(true);
+        await h.root.click({ target: h.button('cancel') }); expect(h.service.action).toHaveBeenCalledWith('one', 'cancel');
+    });
+    it('explains a history refusal and opens the relevant preference', async () => {
+        const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();
+        h.service.action.mockResolvedValue({ ok: false, reason: 'history_disabled' }); await h.root.click({ target: h.button('accept') });
+        expect(h.openHistory).toHaveBeenCalledTimes(1); expect(h.onError).toHaveBeenCalledWith('history_disabled');
+    });
+    it('does not repaint a replacement panel from a queued frame after destruction', async () => {
+        const h = fixture(); h.data.bob = [h.item()]; h.panel.refresh(); h.panel.destroy(); h.flush();
+        expect(h.root.children).toEqual([]); expect(h.root.hidden).toBe(true); expect(h.service.list).not.toHaveBeenCalled();
+    });
+});

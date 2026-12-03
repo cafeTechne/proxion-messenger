@@ -66,6 +66,8 @@ import { createDmMedia, createDmMediaStore, deliverDmMedia, forwardDmMedia } fro
 import { createDmReceiptStore } from './dm-receipts.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { createDirectFileDmTransport } from './direct-file-dm.js';
+import { createDirectFiles } from './direct-files.js';
+import { createDirectFilePanel } from './direct-file-panel.js';
 import { createGatewayDmReceiver, isGatewayDmReceive } from './gateway-dm-receive.js';
 import { createNativeMedia } from './native-media.js';
 import { createNativeEdits } from './native-edits.js';
@@ -665,8 +667,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             },
         });
         let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
-        let _browserDirectControls = null;
+        let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null;
+        const _directFilePreview = document.querySelector('meta[name="proxion-direct-files"]')?.content === '1';
         let _resetDirectControls = () => {};
+        let _refreshDirectFileCapability = () => {};
         function _isPodDmView(view) {
             return !!(view && (view.type === 'local_dm' || view.type === 'dm')
                 && isDmPeerWebId(view.peerWebid || view.peerDid || view.id));
@@ -679,7 +683,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             canRecord: () => _conversationSupports('voice-messages'),
             sendRecording: (blob, durationMs, target) => {
                 if (_isPodRoomView(target.view)) return _roomMedia.send(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
-                if (_isPodDmView(target.view)) return _dmMedia.send(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
+                if (_isPodDmView(target.view)) return _sendBrowserDmAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
                 if (['dm', 'local_dm'].includes(target.view.type) && secondary.mustSeal(target.view)) {
                     return sendAttachmentFile(new File([blob], 'voice.webm', { type: 'audio/webm' }), { target });
                 }
@@ -1851,6 +1855,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const text = String(message.content || '');
             if (text.startsWith(DM_ASSET_PREFIX) || text.startsWith(ROOM_ASSET_PREFIX)) return null;
             const base = { messageId: id, threadId: view.id, viewType: view.type, peerWebId: view.peerWebid || view.peerDid || '', text };
+            if (message.file?._directHash && _directFilePreview && transport.mode === 'web' && _browserDirectFiles?.has(id))
+                return { ...base, kind: 'direct-file', digest: message.file._directHash };
             if (id.startsWith('native:')) {
                 const context = _nativeEditContext(view), ref = context && nativeMessageRef(message, context);
                 return ref && !message.file?.unavailable && dmHistoryEnabled() && _nativeMedia.available()
@@ -1869,7 +1875,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (dm) {
                     const peerWebId = peer?.peer_webid || Object.keys(peerDidToCertId).find(actor => peerDidToCertId[actor] === id);
                     if (!peerWebId || hiddenDms.has(id) || blocks.isBlocked(peerWebId)
-                        || source.kind === 'native-file' && !peerWebId.startsWith('did:key:')) continue;
+                        || source.kind === 'native-file' && !peerWebId.startsWith('did:key:')
+                        || source.kind === 'direct-file' && !isDmPeerWebId(peerWebId)) continue;
                     const name = peer?.display_name || resolvePeerName(peerWebId) || dmFallbackName(peerWebId);
                     targets.push({ ...target, peerWebId, name, label: t('forward.private', { name, peer: peerWebId }) });
                 } else if (source.kind === 'text') {
@@ -1882,6 +1889,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         async function _loadForwardSource(source, current) {
             if (!current()) return null;
             if (source.kind === 'text') return { text: source.text };
+            if (source.kind === 'direct-file') {
+                const copy = await _browserDirectFiles?.readSource(source.messageId);
+                return copy && current() && copy.current() && copy.file.digest === source.digest ? { blob: copy.blob, metadata: copy.file } : null;
+            }
             const message = await _loadNativeReplyParent(source.messageId);
             const context = _nativeEditContext(activeView), ref = message && context && nativeMessageRef(message, context);
             if (!current() || !message || JSON.stringify(ref) !== JSON.stringify(source.ref) || message.content !== source.text
@@ -1896,6 +1907,13 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const view = { ...activeView };
             if (view.id !== target.id || view.type !== target.type
                 || target.peerWebId && (view.peerWebid || view.peerDid) !== target.peerWebId) return;
+            if (source.kind === 'direct-file') {
+                if (!_directFilePreview || !_browserDirectFiles || !isDmPeerWebId(target.peerWebId)) return;
+                const result = await _browserDirectFiles.send(target.peerWebId, payload.blob, payload.metadata, { current, onAdmitted, transferId: id });
+                if (result.transferId) _podUpdateDmIndex(target.peerWebId, true).catch(() => {});
+                if (!result.ok) _directFileError(result.reason);
+                return { queued: !!result.transferId };
+            }
             if (source.kind === 'native-file') {
                 if (!_nativeEditContext(view) || !dmHistoryEnabled() || !_nativeMedia.available()) return;
                 const row = await _nativeMedia.sender.enqueue(payload.blob, view, payload.metadata, id);
@@ -2282,6 +2300,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _dmHistToggle.onchange = () => {
                 localStorage.setItem("dmHistoryEnabled", _dmHistToggle.checked);
                 dmHistorySetEnabled(_dmHistToggle.checked);
+                _refreshDirectFileCapability();
             };
         }
         // R61: opt-in DM archive to the pod (default OFF).
@@ -3554,6 +3573,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     _nativeRefs.start(event.native_ref_v, event.native_action_v);
                     _dmOutbox.start();
                     _browserDirectControls?.start().catch(() => {});
+                    _browserDirectFiles?.start().catch(() => {});
                     if (transport.mode !== 'web') _gatewayReceives.start();
                     if (event.turn) voice.state._turnIceServer = event.turn;
                     accountSync.setAccount(event.webid);
@@ -6474,6 +6494,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         function _onViewOpened() {
             _roomMedia?.refresh();
             _dmMedia?.refresh();
+            _browserDirectPanel?.changed().catch(() => {});
             const inp = document.getElementById("message-input");
             // The draft kept across signing in again goes back into its thread.
             if (_pendingDraft && inp && activeView?.id === _pendingDraft.thread) {
@@ -7285,6 +7306,23 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 readFetch: (url, options) => transport.mode === 'web' ? fetch(url, { ...options, credentials: 'omit' }) : crossMode.bridge.fetch(url, options),
             };
         }
+        function _directFileError(reason) {
+            const keys = { unsupported_peer: 'directFiles.unsupportedPeer', unsupported: 'directFiles.unsupported',
+                history_disabled: 'directFiles.historyDisabled', source_missing: 'directFiles.sourceMissing',
+                file_invalid: 'directFiles.fileInvalid', storage_failed: 'directFiles.storageFailed',
+                context_changed: 'media.conversationChanged', interrupted: 'directFiles.interrupted',
+                metadata_unconfirmed: 'directFiles.metadataPending' };
+            showToast(t(keys[reason] || 'directFiles.metadataPending'), 'error');
+        }
+        async function _sendBrowserDmAttachment(blob, metadata, target) {
+            if (transport.mode !== 'web' || !_directFilePreview) return _dmMedia.send(blob, metadata, target);
+            const ctx = _dmMediaContext(target);
+            if (!ctx || !_browserDirectFiles) { _directFileError('context_changed'); return { ok: false }; }
+            const result = await _browserDirectFiles.send(ctx.peerWebId, blob, metadata, { current: ctx.current });
+            if (result.transferId) _podUpdateDmIndex(ctx.peerWebId, true).catch(() => {});
+            if (!result.ok) _directFileError(result.reason);
+            return result;
+        }
         _dmMedia = createDmMedia({
             getContext: _dmMediaContext, showToast, store: _dmMediaStore,
             isDelivered: row => _dmOutbox.peerConfirmed(row.id),
@@ -7337,7 +7375,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (!ctx || ctx.actor !== source.actor || ctx.peerWebId !== destination.peerWebId) {
                     showToast(t('dmMedia.forwardFailed'), 'error'); return;
                 }
-                return _dmMedia.send(blob, metadata, target);
+                return _sendBrowserDmAttachment(blob, metadata, target);
             } });
             // Preparation errors already explain themselves in the destination.
             // Its picker can no longer retry the original source view.
@@ -7482,7 +7520,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 return;
             }
             if (_isPodDmView(view)) {
-                await _dmMedia.send(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
+                await _sendBrowserDmAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
             const sealFile = secondary.mustSeal(view);
@@ -9964,25 +10002,52 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     });
                     // R105: gateway-free call signaling over the pod call-inbox.
                     _browserDirectControls?.stop();
+                    const directStore = createDirectFileStore();
+                    const directContext = () => ({ ready: !!solidSession.info.isLoggedIn && !!clientDid && !accountDid && tabLock.isLeader(),
+                        self: { webId: selfWebId, deviceId: clientDid }, pub: myX25519PubB64u(), epoch: authContext().epoch, historyEnabled: dmHistoryEnabled() });
+                    const directPeerAllowed = peer => !blocks.isBlocked(peer) && !_webBlockStore.load().includes(peer);
+                    const resolveDirectPeer = async peer => {
+                        const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root, { fresh: true });
+                        if (signer?.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return null;
+                        return { version: 1, principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
+                    };
                     _browserDirectControls = createDirectFileDmTransport({
-                        getContext: () => ({ ready: !!solidSession.info.isLoggedIn && !!clientDid && !accountDid && tabLock.isLeader(),
-                            self: { webId: selfWebId, deviceId: clientDid }, pub: myX25519PubB64u(), epoch: authContext().epoch }),
-                        store: createDirectFileStore(),
+                        getContext: directContext, store: directStore,
                         e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
                         dropDm: (frame, options) => webDm.dropDm(frame, options),
-                        isPeerAllowed: peer => !blocks.isBlocked(peer) && !_webBlockStore.load().includes(peer),
-                        resolvePeer: async peer => {
-                            const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root);
-                            if (signer?.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return null;
-                            return { version: 1, principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
-                        },
+                        isPeerAllowed: directPeerAllowed, resolvePeer: resolveDirectPeer,
                     });
                     webDm.setControlHandlers(_browserDirectControls);
-                    _resetDirectControls = () => _browserDirectControls?.stop();
+                    if (_directFilePreview && document.getElementById('direct-file-transfers')) {
+                        _browserDirectFiles?.stop(); _browserDirectPanel?.destroy();
+                        _browserDirectFiles = createDirectFiles({ getContext: directContext, store: directStore, transport: _browserDirectControls,
+                            resolvePeer: resolveDirectPeer, isPeerAllowed: directPeerAllowed,
+                            history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile },
+                            onChange: () => _browserDirectPanel?.refresh(),
+                            onMessage: message => _handleEventAsync({ ...message, _persistDm: false, _dmHistoryManaged: true }, true),
+                            onOffer: offer => {
+                                const peer = offer.from.webId;
+                                if (!localDmPeers[peer]) { localDmPeers[peer] = { peer_webid: peer, display_name: null }; renderDmSidebar(); }
+                                _podUpdateDmIndex(peer, true).catch(() => {});
+                                if (activeView?.id !== peer && !mutedThreads.has(peer)) {
+                                    unreadCounts[peer] = (unreadCounts[peer] || 0) + 1; updateSidebarBadge(peer);
+                                    showToast(t('directFiles.newOffer', { name: resolvePeerName(peer) || dmFallbackName(peer) }));
+                                }
+                            },
+                        });
+                        _browserDirectPanel = createDirectFilePanel({ service: _browserDirectFiles,
+                            getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : null,
+                            onError: _directFileError,
+                            openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
+                        });
+                        _browserDirectFiles.start().catch(() => {});
+                        window.proxionDirectFiles = _browserDirectFiles;
+                    }
+                    _resetDirectControls = () => { _browserDirectFiles?.stop(); _browserDirectPanel?.reset(); _browserDirectControls?.stop(); };
                     _browserDirectControls.start().catch(() => {});
                     window.proxionDirectFileControls = _browserDirectControls;
-                    // Capability advertisement remains off until the offer UI
-                    // and composer can own the full supported attachment journey.
+                    // The build flag keeps ordinary releases on their existing
+                    // route while the direct-file UI/recovery gates are completed.
                     _webCallSigners = createCallSigners({
                         fetchSigner: (webid) => podFetchPeerSigner(peerPodRootFromWebId(webid)),
                     });
@@ -10103,7 +10168,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     window.proxionWebRooms = webRoomSync;   // for smokes
                     // R107: publish this device's DM signer identity so peers can
                     // verify our DMs really came from us.
-                    if (clientDid) podPublishSigner(clientDid, accountDid).catch(() => {});
+                    _refreshDirectFileCapability = () => {
+                        if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFilePreview && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0 }).catch(() => {});
+                    };
+                    _refreshDirectFileCapability();
                     _podDmEngine = webDm;
                     window.proxionWebDm = webDm;      // for smokes / power users
                     window.proxionWebCalls = webCalls;

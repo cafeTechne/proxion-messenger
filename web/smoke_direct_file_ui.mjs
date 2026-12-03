@@ -1,0 +1,343 @@
+// Actual signed-in composer and offer cards. No injected session or send API.
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { resolve, join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { startCss, provisionAccount } from './scripts/css-harness.mjs';
+import { buildAndServeHttps, signIn } from './scripts/e2e-signin.mjs';
+import { skipSmoke } from './scripts/smoke-status.mjs';
+
+const HERE = resolve(fileURLToPath(new URL('.', import.meta.url)));
+const executable = [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome'].filter(Boolean).find(existsSync);
+if (!executable) skipSmoke('No Chromium configured for the direct file UI journey.');
+const temp = mkdtempSync(join(tmpdir(), 'proxion-direct-ui-'));
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const errors = [], writes = [];
+let css, served, browser, pages = [], step = 'prototype build';
+const row = id => `[data-direct-transfer="${id}"]`;
+async function showSidebar(page) {
+    if (await page.evaluate(() => innerWidth <= 768 && !document.getElementById('sidebar').classList.contains('active'))) {
+        await page.click('#menu-toggle');
+        await page.waitForFunction(() => document.getElementById('sidebar').getBoundingClientRect().left >= 0);
+    }
+}
+async function privacy(page) {
+    await page.bringToFront(); await showSidebar(page); await page.click('#settings-btn');
+    await page.waitForSelector('#settings-modal', { visible: true });
+    if (await page.$eval('[data-settings-target="settings-sec-privacy"]', el => el.getBoundingClientRect().width > 0)) await page.click('[data-settings-target="settings-sec-privacy"]');
+}
+async function closePrivacy(page) {
+    await page.keyboard.press('Escape');
+    if (await page.evaluate(() => innerWidth <= 768 && document.getElementById('sidebar').classList.contains('active'))) {
+        await page.mouse.click(page.viewport().width - 4, 20);
+        await page.waitForFunction(() => document.getElementById('sidebar').getBoundingClientRect().right <= 1);
+    }
+}
+async function historyPreference(page, enabled) {
+    await page.focus('#settings-dm-history-toggle');
+    if (await page.$eval('#settings-dm-history-toggle', el => el.checked) !== enabled) await page.keyboard.press('Space');
+    await page.waitForFunction(enabled => document.getElementById('settings-dm-history-toggle').checked === enabled, {}, enabled);
+}
+async function ready(page) {
+    await page.waitForFunction(() => !!window.proxionDirectFiles && !!window.proxionWebDm, { timeout: 30000 });
+    await page.evaluate(() => { if (!window.captureAudit) {
+        window.captureAudit = { calls: 0 };
+        const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = (...args) => { window.captureAudit.calls++; return capture(...args); };
+    } });
+}
+async function pump(check, timeout = 35000) {
+    const until = Date.now() + timeout;
+    while (Date.now() < until) {
+        await Promise.all(pages.map(page => page.evaluate(() => window.proxionWebDm.drainOnce())));
+        if (await check()) return;
+        await sleep(100);
+    }
+    throw Error('UI condition timed out');
+}
+async function open(page, peer) {
+    await page.waitForFunction(peer => !!document.getElementById('nav-' + peer), {}, peer);
+    await page.bringToFront();
+    await page.evaluate(peer => document.getElementById('nav-' + peer).querySelector('.dm-item-body').click(), peer);
+    await page.waitForFunction(peer => document.getElementById('nav-' + peer)?.classList.contains('active'), {}, peer);
+    await page.waitForFunction(() => innerWidth > 768 || document.getElementById('sidebar').getBoundingClientRect().right <= 1);
+}
+async function choose(page, name, bytes, mime = 'text/plain', admitted = true) {
+    const path = join(temp, name); writeFileSync(path, bytes);
+    await page.bringToFront();
+    await page.$$eval('.toast__close', buttons => buttons.forEach(button => button.click()));
+    if (!await page.$eval('#attach-btn', el => el.getBoundingClientRect().width > 0)) {
+        await page.evaluate(() => {
+            window.moreClickAudit = [];
+            document.addEventListener('click', event => { const target = event.target; queueMicrotask(() => window.moreClickAudit.push({
+                id: target.id, tag: target.tagName, className: typeof target.className === 'string' ? target.className : '',
+                prevented: event.defaultPrevented, checked: document.getElementById('compose-more-toggle').checked })); }, { once: true, capture: true });
+        });
+        await page.click('label[for="compose-more-toggle"]');
+        await page.waitForFunction(() => document.getElementById('compose-more-toggle').checked);
+    }
+    const chooser = page.waitForFileChooser(); await page.click('#attach-btn'); await (await chooser).accept([path]);
+    await page.waitForSelector('#file-confirm-modal', { visible: true }); await page.click('#file-confirm-ok');
+    if (await page.$eval('#compose-more-toggle', el => el.checked)) await page.click('label[for="compose-more-toggle"]');
+    if (!admitted) return;
+    await page.waitForFunction(name => [...document.querySelectorAll('[data-direct-transfer]')].some(el => el.querySelector('strong')?.textContent === name), {}, name);
+    // The picker derives MIME from the actual file, rather than fixture metadata.
+    const item = await page.evaluate(name => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .find(item => item.offer.file.name === name), name);
+    assert.equal(item.offer.file.mime, mime); return item.offer;
+}
+async function items(page, peer) { return page.evaluate(peer => window.proxionDirectFiles.list(peer), peer); }
+async function receivedOffer(page, peer, id) {
+    await pump(async () => (await items(page, peer)).some(item => item.offer.transferId === id));
+    await open(page, peer); await page.waitForSelector(row(id) + ' [data-direct-action="accept"]:not([hidden])');
+}
+async function clickAction(page, id, action) {
+    await page.bringToFront(); await page.$$eval('.toast__close', buttons => buttons.forEach(button => button.click()));
+    const selector = row(id) + ` [data-direct-action="${action}"]:not([hidden])`;
+    await page.waitForSelector(selector, { visible: true }); await page.focus(selector); await page.keyboard.press('Enter');
+}
+async function delivered(sender, receiver, senderPeer, receiverPeer, id) {
+    await pump(async () => (await items(sender, senderPeer)).some(item => item.offer.transferId === id && item.delivered && item.historySaved)
+        && (await items(receiver, receiverPeer)).some(item => item.offer.transferId === id && item.received && item.historySaved));
+    for (const [page, expected] of [[sender, 'Delivered'], [receiver, 'Saved']]) {
+        await page.waitForFunction(({ id, expected }) => document.querySelector(`[data-direct-transfer="${id}"] .direct-file-status`)?.textContent.startsWith(expected), {}, { id, expected });
+        assert.equal(await page.evaluate(id => [...document.querySelectorAll(`[data-direct-transfer="${id}"] button[hidden]`)]
+            .every(button => button.getBoundingClientRect().width === 0), id), true, 'Unavailable transfer actions stay hidden under the button styles');
+    }
+}
+async function exactHistory(page, offer) {
+    const actual = await page.evaluate(async id => {
+        const message = await (await import('./dmhistory.js')).dmHistoryGet(id), file = message?.file;
+        if (typeof file?.data_b64 !== 'string') return null;
+        const bytes = Uint8Array.from(atob(file.data_b64), character => character.charCodeAt(0));
+        return { size: bytes.length, digest: [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(n => n.toString(16).padStart(2, '0')).join(''), kind: file._directKind };
+    }, offer.transferId);
+    assert.deepEqual(actual, { size: offer.file.size, digest: offer.file.digest, kind: offer.file.kind });
+}
+async function forward(page, id, peer) {
+    const selector = `[id="msg-${id}"]`;
+    await page.waitForSelector(selector, { visible: true }); await page.bringToFront(); await page.focus(selector);
+    await page.keyboard.down('Shift'); await page.keyboard.press('F10'); await page.keyboard.up('Shift');
+    await page.waitForSelector('#ctx-forward', { visible: true });
+    await page.waitForFunction(() => document.getElementById('ctx-menu').contains(document.activeElement));
+    await page.focus('#ctx-forward'); await page.keyboard.press('Enter');
+    await page.waitForSelector('#forward-modal', { visible: true });
+    await page.waitForFunction(() => document.getElementById('forward-modal').contains(document.activeElement));
+    const target = `[data-forward-thread-id="${peer}"]`;
+    await page.focus(target); await page.keyboard.press('Enter'); await page.waitForSelector('#forward-modal', { hidden: true });
+}
+async function accessible(page) {
+    await page.evaluate(readFileSync(join(HERE, 'node_modules/axe-core/axe.min.js'), 'utf8'));
+    const violations = await page.evaluate(async () => (await window.axe.run('#direct-file-transfers', {
+        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    })).violations.map(v => ({ id: v.id, nodes: v.nodes.map(n => n.target) })));
+    assert.deepEqual(violations, []);
+}
+try {
+    process.env.PROXION_DIRECT_FILES = '1';
+    served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true });
+    if (!served) skipSmoke('Local HTTPS build unavailable.');
+    css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
+    if (!css) skipSmoke('Local Solid server unavailable.');
+    const stamp = Date.now();
+    const accounts = await Promise.all(['ui-a', 'ui-b'].map(label => provisionAccount(css.url,
+        { email: `${label}-${stamp}@test.example`, password: 'pw-12345678', label })));
+    browser = await puppeteer.launch({ executablePath: executable, headless: 'new', args: ['--no-sandbox', '--ignore-certificate-errors',
+        '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+    pages = await Promise.all(accounts.map(async () => {
+        const page = await (await browser.createBrowserContext()).newPage();
+        await page.setViewport(process.env.PROXION_DIRECT_FILE_MOBILE === '1' ? { width: 390, height: 844, isMobile: true, hasTouch: true } : { width: 1280, height: 900 }); return page;
+    }));
+    for (const page of pages) {
+        page.on('pageerror', error => errors.push(error.message));
+        page.on('request', request => {
+            if (request.url().startsWith(css.url) && request.url().includes('/proxion/') && ['POST', 'PUT', 'PATCH'].includes(request.method()))
+                writes.push({ url: request.url(), method: request.method(), body: request.postData() || '' });
+        });
+    }
+    step = 'sign-in and published capabilities';
+    for (let i = 0; i < pages.length; i++) {
+        await signIn(pages[i], { appOrigin: served.origin, cssUrl: css.url, cookies: accounts[i].cookies, name: `File UI ${i}` }); await ready(pages[i]);
+        await pages[i].evaluate(() => localStorage.setItem('proxion_dm_pod_archive', '1'));
+        await pages[i].waitForFunction(async () => {
+            const { podFetchPeerSigner } = await import('./pod.js'), { solidSession } = await import('./auth.js'), { peerPodRootFromWebId } = await import('./webdm.js');
+            return (await podFetchPeerSigner(peerPodRootFromWebId(solidSession.info.webId)))?.direct_file_v === 1;
+        });
+    }
+    const [a, b] = pages, [alice, bob] = accounts;
+    await showSidebar(a);
+    await a.click('#add-peer-btn'); await a.waitForSelector('#add-peer-input', { visible: true }); await a.type('#add-peer-input', bob.webId);
+    await a.click('#add-peer-submit-btn'); await open(a, bob.webId);
+
+    step = 'file picker, incoming offer, keyboard acceptance and two MiB';
+    const bytes = Buffer.alloc(2 * 1024 * 1024, 'x'), offer = await choose(a, 'direct-ui.txt', bytes);
+    assert.equal(offer.file.digest, createHash('sha256').update(bytes).digest('hex'));
+    await receivedOffer(b, alice.webId, offer.transferId);
+    await accessible(b);
+    assert.equal(await b.$(`[id="msg-${offer.transferId}"]`), null, 'An offer alone is not a saved attachment');
+    await privacy(b); await historyPreference(b, false); await closePrivacy(b);
+    await clickAction(b, offer.transferId, 'accept'); await b.waitForSelector('#settings-modal', { visible: true });
+    assert.equal(await b.$eval('#settings-dm-history-toggle', el => el.checked), false);
+    await historyPreference(b, true); await closePrivacy(b);
+    await clickAction(b, offer.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, offer.transferId);
+    await exactHistory(a, offer); await exactHistory(b, offer);
+    await accessible(a); await accessible(b);
+    assert.deepEqual(await Promise.all(pages.map(page => page.evaluate(() => window.captureAudit.calls))), [0, 0]);
+    console.log('✓ Actual file picker and keyboard offer acceptance transfer 2 MiB, save exact bytes on both devices and request no media capture');
+
+    step = 'completed history and status after reload';
+    await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' })));
+    for (const page of pages) await ready(page);
+    await open(a, bob.webId); await open(b, alice.webId);
+    await delivered(a, b, bob.webId, alice.webId, offer.transferId); await exactHistory(a, offer); await exactHistory(b, offer);
+    await b.waitForSelector(`[id="msg-${offer.transferId}"] a[download]`);
+    console.log('✓ Both accounts recover the completed cards and readable attachment history after reload');
+
+    step = 'forward verified bytes with a fresh identity';
+    await forward(b, offer.transferId, alice.webId);
+    await pump(async () => (await items(a, bob.webId)).some(item => item.role === 'recipient'));
+    const copy = (await items(a, bob.webId)).find(item => item.role === 'recipient').offer;
+    assert.notEqual(copy.transferId, offer.transferId); assert.notEqual(copy.eventId, offer.eventId); assert.equal(copy.file.digest, offer.file.digest);
+    assert.equal(copy.from.webId, bob.webId); assert.equal(copy.to.webId, alice.webId);
+    await clickAction(a, copy.transferId, 'accept'); await delivered(b, a, alice.webId, bob.webId, copy.transferId); await exactHistory(a, copy);
+    console.log('✓ Message-menu Forward retains verified local bytes and creates a fresh recipient-bound transfer');
+
+    step = 'decline and cancellation';
+    const declined = await choose(a, 'declined.txt', 'decline this'); await receivedOffer(b, alice.webId, declined.transferId);
+    await clickAction(b, declined.transferId, 'decline');
+    await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === declined.transferId)?.phase === 'declined');
+    const cancelled = await choose(a, 'cancelled.txt', 'cancel this'); await receivedOffer(b, alice.webId, cancelled.transferId);
+    await clickAction(a, cancelled.transferId, 'cancel');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === cancelled.transferId)?.phase === 'cancelled');
+    console.log('✓ Decline and cancel propagate through authenticated controls without claiming delivery');
+
+    step = 'waiting offer survives source reload without another publication';
+    const waiting = await choose(a, 'waiting.txt', 'retained across reload'); await receivedOffer(b, alice.webId, waiting.transferId);
+    const count = () => writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/')).map(w => JSON.parse(w.body)).filter(w => w.message_id === waiting.eventId).length;
+    const before = count(); assert.equal(before, 1);
+    await a.reload({ waitUntil: 'networkidle2' }); await ready(a); await open(a, bob.webId);
+    await a.waitForSelector(row(waiting.transferId)); assert.equal(count(), before);
+    await clickAction(b, waiting.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, waiting.transferId); await exactHistory(b, waiting);
+    console.log('✓ An unaccepted offer retains its local source and original identity across reload, then completes without posting a second offer');
+
+    step = 'local storage refusal and explicit retry';
+    const refused = await choose(a, 'storage.txt', 'save only before receipt'); await receivedOffer(b, alice.webId, refused.transferId);
+    await b.evaluate(() => {
+        const transaction = IDBDatabase.prototype.transaction;
+        window.refuseFileHistory = true;
+        IDBDatabase.prototype.transaction = function (stores, mode, ...args) {
+            if (window.refuseFileHistory && this.name.startsWith('proxion-dm-history') && mode === 'readwrite')
+                throw new DOMException('Injected local history refusal', 'QuotaExceededError');
+            return transaction.call(this, stores, mode, ...args);
+        };
+    });
+    await clickAction(b, refused.transferId, 'accept');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === refused.transferId)?.phase === 'waiting-storage');
+    assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === refused.transferId).delivered, false);
+    await b.evaluate(() => { window.refuseFileHistory = false; }); await clickAction(b, refused.transferId, 'retry');
+    await delivered(a, b, bob.webId, alice.webId, refused.transferId); await exactHistory(b, refused);
+    console.log('✓ Refused local history shows Retry and holds the delivery receipt until a readable file is committed');
+
+    step = 'real voice recording and playback';
+    await a.bringToFront(); await a.click('#voice-record-btn');
+    await a.waitForFunction(() => document.getElementById('voice-recording-bar').classList.contains('active'));
+    await sleep(1100); await a.click('#voice-record-btn');
+    await pump(async () => (await items(b, alice.webId)).some(item => item.offer.file.kind === 'voice'));
+    const voice = (await items(b, alice.webId)).find(item => item.offer.file.kind === 'voice').offer;
+    await clickAction(b, voice.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, voice.transferId);
+    await b.waitForFunction(id => document.querySelector(`[id="msg-${id}"] audio`)?.readyState >= 1, {}, voice.transferId);
+    await b.$eval(`[id="msg-${voice.transferId}"] audio`, async audio => { await audio.play(); audio.pause(); });
+    await exactHistory(b, voice);
+    await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
+    await b.waitForFunction(id => document.querySelector(`[id="msg-${id}"] audio`)?.readyState >= 1, {}, voice.transferId);
+    console.log('✓ Real MediaRecorder voice notes use direct offers, play from verified local bytes and remain audio after reload');
+
+    step = 'forward a saved voice note';
+    await forward(b, voice.transferId, alice.webId);
+    await pump(async () => (await items(a, bob.webId)).some(item => item.role === 'recipient' && item.offer.file.kind === 'voice'));
+    const voiceCopy = (await items(a, bob.webId)).find(item => item.role === 'recipient' && item.offer.file.kind === 'voice').offer;
+    assert.notEqual(voiceCopy.transferId, voice.transferId); assert.deepEqual(voiceCopy.file, voice.file);
+    await clickAction(a, voiceCopy.transferId, 'accept'); await delivered(b, a, alice.webId, bob.webId, voiceCopy.transferId);
+    await a.waitForFunction(id => document.querySelector(`[id="msg-${id}"] audio`)?.readyState >= 1, {}, voiceCopy.transferId);
+    await a.$eval(`[id="msg-${voiceCopy.transferId}"] audio`, async audio => { await audio.play(); audio.pause(); });
+    console.log('✓ Forwarding a received voice note preserves its verified audio metadata under a fresh transfer');
+
+    step = 'GIF file picker and inline image';
+    const gif = await choose(a, 'direct.gif', Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64'), 'image/gif');
+    await receivedOffer(b, alice.webId, gif.transferId); await clickAction(b, gif.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, gif.transferId);
+    await exactHistory(b, gif); await b.waitForFunction(id => [...document.querySelectorAll(`[id="msg-${id}"] img`)].some(img => img.complete && img.naturalWidth > 0), {}, gif.transferId);
+    console.log('✓ GIF selection uses the direct route and renders a locally saved image');
+
+    step = 'send an existing local GIF from the tray';
+    await a.evaluate(async () => {
+        const { upsertFavorite, contentId } = await import('./gifs.js');
+        const data_b64 = 'R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+        await upsertFavorite({ id: await contentId(data_b64), filename: 'tray.gif', mime: 'image/gif', data_b64, addedAt: Date.now(), lastUsedAt: 0, useCount: 0 });
+    });
+    await a.bringToFront();
+    if (!await a.$eval('#gif-tray-btn', el => el.getClientRects().length > 0)) await a.click('label[for="compose-more-toggle"]');
+    await a.click('#gif-tray-btn'); await a.waitForSelector('#gif-tray-grid .gif-send', { visible: true }); await a.click('#gif-tray-grid .gif-send');
+    if (await a.$eval('#compose-more-toggle', el => el.checked)) await a.click('label[for="compose-more-toggle"]');
+    await pump(async () => (await items(b, alice.webId)).some(item => item.offer.file.name === 'tray.gif'));
+    const tray = (await items(b, alice.webId)).find(item => item.offer.file.name === 'tray.gif').offer;
+    await clickAction(b, tray.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, tray.transferId); await exactHistory(b, tray);
+    console.log('✓ The existing local GIF tray also publishes a direct offer and transfers exact image bytes');
+
+    step = 'local-history preference withdraws capability without an upload fallback';
+    await privacy(b);
+    await historyPreference(b, false); await closePrivacy(b);
+    await b.waitForFunction(async () => {
+        const { podFetchPeerSigner } = await import('./pod.js'), { solidSession } = await import('./auth.js'), { peerPodRootFromWebId } = await import('./webdm.js');
+        return (await podFetchPeerSigner(peerPodRootFromWebId(solidSession.info.webId)))?.direct_file_v !== 1;
+    });
+    const existingIds = (await items(a, bob.webId)).map(item => item.offer.transferId);
+    await a.evaluate(() => {
+        window.directToasts = []; const observe = () => document.querySelectorAll('.toast__msg').forEach(el => {
+            if (!window.directToasts.includes(el.textContent)) window.directToasts.push(el.textContent);
+        });
+        new MutationObserver(observe).observe(document.body, { childList: true, subtree: true });
+        const send = window.proxionDirectFiles.send;
+        window.proxionDirectFiles.send = async (...args) => { const result = await send(...args); window.lastDirectSend = result; return result; };
+    });
+    await choose(a, 'unsupported.txt', 'no implicit pod fallback', 'text/plain', false);
+    await a.waitForFunction(() => window.directToasts.some(text => text.includes('has not enabled direct file transfers')));
+    assert.deepEqual((await items(a, bob.webId)).map(item => item.offer.transferId), existingIds);
+    await privacy(b);
+    await historyPreference(b, true); await closePrivacy(b);
+    console.log('✓ Turning off local history withdraws the advertised file capability; unsupported sends explain the restriction without uploading bytes');
+
+    step = 'pod payload audit and hidden control history';
+    assert.deepEqual(writes.filter(w => /\/proxion\/(?:dm-assets|room-assets|files)\//.test(w.url)), []);
+    assert.deepEqual(writes.filter(w => w.body.includes('"data_b64"') || w.body.includes('x'.repeat(200))), [], 'Opting into text archiving must not archive direct attachment bytes');
+    const drops = writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/'));
+    assert.ok(drops.length > 20 && drops.length < 220);
+    for (const write of drops) { const envelope = JSON.parse(write.body); assert.equal(envelope.e2e, true); assert.ok(envelope.sig); assert.ok(Buffer.byteLength(write.body) < 32768); }
+    for (const page of pages) assert.equal(await page.evaluate(async () => {
+        const { solidSession } = await import('./auth.js'), { podFetchPeerSigner } = await import('./pod.js'), { peerPodRootFromWebId } = await import('./webdm.js');
+        const self = { webId: solidSession.info.webId, deviceId: (await podFetchPeerSigner(peerPodRootFromWebId(solidSession.info.webId))).signer };
+        const incoming = await (await import('./direct-file-store.js')).createDirectFileStore().incoming(self), { dmHistoryGet } = await import('./dmhistory.js');
+        return (await Promise.all(incoming.map(row => dmHistoryGet(row.id)))).some(Boolean);
+    }), false);
+    assert.deepEqual(errors, []);
+    console.log(`✓ ${drops.length} bounded signed/encrypted pod controls, no attachment resource writes, no control bubbles and no uncaught page errors`);
+    console.log('DIRECT FILE UI JOURNEY PASSED: prototype build; default release route remains unchanged');
+} catch (error) {
+    console.error(`✗ ${step}:`, error);
+    for (const [index, page] of pages.entries()) {
+        try { console.error('UI state', index, JSON.stringify(await page.evaluate(() => ({ text: document.body.innerText.slice(-4500),
+            focus: document.activeElement?.outerHTML.slice(0, 300),
+            width: innerWidth, toggle: document.getElementById('compose-more-toggle')?.checked, sidebar: document.getElementById('sidebar')?.className,
+            toasts: window.directToasts, send: window.lastDirectSend,
+            more: window.moreClickAudit,
+            controls: ['attach-btn', 'voice-record-btn', 'message-form'].map(id => { const el = document.getElementById(id), rect = el?.getBoundingClientRect();
+                return { id, inline: el?.style.cssText, display: el && getComputedStyle(el).display, rect: rect?.toJSON() }; }) })), null, 2));
+        } catch { /* Closed page. */ }
+    }
+    console.error('Page errors:', errors); process.exitCode = 1;
+} finally {
+    await browser?.close(); served?.server.close(); css?.stop();
+    for (const dir of [temp, served?.buildDir, served?.certDir]) if (dir) rmSync(dir, { recursive: true, force: true });
+}

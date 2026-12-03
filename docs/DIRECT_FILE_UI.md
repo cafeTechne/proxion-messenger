@@ -1,0 +1,89 @@
+# Browser DM direct-file prototype
+
+The opt-in browser build connects the file picker, voice recorder, local GIF tray
+and private forwarding to protected offers and WebRTC data channels. Pods carry
+bounded encrypted control records. Files remain in device storage and travel over
+the data channel. The normal release build retains its existing attachment route.
+
+## Enable on a test deployment
+
+Build both participants' browser clients with `PROXION_DIRECT_FILES=1`. For a
+separate HTTPS test deployment, set its public base URL as usual:
+
+```sh
+PROXION_DIRECT_FILES=1 PROXION_PUBLIC_APP_URL=https://your-test-host/app/ \
+  node web/scripts/build-web.mjs web /tmp/proxion-direct-preview
+```
+
+Use primary Solid browser accounts, local DM history and a browser with WebRTC,
+IndexedDB and the required cryptography. A ready client publishes version 1 on
+its owner-controlled signer document. Disabling local history withdraws that
+advertisement. A new send checks the peer's published version and exact device.
+An unsupported peer gets an explanation; the prototype does not fall back to
+uploading the new file to a pod.
+
+## User journey
+
+1. Open a WebID DM and select a file, record a voice note or send an existing
+   local GIF. The sender retains verified source bytes and an immutable offer
+   before publishing control metadata. The current limit is 2 MiB.
+2. The recipient sees an offer card, including when the conversation did not yet
+   exist in their sidebar. Accept starts the connection; Decline refuses it.
+   A normal document transfer requests no microphone or camera access.
+3. Cards distinguish waiting, connecting, transferring, verifying, saved,
+   delivered, declined, cancelled, expired and interrupted states. Cancel remains
+   available while local save work is pending. Metadata publication is not delivery.
+4. The recipient verifies and retains the complete file and readable local
+   history before returning its exact completion receipt. A refused local save
+   offers Retry and withholds the receipt. A sender history failure can be retried
+   separately after delivery, without sending the bytes again.
+5. Download reads verified local bytes. Forward from the message menu reads that
+   local source and creates a fresh recipient-bound transfer. Voice-note forwards
+   retain their audio kind and duration.
+
+Cards use keyed DOM rows, plain-text filenames, named groups and live status.
+Progress updates preserve focused controls. When an action disappears, focus moves
+to that card's status. Unavailable actions stay hidden under the shared button
+styles. Mobile users open the composer actions disclosure to select an attachment.
+
+## Reload and custody boundary
+
+The service reconstructs cards from this account/device's authenticated journals,
+verified source and matching local history. A published, unaccepted offer can be
+accepted after a sender reload without creating a second offer. Completed files
+and voice playback survive reload on both sides. Late exact receipts update an
+interrupted sender without requiring another reload. A saved recipient can retry
+confirmation after a crash between local history commit and receipt creation.
+
+An accepted connection is not resumed after reload. Its card says Interrupted
+and the sender can explicitly Send again with a fresh transfer identity. Partial
+range resume, source reselection, retention management and alternative sources
+remain milestone 3 work. Current bounds refuse further admission when full; they
+do not silently evict retained sources. Device storage is not a pod backup.
+
+## Verification
+
+`npm run smoke:direct-file-ui` builds the prototype and signs two accounts into a
+temporary Solid server. It uses the actual picker, keyboard acceptance, message
+menu, recorder and GIF tray. It covers exact 2 MiB bytes, decline, cancellation,
+reload, local storage refusal/retry, file and voice forwarding, playable audio,
+GIF rendering, capability withdrawal, unsupported-peer UX and scoped accessibility
+checks. It audits pod writes, including with text archiving enabled, and checks
+that hidden controls remain absent from layout.
+
+Run with `PROXION_CSS_ACP=1` for ACP and `PROXION_DIRECT_FILE_MOBILE=1` for a
+390-pixel touch viewport. This journey is included in the required pod-session,
+pod-required and ACP groups. See the acceptance record for exact completed checks.
+
+The normal static build is also tested without the flag. Existing pod-backed
+attachments, prepared sends, rooms, native DMs and legacy GIF-library sync retain
+their existing behavior. Physical iOS/macOS/Linux and separate-network direct or
+relay acceptance remain open. Room and native direct-file distribution follow
+their separate roadmap milestones.
+
+## References
+
+- [Direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
+- [Control protocol and source store](DIRECT_FILE_PROTOCOL.md)
+- [Data-only session controller](DIRECT_FILE_SESSION.md)
+- [Protected DM control adapter](DIRECT_FILE_DM.md)

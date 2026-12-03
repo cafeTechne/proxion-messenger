@@ -103,9 +103,11 @@ run. The case also runs in the required UI group.
 The control bridge is a controlled transport double. These results do not stand
 in for the pending signed-in Solid DM journey or physical device/NAT acceptance.
 The separate protected-DM journey now exercises the actual authenticated route
-and durable encrypted-control ownership. Before changing the composer, connect
-capability advertisement and offer/history presentation, then prove that actual
-file-picker journey uses no pod payload writes.
+and durable encrypted-control ownership. The opt-in
+[composer prototype](DIRECT_FILE_UI.md) now connects capability advertisement and
+offer/history presentation. Its signed-in file-picker journey audits pod writes
+and transfers exact bytes without attachment resources on the pod. Accepted
+connection resume and source-retention management remain the next milestone.
 
 Final source hashes, test counts and raw-log provenance are recorded in the
 [December 2 local session acceptance](acceptance/direct-file-session-2026-12-02.json).

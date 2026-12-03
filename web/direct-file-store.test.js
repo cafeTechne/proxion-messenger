@@ -1,4 +1,4 @@
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { describe, it, expect } from 'vitest';
 import { createDirectFileStore, DIRECT_INBOX_LIMIT } from './direct-file-store.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
@@ -8,6 +8,26 @@ import { alice, bob, now, uuid, offer } from './scripts/direct-file-fixtures.mjs
 const scope = directFileScope(alice, bob), blob = () => new Blob(['direct bytes stay local']);
 
 describe('local direct-file sources and metadata outbox', () => {
+    it('inventories one exact account/device/peer across peer-device rotations without reading another scope', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), value = await offer();
+        const rotatedPeer = { ...bob, deviceId: alice.deviceId }, rotatedSelf = { ...alice, deviceId: bob.deviceId };
+        const otherPeer = { ...bob, webId: 'https://pod.example/bobby/profile/card#me' };
+        for (const [index, self, peer] of [[1, alice, bob], [2, alice, rotatedPeer], [3, rotatedSelf, bob], [4, bob, alice], [5, alice, otherPeer]]) {
+            const changed = { ...value, eventId: uuid(900 + index), from: self, to: peer };
+            await store.putControl(directFileScope(self, peer), encodeDirectFileControl(changed, { now }));
+        }
+        expect((await store.outgoingTo(alice, bob.webId)).map(item => item.id).sort()).toEqual([uuid(901), uuid(902)]);
+        await expect(store.outgoingTo(alice, 'not-a-WebID')).rejects.toThrow();
+    });
+    it('removes only an explicitly selected source while retaining its exact control intent', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        await store.putControl(scope, encodeDirectFileControl(value, { now }));
+        await expect(store.removeSource(scope, value.transferId, () => false)).rejects.toThrow();
+        expect(await store.source(scope, value.transferId)).not.toBe(null);
+        expect(await store.removeSource(scope, value.transferId)).toBe(true);
+        expect(await store.source(scope, value.transferId)).toBe(null); expect((await store.control(scope, value.eventId)).state).toBe('pending');
+    });
     it('upgrades version 1 without losing retained bytes or prepared controls', async () => {
         const dbApi = new IDBFactory(), value = await offer(), text = encodeDirectFileControl(value, { now });
         const db = await new Promise(resolve => {

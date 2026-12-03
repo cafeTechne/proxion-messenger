@@ -3235,6 +3235,15 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 /* !important: the connection and pod banners are shown with an inline display. */
 #banner-slot > .banner.banner--suppressed { display: none !important; }
 
+.direct-file-transfers { display: grid; max-height: 18rem; overflow-y: auto; }
+.direct-file-transfers[hidden] { display: none; }
+.direct-file-row [hidden] { display: none !important; }
+.direct-file-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); padding-block: var(--space-2); border-block-end: 1px solid var(--border); }
+.direct-file-row:last-child { border-block-end: 0; }
+.direct-file-name { min-width: 0; overflow-wrap: anywhere; }
+.direct-file-status, .direct-file-row > .btn-row { grid-column: 1 / -1; }
+.direct-file-row > .btn-row { flex-wrap: wrap; }
+
 /* ── Modal component: overlay + panel. Visibility stays on the inline
    style.display the JS toggles; these classes own everything else. ── */
 .modal {

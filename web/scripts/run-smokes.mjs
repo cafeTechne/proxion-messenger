@@ -29,15 +29,15 @@ export const GROUPS = {
   'native-references': ['native-references'],
   'native-transfers': ['native-transfers'],
   'native-combined': ['native-combined'],
-  'pod-session': ['smoke_direct_file_dm.mjs', 'smoke_web_signedin.mjs', 'smoke_web_session.mjs', 'smoke_web_account.mjs', 'smoke_cross_mode_call.mjs', 'smoke_web_dm.mjs'],
+  'pod-session': ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_web_signedin.mjs', 'smoke_web_session.mjs', 'smoke_web_account.mjs', 'smoke_cross_mode_call.mjs', 'smoke_web_dm.mjs'],
   // The gateway-less web build against a local Solid server (fetched with npx).
-  pod: ['smoke_direct_file_dm.mjs', 'smoke_web_nogw.mjs', 'smoke_web_signedin.mjs', 'smoke_web_join.mjs', 'smoke_web_join_link.mjs',
+  pod: ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_web_nogw.mjs', 'smoke_web_signedin.mjs', 'smoke_web_join.mjs', 'smoke_web_join_link.mjs',
         'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_asset_inventory.mjs', 'smoke_pod_storage.mjs', 'smoke_web_room_voice.mjs', 'smoke_web_dm.mjs', 'smoke_web_friends.mjs', 'smoke_web_account.mjs', 'smoke_web_rooms.mjs', 'smoke_web_session.mjs',
         'smoke_cross_mode_dm.mjs', 'smoke_cross_mode_rooms.mjs', 'smoke_cross_mode_call.mjs'],
   // A required subset: never pass CI without exercising real pod membership.
-  'pod-required': ['smoke_direct_file_dm.mjs', 'smoke_pod_storage.mjs', 'smoke_asset_inventory.mjs', 'smoke_web_room_voice.mjs', 'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_web_rooms.mjs', 'smoke_web_friends.mjs', 'smoke_cross_mode_rooms.mjs', 'smoke_web_join_link.mjs'],
+  'pod-required': ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_pod_storage.mjs', 'smoke_asset_inventory.mjs', 'smoke_web_room_voice.mjs', 'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_web_rooms.mjs', 'smoke_web_friends.mjs', 'smoke_cross_mode_rooms.mjs', 'smoke_web_join_link.mjs'],
   // ACP is a separate required target, never inferred from the default WAC pod.
-  'pod-acp': ['smoke_direct_file_dm.mjs', 'smoke_web_room_voice.mjs', 'smoke_pod_access.mjs', 'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_cross_mode_dm.mjs', 'smoke_cross_mode_rooms.mjs'],
+  'pod-acp': ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_web_room_voice.mjs', 'smoke_pod_access.mjs', 'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_cross_mode_dm.mjs', 'smoke_cross_mode_rooms.mjs'],
   // Pixel baselines depend on the machine's font rendering, so local only.
   visual: ['smoke_visual.mjs'],
 };

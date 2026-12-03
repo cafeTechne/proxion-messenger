@@ -96,6 +96,11 @@ export function fileForRecord(file) {
     if (Number.isInteger(file.width) && Number.isInteger(file.height)) { out.width = file.width; out.height = file.height; }
     if (file.spoiler === true) out.spoiler = true;
     if (typeof file._podHash === 'string' && /^[a-f0-9]{64}$/.test(file._podHash)) out._podHash = file._podHash;
+    if (typeof file._directHash === 'string' && /^[a-f0-9]{64}$/.test(file._directHash) && ['file', 'voice'].includes(file._directKind)) {
+        out._directHash = file._directHash; out._directKind = file._directKind;
+        if (file._directKind === 'voice' && Number.isInteger(file._directDurationMs) && file._directDurationMs >= 500 && file._directDurationMs <= 60000)
+            out._directDurationMs = file._directDurationMs;
+    }
     if (typeof file._nativeAsset === 'string' && file._nativeAsset.length > 0 && file._nativeAsset.length <= 4096) {
         out._nativeAsset = file._nativeAsset;
     } else if (typeof file.data_b64 === 'string' && (file.data_b64 || out.size === 0) && file.data_b64.length <= MAX_FILE_B64) {

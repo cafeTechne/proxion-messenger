@@ -36,7 +36,7 @@ try {
             // Firefox reports these local HTTP CSS diagnostics as pageerror.
             // Keep them in evidence, separate from application JS exceptions.
             const cookie = ['_session', '_session.sig'].some(name => message === `Cookie “${name}” rejected because it has the “SameSite=None” attribute but is missing the “secure” attribute.`);
-            const font = message.startsWith('downloadable font:') && message.includes(css.url + '.well-known/css/fonts/raleway.woff2');
+            const font = message.startsWith('downloadable font:') && message.includes('source: ' + new URL('/.well-known/css/fonts/raleway.woff2', css.url).href);
             if (firefox && css.url.startsWith('http:') && (cookie || font)) fixtureWarnings.push(message);
             else errors.push(message);
         });

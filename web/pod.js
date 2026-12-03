@@ -974,7 +974,7 @@ const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, podStorage
 export function podPublishSigner(signerDid, accountDid, options) { return _io.podPublishSigner(signerDid, accountDid, options); }
 export function podPublishIdentityAcl(resourceUrl) { return _io.podPublishIdentityAcl(resourceUrl); }
 /** Fetch a peer's published signer identity, or null. Guarded against SSRF. */
-export function podFetchPeerSigner(peerPodRoot) { return _io.podFetchPeerSigner(peerPodRoot); }
+export function podFetchPeerSigner(peerPodRoot, options) { return _io.podFetchPeerSigner(peerPodRoot, options); }
 
 // ── DM delivery drop-box (R103) ──
 export { dmInboxUrlFor, callInboxUrlFor, joinInboxUrlFor, presenceUrlFor };

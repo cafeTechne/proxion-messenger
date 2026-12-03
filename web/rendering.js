@@ -770,10 +770,10 @@ export function createRendering({
         let fileHtml = "";
         if (msg.file) {
             const hasBytes = typeof msg.file.data_b64 === 'string';
-            if (dmAsset?.kind === 'voice' && hasBytes) {
+            if ((dmAsset?.kind === 'voice' || msg.file._directKind === 'voice' && /^[a-f0-9]{64}$/.test(msg.file._directHash || '')) && hasBytes) {
                 msg.content_type = "audio";
                 msg.audio_b64 = msg.file.data_b64;
-                if (parsedAsset.durationMs) msg.duration_ms = parsedAsset.durationMs;
+                if (parsedAsset?.durationMs || msg.file._directDurationMs) msg.duration_ms = parsedAsset?.durationMs || msg.file._directDurationMs;
             } else if (parsedAsset && !hasBytes) {
                 const attr = dmAsset ? `data-dm-asset="${msgIdEsc}"` : `data-room-asset="${msgIdEsc}"`;
                 const canLoad = dmAsset ? (msg.sender_verified || isOwn) : msg.sender_verified;

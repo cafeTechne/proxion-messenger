@@ -1,8 +1,8 @@
 # Direct file transfer with pod rendezvous
 
 Status: in progress. Milestone 1 is complete locally. Milestone 2 has a working
-[session controller](DIRECT_FILE_SESSION.md) and [protected DM adapter](DIRECT_FILE_DM.md).
-Capability advertisement, offer UI and composer integration remain open.
+[session controller](DIRECT_FILE_SESSION.md), [protected DM adapter](DIRECT_FILE_DM.md)
+and opt-in [browser composer and offer UI](DIRECT_FILE_UI.md).
 The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
 source audit and the boundary to application integration. The current browser
 attachment routes still upload chunks to pods; this roadmap specifies their
@@ -157,23 +157,22 @@ Exit: a reviewable protocol and executable metadata-only publication contract.
   preserves the existing connection and progress.
 - [x] Transfer exact bytes between two signed-in browsers without an active call
   or microphone permission; exercise backpressure and receiver storage refusal.
-- [ ] Show waiting, connecting, transferring, verifying, saved, declined and failed
+- [x] Show waiting, connecting, transferring, verifying, saved, declined and failed
   states. Delivery completion follows the durable recipient receipt.
 
 Exit: a real browser DM journey transfers exact bytes with only allowed metadata
 on the pod. An incompatible peer receives a clear capability message.
 
-The session and protected-metadata substeps now have bounded framing, local
-verification and commit/receipt ordering. The signed-in Solid transport journey
-uses the actual encrypted DM adapter; its session UI driver is still a fixture.
-Next:
+The `PROXION_DIRECT_FILES=1` prototype now connects ready-client advertisement,
+the file picker, offer acceptance, status, local history/download, voice notes,
+GIFs and forwarding to the real protected DM adapter. Signed-in WAC and ACP UI
+journeys audit pod writes and transfer exact bytes without pod payload resources.
+Unsupported peers get a visible explanation with no automatic legacy upload.
 
-1. Connect version-1 advertisement to a ready offer UI. Discovery already checks
-   the owner-published version, exact device and encryption key; unsupported peers
-   still need a visible explanation before selecting a file route.
-2. Add offer acceptance, transfer status and local history/source presentation,
-   then switch the supported browser DM composer after the actual signed-in
-   journey proves no pod payload writes. Keep legacy reads and prepared sends.
+Keep the prototype opt-in while milestone 3 addresses accepted-session resume,
+source retention and recovery. Unaccepted offers and completed files survive
+reload; an accepted interrupted connection requires an explicit fresh send.
+Normal release builds retain existing composers, legacy reads and prepared sends.
 
 ### 3. Resume and source retention
 

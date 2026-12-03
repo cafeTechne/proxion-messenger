@@ -144,6 +144,13 @@ describe('createPodIo', () => {
         expect(JSON.parse(fetch.mock.calls[0][1].body).direct_file_v).toBe(1);
         expect(await pod.podFetchPeerSigner('https://pod.example/bob/')).toEqual({ signer: 'did:key:zDev', account_did: null, direct_file_v: 1 });
     });
+    it('bypasses cached signer capabilities when selecting a new direct-file route', async () => {
+        const fetch = vi.fn(async (_url, options) => res(200, JSON.stringify({ signer: 'did:key:zDev', ...(options.cache !== 'no-store' ? { direct_file_v: 1 } : {}) })));
+        const pod = io(fetch);
+        expect((await pod.podFetchPeerSigner('https://pod.example/bob/')).direct_file_v).toBe(1);
+        expect(await pod.podFetchPeerSigner('https://pod.example/bob/', { fresh: true })).toEqual({ signer: 'did:key:zDev', account_did: null });
+        expect(fetch.mock.calls[1][1]).toMatchObject({ cache: 'no-store', redirect: 'error' });
+    });
 
     it('reads presence with the server Last-Modified', async () => {
         const lm = 'Tue, 01 Sep 2026 10:00:00 GMT';
