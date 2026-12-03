@@ -2,9 +2,10 @@
 
 Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md), opt-in
 [browser composer](DIRECT_FILE_UI.md) and [local recovery](DIRECT_FILE_RECOVERY.md)
-implemented. The version-1 wire schema remains unchanged. Normal release builds
-still use the legacy byte routes below. Accepted-connection and missing-range
-resume remain milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
+implemented. The version-1 wire schema remains unchanged; explicit missing-tail
+resume uses the version-2 extension below. Normal release builds still use the
+legacy byte routes. Journal compaction and source availability remain milestone 3
+of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
 
 ## Payload route audit
 
@@ -73,6 +74,41 @@ uses one application media line and one distinct SHA-256 DTLS fingerprint, and
 permits only the supported connection attributes. Candidates have a typed,
 bounded schema. There is no arbitrary application-content attribute in SDP.
 
+## Version-2 reconnect extension
+
+The prefix `[proxion-direct-file:v2]` is reserved for reconnect controls referencing
+an existing v1 offer and accepted session. A v2 offer, acceptance or receipt is
+invalid. A v1 envelope cannot carry a reconnect control. Every common principal,
+conversation, event, lifetime and metadata-size rule still applies. Both devices
+must explicitly advertise `direct_file_resume_v: 1` alongside file version 1.
+
+| Kind | Additional fields beyond the common envelope | Lifetime |
+| --- | --- | --- |
+| `resume` | `offerEventId`, `sessionId`, `attempt`, `bytes`, `prefixDigest` | At most 2 minutes and original offer expiry |
+| `resume-accept` | Same session/attempt/prefix, plus `resumeEventId` | At most the request's expiry |
+| `resume-refuse` | Same session/attempt, `resumeEventId`, enumerated `reason` | At most the request's expiry |
+| `resume-signal` | `offerEventId`, `sessionId`, `resumeEventId`, `ackEventId`, typed `signal` | At most 2 minutes |
+
+Only the original recipient requests resume. Its retained size must be aligned to
+the 16,372-byte payload boundary or equal the entire file size. `prefixDigest` is
+SHA-256 over that prefix; the original full manifest remains authoritative. The
+source independently verifies its complete file and requested prefix before
+acknowledging. Refusal reasons are `source_missing`, `prefix_changed`, `unsupported`
+and `storage_full`; refusal is neither cancellation nor delivery.
+
+`attempt` is an integer from 1 through 4. Durable per-transfer journals refuse
+duplicate-attempt substitutions and lower generations. The request event ID and
+source acknowledgement event ID are separate fresh challenges. Both appear in
+signaling and the v2 end frame. The channel label binds the acknowledgement ID too.
+The source remains the sole offerer. The receiver freezes old checkpoint writes
+when reserving a request and binds future writes to the authenticated pair before
+opening a connection. A consumed pair cannot be reopened after reload.
+
+The v1 completion receipt still binds the original accepted session and full file.
+Prepared controls retain exact ciphertext across retry. Obsolete controls cannot
+authorize a fresh connection; their cryptographic jobs are retained pending the
+separate journal-retirement design.
+
 ## Identity and confidentiality boundary
 
 The codec checks structure and bindings; it does not prove that a device speaks
@@ -104,7 +140,7 @@ admission adapter, key discovery and late-join policy remain milestone 4 work.
 
 [The local store](../web/direct-file-store.js) separates `sources` and `controls`
 in `proxion-direct-files-v1`, with additive receive checkpoint tables in schema
-version 3. The source store verifies actual size, digest and
+version 4, including the reconnect attempt journal. The source store verifies actual size, digest and
 existing file-signature restrictions before its IndexedDB transaction commits.
 Source manifests are immutable per transfer ID; exact reselection can repair
 damaged cached bytes. Each transfer also binds one immutable
@@ -129,7 +165,8 @@ reselection and visible quota refusals. Receive checkpoints reserve at most two
 slots per scope and eight per account/device. Partial bytes are not verified files;
 full-file save recovery still requires the original accepted session and complete
 digest verification. Confirmed progress removal preserves control records.
-Control-journal reclamation and missing-range resume remain open.
+Explicit missing-tail resume preserves the same file identity. Control-journal
+reclamation and sparse-range negotiation remain open.
 
 Full local reset now includes the new store and the previously omitted room/DM
 media-draft databases. It avoids creating absent databases and removes existing empty owned shells so
@@ -166,8 +203,9 @@ HTTP attachment writes. It is not the application's authenticated DM/file journe
 
 The [per-transfer session controller](DIRECT_FILE_SESSION.md) now implements
 bounded framing, explicit acceptance, byte verification and receipt ordering.
-The protected DM transport now has a signed-in Solid journey without pod payload
-writes. Next: connect source/offer UI and verify the actual composer journey.
+The protected DM transport and opt-in composer have signed-in Solid journeys
+without pod payload writes, including explicit missing-tail resume after both
+endpoints reload. Journal compaction and source availability remain open.
 
 For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
 executable before running the smoke. Firefox data-only `sendrecv` SDP attributes

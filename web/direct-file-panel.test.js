@@ -32,6 +32,15 @@ function fixture() {
     return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
 }
 describe('direct-file card ownership and keyboard lifecycle', () => {
+    it('offers explicit resume for an interrupted accepted prefix and protects pending end controls from cleanup', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'interrupted', sessionId: 'accepted', checkpointPresent: true, checkpointBytes: 100 }];
+        await h.panel.changed(); h.flush(); expect(h.button('resume').hidden).toBe(false);
+        await h.root.click({ target: h.button('resume') }); expect(h.service.action).toHaveBeenCalledWith('one', 'resume');
+        h.data.bob[0] = { ...h.data.bob[0], phase: 'waiting-reconnect', reconnectPending: true }; h.panel.refresh(); h.flush();
+        expect(h.button('resume').hidden).toBe(true); expect(h.button('retry').hidden).toBe(false);
+        h.data.bob[0] = { ...h.data.bob[0], phase: 'cancelled', endPending: true }; h.panel.refresh(); h.flush();
+        expect(h.button('discard-checkpoint').hidden).toBe(true);
+    });
     it('offers Finish saving only for a complete verified checkpoint and never calls a partial file Saved', async () => {
         const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'interrupted', checkpointPresent: true, checkpointBytes: 100 }]; await h.panel.changed(); h.flush();
         expect(h.button('checkpoint').hidden).toBe(true); expect(h.button('discard-checkpoint').hidden).toBe(false);

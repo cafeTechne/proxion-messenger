@@ -1,13 +1,15 @@
 # Protected direct-file DM transport
 
 Status: the application control adapter and signed-in transport journey are
-implemented. The offer/status/history UI and attachment composer remain on the
-[roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md). Ordinary clients do not yet advertise
-the new route or switch their file uploads.
+implemented. The opt-in [composer](DIRECT_FILE_UI.md) supports offers, history,
+durable checkpoints and explicit missing-tail resume. Ordinary release clients
+retain their current attachment route; the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
+tracks retention and rollout.
 
 ## Outgoing ownership
 
-`web/direct-file-dm.js` accepts only canonical version-1 control text with a matching
+`web/direct-file-dm.js` accepts only canonical version-1 controls and the negotiated
+version-2 reconnect extension, with a matching
 event/message ID, transfer, conversation and exact account/device principals. A
 typed pending control must already exist in `direct-file-store.js`. It rejects
 file bodies, changed event contents, missing intents, blocked peers and mismatched
@@ -41,15 +43,21 @@ the peer encryption key through the existing pod-key route. The new protocol
 remains bound to that exact device.
 
 `podPublishSigner(..., {directFileVersion: 1})` advertises support explicitly.
-Ordinary application startup leaves it off while the offer UI is unfinished.
-The browser journey installs its session owner and enables the capability only
-on its throwaway accounts. Linked-device fanout and native/cross-mode version-1
+The normal release build leaves it off. The opt-in composer advertises only when
+its account/device owner and local history are ready. The protected transport
+probe installs its session owner only on throwaway accounts. Linked-device fanout and native/cross-mode version-1
 attachments remain later adapters.
+
+The opt-in build also advertises `direct_file_resume_v: 1` for a ready primary
+device with local history enabled. Disabling file support removes both flags.
+Fresh peer lookup must confirm this extra capability before spending encryption
+keys on a v2 reconnect control. Existing v1 offers, acceptance and receipts retain
+their schemas and identities.
 
 ## Incoming ownership
 
 `createWebDm` reserves the direct-file text namespace, including unknown versions.
-It never presents that namespace as normal chat. Live v1 controls require an
+It never presents that namespace as normal chat. Known controls require an
 encrypted message and a sender signature independently authorized against the
 sender's pod identity. The typed adapter also checks the envelope message ID,
 sender device, destination, conversation, schema and canonical text.
@@ -69,9 +77,17 @@ again. Handler failure keeps a ready row pending for its owner. Concurrent ready
 notifications request another drain rather than disappearing behind an earlier
 callback. Account/device changes fence writes and handler completion.
 
-The direct-file database is now schema version 2. Its additive migration preserves
-v1 sources and outgoing controls and adds an incoming store, indexed by owner and
-conversation scope. Incoming admission is atomic and bounded at 256 rows per
+Known expired controls still require authenticated encryption, exact principals,
+canonical schema and durable receive recovery. They commit as metadata, then move
+to Applied without entering a live session or opening a connection. Previously
+Ready controls that aged while offline follow the same path. This prevents old
+signaling from stranding encrypted receive recovery. It neither deletes prepared
+send jobs nor implements general journal compaction.
+
+The direct-file database is now schema version 4. Additive migrations preserve
+earlier sources, controls, inbox records and checkpoints, and retain consumed
+reconnect identities. The incoming store is indexed by owner and conversation
+scope. Admission is atomic and bounded at 256 rows per
 account/device, refuses new work at capacity and preserves pending records. The
 first incoming offer fixes its transfer identity. Full local reset clears the
 incoming journal with the other owned stores.
@@ -81,8 +97,9 @@ incoming journal with the other owned stores.
 `npm run smoke:direct-file-dm` uses the actual application control adapter, two
 Solid-OIDC browser sessions and a throwaway Solid server. It checks a full 2 MiB
 file, identical encrypted retry after lost acknowledgement and sender reload,
-local history/storage refusal, exact completion receipts and readable recipient
-bytes after reload. Pod request inspection rejects attachment-resource writes
+local history/storage refusal, exact completion receipts, and a retained prefix
+resumed after both endpoint pages reload. Chromium-to-Firefox exercises the same
+durable store and fresh connection exchange. Pod request inspection rejects attachment-resource writes
 and checks that encrypted DM controls remain bounded independently of file size.
 
 This transport journey's session UI driver is a fixture. The separate

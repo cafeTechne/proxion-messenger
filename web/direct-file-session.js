@@ -1,9 +1,9 @@
 // One accepted transfer owns one data-only connection. The host supplies a
 // durable protected-control publisher and an account/device lifetime fence.
 // No capture, HTTP attachment writer, text composer or legacy fallback lives here.
-import { directFileControl, directFilePrincipal, directFileConversation, sameFilePrincipal, encodeDirectFileControl } from './direct-file-protocol.js';
-import { createDirectFileState, observeDirectFileControl, observeDirectFileLocal } from './direct-file-state.js';
-import { DIRECT_FRAME_BYTES, DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd, createDirectFileAssembler, verifyDirectFile } from './direct-file-frames.js';
+import { directFileControl, directFilePrincipal, directFileConversation, sameFilePrincipal, encodeDirectFileControl, directFileResumePair } from './direct-file-protocol.js';
+import { createDirectFileState, createDirectFileResumeState, observeDirectFileControl, observeDirectFileLocal } from './direct-file-state.js';
+import { DIRECT_FRAME_BYTES, DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd, createDirectFileAssembler, verifyDirectFile, directFileDigest } from './direct-file-frames.js';
 import { buildIceServers, candidateType } from './connectivity.js';
 
 export const DIRECT_BUFFER_BYTES = 65536;
@@ -21,11 +21,12 @@ function connectionConfig(config, allowRelay) {
     return { iceServers, iceTransportPolicy: config?.iceTransportPolicy || 'all' };
 }
 
-export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, commitReceived, journal = null,
+export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, commitReceived, journal = null, resume = null,
     current = () => true, onState = () => {}, onError = () => {}, PC = globalThis.RTCPeerConnection,
     rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(),
     timeoutMs = 60000, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    let state = createDirectFileState(offer, { self, authenticatedFrom, now: now() });
+    const initial = { self, authenticatedFrom, now: now() }, pair = resume ? directFileResumePair(offer, resume.request, resume.ack, { now: now() }) : null;
+    let state = resume ? createDirectFileResumeState(offer, initial, resume) : createDirectFileState(offer, initial);
     if (!state || typeof publish !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs < 1) throw Error('Invalid direct file session');
     offer = state.offer;
     let disposed = false, operation = 0, pc = null, channel = null, timer = null, chain = Promise.resolve();
@@ -35,6 +36,8 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     let outgoing = Promise.resolve(), localCandidateCount = 0;
     let receiveChain = Promise.resolve(), receiveQueued = 0, receiveBytes = 0;
     let checkpointPresent = false, checkpointBytes = 0, checkpointComplete = false, checkpointIssue = null;
+    let prefix = new ArrayBuffer(0);
+    if (resume && state.role === 'recipient' && journal) { checkpointPresent = true; checkpointBytes = state.bytes; }
     const owner = () => !disposed && current() && !!directFileControl(offer, { now: now() });
     const active = () => owner() && !finished.has(state.phase) && state.phase !== 'failed';
     const snapshot = () => Object.freeze({ ...state, receiptPending, endPending, disposed, checkpointPresent, checkpointBytes, checkpointComplete, checkpointIssue });
@@ -64,8 +67,8 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         return owner() && conversation === offer.conversationId;
     }
     function make(kind, data) {
-        const stamp = now(), ttl = kind === 'signal' ? 120000 : 7 * 86400000;
-        const control = directFileControl({ v: 1, kind, eventId: uuid(), transferId: offer.transferId,
+        const stamp = now(), ttl = ['signal', 'resume-signal'].includes(kind) ? 120000 : 7 * 86400000;
+        const control = directFileControl({ v: kind === 'resume-signal' ? 2 : 1, kind, eventId: uuid(), transferId: offer.transferId,
             conversationId: offer.conversationId, from: state.self, to: state.peer, createdAt: stamp,
             expiresAt: Math.min(offer.expiresAt, stamp + ttl), offerEventId: offer.eventId, ...data }, { now: stamp });
         if (!control || issued.size >= 96) throw Error('Direct file control limit');
@@ -77,7 +80,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     }
     function signal(value) {
         let control;
-        try { control = make('signal', { sessionId: state.sessionId, signal: value }); }
+        try { control = make(pair ? 'resume-signal' : 'signal', { sessionId: state.sessionId, signal: value, ...(state.connection || {}) }); }
         catch { fail('unsupported'); return Promise.resolve(false); }
         const epoch = operation, connection = pc;
         const job = outgoing.then(async () => {
@@ -126,15 +129,17 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (!await verifyDirectFile(blob, offer.file, live)) { if (live()) fail('source_unavailable'); return; }
             const bytes = new Uint8Array(await blob.arrayBuffer());
             if (!live()) return;
+            if (pair && await directFileDigest(bytes.slice(0, pair.request.bytes)) !== pair.request.prefixDigest) { if (live()) fail('source_unavailable'); return; }
+            if (!live()) return;
             sourceReady = true;
-            for (let offset = 0, index = 0; offset < bytes.length; offset += DIRECT_CHUNK_BYTES, index++) {
+            for (let offset = pair?.request.bytes || 0, index = Math.ceil(offset / DIRECT_CHUNK_BYTES); offset < bytes.length; offset += DIRECT_CHUNK_BYTES, index++) {
                 const frame = encodeDirectFileChunk(index, bytes.subarray(offset, offset + DIRECT_CHUNK_BYTES));
                 if (!await waitForCapacity(frame.byteLength) || !live()) return;
                 channel.send(frame);
                 if (state.phase === 'connecting') local('channel-open');
                 local('progress', { bytes: Math.min(offset + DIRECT_CHUNK_BYTES, bytes.length) }); touch();
             }
-            const endFrame = encodeDirectFileEnd(offer, state.sessionId);
+            const endFrame = encodeDirectFileEnd(offer, state.sessionId, state.connection);
             if (!await waitForCapacity(encoder.encode(endFrame).length) || !live()) return;
             channel.send(endFrame); local('sent'); touch();
         } catch { if (live()) fail(sourceReady ? 'connection_failed' : 'source_unavailable'); }
@@ -176,13 +181,13 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         return job;
     }
     function attach(target) {
-        const label = `proxion-direct-file-v1:${offer.transferId}:${state.sessionId}`;
-        if (!active() || channel || target.label !== label || target.protocol !== 'proxion-direct-file-v1'
+        const label = channelLabel(), protocol = pair ? 'proxion-direct-file-v2' : 'proxion-direct-file-v1';
+        if (!active() || channel || target.label !== label || target.protocol !== protocol
             || target.ordered !== true || target.maxRetransmits != null || target.maxPacketLifeTime != null) {
             try { target.close(); } catch { /* Closed. */ } fail('unsupported'); return;
         }
         channel = target; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = DIRECT_BUFFER_BYTES / 2;
-        if (state.role === 'recipient') receiver = createDirectFileAssembler(offer, state.sessionId);
+        if (state.role === 'recipient') receiver = createDirectFileAssembler(offer, state.sessionId, { prefix, generation: state.connection });
         channel.onopen = () => {
             if (channel !== target) return;
             if (!active()) { stopConnection(); return; }
@@ -196,8 +201,8 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (journal) {
                 try {
                     const saved = typeof value === 'string'
-                        ? await journal.finish({ offer, self: state.self, sessionId: state.sessionId, end: value, current: live })
-                        : await journal.append({ offer, self: state.self, sessionId: state.sessionId, frame: value, current: live });
+                        ? await journal.finish({ offer, self: state.self, sessionId: state.sessionId, end: value, generation: state.connection, current: live })
+                        : await journal.append({ offer, self: state.self, sessionId: state.sessionId, frame: value, generation: state.connection, current: live });
                     if (!live()) return;
                     checkpointBytes = saved.bytes; checkpointComplete = saved.ended;
                 } catch { if (live()) { checkpointIssue = 'checkpoint_failed'; fail('checkpoint_unconfirmed'); } return; }
@@ -226,6 +231,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (state.role === 'recipient' && receiveQueued) receiveChain.then(finish).catch(finish); else finish();
         };
     }
+    const channelLabel = () => `proxion-direct-file-v${pair ? 2 : 1}:${offer.transferId}:${state.sessionId}` + (pair ? ':' + pair.ack.eventId : '');
     function connect() {
         if (pc) return true;
         if (!active() || typeof PC !== 'function') { fail('unsupported'); return false; }
@@ -298,16 +304,31 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (state.phase === 'failed') return false;
             if (control.kind === 'accept' && !previousSession) {
                 if (!connect()) return false;
-                attach(pc.createDataChannel(`proxion-direct-file-v1:${offer.transferId}:${state.sessionId}`, { ordered: true, protocol: 'proxion-direct-file-v1' }));
+                attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v1' }));
                 return active() && describe('offer');
             }
-            return control.kind === 'signal' ? applySignal(control.signal) : true;
+            return ['signal', 'resume-signal'].includes(control.kind) ? applySignal(control.signal) : true;
         });
     }
     function announce() {
         return serialized(async () => {
-            if (state.role !== 'sender' || !await bound() || !active()) return false;
+            if (pair || state.role !== 'sender' || !await bound() || !active()) return false;
             const ok = await submit(offer); if (ok && active()) local('metadata-submitted'); return ok;
+        });
+    }
+    function startResume() {
+        return serialized(async () => {
+            if (!pair || !await bound() || !active() || pc) return false;
+            const epoch = operation, live = () => active() && epoch === operation;
+            if (state.role === 'recipient') {
+                if (!(resume.prefix instanceof Blob) || resume.prefix.size !== pair.request.bytes) return false;
+                prefix = await resume.prefix.arrayBuffer();
+                if (!live() || await directFileDigest(prefix) !== pair.request.prefixDigest || !live()) return false;
+            }
+            if (!connect()) return false;
+            if (state.role === 'recipient') return true;
+            attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v2' }));
+            return active() && describe('offer');
         });
     }
     function accept() {
@@ -341,7 +362,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         return ok;
     }
     function dispose() { disposed = true; operation++; receivedBlob = null; stopConnection(); notify(); }
-    return { announce, accept, receive, cancel: () => end('cancel'), decline: () => end('decline'),
+    return { announce, accept, receive, startResume, cancel: () => end('cancel'), decline: () => end('decline'),
         retryCommit, retryReceipt, snapshot, dispose,
         authorizes: value => {
             try { return owner() && !!value && sameFilePrincipal(value.from, state.self) && sameFilePrincipal(value.to, state.peer)

@@ -1,6 +1,7 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { describe, it, expect } from 'vitest';
 import { createDirectFileStore, DIRECT_INBOX_LIMIT, DIRECT_OUTBOX_LIMIT, DIRECT_SOURCE_LIMIT } from './direct-file-store.js';
+import { DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION } from './direct-file-db.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { resetLocalData } from './local-data.js';
 import { createRoomMediaStore } from './room-media.js';
@@ -52,7 +53,7 @@ describe('local direct-file sources and metadata outbox', () => {
     it('repairs corrupt retained bytes with an exact source without changing immutable metadata', async () => {
         const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi }), value = await offer();
         await store.retainSource(scope, value.transferId, value.file, blob());
-        const db = await new Promise(resolve => { const req = dbApi.open('proxion-direct-files-v1', 3); req.onsuccess = () => resolve(req.result); });
+        const db = await new Promise(resolve => { const req = dbApi.open(DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION); req.onsuccess = () => resolve(req.result); });
         await new Promise(resolve => {
             const tx = db.transaction('sources', 'readwrite');
             tx.objectStore('sources').put({ key: JSON.stringify([scope, value.transferId]), scope, id: value.transferId, file: value.file, blob: new Blob(['wrong']) });

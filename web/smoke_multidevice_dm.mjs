@@ -147,7 +147,6 @@ async function openClient(ctx, url, label) {
   return page;
 }
 
-const feedHas = (page, t) => page.evaluate((x) => (document.getElementById('message-feed')?.textContent || '').includes(x), t);
 async function openFirstDm(page, who) {
   await page.waitForFunction(() => document.querySelector('#dm-list li.dm-item'), { timeout: 20000 });
   await sleep(400);
@@ -492,13 +491,19 @@ try {
   step = 'reopen-and-assert';
   await openFirstDm(ap, 'A-primary').catch(() => fail('A-primary could not reopen the DM after reload'));
   if (process.exitCode) throw new Error('stop');
-  await sleep(1500);
-  if (!(await feedHas(ap, MSG))) {
-    const feed = await ap.evaluate(() => document.getElementById('message-feed')?.textContent || '');
-    fail(/could not decrypt|decryption error/i.test(feed)
-      ? `A-primary: DM shows "[could not decrypt]" after reload — plaintext not persisted`
-      : `A-primary: DM "${MSG}" missing from history after reload`);
-  }
+  const retainedOriginal = await ap.evaluate(async text => (await (await import('./dmhistory.js')).dmHistorySearch(text))
+    .filter(row => row.content === text).map(row => ({ id: row.message_id, thread: row.thread_id })), MSG);
+  if (retainedOriginal.length !== 1) throw Error('Original DM plaintext was lost or duplicated after reload: ' + JSON.stringify(retainedOriginal));
+  // The navigation journey deliberately adds 550 newer local records. Prove the
+  // original survives and is readable through the actual older-message journey.
+  await ap.focus('#search-input'); await ap.$eval('#search-input', input => { input.value = ''; input.dispatchEvent(new Event('input', { bubbles: true })); });
+  await ap.type('#search-input', MSG); await ap.waitForSelector('.search-result', { visible: true, timeout: 15000 });
+  await ap.focus('.search-result'); await ap.keyboard.press('Enter');
+  await ap.waitForFunction(({ id, text }) => {
+    const row = document.getElementById('msg-' + id);
+    return row?.textContent.includes(text) && document.activeElement?.dataset.messageId === id;
+  }, { timeout: 15000 }, { id: retainedOriginal[0].id, text: MSG });
+  console.log('  ✓ exact original plaintext survives reload and search reveals its real message beyond the rendered history window');
 
   step = 'durable-fanout-outbox';
   await dmOutboxJourney({ sender: b, receiver: ap, openSender: () => openFirstDm(b, 'B'),

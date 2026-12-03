@@ -9,10 +9,10 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
     const storage = doc.getElementById('direct-file-storage'), confirming = new Set();
     let peer = null, version = 0, scheduled = false, destroyed = false;
     let usageKey = null;
-    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint'];
+    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint', 'resume'];
     const labels = { accept: 'directFiles.accept', decline: 'btn.decline', cancel: 'btn.cancel', retry: 'btn.retry',
         history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download',
-        release: 'directFiles.release', reselect: 'directFiles.reselect', checkpoint: 'directFiles.checkpointFinish', 'discard-checkpoint': 'directFiles.checkpointDiscard' };
+        release: 'directFiles.release', reselect: 'directFiles.reselect', checkpoint: 'directFiles.checkpointFinish', 'discard-checkpoint': 'directFiles.checkpointDiscard', resume: 'directFiles.resume' };
     function updateUsage(items) {
         if (!storage) return;
         storage.hidden = !peer; if (!peer) { usageKey = null; return; }
@@ -39,11 +39,12 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
             : phase === 'waiting-source' ? 'sourceMissing' : phase === 'waiting-storage' ? 'waitingStorage'
                 : phase === 'awaiting-receipt' ? 'waitingReceipt' : phase;
         const progress = item.offer.file.size ? Math.floor(item.bytes * 10 / item.offer.file.size) * 10 : 0;
-        const text = t(statuses[key] || 'directFiles.interrupted', { progress });
+        const text = t(key === 'waiting-reconnect' ? 'directFiles.waitingReconnect' : statuses[key] || 'directFiles.interrupted', { progress });
         const retained = item.checkpointPresent && !['connecting', 'transferring', 'verifying'].includes(item.phase)
             ? ' ' + (item.checkpointDamaged ? t('directFiles.checkpointDamaged') : item.checkpointComplete ? t('directFiles.checkpointComplete')
                 : t('directFiles.checkpointProgress', { size: formatFileSize(item.checkpointBytes) })) : '';
-        return text + retained + (item.role === 'sender' && item.sourceAvailable === false ? ' ' + t('directFiles.sourceMissing') : '')
+        return text + retained + (item.role === 'sender' && item.sourceAvailable === false || item.reconnectIssue === 'source_missing' ? ' ' + t('directFiles.sourceMissing') : '')
+            + (item.reconnectIssue === 'prefix_changed' ? ' ' + t('directFiles.resumeChanged') : '')
             + (item.receiptPending || item.endPending ? ' ' + t('directFiles.confirmationPending') : '');
     }
     function update() {
@@ -88,7 +89,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 accept: item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
                 decline: item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
                 cancel: !terminal,
-                retry: item.receiptPending || item.endPending || item.phase === 'waiting-storage'
+                retry: item.receiptPending || item.endPending || item.reconnectPending || item.phase === 'waiting-storage'
                     || item.role === 'sender' && item.phase === 'waiting-peer' && !item.metadataSubmitted,
                 history: item.role === 'sender' && item.delivered && !item.historySaved,
                 resend: item.role === 'sender' && item.sourceAvailable && ['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(item.phase),
@@ -97,7 +98,9 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 reselect: canReselectDirectSource(item),
                 checkpoint: item.checkpointComplete && !item.checkpointDamaged && !item.historySaved
                     && ['interrupted', 'failed', 'expired', 'waiting-storage'].includes(item.phase) && (!item.liveSession || item.disposed || item.phase === 'failed'),
-                'discard-checkpoint': item.checkpointPresent && (!item.liveSession || item.disposed || !['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(item.phase)),
+                'discard-checkpoint': item.checkpointPresent && !item.endPending && !item.receiptPending && (!item.liveSession || item.disposed || !['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(item.phase)),
+                resume: item.role === 'recipient' && !!item.sessionId && !item.historySaved && !item.checkpointComplete && !item.checkpointDamaged
+                    && !item.endPending && !item.receiptPending && ['interrupted', 'failed'].includes(item.phase),
             };
             for (const action of buttons) {
                 const button = row.buttons[action], focused = doc.activeElement === button;

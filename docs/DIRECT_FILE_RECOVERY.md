@@ -2,8 +2,8 @@
 
 These are local substeps of direct-transfer milestone 3. They extend the opt-in
 [browser composer](DIRECT_FILE_UI.md). Source recovery and durable receive
-checkpoints are implemented. Reconnecting a partial download and missing-range
-resume remain open; normal release attachment routes are unchanged.
+checkpoints are implemented. Explicit reconnect now resumes the missing tail of
+a retained prefix. Normal release attachment routes are unchanged.
 
 ## Restore a missing source
 
@@ -26,7 +26,9 @@ that transfer. The selected contents must match the original size and digest;
 renaming the file is allowed. The original manifest and control IDs stay fixed.
 Reselection neither publishes another offer nor establishes delivery. A waiting,
 unaccepted offer can subsequently complete under its original identity. An
-accepted interrupted connection still needs an explicit fresh **Send again**.
+accepted interrupted connection can use **Resume download** from the recipient's
+device when both peers advertise reconnect support. **Send again** remains an
+explicit new-transfer action.
 
 File selection is owned by the initiating account, device, conversation and view.
 Late picker results after navigation or account replacement do not retain or send
@@ -86,9 +88,8 @@ partial file against the complete offer's digest.
 
 Reload reconstructs the accepted session from this device's control journal and
 shows the retained byte count. A partial checkpoint is neither a saved attachment
-nor a delivery confirmation. This substep does not reconnect or request missing
-ranges. The sender can explicitly send a fresh offer. The old checkpoint remains
-available for review and explicit cleanup.
+nor a delivery confirmation. The recipient can explicitly resume from this prefix
+or discard it. The sender can also explicitly send a fresh offer.
 
 After the exact end frame arrives, the complete retained file must match the
 manifest size, digest and existing file-signature restrictions. Only then is the
@@ -119,9 +120,11 @@ silently evict pending work.
 **Discard retained progress** requires confirmation and is unavailable during a
 live receive or save. It removes only that checkpoint's header and chunks. It
 preserves saved chat files, sources, offers, acceptance, receipts, prepared
-encrypted sends and ratchet state. Discarding a partial file means it must be
-sent again until missing-range resume is implemented. Late confirmation after
-navigation or account change cannot delete the old view's data.
+encrypted sends and ratchet state. Pending receipt/cancellation controls retain
+their session owner until confirmation and exclude cleanup. Discarding a partial
+file means its bytes must be transferred again; a later Resume can start from
+zero under the original offer. Late confirmation after navigation or account
+change cannot delete the old view's data.
 
 Damaged chunk bytes or cursor fields remain visible as damaged progress; they do
 not suppress other transfer cards or become downloadable files. Confirmed discard
@@ -130,11 +133,62 @@ so cleanup does not depend on trusting a broken cursor. Missing or conflicting
 authority still refuses deletion.
 
 The database name remains `proxion-direct-files-v1`; its additive schema version
-is now 3. `checkpoints` and `checkpoint_chunks` are separate from `sources`,
-`controls` and `inbox`. Version 1 and 2 upgrades preserve existing sources and
-prepared/authenticated controls. Explicit full local-data reset also clears the
-new stores. Browser eviction and device loss can still remove endpoint bytes;
+is now 4. `checkpoints` and `checkpoint_chunks` are separate from `sources`,
+`controls` and `inbox`. `reconnects` retains consumed connection identities and
+attempt ordering. Earlier upgrades preserve existing sources, checkpoints and
+prepared/authenticated controls. Explicit full local-data reset clears these
+tables too. Browser eviction and device loss can still remove endpoint bytes;
 pods contain no backup of them.
+
+## Resume a partial download
+
+After reload or connection failure, the recipient can choose **Resume download**.
+Both peers must advertise `direct_file_v: 1` and `direct_file_resume_v: 1` for their
+current exact devices. The action verifies the retained prefix, keeps the original
+offer and accepted session, and journals a new request before publication. If
+progress was explicitly discarded, the original acceptance can reserve a new
+empty checkpoint, subject to its ordinary quota.
+
+The sender verifies its entire source against the original manifest and compares
+the requested prefix digest with those exact bytes. A missing source or mismatched
+prefix produces authenticated refusal feedback without cancelling the original
+offer or confirming delivery. Exact source reselection and explicit progress
+discard remain available for repair.
+
+The request's event ID and the source acknowledgement's independently fresh event
+ID bind a new connection. A bounded monotone attempt journal marks each connection
+consumed before opening it. Reload never reopens an already consumed SDP/ICE
+exchange. The next explicit Resume creates a fresh attempt, including after both
+endpoints reload. Stale version-1 signals and earlier reconnect signals cannot
+authorize or change the current connection.
+
+Only the source creates the new offer description. The fresh data channel's
+protocol is `proxion-direct-file-v2`; its label also binds the source acknowledgement
+ID. The sender starts at the retained global chunk index. The recipient's assembler
+starts with a snapshot of the prefix, appends only missing sequential chunks and
+requires a generation-bound end frame. The complete reconstructed file must still
+pass its full digest/signature checks, source/history commit and original-session
+receipt. If every byte survived but the end did not, the fresh channel sends only
+a new end frame.
+
+There are at most four reconnect attempts per transfer, subject to the existing
+control-journal limit. Negotiation controls expire within two minutes and cannot
+outlive the original offer. A pending metadata submission can Retry its exact
+control while its page owner is still alive. A page restart or expired request
+needs a fresh attempt. Limits leave sources and checkpoints intact and explain
+when a new offer is needed.
+
+Old prepared control frames and ratchet recovery jobs remain retained. They are
+never re-encrypted under an old event ID, reused as fresh signaling or silently
+deleted. General control-journal retirement/compaction remains open; reaching its
+capacity can refuse another attempt even before the per-transfer limit. This
+substep implements a contiguous missing tail, not sparse range negotiation,
+alternative sources, automatic reconnect loops or device-loss recovery.
+
+Authenticated known controls that expired while offline still cross the durable
+receive/ratchet boundary and are then consumed as historical metadata. They never
+enter a new live session. This prevents expired SDP from stranding receive
+recovery while preserving pending encrypted send jobs.
 
 ## Remaining sequence
 
@@ -142,21 +196,17 @@ pods contain no backup of them.
    explicit extra-copy removal, scoped cache usage and atomic admission.
 2. **Completed locally:** durable receive prefixes, full-file save recovery after
    reload, separate checkpoint quotas and confirmed damaged-progress cleanup.
-3. **Next:** introduce authenticated, bounded reconnect generations bound to the
-   original offer and accepted device.
-   Reject stale signaling, changed files and mismatched ranges/receipts. Keep exact
-   prepared control retries and one delivered history record. Retention/compaction
-   must preserve unfinished controls and durable replay evidence.
-4. **Later in this milestone:** explicit source availability and optional recipient
+3. **Implemented:** authenticated bounded reconnect generations and explicit
+   missing-tail resume with one original offer, acceptance and saved file.
+4. **Next:** bounded control-journal retirement/compaction that preserves unfinished
+   prepared sends, ratchet ownership and durable replay evidence.
+5. **Later in this milestone:** explicit source availability and optional recipient
    serving/failover consent. Physical-device and separate-network acceptance,
    room distribution and native migration retain their existing roadmap gates.
 
-The current version-1 control schema is unchanged. There is no implementation of
-partial range resume, new negotiation generations or source leases yet. A new
-negotiation generation must bind a fresh connection identity and retire obsolete
-prepared signaling safely; replaying an old SDP is not a resume protocol. These
-require separate protocol tests and interruption journeys before enabling another
-route.
+The version-1 offer/acceptance/receipt schemas are unchanged. Reconnect uses a
+separately versioned metadata extension. Source leases and sparse ranges remain
+open, and the composer remains opt-in.
 
 ## Verification
 
@@ -180,6 +230,12 @@ refusal/reload journey uses Finish saving and verifies the original session's
 receipt. Run with `PROXION_CSS_ACP=1` or `PROXION_DIRECT_FILE_MOBILE=1` for the
 other local browser variants. Acceptance evidence is recorded separately from
 physical device and live-provider signoff.
+
+The reconnect journey interrupts the same accepted file twice and reloads both
+endpoints each time. It verifies fresh connection identities, first transmitted
+indices 4 and 7, exactly the missing payload size, one offer/acceptance, one saved
+message and the original session receipt. The protected transport probe also
+reloads both endpoints and resumes retained bytes in Chromium and Firefox.
 
 The [December 2 local acceptance](acceptance/direct-file-recovery-2026-12-02.json)
 records source hashes, all completed checks, corrected-case replays and remaining

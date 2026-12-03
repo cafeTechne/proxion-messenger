@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Continue direct-transfer milestone 3 with authenticated reconnect generations, missing-range resume and bounded control-journal retention/compaction. Source recovery and durable receive checkpoints are complete locally. Keep the composer opt-in, preserve normal release routes and retain the earlier external/design backlog.",
+  "next_action": "Continue direct-transfer milestone 3 with bounded control-journal retirement/compaction, then explicit source availability and optional failover. Source recovery, durable checkpoints and explicit missing-tail resume are implemented locally. Keep the composer opt-in and preserve normal release routes and the earlier external/design backlog.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2237,7 +2237,6 @@
         "required_browser_passed": 37
       },
       "remaining": [
-        "authenticated reconnect generations and missing-range resume",
         "bounded control-journal retention/compaction",
         "explicit availability leases and optional source failover",
         "physical-device, live-provider and separate-network acceptance"
@@ -2265,6 +2264,30 @@
         "all_current_required_cases_passed": true,
         "product_commit": "49631af6d45c79fed9c854eaf3e60752685f4fba",
         "record": "docs/acceptance/direct-file-checkpoints-2026-12-03.json"
+      },
+      "missing_tail_resume": {
+        "status": "implemented_local_verification",
+        "contract": "docs/DIRECT_FILE_RECOVERY.md",
+        "database_schema_version": 4,
+        "reconnect_control_version": 2,
+        "initial_control_version": 1,
+        "maximum_attempts_per_transfer": 4,
+        "explicit_recipient_action": true,
+        "network_resume_implemented": true,
+        "implemented": [
+          "original offer/session retained across fresh authenticated connection pairs",
+          "atomic monotone consumed-attempt journals survive both endpoint reloads",
+          "source verifies complete file and prefix before missing-tail transmission",
+          "generation-bound signaling, channels, end frames and checkpoint write fences",
+          "source refusal feedback and exact protected-control retries",
+          "cleanup preserves pending receipt/cancellation owners",
+          "authenticated expired metadata finishes receive recovery without live-session activation",
+          "negotiation and custody survive presentation callback failure"
+        ],
+        "frontend_added": 40,
+        "frontend_passed": 3879,
+        "frontend_optional_skipped": 70,
+        "remaining_required_check": "Combined native full-case replay after replacing a rendered-window assumption with exact persisted-message search and focus verification."
       }
     }
   }

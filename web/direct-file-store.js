@@ -5,6 +5,7 @@ import { isBlockedMagic } from './e2e-secondary.js';
 
 import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
 import { createDirectFileCheckpoints } from './direct-file-checkpoints.js';
+import { createDirectFileRounds } from './direct-file-rounds.js';
 export const DIRECT_SOURCE_LIMIT = 10;
 export const DIRECT_OUTBOX_LIMIT = DIRECT_CONTROL_LIMIT;
 export const DIRECT_INBOX_LIMIT = 256;
@@ -92,8 +93,8 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             };
         }, current);
     }
-    async function receiveControl(text, { self, authenticatedFrom, receiveId, current = () => true } = {}) {
-        const control = decodeDirectFileControl(text), principal = directFilePrincipal(self);
+    async function receiveControl(text, { self, authenticatedFrom, receiveId, current = () => true, allowExpired = false } = {}) {
+        const control = decodeDirectFileControl(text, { allowExpired }), principal = directFilePrincipal(self);
         if (!control || !principal || !sameFilePrincipal(control.to, principal) || !sameFilePrincipal(control.from, authenticatedFrom)
             || typeof receiveId !== 'string' || !/^[a-f0-9]{64}$/.test(receiveId)) throw Error('Invalid incoming direct control');
         const scope = directFileScope(principal, control.from), owner = ownerKey(principal);
@@ -167,7 +168,7 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             objectStore.delete(key(scope, id)); finish(true);
         }, current);
     }
-    return { checkpoints: createDirectFileCheckpoints({ dbApi }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
+    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

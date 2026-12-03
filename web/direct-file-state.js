@@ -1,7 +1,7 @@
 // Pure transfer observations, not storage or authentication effects. Incoming
 // controls require the independently verified peer identity; local commit events
 // are reserved for the endpoint storage/history adapter, never pod messages.
-import { directFileControl, sameFilePrincipal } from './direct-file-protocol.js';
+import { directFileControl, sameFilePrincipal, directFileResumePair } from './direct-file-protocol.js';
 
 const terminal = new Set(['delivered', 'saved', 'declined', 'cancelled']);
 const snapshot = value => Object.freeze({ ...value, events: Object.freeze([...value.events]) });
@@ -23,6 +23,8 @@ export function observeDirectFileControl(state, value, { authenticatedFrom, now 
         || !sameFilePrincipal(control.from, state.peer) || !sameFilePrincipal(control.to, state.self)
         || state.events.includes(control.eventId) || state.events.length >= 256) return state;
     if (state.phase === 'failed' && !['receipt', 'cancel', 'decline'].includes(control.kind)) return state;
+    if (control.kind === 'signal' && state.connection || control.kind === 'resume-signal' && (!state.connection
+        || state.connection.resumeEventId !== control.resumeEventId || state.connection.ackEventId !== control.ackEventId)) return state;
     const next = { ...state, events: [...state.events, control.eventId] };
     switch (control.kind) {
         case 'accept':
@@ -41,6 +43,7 @@ export function observeDirectFileControl(state, value, { authenticatedFrom, now 
             else if (state.phase === 'waiting-source') next.phase = 'waiting-peer';
             break;
         case 'signal':
+        case 'resume-signal':
             if (!state.sessionId || state.sessionId !== control.sessionId) return state;
             break;
         case 'receipt':
@@ -49,6 +52,12 @@ export function observeDirectFileControl(state, value, { authenticatedFrom, now 
         default: return state;
     }
     return snapshot(next);
+}
+export function createDirectFileResumeState(offer, options, resume) {
+    const state = createDirectFileState(offer, options), pair = directFileResumePair(offer, resume?.request, resume?.ack, { now: options.now });
+    if (!state || !pair) return null;
+    return snapshot({ ...state, phase: 'connecting', sessionId: pair.request.sessionId, bytes: pair.request.bytes,
+        connection: Object.freeze({ resumeEventId: pair.request.eventId, ackEventId: pair.ack.eventId }) });
 }
 export function observeDirectFileLocal(state, event) {
     if (!state || !event || terminal.has(state.phase)) return state;

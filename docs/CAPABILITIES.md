@@ -16,14 +16,15 @@ probes. The [protected DM adapter](DIRECT_FILE_DM.md) also passes a signed-in So
 transport journey. An opt-in [composer prototype](DIRECT_FILE_UI.md) now supports
 offers, transfer cards, files, voice notes, GIFs and forwarding through those
 modules. Normal file sends continue to use the current routes below while
-accepted-session resume and source-retention work remains open.
+source-retention and migration work remains open.
 
 The prototype also has [local recovery](DIRECT_FILE_RECOVERY.md): verified history
 reuse, exact-file reselection, explicit transfer-cache cleanup and durable received
 progress. Complete verified downloads can finish saving after reload without
 retransmission. Partial bytes stay visibly unfinished and can be discarded with
-confirmation. Reconnection, missing-range resume, journal compaction and alternative
-sources remain open.
+confirmation. The recipient can explicitly resume the missing tail after both
+endpoints reload, using fresh authenticated connection identities and the original
+accepted session. Journal compaction and alternative sources remain open.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |

@@ -1309,7 +1309,7 @@
   "directFiles.declined": "Abgelehnt",
   "directFiles.cancelled": "Abgebrochen",
   "directFiles.expired": "Angebot abgelaufen",
-  "directFiles.interrupted": "Übertragung unterbrochen. Der Absender kann ein neues Angebot senden.",
+  "directFiles.interrupted": "Übertragung unterbrochen.",
   "directFiles.failed": "Die Übertragung konnte nicht abgeschlossen werden. Beide Personen müssen online sein.",
   "directFiles.waitingStorage": "Datei empfangen. Warten auf lokalen Speicher.",
   "directFiles.waitingReceipt": "Warten auf Bestätigung",
@@ -1341,5 +1341,11 @@
   "directFiles.checkpointProgress": "{size} auf diesem Gerät behalten. Diese unvollständige Datei ist noch nicht gespeichert.",
   "directFiles.checkpointFull": "Zu viele unfertige Downloads werden behalten. Schließe einen ab oder verwirf ihn, bevor du einen weiteren annimmst.",
   "directFiles.checkpointFailed": "Der Downloadfortschritt konnte nicht gespeichert werden. Die Zustellung wurde nicht bestätigt.",
-  "directFiles.checkpointDiscardConfirm": "Gespeicherten Fortschritt für {name} verwerfen? Gespeicherte Chatdateien und Steuerdaten bleiben erhalten. Eine unvollständige Datei muss erneut gesendet werden."
+  "directFiles.checkpointDiscardConfirm": "Gespeicherten Fortschritt für {name} verwerfen? Gespeicherte Chatdateien und Steuerdaten bleiben erhalten. Eine unvollständige Datei muss erneut gesendet werden.",
+  "directFiles.resume": "Download fortsetzen",
+  "directFiles.waitingReconnect": "Warten auf die erneute Verbindung des anderen Geräts",
+  "directFiles.resumeUnsupported": "Der Absender benötigt ein aktualisiertes Proxion mit aktivierter Downloadfortsetzung.",
+  "directFiles.resumeLimit": "Diese Datei hat ihr Verbindungslimit erreicht. Bitte den Absender um ein neues Angebot.",
+  "directFiles.resumeChanged": "Der behaltene Download stimmt nicht mit der Originaldatei überein. Der Empfänger kann den Fortschritt verwerfen und es erneut versuchen.",
+  "directFiles.resumeFailed": "Der Download konnte keine neue Verbindung herstellen. Prüfe, ob beide Personen online sind, und versuche erneut, ihn fortzusetzen."
 }

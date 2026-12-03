@@ -151,6 +151,17 @@ describe('createPodIo', () => {
         expect(await pod.podFetchPeerSigner('https://pod.example/bob/', { fresh: true })).toEqual({ signer: 'did:key:zDev', account_did: null });
         expect(fetch.mock.calls[1][1]).toMatchObject({ cache: 'no-store', redirect: 'error' });
     });
+    it('advertises reconnect support only alongside enabled file support and preserves it on discovery', async () => {
+        const fetch = vi.fn(async (url, options = {}) => {
+            if (!options.method && url.endsWith('signer.json')) return res(200, JSON.stringify({ signer: 'did:key:zDev', direct_file_v: 1, direct_file_resume_v: 1 }));
+            if (!options.method && url.endsWith('.acl')) return res(200, 'acl:Read'); return res(201);
+        });
+        const pod = io(fetch); await pod.podPublishSigner('did:key:zDev', null, { directFileResumeVersion: 1 });
+        expect(JSON.parse(fetch.mock.calls[0][1].body).direct_file_resume_v).toBeUndefined(); fetch.mockClear();
+        await pod.podPublishSigner('did:key:zDev', null, { directFileVersion: 1, directFileResumeVersion: 1 });
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ direct_file_v: 1, direct_file_resume_v: 1 });
+        expect(await pod.podFetchPeerSigner('https://pod.example/bob/')).toMatchObject({ direct_file_v: 1, direct_file_resume_v: 1 });
+    });
 
     it('reads presence with the server Last-Modified', async () => {
         const lm = 'Tue, 01 Sep 2026 10:00:00 GMT';

@@ -257,7 +257,8 @@ try {
     assert.equal(await b.$eval(row(partial.transferId) + ' [data-direct-action="checkpoint"]', el => el.hidden), true);
     await b.evaluate(async value => {
         const { directFileScope } = await import('./direct-file-protocol.js');
-        const db = await new Promise(resolve => { const request = indexedDB.open('proxion-direct-files-v1', 3); request.onsuccess = () => resolve(request.result); });
+        const { DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION } = await import('./direct-file-db.js');
+        const db = await new Promise(resolve => { const request = indexedDB.open(DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION); request.onsuccess = () => resolve(request.result); });
         await new Promise((resolve, reject) => {
             const tx = db.transaction('checkpoints', 'readwrite'), store = tx.objectStore('checkpoints'), request = store.get(JSON.stringify([directFileScope(value.to, value.from), value.transferId]));
             request.onsuccess = () => store.put({ ...request.result, bytes: -1 }); tx.oncomplete = resolve; tx.onabort = tx.onerror = () => reject(tx.error);
@@ -281,6 +282,52 @@ try {
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === partial.transferId)?.phase === 'cancelled');
     await release(a, partial.transferId); await usage(a, bob.webId, 0); await usage(b, alice.webId, 0);
     console.log('✓ An interrupted channel retains its exact prefix and accepted session across reload; damaged progress stays reviewable and confirmed discard preserves the acceptance journal and other saved files');
+
+    step = 'resume missing bytes after both endpoints reload twice';
+    const resumed = await choose(a, 'resume.txt', bytes); await receivedOffer(b, alice.webId, resumed.transferId);
+    async function traceChunks(limit, protocol) {
+        await a.evaluate(({ id, limit, protocol }) => {
+            const send = RTCDataChannel.prototype.send; window.resumeTrace = { indices: [], bytes: 0 };
+            RTCDataChannel.prototype.send = function (data) {
+                if (this.label.includes(id) && this.protocol === protocol) {
+                    if (data instanceof ArrayBuffer) {
+                        if (window.resumeTrace.indices.length >= limit) return;
+                        window.resumeTrace.indices.push(new DataView(data).getUint32(4)); window.resumeTrace.bytes += data.byteLength - 12;
+                    } else if (window.resumeTrace.indices.length >= limit) return;
+                }
+                return send.call(this, data);
+            };
+        }, { id: resumed.transferId, limit, protocol });
+    }
+    async function reloadTransfer() {
+        await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' }))); for (const page of pages) await ready(page);
+        await open(a, bob.webId); await open(b, alice.webId);
+        for (const [page, peer] of [[a, bob.webId], [b, alice.webId]]) await page.waitForFunction(({ peer, id }) => window.proxionDirectFiles.list(peer)
+            .some(item => item.offer.transferId === id && item.phase === 'interrupted'), {}, { peer, id: resumed.transferId });
+    }
+    await traceChunks(4, 'proxion-direct-file-v1'); await clickAction(b, resumed.transferId, 'accept');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.checkpointBytes === 4 * 16372);
+    const acceptedSession = (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).sessionId;
+    await reloadTransfer(); await traceChunks(3, 'proxion-direct-file-v2');
+    await clickAction(b, resumed.transferId, 'resume');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.checkpointBytes === 7 * 16372);
+    assert.deepEqual((await a.evaluate(() => window.resumeTrace)).indices, [4, 5, 6]);
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).received, false);
+    await reloadTransfer(); await traceChunks(1000, 'proxion-direct-file-v2'); await clickAction(b, resumed.transferId, 'resume');
+    await delivered(a, b, bob.webId, alice.webId, resumed.transferId); await exactHistory(a, resumed); await exactHistory(b, resumed);
+    const remainingTrace = await a.evaluate(() => window.resumeTrace);
+    assert.equal(remainingTrace.indices[0], 7); assert.equal(remainingTrace.bytes, resumed.file.size - 7 * 16372);
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).sessionId, acceptedSession);
+    assert.equal(await b.evaluate(async value => {
+        const store = (await import('./direct-file-store.js')).createDirectFileStore(), rows = await store.outgoingTo(value.to, value.from.webId);
+        const rounds = await store.reconnects.inspect({ offer: value, self: value.to });
+        if (rounds.rows.length !== 2 || rounds.latest.attempt !== 2) throw Error('Reconnect generations were not retained');
+        return rows.filter(row => row.transferId === value.transferId && row.kind === 'accept').length;
+    }, resumed), 1);
+    assert.equal(writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/') && JSON.parse(w.body).message_id === resumed.eventId).length, 1);
+    assert.equal(await b.$$eval(`[id="msg-${resumed.transferId}"]`, nodes => nodes.length), 1);
+    await accessible(b); await release(a, resumed.transferId); await release(b, resumed.transferId); await usage(a, bob.webId, 0); await usage(b, alice.webId, 0);
+    console.log('✓ Two endpoint reloads resume one accepted file from chunks 4 and 7 under fresh connections; only missing bytes travel, with one offer, acceptance, saved message and original-session receipt');
 
     step = 'forward verified bytes with a fresh identity';
     await forward(b, offer.transferId, alice.webId);
@@ -451,11 +498,15 @@ try {
             width: innerWidth, toggle: document.getElementById('compose-more-toggle')?.checked, sidebar: document.getElementById('sidebar')?.className,
             toasts: window.directToasts, send: window.lastDirectSend,
             more: window.moreClickAudit,
+            trace: window.resumeTrace,
+            transfers: window.proxionDirectFiles?.list(document.querySelector('#dm-list li.active')?.id.slice(4)).map(item => ({
+                id: item.offer.transferId, phase: item.phase, bytes: item.bytes, reason: item.reason, reconnect: item.reconnectIssue,
+                checkpointBytes: item.checkpointBytes, connection: item.connection })),
             controls: ['attach-btn', 'voice-record-btn', 'message-form'].map(id => { const el = document.getElementById(id), rect = el?.getBoundingClientRect();
                 return { id, inline: el?.style.cssText, display: el && getComputedStyle(el).display, rect: rect?.toJSON() }; }) })), null, 2));
         } catch { /* Closed page. */ }
     }
-    console.error('Identity metadata responses:', JSON.stringify(identityReads));
+    console.error('Latest identity metadata responses:', JSON.stringify(identityReads.slice(-24)));
     console.error('Page errors:', errors); process.exitCode = 1;
 } finally {
     await browser?.close(); served?.server.close(); css?.stop();

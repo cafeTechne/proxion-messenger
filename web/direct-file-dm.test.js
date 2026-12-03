@@ -4,13 +4,13 @@ import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
-import { alice, bob, now, uuid, offer } from './scripts/direct-file-fixtures.mjs';
+import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
 
 const clone = value => structuredClone(value), pub = 'A'.repeat(43), peerPub = 'B'.repeat(43);
 async function fixture(self = alice) {
     const value = await offer(), text = encodeDirectFileControl(value, { now }), store = createDirectFileStore({ dbApi: new IDBFactory() });
     const disk = new Map(), preparations = new Map(), frames = [], errors = [];
-    let epoch = 1, allowed = true, advances = 0;
+    let epoch = 1, allowed = true, advances = 0, clock = now;
     const e2e = {
         listDmSendJobs: vi.fn(async () => [...disk.values()].map(clone)),
         saveDmSendJob: vi.fn(async (job, current) => { if (!current()) throw Error('stale'); disk.set(job.id, clone(job)); }),
@@ -24,7 +24,7 @@ async function fixture(self = alice) {
     const getContext = () => ({ ready: true, self, epoch, pub });
     const resolvePeer = vi.fn(async () => ({ version: 1, principal: bob, pub: peerPub }));
     const dropDm = vi.fn(async (frame, options) => { expect(options.requireSigned).toBe(true); expect(options.current()).toBe(true); frames.push(clone(frame)); return true; });
-    const options = { getContext, resolvePeer, dropDm, e2e, store, now: () => now, isPeerAllowed: () => allowed, onError: error => errors.push(error) };
+    const options = { getContext, resolvePeer, dropDm, e2e, store, now: () => clock, isPeerAllowed: () => allowed, onError: error => errors.push(error) };
     let transport = createDirectFileDmTransport(options);
     const publisher = () => createDirectFileOutbox({ getContext: () => ({ ready: true, self: alice, peer: bob, epoch, peerVersion: 1 }),
         store, now: () => now, sendProtected: request => transport.sendProtected(request) });
@@ -32,9 +32,20 @@ async function fixture(self = alice) {
     const packet = { text, messageId: value.eventId, authenticatedFrom: alice, receiveId: 'a'.repeat(64), current: () => true };
     return { value, text, store, disk, e2e, frames, options, dropDm, resolvePeer, errors, publisher, packet,
         get transport() { return transport; }, advances: () => advances, epoch: () => { epoch++; }, block: () => { allowed = false; },
-        restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; } };
+        restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; }, advance: ms => { clock += ms; } };
 }
 describe('protected direct-file DM publisher', () => {
+    it('requires reconnect advertisement before encrypting v2 controls and preserves exact prepared retry across reload', async () => {
+        const h = await fixture(), value = control(h.value, 'resume-accept', { v: 2, sessionId: uuid(44), attempt: 1, resumeEventId: uuid(55),
+            bytes: 0, prefixDigest: 'a'.repeat(64), expiresAt: now + 120000 });
+        const scope = directFileScope(alice, bob), text = encodeDirectFileControl(value); await h.store.putControl(scope, text);
+        const request = { id: value.eventId, transferId: value.transferId, text, self: alice, peer: bob, current: () => true };
+        expect((await h.transport.sendProtected(request)).accepted).toBe(false); expect(h.advances()).toBe(0);
+        h.resolvePeer.mockResolvedValue({ version: 1, resumeVersion: 1, principal: bob, pub: peerPub });
+        h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });
+        expect((await h.transport.sendProtected(request)).accepted).toBe(false); h.restart();
+        expect((await h.transport.sendProtected(request)).accepted).toBe(true); expect(h.frames[0]).toEqual(h.frames[1]); expect(h.advances()).toBe(1);
+    });
     it('persists metadata intent before encryption and retains exact frames until the typed journal commits', async () => {
         const h = await fixture();
         const write = h.store.submitted; let confirmed;
@@ -98,6 +109,22 @@ describe('protected direct-file DM publisher', () => {
     });
 });
 describe('authenticated direct-file control inbox', () => {
+    it('durably consumes authenticated expired signaling without publishing it to a session or stranding receive recovery', async () => {
+        const h = await fixture(bob), value = control(h.value, 'signal', { sessionId: uuid(44), eventId: uuid(99),
+            createdAt: now - 120000, expiresAt: now - 1, signal: { kind: 'description', type: 'offer', sdp } });
+        const packet = { ...h.packet, text: encodeDirectFileControl(value, { allowExpired: true }), messageId: value.eventId };
+        const subscriber = vi.fn(); h.transport.subscribe(subscriber);
+        expect(await h.transport.persist(packet)).toBe(true); expect((await h.store.incoming(bob))[0].state).toBe('pending');
+        expect(await h.transport.ready(packet)).toBe(true); expect((await h.store.incoming(bob))[0].state).toBe('applied');
+        expect(await h.transport.pending()).toEqual([]); expect(subscriber).not.toHaveBeenCalled(); expect(h.advances()).toBe(0);
+    });
+    it('consumes previously ready signaling that expired while its session owner was offline', async () => {
+        const h = await fixture(bob), value = control(h.value, 'signal', { sessionId: uuid(44), eventId: uuid(99), signal: { kind: 'description', type: 'offer', sdp } });
+        const packet = { ...h.packet, text: encodeDirectFileControl(value), messageId: value.eventId };
+        await h.transport.persist(packet); await h.transport.ready(packet); h.advance(120001); h.restart();
+        const handler = vi.fn(async () => true); await h.transport.drain(handler);
+        expect(handler).not.toHaveBeenCalled(); expect((await h.store.incoming(bob))[0].state).toBe('applied');
+    });
     it('commits incoming metadata before making it ready, and never presents it as ordinary history', async () => {
         const h = await fixture(bob);
         expect(await h.transport.persist(h.packet)).toBe(true); expect(await h.transport.pending()).toEqual([]);

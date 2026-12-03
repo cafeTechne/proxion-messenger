@@ -86,24 +86,25 @@ try {
             if (!doc?.signer) throw Error('Own signer not published');
             // The fixture installs the session owner below. Ordinary clients do
             // not advertise this capability before their offer UI is ready.
-            if (!await podPublishSigner(doc.signer, null, { directFileVersion: 1, requirePublic: true })) throw Error('Could not publish fixture capability');
+            if (!await podPublishSigner(doc.signer, null, { directFileVersion: 1, directFileResumeVersion: 1, requirePublic: true })) throw Error('Could not publish fixture capability');
             return { webId, deviceId: doc.signer };
         });
     }
     const identities = await Promise.all(pages.map(identity)); auditing = true;
-    async function install(page, self, peer, offer = null, refuseStorage = false) {
-        await page.evaluate(async (self, peer, value, refuseStorage) => {
+    async function install(page, self, peer, offer = null, refuseStorage = false, resumeOnly = false) {
+        await page.evaluate(async (self, peer, value, refuseStorage, resumeOnly) => {
             window.dmFileProbe?.session?.dispose();
             const protocol = await import('./direct-file-protocol.js'), { createDirectFileStore } = await import('./direct-file-store.js');
             const { createDirectFileOutbox } = await import('./direct-file-outbox.js'), { createDirectFileSession } = await import('./direct-file-session.js');
+            const { createDirectFileReconnect } = await import('./direct-file-reconnect.js');
             const auth = await import('./auth.js'), history = await import('./dmhistory.js');
             const store = createDirectFileStore(), epoch = auth.authContext().epoch;
             const current = () => epoch === auth.authContext().epoch && auth.solidSession.info.webId === self.webId;
             const scope = protocol.directFileScope(self, peer), probe = window.dmFileProbe = { self, peer, store, scope, offer: value, refuseStorage, commits: 0 };
             const controls = window.proxionDirectFileControls;
             const outbox = probe.outbox = createDirectFileOutbox({ store, getContext: () => ({ self, peer, epoch, ready: current(), peerVersion: 1 }),
-                sendProtected: controls.sendProtected, authorize: control => probe.session?.authorizes(control) });
-            probe.makeSession = offer => createDirectFileSession({ offer, self, authenticatedFrom: offer.from, current,
+                sendProtected: controls.sendProtected, authorize: control => probe.session?.authorizes(control) || probe.reconnect?.authorizes(control) });
+            probe.makeSession = (offer, resume = null, live = current) => createDirectFileSession({ offer, self, authenticatedFrom: offer.from, current: () => current() && live(), resume,
                 rtcConfiguration: { iceServers: [] }, publish: outbox.publish, journal: store.checkpoints,
                 loadSource: async ({ current: active }) => (await store.source(scope, offer.transferId, active))?.blob,
                 commitReceived: async ({ offer: incoming, blob, sessionId, current: active }) => {
@@ -117,14 +118,25 @@ try {
                     return { committed: true, transferId: incoming.transferId, offerEventId: incoming.eventId, sessionId,
                         digest: incoming.file.digest, size: incoming.file.size };
                 } });
-            if (value) probe.session = probe.makeSession(value);
+            probe.ensureReconnect = () => probe.reconnect ||= createDirectFileReconnect({ offer: probe.offer, self, store, current,
+                publish: outbox.publish, loadSource: async ({ current: active }) => (await store.source(scope, probe.offer.transferId, active))?.blob,
+                resolvePeer: async () => {
+                    const { podFetchPeerSigner } = await import('./pod.js'), { peerPodRootFromWebId } = await import('./webdm.js');
+                    const signer = await podFetchPeerSigner(peerPodRootFromWebId(peer.webId), { fresh: true });
+                    return { version: signer?.direct_file_v, resumeVersion: signer?.direct_file_resume_v, principal: { webId: peer.webId, deviceId: signer?.signer } };
+                },
+                stopSession: () => { probe.session?.dispose(); probe.session = null; },
+                installSession: (resume, active) => { probe.session = probe.makeSession(probe.offer, resume, active); return probe.session; },
+                onStatus: phase => { probe.resumeStatus = phase; } });
+            if (value && !resumeOnly) probe.session = probe.makeSession(value);
             probe.drain = () => controls.drain(async (control, from) => {
+                if (control.v === 2 && probe.offer) return probe.ensureReconnect().receive(control, from);
                 if (control.kind === 'offer' && !probe.session) { probe.offer = control; probe.session = probe.makeSession(control); return true; }
                 if (!probe.session || control.transferId !== probe.offer.transferId) return false;
                 await probe.session.receive(control, from); return true;
             });
             navigator.mediaDevices.getUserMedia = () => { throw Error('File route requested capture'); };
-        }, self, peer, offer, refuseStorage);
+        }, self, peer, offer, refuseStorage, resumeOnly);
     }
     async function pumpUntil(predicate, timeout = 30000) {
         const until = Date.now() + timeout;
@@ -200,13 +212,45 @@ try {
     assert.equal(states[1].checkpointPresent, false);
     console.log('✓ Durable received checkpoints preserve verified bytes during history refusal; protected receipts wait for source/history commit and exact-session retry');
 
+    step = 'resume a retained prefix after both endpoints reload';
+    offer = await makeOffer(180000);
+    await install(pages[0], identities[0], identities[1], offer); await install(pages[1], identities[1], identities[0]);
+    await pages[0].evaluate(id => {
+        const send = RTCDataChannel.prototype.send; let sent = 0;
+        RTCDataChannel.prototype.send = function (data) {
+            if (this.label.includes(id) && (typeof data === 'string' || ++sent > 2)) return;
+            return send.call(this, data);
+        };
+    }, offer.transferId);
+    assert.equal(await pages[0].evaluate(() => window.dmFileProbe.session.announce()), true);
+    await pumpUntil(states => !!states[1]); await pages[1].evaluate(() => window.dmFileProbe.session.accept());
+    states = await pumpUntil(states => states[1]?.checkpointBytes === 2 * 16372);
+    const originalSession = states[1].sessionId;
+    const priorRecipientAudit = await pages[1].evaluate(() => window.directPodAudit);
+    await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' })));
+    assert.deepEqual(await identity(pages[0]), identities[0]); assert.deepEqual(await identity(pages[1]), identities[1]);
+    await install(pages[0], identities[0], identities[1], offer, false, true); await install(pages[1], identities[1], identities[0], offer, false, true);
+    await pages[0].evaluate(id => {
+        const send = RTCDataChannel.prototype.send; window.resumedChunks = { indices: [], bytes: 0 };
+        RTCDataChannel.prototype.send = function (data) {
+            if (this.label.includes(id) && data instanceof ArrayBuffer) { window.resumedChunks.indices.push(new DataView(data).getUint32(4)); window.resumedChunks.bytes += data.byteLength - 12; }
+            return send.call(this, data);
+        };
+    }, offer.transferId);
+    assert.equal((await pages[1].evaluate(() => window.dmFileProbe.ensureReconnect().request())).ok, true);
+    states = await pumpUntil(values => values[0]?.delivered && values[1]?.received); await checkHistory(offer);
+    assert.equal(states[1].sessionId, originalSession); assert.equal(states[1].checkpointPresent, false);
+    const trace = await pages[0].evaluate(() => window.resumedChunks);
+    assert.equal(trace.indices[0], 2); assert.equal(trace.bytes, offer.file.size - 2 * 16372);
+    console.log('✓ Both endpoints reload and use a fresh authenticated connection to send only missing chunks, preserving the original session and exact verified history');
+
     step = 'history isolation, reload and pod write audit';
     for (const page of pages) assert.equal(await page.evaluate(async () => {
         const rows = await (await import('./direct-file-store.js')).createDirectFileStore().incoming(window.dmFileProbe.self);
         const history = await import('./dmhistory.js');
         return (await Promise.all(rows.map(row => history.dmHistoryGet(row.id)))).some(Boolean);
     }), false);
-    const authenticatedWrites = (await Promise.all(pages.map(page => page.evaluate(() => window.directPodAudit)))).flat();
+    const authenticatedWrites = [...priorRecipientAudit, ...(await Promise.all(pages.map(page => page.evaluate(() => window.directPodAudit)))).flat()];
     await pages[1].reload({ waitUntil: 'networkidle2' }); await identity(pages[1]); await checkHistory(offer);
     const payloadWrites = writes.filter(row => /\/proxion\/(?:dm-assets|room-assets|files)\//.test(row.url));
     assert.deepEqual(payloadWrites, []);

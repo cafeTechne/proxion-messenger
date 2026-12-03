@@ -1309,7 +1309,7 @@
   "directFiles.declined": "Refusé",
   "directFiles.cancelled": "Annulé",
   "directFiles.expired": "Offre expirée",
-  "directFiles.interrupted": "Transfert interrompu. L’expéditeur peut envoyer une nouvelle offre.",
+  "directFiles.interrupted": "Transfert interrompu.",
   "directFiles.failed": "Le transfert n’a pas pu aboutir. Les deux personnes doivent être en ligne.",
   "directFiles.waitingStorage": "Fichier reçu. En attente du stockage local.",
   "directFiles.waitingReceipt": "En attente de confirmation",
@@ -1341,5 +1341,11 @@
   "directFiles.checkpointProgress": "{size} conservés sur cet appareil. Ce fichier partiel n’est pas encore enregistré.",
   "directFiles.checkpointFull": "Trop de téléchargements inachevés sont conservés. Terminez un enregistrement ou supprimez une progression avant d’en accepter un autre.",
   "directFiles.checkpointFailed": "La progression du téléchargement n’a pas pu être conservée. Aucune livraison n’a été confirmée.",
-  "directFiles.checkpointDiscardConfirm": "Supprimer la progression conservée pour {name} ? Les fichiers enregistrés du chat et les données de contrôle seront conservés. Un fichier partiel devra être renvoyé."
+  "directFiles.checkpointDiscardConfirm": "Supprimer la progression conservée pour {name} ? Les fichiers enregistrés du chat et les données de contrôle seront conservés. Un fichier partiel devra être renvoyé.",
+  "directFiles.resume": "Reprendre le téléchargement",
+  "directFiles.waitingReconnect": "En attente de la reconnexion de l’autre appareil",
+  "directFiles.resumeUnsupported": "L’expéditeur a besoin d’une version à jour de Proxion avec la reprise des téléchargements activée.",
+  "directFiles.resumeLimit": "Ce fichier a atteint sa limite de reconnexions. Demandez une nouvelle proposition à l’expéditeur.",
+  "directFiles.resumeChanged": "Le téléchargement conservé ne correspond pas au fichier d’origine. Le destinataire peut supprimer sa progression et réessayer.",
+  "directFiles.resumeFailed": "Le téléchargement n’a pas pu se reconnecter. Vérifiez que les deux personnes sont en ligne et réessayez de le reprendre."
 }

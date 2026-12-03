@@ -1308,7 +1308,7 @@
   "directFiles.declined": "Declined",
   "directFiles.cancelled": "Cancelled",
   "directFiles.expired": "Offer expired",
-  "directFiles.interrupted": "Transfer interrupted. The sender can send a new offer.",
+  "directFiles.interrupted": "Transfer interrupted.",
   "directFiles.failed": "The transfer could not finish. Both people need to be online.",
   "directFiles.waitingStorage": "File received. Waiting for local storage.",
   "directFiles.waitingReceipt": "Waiting for confirmation",
@@ -1340,5 +1340,11 @@
   "directFiles.checkpointProgress": "{size} retained on this device. This partial file is not saved yet.",
   "directFiles.checkpointFull": "Too many unfinished downloads are retained. Finish saving or discard one before accepting another.",
   "directFiles.checkpointFailed": "Download progress could not be retained. No delivery was confirmed.",
-  "directFiles.checkpointDiscardConfirm": "Discard retained progress for {name}? Saved chat files and control records remain. A partial file will need to be sent again."
+  "directFiles.checkpointDiscardConfirm": "Discard retained progress for {name}? Saved chat files and control records remain. A partial file will need to be sent again.",
+  "directFiles.resume": "Resume download",
+  "directFiles.waitingReconnect": "Waiting for the other device to reconnect",
+  "directFiles.resumeUnsupported": "The sender needs an updated Proxion with download resume enabled.",
+  "directFiles.resumeLimit": "This file has reached its reconnect limit. Ask the sender for a new offer.",
+  "directFiles.resumeChanged": "The retained download does not match the original file. The recipient can discard its progress and retry.",
+  "directFiles.resumeFailed": "The download could not reconnect. Check that both people are online and try Resume download again."
 }

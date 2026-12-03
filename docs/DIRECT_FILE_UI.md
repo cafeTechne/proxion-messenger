@@ -56,16 +56,20 @@ and voice playback survive reload on both sides. Late exact receipts update an
 interrupted sender without requiring another reload. A saved recipient can retry
 confirmation after a crash between local history commit and receipt creation.
 
-An accepted connection is not reconnected after reload. Its card says Interrupted
-and shows any retained progress. Partial bytes never become Saved. A complete,
-verified checkpoint can Finish saving without retransmission; a partial file
-still needs an explicit fresh Send again from the sender. Discard retained
+After reload, the card says Interrupted and shows retained progress. Partial bytes
+never become Saved. A complete verified checkpoint can Finish saving without
+retransmission. **Resume download** on the recipient device requests a fresh
+authenticated connection for the missing tail under the original offer and
+accepted session. Both current devices must advertise resume support. The sender
+can also explicitly Send again with a fresh transfer identity. Discard retained
 progress requires confirmation and preserves control and saved-file records.
 [Local source recovery](DIRECT_FILE_RECOVERY.md) now supports verified history
 copies, exact-file reselection, extra transfer-copy removal, scoped cache usage
 and bounded receive checkpoints.
-Partial range resume, control-journal compaction and alternative sources remain
-milestone 3 work. Bounds refuse further admission when full; they do not silently
+Resume allows at most four attempts per transfer within the existing journal
+limits. Reload never reopens a consumed negotiation; another explicit action
+creates new connection identities. Control-journal compaction and alternative
+sources remain milestone 3 work. Bounds refuse further admission when full; they do not silently
 evict retained sources. Device storage is not a pod backup.
 
 ## Verification
@@ -74,7 +78,8 @@ evict retained sources. Device storage is not a pod backup.
 temporary Solid server. It uses the actual picker, keyboard acceptance, message
 menu, recorder and GIF tray. It covers exact 2 MiB bytes, decline, cancellation,
 reload, local storage refusal/retry, retained partial bytes, full-file save after
-reload, damaged-progress cleanup, file and voice forwarding, playable audio,
+reload, damaged-progress cleanup, two repeated interruptions with both endpoints
+reloading and only missing chunks retransferred, file and voice forwarding, playable audio,
 GIF rendering, capability withdrawal, unsupported-peer UX and scoped accessibility
 checks. It audits pod writes, including with text archiving enabled, and checks
 that hidden controls remain absent from layout. The

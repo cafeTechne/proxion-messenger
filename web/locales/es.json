@@ -1309,7 +1309,7 @@
   "directFiles.declined": "Rechazado",
   "directFiles.cancelled": "Cancelado",
   "directFiles.expired": "Oferta caducada",
-  "directFiles.interrupted": "Transferencia interrumpida. El remitente puede enviar una nueva oferta.",
+  "directFiles.interrupted": "Transferencia interrumpida.",
   "directFiles.failed": "La transferencia no pudo terminar. Ambas personas deben estar conectadas.",
   "directFiles.waitingStorage": "Archivo recibido. Esperando almacenamiento local.",
   "directFiles.waitingReceipt": "Esperando confirmación",
@@ -1341,5 +1341,11 @@
   "directFiles.checkpointProgress": "{size} conservados en este dispositivo. Este archivo parcial aún no está guardado.",
   "directFiles.checkpointFull": "Hay demasiadas descargas sin terminar. Termina de guardar o descarta una antes de aceptar otra.",
   "directFiles.checkpointFailed": "No se pudo conservar el progreso de la descarga. No se confirmó la entrega.",
-  "directFiles.checkpointDiscardConfirm": "¿Descartar el progreso conservado de {name}? Se conservarán los archivos guardados del chat y los registros de control. Un archivo parcial tendrá que enviarse de nuevo."
+  "directFiles.checkpointDiscardConfirm": "¿Descartar el progreso conservado de {name}? Se conservarán los archivos guardados del chat y los registros de control. Un archivo parcial tendrá que enviarse de nuevo.",
+  "directFiles.resume": "Reanudar descarga",
+  "directFiles.waitingReconnect": "Esperando a que el otro dispositivo se vuelva a conectar",
+  "directFiles.resumeUnsupported": "El remitente necesita una versión actualizada de Proxion con la reanudación de descargas activada.",
+  "directFiles.resumeLimit": "Este archivo ha alcanzado su límite de reconexiones. Pide al remitente una nueva oferta.",
+  "directFiles.resumeChanged": "La descarga conservada no coincide con el archivo original. El destinatario puede descartar su progreso y volver a intentarlo.",
+  "directFiles.resumeFailed": "No se pudo volver a conectar la descarga. Comprueba que ambas personas estén en línea e intenta reanudarla de nuevo."
 }

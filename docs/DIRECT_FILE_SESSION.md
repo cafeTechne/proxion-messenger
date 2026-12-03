@@ -1,9 +1,10 @@
 # Direct file session controller
 
 Status: the milestone 2 session layer and [protected DM transport](DIRECT_FILE_DM.md)
-are implemented. Capability advertisement, offer UI and composer routing remain open in the
-[roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md). Existing file sending still uses its
-current pod/native routes.
+are implemented. The opt-in [browser composer](DIRECT_FILE_UI.md) also supports
+durable checkpoints and explicit missing-tail resume. Normal release file sending
+still uses its current pod/native routes. The [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
+tracks retention and migration work.
 
 ## Ownership and adapters
 
@@ -36,6 +37,9 @@ does not itself persist application history or perform identity verification.
 direct-file outbox's non-offer authorization hook. It does not authenticate an
 incoming message. The host must negotiate peer version 1 before creating the
 outbox context; the session layer does not assume compatibility with old clients.
+Reconnect additionally requires explicit peer resume support, authenticated
+request/acknowledgement journals and `startResume()`. Its fresh channel is bound
+to both event challenges while retaining the original accepted session.
 
 ## Data path and bounds
 
@@ -54,7 +58,10 @@ cancellation or disposal. Early remote and local ICE candidates are bounded at
 cancellation can still run while publication is stalled.
 
 Only the intended, ordered, reliable channel is accepted. Its label binds the
-transfer and accepted session, and its protocol is `proxion-direct-file-v1`.
+transfer and accepted session, and its initial protocol is `proxion-direct-file-v1`.
+Resumed channels use `proxion-direct-file-v2` and include the fresh source ACK ID
+in their label. The receiver starts from a verified prefix snapshot; both v2
+signaling and the end frame bind the new connection pair.
 An extra channel, unreliable delivery or a negotiated message size below the
 frame limit fails the connection. Transfers never call capture APIs or share
 the call media connection.
@@ -80,9 +87,12 @@ After commit, the recipient is saved even if receipt publication fails.
 the pending control; the protected adapter must preserve the original encrypted
 envelope across retries and lost acknowledgements.
 
-These are live-session recovery rules. Persisted range resume, session restoration,
-pending receipt discovery, durable cancellation and retention/reselection UI
-remain milestone 3. Complete device loss remains [GAP-06](remediation/GAP-06.md).
+The [application recovery layer](DIRECT_FILE_RECOVERY.md) now persists prefixes,
+discovers pending receipts, supports source reselection and negotiates explicit
+fresh connections after reload. Old version-1 SDP or a previous reconnect's IDs
+cannot enter the new connection. The sender re-verifies the complete source and
+prefix, sends only missing sequential chunks, and waits for the same original
+session's full-file receipt. Complete device loss remains [GAP-06](remediation/GAP-06.md).
 
 Cancellation and decline stop local activity immediately. If their metadata
 acknowledgement is lost, `endPending` remains visible in the session snapshot.
@@ -107,7 +117,8 @@ and durable encrypted-control ownership. The opt-in
 [composer prototype](DIRECT_FILE_UI.md) now connects capability advertisement and
 offer/history presentation. Its signed-in file-picker journey audits pod writes
 and transfers exact bytes without attachment resources on the pod. Accepted
-connection resume and source-retention management remain the next milestone.
+connection resume now has signed-in browser and Firefox transport journeys;
+general journal compaction and source availability remain milestone 3 work.
 
 Final source hashes, test counts and raw-log provenance are recorded in the
 [December 2 local session acceptance](acceptance/direct-file-session-2026-12-02.json).

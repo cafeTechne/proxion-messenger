@@ -7314,7 +7314,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 context_changed: 'media.conversationChanged', interrupted: 'directFiles.interrupted',
                 metadata_unconfirmed: 'directFiles.metadataPending', source_changed: 'directFiles.sourceChanged',
                 source_full: 'directFiles.sourceFull', control_full: 'directFiles.journalFull', unavailable: 'directFiles.actionUnavailable',
-                checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed' };
+                checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed',
+                resume_unsupported: 'directFiles.resumeUnsupported', resume_limit: 'directFiles.resumeLimit', resume_failed: 'directFiles.resumeFailed',
+                prefix_changed: 'directFiles.resumeChanged' };
             showToast(t(keys[reason] || 'directFiles.metadataPending'), 'error');
         }
         async function _sendBrowserDmAttachment(blob, metadata, target) {
@@ -10012,7 +10014,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     const resolveDirectPeer = async peer => {
                         const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root, { fresh: true });
                         if (signer?.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return null;
-                        return { version: 1, principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
+                        return { version: 1, resumeVersion: signer.direct_file_resume_v, principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
                     };
                     _browserDirectControls = createDirectFileDmTransport({
                         getContext: directContext, store: directStore,
@@ -10174,7 +10176,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // R107: publish this device's DM signer identity so peers can
                     // verify our DMs really came from us.
                     _refreshDirectFileCapability = () => {
-                        if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFilePreview && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0 }).catch(() => {});
+                        if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFilePreview && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
+                            directFileResumeVersion: 1 }).catch(() => {});
                     };
                     _refreshDirectFileCapability();
                     _podDmEngine = webDm;

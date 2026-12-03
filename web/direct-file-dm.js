@@ -68,7 +68,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
                 if (!current() || row?.text !== text) return refused();
                 if (row.state === 'submitted') return { accepted: true, id: control.eventId };
                 const peer = await resolvePeer(control.to.webId);
-                if (!current() || peer?.version !== 1 || !publicKey(peer.pub)
+                if (!current() || peer?.version !== 1 || control.v === 2 && peer.resumeVersion !== 1 || !publicKey(peer.pub)
                     || !sameFilePrincipal(control.to, peer.principal)) return refused();
                 let job = await outbox.find(control.eventId);
                 if (!current()) return refused();
@@ -93,14 +93,14 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         sending.set(key, { text, promise }); return promise;
     }
     async function persist(packet) {
-        const ctx = context(packet?.current), control = decodeDirectFileControl(packet?.text, { now: now() });
+        const ctx = context(packet?.current), control = decodeDirectFileControl(packet?.text, { now: now(), allowExpired: true });
         if (!ctx || !control || packet.messageId !== control.eventId || !sameFilePrincipal(control.to, ctx.self)
             || !sameFilePrincipal(control.from, packet.authenticatedFrom) || !isPeerAllowed(control.from.webId)) return false;
         const current = () => ctx.current() && isPeerAllowed(control.from.webId);
         try {
             if (control.conversationId !== await directFileConversation(control.from, ctx.self) || !current()
-                || encodeDirectFileControl(control, { now: now() }) !== packet.text) return false;
-            await store.receiveControl(packet.text, { self: ctx.self, authenticatedFrom: packet.authenticatedFrom, receiveId: packet.receiveId, current });
+                || encodeDirectFileControl(control, { now: now(), allowExpired: true }) !== packet.text) return false;
+            await store.receiveControl(packet.text, { self: ctx.self, authenticatedFrom: packet.authenticatedFrom, receiveId: packet.receiveId, current, allowExpired: true });
             return current();
         } catch { return false; }
     }
@@ -112,8 +112,11 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
             if (!ctx.current()) return false;
             if (!row) return true; // An ordinary recovered DM, not a file control.
             if (packet.text ? row.text !== packet.text : row.state === 'pending' && row.receiveId !== packet.receiveId) return false;
+            const control = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
+            if (!control) return false;
             await store.ready(scope, row.id, ctx.current);
             if (!ctx.current()) return false;
+            if (control.expiresAt <= now()) { await store.applied(scope, row.id, ctx.current); return ctx.current(); }
             for (const listener of subscribers) { try { Promise.resolve(listener()).catch(() => {}); } catch { /* Durable inbox owns retry. */ } }
             return true;
         } catch { return false; }
@@ -121,6 +124,13 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
     async function pending() {
         const ctx = context(); if (!ctx) return [];
         const rows = await store.incoming(ctx.self, ctx.current);
+        if (!ctx.current()) return [];
+        // A ready control already crossed the durable receive/ratchet boundary.
+        // Consume aged metadata without asking a new session to apply old SDP.
+        for (const row of rows.filter(item => item.state === 'ready')) {
+            const control = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
+            if (control && control.expiresAt <= now()) { await store.applied(row.scope, row.id, ctx.current); row.state = 'applied'; }
+        }
         if (!ctx.current()) return [];
         return rows.filter(row => row.state === 'ready').flatMap(row => {
             const control = decodeDirectFileControl(row.text, { now: now() });

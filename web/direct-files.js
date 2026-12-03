@@ -8,6 +8,7 @@ import { verifyDirectFile } from './direct-file-frames.js';
 import { recoverDirectFileRecord, directFileHistoryMatches } from './direct-file-records.js';
 import { sanitizeFilename } from './e2e-secondary.js';
 import { directHistorySource, canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
+import { createDirectFileReconnect } from './direct-file-reconnect.js';
 
 const complete = new Set(['saved', 'delivered', 'declined', 'cancelled', 'expired', 'interrupted']);
 export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
@@ -95,16 +96,40 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!await writeHistory(entry, blob, current)) throw Error('Direct file history not committed');
         return { committed: true, transferId: offer.transferId, offerEventId: offer.eventId, sessionId, digest: offer.file.digest, size: offer.file.size };
     }
+    function installSession(entry, resume = null, active = () => true) {
+        const current = () => validEntry(entry) && getContext()?.historyEnabled === true && active();
+        entry.session = sessionFactory({ offer: entry.offer, self: entry.ctx.self, authenticatedFrom: entry.offer.from, current, now, PC, rtcConfiguration, resume,
+            publish: entry.publisher.publish, journal: store.checkpoints,
+            loadSource: async ({ current: live }) => (await readSource(entry.offer.transferId, { current: live }))?.blob,
+            commitReceived: data => commitReceive(entry, data),
+            onState: state => {
+                entry.state = state;
+                if (state.delivered && !entry.historySaved) finishHistory(entry);
+                notify();
+            },
+        });
+        entry.state = entry.session.snapshot(); return entry.session;
+    }
+    function reconnect(entry) {
+        if (!entry.reconnect) entry.reconnect = createDirectFileReconnect({ offer: entry.offer, self: entry.ctx.self, store,
+            publish: entry.publisher.publish, resolvePeer, now,
+            current: () => validEntry(entry) && getContext()?.historyEnabled === true,
+            canNegotiate: () => !['saved', 'delivered', 'cancelled', 'declined', 'expired'].includes(entry.state.phase),
+            loadSource: async ({ current }) => (await readSource(entry.offer.transferId, { current }))?.blob,
+            stopSession: () => detachSession(entry), installSession: (resume, current) => installSession(entry, resume, current),
+            onStatus: phase => { if (phase) entry.state = { ...entry.state, phase, disposed: false }; notify(); },
+        });
+        return entry.reconnect;
+    }
     function createEntry(offer, ctx, recovered = null) {
         const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from;
         const entry = { offer, ctx, peer, scope: directFileScope(ctx.self, peer), state: recovered,
             historySaved: recovered?.historySaved === true, issued: new Set(), ownControls: [], sourceAvailable: false, retainedSource: false, busy: false, checkpoint: null };
-        const current = () => validEntry(entry) && getContext()?.historyEnabled === true;
         entry.publisher = createDirectFileOutbox({ store, now,
             getContext: () => ({ ready: validEntry(entry), self: ctx.self, peer, epoch: ctx.epoch, peerVersion: 1 }),
             sendProtected: transport.sendProtected,
             authorize: control => {
-                if (entry.session?.authorizes(control)) return true;
+                if (entry.session?.authorizes(control) || entry.reconnect?.authorizes(control)) return true;
                 if (!validEntry(entry) || control.offerEventId !== offer.eventId || control.transferId !== offer.transferId
                     || !sameFilePrincipal(control.from, ctx.self) || !sameFilePrincipal(control.to, peer)) return false;
                 const known = entry.issued.has(control.eventId) || entry.ownControls.some(row => row.id === control.eventId && row.text === encodeDirectFileControl(control, { now: now() }));
@@ -113,17 +138,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
             },
         });
         if (!recovered || !complete.has(recovered.phase)) {
-            entry.session = sessionFactory({ offer, self: ctx.self, authenticatedFrom: offer.from, current, now, PC, rtcConfiguration,
-                publish: entry.publisher.publish, journal: store.checkpoints,
-                loadSource: async ({ current: active }) => (await readSource(offer.transferId, { current: active }))?.blob,
-                commitReceived: data => commitReceive(entry, data),
-                onState: state => {
-                    entry.state = state;
-                    if (state.delivered && !entry.historySaved) finishHistory(entry);
-                    notify();
-                },
-            });
-            entry.state = entry.session.snapshot();
+            installSession(entry);
         }
         entries.set(offer.transferId, entry); return entry;
     }
@@ -169,6 +184,10 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         }
         if (!entry || !validEntry(entry) || !sameFilePrincipal(entry.peer, from)) return false;
         if (control.kind === 'offer') return control.eventId === entry.offer.eventId;
+        if (control.v === 2) {
+            if (['saved', 'delivered', 'cancelled', 'declined', 'expired'].includes(entry.state.phase)) return true;
+            return reconnect(entry).receive(control, from);
+        }
         if (entry.session) await entry.session.receive(control, from);
         else {
             const prior = entry.state, current = () => validEntry(entry) && entry.state === prior;
@@ -242,6 +261,13 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (name === 'accept' && typeof PC !== 'function') return { ok: false, reason: 'unsupported' };
         entry.jobs = (entry.jobs || 0) + 1; entry.busy = true; notify();
         try {
+            if (name === 'resume') {
+                if (!getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
+                if (typeof PC !== 'function') return { ok: false, reason: 'unsupported' };
+                if (entry.state.role !== 'recipient' || !entry.state.sessionId || !['interrupted', 'failed'].includes(entry.state.phase)) return { ok: false, reason: 'unavailable' };
+                return await reconnect(entry).request();
+            }
+            if (name === 'checkpoint' || name === 'cancel' && !entry.session) { entry.reconnect?.dispose(); entry.reconnect = null; }
             if (name === 'history') return { ok: await finishHistory(entry) };
             if (name === 'checkpoint') {
                 if (!getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
@@ -260,6 +286,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 return pending ? recoveredReceipt(entry) : { ok: true };
             }
             if (name === 'retry') {
+                if (entry.reconnect?.snapshot().reconnectPending) return await entry.reconnect.retry();
                 if (entry.state.receiptPending && entry.session) return { ok: await entry.session.retryReceipt() };
                 if (entry.state.phase === 'waiting-storage' && entry.session) return { ok: await entry.session.retryCommit() };
                 if (entry.state.endPending && entry.session) return { ok: await entry.session[entry.state.phase === 'declined' ? 'decline' : 'cancel']() };
@@ -274,7 +301,9 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 return { ok: false, reason: 'interrupted' };
             }
             if (entry.session && ['accept', 'decline', 'cancel'].includes(name)) {
-                const ok = await entry.session[name](); return { ok, reason: ok ? null : entry.session.snapshot().checkpointIssue || 'metadata_unconfirmed' };
+                const session = entry.session, ok = await session[name]();
+                if (name === 'cancel' && ok) { entry.reconnect?.dispose(); entry.reconnect = null; }
+                return { ok, reason: ok ? null : session.snapshot().checkpointIssue || 'metadata_unconfirmed' };
             }
             if (['cancel', 'decline'].includes(name) && !['saved', 'delivered'].includes(entry.state.phase)) {
                 const stamp = now(), control = directFileControl({ v: 1, kind: name, eventId: crypto.randomUUID(), transferId: id,
@@ -308,15 +337,20 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         checkpointPresent: entry.session ? entry.state.checkpointPresent === true : !!entry.checkpoint,
         checkpointBytes: entry.session ? entry.state.checkpointBytes || 0 : entry.checkpoint?.bytes || 0,
         checkpointComplete: entry.session ? entry.state.checkpointComplete === true : entry.checkpoint?.complete === true,
-        checkpointDamaged: !!entry.checkpoint?.damaged, liveSession: !!entry.session && !entry.state.disposed }; }
+        checkpointDamaged: !!entry.checkpoint?.damaged, liveSession: !!entry.session && !entry.state.disposed,
+        ...(entry.reconnect?.snapshot() || {}) }; }
     async function discardCheckpoint(id, { current: callerCurrent = () => true } = {}) {
         const entry = entries.get(id), current = () => validEntry(entry) && callerCurrent();
-        if (!current() || entry.busy || entry.state.role !== 'recipient' || ['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(entry.state.phase) && entry.session && !entry.state.disposed) return { ok: false, reason: 'unavailable' };
+        if (!current() || entry.busy || entry.state.endPending || entry.state.receiptPending || entry.state.role !== 'recipient'
+            || ['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(entry.state.phase) && entry.session && !entry.state.disposed) return { ok: false, reason: 'unavailable' };
         entry.busy = true; entry.removingSource = true; notify();
         try {
+            entry.reconnect?.dispose(); entry.reconnect = null;
             detachSession(entry);
             await store.checkpoints.drop({ offer: entry.offer, self: entry.ctx.self, sessionId: entry.state.sessionId, current });
-            entry.checkpoint = null; return { ok: current() };
+            entry.checkpoint = null;
+            if (entry.state.phase === 'waiting-reconnect') entry.state = { ...entry.state, phase: 'interrupted' };
+            return { ok: current() };
         } catch { return { ok: false, reason: 'checkpoint_failed' }; }
         finally { entry.busy = false; entry.removingSource = false; notify(); }
     }
@@ -370,11 +404,14 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!unsubscribe) unsubscribe = transport.subscribe(() => drain());
         if (!timer) timer = setInterval(() => {
             for (const entry of entries.values()) {
+                entry.reconnect?.tick();
                 if (!validEntry(entry)) entry.session?.dispose();
                 else if (entry.offer.expiresAt <= now() && !['saved', 'delivered', 'declined', 'cancelled', 'expired'].includes(entry.state.phase)) {
+                    entry.reconnect?.dispose(); entry.reconnect = null;
                     detachSession(entry); entry.state = { ...entry.state, phase: 'expired' }; notify();
                 }
-                else if (!getContext()?.historyEnabled && ['connecting', 'transferring', 'verifying', 'waiting-storage', 'awaiting-receipt'].includes(entry.state.phase)) {
+                else if (!getContext()?.historyEnabled && ['connecting', 'transferring', 'verifying', 'waiting-storage', 'awaiting-receipt', 'waiting-reconnect'].includes(entry.state.phase)) {
+                    entry.reconnect?.dispose(); entry.reconnect = null;
                     detachSession(entry); entry.state = { ...entry.state, phase: 'interrupted' }; notify();
                 }
             }
@@ -384,7 +421,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     }
     function stop() {
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null;
-        for (const entry of entries.values()) entry.session?.dispose(); entries.clear(); restores.clear(); starting = null; notify();
+        for (const entry of entries.values()) { entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); starting = null; notify();
     }
     return { start, stop, send, action, resend, restorePeer, readSource, releaseSource, reselect, discardCheckpoint, usage, drain, available: capable, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)

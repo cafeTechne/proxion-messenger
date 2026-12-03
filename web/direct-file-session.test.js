@@ -3,6 +3,7 @@ import { createDirectFileSession, DIRECT_BUFFER_BYTES, DIRECT_CANDIDATE_LIMIT, D
 import { DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
 import { directFileControl } from './direct-file-protocol.js';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
+import { resumeFixture } from './scripts/direct-file-resume-fixtures.mjs';
 
 class Channel extends EventTarget {
     constructor(label, options = {}) {
@@ -63,6 +64,58 @@ const checkpointJournal = () => ({
     begin: vi.fn(async () => ({ bytes: 0, ended: false })),
     append: vi.fn(async ({ offer: value }) => ({ bytes: value.file.size, ended: false })),
     finish: vi.fn(async ({ offer: value }) => ({ bytes: value.file.size, ended: true })), drop: vi.fn(async () => true),
+});
+
+describe('fresh connections for retained file prefixes', () => {
+    it('sends only a fresh end when the recipient retained every byte but lost the previous end frame', async () => {
+        const f = await resumeFixture({ chunks: 2, size: 2 * DIRECT_CHUNK_BYTES }), request = await f.request(), ack = f.response(request);
+        const h = await setup({ offer: f.value, blob: f.blob, resume: { request, ack } }); await h.session.startResume();
+        await h.session.receive(h.inbound('resume-signal', { v: 2, resumeEventId: request.eventId, ackEventId: ack.eventId, expiresAt: now + 120000,
+            signal: { kind: 'description', type: 'answer', sdp } }), bob);
+        h.pcs[0].channel.open(); await wait(() => h.session.snapshot().phase === 'awaiting-receipt');
+        expect(h.pcs[0].channel.sent).toHaveLength(1); expect(JSON.parse(h.pcs[0].channel.sent[0])).toMatchObject({ kind: 'end', v: 2 });
+    });
+    it('publishes short-lived generation-bound signaling and sends only missing global chunk indices', async () => {
+        const f = await resumeFixture(), request = await f.request(), ack = f.response(request), h = await setup({ offer: f.value, blob: f.blob, resume: { request, ack } });
+        expect(await h.session.startResume()).toBe(true);
+        expect(h.publish.mock.calls[0][0]).toMatchObject({ v: 2, kind: 'resume-signal', resumeEventId: request.eventId, ackEventId: ack.eventId });
+        expect(h.publish.mock.calls[0][0].expiresAt - h.publish.mock.calls[0][0].createdAt).toBeLessThanOrEqual(120000);
+        const answer = h.inbound('resume-signal', { v: 2, resumeEventId: request.eventId, ackEventId: ack.eventId,
+            expiresAt: now + 120000, signal: { kind: 'description', type: 'answer', sdp } });
+        expect(await h.session.receive(answer, bob)).toBe(true); h.pcs[0].channel.open(); await wait(() => h.session.snapshot().phase === 'awaiting-receipt');
+        const frames = h.pcs[0].channel.sent.filter(value => value instanceof ArrayBuffer);
+        expect(frames.map(frame => new DataView(frame).getUint32(4))).toEqual([1, 2]);
+        expect(frames.reduce((sum, frame) => sum + frame.byteLength - 12, 0)).toBe(f.value.file.size - request.bytes);
+        expect(JSON.parse(h.pcs[0].channel.sent.at(-1))).toMatchObject({ v: 2, resumeEventId: request.eventId, ackEventId: ack.eventId });
+        expect(h.session.snapshot().delivered).toBe(false);
+    });
+    it('assembles retained and missing bytes before committing one exact original-session receipt', async () => {
+        const f = await resumeFixture(), request = await f.request(), ack = f.response(request), resume = { request, ack, prefix: f.blob.slice(0, request.bytes) };
+        const h = await setup({ self: bob, offer: f.value, resume }); expect(await h.session.startResume()).toBe(true);
+        expect(await h.session.receive(h.inbound('resume-signal', { v: 2, resumeEventId: request.eventId, ackEventId: ack.eventId, expiresAt: now + 120000,
+            signal: { kind: 'description', type: 'offer', sdp } }), alice)).toBe(true);
+        const channel = new Channel(`proxion-direct-file-v2:${f.value.transferId}:${request.sessionId}:${ack.eventId}`, { protocol: 'proxion-direct-file-v2' });
+        h.pcs[0].ondatachannel({ channel }); channel.open();
+        for (let index = 1; index * DIRECT_CHUNK_BYTES < f.bytes.length; index++) channel.fire('message', encodeDirectFileChunk(index, f.bytes.subarray(index * DIRECT_CHUNK_BYTES, (index + 1) * DIRECT_CHUNK_BYTES)));
+        channel.fire('message', encodeDirectFileEnd(f.value, request.sessionId, { resumeEventId: request.eventId, ackEventId: ack.eventId }));
+        await wait(() => h.session.snapshot().received && !h.session.snapshot().receiptPending);
+        expect(await h.commit.mock.calls[0][0].blob.arrayBuffer()).toEqual(f.bytes.buffer);
+        const receipts = h.publish.mock.calls.map(([value]) => value).filter(value => value.kind === 'receipt');
+        expect(receipts).toHaveLength(1); expect(receipts[0]).toMatchObject({ v: 1, sessionId: f.accept.sessionId, digest: f.value.file.digest, size: f.value.file.size });
+    });
+    it('refuses old SDP and mismatched generation signals before touching the fresh connection', async () => {
+        const f = await resumeFixture(), request = await f.request(), ack = f.response(request), h = await setup({ self: bob, offer: f.value,
+            resume: { request, ack, prefix: f.blob.slice(0, request.bytes) } }); await h.session.startResume();
+        expect(await h.session.receive(h.inbound('signal', { signal: { kind: 'description', type: 'offer', sdp } }), alice)).toBe(false);
+        expect(await h.session.receive(h.inbound('resume-signal', { v: 2, resumeEventId: request.eventId, ackEventId: uuid(99), expiresAt: now + 120000,
+            signal: { kind: 'description', type: 'offer', sdp } }), alice)).toBe(false);
+        expect(h.pcs[0].log).toEqual([]); expect(h.pcs).toHaveLength(1);
+    });
+    it('does not create a connection for a damaged retained prefix', async () => {
+        const f = await resumeFixture(), request = await f.request(), ack = f.response(request), h = await setup({ self: bob, offer: f.value,
+            resume: { request, ack, prefix: new Blob([new Uint8Array(request.bytes)]) } });
+        expect(await h.session.startResume()).toBe(false); expect(h.pcs).toHaveLength(0); expect(h.commit).not.toHaveBeenCalled();
+    });
 });
 
 describe('durable receive barriers', () => {

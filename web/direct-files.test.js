@@ -32,6 +32,8 @@ async function fixture(self = alice, { PC = class {} } = {}) {
         const { offer: value } = options, sender = value.from.webId === self.webId;
         let state = { offer: value, self, peer: sender ? value.to : value.from, role: sender ? 'sender' : 'recipient', phase: 'waiting-peer',
             metadataSubmitted: false, bytes: 0, sessionId: null, delivered: false, received: false, events: [] };
+        if (options.resume) state = { ...state, phase: 'connecting', bytes: options.resume.request.bytes, sessionId: options.resume.request.sessionId,
+            checkpointPresent: !sender, checkpointBytes: options.resume.request.bytes, connection: { resumeEventId: options.resume.request.eventId, ackEventId: options.resume.ack.eventId } };
         const issued = new Set(), emit = extra => { state = { ...state, ...extra }; options.onState(state); };
         const session = { options, snapshot: () => state, authorizes: control => issued.has(control.eventId),
             announce: async () => { const result = await options.publish(value); if (result.ok) emit({ metadataSubmitted: true }); return result.ok; },
@@ -40,13 +42,14 @@ async function fixture(self = alice, { PC = class {} } = {}) {
             receive: async control => { emit({ events: [...state.events, control.eventId] }); return true; },
             dispose: vi.fn(() => { emit({ disposed: true }); }), emit,
             retryCommit: vi.fn(async () => true), retryReceipt: vi.fn(async () => true),
+            startResume: vi.fn(async () => true),
         };
         sessions.push(session); return session;
     }
     const onMessage = vi.fn(), onOffer = vi.fn();
     const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled }),
         store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer,
-        resolvePeer: async peerWebId => ({ version: peerVersion, principal: peerWebId === bob.webId ? bob : alice }) });
+        resolvePeer: async peerWebId => ({ version: peerVersion, resumeVersion: 1, principal: peerWebId === bob.webId ? bob : alice }) });
     live.push(service);
     async function incoming(control) {
         const row = await store.receiveControl(encodeDirectFileControl(control, { now }), { self, authenticatedFrom: control.from, receiveId: 'a'.repeat(64) });
@@ -66,6 +69,24 @@ async function checkpointFixture({ complete = true } = {}) {
     return { ...h, value, accept, options, item: () => h.service.list(alice.webId).find(item => item.offer.transferId === value.transferId) };
 }
 describe('application checkpoint recovery', () => {
+    it('installs a resumed session only after an authenticated matching acknowledgement and preserves the original transfer identity', async () => {
+        const h = await checkpointFixture({ complete: false }); expect((await h.service.action(h.value.transferId, 'resume')).ok).toBe(true);
+        const request = decodeDirectFileControl(h.sent[0].text); expect(request).toMatchObject({ kind: 'resume', v: 2, sessionId: h.accept.sessionId });
+        expect(h.service.list(alice.webId)[0]).toMatchObject({ phase: 'waiting-reconnect', checkpointPresent: true });
+        const ack = control(h.value, 'resume-accept', { v: 2, sessionId: request.sessionId, eventId: uuid(155), attempt: request.attempt,
+            resumeEventId: request.eventId, bytes: request.bytes, prefixDigest: request.prefixDigest, expiresAt: request.expiresAt });
+        await h.incoming(ack);
+        expect(h.sessions.at(-1).options.resume).toMatchObject({ request, ack }); expect(h.sessions.at(-1).startResume).toHaveBeenCalledTimes(1);
+        expect(h.service.list(alice.webId)[0]).toMatchObject({ phase: 'connecting', sessionId: h.accept.sessionId });
+        expect((await h.store.outgoingTo(bob, alice.webId)).filter(row => row.kind === 'accept')).toHaveLength(1); expect(h.records.size).toBe(0);
+    });
+    it('preserves the pending end-control owner instead of discarding its checkpoint', async () => {
+        const h = await fixture(bob), value = await offer(), accept = control(value, 'accept', { sessionId: uuid(44) });
+        await h.incoming(value); await h.store.checkpoints.begin({ offer: value, self: bob, accept });
+        h.sessions[0].emit({ phase: 'cancelled', sessionId: accept.sessionId, checkpointPresent: true, endPending: true });
+        expect((await h.service.discardCheckpoint(value.transferId)).reason).toBe('unavailable');
+        expect(await h.store.checkpoints.info({ offer: value, self: bob })).not.toBe(null); expect(h.sessions[0].dispose).not.toHaveBeenCalled();
+    });
     it('keeps a damaged checkpoint visible for explicit cleanup instead of aborting conversation restoration', async () => {
         const h = await checkpointFixture(); h.store.checkpoints.info = vi.fn(async () => { throw Object.assign(Error('Damaged cursor'), { code: 'checkpoint_corrupt' }); });
         h.service.stop(); expect(await h.service.restorePeer(alice.webId)).toBe(true);

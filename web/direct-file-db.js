@@ -1,6 +1,6 @@
 // Shared additive schema for sources, protected controls and receive checkpoints.
 export const DIRECT_FILE_DATABASE = 'proxion-direct-files-v1';
-export const DIRECT_FILE_DB_VERSION = 3;
+export const DIRECT_FILE_DB_VERSION = 4;
 export const DIRECT_CONTROL_LIMIT = 128;
 export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
     if (!current() || !dbApi) throw Error('Direct file storage unavailable');
@@ -17,6 +17,7 @@ export async function directFileTransaction(dbApi, tables, mode, work, current =
                 const checkpoints = database.createObjectStore('checkpoints', { keyPath: 'key' }); checkpoints.createIndex('scope', 'scope'); checkpoints.createIndex('owner', 'owner');
             }
             if (!database.objectStoreNames.contains('checkpoint_chunks')) database.createObjectStore('checkpoint_chunks', { keyPath: 'key' }).createIndex('transfer', 'transfer');
+            if (!database.objectStoreNames.contains('reconnects')) database.createObjectStore('reconnects', { keyPath: 'key' }).createIndex('transfer', 'transfer');
         };
         request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
         request.onerror = () => reject(request.error);

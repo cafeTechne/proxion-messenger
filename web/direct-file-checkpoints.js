@@ -2,7 +2,7 @@
 // digest detects local damage; only the complete manifest verifies file content.
 import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
 import { directFileControl, directFilePrincipal, directFileScope, sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, directFileId, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
-import { DIRECT_CHUNK_BYTES, decodeDirectFileChunk, validDirectFileEnd, verifyDirectFile } from './direct-file-frames.js';
+import { DIRECT_CHUNK_BYTES, decodeDirectFileChunk, validDirectFileEnd, verifyDirectFile, sameDirectFileGeneration } from './direct-file-frames.js';
 
 export const DIRECT_CHECKPOINT_SCOPE_LIMIT = 2;
 export const DIRECT_CHECKPOINT_OWNER_LIMIT = 8;
@@ -78,12 +78,12 @@ export function createDirectFileCheckpoints({ dbApi = globalThis.indexedDB } = {
         const b = binding(offer, self, current);
         return run('readonly', (stores, finish, fail) => owned(stores, b, finish, fail), current);
     }
-    async function append({ offer, self, sessionId, frame, current = () => true }) {
+    async function append({ offer, self, sessionId, frame, generation = null, current = () => true }) {
         const b = binding(offer, self, current), chunk = decodeDirectFileChunk(frame);
         if (!directFileControl(offer) || !chunk || !directFileId(sessionId) || chunk.index >= MAX_CHUNKS || chunk.bytes.byteLength !== Math.min(DIRECT_CHUNK_BYTES, b.offer.file.size - chunk.index * DIRECT_CHUNK_BYTES)) throw Error('Invalid checkpoint chunk');
         const hash = await digest(chunk.bytes); if (!current()) throw Error('Checkpoint context changed');
         return run('readwrite', (stores, finish, fail) => owned(stores, b, header => {
-            if (!header || header.sessionId !== sessionId || header.ended || chunk.index > header.chunks) { fail(Error('Checkpoint session or sequence changed')); return; }
+            if (!header || header.sessionId !== sessionId || header.ended || chunk.index > header.chunks || !sameDirectFileGeneration(header.generation, generation)) { fail(Error('Checkpoint session or sequence changed')); return; }
             const key = JSON.stringify([b.scope, b.offer.transferId, sessionId, chunk.index]);
             if (chunk.index < header.chunks) {
                 const request = stores.checkpoint_chunks.get(key);
@@ -120,13 +120,13 @@ export function createDirectFileCheckpoints({ dbApi = globalThis.indexedDB } = {
         if (!current()) throw Error('Checkpoint context changed');
         return { ...header, blob, prefixDigest, complete: header.ended };
     }
-    async function seal({ offer, self, sessionId, end, current = () => true }) {
+    async function seal({ offer, self, sessionId, end, generation = null, current = () => true }) {
         const b = binding(offer, self, current);
-        if (!validDirectFileEnd(end, b.offer, sessionId)) throw Error('Invalid checkpoint end');
+        if (!validDirectFileEnd(end, b.offer, sessionId, generation)) throw Error('Invalid checkpoint end');
         const saved = await load({ offer, self, current });
-        if (!saved || saved.sessionId !== sessionId || saved.bytes !== b.offer.file.size || !await verifyDirectFile(saved.blob, b.offer.file, current)) throw Error('Incomplete checkpoint file');
+        if (!saved || saved.sessionId !== sessionId || !sameDirectFileGeneration(saved.generation, generation) || saved.bytes !== b.offer.file.size || !await verifyDirectFile(saved.blob, b.offer.file, current)) throw Error('Incomplete checkpoint file');
         return run('readwrite', (stores, done, fail) => owned(stores, b, header => {
-            if (!header || header.sessionId !== sessionId || header.bytes !== saved.bytes || header.chunks !== saved.chunks) { fail(Error('Checkpoint changed before finish')); return; }
+            if (!header || header.sessionId !== sessionId || header.bytes !== saved.bytes || header.chunks !== saved.chunks || !sameDirectFileGeneration(header.generation, generation)) { fail(Error('Checkpoint changed before finish')); return; }
             const next = { ...header, ended: true }; stores.checkpoints.put(next); done(next);
         }, fail), current);
     }

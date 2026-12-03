@@ -171,8 +171,8 @@ Unsupported peers get a visible explanation with no automatic legacy upload.
 
 Keep the prototype opt-in while milestone 3 addresses accepted-session resume,
 source retention and recovery. Unaccepted offers and completed files survive
-reload. Complete received checkpoints can finish saving locally; a partially
-received interrupted connection still requires an explicit fresh send.
+reload. Complete received checkpoints can finish saving locally; an interrupted
+recipient can explicitly resume its retained prefix over a fresh connection.
 Normal release builds retain existing composers, legacy reads and prepared sends.
 
 ### 3. Resume and source retention
@@ -182,15 +182,17 @@ implements verified history sources, exact-file reselection, explicit extra-copy
 removal, scoped cache usage and atomic source/offer admission. Milestone 3 remains
 in progress. Durable receive checkpoints also retain prefixes and fully received
 files awaiting local save. Quotas, explicit discard and damaged-cursor cleanup
-preserve separate control authority. Continue with authenticated reconnect
-generations, missing-range resume and bounded journal compaction before claiming
-accepted-session resume.
+preserve separate control authority. Explicit authenticated reconnect now sends
+only the missing tail while preserving the original offer and accepted session.
+Continue with bounded journal retirement/compaction and source availability.
 
-- [ ] Persist source ownership, verified chunk ranges and receipts. Define quota,
+- [x] Persist source ownership, verified receive prefixes and receipts. Define quota,
   eviction and file-reselection behavior for each supported browser.
-- [ ] Recover from reload, dropped connections and lost acknowledgements without
+- [x] Recover explicitly from reload, dropped connections and lost acknowledgements without
   repeating ratchet advancement or recording a second delivered attachment.
-- [ ] Resume missing bytes and refuse changed files or mismatched receipts.
+- [x] Resume a contiguous missing tail and refuse changed files or mismatched receipts.
+- [ ] Retire and compact bounded control journals while preserving pending prepared
+  sends, ratchet recovery and replay evidence.
 - [ ] Add optional recipient source leases and failover after explicit consent,
   with bounded connections and local retention controls.
 
