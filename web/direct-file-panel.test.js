@@ -39,6 +39,8 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         await h.compact.click(); h.flush(); expect(h.confirmCompact).toHaveBeenCalledOnce(); expect(h.service.compact).toHaveBeenCalledWith('bob', expect.objectContaining({ current: expect.any(Function) }));
         expect(h.onCompacted).toHaveBeenCalledWith({ ok: true, archived: 1 }); expect(h.root.children[0]).toBe(card);
         h.confirmCompact.mockResolvedValue(false); await h.compact.click(); expect(h.service.compact).toHaveBeenCalledTimes(1);
+        h.data.bob[0].journalBusy = true; h.panel.refresh(); h.flush();
+        expect(h.button('cancel').disabled).toBe(true); expect(h.button('cancel').getAttribute('aria-disabled')).toBe('true');
     });
     it('keeps delayed compaction confirmation scoped to its initiating view and removes listeners on destroy', async () => {
         const h = fixture(); await h.panel.changed(); h.flush(); let resolve;

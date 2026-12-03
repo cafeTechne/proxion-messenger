@@ -364,7 +364,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         } catch { return null; }
     }
     function model(entry) { return { ...entry.state, historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
-        retainedSource: entry.retainedSource, archived: !!entry.archived, busy: entry.busy || maintenance.has(entry.peer.webId), savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
+        retainedSource: entry.retainedSource, archived: !!entry.archived, journalBusy: maintenance.has(entry.peer.webId), busy: entry.busy || maintenance.has(entry.peer.webId), savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
         checkpointPresent: entry.session ? entry.state.checkpointPresent === true : !!entry.checkpoint,
         checkpointBytes: entry.session ? entry.state.checkpointBytes || 0 : entry.checkpoint?.bytes || 0,
         checkpointComplete: entry.session ? entry.state.checkpointComplete === true : entry.checkpoint?.complete === true,

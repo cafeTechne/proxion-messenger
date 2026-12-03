@@ -95,7 +95,7 @@ describe('application journal cleanup ownership', () => {
         const cleaning = h.service.compact(bob.webId, { current: () => active }); await begun;
         expect((await h.service.send(bob.webId, file())).reason).toBe('journal_busy');
         expect((await h.service.action(value.transferId, 'cancel')).ok).toBe(false);
-        expect(h.service.list(bob.webId)[0].busy).toBe(true);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ busy: true, journalBusy: true });
         active = false; release(); expect(await cleaning).toMatchObject({ ok: false, reason: 'context_changed' });
         expect(h.service.list(bob.webId)[0].busy).toBe(false);
         expect(await h.store.control(directFileScope(alice, bob), value.eventId)).not.toBe(null);

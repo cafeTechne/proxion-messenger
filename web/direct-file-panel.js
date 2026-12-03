@@ -108,7 +108,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             for (const action of buttons) {
                 const button = row.buttons[action], focused = doc.activeElement === button;
                 button.hidden = !visible[action];
-                const busy = (item.busy || confirming.has(id)) && (action !== 'cancel' || item.removingSource === true);
+                const busy = item.journalBusy || (item.busy || confirming.has(id)) && (action !== 'cancel' || item.removingSource === true);
                 button.disabled = busy && !focused;
                 if (busy) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
                 if (focused && button.hidden) row.message.focus();
