@@ -343,8 +343,34 @@ The checkpoint also fixes orphan source admission, damaged-byte replacement and
 the reload-time Forward availability race. Confirmation, account/view changes,
 pending acknowledgements and concurrent cleanup/cancellation have executable
 guards. Evidence: [local source acceptance](acceptance/direct-file-recovery-2026-12-02.json).
-Milestone 3 remains in progress; partial receive checkpoints, reconnect generations,
-journal compaction and explicit source availability are next.
+Milestone 3 remained in progress at that checkpoint. The received-progress substep
+is recorded below; reconnect generations, journal compaction and explicit source
+availability remain open.
+
+## Milestone 3 received-progress checkpoint, December 3, 2026
+
+Durable receive checkpoints and local save recovery are verified through
+`49631af`. Added 42 frontend tests; all 3,839 pass in normal and shuffled order,
+with 70 optional skips. All 37 required browser cases have passing results through
+the groups and corrected full-case replays. Final desktop, 390-pixel touch and ACP
+UI journeys each audit 115 bounded encrypted controls with no attachment uploads
+or application page errors. Chromium-to-Firefox and ACP protected transport probes
+also use the durable store and pass.
+
+Chunks and progress commit together. A complete verified download can finish
+saving after local storage refusal and reload, then acknowledge the original
+session without retransmission. Partial bytes remain visibly unfinished.
+Confirmed discard preserves controls and saved files, including when a cursor is
+damaged. This fixes conversation restoration being suppressed by one invalid
+cursor and cleanup relying on that same damaged data. Checkpoints have separate
+per-contact and account/device limits; schema 3 preserves earlier journals.
+
+The acceptance record retains original failures, fixture corrections, exact
+source hashes and the raw-log archive:
+[received-progress acceptance](acceptance/direct-file-checkpoints-2026-12-03.json).
+Milestone 3 remains in progress. Next are authenticated reconnect generations,
+missing-range transfer resume and bounded journal compaction. The v1 wire schema
+and normal release route remain unchanged.
 
 ## References
 

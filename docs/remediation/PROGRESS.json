@@ -2262,7 +2262,9 @@
         "frontend_passed": 3839,
         "frontend_optional_skipped": 70,
         "required_browser_passed": 37,
-        "all_current_required_cases_passed": true
+        "all_current_required_cases_passed": true,
+        "product_commit": "49631af6d45c79fed9c854eaf3e60752685f4fba",
+        "record": "docs/acceptance/direct-file-checkpoints-2026-12-03.json"
       }
     }
   }

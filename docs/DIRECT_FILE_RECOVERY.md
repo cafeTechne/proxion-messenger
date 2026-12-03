@@ -184,3 +184,9 @@ physical device and live-provider signoff.
 The [December 2 local acceptance](acceptance/direct-file-recovery-2026-12-02.json)
 records source hashes, all completed checks, corrected-case replays and remaining
 milestone boundaries.
+
+The [December 3 received-progress acceptance](acceptance/direct-file-checkpoints-2026-12-03.json)
+records the checkpoint implementation at `49631af`: 42 added tests, 3,839 passing
+frontend tests in normal and shuffled order, all 37 required browser cases with
+passing results, and final desktop/mobile-width/ACP UI plus Firefox protected
+transport evidence. It retains the original failures and their full-case replays.
