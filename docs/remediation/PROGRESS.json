@@ -2205,7 +2205,9 @@
       "verified_source_commit": "6b3ce10db33de3091d49a1d8b94454fc27ad585e",
       "record": "docs/acceptance/direct-file-session-2026-12-02.json",
       "all_current_required_cases_passed": true,
-      "protected_controls": "implemented_shared_verification_in_progress"
+      "protected_controls": "completed_local",
+      "protected_control_commit": "d3a04094de1efe15048c0c71fbb6a951f7cbb642",
+      "protected_control_record": "docs/acceptance/direct-file-dm-2026-12-02.json"
     },
     "dm_contract": "docs/DIRECT_FILE_DM.md"
   }

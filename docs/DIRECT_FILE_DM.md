@@ -91,3 +91,7 @@ bind the capability advertisement to their readiness, display unavailable peers
 and pending states, and route supported browser DM files, voice notes, GIFs and
 forwarding through the new service. Keep old stored files and prepared legacy
 sends readable; do not select a hidden legacy upload for new direct transfers.
+
+The [December 2 protected-route acceptance](acceptance/direct-file-dm-2026-12-02.json)
+records source hashes, required browser results, provider/browser variants,
+fixture diagnostics and the remaining composer boundary.

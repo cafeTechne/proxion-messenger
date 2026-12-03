@@ -1,0 +1,208 @@
+{
+  "status": "completed_local",
+  "client_date": "2026-12-02",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-02T16:22:56.049553+00:00",
+  "product_commit": "d3a04094de1efe15048c0c71fbb6a951f7cbb642",
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_DM.md",
+  "completed_milestones": [
+    1
+  ],
+  "milestone_2_status": "in_progress",
+  "completed_substep": "Protected browser DM control adapter and real signed-in Solid transport journey",
+  "scope": [
+    "Typed metadata publication through a separately scoped durable encrypted DM outbox",
+    "Exact encrypted envelope custody across acknowledgement loss, failed local writes and sender reload",
+    "Verified primary-device incoming controls with durable pending/ready/applied journal and ratchet handoff",
+    "Explicit owner-published version/device discovery with ordinary capability advertisement still off",
+    "Actual signed-in Solid metadata/data-channel journey with exact local file/history commit and recipient reload"
+  ],
+  "tests": {
+    "frontend_passed": 3745,
+    "frontend_optional_skipped": 70,
+    "frontend_added_since_session_controller": 33,
+    "shuffled_seed": 93714,
+    "required_browser_passed": 36,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 19,
+      "cross_gateway": 8,
+      "native_references": 1,
+      "native_transfers": 1,
+      "native_combined": 1,
+      "pod_session": 6
+    },
+    "protected_transport_variants": [
+      "Chromium to Chromium on WAC",
+      "Chromium to Chromium on ACP",
+      "Chromium to Firefox on WAC"
+    ],
+    "maximum_file_bytes_tested": 2097152,
+    "final_targeted_journeys": [
+      "actual protected Solid route after reconnect cleanup change",
+      "ordinary browser DM, legacy files/voice and recovery after reconnect cleanup change"
+    ],
+    "quality_gates": [
+      "lint",
+      "i18n",
+      "authentication provenance",
+      "static build",
+      "inline styles",
+      "JavaScript colors",
+      "contrast"
+    ],
+    "existing_partial_locale_warnings": 11,
+    "firefox_local_provider_diagnostics_recorded": 6
+  },
+  "evidence": {
+    "frontend_verified": {
+      "path": "artifacts/direct-file-dm/frontend-verified.log",
+      "sha256": "4acf206f514390f2738465ad54a7289014574641ce64f3a9f64e007d7cda293e",
+      "bytes": 277
+    },
+    "frontend_shuffled_verified": {
+      "path": "artifacts/direct-file-dm/frontend-shuffled-verified.log",
+      "sha256": "b753ef1c3f160c0a6d7848fc2e13c65b231496875a9f5d6c88cfa179a5865510",
+      "bytes": 315
+    },
+    "ui": {
+      "path": "artifacts/direct-file-dm/ui.log",
+      "sha256": "9ca31d04b8dadf711d62f47eefba8d083db5f16b37bd399ec36368b395d9b231",
+      "bytes": 1051
+    },
+    "cross_gateway": {
+      "path": "artifacts/direct-file-dm/cross-gateway.log",
+      "sha256": "8471569b91a7394754c6d5b502da4c8088b95dc4521c24f26b56455e986c6cf2",
+      "bytes": 461
+    },
+    "native_references": {
+      "path": "artifacts/direct-file-dm/native-references.log",
+      "sha256": "c564f989178a55dc628eebe94a2e41680853daf7860e4ddcf7674649688461f8",
+      "bytes": 90
+    },
+    "native_transfers": {
+      "path": "artifacts/direct-file-dm/native-transfers.log",
+      "sha256": "2201daf8be9e9a642d5e5efbccac4a5af57aebddcc443b59177244affde1be60",
+      "bytes": 89
+    },
+    "native_combined": {
+      "path": "artifacts/direct-file-dm/native-combined.log",
+      "sha256": "0f4d75046186b2a72575a0542da412763fcea8fe3cc1cb23d4d26a43187257c0",
+      "bytes": 88
+    },
+    "pod_session": {
+      "path": "artifacts/direct-file-dm/pod-session.log",
+      "sha256": "041fe6af71b4755bcc25e73c3f89466d13828ec998a8d2278f2ebad642423af6",
+      "bytes": 356
+    },
+    "chromium_verified": {
+      "path": "artifacts/direct-file-dm/chromium-verified.log",
+      "sha256": "0c1ba51cc48955e373d2f14a100d07123c7a195d46ba2b62fb6b3077f41ce69d",
+      "bytes": 602
+    },
+    "acp_final": {
+      "path": "artifacts/direct-file-dm/acp-final.log",
+      "sha256": "0c1ba51cc48955e373d2f14a100d07123c7a195d46ba2b62fb6b3077f41ce69d",
+      "bytes": 602
+    },
+    "firefox_accepted": {
+      "path": "artifacts/direct-file-dm/firefox-accepted.log",
+      "sha256": "9d6501ddc5665fa6918376729d6f48b19e4ab18622bf5207388b9e4bac46192c",
+      "bytes": 1514
+    },
+    "existing_dm_verified": {
+      "path": "artifacts/direct-file-dm/existing-dm-verified.log",
+      "sha256": "40166ef7a09137f009cb54cfa85ad4a082fa424df13d1795deae8fe836e5b0c1",
+      "bytes": 2310
+    },
+    "i18n": {
+      "path": "artifacts/direct-file-dm/i18n.log",
+      "sha256": "69bf0f3cd01aa6d52fb23c384fe413f37ed1aa4b8adf6742f898e67625e641e7",
+      "bytes": 1123
+    },
+    "authn": {
+      "path": "artifacts/direct-file-dm/authn.log",
+      "sha256": "fd020667b5ef5dee954e1fa14f706d568c3684a7688bd98d48dd0b771d0bffb8",
+      "bytes": 58
+    },
+    "inline": {
+      "path": "artifacts/direct-file-dm/inline.log",
+      "sha256": "f9cfca83ab5fef284ba02d12a4bf53a3eff7ac94dceb16e4d4b2224122e0db7b",
+      "bytes": 89
+    },
+    "colors": {
+      "path": "artifacts/direct-file-dm/colors.log",
+      "sha256": "3ac51b57114f76ca749a30ca360ba9f6644d6b5e1a77574e2d0a57f3bc42468e",
+      "bytes": 50
+    },
+    "contrast": {
+      "path": "artifacts/direct-file-dm/contrast.log",
+      "sha256": "2f3bf555d8198955ddea3ed3c8b480a4215c1325958b9855a3a13b8bf7b52c50",
+      "bytes": 16506
+    },
+    "build_verified": {
+      "path": "artifacts/direct-file-dm/build-verified.log",
+      "sha256": "f7f888b54e7b940de9e0e4a08e94ec4ea8c175b35954d2adc0c0b20dcb5d4630",
+      "bytes": 81
+    },
+    "lint": {
+      "path": "artifacts/direct-file-dm/lint-verified.log",
+      "sha256": "408fabf930ea504e48bf0bdbe803226aa58080900666ec052c39cd7c05fd7461",
+      "bytes": 2403
+    }
+  },
+  "product_files_sha256": {
+    "web/direct-file-dm.js": "de1e8325177c778c3674274dc1b72e88651761a78b2d95191607a25399280312",
+    "web/direct-file-dm.test.js": "8038877763605db8980366a1c500a8d574a430b538ad725df3915121ed3f79ef",
+    "web/direct-file-store.js": "e462e7f7dbfe91c0cffacb1e0f3b2499d7511dc3d47af3e1498555780b78b6c5",
+    "web/direct-file-store.test.js": "0e4a814211c0bc096c7c1b9d521a1dae31ff5a7ec8d6fec44ce68e9edcbf35fd",
+    "web/dm-outbox.js": "41ec0574bf5a9afc49f99ef0babed5a9d363331a312be2484739b6c6752088bb",
+    "web/e2e.test.js": "677c1c98e0bf9735d90e55b818697a62cae735f8744c00d935ed370b436b17a3",
+    "web/eslint.config.mjs": "bd40d51f320dbf2f1a7c32ce40bdf8c4b7ed71e25ac3e17df5314fa47f29b64f",
+    "web/main.js": "07ee4766f968b74f611c5a463361ad91d7ab2f1b6bad1dafb0f76c24df139097",
+    "web/package.json": "3ebb4a4e37d56dec0b1109956062cd046b179422621cd25bd58562559862a6b9",
+    "web/pod.js": "8c20c4a9ed97f27072e0bd208e4250bbdc8e18c90ef621893b9c6bbdefff35c7",
+    "web/podio.js": "d2033591cd0043f121dd324d97fc15f54c7bab6256359cce710a0d14b7d0d7aa",
+    "web/podio.test.js": "f64e7d1681b7fbadc585f451569c9ca172714da807515880aecd760985f34bfa",
+    "web/scripts/run-smokes.mjs": "1fadc2f91affacf1e8e5e0e31db7fba6715f76e7edd7e71fcd5e9fcc4487d287",
+    "web/smoke_direct_file_dm.mjs": "841a42caca455a97fdc61779e356da25098b475cd37df0d90aec17d34352af25",
+    "web/sw-cache.test.js": "4fbdfd145800b1b083150d970f033b609f83aa89bb2d3ff91bb72a8004e3a326",
+    "web/sw.js": "cad39db552737adaf1ac20822bf5d5d8c67a7915a4b09e4bedff33b260304b04",
+    "web/webdm-controls.test.js": "6e81a005a945e1b6675fca4c24b9e6958511391c35b2bf8a8bdf8b755f0b105d",
+    "web/webdm.js": "dd30cb1a2694dcff89ced484109d6570ec89b797ac8ef569c436167aa2689199"
+  },
+  "fixes_confirmed": [
+    "Confirmed metadata frames remain retained until the typed outbox commits submission; retries after local acknowledgement-write failure do not encrypt or POST again.",
+    "Incoming controls cannot become chat, history, transcript or notification text. Readiness follows durable receipt and ratchet recovery.",
+    "A failed ready-state commit is recovered without decrypting a spent envelope again.",
+    "Concurrent ready notifications request another owner drain; applied records cannot revive and offer identity is immutable.",
+    "Schema version 2 preserves v1 sources and controls while adding a bounded device-owned inbox.",
+    "The private control outbox cleanup loop restarts with browser registration/reconnect."
+  ],
+  "limits": [
+    "Milestone 2 remains in progress. File-picker, offer/status/history/source UI, capability advertisement lifecycle and composer routing are not connected yet.",
+    "The protected transport is real application code over actual Solid-OIDC sessions and pod DM inboxes. Session creation/acceptance in this journey is a test driver, not the production attachment UI.",
+    "Normal clients do not advertise version-1 file readiness; the fixture explicitly advertises it only on its throwaway accounts. Current browser file sending still uses legacy attachment routes.",
+    "Persistent range resume, transfer-state restoration, user retention/reselection controls, alternative sources and full device-loss key/media recovery remain open.",
+    "Room/native/cross-mode version-1 file routing and physical iOS/macOS or separate-network/relay acceptance remain separate.",
+    "No production accounts, production pod writes, push or deployment. Local Community Solid Server behavior does not establish live solidcommunity.net provider signoff.",
+    "Firefox uses the local provider password/consent screens. Its expected HTTP-fixture session-cookie/font diagnostics are retained separately; unexpected application page exceptions still fail the journey."
+  ],
+  "initial_failures_retained": true,
+  "initial_runs": [
+    "The initial extracted fanout host fixture needed the new reserved-control predicate; the new runtime module also needed offline-shell registration. Final frontend and UI gates pass.",
+    "Seeded Node provider cookies were not accepted by Firefox, so its fixture now drives the actual local provider login and waits for application boot without awaiting across OIDC navigation.",
+    "Firefox BiDi does not expose request POST bodies. The fixture now audits authenticated fetch bodies while retaining network method/path inspection; the initial failed audit remains in logs.",
+    "Known local HTTP-provider cookie/font diagnostics are recorded separately from application exceptions rather than dropping the Firefox journey."
+  ],
+  "verification_notes": [
+    "All required groups passed. After the final web-only reconnect cleanup change, normal/shuffled frontend and actual protected/ordinary WebID DM journeys passed again.",
+    "The protected journey compares complete encrypted retry envelopes, verifies readable received file bytes after reload, and checks control IDs never enter DM history."
+  ],
+  "raw_archive": {
+    "path": "artifacts/direct-file-dm-d3a0409.tar.gz",
+    "sha256": "8319c4f9b5338da52f9d185a4ab602b7ad029fca33380230a64865193c5c2f88",
+    "bytes": 23036
+  }
+}

@@ -281,6 +281,24 @@ UI and composer routing still require implementation. Current attachment routes
 continue to use their existing storage behavior. Evidence and source hashes:
 [local session acceptance](acceptance/direct-file-session-2026-12-02.json).
 
+## Milestone 2 protected transport checkpoint, December 2, 2026
+
+The protected DM adapter and additive inbox migration are verified through
+`d3a0409`. Added 33 frontend tests. All 3,745 frontend tests pass in normal and
+shuffled order, with 70 optional skips. All 36 required browser cases pass,
+including the six signed-in Solid session cases and three native recovery tiers.
+
+The new route passes real Solid transport journeys in Chromium, Chromium-to-Firefox
+and ACP runs: exact encrypted retries after lost acknowledgement and sender reload,
+2 MiB device transfers, local history refusal/retry, recipient reload and bounded
+metadata without attachment-resource writes. Firefox's local-provider diagnostics
+are retained separately from application exceptions. Evidence and source hashes:
+[protected route acceptance](acceptance/direct-file-dm-2026-12-02.json).
+
+The production file picker and offer cards remain the next integration step.
+Capability advertisement stays off in ordinary clients until those controls are
+ready. Existing stored files and prepared legacy sends retain their current routes.
+
 ## References
 
 - [WebRTC data-channel API and flow control](https://www.w3.org/TR/webrtc/#rtcdatachannel)
