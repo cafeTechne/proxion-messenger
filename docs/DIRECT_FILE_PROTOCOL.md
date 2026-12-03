@@ -4,8 +4,8 @@ Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md), opt-in
 [browser composer](DIRECT_FILE_UI.md) and [local recovery](DIRECT_FILE_RECOVERY.md)
 implemented. The version-1 wire schema remains unchanged; explicit missing-tail
 resume uses the version-2 extension below. Normal release builds still use the
-legacy byte routes. Journal compaction and source availability remain milestone 3
-of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
+legacy byte routes. Confirmed journal compaction is implemented in local recovery;
+source availability remains milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
 
 ## Payload route audit
 
@@ -106,8 +106,8 @@ opening a connection. A consumed pair cannot be reopened after reload.
 
 The v1 completion receipt still binds the original accepted session and full file.
 Prepared controls retain exact ciphertext across retry. Obsolete controls cannot
-authorize a fresh connection; their cryptographic jobs are retained pending the
-separate journal-retirement design.
+authorize a fresh connection. Pending cryptographic jobs exclude their whole
+transfer from the [journal retirement](DIRECT_FILE_RECOVERY.md) transaction.
 
 ## Identity and confidentiality boundary
 
@@ -165,8 +165,9 @@ reselection and visible quota refusals. Receive checkpoints reserve at most two
 slots per scope and eight per account/device. Partial bytes are not verified files;
 full-file save recovery still requires the original accepted session and complete
 digest verification. Confirmed progress removal preserves control records.
-Explicit missing-tail resume preserves the same file identity. Control-journal
-reclamation and sparse-range negotiation remain open.
+Explicit missing-tail resume preserves the same file identity. Confirmed journal
+reclamation archives settled authority without touching pending work or file
+bytes. Sparse-range negotiation remains open.
 
 Full local reset now includes the new store and the previously omitted room/DM
 media-draft databases. It avoids creating absent databases and removes existing empty owned shells so
@@ -205,7 +206,8 @@ The [per-transfer session controller](DIRECT_FILE_SESSION.md) now implements
 bounded framing, explicit acceptance, byte verification and receipt ordering.
 The protected DM transport and opt-in composer have signed-in Solid journeys
 without pod payload writes, including explicit missing-tail resume after both
-endpoints reload. Journal compaction and source availability remain open.
+endpoints reload, confirmed journal compaction and archived replay suppression.
+Source availability remains open.
 
 For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
 executable before running the smoke. Firefox data-only `sendrecv` SDP attributes

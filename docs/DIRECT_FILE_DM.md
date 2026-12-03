@@ -81,12 +81,20 @@ Known expired controls still require authenticated encryption, exact principals,
 canonical schema and durable receive recovery. They commit as metadata, then move
 to Applied without entering a live session or opening a connection. Previously
 Ready controls that aged while offline follow the same path. This prevents old
-signaling from stranding encrypted receive recovery. It neither deletes prepared
-send jobs nor implements general journal compaction.
+signaling from stranding encrypted receive recovery without deleting prepared
+send jobs.
 
-The direct-file database is now schema version 4. Additive migrations preserve
+Explicit [journal compaction](DIRECT_FILE_RECOVERY.md) acquires a peer send lease
+before asynchronous inventory. Existing frozen jobs and raw send preparations
+protect their transfers. Confirmed jobs can retire only after exact typed
+submission commits. Archived authenticated replay crosses receive recovery without
+recreating a hot inbox row or notifying a new session owner. Sources and local
+history are preserved.
+
+The direct-file database is now schema version 5. Additive migrations preserve
 earlier sources, controls, inbox records and checkpoints, and retain consumed
-reconnect identities. The incoming store is indexed by owner and conversation
+reconnect identities alongside completed summaries and replay fingerprints.
+The incoming store is indexed by owner and conversation
 scope. Admission is atomic and bounded at 256 rows per
 account/device, refuses new work at capacity and preserves pending records. The
 first incoming offer fixes its transfer identity. Full local reset clears the

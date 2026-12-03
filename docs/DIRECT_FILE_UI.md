@@ -89,6 +89,9 @@ checks. It audits pod writes, including with text archiving enabled, and checks
 that hidden controls remain absent from layout. The
 [December 2 local acceptance](acceptance/direct-file-ui-2026-12-02.json) records
 source hashes, completed checks, fixture repairs and remaining limits.
+The later [journal cleanup acceptance](acceptance/direct-file-journal-2026-12-03.json)
+records confirmed compaction, held-maintenance action checks and forwarding after
+both endpoints reload.
 
 Run with `PROXION_CSS_ACP=1` for ACP and `PROXION_DIRECT_FILE_MOBILE=1` for a
 390-pixel touch viewport. This journey is included in the required pod-session,

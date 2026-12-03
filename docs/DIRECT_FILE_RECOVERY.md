@@ -227,7 +227,9 @@ fingerprints expire: authenticated replay completes receive recovery without
 creating another offer or connection. Admission checks and retirement share the
 same database transaction boundary.
 
-Reload restores up to 64 recent completed cards for the selected contact. Forward
+Reload restores up to 64 recent completed cards for the selected contact, plus
+older archived transfers that still own a retained cache copy. Those older cards
+keep occupied source slots reviewable and removable. Forward
 loads older authority by exact transfer ID on demand and still verifies the full
 local source/history bytes. Summary metadata alone never establishes current file
 custody. Archive or replay capacity refuses cleanup without evicting pending work
@@ -295,4 +297,13 @@ records `c49986b` and its final ownership guard `667af88`: 41 further tests and
 3,880 passing frontend tests in both orders.
 All 37 required browser cases pass through the groups and complete native replay.
 Final composer variants and protected Firefox transport verify missing-tail resume
-after both endpoints reload. Journal compaction and alternative sources remain open.
+after both endpoints reload. That checkpoint left journal compaction and
+alternative sources open.
+
+The [journal cleanup acceptance](acceptance/direct-file-journal-2026-12-03.json)
+records the next substep, with 28 further tests and 3,908 passing frontend tests.
+The journal tests fill capacity, protect prepared sends and checkpoints, inject a
+later write failure to prove complete rollback, reject changed event identities
+and restore older forwarding authority on demand. Signed-in UI journeys confirm
+cleanup, hold maintenance to verify action disabling, reload both endpoints and
+forward a saved voice note. Alternative sources remain the next milestone 3 task.

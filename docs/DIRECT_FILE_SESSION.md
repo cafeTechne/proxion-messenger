@@ -118,7 +118,8 @@ and durable encrypted-control ownership. The opt-in
 offer/history presentation. Its signed-in file-picker journey audits pod writes
 and transfers exact bytes without attachment resources on the pod. Accepted
 connection resume now has signed-in browser and Firefox transport journeys;
-general journal compaction and source availability remain milestone 3 work.
+confirmed journal compaction now retires settled metadata while preserving pending
+session and cryptographic ownership. Source availability remains milestone 3 work.
 
 Final source hashes, test counts and raw-log provenance are recorded in the
 [December 2 local session acceptance](acceptance/direct-file-session-2026-12-02.json).
