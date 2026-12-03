@@ -267,11 +267,12 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 if (entry.state.role !== 'recipient' || !entry.state.sessionId || !['interrupted', 'failed'].includes(entry.state.phase)) return { ok: false, reason: 'unavailable' };
                 return await reconnect(entry).request();
             }
-            if (name === 'checkpoint' || name === 'cancel' && !entry.session) { entry.reconnect?.dispose(); entry.reconnect = null; }
+            if (name === 'cancel' && !entry.session) { entry.reconnect?.dispose(); entry.reconnect = null; }
             if (name === 'history') return { ok: await finishHistory(entry) };
             if (name === 'checkpoint') {
                 if (!getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
                 if (entry.state.role !== 'recipient' || !['interrupted', 'failed', 'expired', 'waiting-storage'].includes(entry.state.phase)) return { ok: false, reason: 'unavailable' };
+                entry.reconnect?.dispose(); entry.reconnect = null;
                 detachSession(entry);
                 const prior = entry.state, current = () => validEntry(entry) && entry.state === prior && getContext()?.historyEnabled === true;
                 const saved = await store.checkpoints.load({ offer: entry.offer, self: entry.ctx.self, current });

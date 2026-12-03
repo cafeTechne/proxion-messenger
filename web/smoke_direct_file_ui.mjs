@@ -308,8 +308,13 @@ try {
     await traceChunks(4, 'proxion-direct-file-v1'); await clickAction(b, resumed.transferId, 'accept');
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.checkpointBytes === 4 * 16372);
     const acceptedSession = (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).sessionId;
-    await reloadTransfer(); await traceChunks(3, 'proxion-direct-file-v2');
+    await reloadTransfer(); await traceChunks(3, 'proxion-direct-file-v2'); await a.setOfflineMode(true);
     await clickAction(b, resumed.transferId, 'resume');
+    await b.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .some(item => item.offer.transferId === id && item.phase === 'waiting-reconnect' && !item.busy), {}, resumed.transferId);
+    assert.equal((await b.evaluate(id => window.proxionDirectFiles.action(id, 'checkpoint'), resumed.transferId)).reason, 'unavailable');
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).reconnectWaiting, true);
+    await a.setOfflineMode(false);
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.checkpointBytes === 7 * 16372);
     assert.deepEqual((await a.evaluate(() => window.resumeTrace)).indices, [4, 5, 6]);
     assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).received, false);

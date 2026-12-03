@@ -69,6 +69,15 @@ async function checkpointFixture({ complete = true } = {}) {
     return { ...h, value, accept, options, item: () => h.service.list(alice.webId).find(item => item.offer.transferId === value.transferId) };
 }
 describe('application checkpoint recovery', () => {
+    it('keeps a pending reconnect owned when Finish saving is unavailable in its current phase', async () => {
+        const h = await checkpointFixture({ complete: false }); await h.service.action(h.value.transferId, 'resume');
+        const request = decodeDirectFileControl(h.sent[0].text);
+        expect((await h.service.action(h.value.transferId, 'checkpoint')).reason).toBe('unavailable');
+        const ack = control(h.value, 'resume-accept', { v: 2, sessionId: request.sessionId, eventId: uuid(156), attempt: request.attempt,
+            resumeEventId: request.eventId, bytes: request.bytes, prefixDigest: request.prefixDigest, expiresAt: request.expiresAt });
+        await h.incoming(ack); expect(h.sessions.at(-1).options.resume).toMatchObject({ request, ack });
+        expect(h.sessions.at(-1).startResume).toHaveBeenCalledTimes(1);
+    });
     it('installs a resumed session only after an authenticated matching acknowledgement and preserves the original transfer identity', async () => {
         const h = await checkpointFixture({ complete: false }); expect((await h.service.action(h.value.transferId, 'resume')).ok).toBe(true);
         const request = decodeDirectFileControl(h.sent[0].text); expect(request).toMatchObject({ kind: 'resume', v: 2, sessionId: h.accept.sessionId });
