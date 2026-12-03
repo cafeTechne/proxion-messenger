@@ -176,7 +176,8 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const jobKey = JSON.stringify([ctx.self, ctx.epoch, peerWebId]);
         if (restores.has(jobKey)) return restores.get(jobKey);
         const run = (async () => {
-            const [outgoing, incoming, archives] = await Promise.all([store.outgoingTo(ctx.self, peerWebId, ctx.current), store.incoming(ctx.self, ctx.current), store.journal.recent(ctx.self, peerWebId, ctx.current)]);
+            const [outgoing, incoming, archives, retained] = await Promise.all([store.outgoingTo(ctx.self, peerWebId, ctx.current), store.incoming(ctx.self, ctx.current),
+                store.journal.recent(ctx.self, peerWebId, ctx.current), store.retainedTo(ctx.self, peerWebId, ctx.current)]);
             if (!ctx.current()) return false;
             const offers = [...outgoing, ...incoming].flatMap(row => {
                 const offer = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
@@ -187,6 +188,14 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 await restoreOffer(offer, ctx, outgoing, incoming);
             }
             for (const archive of archives) { if (!ctx.current()) return false; await restoreArchive(archive, ctx, peerWebId); }
+            // Older cache owners must remain reviewable even after leaving the
+            // recent-card window. Otherwise their occupied slots cannot be freed.
+            for (const source of retained) {
+                if (!ctx.current()) return false;
+                if (entries.has(source.id)) continue;
+                const archive = await store.journal.lookup(ctx.self, peerWebId, source.id, ctx.current);
+                if (archive?.scope === source.scope) await restoreArchive(archive, ctx, peerWebId);
+            }
             notify(); return ctx.current();
         })().catch(() => false).finally(() => { if (restores.get(jobKey) === run) restores.delete(jobKey); });
         restores.set(jobKey, run); return run;

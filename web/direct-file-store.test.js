@@ -22,6 +22,7 @@ describe('local direct-file sources and metadata outbox', () => {
         await expect(store.outgoingTo(alice, 'not-a-WebID')).rejects.toThrow();
         expect(await store.sourceUsage(alice, bob.webId)).toMatchObject({ count: 2, bytes: 2 * value.file.size, perScopeLimit: 10 });
         expect((await store.sourceUsage(alice, bob.webId)).scopes).toHaveLength(2);
+        expect((await store.retainedTo(alice, bob.webId)).map(row => row.scope).sort()).toEqual([scope, directFileScope(alice, rotatedPeer)].sort());
         await expect(store.sourceUsage(alice, bob.webId, () => false)).rejects.toThrow();
     });
     it('admits source and immutable offer together and preserves submitted state on exact replay', async () => {

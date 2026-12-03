@@ -184,13 +184,21 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             };
         }, current);
     }
+    async function retainedTo(self, peerWebId, current = () => true) {
+        const range = peerRange(self, peerWebId);
+        return run('sources', 'readonly', (objectStore, finish, fail) => {
+            const request = objectStore.index('scope').getAll(range, 513);
+            request.onsuccess = () => request.result.length > 512 ? fail(Error('Direct file inventory limit'))
+                : finish(request.result.map(row => ({ scope: row.scope, id: row.id })));
+        }, current);
+    }
     async function removeSource(scope, id, current = () => true) {
         if (!valid(scope, id)) throw Error('Invalid direct file source key');
         return run('sources', 'readwrite', (objectStore, finish) => {
             objectStore.delete(key(scope, id)); finish(true);
         }, current);
     }
-    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), journal: createDirectFileJournal({ dbApi, keyRange }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
+    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), journal: createDirectFileJournal({ dbApi, keyRange }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage, retainedTo,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

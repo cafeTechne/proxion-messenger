@@ -102,7 +102,9 @@ describe('application journal cleanup ownership', () => {
     });
     it('loads older archived transfer authority on demand for verified forwarding', async () => {
         const h = await fixture(), original = await offer(), scope = directFileScope(alice, bob);
-        await h.store.retainSource(scope, original.transferId, original.file, file());
+        h.records.set(original.transferId, { message_id: original.transferId, thread_id: bob.webId, from_webid: alice.webId, e2e: false,
+            file: { filename: original.file.name, mime_type: original.file.mime, size: original.file.size,
+                _directHash: original.file.digest, _directKind: original.file.kind, data_b64: Buffer.from(await file().arrayBuffer()).toString('base64') } });
         for (let i = 0; i < 66; i++) {
             const value = i ? { ...original, eventId: uuid(100 + i), transferId: uuid(200 + i) } : original;
             for (const event of [value, control(value, 'cancel', { eventId: uuid(300 + i), reason: 'cancelled' })]) {
@@ -114,6 +116,22 @@ describe('application journal cleanup ownership', () => {
         expect(await h.service.restoreTransfer(bob.webId, original.transferId)).toBe(true);
         expect(await (await h.service.readSource(original.transferId)).blob.text()).toBe('direct bytes stay local');
         expect(await h.service.restoreTransfer(alice.webId, original.transferId)).toBe(false); expect(h.sessions).toHaveLength(0);
+    });
+    it('keeps older archived cache owners accessible for explicit slot recovery beyond the recent-card window', async () => {
+        const h = await fixture(), original = await offer(), scope = directFileScope(alice, bob);
+        await h.store.retainSource(scope, original.transferId, original.file, file());
+        for (let i = 0; i < 65; i++) {
+            const value = i ? { ...original, eventId: uuid(100 + i), transferId: uuid(200 + i) } : original;
+            for (const event of [value, control(value, 'cancel', { eventId: uuid(300 + i), reason: 'cancelled' })]) {
+                await h.store.putControl(scope, encodeDirectFileControl(event)); await h.store.submitted(scope, event.eventId);
+            }
+            await h.store.journal.compact(alice, bob.webId, { now: now + i });
+        }
+        expect((await h.store.journal.recent(alice, bob.webId)).some(row => row.transferId === original.transferId)).toBe(false);
+        expect(await h.service.restorePeer(bob.webId)).toBe(true); expect(h.service.list(bob.webId)).toHaveLength(65);
+        expect(h.service.list(bob.webId).find(item => item.offer.transferId === original.transferId)).toMatchObject({ archived: true, retainedSource: true, phase: 'cancelled' });
+        expect((await h.service.releaseSource(original.transferId)).ok).toBe(true);
+        expect((await h.service.usage(bob.webId)).count).toBe(0); expect((await h.service.usage(bob.webId)).journal.archived).toBe(65);
     });
 });
 async function checkpointFixture({ complete = true } = {}) {
