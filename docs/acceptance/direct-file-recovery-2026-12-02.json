@@ -1,0 +1,221 @@
+{
+  "status": "completed_local_substep",
+  "client_date": "2026-12-02",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-03T02:14:38.646Z",
+  "product_commit": "0384edd7b2571ffc40368dc430e04867f5cd0a41",
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_RECOVERY.md",
+  "milestone": 3,
+  "milestone_status": "in_progress",
+  "completed_substep": "Verified local history sources, exact-file reselection, explicit transfer-cache retention and atomic offer admission",
+  "rollout": {
+    "build_flag": "PROXION_DIRECT_FILES=1",
+    "default_release_route_changed": false,
+    "file_limit_bytes": 2097152,
+    "sources_per_exact_scope": 10,
+    "control_schema_version_changed": false
+  },
+  "tests": {
+    "frontend_passed": 3797,
+    "frontend_optional_skipped": 70,
+    "frontend_added": 23,
+    "shuffled_seed": 93714,
+    "required_browser_passed": 37,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 19,
+      "cross_gateway": 8,
+      "native_references": 1,
+      "native_transfers": 1,
+      "native_combined": 1,
+      "pod_session": 7
+    },
+    "replay_accounting": [
+      "The UI/cross-gateway group passed 26 cases. Its native-forwarding fixture held a sidebar node across re-render; a current locator fixes the fixture and two fresh complete replays passed.",
+      "The pod-session group passed six cases. Its direct-file UI exposed Forward being hidden before transfer-journal restoration finished. The adapter now restores and verifies on selection; deterministic held-restoration tests and final desktop/mobile/ACP full UI journeys pass.",
+      "All required cases are accounted for through the passing groups and corrected-case replays. Original failing group output remains in the raw evidence."
+    ],
+    "actual_ui_variants": {
+      "desktop": {
+        "encrypted_control_writes": 103,
+        "pod_attachment_writes": 0,
+        "application_page_errors": 0
+      },
+      "mobile": {
+        "encrypted_control_writes": 104,
+        "pod_attachment_writes": 0,
+        "application_page_errors": 0
+      },
+      "acp": {
+        "encrypted_control_writes": 104,
+        "pod_attachment_writes": 0,
+        "application_page_errors": 0
+      }
+    },
+    "quality_gates": [
+      "lint",
+      "i18n",
+      "authentication provenance",
+      "final normal static build",
+      "inline styles",
+      "JavaScript colors",
+      "contrast"
+    ],
+    "partial_locale_warnings": 11
+  },
+  "verified": [
+    "Exact local chat-history bytes can supply download, forwarding and restored completed cards after the extra transfer copy is removed.",
+    "History sources require the exact participating principal, author, conversation, manifest/voice metadata, bounded canonical bytes and complete digest verification.",
+    "Source reselection accepts renamed exact contents, rejects same-size substitutions and preserves the original offer identity without publication or delivery claims.",
+    "An unaccepted offer whose source disappeared can be restored after reload and complete without another offer.",
+    "Confirmed removal frees an admission slot while preserving readable chat history, control intent and prepared encrypted sends. Active work, save jobs and pending control acknowledgements are excluded.",
+    "Cleanup rechecks its promised history copy and cannot race a newly initiated cancellation. Failed cleanup preserves source ownership.",
+    "Source and immutable offer admission share one IndexedDB transaction. Full journals, concurrent last-slot admission and colliding IDs cannot leave orphan source/offer records or delete earlier accepted sources.",
+    "Exact reselection repairs damaged cache bytes while preserving the manifest and submitted metadata state.",
+    "Account/device/contact-scoped usage excludes unrelated data; distinct cache/journal capacity errors preserve pending work.",
+    "The real UI retains exact files, voice playback/forwarding, GIFs, receipt ordering and metadata-only pod writes during recovery and quota refusal."
+  ],
+  "evidence": {
+    "frontend.log": {
+      "path": "artifacts/direct-file-recovery/frontend.log",
+      "sha256": "1fc56abd132b78e9566c1ea0022106041597fd69aa21e394e395e1f0453102e9",
+      "bytes": 279
+    },
+    "frontend-shuffled.log": {
+      "path": "artifacts/direct-file-recovery/frontend-shuffled.log",
+      "sha256": "c72606c0abc04acffbcef0d042ba20ccaff8b25cb36fbcf274516f7f2096390a",
+      "bytes": 316
+    },
+    "compat-ui-cross.log": {
+      "path": "artifacts/direct-file-recovery/compat-ui-cross.log",
+      "sha256": "ce3c4189d72729d550325857035d4ab38809c0d78d1c7f5ad18351028516cfa4",
+      "bytes": 40887
+    },
+    "native-forward-replay-1.log": {
+      "path": "artifacts/direct-file-recovery/native-forward-replay-1.log",
+      "sha256": "cd9b3c7e4c70ee690fa1b9b89235bc3d76a68f0d1d916804d7f5f07b233a83fb",
+      "bytes": 517
+    },
+    "native-forward-replay-2.log": {
+      "path": "artifacts/direct-file-recovery/native-forward-replay-2.log",
+      "sha256": "cd9b3c7e4c70ee690fa1b9b89235bc3d76a68f0d1d916804d7f5f07b233a83fb",
+      "bytes": 517
+    },
+    "native-references.log": {
+      "path": "artifacts/direct-file-recovery/native-references.log",
+      "sha256": "634f6ec4746023036546cab374fd0647e5352fb6fd9361ad75ef928529c549b6",
+      "bytes": 90
+    },
+    "native-transfers.log": {
+      "path": "artifacts/direct-file-recovery/native-transfers.log",
+      "sha256": "b9621f0f6b8379f796407bb7a97104901a94a90dfe48145fd10701731a534b92",
+      "bytes": 89
+    },
+    "native-combined.log": {
+      "path": "artifacts/direct-file-recovery/native-combined.log",
+      "sha256": "f7d6b69025258c1b80ac3ac77ade1f5427248ba91ea5b3de599c8c095322e487",
+      "bytes": 88
+    },
+    "pod-session.log": {
+      "path": "artifacts/direct-file-recovery/pod-session.log",
+      "sha256": "4c67c173dfdfa44b15df0c9f5c13247d0dcadc4fd43f95bfba0164d9ea522f4d",
+      "bytes": 9657
+    },
+    "ui-desktop.log": {
+      "path": "artifacts/direct-file-recovery/ui-desktop.log",
+      "sha256": "288afee5c5d2d518c55d61c523c258410fd7a3788bb6bb0e76947ee782ec2200",
+      "bytes": 1757
+    },
+    "ui-mobile.log": {
+      "path": "artifacts/direct-file-recovery/ui-mobile.log",
+      "sha256": "2afec219cd5a7766c3de45737594ac1afaac470648300d3b1db8e3725392030b",
+      "bytes": 1757
+    },
+    "ui-acp.log": {
+      "path": "artifacts/direct-file-recovery/ui-acp.log",
+      "sha256": "2afec219cd5a7766c3de45737594ac1afaac470648300d3b1db8e3725392030b",
+      "bytes": 1757
+    },
+    "removal-lock-verified.log": {
+      "path": "artifacts/direct-file-recovery/removal-lock-verified.log",
+      "sha256": "f25afa155d886cceb5a314900d52dc9fe51ff1470d7e1382a9bcc3130834ccbd",
+      "bytes": 237
+    },
+    "lint.log": {
+      "path": "artifacts/direct-file-recovery/lint.log",
+      "sha256": "5557ff92b75d4184eb33aa501af199b4cf3adefdcc92562662256636640768bb",
+      "bytes": 2486
+    },
+    "i18n.log": {
+      "path": "artifacts/direct-file-recovery/i18n.log",
+      "sha256": "a2f82ae9b2a0d754fb1ffdfb23138c948cb06106bd23d0d9e853aa446930d5d7",
+      "bytes": 1178
+    },
+    "authn.log": {
+      "path": "artifacts/direct-file-recovery/authn.log",
+      "sha256": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152",
+      "bytes": 123
+    },
+    "build-verified.log": {
+      "path": "artifacts/direct-file-recovery/build-verified.log",
+      "sha256": "eda817db40b3a3118ebe625e93e684b8fa0b82698858da8e81923ee2be175b28",
+      "bytes": 124
+    },
+    "inline-styles.log": {
+      "path": "artifacts/direct-file-recovery/inline-styles.log",
+      "sha256": "78ec1b71241cb6f2daad90f8b7bdbadb37ac08e488394b694cae863520280dcc",
+      "bytes": 89
+    },
+    "js-colors.log": {
+      "path": "artifacts/direct-file-recovery/js-colors.log",
+      "sha256": "dd828387130a8d11e454071f476642e06c03e243ec24a5aea314e1b7fae7ec55",
+      "bytes": 50
+    },
+    "contrast.log": {
+      "path": "artifacts/direct-file-recovery/contrast.log",
+      "sha256": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7",
+      "bytes": 16569
+    }
+  },
+  "product_files_sha256": {
+    "web/direct-file-panel.js": "89b3046a84bd6d96e5cbfb6f767a469f2a30855ea51ade4d2d9af2c25f6640af",
+    "web/direct-file-panel.test.js": "8009ac7d54999adebcea9371632ae8e12f8005c1190bb18323154d837b7b23a4",
+    "web/direct-file-records.js": "4239d5bab92b1defd0b3445158f1875f731c34e6e77a374480103a794457d485",
+    "web/direct-file-sources.js": "286377fa501e568465247ccf68928785fb6a6ab904c8b1fab37554acb5d09efa",
+    "web/direct-file-sources.test.js": "5cc28cc2ed344b01d10e82b1229c503c8e29e923fe9956a3c7c508e46a8bb7dc",
+    "web/direct-file-store.js": "54ec19219685048aebae0471a5259fe14de90e25482e0df8b7d67f9b8274699a",
+    "web/direct-file-store.test.js": "107d3c707f858807d5f0a6130166c236e5f09d60cfe69c9de6f63258ed426c4c",
+    "web/direct-files.js": "409b5fc2c605970b5c18661fb84290f55aa92a1f84606662733aa4ea260951c0",
+    "web/direct-files.test.js": "d7a4f994bd5bc034e93870de3e39ebd213c49798dafd3eeec7a6317b851a8821",
+    "web/eslint.config.mjs": "aada5f57d6ed87dc5c3850bad9e27450e81675781f375b164289b09e3b456b66",
+    "web/forwarding-adapters.test.js": "916801af5f21d2a9af88f64a34149b5ffe1661d88b6918c1913cb0213d3419f2",
+    "web/index.html": "61ce759d1b6736603429b217150dc1846bd1e33213316d682fbbd393d1eb61a6",
+    "web/locales/de.json": "c4195098a71dc549f247163a2a1fbddcf0e7f2be7baf9c2d404ceabcc64b86d9",
+    "web/locales/en.json": "3721e9bbc7b98b2b31aced294285a320861c57c267148cd593077e435289c63b",
+    "web/locales/es.json": "d36294179741872525656cbd571568f1f7196a82b7c81d2648394f6a3c461480",
+    "web/locales/fr.json": "bf3345acad0aafcb7ddadffea1bc5dccc67f8cb8bf55d18236eb8c6585d8a5b6",
+    "web/locales/qps.json": "4c13321c4d31a7d6ab6b4c56e46a0dac51f90d93c525975d39cb70cf03d9397a",
+    "web/locales/uk.json": "31912f4f866d2354daf193929be65a4685bd07aa9240cb58f59daf8cfb9d0ebf",
+    "web/main.js": "63b2aba6a074bf5bd06f591fa551a7610ae1806c806445c7bf03faa28f14b3bd",
+    "web/package.json": "cafe29c37fa36e36acfca5c196558c121e7f670b9bb74b72c894937ac301f27e",
+    "web/smoke_direct_file_ui.mjs": "a55ccace1d880085a19eda1f266d45742342d6b99930a8dd69b527757e31fd36",
+    "web/smoke_native_forward.mjs": "430425545794eced9588e6ad4bf8a7cebcb19967d15c63daba1fc73871f21628",
+    "web/style.css": "1814a94f550aec62a77fa9a3f3c26f288e8de09d134d92cc1cd42d976bf9c929",
+    "web/sw-cache.test.js": "414bbfe8cc48f52f0c22cd990a9538dabaf907ff99cff0f077b0df384ebfdf06",
+    "web/sw.js": "9abcef264bc935641779e42a3fb7cba87aca933561ff0cec361b3c8602792e75"
+  },
+  "limits": [
+    "Milestone 3 remains in progress. Accepted connections and partial byte ranges are not resumed; an interrupted accepted transfer still requires an explicit fresh send.",
+    "Control-journal compaction, persistent partial checkpoints, authenticated reconnect generations, availability leases and alternative sources remain open.",
+    "Cache removal deletes only the extra transfer copy. Chat history retains its own file; logical cache size does not establish physical disk space reclaimed.",
+    "Older orphan records from previous non-atomic admissions are not automatically deleted. No automatic eviction, cryptographic reset or production pod cleanup was performed.",
+    "The UI variants use Chromium and a local Solid server. Physical iOS/macOS/Linux, live solidcommunity.net and separate-network/relay acceptance remain open.",
+    "Normal release attachment routes, room/native direct-file migration and legacy GIF-library pod sync retain their existing boundary. No push or deployment occurred."
+  ],
+  "raw_archive": {
+    "path": "artifacts/direct-file-recovery-0384edd.tar.gz",
+    "sha256": "78d6f550d5be662c2ea8a6cf06bfb7712d285b38188cf1281ca357a97c4c9c3a",
+    "bytes": 12810
+  }
+}

@@ -100,3 +100,7 @@ cache and recovers a slot. It retains the file, voice, GIF, receipt and metadata
 pod audit. Run with `PROXION_CSS_ACP=1` or `PROXION_DIRECT_FILE_MOBILE=1` for the
 other local browser variants. Acceptance evidence is recorded separately from
 physical device and live-provider signoff.
+
+The [December 2 local acceptance](acceptance/direct-file-recovery-2026-12-02.json)
+records source hashes, all completed checks, corrected-case replays and remaining
+milestone boundaries.

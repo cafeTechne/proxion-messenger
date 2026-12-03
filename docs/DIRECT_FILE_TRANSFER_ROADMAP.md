@@ -326,6 +326,22 @@ existing file route. Continue with milestone 3: accepted-session/range resume,
 source retention, quota/reselection and explicit availability. Room/native routing
 and physical-device/separate-network signoff remain their existing later stages.
 
+## Milestone 3 local source checkpoint, December 2, 2026
+
+The first source-recovery substep is verified through `0384edd`. Added 23 frontend
+tests; all 3,797 pass in normal and shuffled order, with 70 optional skips. All
+37 required browser cases passed through the groups and corrected-case replays.
+Desktop, mobile-width and ACP UI journeys preserve exact history after cache
+removal, restore missing sources, reject substitutions and recover a full cache
+without pod attachment uploads.
+
+The checkpoint also fixes orphan source admission, damaged-byte replacement and
+the reload-time Forward availability race. Confirmation, account/view changes,
+pending acknowledgements and concurrent cleanup/cancellation have executable
+guards. Evidence: [local source acceptance](acceptance/direct-file-recovery-2026-12-02.json).
+Milestone 3 remains in progress; partial receive checkpoints, reconnect generations,
+journal compaction and explicit source availability are next.
+
 ## References
 
 - [WebRTC data-channel API and flow control](https://www.w3.org/TR/webrtc/#rtcdatachannel)

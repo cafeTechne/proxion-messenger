@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Continue direct-transfer milestone 3: accepted-session/range resume, local source retention/quota review and explicit file reselection, followed by source availability. Milestone 2 is verified as an opt-in browser DM composer/offer prototype. Keep normal release routes and existing prepared sends until their separate migration gates pass; preserve the earlier review backlog.",
+  "next_action": "Continue direct-transfer milestone 3 with persistent partial receive checkpoints, authenticated reconnect generations and bounded journal retention/compaction. Verified history sources, exact-file reselection, explicit extra-copy cleanup, scoped usage and atomic source/offer admission are complete locally. Accepted-session/range resume and source availability/failover remain open. Keep the composer opt-in and preserve normal release routes and the earlier review backlog.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2217,6 +2217,33 @@
       "next_boundary": "Accepted-session/range resume and retention remain milestone 3. Physical devices, live provider and separate networks still need acceptance; room/native direct routing follows later milestones."
     },
     "dm_contract": "docs/DIRECT_FILE_DM.md",
-    "ui_contract": "docs/DIRECT_FILE_UI.md"
+    "ui_contract": "docs/DIRECT_FILE_UI.md",
+    "milestone_3": {
+      "status": "in_progress",
+      "source_contract": "docs/DIRECT_FILE_RECOVERY.md",
+      "local_sources": {
+        "status": "completed_local_substep",
+        "product_commit": "0384edd7b2571ffc40368dc430e04867f5cd0a41",
+        "record": "docs/acceptance/direct-file-recovery-2026-12-02.json",
+        "all_current_required_cases_passed": true,
+        "implemented": [
+          "verified local history sources",
+          "exact-file reselection and damaged-byte repair",
+          "confirmed extra-copy removal and scoped usage",
+          "atomic source/offer admission and explicit capacity errors",
+          "lazy authoritative forwarding restoration and cleanup ownership guards"
+        ],
+        "frontend_passed": 3797,
+        "required_browser_passed": 37
+      },
+      "remaining": [
+        "persistent partial receive checkpoints",
+        "authenticated reconnect generations and missing-range resume",
+        "bounded control-journal retention/compaction",
+        "explicit availability leases and optional source failover",
+        "physical-device, live-provider and separate-network acceptance"
+      ],
+      "default_release_route_changed": false
+    }
   }
 }
