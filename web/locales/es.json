@@ -1321,5 +1321,16 @@
   "directFiles.fileInvalid": "Elige un archivo compatible de hasta 2 MiB.",
   "directFiles.storageFailed": "No se pudo guardar el archivo en este dispositivo. Libera espacio e inténtalo de nuevo.",
   "directFiles.metadataPending": "La oferta o la confirmación sigue pendiente. Reintenta cuando tengas conexión.",
-  "directFiles.newOffer": "Oferta de archivo de {name}"
+  "directFiles.newOffer": "Oferta de archivo de {name}",
+  "directFiles.release": "Eliminar copia de transferencia",
+  "directFiles.reselect": "Localizar archivo original",
+  "directFiles.releaseConfirm": "¿Eliminar la copia adicional de transferencia de {name}? El historial conserva su propia copia. No se elimina el adjunto del chat.",
+  "directFiles.releaseOnlyCopy": "¿Eliminar la copia de transferencia de {name}? Podría ser su única copia local. Descárguela primero si la necesitará más adelante.",
+  "directFiles.cacheUsage": "Caché de transferencias: {count} copias ({size}). Límite: {limit} por dispositivo del contacto. El historial se guarda por separado.",
+  "directFiles.checkingCache": "Comprobando caché de transferencias…",
+  "directFiles.cacheUnavailable": "No se puede consultar el uso de la caché de transferencias. No se han eliminado archivos existentes.",
+  "directFiles.sourceChanged": "Es un archivo diferente. Elija el contenido original exacto; puede tener otro nombre.",
+  "directFiles.sourceFull": "La caché de transferencias de este dispositivo de contacto está llena. Elimine una copia sin uso e inténtelo de nuevo.",
+  "directFiles.actionUnavailable": "Esta acción de archivo ya no está disponible. Revise el estado de la transferencia.",
+  "directFiles.journalFull": "El registro de transferencias de este dispositivo está lleno. Las transferencias existentes se conservan; las nuevas no están disponibles temporalmente."
 }

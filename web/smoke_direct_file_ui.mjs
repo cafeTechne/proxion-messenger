@@ -99,6 +99,19 @@ async function clickAction(page, id, action) {
     const selector = row(id) + ` [data-direct-action="${action}"]:not([hidden])`;
     await page.waitForSelector(selector, { visible: true }); await page.focus(selector); await page.keyboard.press('Enter');
 }
+async function release(page, id, confirm = true) {
+    await clickAction(page, id, 'release'); await page.waitForSelector('#confirm-modal', { visible: true });
+    await page.click(confirm ? '#confirm-ok' : '#confirm-cancel'); await page.waitForSelector('#confirm-modal', { hidden: true });
+    if (confirm) await page.waitForFunction(id => document.querySelector(`[data-direct-transfer="${id}"] [data-direct-action="release"]`)?.hidden, {}, id);
+}
+async function reselect(page, id, bytes, name = 'original.bin') {
+    const path = join(temp, name); writeFileSync(path, bytes);
+    const picker = page.waitForFileChooser(); await clickAction(page, id, 'reselect'); await (await picker).accept([path]);
+}
+async function usage(page, peer, count) {
+    await page.waitForFunction(async ({ peer, count }) => (await window.proxionDirectFiles.usage(peer)).count === count, {}, { peer, count });
+    await page.waitForFunction(count => document.getElementById('direct-file-storage')?.textContent.startsWith('Transfer cache: ' + count + ' copies'), {}, count);
+}
 async function delivered(sender, receiver, senderPeer, receiverPeer, id) {
     await pump(async () => (await items(sender, senderPeer)).some(item => item.offer.transferId === id && item.delivered && item.historySaved)
         && (await items(receiver, receiverPeer)).some(item => item.offer.transferId === id && item.received && item.historySaved));
@@ -196,6 +209,15 @@ try {
     await b.waitForSelector(`[id="msg-${offer.transferId}"] a[download]`);
     console.log('✓ Both accounts recover the completed cards and readable attachment history after reload');
 
+    step = 'release transfer copies while keeping verified chat history';
+    await release(a, offer.transferId, false); await usage(a, bob.webId, 1);
+    await release(a, offer.transferId); await release(b, offer.transferId); await usage(a, bob.webId, 0); await usage(b, alice.webId, 0);
+    await exactHistory(a, offer); await exactHistory(b, offer);
+    await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' }))); for (const page of pages) await ready(page);
+    await open(a, bob.webId); await open(b, alice.webId); await delivered(a, b, bob.webId, alice.webId, offer.transferId);
+    assert.equal((await items(b, alice.webId))[0].retainedSource, false);
+    console.log('✓ Confirmed transfer-cache removal preserves exact history, completed cards and downloadable/forwardable bytes after reload');
+
     step = 'forward verified bytes with a fresh identity';
     await forward(b, offer.transferId, alice.webId);
     await pump(async () => (await items(a, bob.webId)).some(item => item.role === 'recipient'));
@@ -209,6 +231,14 @@ try {
     const declined = await choose(a, 'declined.txt', 'decline this'); await receivedOffer(b, alice.webId, declined.transferId);
     await clickAction(b, declined.transferId, 'decline');
     await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === declined.transferId)?.phase === 'declined');
+    await release(a, declined.transferId);
+    await reselect(a, declined.transferId, Buffer.alloc(declined.file.size, 'z'), 'wrong-source.txt');
+    await a.waitForFunction(() => [...document.querySelectorAll('.toast__msg')].some(el => el.textContent.includes('different file')));
+    assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === declined.transferId).sourceAvailable, false);
+    await reselect(a, declined.transferId, 'decline this', 'renamed-source.bin');
+    await a.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4)).find(item => item.offer.transferId === id)?.sourceAvailable, {}, declined.transferId);
+    assert.deepEqual((await items(a, bob.webId)).find(item => item.offer.transferId === declined.transferId).offer, declined);
+    console.log('✓ Source reselection rejects same-size substitutions and accepts renamed exact bytes without changing the offer or claiming delivery');
     const cancelled = await choose(a, 'cancelled.txt', 'cancel this'); await receivedOffer(b, alice.webId, cancelled.transferId);
     await clickAction(a, cancelled.transferId, 'cancel');
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === cancelled.transferId)?.phase === 'cancelled');
@@ -218,10 +248,16 @@ try {
     const waiting = await choose(a, 'waiting.txt', 'retained across reload'); await receivedOffer(b, alice.webId, waiting.transferId);
     const count = () => writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/')).map(w => JSON.parse(w.body)).filter(w => w.message_id === waiting.eventId).length;
     const before = count(); assert.equal(before, 1);
+    await a.evaluate(async value => {
+        const { directFileScope } = await import('./direct-file-protocol.js'), { createDirectFileStore } = await import('./direct-file-store.js');
+        await createDirectFileStore().removeSource(directFileScope(value.from, value.to), value.transferId);
+    }, waiting);
     await a.reload({ waitUntil: 'networkidle2' }); await ready(a); await open(a, bob.webId);
     await a.waitForSelector(row(waiting.transferId)); assert.equal(count(), before);
+    await reselect(a, waiting.transferId, 'retained across reload', 'recovered-source.txt');
+    await a.waitForFunction(id => document.querySelector(`[data-direct-transfer="${id}"] [data-direct-action="reselect"]`)?.hidden, {}, waiting.transferId);
     await clickAction(b, waiting.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, waiting.transferId); await exactHistory(b, waiting);
-    console.log('✓ An unaccepted offer retains its local source and original identity across reload, then completes without posting a second offer');
+    console.log('✓ A missing unaccepted source can be reselected after reload and complete under its original identity without a second offer');
 
     step = 'local storage refusal and explicit retry';
     const refused = await choose(a, 'storage.txt', 'save only before receipt'); await receivedOffer(b, alice.webId, refused.transferId);
@@ -285,6 +321,18 @@ try {
     const tray = (await items(b, alice.webId)).find(item => item.offer.file.name === 'tray.gif').offer;
     await clickAction(b, tray.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, tray.transferId); await exactHistory(b, tray);
     console.log('✓ The existing local GIF tray also publishes a direct offer and transfers exact image bytes');
+
+    step = 'cache quota refusal and explicit slot recovery';
+    assert.equal((await a.evaluate(peer => window.proxionDirectFiles.usage(peer), bob.webId)).count, 9);
+    await choose(a, 'cache-fill.txt', 'last slot'); await usage(a, bob.webId, 10);
+    const knownIds = (await items(a, bob.webId)).map(item => item.offer.transferId);
+    await choose(a, 'cache-retry.txt', 'retry after removal', 'text/plain', false);
+    await a.waitForFunction(() => [...document.querySelectorAll('.toast__msg')].some(el => el.textContent.includes('cache for this contact device is full')));
+    assert.deepEqual((await items(a, bob.webId)).map(item => item.offer.transferId), knownIds); await usage(a, bob.webId, 10);
+    await release(a, cancelled.transferId); await usage(a, bob.webId, 9);
+    const quotaRetry = await choose(a, 'cache-retry.txt', 'retry after removal'); await receivedOffer(b, alice.webId, quotaRetry.transferId);
+    await clickAction(b, quotaRetry.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, quotaRetry.transferId); await exactHistory(b, quotaRetry);
+    console.log('✓ Full cache admission leaves no orphan offer; explicit removal frees a slot and the same file can be sent successfully');
 
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);

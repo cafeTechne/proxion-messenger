@@ -56,10 +56,12 @@ interrupted sender without requiring another reload. A saved recipient can retry
 confirmation after a crash between local history commit and receipt creation.
 
 An accepted connection is not resumed after reload. Its card says Interrupted
-and the sender can explicitly Send again with a fresh transfer identity. Partial
-range resume, source reselection, retention management and alternative sources
-remain milestone 3 work. Current bounds refuse further admission when full; they
-do not silently evict retained sources. Device storage is not a pod backup.
+and the sender can explicitly Send again with a fresh transfer identity.
+[Local source recovery](DIRECT_FILE_RECOVERY.md) now supports verified history
+copies, exact-file reselection, extra transfer-copy removal and scoped cache usage.
+Partial range resume, control-journal compaction and alternative sources remain
+milestone 3 work. Bounds refuse further admission when full; they do not silently
+evict retained sources. Device storage is not a pod backup.
 
 ## Verification
 

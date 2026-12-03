@@ -1320,5 +1320,16 @@
   "directFiles.fileInvalid": "Choose a supported file up to 2 MiB.",
   "directFiles.storageFailed": "The file could not be saved on this device. Free some space and try again.",
   "directFiles.metadataPending": "The offer or confirmation is still pending. Retry when connected.",
-  "directFiles.newOffer": "File offer from {name}"
+  "directFiles.newOffer": "File offer from {name}",
+  "directFiles.release": "Remove transfer copy",
+  "directFiles.reselect": "Locate original file",
+  "directFiles.releaseConfirm": "Remove the extra transfer copy of {name}? Chat history keeps its own copy. This does not erase the chat attachment.",
+  "directFiles.releaseOnlyCopy": "Remove the transfer copy of {name}? This may be your only local copy. Save a download first if you need it later.",
+  "directFiles.cacheUsage": "Transfer cache: {count} copies ({size}). Limit: {limit} per contact device. Chat history is stored separately.",
+  "directFiles.checkingCache": "Checking transfer cache…",
+  "directFiles.cacheUnavailable": "Transfer cache usage is unavailable. Existing files have not been removed.",
+  "directFiles.sourceChanged": "This is a different file. Choose the exact original contents; a renamed file is fine.",
+  "directFiles.sourceFull": "The transfer cache for this contact device is full. Remove an unused transfer copy and try again.",
+  "directFiles.actionUnavailable": "This file action is no longer available. Review the transfer status.",
+  "directFiles.journalFull": "This device’s transfer journal is full. Existing transfers are retained; new transfers are temporarily unavailable."
 }

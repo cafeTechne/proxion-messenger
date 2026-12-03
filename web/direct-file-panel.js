@@ -1,32 +1,53 @@
 import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
+import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 
 // Reconcile keyed rows so progress updates do not replace focused controls.
-export function createDirectFilePanel({ service, getPeer, onError = () => {}, openHistory = () => {}, doc = document }) {
+export function createDirectFilePanel({ service, getPeer, onError = () => {}, openHistory = () => {}, confirmRelease = async () => false, doc = document }) {
     const root = doc.getElementById('direct-file-transfers'), rows = new Map();
     const hint = doc.getElementById('direct-file-hint');
+    const storage = doc.getElementById('direct-file-storage'), confirming = new Set();
     let peer = null, version = 0, scheduled = false, destroyed = false;
-    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download'];
+    let usageKey = null;
+    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect'];
     const labels = { accept: 'directFiles.accept', decline: 'btn.decline', cancel: 'btn.cancel', retry: 'btn.retry',
-        history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download' };
+        history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download',
+        release: 'directFiles.release', reselect: 'directFiles.reselect' };
+    function updateUsage(items) {
+        if (!storage) return;
+        storage.hidden = !peer; if (!peer) { usageKey = null; return; }
+        const key = JSON.stringify([peer, items.map(item => [item.offer.transferId, item.retainedSource])]);
+        if (key === usageKey) return;
+        usageKey = key; const stamp = version, selected = peer;
+        storage.textContent = t('directFiles.checkingCache');
+        service.usage(selected).then(usage => {
+            if (destroyed || stamp !== version || getPeer() !== selected || usageKey !== key) return;
+            storage.textContent = t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes), limit: usage.perScopeLimit });
+        }).catch(() => {
+            if (!destroyed && stamp === version && usageKey === key) storage.textContent = t('directFiles.cacheUnavailable');
+        });
+    }
     const statuses = { waitingPeer: 'directFiles.waitingPeer', offered: 'directFiles.offered', connecting: 'directFiles.connecting',
         transferring: 'directFiles.transferring', verifying: 'directFiles.verifying', saved: 'directFiles.saved', delivered: 'directFiles.delivered',
         declined: 'directFiles.declined', cancelled: 'directFiles.cancelled', expired: 'directFiles.expired', interrupted: 'directFiles.interrupted',
         failed: 'directFiles.failed', waitingStorage: 'directFiles.waitingStorage', waitingReceipt: 'directFiles.waitingReceipt', sourceMissing: 'directFiles.sourceMissing' };
     function status(item) {
-        const phase = item.disposed && !['saved', 'delivered', 'declined', 'cancelled'].includes(item.phase) ? 'interrupted' : item.phase;
+        const phase = item.role === 'recipient' && item.received && item.sourceAvailable === false ? 'waiting-source'
+            : item.disposed && !['saved', 'delivered', 'declined', 'cancelled'].includes(item.phase) ? 'interrupted' : item.phase;
         const key = phase === 'waiting-peer' ? (item.role === 'sender' ? 'waitingPeer' : 'offered')
             : phase === 'waiting-source' ? 'sourceMissing' : phase === 'waiting-storage' ? 'waitingStorage'
                 : phase === 'awaiting-receipt' ? 'waitingReceipt' : phase;
         const progress = item.offer.file.size ? Math.floor(item.bytes * 10 / item.offer.file.size) * 10 : 0;
         const text = t(statuses[key] || 'directFiles.interrupted', { progress });
-        return text + (item.receiptPending || item.endPending ? ' ' + t('directFiles.confirmationPending') : '');
+        return text + (item.role === 'sender' && item.sourceAvailable === false ? ' ' + t('directFiles.sourceMissing') : '')
+            + (item.receiptPending || item.endPending ? ' ' + t('directFiles.confirmationPending') : '');
     }
     function update() {
         scheduled = false; if (!root || destroyed) return;
         const livePeer = getPeer();
         if (livePeer !== peer) { peer = livePeer; rows.clear(); root.replaceChildren(); }
         const items = peer ? service.list(peer) : [], ids = new Set(items.map(item => item.offer.transferId));
+        updateUsage(items);
         root.hidden = !items.length;
         for (const [id, row] of rows) if (!ids.has(id)) { row.element.remove(); rows.delete(id); }
         for (const item of items) {
@@ -42,6 +63,17 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                     const button = doc.createElement('button'); button.type = 'button'; button.className = 'btn btn--sm';
                     button.dataset.directAction = action; button.textContent = t(labels[action]); row.buttons[action] = button; actions.append(button);
                 }
+                const input = doc.createElement('input'); input.type = 'file'; input.hidden = true; input.dataset.directReselect = id;
+                input.setAttribute('aria-label', t('directFiles.reselect')); row.input = input; element.append(input);
+                input.onchange = async () => {
+                    const selection = row.selection, file = input.files?.[0]; row.selection = null; input.value = '';
+                    if (!file || !selection?.current()) return;
+                    try {
+                        const result = await service.reselect(id, file, { current: selection.current });
+                        if (!result.ok && selection.current()) { if (result.reason === 'history_disabled') openHistory(); onError(result.reason); }
+                    } catch { if (selection.current()) onError('storage_failed'); }
+                    finally { refresh(); }
+                };
                 rows.set(id, row); root.append(element);
             }
             row.name.textContent = item.offer.file.name;
@@ -57,11 +89,13 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 history: item.role === 'sender' && item.delivered && !item.historySaved,
                 resend: item.role === 'sender' && item.sourceAvailable && ['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(item.phase),
                 download: item.sourceAvailable,
+                release: canReleaseDirectSource(item),
+                reselect: canReselectDirectSource(item),
             };
             for (const action of buttons) {
                 const button = row.buttons[action], focused = doc.activeElement === button;
                 button.hidden = !visible[action];
-                const busy = item.busy && action !== 'cancel';
+                const busy = (item.busy || confirming.has(id)) && (action !== 'cancel' || item.removingSource === true);
                 button.disabled = busy && !focused;
                 if (busy) button.setAttribute('aria-disabled', 'true'); else button.removeAttribute('aria-disabled');
                 if (focused && button.hidden) row.message.focus();
@@ -74,6 +108,8 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
     }
     async function changed() {
         const stamp = ++version, selected = getPeer();
+        usageKey = null;
+        if (storage) { storage.hidden = !selected; storage.textContent = t('directFiles.checkingCache'); }
         if (hint) { hint.hidden = !selected; hint.textContent = t('directFiles.preview'); }
         if (selected !== peer) { peer = selected; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; }
         if (selected) {
@@ -87,11 +123,24 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
         const button = event.target.closest?.('[data-direct-action]'), element = button?.closest?.('[data-direct-transfer]');
         if (!button || !element || button.disabled || button.getAttribute('aria-disabled') === 'true' || getPeer() !== peer) return;
         const id = element.dataset.directTransfer, action = button.dataset.directAction, selected = peer, stamp = version;
-        const current = () => stamp === version && getPeer() === selected;
+        const current = () => !destroyed && stamp === version && getPeer() === selected;
+        if (confirming.has(id)) return;
         try {
+            if (action === 'reselect') {
+                const card = rows.get(id); if (!card) return;
+                card.selection = { current }; card.input.value = ''; card.input.click(); return;
+            }
+            if (action === 'release') {
+                const item = service.list(selected).find(value => value.offer.transferId === id);
+                if (!canReleaseDirectSource(item)) return;
+                confirming.add(id); refresh();
+                if (!await confirmRelease(item) || !current()) return;
+                const result = await service.releaseSource(id, { current });
+                if (!result.ok && current()) onError(result.reason); return;
+            }
             if (action === 'download') {
                 const source = await service.readSource(id);
-                if (!source || !current() || !source.current()) { onError('source_missing'); return; }
+                if (!source || !current() || !source.current()) { if (current()) onError('source_missing'); return; }
                 const url = URL.createObjectURL(source.blob), link = doc.createElement('a'); link.href = url; link.download = source.file.name;
                 doc.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); return;
             }
@@ -101,9 +150,9 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 onError(result?.reason || 'metadata_unconfirmed');
             }
         } catch { if (current()) onError('storage_failed'); }
-        finally { refresh(); }
+        finally { confirming.delete(id); refresh(); }
     }
     root?.addEventListener('click', click);
-    return { refresh, changed, reset() { version++; peer = null; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; },
+    return { refresh, changed, reset() { version++; peer = null; usageKey = null; confirming.clear(); rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; if (storage) storage.hidden = true; },
         destroy() { destroyed = true; root?.removeEventListener('click', click); this.reset(); } };
 }

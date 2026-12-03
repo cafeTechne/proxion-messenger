@@ -32,7 +32,8 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
         try {
             if (!current()) throw Error('Direct file context changed');
             return await new Promise((resolve, reject) => {
-                const tx = db.transaction(table, mode), objectStore = tx.objectStore(table);
+                const tx = db.transaction(table, mode), objectStore = Array.isArray(table)
+                    ? Object.fromEntries(table.map(name => [name, tx.objectStore(name)])) : tx.objectStore(table);
                 let result, problem;
                 const fail = error => { problem = error; try { tx.abort(); } catch { /* Already completed. */ } };
                 const finish = value => { result = value; };
@@ -54,26 +55,56 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             request.onsuccess = () => {
                 if (!active()) { fail(Error('Direct file context changed')); return; }
                 const existing = request.result.find(item => item.key === row.key);
-                const identity = item => table === 'sources' ? JSON.stringify(item.file) : item.text;
-                if (existing && identity(existing) !== identity(row)) { fail(Error('Direct file identity already retained')); return; }
-                if (table === 'controls' && row.kind === 'offer' && request.result.some(item => item.scope === row.scope
-                    && item.transferId === row.transferId && item.kind === 'offer' && item.id !== row.id)) {
-                    fail(Error('Direct file offer already retained')); return;
-                }
-                if (!existing && request.result.filter(item => item.scope === row.scope).length >= limit) { fail(Error('Direct file store is full')); return; }
-                const saved = existing || row;
+                let saved;
+                try { saved = admittedRow(table, row, request.result, existing, limit); } catch (error) { fail(error); return; }
                 objectStore.put(saved); finish(saved);
             };
         }, current);
     }
-    async function retainSource(scope, transferId, file, blob, current = () => true) {
+    function admittedRow(table, row, rows, existing, limit) {
+        const identity = item => table === 'sources' ? JSON.stringify(item.file) : item.text;
+        if (existing && identity(existing) !== identity(row)) throw Error('Direct file identity already retained');
+        if (table === 'controls' && row.kind === 'offer' && rows.some(item => item.scope === row.scope
+            && item.transferId === row.transferId && item.kind === 'offer' && item.id !== row.id)) throw Error('Direct file offer already retained');
+        if (!existing && rows.length >= limit) {
+            const error = Error('Direct file store is full'); error.code = table === 'sources' ? 'source_full' : 'control_full'; throw error;
+        }
+        // Exact reselection can repair damaged local bytes without changing the
+        // retained manifest or resetting an already submitted control.
+        return table === 'sources' ? row : existing || row;
+    }
+    async function sourceRow(scope, transferId, file, blob, current) {
         const manifest = directFileManifest(file);
         if (!valid(scope, transferId) || !manifest || !(blob instanceof Blob) || blob.size !== manifest.size || !current()) throw Error('Invalid direct file source');
         const bytes = await blob.arrayBuffer();
         if (!current() || bytes.byteLength !== manifest.size || isBlockedMagic(new Uint8Array(bytes))) throw Error('Invalid direct file source');
         const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
         if (!current() || digest !== manifest.digest) throw Error('Direct file source changed');
-        return put('sources', { key: key(scope, transferId), scope, id: transferId, file: manifest, blob }, DIRECT_SOURCE_LIMIT, current);
+        return { key: key(scope, transferId), scope, id: transferId, file: manifest, blob };
+    }
+    async function retainSource(scope, transferId, file, blob, current = () => true) {
+        return put('sources', await sourceRow(scope, transferId, file, blob, current), DIRECT_SOURCE_LIMIT, current);
+    }
+    async function admitOffer(scope, text, blob, current = () => true) {
+        const control = decodeDirectFileControl(text);
+        if (control?.kind !== 'offer' || scope !== directFileScope(control.from, control.to)) throw Error('Invalid direct file admission');
+        const source = await sourceRow(scope, control.transferId, control.file, blob, current);
+        const row = { key: key(scope, control.eventId), scope, id: control.eventId, transferId: control.transferId, kind: 'offer', text, state: 'pending' };
+        return run(['sources', 'controls'], 'readwrite', (stores, finish, fail, active) => {
+            const found = {};
+            for (const name of ['sources', 'controls']) {
+                const request = stores[name].index('scope').getAll(scope);
+                request.onsuccess = () => {
+                    found[name] = request.result; if (!found.sources || !found.controls) return;
+                    try {
+                        if (!active()) throw Error('Direct file context changed');
+                        const savedSource = admittedRow('sources', source, found.sources, found.sources.find(item => item.key === source.key), DIRECT_SOURCE_LIMIT);
+                        const savedControl = admittedRow('controls', row, found.controls, found.controls.find(item => item.key === row.key), DIRECT_OUTBOX_LIMIT);
+                        stores.sources.put(savedSource); stores.controls.put(savedControl); finish(savedControl);
+                    } catch (error) { fail(error); }
+                };
+            }
+        }, current);
     }
     async function putControl(scope, text, current = () => true) {
         const control = decodeDirectFileControl(text, { allowExpired: true });
@@ -128,16 +159,36 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             };
         }, current);
     }
-    async function outgoingTo(self, peerWebId, current = () => true) {
+    function peerRange(self, peerWebId) {
         const principal = directFilePrincipal(self);
         if (!principal || !directFilePrincipal({ webId: peerWebId, deviceId: principal.deviceId }) || !keyRange) throw Error('Direct file inventory unavailable');
         // Scope strings are canonical JSON arrays. The closing peer quote and
         // comma keep this prefix bound to the exact account/device/conversation,
         // including offers addressed to an earlier device of the same peer.
         const prefix = JSON.stringify(['proxion-direct-file-v1', principal.webId, principal.deviceId, peerWebId]).slice(0, -1) + ',';
+        return keyRange.bound(prefix, prefix + '\uffff');
+    }
+    async function outgoingTo(self, peerWebId, current = () => true) {
+        const range = peerRange(self, peerWebId);
         return run('controls', 'readonly', (objectStore, finish, fail) => {
-            const request = objectStore.index('scope').getAll(keyRange.bound(prefix, prefix + '\uffff'), 513);
+            const request = objectStore.index('scope').getAll(range, 513);
             request.onsuccess = () => request.result.length > 512 ? fail(Error('Direct file inventory limit')) : finish(request.result);
+        }, current);
+    }
+    async function sourceUsage(self, peerWebId, current = () => true) {
+        const range = peerRange(self, peerWebId);
+        return run('sources', 'readonly', (objectStore, finish, fail) => {
+            const request = objectStore.index('scope').getAll(range, 513);
+            request.onsuccess = () => {
+                if (request.result.length > 512) { fail(Error('Direct file inventory limit')); return; }
+                const scopes = new Map(); let bytes = 0;
+                for (const row of request.result) {
+                    if (!directFileManifest(row.file)) { fail(Error('Invalid direct file inventory')); return; }
+                    const usage = scopes.get(row.scope) || { scope: row.scope, count: 0, bytes: 0 };
+                    usage.count++; usage.bytes += row.file.size; bytes += row.file.size; scopes.set(row.scope, usage);
+                }
+                finish({ count: request.result.length, bytes, perScopeLimit: DIRECT_SOURCE_LIMIT, scopes: [...scopes.values()] });
+            };
         }, current);
     }
     async function removeSource(scope, id, current = () => true) {
@@ -146,7 +197,7 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             objectStore.delete(key(scope, id)); finish(true);
         }, current);
     }
-    return { retainSource, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource,
+    return { retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

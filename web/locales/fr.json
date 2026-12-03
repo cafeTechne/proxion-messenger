@@ -1321,5 +1321,16 @@
   "directFiles.fileInvalid": "Choisissez un fichier compatible de 2 Mio maximum.",
   "directFiles.storageFailed": "Le fichier n’a pas pu être enregistré sur cet appareil. Libérez de l’espace et réessayez.",
   "directFiles.metadataPending": "L’offre ou la confirmation est toujours en attente. Réessayez avec une connexion.",
-  "directFiles.newOffer": "Offre de fichier de {name}"
+  "directFiles.newOffer": "Offre de fichier de {name}",
+  "directFiles.release": "Supprimer la copie de transfert",
+  "directFiles.reselect": "Retrouver le fichier original",
+  "directFiles.releaseConfirm": "Supprimer la copie de transfert supplémentaire de {name} ? L’historique conserve sa propre copie. La pièce jointe du chat ne sera pas effacée.",
+  "directFiles.releaseOnlyCopy": "Supprimer la copie de transfert de {name} ? Il peut s’agir de votre seule copie locale. Téléchargez-la d’abord si vous en aurez besoin plus tard.",
+  "directFiles.cacheUsage": "Cache des transferts : {count} copies ({size}). Limite : {limit} par appareil du contact. L’historique est stocké séparément.",
+  "directFiles.checkingCache": "Vérification du cache des transferts…",
+  "directFiles.cacheUnavailable": "L’utilisation du cache des transferts est indisponible. Aucun fichier existant n’a été supprimé.",
+  "directFiles.sourceChanged": "Il s’agit d’un fichier différent. Choisissez le contenu original exact ; le nom peut être différent.",
+  "directFiles.sourceFull": "Le cache des transferts de cet appareil du contact est plein. Supprimez une copie inutilisée, puis réessayez.",
+  "directFiles.actionUnavailable": "Cette action sur le fichier n’est plus disponible. Vérifiez l’état du transfert.",
+  "directFiles.journalFull": "Le journal des transferts de cet appareil est plein. Les transferts existants sont conservés ; les nouveaux sont temporairement indisponibles."
 }

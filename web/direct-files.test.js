@@ -22,7 +22,11 @@ async function fixture(self = alice, { PC = class {} } = {}) {
     };
     const history = { get: vi.fn(async id => records.get(id) || null),
         save: vi.fn(async (message, options) => { if (!options.current()) return false; records.set(message.message_id, structuredClone(message)); return true; }),
-        saveFile: vi.fn(async (message, blob, options) => { if (!options.current()) return false; records.set(message.message_id, { ...structuredClone(message), blob }); return true; }) };
+        saveFile: vi.fn(async (message, blob, options) => {
+            const data_b64 = Buffer.from(await blob.arrayBuffer()).toString('base64');
+            if (!options.current()) return false;
+            records.set(message.message_id, { ...structuredClone(message), file: { ...message.file, data_b64 }, blob }); return true;
+        }) };
     function sessionFactory(options) {
         const { offer: value } = options, sender = value.from.webId === self.webId;
         let state = { offer: value, self, peer: sender ? value.to : value.from, role: sender ? 'sender' : 'recipient', phase: 'waiting-peer',
@@ -74,8 +78,8 @@ describe('application direct-file ownership', () => {
         expect(h.sessions[0].accept).not.toHaveBeenCalled(); expect(h.sent).toHaveLength(0);
     });
     it('preserves a reviewable original-conversation offer when the view changes during local admission', async () => {
-        const h = await fixture(); let current = true; const put = h.store.putControl;
-        h.store.putControl = async (...args) => { const row = await put(...args); current = false; return row; };
+        const h = await fixture(); let current = true; const put = h.store.admitOffer;
+        h.store.admitOffer = async (...args) => { const row = await put(...args); current = false; return row; };
         const result = await h.service.send(bob.webId, file(), { name: 'notes.txt', mime: 'text/plain' }, { current: () => current });
         expect(result).toMatchObject({ ok: false, reason: 'context_changed', transferId: expect.any(String) });
         expect(h.sent).toHaveLength(0); expect(h.service.list(bob.webId)).toHaveLength(1); expect(h.service.list(alice.webId)).toEqual([]);
@@ -139,7 +143,7 @@ describe('application direct-file ownership', () => {
         await h.store.putControl(scope, encodeDirectFileControl(accept, { now })); await h.store.submitted(scope, accept.eventId);
         await h.store.retainSource(scope, value.transferId, value.file, file());
         h.records.set(value.transferId, { message_id: value.transferId, thread_id: alice.webId, from_webid: alice.webId, e2e: false,
-            file: { filename: value.file.name, mime_type: value.file.mime, size: value.file.size, _directHash: value.file.digest, _directKind: 'file' } });
+            file: { filename: value.file.name, mime_type: value.file.mime, size: value.file.size, _directHash: value.file.digest, _directKind: 'file', data_b64: btoa('direct bytes stay local') } });
         expect(await h.service.restorePeer(alice.webId)).toBe(true);
         expect(h.sessions).toHaveLength(0); expect(h.service.list(alice.webId)[0]).toMatchObject({ received: true, receiptPending: true, receiptEventId: null });
         expect((await h.service.action(value.transferId, 'retry')).ok).toBe(true);
@@ -167,5 +171,72 @@ describe('application direct-file ownership', () => {
             expect(h.service.list(bob.webId)[0].sourceAvailable).toBe(true);
             expect(h.sessions[0].dispose).toHaveBeenCalledTimes(1);
         } finally { h.service.stop(); vi.useRealTimers(); }
+    });
+    it('releases only the extra transfer copy and continues reading verified history without publication', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file(), { name: 'notes.txt', mime: 'text/plain' });
+        expect((await h.service.releaseSource(result.transferId)).ok).toBe(false);
+        h.sessions[0].emit({ phase: 'delivered', delivered: true }); await vi.waitFor(() => expect(h.service.list(bob.webId)[0].historySaved).toBe(true));
+        expect((await h.service.usage(bob.webId)).count).toBe(1);
+        expect((await h.service.releaseSource(result.transferId)).ok).toBe(true);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ delivered: true, historySaved: true, retainedSource: false, sourceAvailable: true });
+        expect(await (await h.service.readSource(result.transferId)).blob.text()).toBe('direct bytes stay local');
+        expect((await h.service.usage(bob.webId)).count).toBe(0); expect(h.sent).toHaveLength(1);
+    });
+    it('requires exact reselection after releasing an ended source with no history copy', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file(), { name: 'notes.txt', mime: 'text/plain' });
+        await h.service.action(result.transferId, 'cancel'); expect((await h.service.releaseSource(result.transferId)).ok).toBe(true);
+        const before = h.service.list(bob.webId)[0].offer;
+        expect((await h.service.reselect(result.transferId, new Blob(['x'.repeat(file().size)]))).reason).toBe('source_changed');
+        expect((await h.service.usage(bob.webId)).count).toBe(0);
+        expect((await h.service.reselect(result.transferId, new File(['direct bytes stay local'], 'renamed.txt', { type: 'application/octet-stream' }))).ok).toBe(true);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ phase: 'cancelled', sourceAvailable: true, retainedSource: true });
+        expect(h.service.list(bob.webId)[0].offer).toEqual(before); expect(h.sent).toHaveLength(1); expect(h.records.size).toBe(0);
+    });
+    it('fences a late reselection when the initiating view or account changes', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file());
+        await h.service.action(result.transferId, 'cancel'); await h.service.releaseSource(result.transferId);
+        let current = true; const selected = file(), read = selected.arrayBuffer.bind(selected);
+        selected.arrayBuffer = async () => { current = false; return read(); };
+        expect((await h.service.reselect(result.transferId, selected, { current: () => current })).reason).toBe('context_changed');
+        expect((await h.service.usage(bob.webId)).count).toBe(0);
+        const other = file(), readOther = other.arrayBuffer.bind(other); other.arrayBuffer = async () => { h.epoch(); return readOther(); };
+        expect((await h.service.reselect(result.transferId, other)).reason).toBe('context_changed'); expect(h.service.list(bob.webId)).toEqual([]);
+    });
+    it('preserves a source after a refused removal and never discards a pending completion receipt', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file());
+        h.sessions[0].emit({ phase: 'delivered', delivered: true }); await vi.waitFor(() => expect(h.service.list(bob.webId)[0].historySaved).toBe(true));
+        h.sessions[0].emit({ receiptPending: true }); expect((await h.service.releaseSource(result.transferId)).ok).toBe(false);
+        h.sessions[0].emit({ receiptPending: false }); h.store.removeSource = vi.fn(async () => { throw Error('refused'); });
+        expect((await h.service.releaseSource(result.transferId)).reason).toBe('storage_failed');
+        expect(h.service.list(bob.webId)[0].retainedSource).toBe(true); expect((await h.service.usage(bob.webId)).count).toBe(1);
+    });
+    it('does not trust substituted history bytes after the transfer cache is removed', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file());
+        h.sessions[0].emit({ phase: 'delivered', delivered: true }); await vi.waitFor(() => expect(h.service.list(bob.webId)[0].historySaved).toBe(true));
+        await h.service.releaseSource(result.transferId); h.records.get(result.transferId).file.data_b64 = btoa('x'.repeat(file().size));
+        expect(await h.service.readSource(result.transferId)).toBe(null); expect(h.service.list(bob.webId)[0].sourceAvailable).toBe(false);
+        expect(h.sent).toHaveLength(1);
+    });
+    it('rechecks the promised history copy before deleting an extra transfer copy', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file());
+        h.sessions[0].emit({ phase: 'delivered', delivered: true }); await vi.waitFor(() => expect(h.service.list(bob.webId)[0].historySaved).toBe(true));
+        h.records.clear(); expect((await h.service.releaseSource(result.transferId)).reason).toBe('source_missing');
+        expect((await h.service.usage(bob.webId)).count).toBe(1); expect(h.service.list(bob.webId)[0].historySaved).toBe(false);
+    });
+    it('distinguishes a full metadata journal from source-cache capacity without publishing an orphan', async () => {
+        const h = await fixture(); h.store.admitOffer = async () => { const error = Error('full'); error.code = 'control_full'; throw error; };
+        expect((await h.service.send(bob.webId, file())).reason).toBe('control_full');
+        expect((await h.service.usage(bob.webId)).count).toBe(0); expect(h.service.list(bob.webId)).toEqual([]); expect(h.sent).toHaveLength(0);
+    });
+    it('does not create a new cancellation while an explicitly confirmed cache removal is pending', async () => {
+        const h = await fixture(), result = await h.service.send(bob.webId, file());
+        h.sessions[0].emit({ phase: 'failed' }); let remove;
+        const original = h.store.removeSource;
+        h.store.removeSource = async (...args) => { await new Promise(resolve => { remove = resolve; }); return original(...args); };
+        const pending = h.service.releaseSource(result.transferId);
+        await vi.waitFor(() => expect(remove).toBeTypeOf('function'));
+        expect((await h.service.action(result.transferId, 'cancel')).reason).toBe('unavailable');
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ removingSource: true, phase: 'failed' });
+        remove(); expect((await pending).ok).toBe(true); expect(h.service.list(bob.webId)[0].removingSource).toBe(false);
     });
 });

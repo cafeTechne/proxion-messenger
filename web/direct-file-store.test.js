@@ -1,6 +1,6 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { describe, it, expect } from 'vitest';
-import { createDirectFileStore, DIRECT_INBOX_LIMIT } from './direct-file-store.js';
+import { createDirectFileStore, DIRECT_INBOX_LIMIT, DIRECT_OUTBOX_LIMIT, DIRECT_SOURCE_LIMIT } from './direct-file-store.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { resetLocalData } from './local-data.js';
 import { createRoomMediaStore } from './room-media.js';
@@ -15,9 +15,52 @@ describe('local direct-file sources and metadata outbox', () => {
         for (const [index, self, peer] of [[1, alice, bob], [2, alice, rotatedPeer], [3, rotatedSelf, bob], [4, bob, alice], [5, alice, otherPeer]]) {
             const changed = { ...value, eventId: uuid(900 + index), from: self, to: peer };
             await store.putControl(directFileScope(self, peer), encodeDirectFileControl(changed, { now }));
+            await store.retainSource(directFileScope(self, peer), value.transferId, value.file, blob());
         }
         expect((await store.outgoingTo(alice, bob.webId)).map(item => item.id).sort()).toEqual([uuid(901), uuid(902)]);
         await expect(store.outgoingTo(alice, 'not-a-WebID')).rejects.toThrow();
+        expect(await store.sourceUsage(alice, bob.webId)).toMatchObject({ count: 2, bytes: 2 * value.file.size, perScopeLimit: 10 });
+        expect((await store.sourceUsage(alice, bob.webId)).scopes).toHaveLength(2);
+        await expect(store.sourceUsage(alice, bob.webId, () => false)).rejects.toThrow();
+    });
+    it('admits source and immutable offer together and preserves submitted state on exact replay', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer(), text = encodeDirectFileControl(value, { now });
+        await store.admitOffer(scope, text, blob()); expect(await store.source(scope, value.transferId)).not.toBe(null);
+        expect((await store.control(scope, value.eventId)).text).toBe(text); await store.submitted(scope, value.eventId);
+        expect((await store.admitOffer(scope, text, blob())).state).toBe('submitted');
+        await expect(store.admitOffer(scope, encodeDirectFileControl({ ...value, eventId: uuid(77) }, { now }), blob())).rejects.toThrow('offer already');
+        expect(await (await store.source(scope, value.transferId)).blob.text()).toBe('direct bytes stay local');
+    });
+    it('does not leak source slots when metadata admission is full', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), value = await offer();
+        for (let i = 0; i < DIRECT_OUTBOX_LIMIT; i++) await store.putControl(scope, encodeDirectFileControl({ ...value, transferId: uuid(20000 + i), eventId: uuid(10000 + i) }, { now }));
+        await expect(store.admitOffer(scope, encodeDirectFileControl(value, { now }), blob())).rejects.toMatchObject({ code: 'control_full' });
+        expect(await store.source(scope, value.transferId)).toBe(null); expect((await store.sourceUsage(alice, bob.webId)).count).toBe(0);
+    });
+    it('atomically reserves the last cache slot without leaving a losing offer', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), value = await offer();
+        for (let i = 0; i < DIRECT_SOURCE_LIMIT - 1; i++) await store.retainSource(scope, uuid(1000 + i), value.file, blob());
+        const offers = [1, 2].map(i => ({ ...value, transferId: uuid(2000 + i), eventId: uuid(3000 + i) }));
+        const results = await Promise.allSettled(offers.map(value => store.admitOffer(scope, encodeDirectFileControl(value, { now }), blob())));
+        expect(results.filter(row => row.status === 'fulfilled')).toHaveLength(1);
+        for (let i = 0; i < results.length; i++) {
+            expect(!!await store.source(scope, offers[i].transferId)).toBe(results[i].status === 'fulfilled');
+            expect(!!await store.control(scope, offers[i].eventId)).toBe(results[i].status === 'fulfilled');
+        }
+        expect((await store.sourceUsage(alice, bob.webId)).count).toBe(10);
+    });
+    it('repairs corrupt retained bytes with an exact source without changing immutable metadata', async () => {
+        const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi }), value = await offer();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        const db = await new Promise(resolve => { const req = dbApi.open('proxion-direct-files-v1', 2); req.onsuccess = () => resolve(req.result); });
+        await new Promise(resolve => {
+            const tx = db.transaction('sources', 'readwrite');
+            tx.objectStore('sources').put({ key: JSON.stringify([scope, value.transferId]), scope, id: value.transferId, file: value.file, blob: new Blob(['wrong']) });
+            tx.oncomplete = resolve;
+        }); db.close();
+        await store.retainSource(scope, value.transferId, value.file, blob());
+        expect(await (await store.source(scope, value.transferId)).blob.text()).toBe('direct bytes stay local');
+        expect((await store.source(scope, value.transferId)).file).toEqual(value.file);
     });
     it('removes only an explicitly selected source while retaining its exact control intent', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory() }), value = await offer();

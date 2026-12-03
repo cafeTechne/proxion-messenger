@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDirectFilePanel } from './direct-file-panel.js';
-vi.mock('./i18n.js', () => ({ t: key => key }));
+vi.mock('./i18n.js', () => ({ t: (key, values) => key + (values ? JSON.stringify(values) : '') }));
 afterEach(() => vi.unstubAllGlobals());
 
 function fixture() {
@@ -11,22 +11,24 @@ function fixture() {
             replaceChildren() { this.children.forEach(child => { child.parent = null; }); this.children = []; },
             remove() { if (this.parent) this.parent.children = this.parent.children.filter(child => child !== this); },
             setAttribute(key, val) { attrs[key] = val; }, getAttribute: key => attrs[key], removeAttribute(key) { delete attrs[key]; },
-            focus() { doc.activeElement = this; },
+            focus() { doc.activeElement = this; }, click: vi.fn(),
             addEventListener(key, fn) { this[key] = fn; }, removeEventListener(key) { delete this[key]; },
             closest(selector) { return selector === '[data-direct-action]' && this.dataset.directAction || selector === '[data-direct-transfer]' && this.dataset.directTransfer ? this : this.parent?.closest(selector); },
         }; return value;
     }
-    nodes['direct-file-transfers'] = node(); nodes['direct-file-hint'] = node();
+    nodes['direct-file-transfers'] = node(); nodes['direct-file-hint'] = node(); nodes['direct-file-storage'] = node();
     let peer = 'bob'; const data = { bob: [], carol: [] };
     const service = { list: vi.fn(peer => data[peer]), restorePeer: vi.fn(async () => true), action: vi.fn(async () => ({ ok: true })),
-        resend: vi.fn(async () => ({ ok: true })), readSource: vi.fn() };
+        resend: vi.fn(async () => ({ ok: true })), readSource: vi.fn(),
+        releaseSource: vi.fn(async () => ({ ok: true })), reselect: vi.fn(async () => ({ ok: true })),
+        usage: vi.fn(async () => ({ count: 0, bytes: 0, perScopeLimit: 10 })) };
     vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
-    const onError = vi.fn(), openHistory = vi.fn(), panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory });
+    const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease });
     const root = nodes['direct-file-transfers'], flush = () => frames.splice(0).forEach(fn => fn());
     const item = (id = 'one') => ({ offer: { transferId: id, file: { name: '<plain>.txt', size: 1000 } },
         role: 'recipient', phase: 'waiting-peer', bytes: 0, received: false, sourceAvailable: false });
     const button = action => root.children[0].children[3].children.find(node => node.dataset.directAction === action);
-    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, peer: value => { peer = value; } };
+    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
 }
 describe('direct-file card ownership and keyboard lifecycle', () => {
     it('preserves focused controls during progress and moves focus to status when the action ends', async () => {
@@ -51,6 +53,11 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         expect(h.button('cancel').disabled).toBe(false); expect(h.button('retry').disabled).toBe(true);
         await h.root.click({ target: h.button('cancel') }); expect(h.service.action).toHaveBeenCalledWith('one', 'cancel');
     });
+    it('does not create a cancellation while a confirmed cache removal is in progress', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), role: 'sender', phase: 'failed', busy: true, removingSource: true }]; await h.panel.changed(); h.flush();
+        expect(h.button('cancel').disabled).toBe(true);
+        await h.root.click({ target: h.button('cancel') }); expect(h.service.action).not.toHaveBeenCalled();
+    });
     it('explains a history refusal and opens the relevant preference', async () => {
         const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();
         h.service.action.mockResolvedValue({ ok: false, reason: 'history_disabled' }); await h.root.click({ target: h.button('accept') });
@@ -59,5 +66,29 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
     it('does not repaint a replacement panel from a queued frame after destruction', async () => {
         const h = fixture(); h.data.bob = [h.item()]; h.panel.refresh(); h.panel.destroy(); h.flush();
         expect(h.root.children).toEqual([]); expect(h.root.hidden).toBe(true); expect(h.service.list).not.toHaveBeenCalled();
+    });
+    it('requires confirmation for cleanup and ignores approval after navigating away', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'delivered', historySaved: true, retainedSource: true }]; await h.panel.changed(); h.flush();
+        h.confirmRelease.mockResolvedValueOnce(false); await h.root.click({ target: h.button('release') }); expect(h.service.releaseSource).not.toHaveBeenCalled();
+        let approve; h.confirmRelease.mockImplementationOnce(() => new Promise(resolve => { approve = resolve; }));
+        const pending = h.root.click({ target: h.button('release') }); h.peer('carol'); await h.panel.changed(); approve(true); await pending;
+        expect(h.service.releaseSource).not.toHaveBeenCalled();
+        h.peer('bob'); await h.panel.changed(); h.flush(); await h.root.click({ target: h.button('release') });
+        expect(h.service.releaseSource).toHaveBeenCalledWith('one', { current: expect.any(Function) });
+    });
+    it('opens a file picker for a missing source and rejects a result from an old conversation', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), role: 'sender' }]; await h.panel.changed(); h.flush();
+        const input = h.root.children[0].children[4]; await h.root.click({ target: h.button('reselect') }); expect(input.click).toHaveBeenCalledTimes(1);
+        input.files = [new Blob(['file'])]; h.peer('carol'); await h.panel.changed(); await input.onchange(); expect(h.service.reselect).not.toHaveBeenCalled();
+        h.peer('bob'); await h.panel.changed(); h.flush(); const freshInput = h.root.children[0].children[4];
+        await h.root.click({ target: h.button('reselect') }); freshInput.files = [new Blob(['file'])]; await freshInput.onchange();
+        expect(h.service.reselect).toHaveBeenCalledWith('one', expect.any(Blob), { current: expect.any(Function) });
+    });
+    it('does not show stale cache usage in another conversation', async () => {
+        const h = fixture(); let finish;
+        h.service.usage.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })); await h.panel.changed(); h.flush();
+        h.service.usage.mockResolvedValueOnce({ count: 7, bytes: 99, perScopeLimit: 10 }); h.peer('carol'); await h.panel.changed(); h.flush();
+        await Promise.resolve(); expect(h.storage.textContent).toContain('"count":7');
+        finish({ count: 3, bytes: 22, perScopeLimit: 10 }); await Promise.resolve(); expect(h.storage.textContent).toContain('"count":7');
     });
 });

@@ -5,7 +5,8 @@ import { DM_ASSET_PREFIX } from './dm-attachments.js';
 import { ROOM_ASSET_PREFIX } from './room-attachments.js';
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function extract(name, dependencies) {
-    const start = source.indexOf('        ' + (name === '_sendForwardCopy' ? 'async ' : '') + 'function ' + name + '(');
+    const start = source.search(new RegExp('        (?:async )?function ' + name + '\\('));
+    if (start < 0) throw Error('Missing forwarding adapter');
     const tail = source.slice(start), declaration = tail.slice(0, /^        }\r?$/m.exec(tail).index + 9);
     return new Function(...Object.keys(dependencies), declaration + '; return ' + name)(...Object.values(dependencies));
 }
@@ -36,6 +37,32 @@ describe('actual source classification adapter', () => {
         expect(fixture(message, { _isPodDmView: () => true })(message.message_id, view)).toBeNull();
         message.sender_verified = true;
         expect(fixture(message, { _isPodDmView: () => true })(message.message_id, view).kind).toBe('text');
+    });
+    it('offers forwarding while the authenticated direct-file journal is still restoring', () => {
+        const message = { message_id: 'direct-file', thread_id: 'ab', from_webid: 'https://bob.example/#me', content: 'voice.webm', sender_verified: true,
+            file: { _directHash: 'a'.repeat(64), _directKind: 'voice' } };
+        expect(fixture(message, { _isPodDmView: () => true, _directFilePreview: true, transport: { mode: 'web' }, _browserDirectFiles: { has: () => false } })(message.message_id, view))
+            .toMatchObject({ kind: 'direct-file', digest: 'a'.repeat(64) });
+    });
+});
+describe('direct-file forwarding restoration', () => {
+    const direct = { kind: 'direct-file', messageId: 'file', peerWebId: 'https://bob.example/profile/card#me', digest: 'a'.repeat(64) };
+    it('waits for authoritative restoration before reading exact local bytes', async () => {
+        let restore; const copy = { blob: new Blob(['verified bytes']), file: { digest: direct.digest }, current: () => true };
+        const files = { restorePeer: vi.fn(() => new Promise(resolve => { restore = resolve; })), readSource: vi.fn(async () => copy) };
+        const load = extract('_loadForwardSource', { _browserDirectFiles: files }), pending = load(direct, () => true);
+        expect(files.readSource).not.toHaveBeenCalled(); restore(true);
+        expect(await pending).toEqual({ blob: copy.blob, metadata: copy.file }); expect(files.restorePeer).toHaveBeenCalledWith(direct.peerWebId);
+    });
+    it('does not read or forward bytes after the view changed during restoration', async () => {
+        let restore, current = true;
+        const files = { restorePeer: () => new Promise(resolve => { restore = resolve; }), readSource: vi.fn() };
+        const pending = extract('_loadForwardSource', { _browserDirectFiles: files })(direct, () => current);
+        current = false; restore(true); expect(await pending).toBe(null); expect(files.readSource).not.toHaveBeenCalled();
+    });
+    it('refuses a restored source whose manifest differs from the displayed file', async () => {
+        const files = { restorePeer: async () => true, readSource: async () => ({ blob: new Blob(['other']), file: { digest: 'b'.repeat(64) }, current: () => true }) };
+        expect(await extract('_loadForwardSource', { _browserDirectFiles: files })(direct, () => true)).toBe(null);
     });
 });
 describe('actual private destination send adapter', () => {

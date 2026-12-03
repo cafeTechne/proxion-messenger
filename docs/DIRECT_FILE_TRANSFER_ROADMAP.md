@@ -176,6 +176,12 @@ Normal release builds retain existing composers, legacy reads and prepared sends
 
 ### 3. Resume and source retention
 
+The first local [source recovery and cache-retention checkpoint](DIRECT_FILE_RECOVERY.md)
+implements verified history sources, exact-file reselection, explicit extra-copy
+removal, scoped cache usage and atomic source/offer admission. Milestone 3 remains
+in progress. Continue with partial receive checkpoints, authenticated reconnect
+generations and bounded journal compaction before claiming accepted-session resume.
+
 - [ ] Persist source ownership, verified chunk ranges and receipts. Define quota,
   eviction and file-reselection behavior for each supported browser.
 - [ ] Recover from reload, dropped connections and lost acknowledgements without

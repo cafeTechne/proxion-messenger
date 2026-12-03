@@ -1321,5 +1321,16 @@
   "directFiles.fileInvalid": "Wähle eine unterstützte Datei bis zu 2 MiB.",
   "directFiles.storageFailed": "Die Datei konnte auf diesem Gerät nicht gespeichert werden. Gib Speicherplatz frei und versuche es erneut.",
   "directFiles.metadataPending": "Das Angebot oder die Bestätigung steht noch aus. Versuche es mit einer Verbindung erneut.",
-  "directFiles.newOffer": "Dateiangebot von {name}"
+  "directFiles.newOffer": "Dateiangebot von {name}",
+  "directFiles.release": "Transferkopie entfernen",
+  "directFiles.reselect": "Originaldatei suchen",
+  "directFiles.releaseConfirm": "Zusätzliche Transferkopie von {name} entfernen? Der Chatverlauf behält seine eigene Kopie. Der Chatanhang wird nicht gelöscht.",
+  "directFiles.releaseOnlyCopy": "Transferkopie von {name} entfernen? Dies könnte Ihre einzige lokale Kopie sein. Laden Sie sie vorher herunter, falls Sie sie später benötigen.",
+  "directFiles.cacheUsage": "Transfercache: {count} Kopien ({size}). Limit: {limit} pro Kontaktgerät. Der Chatverlauf wird separat gespeichert.",
+  "directFiles.checkingCache": "Transfercache wird geprüft…",
+  "directFiles.cacheUnavailable": "Die Nutzung des Transfercaches ist nicht verfügbar. Bestehende Dateien wurden nicht entfernt.",
+  "directFiles.sourceChanged": "Dies ist eine andere Datei. Wählen Sie den exakten Originalinhalt; ein anderer Dateiname ist erlaubt.",
+  "directFiles.sourceFull": "Der Transfercache für dieses Kontaktgerät ist voll. Entfernen Sie eine ungenutzte Transferkopie und versuchen Sie es erneut.",
+  "directFiles.actionUnavailable": "Diese Dateiaktion ist nicht mehr verfügbar. Prüfen Sie den Transferstatus.",
+  "directFiles.journalFull": "Das Transferjournal dieses Geräts ist voll. Bestehende Transfers bleiben erhalten; neue Transfers sind vorübergehend nicht verfügbar."
 }

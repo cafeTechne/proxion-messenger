@@ -4,7 +4,7 @@ import { directFileControl, decodeDirectFileControl, sameFilePrincipal } from '.
 
 export function directFileHistoryMatches(message, offer, self) {
     const sender = sameFilePrincipal(self, offer.from), peer = sender ? offer.to : offer.from, file = message?.file;
-    return !!file && file.unavailable !== true && message.message_id === offer.transferId && message.thread_id === peer.webId
+    return (sender || sameFilePrincipal(self, offer.to)) && !!file && file.unavailable !== true && message.message_id === offer.transferId && message.thread_id === peer.webId
         && message.from_webid === offer.from.webId && message.e2e !== true
         && file.filename === offer.file.name && file.mime_type === offer.file.mime && file.size === offer.file.size
         && file._directHash === offer.file.digest && file._directKind === offer.file.kind

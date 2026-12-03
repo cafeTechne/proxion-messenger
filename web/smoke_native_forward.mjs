@@ -52,7 +52,7 @@ async function thread(page, label) {
     return page.evaluate(label => [...document.querySelectorAll('#dm-list li.dm-item')].find(row => row.querySelector('.dm-item-label')?.getAttribute('title') === label).id.slice(4), label);
 }
 async function open(page, id) {
-    await page.bringToFront(); await page.click(`[id="nav-${id}"] [data-roving-target]`);
+    await page.bringToFront(); await page.locator(`[id="nav-${id}"] [data-roving-target]`).click();
     await wait(page, id => document.getElementById('nav-' + id)?.classList.contains('active'), id);
 }
 async function sendText(page, text) { await page.focus('#message-input'); await page.type('#message-input', text); await page.keyboard.press('Enter'); }

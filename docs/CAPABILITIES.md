@@ -18,6 +18,10 @@ offers, transfer cards, files, voice notes, GIFs and forwarding through those
 modules. Normal file sends continue to use the current routes below while
 accepted-session resume and source-retention work remains open.
 
+The prototype also has [local source recovery](DIRECT_FILE_RECOVERY.md): verified
+history reuse, exact-file reselection and explicit transfer-cache cleanup. Partial
+range resume, journal compaction and alternative sources remain open.
+
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |
 | Sign-in and persistence | Solid account; pod memberships restored after reload | Solid account; encrypted protocol state and history also depend on this browser | Local identity and gateway storage; optional pod backing |

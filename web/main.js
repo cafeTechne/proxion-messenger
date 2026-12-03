@@ -1855,7 +1855,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const text = String(message.content || '');
             if (text.startsWith(DM_ASSET_PREFIX) || text.startsWith(ROOM_ASSET_PREFIX)) return null;
             const base = { messageId: id, threadId: view.id, viewType: view.type, peerWebId: view.peerWebid || view.peerDid || '', text };
-            if (message.file?._directHash && _directFilePreview && transport.mode === 'web' && _browserDirectFiles?.has(id))
+            if (message.file?._directHash && /^[a-f0-9]{64}$/.test(message.file._directHash) && _directFilePreview && transport.mode === 'web' && _browserDirectFiles)
                 return { ...base, kind: 'direct-file', digest: message.file._directHash };
             if (id.startsWith('native:')) {
                 const context = _nativeEditContext(view), ref = context && nativeMessageRef(message, context);
@@ -1890,6 +1890,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (!current()) return null;
             if (source.kind === 'text') return { text: source.text };
             if (source.kind === 'direct-file') {
+                if (!await _browserDirectFiles?.restorePeer(source.peerWebId || source.threadId) || !current()) return null;
                 const copy = await _browserDirectFiles?.readSource(source.messageId);
                 return copy && current() && copy.current() && copy.file.digest === source.digest ? { blob: copy.blob, metadata: copy.file } : null;
             }
@@ -7311,7 +7312,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 history_disabled: 'directFiles.historyDisabled', source_missing: 'directFiles.sourceMissing',
                 file_invalid: 'directFiles.fileInvalid', storage_failed: 'directFiles.storageFailed',
                 context_changed: 'media.conversationChanged', interrupted: 'directFiles.interrupted',
-                metadata_unconfirmed: 'directFiles.metadataPending' };
+                metadata_unconfirmed: 'directFiles.metadataPending', source_changed: 'directFiles.sourceChanged',
+                source_full: 'directFiles.sourceFull', control_full: 'directFiles.journalFull', unavailable: 'directFiles.actionUnavailable' };
             showToast(t(keys[reason] || 'directFiles.metadataPending'), 'error');
         }
         async function _sendBrowserDmAttachment(blob, metadata, target) {
@@ -10038,6 +10040,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         _browserDirectPanel = createDirectFilePanel({ service: _browserDirectFiles,
                             getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : null,
                             onError: _directFileError,
+                            confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
                         });
                         _browserDirectFiles.start().catch(() => {});

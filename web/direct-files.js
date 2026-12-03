@@ -7,6 +7,7 @@ import { createDirectFileSession } from './direct-file-session.js';
 import { verifyDirectFile } from './direct-file-frames.js';
 import { recoverDirectFileRecord, directFileHistoryMatches } from './direct-file-records.js';
 import { sanitizeFilename } from './e2e-secondary.js';
+import { directHistorySource, canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 
 const complete = new Set(['saved', 'delivered', 'declined', 'cancelled', 'expired', 'interrupted']);
 export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
@@ -25,6 +26,12 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     }
     const validEntry = entry => entry?.ctx.current() && isPeerAllowed(entry.peer.webId);
     const capable = () => !!context() && getContext()?.historyEnabled === true && typeof PC === 'function';
+    async function localCopies(offer, self, scope, current) {
+        const [saved, source] = await Promise.all([history.get(offer.transferId).catch(() => null), store.source(scope, offer.transferId, current).catch(() => null)]);
+        const cached = !!source && await verifyDirectFile(source.blob, offer.file, current);
+        const historyBlob = await directHistorySource(saved, offer, self, current);
+        return { blob: cached ? source.blob : historyBlob, retained: !!source, history: historyBlob ? saved : null };
+    }
     function messageFor(entry) {
         const { offer, peer, ctx } = entry, file = offer.file;
         return { type: 'message', message_id: offer.transferId, thread_id: peer.webId, from_webid: offer.from.webId,
@@ -56,8 +63,8 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const current = () => validEntry(entry) && getContext()?.historyEnabled === true;
         const job = (async () => {
             try {
-                const source = await store.source(entry.scope, entry.offer.transferId, current);
-                if (!source || !await verifyDirectFile(source.blob, entry.offer.file, current)) return false;
+                const source = await readSource(entry.offer.transferId, { current });
+                if (!source) return false;
                 return await writeHistory(entry, source.blob, current);
             } catch { return false; }
         })().finally(() => { if (entry.savingHistory === job) entry.savingHistory = null; notify(); });
@@ -66,7 +73,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     function createEntry(offer, ctx, recovered = null) {
         const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from;
         const entry = { offer, ctx, peer, scope: directFileScope(ctx.self, peer), state: recovered,
-            historySaved: recovered?.historySaved === true, issued: new Set(), ownControls: [], sourceAvailable: false, busy: false };
+            historySaved: recovered?.historySaved === true, issued: new Set(), ownControls: [], sourceAvailable: false, retainedSource: false, busy: false };
         const current = () => validEntry(entry) && getContext()?.historyEnabled === true;
         entry.publisher = createDirectFileOutbox({ store, now,
             getContext: () => ({ ready: validEntry(entry), self: ctx.self, peer, epoch: ctx.epoch, peerVersion: 1 }),
@@ -83,10 +90,10 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!recovered || !complete.has(recovered.phase)) {
             entry.session = sessionFactory({ offer, self: ctx.self, authenticatedFrom: offer.from, current, now, PC, rtcConfiguration,
                 publish: entry.publisher.publish,
-                loadSource: async ({ current: active }) => (await store.source(entry.scope, offer.transferId, active))?.blob,
+                loadSource: async ({ current: active }) => (await readSource(offer.transferId, { current: active }))?.blob,
                 commitReceived: async ({ blob, sessionId, current: active }) => {
                     await store.retainSource(entry.scope, offer.transferId, offer.file, blob, active);
-                    entry.sourceAvailable = true;
+                    entry.sourceAvailable = true; entry.retainedSource = true;
                     if (!await writeHistory(entry, blob, active)) throw Error('Direct file history not committed');
                     return { committed: true, transferId: offer.transferId, offerEventId: offer.eventId, sessionId, digest: offer.file.digest, size: offer.file.size };
                 },
@@ -115,12 +122,11 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 if (!ctx.current()) return false;
                 if (entries.has(offer.transferId)) continue;
                 const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from, scope = directFileScope(ctx.self, peer);
-                const [saved, source] = await Promise.all([history.get(offer.transferId), store.source(scope, offer.transferId, ctx.current)]);
-                const available = !!source && await verifyDirectFile(source.blob, offer.file, ctx.current);
+                const copies = await localCopies(offer, ctx.self, scope, ctx.current), available = !!copies.blob;
                 if (!ctx.current()) return false;
-                const recovered = recoverDirectFileRecord(offer, ctx.self, { outgoing, incoming, history: saved, source: available, now: now() });
+                const recovered = recoverDirectFileRecord(offer, ctx.self, { outgoing, incoming, history: copies.history, source: available, now: now() });
                 if (!recovered) continue;
-                const entry = createEntry(offer, ctx, recovered); entry.sourceAvailable = available; entry.ownControls = outgoing;
+                const entry = createEntry(offer, ctx, recovered); entry.sourceAvailable = available; entry.retainedSource = copies.retained; entry.ownControls = outgoing;
                 if (recovered.metadataSubmitted && entry.session && recovered.role === 'sender') await entry.session.announce();
                 if (recovered.delivered && !entry.historySaved && available) finishHistory(entry);
             }
@@ -141,13 +147,13 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (entry.session) await entry.session.receive(control, from);
         else {
             const prior = entry.state, current = () => validEntry(entry) && entry.state === prior;
-            const [outgoing, incoming, saved, source] = await Promise.all([store.outgoingTo(ctx.self, entry.peer.webId, current),
-                store.incoming(ctx.self, current), history.get(entry.offer.transferId), store.source(entry.scope, entry.offer.transferId, current)]);
-            const available = !!source && await verifyDirectFile(source.blob, entry.offer.file, current);
+            const [outgoing, incoming, copies] = await Promise.all([store.outgoingTo(ctx.self, entry.peer.webId, current),
+                store.incoming(ctx.self, current), localCopies(entry.offer, ctx.self, entry.scope, current)]);
+            const available = !!copies.blob;
             if (!current()) return false;
-            const recovered = recoverDirectFileRecord(entry.offer, ctx.self, { outgoing, incoming, history: saved, source: available, now: now() });
+            const recovered = recoverDirectFileRecord(entry.offer, ctx.self, { outgoing, incoming, history: copies.history, source: available, now: now() });
             if (!recovered) return false;
-            entry.state = recovered; entry.historySaved = recovered.historySaved; entry.sourceAvailable = available; entry.ownControls = outgoing;
+            entry.state = recovered; entry.historySaved = recovered.historySaved; entry.sourceAvailable = available; entry.retainedSource = copies.retained; entry.ownControls = outgoing;
             if (recovered.delivered && !entry.historySaved && available) finishHistory(entry);
             notify();
         }
@@ -175,18 +181,19 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 from: ctx.self, to: peer, conversationId: await directFileConversation(ctx.self, peer), createdAt: stamp, expiresAt: stamp + 7 * 86400000, file }, { now: stamp });
             if (!offer || !current()) return fail('context_changed');
             const scope = directFileScope(ctx.self, peer);
-            await store.retainSource(scope, offer.transferId, file, blob, current);
-            // Keep a reviewable offer even if the view changes during retention.
-            await store.putControl(scope, encodeDirectFileControl(offer, { now: now() }), current);
-            const entry = createEntry(offer, ctx); entry.sourceAvailable = true; notify();
+            // Atomically retain both. A refused control journal must not leak a
+            // source slot, and a colliding ID must not delete an earlier source.
+            await store.admitOffer(scope, encodeDirectFileControl(offer, { now: now() }), blob, current);
+            const entry = createEntry(offer, ctx); entry.sourceAvailable = true; entry.retainedSource = true; notify();
             try { onAdmitted(offer.transferId); } catch { /* The durable offer already owns this intent. */ }
             if (!current() || !callerCurrent()) return { ...fail('context_changed'), transferId: offer.transferId };
             const sent = await entry.session.announce();
             return { ok: sent, transferId: offer.transferId, reason: sent ? null : 'metadata_unconfirmed' };
-        } catch { return fail(ctx.current() ? 'storage_failed' : 'context_changed'); }
+        } catch (error) { return fail(ctx.current() ? ['source_full', 'control_full'].includes(error.code) ? error.code : 'storage_failed' : 'context_changed'); }
     }
     async function action(id, name) {
         const entry = entries.get(id); if (!validEntry(entry) || entry.busy && name !== 'cancel') return { ok: false, reason: 'context_changed' };
+        if (entry.removingSource) return { ok: false, reason: 'unavailable' };
         if (name === 'accept' && !getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
         if (name === 'accept' && typeof PC !== 'function') return { ok: false, reason: 'unsupported' };
         entry.jobs = (entry.jobs || 0) + 1; entry.busy = true; notify();
@@ -235,14 +242,55 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         } catch { return { ok: false, reason: 'storage_failed' }; }
         finally { entry.jobs--; entry.busy = entry.jobs > 0; notify(); }
     }
-    async function readSource(id) {
+    async function readSource(id, { current: callerCurrent = () => true } = {}) {
         const entry = entries.get(id); if (!validEntry(entry)) return null;
-        const current = () => validEntry(entry);
+        const current = () => validEntry(entry) && callerCurrent();
         try {
-            const source = await store.source(entry.scope, id, current);
-            if (!source || !await verifyDirectFile(source.blob, entry.offer.file, current)) return null;
-            return { blob: source.blob, file: entry.offer.file, current };
+            const copies = await localCopies(entry.offer, entry.ctx.self, entry.scope, current);
+            if (!current()) return null;
+            const changed = entry.retainedSource !== copies.retained || entry.sourceAvailable !== !!copies.blob;
+            entry.retainedSource = copies.retained; entry.sourceAvailable = !!copies.blob; if (changed) notify();
+            return copies.blob ? { blob: copies.blob, file: entry.offer.file, current } : null;
         } catch { return null; }
+    }
+    function model(entry) { return { ...entry.state, historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
+        retainedSource: entry.retainedSource, busy: entry.busy, savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource }; }
+    async function releaseSource(id, { current: callerCurrent = () => true } = {}) {
+        const entry = entries.get(id), current = () => validEntry(entry) && callerCurrent();
+        if (!current() || !canReleaseDirectSource(model(entry))) return { ok: false, reason: 'unavailable' };
+        entry.busy = true; entry.removingSource = true; entry.jobs = (entry.jobs || 0) + 1; notify();
+        try {
+            if (entry.historySaved) {
+                const copies = await localCopies(entry.offer, entry.ctx.self, entry.scope, current);
+                if (!current()) return { ok: false, reason: 'context_changed' };
+                if (!copies.history) { entry.historySaved = false; return { ok: false, reason: 'source_missing' }; }
+            }
+            entry.session?.dispose(); entry.session = null;
+            await store.removeSource(entry.scope, id, current);
+            if (!current()) return { ok: false, reason: 'context_changed' };
+            entry.retainedSource = false; await readSource(id, { current });
+            return { ok: current() };
+        } catch { return { ok: false, reason: current() ? 'storage_failed' : 'context_changed' }; }
+        finally { entry.jobs--; entry.busy = entry.jobs > 0; entry.removingSource = false; notify(); }
+    }
+    async function reselect(id, blob, { current: callerCurrent = () => true } = {}) {
+        const entry = entries.get(id), current = () => validEntry(entry) && callerCurrent();
+        if (!current() || !canReselectDirectSource(model(entry))) return { ok: false, reason: 'unavailable' };
+        if (!getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
+        entry.busy = true; entry.jobs = (entry.jobs || 0) + 1; notify();
+        try {
+            if (!await verifyDirectFile(blob, entry.offer.file, current)) return { ok: false, reason: current() ? 'source_changed' : 'context_changed' };
+            await store.retainSource(entry.scope, id, entry.offer.file, blob, current);
+            if (!current()) return { ok: false, reason: 'context_changed' };
+            entry.retainedSource = true; entry.sourceAvailable = true;
+            if (entry.state.delivered && !entry.historySaved) await finishHistory(entry);
+            return { ok: current() };
+        } catch (error) { return { ok: false, reason: current() ? error.code === 'source_full' ? 'source_full' : 'storage_failed' : 'context_changed' }; }
+        finally { entry.jobs--; entry.busy = entry.jobs > 0; notify(); }
+    }
+    async function usage(peerWebId) {
+        const ctx = context(); if (!ctx) throw Error('Direct file context changed');
+        return store.sourceUsage(ctx.self, peerWebId, ctx.current);
     }
     async function resend(id, options) {
         const entry = entries.get(id);
@@ -272,9 +320,9 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null;
         for (const entry of entries.values()) entry.session?.dispose(); entries.clear(); restores.clear(); starting = null; notify();
     }
-    return { start, stop, send, action, resend, restorePeer, readSource, drain, available: capable, has: id => entries.has(id),
+    return { start, stop, send, action, resend, restorePeer, readSource, releaseSource, reselect, usage, drain, available: capable, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
-            .map(entry => ({ ...entry.state, historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable, busy: entry.busy }))
+            .map(model)
             .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),
     };
 }
