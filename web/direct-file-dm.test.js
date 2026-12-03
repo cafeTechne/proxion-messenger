@@ -1,14 +1,15 @@
-import { IDBFactory } from 'fake-indexeddb';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
+import { dmEnvelopeFingerprint } from './dm-receipts.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
 
 const clone = value => structuredClone(value), pub = 'A'.repeat(43), peerPub = 'B'.repeat(43);
 async function fixture(self = alice) {
-    const value = await offer(), text = encodeDirectFileControl(value, { now }), store = createDirectFileStore({ dbApi: new IDBFactory() });
+    const value = await offer(), text = encodeDirectFileControl(value, { now }), store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
     const disk = new Map(), preparations = new Map(), frames = [], errors = [];
     let epoch = 1, allowed = true, advances = 0, clock = now;
     const e2e = {
@@ -20,6 +21,7 @@ async function fixture(self = alice) {
             return clone(preparations.get(opts.sendId));
         }),
         finishDmSend: vi.fn(async (_peer, id, current) => { if (!current()) return false; preparations.delete(id); return true; }),
+        hasPendingDmSend: vi.fn(async (_peer, id) => preparations.has(id)),
     };
     const getContext = () => ({ ready: true, self, epoch, pub });
     const resolvePeer = vi.fn(async () => ({ version: 1, principal: bob, pub: peerPub }));
@@ -35,6 +37,68 @@ async function fixture(self = alice) {
         restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; }, advance: ms => { clock += ms; } };
 }
 describe('protected direct-file DM publisher', () => {
+    it('preserves a lost-acknowledgement frozen job during retirement, then frees it only after exact retry and typed commit', async () => {
+        const h = await fixture(), scope = directFileScope(alice, bob);
+        h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });
+        expect((await h.publisher().publish(h.value)).ok).toBe(false);
+        const cancel = control(h.value, 'cancel', { eventId: uuid(80), reason: 'cancelled' });
+        await h.store.putControl(scope, encodeDirectFileControl(cancel)); await h.store.submitted(scope, cancel.eventId);
+        const disk = clone([...h.disk.values()]);
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: true, archived: 0 });
+        expect([...h.disk.values()]).toEqual(disk); expect(h.advances()).toBe(1);
+        h.restart(); expect((await h.publisher().publish(h.value)).ok).toBe(true);
+        expect(h.frames[0]).toEqual(h.frames[1]); expect(h.advances()).toBe(1);
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: true, archived: 1, removed: 2 });
+        expect(h.disk.size).toBe(0); expect(h.e2e.hasPendingDmSend).toHaveBeenCalled();
+        expect(await h.store.source(scope, h.value.transferId)).not.toBe(null);
+    });
+    it('protects an orphan cryptographic preparation by its original scoped send ID', async () => {
+        const h = await fixture(), scope = directFileScope(alice, bob);
+        for (const event of [h.value, control(h.value, 'cancel', { eventId: uuid(80), reason: 'cancelled' })]) {
+            await h.store.putControl(scope, encodeDirectFileControl(event)); await h.store.submitted(scope, event.eventId);
+        }
+        const sendId = await dmEnvelopeFingerprint({ scope: JSON.stringify(['proxion-direct-file-controls-v1', alice.webId, alice.deviceId]), message_id: h.value.eventId });
+        h.e2e.hasPendingDmSend.mockImplementation(async (_peer, id) => id === sendId);
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: true, archived: 0 });
+        expect(await h.store.control(scope, h.value.eventId)).not.toBe(null);
+        h.e2e.hasPendingDmSend.mockResolvedValue(false);
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: true, archived: 1 });
+    });
+    it('holds a peer lease before asynchronous inventory and refuses new encryption or a concurrent cleanup', async () => {
+        const h = await fixture(), scope = directFileScope(alice, bob); await h.store.putControl(scope, h.text);
+        let release, entered; const begun = new Promise(resolve => { entered = resolve; });
+        h.e2e.listDmSendJobs.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve([]); entered(); }));
+        const cleaning = h.transport.compact(bob.webId); await begun;
+        const request = { id: h.value.eventId, transferId: h.value.transferId, text: h.text, self: alice, peer: bob, current: () => true };
+        expect((await h.transport.sendProtected(request)).accepted).toBe(false); expect(h.advances()).toBe(0);
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: false, reason: 'journal_busy' });
+        release(); expect(await cleaning).toMatchObject({ ok: true, archived: 0 });
+        expect((await h.transport.sendProtected(request)).accepted).toBe(true);
+    });
+    it('does not acquire maintenance while an exact protected send is running', async () => {
+        const h = await fixture(); let release, entered; const begun = new Promise(resolve => { entered = resolve; });
+        h.resolvePeer.mockImplementationOnce(() => new Promise(resolve => { release = () => resolve({ version: 1, principal: bob, pub: peerPub }); entered(); }));
+        const sending = h.publisher().publish(h.value); await begun;
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: false, reason: 'journal_busy' });
+        release(); expect((await sending).ok).toBe(true);
+    });
+    it('consumes archived authenticated packets through receive recovery without notifying the application', async () => {
+        const h = await fixture(bob), cancel = control(h.value, 'cancel', { eventId: uuid(80), reason: 'cancelled' });
+        for (const event of [h.value, cancel]) {
+            const row = await h.store.receiveControl(encodeDirectFileControl(event), { self: bob, authenticatedFrom: alice, receiveId: 'a'.repeat(64) });
+            await h.store.ready(row.scope, row.id); await h.store.applied(row.scope, row.id);
+        }
+        expect(await h.transport.compact(alice.webId)).toMatchObject({ ok: true, archived: 1 });
+        const listener = vi.fn(); h.transport.subscribe(listener);
+        expect(await h.transport.persist(h.packet)).toBe(true); expect(await h.transport.ready(h.packet)).toBe(true);
+        expect(await h.transport.recovered(h.packet)).toBe(true); expect(listener).not.toHaveBeenCalled();
+        expect(await h.transport.pending()).toEqual([]); expect(await h.store.incoming(bob)).toEqual([]);
+    });
+    it('aborts cleanup on context replacement and releases the old lease', async () => {
+        const h = await fixture(); h.e2e.listDmSendJobs.mockImplementationOnce(async () => { h.epoch(); return []; });
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: false, reason: 'context_changed' });
+        expect(await h.transport.compact(bob.webId)).toMatchObject({ ok: true, archived: 0 });
+    });
     it('requires reconnect advertisement before encrypting v2 controls and preserves exact prepared retry across reload', async () => {
         const h = await fixture(), value = control(h.value, 'resume-accept', { v: 2, sessionId: uuid(44), attempt: 1, resumeEventId: uuid(55),
             bytes: 0, prefixDigest: 'a'.repeat(64), expiresAt: now + 120000 });

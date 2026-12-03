@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v401";
+const CACHE = "proxion-shell-v402";
 const SHELL = [
   "./",
   "index.html",
@@ -93,6 +93,7 @@ const SHELL = [
   "direct-file-panel.js",
   "direct-file-sources.js",
   "direct-file-db.js",
+  "direct-file-journal.js",
   "direct-file-checkpoints.js",
   "direct-file-rounds.js",
   "direct-file-reconnect.js",

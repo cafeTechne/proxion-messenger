@@ -16,22 +16,43 @@ function fixture() {
             closest(selector) { return selector === '[data-direct-action]' && this.dataset.directAction || selector === '[data-direct-transfer]' && this.dataset.directTransfer ? this : this.parent?.closest(selector); },
         }; return value;
     }
-    nodes['direct-file-transfers'] = node(); nodes['direct-file-hint'] = node(); nodes['direct-file-storage'] = node();
+    nodes['direct-file-transfers'] = node(); nodes['direct-file-hint'] = node(); nodes['direct-file-storage'] = node(); nodes['direct-file-compact'] = node();
     let peer = 'bob'; const data = { bob: [], carol: [] };
     const service = { list: vi.fn(peer => data[peer]), restorePeer: vi.fn(async () => true), action: vi.fn(async () => ({ ok: true })),
         resend: vi.fn(async () => ({ ok: true })), readSource: vi.fn(),
         releaseSource: vi.fn(async () => ({ ok: true })), reselect: vi.fn(async () => ({ ok: true })), discardCheckpoint: vi.fn(async () => ({ ok: true })),
         usage: vi.fn(async () => ({ count: 0, bytes: 0, perScopeLimit: 10 })) };
+    service.compact = vi.fn(async () => ({ ok: true, archived: 1 }));
     vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
-    const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), confirmCheckpointDiscard = vi.fn(async () => true),
-        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard });
+    const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), confirmCheckpointDiscard = vi.fn(async () => true), confirmCompact = vi.fn(async () => true), onCompacted = vi.fn(),
+        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted });
     const root = nodes['direct-file-transfers'], flush = () => frames.splice(0).forEach(fn => fn());
     const item = (id = 'one') => ({ offer: { transferId: id, file: { name: '<plain>.txt', size: 1000 } },
         role: 'recipient', phase: 'waiting-peer', bytes: 0, received: false, sourceAvailable: false });
     const button = action => root.children[0].children[3].children.find(node => node.dataset.directAction === action);
-    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
+    return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted,
+        compact: nodes['direct-file-compact'], storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
 }
 describe('direct-file card ownership and keyboard lifecycle', () => {
+    it('compacts only after explicit confirmation and refreshes journal usage without replacing cards', async () => {
+        const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush(); const card = h.root.children[0];
+        await h.compact.click(); h.flush(); expect(h.confirmCompact).toHaveBeenCalledOnce(); expect(h.service.compact).toHaveBeenCalledWith('bob', expect.objectContaining({ current: expect.any(Function) }));
+        expect(h.onCompacted).toHaveBeenCalledWith({ ok: true, archived: 1 }); expect(h.root.children[0]).toBe(card);
+        h.confirmCompact.mockResolvedValue(false); await h.compact.click(); expect(h.service.compact).toHaveBeenCalledTimes(1);
+    });
+    it('keeps delayed compaction confirmation scoped to its initiating view and removes listeners on destroy', async () => {
+        const h = fixture(); await h.panel.changed(); h.flush(); let resolve;
+        h.confirmCompact.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const clicking = h.compact.click(); h.peer('carol'); await h.panel.changed(); resolve(true); await clicking;
+        expect(h.service.compact).not.toHaveBeenCalled(); expect(h.onCompacted).not.toHaveBeenCalled();
+        h.panel.destroy(); expect(h.compact.click).toBeUndefined(); expect(h.compact.hidden).toBe(true);
+    });
+    it('shows cleanup failure without announcing success or hiding saved cards', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), archived: true, phase: 'interrupted', sessionId: 'old' }];
+        await h.panel.changed(); h.flush(); h.service.compact.mockResolvedValue({ ok: false, reason: 'archive_full' });
+        await h.compact.click(); h.flush(); expect(h.onError).toHaveBeenCalledWith('archive_full'); expect(h.onCompacted).not.toHaveBeenCalled();
+        expect(h.button('cancel').hidden).toBe(true); expect(h.button('resume').hidden).toBe(true);
+    });
     it('offers explicit resume for an interrupted accepted prefix and protects pending end controls from cleanup', async () => {
         const h = fixture(); h.data.bob = [{ ...h.item(), phase: 'interrupted', sessionId: 'accepted', checkpointPresent: true, checkpointBytes: 100 }];
         await h.panel.changed(); h.flush(); expect(h.button('resume').hidden).toBe(false);

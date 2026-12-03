@@ -1,6 +1,6 @@
 // Shared additive schema for sources, protected controls and receive checkpoints.
 export const DIRECT_FILE_DATABASE = 'proxion-direct-files-v1';
-export const DIRECT_FILE_DB_VERSION = 4;
+export const DIRECT_FILE_DB_VERSION = 5;
 export const DIRECT_CONTROL_LIMIT = 128;
 export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
     if (!current() || !dbApi) throw Error('Direct file storage unavailable');
@@ -18,6 +18,12 @@ export async function directFileTransaction(dbApi, tables, mode, work, current =
             }
             if (!database.objectStoreNames.contains('checkpoint_chunks')) database.createObjectStore('checkpoint_chunks', { keyPath: 'key' }).createIndex('transfer', 'transfer');
             if (!database.objectStoreNames.contains('reconnects')) database.createObjectStore('reconnects', { keyPath: 'key' }).createIndex('transfer', 'transfer');
+            if (!database.objectStoreNames.contains('archives')) {
+                const archives = database.createObjectStore('archives', { keyPath: 'key' });
+                archives.createIndex('owner', 'owner'); archives.createIndex('peerDate', ['peer', 'compactedAt']);
+                archives.createIndex('lookup', ['peer', 'transferId']); archives.createIndex('events', 'events', { multiEntry: true });
+            }
+            if (!database.objectStoreNames.contains('replays')) database.createObjectStore('replays', { keyPath: 'key' }).createIndex('owner', 'owner');
         };
         request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
         request.onerror = () => reject(request.error);

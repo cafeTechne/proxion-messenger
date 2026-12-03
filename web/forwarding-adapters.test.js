@@ -49,19 +49,19 @@ describe('direct-file forwarding restoration', () => {
     const direct = { kind: 'direct-file', messageId: 'file', peerWebId: 'https://bob.example/profile/card#me', digest: 'a'.repeat(64) };
     it('waits for authoritative restoration before reading exact local bytes', async () => {
         let restore; const copy = { blob: new Blob(['verified bytes']), file: { digest: direct.digest }, current: () => true };
-        const files = { restorePeer: vi.fn(() => new Promise(resolve => { restore = resolve; })), readSource: vi.fn(async () => copy) };
+        const files = { restoreTransfer: vi.fn(() => new Promise(resolve => { restore = resolve; })), readSource: vi.fn(async () => copy) };
         const load = extract('_loadForwardSource', { _browserDirectFiles: files }), pending = load(direct, () => true);
         expect(files.readSource).not.toHaveBeenCalled(); restore(true);
-        expect(await pending).toEqual({ blob: copy.blob, metadata: copy.file }); expect(files.restorePeer).toHaveBeenCalledWith(direct.peerWebId);
+        expect(await pending).toEqual({ blob: copy.blob, metadata: copy.file }); expect(files.restoreTransfer).toHaveBeenCalledWith(direct.peerWebId, direct.messageId);
     });
     it('does not read or forward bytes after the view changed during restoration', async () => {
         let restore, current = true;
-        const files = { restorePeer: () => new Promise(resolve => { restore = resolve; }), readSource: vi.fn() };
+        const files = { restoreTransfer: () => new Promise(resolve => { restore = resolve; }), readSource: vi.fn() };
         const pending = extract('_loadForwardSource', { _browserDirectFiles: files })(direct, () => current);
         current = false; restore(true); expect(await pending).toBe(null); expect(files.readSource).not.toHaveBeenCalled();
     });
     it('refuses a restored source whose manifest differs from the displayed file', async () => {
-        const files = { restorePeer: async () => true, readSource: async () => ({ blob: new Blob(['other']), file: { digest: 'b'.repeat(64) }, current: () => true }) };
+        const files = { restoreTransfer: async () => true, readSource: async () => ({ blob: new Blob(['other']), file: { digest: 'b'.repeat(64) }, current: () => true }) };
         expect(await extract('_loadForwardSource', { _browserDirectFiles: files })(direct, () => true)).toBe(null);
     });
 });

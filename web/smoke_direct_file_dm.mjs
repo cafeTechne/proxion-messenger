@@ -244,6 +244,23 @@ try {
     assert.equal(trace.indices[0], 2); assert.equal(trace.bytes, offer.file.size - 2 * 16372);
     console.log('✓ Both endpoints reload and use a fresh authenticated connection to send only missing chunks, preserving the original session and exact verified history');
 
+    step = 'retire settled protected journals and consume archived replay';
+    for (const page of pages) {
+        const result = await page.evaluate(async () => {
+            const probe = window.dmFileProbe; probe.reconnect?.dispose(); probe.session?.dispose();
+            return window.proxionDirectFileControls.compact(probe.peer.webId);
+        });
+        assert.equal(result.ok, true); assert.equal(result.archived, 3); assert.ok(result.removed > 3);
+    }
+    assert.equal(await pages[1].evaluate(async value => {
+        const { encodeDirectFileControl } = await import('./direct-file-protocol.js'), controls = window.proxionDirectFileControls;
+        const packet = { text: encodeDirectFileControl(value), messageId: value.eventId, authenticatedFrom: value.from, receiveId: 'a'.repeat(64), current: () => true };
+        return await controls.persist(packet) && await controls.ready(packet) && (await controls.pending()).length === 0
+            && (await window.dmFileProbe.store.incoming(window.dmFileProbe.self)).length === 0;
+    }, offer), true);
+    await checkHistory(offer);
+    console.log('✓ Both account/device journals retire settled transfers without deleting local files; authenticated replay stays consumed without recreating an incoming offer');
+
     step = 'history isolation, reload and pod write audit';
     for (const page of pages) assert.equal(await page.evaluate(async () => {
         const rows = await (await import('./direct-file-store.js')).createDirectFileStore().incoming(window.dmFileProbe.self);
@@ -252,6 +269,10 @@ try {
     }), false);
     const authenticatedWrites = [...priorRecipientAudit, ...(await Promise.all(pages.map(page => page.evaluate(() => window.directPodAudit)))).flat()];
     await pages[1].reload({ waitUntil: 'networkidle2' }); await identity(pages[1]); await checkHistory(offer);
+    assert.equal(await pages[1].evaluate(async ({ self, peer, id }) => {
+        const archive = await (await import('./direct-file-store.js')).createDirectFileStore().journal.lookup(self, peer.webId, id);
+        return !!archive && archive.records.some(row => row.kind === 'receipt');
+    }, { self: identities[1], peer: identities[0], id: offer.transferId }), true);
     const payloadWrites = writes.filter(row => /\/proxion\/(?:dm-assets|room-assets|files)\//.test(row.url));
     assert.deepEqual(payloadWrites, []);
     const drops = writes.filter(row => row.method === 'POST' && row.url.includes('/dm-inbox/'));

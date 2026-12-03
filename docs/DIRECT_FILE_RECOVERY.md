@@ -67,8 +67,9 @@ its submitted state.
 
 A full source cache points to explicit removal of an unused transfer copy. A full
 control journal has its own message and preserves existing work. Clearing file
-copies does not compact that journal. Bounded control retention/compaction remains
-part of milestone 3; do not clear cryptographic state to bypass its limit.
+copies does not compact that journal. **Compact transfer journal** explicitly
+retires settled metadata under the rules below; it never clears cryptographic
+state to bypass a limit.
 
 ## Retain received progress
 
@@ -133,9 +134,10 @@ so cleanup does not depend on trusting a broken cursor. Missing or conflicting
 authority still refuses deletion.
 
 The database name remains `proxion-direct-files-v1`; its additive schema version
-is now 4. `checkpoints` and `checkpoint_chunks` are separate from `sources`,
+is now 5. `checkpoints` and `checkpoint_chunks` are separate from `sources`,
 `controls` and `inbox`. `reconnects` retains consumed connection identities and
-attempt ordering. Earlier upgrades preserve existing sources, checkpoints and
+attempt ordering. `archives` and `replays` retain completed authority and bounded
+transient-control fingerprints. Earlier upgrades preserve sources, checkpoints and
 prepared/authenticated controls. Explicit full local-data reset clears these
 tables too. Browser eviction and device loss can still remove endpoint bytes;
 pods contain no backup of them.
@@ -180,8 +182,8 @@ when a new offer is needed.
 
 Old prepared control frames and ratchet recovery jobs remain retained. They are
 never re-encrypted under an old event ID, reused as fresh signaling or silently
-deleted. General control-journal retirement/compaction remains open; reaching its
-capacity can refuse another attempt even before the per-transfer limit. This
+deleted. Control-journal capacity can refuse another attempt even before the
+per-transfer limit. Explicit compaction can reclaim settled transfers only. This
 substep implements a contiguous missing tail, not sparse range negotiation,
 alternative sources, automatic reconnect loops or device-loss recovery.
 
@@ -189,6 +191,47 @@ Authenticated known controls that expired while offline still cross the durable
 receive/ratchet boundary and are then consumed as historical metadata. They never
 enter a new live session. This prevents expired SDP from stranding receive
 recovery while preserving pending encrypted send jobs.
+
+## Compact completed transfer records
+
+The panel shows the selected contact's outgoing control count, this account/device's
+incoming count and completed-summary usage. The outgoing limit remains 128 per
+exact device pair; the incoming limit remains 256 per account/device.
+**Compact transfer journal** requires confirmation and acts on this contact only,
+including earlier peer devices. It preserves source files, local history and
+unfinished work. It reports a no-op when there is nothing eligible.
+
+A transfer must be cancelled, declined, completed by an exact accepted-session
+receipt, or expired. Every own control must be submitted and every incoming control
+applied. Any retained checkpoint, pending encrypted job or unfinished cryptographic
+preparation excludes the whole transfer. Active transfers, history saves and
+pending receipts/cancellations refuse peer maintenance. New sends and actions are
+fenced while maintenance owns the peer; late confirmation after view/account
+replacement cannot start deletion.
+
+The transport first releases only already confirmed encrypted jobs whose exact
+typed submission committed. Remaining frozen jobs and raw preparation IDs protect
+their transfers. The final IndexedDB transaction rechecks the complete typed
+snapshot and checkpoint ownership. Summary creation, live replay fingerprints,
+hot-row deletion and reconnect-row retirement commit together. A changed row or
+failed write preserves the original journal. Sources and history are separate
+stores and are never deleted by compaction.
+
+Completed summaries retain the original offer, acceptance and completion/end
+controls, up to 16 anchors per transfer and 1,024 summaries per account/device.
+Transient SDP, ICE, lease and reconnect bodies are replaced with canonical-text
+SHA-256 fingerprints until their expiry, up to 4,096 live fingerprints per owner.
+Expired fingerprints can be pruned during subsequent compaction. Anchor event IDs
+remain immutable. Archived transfer IDs remain closed even after transient
+fingerprints expire: authenticated replay completes receive recovery without
+creating another offer or connection. Admission checks and retirement share the
+same database transaction boundary.
+
+Reload restores up to 64 recent completed cards for the selected contact. Forward
+loads older authority by exact transfer ID on demand and still verifies the full
+local source/history bytes. Summary metadata alone never establishes current file
+custody. Archive or replay capacity refuses cleanup without evicting pending work
+or older authority; removing a transfer copy does not erase replay evidence.
 
 ## Remaining sequence
 
@@ -198,7 +241,7 @@ recovery while preserving pending encrypted send jobs.
    reload, separate checkpoint quotas and confirmed damaged-progress cleanup.
 3. **Implemented:** authenticated bounded reconnect generations and explicit
    missing-tail resume with one original offer, acceptance and saved file.
-4. **Next:** bounded control-journal retirement/compaction that preserves unfinished
+4. **Implemented:** bounded control-journal retirement/compaction that preserves unfinished
    prepared sends, ratchet ownership and durable replay evidence.
 5. **Later in this milestone:** explicit source availability and optional recipient
    serving/failover consent. Physical-device and separate-network acceptance,

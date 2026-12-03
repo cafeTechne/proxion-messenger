@@ -6,6 +6,7 @@ import { isBlockedMagic } from './e2e-secondary.js';
 import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
 import { createDirectFileCheckpoints } from './direct-file-checkpoints.js';
 import { createDirectFileRounds } from './direct-file-rounds.js';
+import { createDirectFileJournal, directJournalAdmission, directControlDigest } from './direct-file-journal.js';
 export const DIRECT_SOURCE_LIMIT = 10;
 export const DIRECT_OUTBOX_LIMIT = DIRECT_CONTROL_LIMIT;
 export const DIRECT_INBOX_LIMIT = 256;
@@ -60,28 +61,43 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
         const control = decodeDirectFileControl(text);
         if (control?.kind !== 'offer' || scope !== directFileScope(control.from, control.to)) throw Error('Invalid direct file admission');
         const source = await sourceRow(scope, control.transferId, control.file, blob, current);
+        const digest = await directControlDigest(text);
         const row = { key: key(scope, control.eventId), scope, id: control.eventId, transferId: control.transferId, kind: 'offer', text, state: 'pending' };
-        return run(['sources', 'controls'], 'readwrite', (stores, finish, fail, active) => {
-            const found = {};
-            for (const name of ['sources', 'controls']) {
-                const request = stores[name].index('scope').getAll(scope);
-                request.onsuccess = () => {
-                    found[name] = request.result; if (!found.sources || !found.controls) return;
-                    try {
-                        if (!active()) throw Error('Direct file context changed');
-                        const savedSource = admittedRow('sources', source, found.sources, found.sources.find(item => item.key === source.key), DIRECT_SOURCE_LIMIT);
-                        const savedControl = admittedRow('controls', row, found.controls, found.controls.find(item => item.key === row.key), DIRECT_OUTBOX_LIMIT);
-                        stores.sources.put(savedSource); stores.controls.put(savedControl); finish(savedControl);
-                    } catch (error) { fail(error); }
-                };
-            }
+        return run(['sources', 'controls', 'archives', 'replays'], 'readwrite', (stores, finish, fail, active) => {
+            directJournalAdmission(stores, { scope, direction: 'out', control, text, digest, now: Date.now() }, () => {
+                const found = {};
+                for (const name of ['sources', 'controls']) {
+                    const request = stores[name].index('scope').getAll(scope);
+                    request.onsuccess = () => {
+                        found[name] = request.result; if (!found.sources || !found.controls) return;
+                        try {
+                            if (!active()) throw Error('Direct file context changed');
+                            const savedSource = admittedRow('sources', source, found.sources, found.sources.find(item => item.key === source.key), DIRECT_SOURCE_LIMIT);
+                            const savedControl = admittedRow('controls', row, found.controls, found.controls.find(item => item.key === row.key), DIRECT_OUTBOX_LIMIT);
+                            stores.sources.put(savedSource); stores.controls.put(savedControl); finish(savedControl);
+                        } catch (error) { fail(error); }
+                    };
+                }
+            }, fail);
         }, current);
     }
     async function putControl(scope, text, current = () => true) {
         const control = decodeDirectFileControl(text, { allowExpired: true });
         if (!control || scope !== directFileScope(control.from, control.to)) throw Error('Invalid direct file outbox control');
-        return put('controls', { key: key(scope, control.eventId), scope, id: control.eventId,
-            transferId: control.transferId, kind: control.kind, text, state: 'pending' }, DIRECT_OUTBOX_LIMIT, current);
+        const digest = await directControlDigest(text), row = { key: key(scope, control.eventId), scope, id: control.eventId,
+            transferId: control.transferId, kind: control.kind, text, state: 'pending' };
+        return run(['controls', 'archives', 'replays'], 'readwrite', (stores, finish, fail, active) => {
+            directJournalAdmission(stores, { scope, direction: 'out', control, text, digest, now: Date.now() }, () => {
+                const request = stores.controls.index('scope').getAll(scope);
+                request.onsuccess = () => {
+                    try {
+                        if (!active()) throw Error('Direct file context changed');
+                        const saved = admittedRow('controls', row, request.result, request.result.find(item => item.key === row.key), DIRECT_OUTBOX_LIMIT);
+                        stores.controls.put(saved); finish(saved);
+                    } catch (error) { fail(error); }
+                };
+            }, fail);
+        }, current);
     }
     async function submitted(scope, id, current = () => true) {
         if (!valid(scope, id)) throw Error('Invalid direct file storage key');
@@ -98,18 +114,24 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
         if (!control || !principal || !sameFilePrincipal(control.to, principal) || !sameFilePrincipal(control.from, authenticatedFrom)
             || typeof receiveId !== 'string' || !/^[a-f0-9]{64}$/.test(receiveId)) throw Error('Invalid incoming direct control');
         const scope = directFileScope(principal, control.from), owner = ownerKey(principal);
+        const digest = await directControlDigest(text);
         const row = { key: key(scope, control.eventId), scope, owner, id: control.eventId, transferId: control.transferId, kind: control.kind, text, receiveId, state: 'pending' };
-        return run('inbox', 'readwrite', (objectStore, finish, fail, active) => {
-            const request = objectStore.index('owner').getAll(owner);
-            request.onsuccess = () => {
+        return run(['inbox', 'archives', 'replays'], 'readwrite', (stores, finish, fail, active) => {
+            directJournalAdmission(stores, { scope, direction: 'in', control, text, digest, now: Date.now() }, archived => {
                 if (!active()) { fail(Error('Direct file context changed')); return; }
-                const existing = request.result.find(item => item.key === row.key);
-                if (existing && existing.text !== row.text) { fail(Error('Incoming direct control identity changed')); return; }
-                if (row.kind === 'offer' && request.result.some(item => item.scope === row.scope && item.kind === 'offer'
-                    && item.transferId === row.transferId && item.id !== row.id)) { fail(Error('Incoming offer already retained')); return; }
-                if (!existing && request.result.length >= DIRECT_INBOX_LIMIT) { fail(Error('Direct file inbox is full')); return; }
-                objectStore.put(existing || row); finish(existing || row);
-            };
+                if (archived) { finish({ ...row, state: 'applied', archived: true }); return; }
+                const objectStore = stores.inbox;
+                const request = objectStore.index('owner').getAll(owner);
+                request.onsuccess = () => {
+                    if (!active()) { fail(Error('Direct file context changed')); return; }
+                    const existing = request.result.find(item => item.key === row.key);
+                    if (existing && existing.text !== row.text) { fail(Error('Incoming direct control identity changed')); return; }
+                    if (row.kind === 'offer' && request.result.some(item => item.scope === row.scope && item.kind === 'offer'
+                        && item.transferId === row.transferId && item.id !== row.id)) { fail(Error('Incoming offer already retained')); return; }
+                    if (!existing && request.result.length >= DIRECT_INBOX_LIMIT) { fail(Error('Direct file inbox is full')); return; }
+                    objectStore.put(existing || row); finish(existing || row);
+                };
+            }, fail);
         }, current);
     }
     async function incoming(self, current = () => true) {
@@ -168,7 +190,7 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             objectStore.delete(key(scope, id)); finish(true);
         }, current);
     }
-    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
+    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), journal: createDirectFileJournal({ dbApi, keyRange }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

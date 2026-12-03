@@ -1,0 +1,148 @@
+// Retire settled protocol metadata without touching bytes or encrypted outboxes.
+// The caller holds the account/peer send lease; the final IDB transaction rechecks
+// every typed row, receive state and checkpoint before deleting anything.
+import { directFileTransaction } from './direct-file-db.js';
+import { directFilePrincipal, sameFilePrincipal, directFileScope, decodeDirectFileControl } from './direct-file-protocol.js';
+
+export const DIRECT_ARCHIVE_LIMIT = 1024;
+export const DIRECT_REPLAY_LIMIT = 4096;
+export const DIRECT_RECENT_ARCHIVES = 64;
+const ANCHORS = new Set(['offer', 'accept', 'receipt', 'cancel', 'decline']);
+export const directJournalKey = (...parts) => JSON.stringify(parts);
+export const directJournalOwner = self => directJournalKey('proxion-direct-file-inbox-v1', self.webId, self.deviceId);
+const peerKey = (self, peer) => directJournalKey(directJournalOwner(self), peer);
+export async function directControlDigest(text) {
+    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+// Admission and retirement share an IDB transaction, so an old authenticated
+// packet cannot recreate a hot row between archive creation and deletion.
+export function directJournalAdmission(stores, { scope, direction, control, text, digest, now }, done, fail) {
+    const event = directJournalKey(scope, direction, control.eventId), requests = [stores.archives.get(directJournalKey(scope, control.transferId)),
+        stores.archives.index('events').get(event), stores.replays.get(event)];
+    let left = requests.length;
+    for (const request of requests) request.onsuccess = () => {
+        if (--left) return;
+        try {
+            const [archive, prior, replay] = requests.map(item => item.result);
+            if (prior && !prior.records.some(row => row.direction === direction && row.id === control.eventId && row.text === text)
+                || replay && replay.expiresAt > now && replay.digest !== digest) throw Error('Direct file event identity changed');
+            if (archive) {
+                const offer = decodeDirectFileControl(archive.offerText, { now, allowExpired: true });
+                if (!offer || (control.kind === 'offer' ? text !== archive.offerText
+                    : control.offerEventId !== offer.eventId || control.conversationId !== offer.conversationId)) throw Error('Archived direct file identity changed');
+                if (direction === 'out') throw Error('Direct file transfer is archived');
+            }
+            done(!!archive);
+        } catch (error) { fail(error); }
+    };
+}
+
+export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange = globalThis.IDBKeyRange } = {}) {
+    const tables = ['controls', 'inbox', 'checkpoints', 'reconnects', 'archives', 'replays'];
+    const run = (mode, work, current) => directFileTransaction(dbApi, tables, mode, work, current);
+    function binding(self, peer) {
+        self = directFilePrincipal(self);
+        if (!self || !directFilePrincipal({ webId: peer, deviceId: self.deviceId }) || !keyRange) throw Error('Invalid direct file journal owner');
+        const prefix = JSON.stringify(['proxion-direct-file-v1', self.webId, self.deviceId, peer]).slice(0, -1) + ',';
+        return { self, peer: peerKey(self, peer), owner: directJournalOwner(self), range: keyRange.bound(prefix, prefix + '\uffff') };
+    }
+    function read(stores, b, done, fail) {
+        const requests = { outgoing: stores.controls.index('scope').getAll(b.range, 513), incoming: stores.inbox.index('owner').getAll(b.owner, 257),
+            checkpoints: stores.checkpoints.index('owner').getAll(directJournalKey('proxion-direct-file-checkpoints-v1', b.self.webId, b.self.deviceId), 9), archives: stores.archives.index('owner').getAll(b.owner, DIRECT_ARCHIVE_LIMIT + 1),
+            replays: stores.replays.index('owner').getAll(b.owner, DIRECT_REPLAY_LIMIT + 1) };
+        let left = Object.keys(requests).length;
+        for (const request of Object.values(requests)) request.onsuccess = () => {
+            if (--left) return;
+            const result = Object.fromEntries(Object.entries(requests).map(([name, request]) => [name, request.result]));
+            if (result.outgoing.length > 512 || result.incoming.length > 256 || result.checkpoints.length > 8
+                || result.archives.length > DIRECT_ARCHIVE_LIMIT || result.replays.length > DIRECT_REPLAY_LIMIT) { fail(Error('Direct file journal inventory limit')); return; }
+            try { done(result); } catch (error) { fail(error); }
+        };
+    }
+    function candidates(b, inventory, stamp, protectedTransfers) {
+        const groups = new Map();
+        for (const [direction, rows] of [['out', inventory.outgoing], ['in', inventory.incoming]]) for (const row of rows) {
+            if (!b.range.includes(row.scope)) continue;
+            const transfer = directJournalKey(row.scope, row.transferId), group = groups.get(transfer) || [];
+            group.push({ ...row, direction }); groups.set(transfer, group);
+        }
+        const result = [];
+        for (const [transfer, records] of groups) {
+            if (protectedTransfers.has(transfer) || inventory.checkpoints.some(row => row.key === transfer) || inventory.archives.some(row => row.key === transfer)) continue;
+            if (records.some(row => row.state !== (row.direction === 'out' ? 'submitted' : 'applied'))) continue;
+            const parsed = records.map(row => ({ row, control: decodeDirectFileControl(row.text, { now: stamp, allowExpired: true }) }));
+            const offers = parsed.filter(item => item.control?.kind === 'offer');
+            if (offers.length !== 1) continue;
+            const offer = offers[0].control, peer = sameFilePrincipal(b.self, offer.from) ? offer.to : offer.from;
+            if (!sameFilePrincipal(b.self, offer.from) && !sameFilePrincipal(b.self, offer.to)) continue;
+            if (parsed.some(({ row, control: value }) => !value || row.key !== directJournalKey(row.scope, value.eventId) || row.id !== value.eventId
+                || row.kind !== value.kind || row.transferId !== value.transferId || row.scope !== directFileScope(b.self, peer)
+                || value.conversationId !== offer.conversationId || value.kind !== 'offer' && value.offerEventId !== offer.eventId
+                || !sameFilePrincipal(value.from, row.direction === 'out' ? b.self : peer) || !sameFilePrincipal(value.to, row.direction === 'out' ? peer : b.self))) continue;
+            const accepts = parsed.filter(({ control }) => control.kind === 'accept' && sameFilePrincipal(control.from, offer.to));
+            const ended = parsed.some(({ control }) => control.kind === 'cancel' || control.kind === 'decline' && sameFilePrincipal(control.from, offer.to)
+                || control.kind === 'receipt' && accepts.length === 1 && sameFilePrincipal(control.from, offer.to)
+                && control.sessionId === accepts[0].control.sessionId && control.digest === offer.file.digest && control.size === offer.file.size);
+            if (!ended && offer.expiresAt > stamp) continue;
+            const anchors = records.filter(row => ANCHORS.has(row.kind));
+            if (anchors.length > 16) continue;
+            result.push({ key: transfer, scope: records[0].scope, owner: b.owner, peer: b.peer, transferId: offer.transferId,
+                offerText: offers[0].row.text, compactedAt: stamp, records: anchors,
+                events: anchors.map(row => directJournalKey(row.scope, row.direction, row.id)),
+                snapshot: JSON.stringify(records), transient: parsed.filter(({ control }) => !ANCHORS.has(control.kind) && control.expiresAt > stamp).map(({ row, control }) => ({ row, expiresAt: control.expiresAt })), all: records });
+        }
+        return result;
+    }
+    async function compact(self, peer, { protectedTransfers = new Set(), now = Date.now(), current = () => true } = {}) {
+        const b = binding(self, peer), protectedSet = new Set(protectedTransfers);
+        const snapshot = await run('readonly', (stores, done, fail) => read(stores, b, done, fail), current);
+        const prepared = candidates(b, snapshot, now, protectedSet);
+        for (const candidate of prepared) for (const item of candidate.transient) item.digest = await directControlDigest(item.row.text);
+        if (!current()) throw Error('Direct file context changed');
+        return run('readwrite', (stores, done, fail, active) => read(stores, b, inventory => {
+            try {
+                if (!active()) throw Error('Direct file context changed');
+                const fresh = candidates(b, inventory, now, protectedSet);
+                const selected = prepared.filter(item => fresh.some(row => row.key === item.key && row.snapshot === item.snapshot));
+                const live = inventory.replays.filter(row => row.expiresAt > now), liveKeys = new Set(live.map(row => row.key));
+                const fingerprints = selected.flatMap(item => item.transient.map(({ row, digest, expiresAt }) => ({ key: directJournalKey(row.scope, row.direction, row.id), owner: b.owner, digest, expiresAt })));
+                if (inventory.archives.length + selected.length > DIRECT_ARCHIVE_LIMIT || new Set([...liveKeys, ...fingerprints.map(row => row.key)]).size > DIRECT_REPLAY_LIMIT) throw Object.assign(Error('Direct file archive is full'), { code: 'archive_full' });
+                for (const row of inventory.replays) if (row.expiresAt <= now) stores.replays.delete(row.key);
+                for (const candidate of selected) {
+                    const { snapshot: _snapshot, transient: _transient, all, ...archive } = candidate;
+                    stores.archives.add(archive);
+                    for (const row of all) stores[row.direction === 'out' ? 'controls' : 'inbox'].delete(row.key);
+                    const cursor = stores.reconnects.index('transfer').openCursor(candidate.key);
+                    cursor.onsuccess = () => { if (cursor.result) { cursor.result.delete(); cursor.result.continue(); } };
+                }
+                for (const row of fingerprints) stores.replays.put(row);
+                done({ archived: selected.length, removed: selected.reduce((count, row) => count + row.all.length, 0), transfers: selected.map(row => row.key) });
+            } catch (error) { fail(error); }
+        }, fail), current);
+    }
+    async function usage(self, peer, current) {
+        const b = binding(self, peer);
+        return run('readonly', (stores, done, fail) => read(stores, b, rows => done({ outgoing: rows.outgoing.length, incoming: rows.incoming.length,
+            archived: rows.archives.length, archiveLimit: DIRECT_ARCHIVE_LIMIT }), fail), current);
+    }
+    async function recent(self, peer, current) {
+        const b = binding(self, peer);
+        return run('readonly', (stores, done) => {
+            const result = [], request = stores.archives.index('peerDate').openCursor(keyRange.bound([b.peer, 0], [b.peer, Number.MAX_SAFE_INTEGER]), 'prev');
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if (!cursor || result.length === DIRECT_RECENT_ARCHIVES) { done(result); return; }
+                result.push(cursor.value); cursor.continue();
+            };
+        }, current);
+    }
+    async function lookup(self, peer, transferId, current) {
+        const b = binding(self, peer);
+        return run('readonly', (stores, done, fail) => {
+            const request = stores.archives.index('lookup').getAll([b.peer, transferId], 2);
+            request.onsuccess = () => request.result.length > 1 ? fail(Error('Ambiguous direct file archive')) : done(request.result[0] || null);
+        }, current);
+    }
+    return { compact, usage, recent, lookup };
+}

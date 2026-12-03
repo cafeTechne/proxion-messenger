@@ -12,6 +12,7 @@ async function fixture(self = alice, { PC = class {} } = {}) {
     const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), sessions = [], records = new Map(), callbacks = [], queue = [];
     let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now;
     const sent = [], transport = {
+        compact: vi.fn((peer, options) => store.journal.compact(self, peer, { ...options, now: clock }).then(result => ({ ok: true, ...result }))),
         sendProtected: vi.fn(async request => { sent.push(request); return { accepted: true, id: request.id }; }),
         subscribe: fn => { callbacks.push(fn); return () => {}; },
         drain: async handler => {
@@ -59,6 +60,62 @@ async function fixture(self = alice, { PC = class {} } = {}) {
         epoch: () => { epoch++; }, historyEnabled: value => { enabled = value; }, active: value => { active = value; }, peerVersion: value => { peerVersion = value; }, advance: ms => { clock += ms; } };
 }
 const file = () => new Blob(['direct bytes stay local'], { type: 'text/plain' });
+describe('application journal cleanup ownership', () => {
+    async function ended(h) {
+        const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        const value = decodeDirectFileControl(h.sent[0].text), cancel = control(value, 'cancel', { eventId: uuid(89), reason: 'cancelled' });
+        await h.store.putControl(directFileScope(alice, bob), encodeDirectFileControl(cancel)); await h.store.submitted(directFileScope(alice, bob), cancel.eventId);
+        expect(sent.ok).toBe(true); h.service.stop(); expect(await h.service.restorePeer(bob.webId)).toBe(true); return value;
+    }
+    it('retains source and ended presentation through cleanup and reload without opening another session', async () => {
+        const h = await fixture(), value = await ended(h), count = h.sessions.length;
+        expect(await h.service.compact(bob.webId)).toMatchObject({ ok: true, archived: 1 });
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ archived: true, phase: 'cancelled', sourceAvailable: true });
+        h.service.stop(); expect(await h.service.restorePeer(bob.webId)).toBe(true);
+        expect(h.sessions).toHaveLength(count); expect(h.service.list(bob.webId)[0]).toMatchObject({ archived: true, phase: 'cancelled', sourceAvailable: true });
+        expect(await (await h.service.readSource(value.transferId)).blob.text()).toBe('direct bytes stay local');
+        expect((await h.service.action(value.transferId, 'cancel')).ok).toBe(false);
+        expect((await h.service.resend(value.transferId)).ok).toBe(true); expect(h.service.list(bob.webId)).toHaveLength(2);
+        expect((await h.service.usage(bob.webId)).journal).toMatchObject({ archived: 1, outgoing: 1 });
+    });
+    it('refuses cleanup during a live transfer, a pending receipt, or an unfinished history save', async () => {
+        for (const state of [{ phase: 'connecting' }, { phase: 'transferring' }, { phase: 'saved', receiptPending: true }, { phase: 'cancelled', endPending: true }]) {
+            const h = await fixture(); await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+            h.sessions[0].emit(state);
+            expect(await h.service.compact(bob.webId)).toMatchObject({ ok: false, reason: 'journal_busy' }); expect(h.transport.compact).not.toHaveBeenCalled();
+        }
+    });
+    it('fences the peer during cleanup and rejects late view confirmation before any retirement', async () => {
+        const h = await fixture(), value = await ended(h); let release, entered, active = true;
+        const begun = new Promise(resolve => { entered = resolve; });
+        h.transport.compact.mockImplementationOnce(async (_peer, options) => {
+            await new Promise(resolve => { release = resolve; entered(); });
+            return { ok: options.current(), archived: 0, transfers: [] };
+        });
+        const cleaning = h.service.compact(bob.webId, { current: () => active }); await begun;
+        expect((await h.service.send(bob.webId, file())).reason).toBe('journal_busy');
+        expect((await h.service.action(value.transferId, 'cancel')).ok).toBe(false);
+        expect(h.service.list(bob.webId)[0].busy).toBe(true);
+        active = false; release(); expect(await cleaning).toMatchObject({ ok: false, reason: 'context_changed' });
+        expect(h.service.list(bob.webId)[0].busy).toBe(false);
+        expect(await h.store.control(directFileScope(alice, bob), value.eventId)).not.toBe(null);
+    });
+    it('loads older archived transfer authority on demand for verified forwarding', async () => {
+        const h = await fixture(), original = await offer(), scope = directFileScope(alice, bob);
+        await h.store.retainSource(scope, original.transferId, original.file, file());
+        for (let i = 0; i < 66; i++) {
+            const value = i ? { ...original, eventId: uuid(100 + i), transferId: uuid(200 + i) } : original;
+            for (const event of [value, control(value, 'cancel', { eventId: uuid(300 + i), reason: 'cancelled' })]) {
+                await h.store.putControl(scope, encodeDirectFileControl(event)); await h.store.submitted(scope, event.eventId);
+            }
+            await h.store.journal.compact(alice, bob.webId, { now: now + i });
+        }
+        expect(await h.service.restorePeer(bob.webId)).toBe(true); expect(h.service.list(bob.webId)).toHaveLength(64); expect(h.service.has(original.transferId)).toBe(false);
+        expect(await h.service.restoreTransfer(bob.webId, original.transferId)).toBe(true);
+        expect(await (await h.service.readSource(original.transferId)).blob.text()).toBe('direct bytes stay local');
+        expect(await h.service.restoreTransfer(alice.webId, original.transferId)).toBe(false); expect(h.sessions).toHaveLength(0);
+    });
+});
 async function checkpointFixture({ complete = true } = {}) {
     const h = await fixture(bob), value = await offer(), accept = control(value, 'accept', { sessionId: uuid(44) });
     await h.incoming(value); const options = { offer: value, self: bob, sessionId: accept.sessionId };

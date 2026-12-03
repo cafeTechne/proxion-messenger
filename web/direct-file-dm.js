@@ -1,6 +1,8 @@
 // Protected browser-DM control transport. File bytes never enter this adapter.
 // The ordinary encrypted outbox runs in a separate scope with no chat/history UI.
 import { createDmOutbox } from './dm-outbox.js';
+import { dmEnvelopeFingerprint } from './dm-receipts.js';
+import { directJournalKey } from './direct-file-journal.js';
 import { directFilePrincipal, sameFilePrincipal, directFileScope, directFileConversation,
     decodeDirectFileControl, encodeDirectFileControl } from './direct-file-protocol.js';
 
@@ -8,7 +10,7 @@ const publicKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.te
 export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, resolvePeer,
     isPeerAllowed = () => true, now = Date.now, onError = () => {} }) {
     let generation = 0, draining = null, drainAgain = false;
-    const active = new Map(), subscribers = new Set();
+    const active = new Map(), subscribers = new Set(), maintenance = new Map();
     function context(callerCurrent = () => true) {
         const value = getContext(), self = directFilePrincipal(value?.self), epoch = value?.epoch, pub = value?.pub, version = generation;
         if (!value?.ready || !self || !publicKey(pub) || !['number', 'string'].includes(typeof epoch)) return null;
@@ -54,7 +56,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         const refused = () => ({ accepted: false, id: request?.id });
         if (!ctx || !control || request.id !== control.eventId || request.transferId !== control.transferId
             || !sameFilePrincipal(control.from, ctx.self) || !sameFilePrincipal(request.self, ctx.self)
-            || !sameFilePrincipal(control.to, request.peer) || !isPeerAllowed(control.to.webId)
+            || !sameFilePrincipal(control.to, request.peer) || !isPeerAllowed(control.to.webId) || maintenance.has(control.to.webId)
             || encodeDirectFileControl(control, { now: now() }) !== request.text) return Promise.resolve(refused());
         const key = JSON.stringify([ctx.scope, ctx.epoch, ctx.pub, generation, request.id]), prior = sending.get(key);
         if (prior) return prior.text === request.text ? prior.promise : Promise.resolve(refused());
@@ -90,7 +92,37 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
                 } finally { if (active.get(control.eventId) === attempt) active.delete(control.eventId); }
             } catch (error) { try { onError(error); } catch { /* Preserve retry. */ } return refused(); }
         })().finally(() => { if (sending.get(key)?.promise === promise) sending.delete(key); });
-        sending.set(key, { text, promise }); return promise;
+        sending.set(key, { text, promise, peer: control.to.webId }); return promise;
+    }
+    async function compact(peerWebId, { current: callerCurrent = () => true } = {}) {
+        const ctx = context(callerCurrent);
+        if (!ctx || !isPeerAllowed(peerWebId)) return { ok: false, reason: 'context_changed' };
+        if (maintenance.has(peerWebId) || [...sending.values()].some(row => row.peer === peerWebId)) return { ok: false, reason: 'journal_busy' };
+        if (!e2e.hasPendingDmSend || !store.journal) return { ok: false, reason: 'unavailable' };
+        const lease = {}; maintenance.set(peerWebId, lease);
+        const current = () => ctx.current() && maintenance.get(peerWebId) === lease && isPeerAllowed(peerWebId);
+        try {
+            // This can release already confirmed jobs only after the typed
+            // submission committed. It never sends without an active owner.
+            await outbox.restore();
+            if (!current()) return { ok: false, reason: 'context_changed' };
+            const protectedTransfers = new Set(), jobs = await e2e.listDmSendJobs();
+            for (const job of jobs.filter(row => row.scope === ctx.scope && row.peer === peerWebId)) {
+                if (!validJob(job) || !sameFilePrincipal(ctx.self, { webId: job.actor, deviceId: job.device })) throw Error('Invalid direct file recovery job');
+                const control = decodeDirectFileControl(job.record.content, { now: now(), allowExpired: true });
+                protectedTransfers.add(directJournalKey(job.controlScope, control.transferId));
+            }
+            // A preparation may survive a crash before its frozen-frame write.
+            // Its send ID uses the encrypted outbox's account/device scope.
+            for (const row of await store.outgoingTo(ctx.self, peerWebId, current)) {
+                const sendId = await dmEnvelopeFingerprint({ scope: ctx.scope, message_id: row.id });
+                if (await e2e.hasPendingDmSend(peerWebId, sendId)) protectedTransfers.add(directJournalKey(row.scope, row.transferId));
+                if (!current()) return { ok: false, reason: 'context_changed' };
+            }
+            const result = await store.journal.compact(ctx.self, peerWebId, { protectedTransfers, now: now(), current });
+            return { ok: current(), ...result };
+        } catch (error) { return { ok: false, reason: current() ? error.code === 'archive_full' ? 'archive_full' : 'storage_failed' : 'context_changed' }; }
+        finally { if (maintenance.get(peerWebId) === lease) maintenance.delete(peerWebId); }
     }
     async function persist(packet) {
         const ctx = context(packet?.current), control = decodeDirectFileControl(packet?.text, { now: now(), allowExpired: true });
@@ -154,10 +186,10 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         })();
         draining = run; run.finally(() => { if (draining === run) draining = null; }).catch(() => {}); return run;
     }
-    return { sendProtected, persist, ready,
+    return { sendProtected, persist, ready, compact,
         recovered: packet => directFilePrincipal(packet?.authenticatedFrom) ? ready(packet) : Promise.resolve(true),
         pending, drain,
         subscribe(listener) { subscribers.add(listener); return () => subscribers.delete(listener); },
         start: () => outbox.start(), sweep: () => outbox.restore(),
-        stop() { generation++; active.clear(); sending.clear(); subscribers.clear(); outbox.stop(); draining = null; drainAgain = false; } };
+        stop() { generation++; active.clear(); sending.clear(); maintenance.clear(); subscribers.clear(); outbox.stop(); draining = null; drainAgain = false; } };
 }

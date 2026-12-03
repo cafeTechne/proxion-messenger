@@ -1332,7 +1332,7 @@
   "directFiles.sourceChanged": "Il s’agit d’un fichier différent. Choisissez le contenu original exact ; le nom peut être différent.",
   "directFiles.sourceFull": "Le cache des transferts de cet appareil du contact est plein. Supprimez une copie inutilisée, puis réessayez.",
   "directFiles.actionUnavailable": "Cette action sur le fichier n’est plus disponible. Vérifiez l’état du transfert.",
-  "directFiles.journalFull": "Le journal des transferts de cet appareil est plein. Les transferts existants sont conservés ; les nouveaux sont temporairement indisponibles.",
+  "directFiles.journalFull": "Le journal des transferts de cet appareil est plein. Utilisez Compacter le journal des transferts pour libérer les enregistrements terminés. Les transferts en attente sont conservés.",
   "directFiles.checkpointFinish": "Terminer l’enregistrement",
   "directFiles.checkpointDiscard": "Supprimer la progression conservée",
   "directFiles.checkpointUsage": "Téléchargements inachevés : {count}/{limit} sur cet appareil ; maximum {perContact} par appareil de contact.",
@@ -1347,5 +1347,12 @@
   "directFiles.resumeUnsupported": "L’expéditeur a besoin d’une version à jour de Proxion avec la reprise des téléchargements activée.",
   "directFiles.resumeLimit": "Ce fichier a atteint sa limite de reconnexions. Demandez une nouvelle proposition à l’expéditeur.",
   "directFiles.resumeChanged": "Le téléchargement conservé ne correspond pas au fichier d’origine. Le destinataire peut supprimer sa progression et réessayer.",
-  "directFiles.resumeFailed": "Le téléchargement n’a pas pu se reconnecter. Vérifiez que les deux personnes sont en ligne et réessayez de le reprendre."
+  "directFiles.resumeFailed": "Le téléchargement n’a pas pu se reconnecter. Vérifiez que les deux personnes sont en ligne et réessayez de le reprendre.",
+  "directFiles.compact": "Compacter le journal des transferts",
+  "directFiles.compactConfirm": "Compacter les enregistrements des transferts terminés ? Les envois en attente, les fichiers enregistrés et la progression des téléchargements sont conservés.",
+  "directFiles.compacted": "{count} transferts terminés archivés.",
+  "directFiles.compactEmpty": "Aucun transfert terminé ne peut encore être compacté. Le travail en attente est conservé.",
+  "directFiles.journalBusy": "Attendez la fin des transferts actifs et des confirmations en attente avant de compacter.",
+  "directFiles.archiveFull": "Les archives des transferts terminés sont pleines. Les enregistrements existants et le travail en attente sont conservés.",
+  "directFiles.journalUsage": "Journal : {outgoing} contrôles sortants pour ce contact (128 par paire d’appareils), {incoming} contrôles entrants pour ce compte/appareil (256 maximum). Résumés terminés : {archived}/{archiveLimit}."
 }

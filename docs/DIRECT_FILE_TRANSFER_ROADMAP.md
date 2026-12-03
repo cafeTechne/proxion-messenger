@@ -184,14 +184,15 @@ in progress. Durable receive checkpoints also retain prefixes and fully received
 files awaiting local save. Quotas, explicit discard and damaged-cursor cleanup
 preserve separate control authority. Explicit authenticated reconnect now sends
 only the missing tail while preserving the original offer and accepted session.
-Continue with bounded journal retirement/compaction and source availability.
+Explicit journal compaction now preserves completed authority, replay evidence,
+prepared sends, checkpoints and local files. Continue with source availability.
 
 - [x] Persist source ownership, verified receive prefixes and receipts. Define quota,
   eviction and file-reselection behavior for each supported browser.
 - [x] Recover explicitly from reload, dropped connections and lost acknowledgements without
   repeating ratchet advancement or recording a second delivered attachment.
 - [x] Resume a contiguous missing tail and refuse changed files or mismatched receipts.
-- [ ] Retire and compact bounded control journals while preserving pending prepared
+- [x] Retire and compact bounded control journals while preserving pending prepared
   sends, ratchet recovery and replay evidence.
 - [ ] Add optional recipient source leases and failover after explicit consent,
   with bounded connections and local retention controls.

@@ -1890,7 +1890,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (!current()) return null;
             if (source.kind === 'text') return { text: source.text };
             if (source.kind === 'direct-file') {
-                if (!await _browserDirectFiles?.restorePeer(source.peerWebId || source.threadId) || !current()) return null;
+                if (!await _browserDirectFiles?.restoreTransfer(source.peerWebId || source.threadId, source.messageId) || !current()) return null;
                 const copy = await _browserDirectFiles?.readSource(source.messageId);
                 return copy && current() && copy.current() && copy.file.digest === source.digest ? { blob: copy.blob, metadata: copy.file } : null;
             }
@@ -7314,6 +7314,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 context_changed: 'media.conversationChanged', interrupted: 'directFiles.interrupted',
                 metadata_unconfirmed: 'directFiles.metadataPending', source_changed: 'directFiles.sourceChanged',
                 source_full: 'directFiles.sourceFull', control_full: 'directFiles.journalFull', unavailable: 'directFiles.actionUnavailable',
+                journal_busy: 'directFiles.journalBusy', archive_full: 'directFiles.archiveFull',
                 checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed',
                 resume_unsupported: 'directFiles.resumeUnsupported', resume_limit: 'directFiles.resumeLimit', resume_failed: 'directFiles.resumeFailed',
                 prefix_changed: 'directFiles.resumeChanged' };
@@ -10045,6 +10046,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             onError: _directFileError,
                             confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                            confirmCompact: () => new Promise(resolve => showConfirm(t('directFiles.compactConfirm'), () => resolve(true), () => resolve(false))),
+                            onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
                             openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
                         });
                         _browserDirectFiles.start().catch(() => {});

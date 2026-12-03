@@ -3,10 +3,11 @@ import { formatFileSize } from './util.js';
 import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 
 // Reconcile keyed rows so progress updates do not replace focused controls.
-export function createDirectFilePanel({ service, getPeer, onError = () => {}, openHistory = () => {}, confirmRelease = async () => false, confirmCheckpointDiscard = async () => false, doc = document }) {
+export function createDirectFilePanel({ service, getPeer, onError = () => {}, onCompacted = () => {}, openHistory = () => {}, confirmRelease = async () => false, confirmCheckpointDiscard = async () => false, confirmCompact = async () => false, doc = document }) {
     const root = doc.getElementById('direct-file-transfers'), rows = new Map();
     const hint = doc.getElementById('direct-file-hint');
     const storage = doc.getElementById('direct-file-storage'), confirming = new Set();
+    const compact = doc.getElementById('direct-file-compact'); let compacting = false;
     let peer = null, version = 0, scheduled = false, destroyed = false;
     let usageKey = null;
     const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint', 'resume'];
@@ -16,7 +17,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
     function updateUsage(items) {
         if (!storage) return;
         storage.hidden = !peer; if (!peer) { usageKey = null; return; }
-        const key = JSON.stringify([peer, items.map(item => [item.offer.transferId, item.retainedSource, item.checkpointPresent])]);
+        const key = JSON.stringify([peer, service.journalRevision?.(), items.map(item => [item.offer.transferId, item.retainedSource, item.checkpointPresent])]);
         if (key === usageKey) return;
         usageKey = key; const stamp = version, selected = peer;
         storage.textContent = t('directFiles.checkingCache');
@@ -24,6 +25,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
             if (destroyed || stamp !== version || getPeer() !== selected || usageKey !== key) return;
             storage.textContent = t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes), limit: usage.perScopeLimit });
             if (usage.checkpoints) storage.textContent += ' ' + t('directFiles.checkpointUsage', { count: usage.checkpoints.count, limit: usage.checkpoints.limit, perContact: usage.checkpoints.perScopeLimit });
+            if (usage.journal) storage.textContent += ' ' + t('directFiles.journalUsage', usage.journal);
         }).catch(() => {
             if (!destroyed && stamp === version && usageKey === key) storage.textContent = t('directFiles.cacheUnavailable');
         });
@@ -52,6 +54,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
         const livePeer = getPeer();
         if (livePeer !== peer) { peer = livePeer; rows.clear(); root.replaceChildren(); }
         const items = peer ? service.list(peer) : [], ids = new Set(items.map(item => item.offer.transferId));
+        if (compact) { compact.hidden = !peer; compact.disabled = compacting; }
         updateUsage(items);
         root.hidden = !items.length;
         for (const [id, row] of rows) if (!ids.has(id)) { row.element.remove(); rows.delete(id); }
@@ -84,10 +87,10 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
             row.name.textContent = item.offer.file.name;
             row.detail.textContent = formatFileSize(item.offer.file.size);
             const nextStatus = status(item); if (row.message.textContent !== nextStatus) row.message.textContent = nextStatus;
-            const terminal = ['saved', 'delivered', 'declined', 'cancelled', 'expired'].includes(item.phase);
+            const terminal = item.archived || ['saved', 'delivered', 'declined', 'cancelled', 'expired'].includes(item.phase);
             const visible = {
-                accept: item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
-                decline: item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
+                accept: !item.archived && item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
+                decline: !item.archived && item.role === 'recipient' && item.phase === 'waiting-peer' && !item.sessionId,
                 cancel: !terminal,
                 retry: item.receiptPending || item.endPending || item.reconnectPending || item.phase === 'waiting-storage'
                     || item.role === 'sender' && item.phase === 'waiting-peer' && !item.metadataSubmitted,
@@ -99,7 +102,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 checkpoint: item.checkpointComplete && !item.checkpointDamaged && !item.historySaved
                     && ['interrupted', 'failed', 'expired', 'waiting-storage'].includes(item.phase) && (!item.liveSession || item.disposed || item.phase === 'failed'),
                 'discard-checkpoint': item.checkpointPresent && !item.endPending && !item.receiptPending && (!item.liveSession || item.disposed || !['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(item.phase)),
-                resume: item.role === 'recipient' && !!item.sessionId && !item.historySaved && !item.checkpointComplete && !item.checkpointDamaged
+                resume: !item.archived && item.role === 'recipient' && !!item.sessionId && !item.historySaved && !item.checkpointComplete && !item.checkpointDamaged
                     && !item.endPending && !item.receiptPending && ['interrupted', 'failed'].includes(item.phase),
             };
             for (const action of buttons) {
@@ -111,6 +114,19 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
                 if (focused && button.hidden) row.message.focus();
             }
         }
+    }
+    async function compactClick() {
+        if (compacting || !peer || getPeer() !== peer) return;
+        const selected = peer, stamp = version, current = () => !destroyed && stamp === version && getPeer() === selected;
+        compacting = true; refresh();
+        try {
+            if (!await confirmCompact() || !current()) return;
+            const result = await service.compact(selected, { current });
+            if (!current()) return;
+            if (result.ok) { usageKey = null; onCompacted(result); }
+            else onError(result.reason);
+        } catch { if (current()) onError('storage_failed'); }
+        finally { compacting = false; refresh(); }
     }
     function refresh() {
         if (!root || scheduled || destroyed) return; scheduled = true;
@@ -171,6 +187,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, op
         finally { confirming.delete(id); refresh(); }
     }
     root?.addEventListener('click', click);
-    return { refresh, changed, reset() { version++; peer = null; usageKey = null; confirming.clear(); rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; if (storage) storage.hidden = true; },
-        destroy() { destroyed = true; root?.removeEventListener('click', click); this.reset(); } };
+    compact?.addEventListener('click', compactClick);
+    return { refresh, changed, reset() { version++; peer = null; usageKey = null; confirming.clear(); rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; if (storage) storage.hidden = true; if (compact) compact.hidden = true; },
+        destroy() { destroyed = true; root?.removeEventListener('click', click); compact?.removeEventListener('click', compactClick); this.reset(); } };
 }

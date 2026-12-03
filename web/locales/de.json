@@ -1332,7 +1332,7 @@
   "directFiles.sourceChanged": "Dies ist eine andere Datei. Wählen Sie den exakten Originalinhalt; ein anderer Dateiname ist erlaubt.",
   "directFiles.sourceFull": "Der Transfercache für dieses Kontaktgerät ist voll. Entfernen Sie eine ungenutzte Transferkopie und versuchen Sie es erneut.",
   "directFiles.actionUnavailable": "Diese Dateiaktion ist nicht mehr verfügbar. Prüfen Sie den Transferstatus.",
-  "directFiles.journalFull": "Das Transferjournal dieses Geräts ist voll. Bestehende Transfers bleiben erhalten; neue Transfers sind vorübergehend nicht verfügbar.",
+  "directFiles.journalFull": "Das Übertragungsjournal dieses Geräts ist voll. Mit „Übertragungsjournal komprimieren“ kannst du abgeschlossene Datensätze auslagern. Ausstehende Übertragungen bleiben erhalten.",
   "directFiles.checkpointFinish": "Speichern abschließen",
   "directFiles.checkpointDiscard": "Gespeicherten Fortschritt verwerfen",
   "directFiles.checkpointUsage": "Unfertige Downloads: {count}/{limit} auf diesem Gerät; höchstens {perContact} pro Kontaktgerät.",
@@ -1347,5 +1347,12 @@
   "directFiles.resumeUnsupported": "Der Absender benötigt ein aktualisiertes Proxion mit aktivierter Downloadfortsetzung.",
   "directFiles.resumeLimit": "Diese Datei hat ihr Verbindungslimit erreicht. Bitte den Absender um ein neues Angebot.",
   "directFiles.resumeChanged": "Der behaltene Download stimmt nicht mit der Originaldatei überein. Der Empfänger kann den Fortschritt verwerfen und es erneut versuchen.",
-  "directFiles.resumeFailed": "Der Download konnte keine neue Verbindung herstellen. Prüfe, ob beide Personen online sind, und versuche erneut, ihn fortzusetzen."
+  "directFiles.resumeFailed": "Der Download konnte keine neue Verbindung herstellen. Prüfe, ob beide Personen online sind, und versuche erneut, ihn fortzusetzen.",
+  "directFiles.compact": "Übertragungsjournal komprimieren",
+  "directFiles.compactConfirm": "Abgeschlossene Übertragungsdatensätze komprimieren? Ausstehende Sendungen, gespeicherte Dateien und aufbewahrter Download-Fortschritt bleiben erhalten.",
+  "directFiles.compacted": "{count} abgeschlossene Übertragungen archiviert.",
+  "directFiles.compactEmpty": "Noch keine abgeschlossenen Übertragungsdatensätze zum Komprimieren. Ausstehende Vorgänge bleiben erhalten.",
+  "directFiles.journalBusy": "Warte vor dem Komprimieren, bis aktive Übertragungen und ausstehende Bestätigungen abgeschlossen sind.",
+  "directFiles.archiveFull": "Das Archiv abgeschlossener Übertragungen ist voll. Vorhandene Datensätze und ausstehende Vorgänge bleiben erhalten.",
+  "directFiles.journalUsage": "Journal: {outgoing} ausgehende Steuerdaten für diesen Kontakt (128 je Gerätepaar), {incoming} eingehende Steuerdaten für dieses Konto/Gerät (maximal 256). Abgeschlossene Zusammenfassungen: {archived}/{archiveLimit}."
 }

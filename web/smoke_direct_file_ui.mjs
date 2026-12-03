@@ -457,6 +457,42 @@ try {
     await clickAction(b, quotaRetry.transferId, 'accept'); await delivered(a, b, bob.webId, alice.webId, quotaRetry.transferId); await exactHistory(b, quotaRetry);
     console.log('✓ Full cache admission leaves no orphan offer; explicit removal frees a slot and the same file can be sent successfully');
 
+    step = 'confirmed completed-journal cleanup and reload';
+    const journalBefore = await Promise.all([[a, bob.webId], [b, alice.webId]].map(([page, peer]) => page.evaluate(peer => window.proxionDirectFiles.usage(peer), peer)));
+    const dropsBeforeCompact = writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/')).length;
+    for (const [index, page] of pages.entries()) {
+        await page.bringToFront(); await page.$$eval('.toast__close', buttons => buttons.forEach(button => button.click()));
+        await page.click('#direct-file-compact'); await page.waitForSelector('#confirm-modal', { visible: true });
+        await page.click('#confirm-cancel'); await page.waitForSelector('#confirm-modal', { hidden: true });
+        assert.equal((await page.evaluate(peer => window.proxionDirectFiles.usage(peer), index ? alice.webId : bob.webId)).journal.archived, 0);
+        await page.click('#direct-file-compact'); await page.waitForSelector('#confirm-modal', { visible: true }); await page.click('#confirm-ok');
+        await page.waitForSelector('#confirm-modal', { hidden: true });
+        await page.waitForFunction(async peer => (await window.proxionDirectFiles.usage(peer)).journal.archived > 0, {}, index ? alice.webId : bob.webId);
+        const usage = await page.evaluate(peer => window.proxionDirectFiles.usage(peer), index ? alice.webId : bob.webId);
+        assert.equal(usage.count, journalBefore[index].count); assert.ok(usage.journal.outgoing < journalBefore[index].journal.outgoing);
+        await exactHistory(page, voice); await accessible(page);
+    }
+    assert.equal(writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/')).length, dropsBeforeCompact, 'Cleanup sends no new encrypted controls');
+    for (const [index, page] of pages.entries()) {
+        await page.reload({ waitUntil: 'networkidle2' }); await ready(page); await open(page, index ? alice.webId : bob.webId);
+        await exactHistory(page, voice);
+        await page.waitForSelector(row(voice.transferId));
+        const restored = (await items(page, index ? alice.webId : bob.webId)).find(item => item.offer.transferId === voice.transferId);
+        assert.equal(restored.archived, true); assert.equal(restored.historySaved, true); assert.equal(restored.sourceAvailable, true);
+    }
+    for (const [page, peer] of [[a, bob.webId], [b, alice.webId]]) {
+        if ((await page.evaluate(peer => window.proxionDirectFiles.usage(peer), peer)).count >= 10) {
+            const removable = (await items(page, peer)).find(item => item.retainedSource && item.historySaved && item.offer.transferId !== voice.transferId);
+            assert.ok(removable); await release(page, removable.offer.transferId);
+        }
+    }
+    await forward(b, voice.transferId, alice.webId);
+    await pump(async () => (await items(a, bob.webId)).some(item => item.role === 'recipient' && item.offer.file.kind === 'voice' && item.offer.transferId !== voiceCopy.transferId));
+    const archivedForward = (await items(a, bob.webId)).find(item => item.role === 'recipient' && item.offer.file.kind === 'voice' && item.offer.transferId !== voiceCopy.transferId).offer;
+    assert.deepEqual(archivedForward.file, voice.file); await clickAction(a, archivedForward.transferId, 'accept');
+    await delivered(b, a, alice.webId, bob.webId, archivedForward.transferId); await exactHistory(a, archivedForward);
+    console.log('✓ Confirmed journal cleanup preserves cache slots, saved voice playback and completed cards after both endpoints reload; forwarding still sends a fresh verified copy');
+
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);
     await historyPreference(b, false); await closePrivacy(b);

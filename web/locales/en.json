@@ -1331,7 +1331,7 @@
   "directFiles.sourceChanged": "This is a different file. Choose the exact original contents; a renamed file is fine.",
   "directFiles.sourceFull": "The transfer cache for this contact device is full. Remove an unused transfer copy and try again.",
   "directFiles.actionUnavailable": "This file action is no longer available. Review the transfer status.",
-  "directFiles.journalFull": "This device’s transfer journal is full. Existing transfers are retained; new transfers are temporarily unavailable.",
+  "directFiles.journalFull": "This device’s transfer journal is full. Use Compact transfer journal to reclaim completed records. Pending transfers are kept.",
   "directFiles.checkpointFinish": "Finish saving",
   "directFiles.checkpointDiscard": "Discard retained progress",
   "directFiles.checkpointUsage": "Unfinished downloads: {count}/{limit} on this device; maximum {perContact} per contact device.",
@@ -1346,5 +1346,12 @@
   "directFiles.resumeUnsupported": "The sender needs an updated Proxion with download resume enabled.",
   "directFiles.resumeLimit": "This file has reached its reconnect limit. Ask the sender for a new offer.",
   "directFiles.resumeChanged": "The retained download does not match the original file. The recipient can discard its progress and retry.",
-  "directFiles.resumeFailed": "The download could not reconnect. Check that both people are online and try Resume download again."
+  "directFiles.resumeFailed": "The download could not reconnect. Check that both people are online and try Resume download again.",
+  "directFiles.compact": "Compact transfer journal",
+  "directFiles.compactConfirm": "Compact completed transfer records? Pending sends, saved files and retained download progress are kept.",
+  "directFiles.compacted": "Archived {count} completed transfers.",
+  "directFiles.compactEmpty": "No completed transfer records can be compacted yet. Pending work is kept.",
+  "directFiles.journalBusy": "Wait for active transfers and pending confirmations before compacting.",
+  "directFiles.archiveFull": "The completed-transfer archive is full. Existing records and pending work are kept.",
+  "directFiles.journalUsage": "Journal: {outgoing} outgoing controls for this contact (128 per device pair), {incoming} incoming controls for this account/device (256 maximum). Completed summaries: {archived}/{archiveLimit}."
 }

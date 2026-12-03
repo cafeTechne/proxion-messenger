@@ -68,8 +68,11 @@ copies, exact-file reselection, extra transfer-copy removal, scoped cache usage
 and bounded receive checkpoints.
 Resume allows at most four attempts per transfer within the existing journal
 limits. Reload never reopens a consumed negotiation; another explicit action
-creates new connection identities. Control-journal compaction and alternative
-sources remain milestone 3 work. Bounds refuse further admission when full; they do not silently
+creates new connection identities. **Compact transfer journal** confirms explicit
+retirement of settled metadata, preserving pending sends, checkpoints, saved files
+and replay evidence. Reload restores recent completed cards; forwarding loads older
+authority on demand. Alternative sources remain milestone 3 work.
+Bounds refuse further admission when full; they do not silently
 evict retained sources. Device storage is not a pod backup.
 
 ## Verification
@@ -79,7 +82,8 @@ temporary Solid server. It uses the actual picker, keyboard acceptance, message
 menu, recorder and GIF tray. It covers exact 2 MiB bytes, decline, cancellation,
 reload, local storage refusal/retry, retained partial bytes, full-file save after
 reload, damaged-progress cleanup, two repeated interruptions with both endpoints
-reloading and only missing chunks retransferred, file and voice forwarding, playable audio,
+reloading and only missing chunks retransferred, confirmed journal cleanup,
+completed-card reload and forwarding after cleanup, file and voice forwarding, playable audio,
 GIF rendering, capability withdrawal, unsupported-peer UX and scoped accessibility
 checks. It audits pod writes, including with text archiving enabled, and checks
 that hidden controls remain absent from layout. The
