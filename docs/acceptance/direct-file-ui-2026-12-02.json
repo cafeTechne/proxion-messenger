@@ -1,0 +1,217 @@
+{
+  "status": "completed_local_prototype",
+  "client_date": "2026-12-02",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-03T01:38:12.699Z",
+  "product_commit": "e74653e4a68d51d0e90df22192f655b6f8876f9f",
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_UI.md",
+  "completed_milestones": [
+    1,
+    2
+  ],
+  "next_milestone": 3,
+  "rollout": {
+    "build_flag": "PROXION_DIRECT_FILES=1",
+    "default_release_route_changed": false,
+    "current_limit_bytes": 2097152
+  },
+  "tests": {
+    "frontend_passed": 3774,
+    "frontend_optional_skipped": 70,
+    "frontend_added": 29,
+    "shuffled_seed": 93714,
+    "required_browser_passed": 37,
+    "required_browser_skipped": 0,
+    "required_browser_groups": {
+      "ui": 19,
+      "cross_gateway": 8,
+      "native_references": 1,
+      "native_transfers": 1,
+      "native_combined": 1,
+      "pod_session": 7
+    },
+    "required_replay": "The UI/cross-gateway group passed 26 cases. Its first-run case read version 0.1.0 from the newly installed test wheel; switching the temporary environment to the checkout and rerunning that case passed. All 27 cases are accounted for without changing product version behavior.",
+    "supplemental": [
+      "Actual Chromium UI on WAC",
+      "Actual Chromium UI at a 390-pixel touch viewport",
+      "Actual Chromium UI on ACP",
+      "Protected Chromium-to-Firefox transport; session UI fixture"
+    ],
+    "maximum_file_bytes_tested": 2097152,
+    "encrypted_control_writes_per_final_ui_journey": 92,
+    "pod_attachment_resource_writes": 0,
+    "file_only_capture_calls": 0,
+    "ui_accessibility_violations": 0,
+    "quality_gates": [
+      "lint",
+      "i18n",
+      "authentication provenance",
+      "normal static build",
+      "inline styles",
+      "JavaScript colors",
+      "contrast"
+    ],
+    "partial_locale_warnings": 11
+  },
+  "verified": [
+    "File picker and explicit offer acceptance create a file-only connection without microphone or camera capture.",
+    "Source retention and offer persistence precede publication; metadata acknowledgement never establishes delivery.",
+    "Exact bytes and readable local history precede the completion receipt. Refused local history offers Retry without claiming delivery.",
+    "Unaccepted offers retain the same source and identity after sender reload, with no second offer publication. Completed cards and exact files restore on both sides.",
+    "Saved files and recorded voice notes forward through the message menu under fresh recipient-bound identities. Voice playback survives reload.",
+    "GIF picker and existing local GIF-tray sends use direct offers. Text archive opt-in does not copy attachment bytes to the pod.",
+    "Decline, cancellation, expired offers, late receipts and a crash before receipt creation have explicit application behavior.",
+    "Keyed cards preserve focus and hide unavailable actions under the shared button styles. History refusal opens the Privacy preference.",
+    "New file-route discovery bypasses cached capability documents. Turning history off withdraws readiness; incompatible sends explain the restriction and do not upload bytes."
+  ],
+  "evidence": {
+    "frontend.log": {
+      "path": "artifacts/direct-file-ui/frontend.log",
+      "sha256": "136e862e2c2bdf5ce5cfdbfec77331c6190189609e836b5eb210643a05a53972",
+      "bytes": 278
+    },
+    "frontend-shuffled.log": {
+      "path": "artifacts/direct-file-ui/frontend-shuffled.log",
+      "sha256": "e4cf5ca280b1f95e19dffbec82abd7445c4669fae3ad2c423bb7578a9b788aa6",
+      "bytes": 315
+    },
+    "compat-ui-cross.log": {
+      "path": "artifacts/direct-file-ui/compat-ui-cross.log",
+      "sha256": "f447cdd6338d6d967abeffcaa465ad64fc9ab6ba987cb39951c6188344f0c32c",
+      "bytes": 3273
+    },
+    "firstrun-replay.log": {
+      "path": "artifacts/direct-file-ui/firstrun-replay.log",
+      "sha256": "a845a5e6cdbf16d36309e73bdcce4602e044307911ddb4c4fc26b3c5f3529986",
+      "bytes": 1498
+    },
+    "native-references.log": {
+      "path": "artifacts/direct-file-ui/native-references.log",
+      "sha256": "a5d2d6e05f58f4662daaaef8849e3736b09fe79fd6dc0046f900eac63cf286a4",
+      "bytes": 90
+    },
+    "native-transfers.log": {
+      "path": "artifacts/direct-file-ui/native-transfers.log",
+      "sha256": "a47cde3b4fcc1011aceca736125e53d4bf026f99536a82e251ad136eeacb4d1a",
+      "bytes": 89
+    },
+    "native-combined.log": {
+      "path": "artifacts/direct-file-ui/native-combined.log",
+      "sha256": "db86609ca65d16799bdfba18e7889444c06dd32b0da796862308e78e9b039e0c",
+      "bytes": 88
+    },
+    "pod-session.log": {
+      "path": "artifacts/direct-file-ui/pod-session.log",
+      "sha256": "9e17c2475d338e37e571bed67ae6ea95286add4660131b3b9d333d1ee737719f",
+      "bytes": 410
+    },
+    "ui-desktop.log": {
+      "path": "artifacts/direct-file-ui/ui-desktop.log",
+      "sha256": "0083ca4de2313357c203676c2bfb39f5ecc885123d358211043b7cb522cf91e0",
+      "bytes": 1378
+    },
+    "ui-mobile.log": {
+      "path": "artifacts/direct-file-ui/ui-mobile.log",
+      "sha256": "0083ca4de2313357c203676c2bfb39f5ecc885123d358211043b7cb522cf91e0",
+      "bytes": 1378
+    },
+    "ui-acp.log": {
+      "path": "artifacts/direct-file-ui/ui-acp.log",
+      "sha256": "0083ca4de2313357c203676c2bfb39f5ecc885123d358211043b7cb522cf91e0",
+      "bytes": 1378
+    },
+    "protected-firefox.log": {
+      "path": "artifacts/direct-file-ui/protected-firefox.log",
+      "sha256": "2b2eead1c0e260524e01aad9cfaba897ae6b8b4f6719bdd2f8a41bf9c3fbdf4b",
+      "bytes": 1738
+    },
+    "lint.log": {
+      "path": "artifacts/direct-file-ui/lint.log",
+      "sha256": "3b34158e1644073b1453d71cc993ff8cf977d4534d3da3cf07eb8d83b344f11a",
+      "bytes": 2463
+    },
+    "i18n.log": {
+      "path": "artifacts/direct-file-ui/i18n.log",
+      "sha256": "ca3dafd618b87bb259688bed3da4cac3956b30fd9fb341c26b98e13e1d9da8b2",
+      "bytes": 1178
+    },
+    "authn.log": {
+      "path": "artifacts/direct-file-ui/authn.log",
+      "sha256": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152",
+      "bytes": 123
+    },
+    "build-verified.log": {
+      "path": "artifacts/direct-file-ui/build-verified.log",
+      "sha256": "1d059af0d35fb2785f06391f1c0a04e381150c6780636fdb647ab1f46adb54bf",
+      "bytes": 97
+    },
+    "inline-styles.log": {
+      "path": "artifacts/direct-file-ui/inline-styles.log",
+      "sha256": "6511615d635fde9f52066b543b07ac20007a80b2e8cca6c61028a1def8839799",
+      "bytes": 89
+    },
+    "js-colors.log": {
+      "path": "artifacts/direct-file-ui/js-colors.log",
+      "sha256": "b3493597eee8935155339d2fb0484140eb4bf49b7ad1097b52499d7c3eff577e",
+      "bytes": 50
+    },
+    "contrast.log": {
+      "path": "artifacts/direct-file-ui/contrast.log",
+      "sha256": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7",
+      "bytes": 16569
+    }
+  },
+  "product_files_sha256": {
+    "web/build-web.test.js": "6b96c0cdee6591e3bb3094b4c1de5b9da11bb50923618de0a4c7682e57447c38",
+    "web/direct-file-panel.js": "1d17afffd3b0d8e9c9ae9bb550b2de475a7130b0781a722cf87bc2675c76d496",
+    "web/direct-file-panel.test.js": "acfe0b1caef5b0d2b06380d2935c29bf85a79b0002c54d23e42709bf9dc85097",
+    "web/direct-file-records.js": "68999c97ed7c03e46d8e1b91fe265cc4bb7e4c94a4ef4fa0cbab3f2a1c6ff4a4",
+    "web/direct-file-records.test.js": "8965443386771585884da3930fa3fbdfdf60fa6505c3a2efd82492698aa7fa14",
+    "web/direct-file-store.js": "72b15038dc5e11bcf6413bc0bd195f017be616799e9d0fdd54c244b58ea45c1f",
+    "web/direct-file-store.test.js": "0df801bd8c650ea4b4a229aa7d7dae9100c64c91b0077cf861ca852e0f2b78ed",
+    "web/direct-files.js": "7529089331c0f827ff754815f1d2b45fa892d3dd3cde04c1848cd5ce283fb013",
+    "web/direct-files.test.js": "e95e947cc0ae0333d3c2bb5846f143a191630e596d75651a16485a7999bae349",
+    "web/dmhistory.js": "fe750f94f7b3713344436b0f8bd4404ec9e11fa826ecb392491419e8a13e79d6",
+    "web/eslint.config.mjs": "93d60ea266d231362f5c701e04bed8624a737b3518030ae9eaa3070a4c3396d4",
+    "web/index.html": "bb59193eaffc450d46cf425065a01e809f35a54873f3906da43923551191b33d",
+    "web/locales/de.json": "1b0a33400525918e26b4ac02357ed82ab26792b9b55b0aeb9637cc94214a7ce3",
+    "web/locales/en.json": "1b0de7282d272d134964d9b99d6c56f60af8d4e7b944755ae194f39b72f1c4e6",
+    "web/locales/es.json": "4bccceab75ca7a919f663ab864ace9adda6705a324e9a228d76d8c8e87fc5bdd",
+    "web/locales/fr.json": "d646f352d89d81edea5a7002d1f33a2f9c80b4666a43e19f0a78c0066def4959",
+    "web/locales/qps.json": "e979b340a9d6adb52c0f4d058f07083810092ca9af408acf81df4020d289b67e",
+    "web/locales/uk.json": "168bf7e24eec3587a5908cfb5168334cf784ecc60e335e008c31aeed345723f3",
+    "web/main.js": "cc3b7d13dc264166c6950cc86b3cd195c202d5116b049647b63a051236385c0a",
+    "web/package.json": "5102d10de05d36ab5a55e217a303d3c1fecff489353bab702ee2de8627b725cf",
+    "web/pod.js": "cb54e8853df1d51c285f7d35cca9ec6e98b7321b67b6d0336f129815c09c78be",
+    "web/podio.js": "3a98ef7ed84e72a414cc504b55024332e4d970178edb2830d844d923f2aac174",
+    "web/podio.test.js": "ac61973fbe3131c10d46c10ca8ec639800a59d323c82f09fb78125cb86a73f50",
+    "web/rendering.js": "885cab49ed74fd4213c564b43b85b4987817effcf8817cca5b869b6fd6862900",
+    "web/scripts/build-web.mjs": "9522ba1037c0e8443cbc9cf881a67944fdbced2697b9fde9b35900ad7d3d9f0b",
+    "web/scripts/run-smokes.mjs": "cc0e2dfa7ab6bf4ea9cc2b5bbd25cc0e515242974c77d8e711d28c3340144ff3",
+    "web/smoke_direct_file_dm.mjs": "d2402ef0b326d2bbd47aceac9c466dac2b1f107d863d2925bd7e93e629e68a71",
+    "web/smoke_direct_file_ui.mjs": "7d91de66d3686ffbb31ad3406a1ea1e6e03451203b7f6db0c95dfbea6bfd429d",
+    "web/style.css": "ac9ff90b400623d18c9afa4d60b173ff2ac622eabcf9afb3ed5b06776fa057d9",
+    "web/sw-cache.test.js": "a6e6f541bffa005aa0393d27f8d0cefa54522c94d4c2ed80388f5b3cc236a2f6",
+    "web/sw.js": "e44630c37d76e347cea10a197971361984aa419fbc8542d7d0e305f3ce394aba"
+  },
+  "limits": [
+    "The composer is an opt-in prototype. Normal static releases retain existing attachment routes until resume/retention and later acceptance gates are completed.",
+    "Accepted data-channel sessions and missing ranges are not resumed after reload. Interrupted sends require an explicit fresh transfer.",
+    "Local source quota, review/removal/reselection, availability leases, alternative sources and device-loss key/media recovery remain milestone 3 or later work.",
+    "Solid rooms, native/cross-mode direct-file routing and legacy GIF-library pod sync retain their existing implementations.",
+    "The actual composer UI was exercised in Chromium and mobile-width Chromium. Firefox evidence uses the protected transport fixture, not the new UI journey.",
+    "Physical iOS/macOS/Linux, live solidcommunity.net and separate-network/direct-only/relay acceptance remain open. No production account, production pod write, push or deployment occurred."
+  ],
+  "repairs": [
+    "The old temporary Python runtime had lost its standard-library files. Required gateway cases were rerun after rebuilding an isolated temporary Python 3.12 environment.",
+    "Browser fixtures wait for sidebar/menu focus transitions, open mobile disclosures, and verify keyboard preference changes. Initial failures and intermediate logs remain in the raw archive.",
+    "Actual UI testing found shared button styles overriding hidden actions and cached file-readiness documents selecting an obsolete capability. Both have regression coverage.",
+    "The optional Firefox probe completed its data checks but first rejected known local-provider font diagnostics because its exact URL matcher omitted a separator. The corrected matcher records only that provider font and the existing local HTTP cookie diagnostics; unexpected application exceptions still fail."
+  ],
+  "raw_archive": {
+    "path": "artifacts/direct-file-ui-e74653e.tar.gz",
+    "sha256": "172ee8f22bacff671033452ce2c6786b0237229df5dd52adfc965378934fb88a",
+    "bytes": 11175
+  }
+}

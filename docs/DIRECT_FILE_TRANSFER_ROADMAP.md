@@ -298,6 +298,28 @@ The production file picker and offer cards remain the next integration step.
 Capability advertisement stays off in ordinary clients until those controls are
 ready. Existing stored files and prepared legacy sends retain their current routes.
 
+## Milestone 2 composer checkpoint, December 2, 2026
+
+The opt-in composer and offer UI are verified through `e74653e`. Added 29 frontend
+tests; all 3,774 pass in normal and shuffled order, with 70 optional skips. All
+37 required browser cases passed after repairing the temporary gateway environment
+and replaying its first-run version check. Desktop, 390-pixel touch and ACP UI
+journeys each audit 92 bounded encrypted controls with no attachment-resource
+writes, including when text archiving is enabled. The protected transport also
+passes the Chromium-to-Firefox journey.
+
+The actual controls cover files, voice recording/playback, local GIF tray sends,
+file/voice forwarding, decline/cancel, unaccepted-offer reload, completed history,
+local save refusal/retry and capability withdrawal. Fixes include missing/late
+receipt recovery, unavailable-action visibility, focus ownership, opening Privacy
+settings and bypassing cached capability documents. Evidence and limits:
+[composer acceptance](acceptance/direct-file-ui-2026-12-02.json).
+
+Milestone 2 is complete as a local prototype. Normal release builds keep the
+existing file route. Continue with milestone 3: accepted-session/range resume,
+source retention, quota/reselection and explicit availability. Room/native routing
+and physical-device/separate-network signoff remain their existing later stages.
+
 ## References
 
 - [WebRTC data-channel API and flow control](https://www.w3.org/TR/webrtc/#rtcdatachannel)

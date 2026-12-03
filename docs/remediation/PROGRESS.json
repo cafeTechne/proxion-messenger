@@ -2086,7 +2086,7 @@
     "GAP-07",
     "GAP-09"
   ],
-  "next_action": "Complete direct-transfer milestone 2 UI integration: connect capability advertisement to a ready offer owner, implement offer/status/history/source controls, and route supported browser DM attachments/voice/GIFs/forwarding through the protected metadata adapter and data-only session controller. Verify the actual file-picker and acceptance journey with no pod payload writes. Protected Solid transport, exact encrypted retry and local history commit are implemented. Keep legacy reads/prepared sends; preserve the earlier review backlog.",
+  "next_action": "Continue direct-transfer milestone 3: accepted-session/range resume, local source retention/quota review and explicit file reselection, followed by source availability. Milestone 2 is verified as an opt-in browser DM composer/offer prototype. Keep normal release routes and existing prepared sends until their separate migration gates pass; preserve the earlier review backlog.",
   "followup_acceptance": {
     "utc": "2026-12-01T01:50:20.578675+00:00",
     "product_commit": "7fe5a2bd5356c3fa1c8891b9dbf61479db6eb929",
@@ -2174,9 +2174,10 @@
     "remaining_bug_review": "Test room/member/DM event ownership before extracting host event handlers, then test durable gateway friend-request delivery/restart contracts. Existing external/design gaps remain separate.",
     "implementation_started": true,
     "completed_milestones": [
-      1
+      1,
+      2
     ],
-    "next_milestone": 2,
+    "next_milestone": 3,
     "contract": "docs/DIRECT_FILE_PROTOCOL.md",
     "verification_status": "completed_local",
     "product_commit": "d331f7632e1d1603fb2543bcab4fcf9bc6005231",
@@ -2184,7 +2185,7 @@
     "all_current_required_cases_passed": true,
     "session_contract": "docs/DIRECT_FILE_SESSION.md",
     "milestone_2": {
-      "status": "in_progress",
+      "status": "completed_local_prototype",
       "session_layer": "completed_local",
       "implemented": [
         "per-transfer data-only WebRTC controller",
@@ -2195,20 +2196,27 @@
         "protected browser DM control publication with exact encrypted frame custody",
         "authenticated durable control inbox and ratchet readiness handoff",
         "explicit owner-published version/device discovery",
-        "actual signed-in Solid metadata/data-channel journey with sender and recipient reload"
+        "actual signed-in Solid metadata/data-channel journey with sender and recipient reload",
+        "ready-client version advertisement and fresh peer capability reads",
+        "actual file-picker, explicit acceptance and keyed accessible transfer cards",
+        "verified local history/download, voice recording/playback, GIF-tray sends and file/voice forwarding",
+        "unaccepted-offer and completed-file reload, late receipt and pre-receipt crash recovery",
+        "actual WAC, ACP and mobile-width Chromium UI journeys with audited metadata-only pod writes"
       ],
-      "remaining": [
-        "capability advertisement tied to a ready application offer UI",
-        "offer/status/history/source UI and composer routing for files, voice notes, GIFs and forwarding",
-        "actual signed-in composer/offer-acceptance journey and compatibility UX"
-      ],
+      "remaining": [],
       "verified_source_commit": "6b3ce10db33de3091d49a1d8b94454fc27ad585e",
       "record": "docs/acceptance/direct-file-session-2026-12-02.json",
       "all_current_required_cases_passed": true,
       "protected_controls": "completed_local",
       "protected_control_commit": "d3a04094de1efe15048c0c71fbb6a951f7cbb642",
-      "protected_control_record": "docs/acceptance/direct-file-dm-2026-12-02.json"
+      "protected_control_record": "docs/acceptance/direct-file-dm-2026-12-02.json",
+      "ui_commit": "e74653e4a68d51d0e90df22192f655b6f8876f9f",
+      "ui_record": "docs/acceptance/direct-file-ui-2026-12-02.json",
+      "build_flag": "PROXION_DIRECT_FILES=1",
+      "default_release_route_changed": false,
+      "next_boundary": "Accepted-session/range resume and retention remain milestone 3. Physical devices, live provider and separate networks still need acceptance; room/native direct routing follows later milestones."
     },
-    "dm_contract": "docs/DIRECT_FILE_DM.md"
+    "dm_contract": "docs/DIRECT_FILE_DM.md",
+    "ui_contract": "docs/DIRECT_FILE_UI.md"
   }
 }

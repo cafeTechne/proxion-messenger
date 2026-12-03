@@ -69,7 +69,9 @@ menu, recorder and GIF tray. It covers exact 2 MiB bytes, decline, cancellation,
 reload, local storage refusal/retry, file and voice forwarding, playable audio,
 GIF rendering, capability withdrawal, unsupported-peer UX and scoped accessibility
 checks. It audits pod writes, including with text archiving enabled, and checks
-that hidden controls remain absent from layout.
+that hidden controls remain absent from layout. The
+[December 2 local acceptance](acceptance/direct-file-ui-2026-12-02.json) records
+source hashes, completed checks, fixture repairs and remaining limits.
 
 Run with `PROXION_CSS_ACP=1` for ACP and `PROXION_DIRECT_FILE_MOBILE=1` for a
 390-pixel touch viewport. This journey is included in the required pod-session,
