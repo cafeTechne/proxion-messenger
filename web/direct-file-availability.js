@@ -7,9 +7,9 @@ import { DIRECT_SOURCE_REPORT_LIMIT } from './direct-file-db.js';
 
 export function createDirectFileAvailability({ offer, self, publish, loadSource, resolvePeer, current = () => true,
     canPublish = () => false, onChange = () => {}, now = Date.now, uuid = () => crypto.randomUUID() }) {
-    const sender = sameFilePrincipal(self, offer.from), peer = sender ? offer.to : offer.from, scope = directFileScope(self, peer);
+    const sender = sameFilePrincipal(self, offer.from), recipient = sameFilePrincipal(self, offer.to), peer = sender ? offer.to : offer.from, scope = directFileScope(self, peer);
     let latest = null, pending = null, stamp = '', disposed = false, updating = null;
-    const issued = new Map(), reportIds = new Set(), owner = () => !disposed && current();
+    const issued = new Map(), reportIds = new Set(), owner = () => !disposed && (sender || recipient) && current();
     const live = () => owner() && !!directFileControl(offer, { now: now() });
     function lease(value, { historical = false } = {}) {
         const report = directFileControl(value, { now: now(), allowExpired: historical });

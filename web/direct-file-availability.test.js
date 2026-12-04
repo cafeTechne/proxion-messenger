@@ -87,6 +87,10 @@ describe('explicit original-sender availability observations', () => {
         expect(await h.service.update()).toMatchObject({ ok: false, reason: 'unavailable' }); expect(h.publish).not.toHaveBeenCalled();
         expect(h.service.authorizes(lease(h.value))).toBe(false);
         expect(await h.service.verifySource(lease(h.value))).toBe(false);
+        const foreign = await fixture({ ...bob, webId: 'https://pod.example/carol/profile/card#me' });
+        expect(foreign.service.receive(lease(foreign.value), alice)).toBe(false);
+        expect(await foreign.service.update()).toMatchObject({ ok: false, reason: 'unavailable' });
+        expect(foreign.service.snapshot().sourceReportKnown).toBe(false);
     });
     it('keeps pending publication identity through refusal, restore and exact retry', async () => {
         const h = await fixture(); h.publish.mockImplementationOnce(async report => { h.sent.push(report); return { ok: false, reason: 'unconfirmed' }; });
