@@ -1,6 +1,7 @@
 # Plan round 547: Browser DM default routing and build policy
 
-Status: planned. First implementation round. Depends on the existing local
+Status: implemented and locally verified at `28bddef` on
+`feature/browser-dm-direct-default`. Release promotion remains in round 550. Depends on the existing local
 browser DM implementation; does not depend on room/native migration.
 
 ## Outcome
@@ -43,7 +44,7 @@ does not establish that the deployed site has changed.
 
 ## Implementation map
 
-`web/scripts/build-web.mjs`, a pure `web/browser-dm-file-policy.js`,
+`web/scripts/build-web.mjs`, a pure `web/browser-dm-file-policy.mjs`,
 `web/main.js`, `web/direct-files.js`, transfer panel/locales, build-info and
 service-worker checks. Add an explicit legacy fixture option to
 `web/scripts/e2e-signin.mjs` for the old media/provider tests and the low-level
@@ -91,3 +92,21 @@ test count alone. Do not increase the 2 MiB limit, rewrite signed history,
 delete cryptographic recovery state, or silently upload new attachment bytes
 to pods. Physical-device, provider and separate-network signoff have separate
 statuses and cannot be inferred from local browser automation.
+
+## Local completion, December 3, 2026
+
+R547-01 through R547-08 are implemented. The default and paused real artifacts
+identify policy version 1 and revision `28bddef`. Added 31 frontend tests;
+4,011 pass in normal and shuffled order (70 optional skips). Seven live HTTP
+asset tests pass, including the new executable .mjs response regression.
+All 37 required browser cases pass through complete final group replays.
+The default composer and narrow touch/ACP journey prove new-offer refusal,
+existing download, incoming acceptance, full-cache withholding/retry and policy
+restoration, with 189 bounded encrypted controls and no payload uploads.
+
+The earlier executable-module, offline MIME and asynchronous inventory fixture
+failures are retained with their fixes and full-case replays. See the
+[candidate acceptance](docs/acceptance/direct-file-default-candidate-2026-12-03.json)
+and [handoff](docs/DIRECT_FILE_ROLLOUT_HANDOFF.md) for exact sources, tests and
+remaining work. The candidate is published on its feature branch; main remains
+`558f4ea`. This completion does not mark rounds 548-550 or deployment complete.

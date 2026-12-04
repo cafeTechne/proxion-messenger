@@ -1,0 +1,542 @@
+{
+  "status": "round_547_locally_verified_candidate_not_promoted",
+  "client_date": "2026-12-03",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-04T03:07:45.916756+00:00",
+  "product_commit": "28bddefc41420cc7c1489b6cd172a38de00d9a74",
+  "runtime_baseline_commit": "ba79207",
+  "plan_baseline_commit": "558f4ea",
+  "branch": "feature/browser-dm-direct-default",
+  "round": 547,
+  "plans": [
+    "PLAN_ROUND_547.md",
+    "PLAN_ROUND_548.md",
+    "PLAN_ROUND_549.md",
+    "PLAN_ROUND_550.md",
+    "PLAN_ROUND_551.md"
+  ],
+  "decisions": "docs/DIRECT_FILE_ROLLOUT_DECISIONS.md",
+  "handoff": "docs/DIRECT_FILE_ROLLOUT_HANDOFF.md",
+  "frontend_passed": 4011,
+  "frontend_optional_skipped": 70,
+  "frontend_added": 31,
+  "backend_static_asset_passed": 7,
+  "backend_added": 1,
+  "required_browser_passed": 37,
+  "required_browser_skipped": 0,
+  "rollout": {
+    "normal_build_mode": "direct",
+    "explicit_1": "direct",
+    "explicit_0": "pause_new_outgoing_offers",
+    "unknown_build_setting": "reject_before_output",
+    "unknown_absent_conflicting_browser_marker": "pause",
+    "legacy_fixture": "explicit_development_harness_only",
+    "receive_and_existing_work_during_pause": true,
+    "silent_new_pod_payload_fallback": false,
+    "file_limit_bytes": 2097152,
+    "service_worker": "proxion-shell-v405",
+    "database_schema": 6,
+    "promoted_to_main": false,
+    "deployment_verified": false
+  },
+  "candidate_builds": {
+    "default": {
+      "schema": 1,
+      "revision": "28bddefc41420cc7c1489b6cd172a38de00d9a74",
+      "assets": {
+        "index.html": "e4effbb0a36f650d46af47928b0a9868bdfc303db3b8a7ec03e14292f053ca3f",
+        "sw.js": "fba092e383359cf85e58ace24b4152f6ec76a1c6b4b5777162668c02a03e8c53",
+        "main.js": "953ff8b3f1f2e9b3227ca80686538da929062a18b66e29c0cf8b44bd36fa0f1c",
+        "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+        "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+      },
+      "features": {
+        "browserDmAttachments": {
+          "policyVersion": 1,
+          "mode": "direct"
+        }
+      }
+    },
+    "pause": {
+      "schema": 1,
+      "revision": "28bddefc41420cc7c1489b6cd172a38de00d9a74",
+      "assets": {
+        "index.html": "4089570dd8f6e0933f1b1045fdb11a7f5ab4230ae18f88cbcd7be7f261cdcc6e",
+        "sw.js": "fba092e383359cf85e58ace24b4152f6ec76a1c6b4b5777162668c02a03e8c53",
+        "main.js": "953ff8b3f1f2e9b3227ca80686538da929062a18b66e29c0cf8b44bd36fa0f1c",
+        "solid-authn.bundle.js": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
+        "clientid.jsonld": "e82db47e248caddc69696ef12c286f76298d275be095126c7790f6f20b0e6bc7"
+      },
+      "features": {
+        "browserDmAttachments": {
+          "policyVersion": 1,
+          "mode": "paused"
+        }
+      }
+    }
+  },
+  "tests": {
+    "normal_evidence": "artifacts/direct-file-default/full-tests.log",
+    "shuffled_seed": 93714,
+    "shuffled_evidence": "artifacts/direct-file-default/shuffled.log",
+    "required_cases": [
+      {
+        "group": "ui",
+        "case": "smoke_browser.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_protocol.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_session.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_webrtc.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_journey.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_rooms.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_members_scope.mjs",
+        "status": "passed",
+        "seconds": 2,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_voice_channel.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_media_context.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_reference_controls.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_a11y.mjs",
+        "status": "passed",
+        "seconds": 14,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_keyboard.mjs",
+        "status": "passed",
+        "seconds": 15,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_pseudo.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_firstrun.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_recovery.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_sw_update.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_shell_offline.mjs",
+        "status": "passed",
+        "seconds": 2,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_notification_navigation.mjs",
+        "status": "passed",
+        "seconds": 24,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_owner_claim.mjs",
+        "status": "passed",
+        "seconds": 5,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_federation.mjs",
+        "status": "passed",
+        "seconds": 26,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_contact_entry.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_history.mjs",
+        "status": "passed",
+        "seconds": 42,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_reaction.mjs",
+        "status": "passed",
+        "seconds": 51,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_call.mjs",
+        "status": "passed",
+        "seconds": 13,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_pairing.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_tabs.mjs",
+        "status": "passed",
+        "seconds": 8,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_native_forward.mjs",
+        "status": "passed",
+        "seconds": 58,
+        "evidence": "artifacts/direct-file-default/ui-cross-gateway.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_ui.mjs",
+        "status": "passed",
+        "seconds": 171,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_dm.mjs",
+        "status": "passed",
+        "seconds": 25,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_signedin.mjs",
+        "status": "passed",
+        "seconds": 22,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_session.mjs",
+        "status": "passed",
+        "seconds": 42,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_account.mjs",
+        "status": "passed",
+        "seconds": 18,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_cross_mode_call.mjs",
+        "status": "passed",
+        "seconds": 38,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_dm.mjs",
+        "status": "passed",
+        "seconds": 70,
+        "evidence": "artifacts/direct-file-default/pod-session.log"
+      },
+      {
+        "group": "native-references",
+        "case": "native-references",
+        "status": "passed",
+        "seconds": 504,
+        "evidence": "artifacts/direct-file-default/native-references.log"
+      },
+      {
+        "group": "native-transfers",
+        "case": "native-transfers",
+        "status": "passed",
+        "seconds": 350,
+        "evidence": "artifacts/direct-file-default/native-transfers.log"
+      },
+      {
+        "group": "native-combined",
+        "case": "native-combined",
+        "status": "passed",
+        "seconds": 738,
+        "evidence": "artifacts/direct-file-default/native-combined.log"
+      }
+    ],
+    "required_groups": {
+      "ui": 19,
+      "cross-gateway": 8,
+      "pod-session": 7,
+      "native-references": 1,
+      "native-transfers": 1,
+      "native-combined": 1
+    },
+    "additional_case": {
+      "name": "390-pixel touch ACP production-default UI with pause, quota recovery and policy restoration",
+      "status": "passed",
+      "evidence": "artifacts/direct-file-default/mobile-acp.log"
+    },
+    "static_checks": [
+      "lint",
+      "check:i18n",
+      "check:contrast",
+      "check:spacing",
+      "check:type",
+      "check:inline-styles",
+      "check:js-colors",
+      "check:authn",
+      "check:solid-sdk",
+      "backend cold paths",
+      "ruff changed backend files",
+      "normal and paused real builds",
+      "git diff --check"
+    ],
+    "legacy_fixtures": [
+      {
+        "case": "smoke_web_dm.mjs",
+        "purpose": "Existing pod-backed media, prepared sends and outbox exact retry."
+      },
+      {
+        "case": "smoke_cross_mode_dm.mjs",
+        "purpose": "Existing browser/native compatibility until the separate native migration."
+      },
+      {
+        "case": "smoke_direct_file_dm.mjs",
+        "purpose": "Protected protocol probe owns its injected sessions and must not compete with the real UI transfer owner."
+      }
+    ],
+    "additional_legacy_cross_mode": {
+      "status": "passed",
+      "evidence": "artifacts/direct-file-default/cross-mode-legacy.log",
+      "scope": "Existing browser/native media in both directions, explicit compatibility fixture, not new direct distribution."
+    },
+    "default_proof": "smoke_direct_file_ui.mjs removes the environment override, asserts direct feature manifest, excludes the legacy fixture marker and exercises actual composer/acceptance/data-channel traffic.",
+    "limitations": "These local browser and provider fixtures do not establish physical device, public provider or separate-network/relay acceptance."
+  },
+  "verified_invariants": [
+    "Unconfigured static builds and explicit 1 use direct browser DM files without an indefinite opt-in.",
+    "Explicit 0 pauses new outgoing original offers before source reads/hashes, custody allocation or encryption; Send again and Forward cannot bypass the pause.",
+    "Pause preserves receive/control capability, old verified downloads, admitted exact metadata retry and incoming acceptance.",
+    "Unknown build policy is rejected before creating or overwriting output. Malformed or conflicting runtime mode metadata cannot select the legacy composer.",
+    "Rebuilt HTML reconciles one mode marker and strips development fixture markers without duplicating CSP/startup guards.",
+    "Build-info preserves revision and asset hash evidence and exposes an additive attachment-mode policy manifest.",
+    "The default UI transfers exact files, real voice, GIFs and forwarded copies, reloads/resumes and recovers original files without pod attachment payload writes.",
+    "The actual paused client refuses new files, preserves old downloads and receives a new file. Full local cache withholds Saved/Delivered; explicit removal and retry finishes custody without re-enabling outgoing creation.",
+    "Switching back to direct requires no local-data reset.",
+    "The gateway serves the shared module with executable JavaScript MIME and ETag revalidation; the static app and module boot offline with HTTP cache disabled.",
+    "Explicit legacy fixtures retain existing prepared-send/read/cross-mode coverage and label their artifact manifest as legacy-fixture.",
+    "Native/call/text and room routing are not silently migrated by browser-DM default policy."
+  ],
+  "corrected_checks": [
+    {
+      "case": "initial forwarding unit fixture",
+      "reason": "Fixture supplied the renamed prototype variable; updated actual extraction dependencies and added paused Forward assertion.",
+      "evidence": "artifacts/direct-file-default/full-tests-initial.log",
+      "replay": "artifacts/direct-file-default/full-tests.log"
+    },
+    {
+      "case": "gateway and native boot",
+      "reason": "The shared .mjs policy was not in the gateway static MIME map. Added executable MIME and a live HTTP regression.",
+      "evidence": [
+        "artifacts/direct-file-default/ui-cross-gateway-initial.log",
+        "artifacts/direct-file-default/native-combined-initial.log"
+      ],
+      "replay": [
+        "artifacts/direct-file-default/ui-cross-gateway.log",
+        "artifacts/direct-file-default/native-combined.log"
+      ]
+    },
+    {
+      "case": "offline shell",
+      "reason": "Local offline server lacked .mjs MIME; added it plus runtime-cache support and an explicit offline module import.",
+      "evidence": "artifacts/direct-file-default/ui-cross-gateway-pre-final.log",
+      "replay": "artifacts/direct-file-default/offline-replay.log"
+    },
+    {
+      "case": "new pause journey inventory baselines",
+      "reason": "Wait for successful account-owned restoration after both mode reloads before comparing immutable card inventories.",
+      "evidence": [
+        "artifacts/direct-file-default/pod-session-initial.log",
+        "artifacts/direct-file-default/pod-session-restore-mode.log",
+        "artifacts/direct-file-default/mobile-acp-initial.log"
+      ],
+      "replay": [
+        "artifacts/direct-file-default/pod-session.log",
+        "artifacts/direct-file-default/mobile-acp.log"
+      ]
+    },
+    {
+      "case": "paused incoming quota",
+      "reason": "Existing fixture had all ten source slots full. Preserve the full checkpoint and withheld receipt, explicitly free another completed copy, then retry the held save.",
+      "evidence": "artifacts/direct-file-default/pod-session-pre-final.log",
+      "replay": "artifacts/direct-file-default/pod-session.log"
+    }
+  ],
+  "scope_limits": [
+    "Round 547 is the default-policy candidate, not completion of network, compatibility or release promotion rounds 548-550.",
+    "Main contains the pushed baseline and plans; the feature branch is independently pushable without triggering main-branch Pages deployment.",
+    "No production accounts, pods, relay services or messages were used as test fixtures.",
+    "Physical iOS/macOS/Linux, public solidcommunity.net and separate-network/relay evidence remain open.",
+    "Room/native direct distribution remains separately specified in round 551.",
+    "Readiness retry, completed-recovery reload wording, source-reselection caption preservation and visible bubble refresh are concrete round 549 follow-ups."
+  ],
+  "next_action": "Continue PLAN_ROUND_548.md: extract file-only network configuration and generation-owned selected-route diagnostics; keep the candidate off main until rounds 548-550 acceptance.",
+  "source_sha256": {
+    "PLAN_ROUND_547.md": "2ace91e5a22ebc941795813b42cf0401e1c2b81c48bff3919732f04956e2b7e6",
+    "PLAN_ROUND_548.md": "d023b6b4522289055f959e33da04ecd39f16df017e8bcf638fed91667d207359",
+    "PLAN_ROUND_549.md": "d6a544b8204837696690ee1986a2e95891ae1db553c3158aeab6735fb9f698c4",
+    "PLAN_ROUND_550.md": "737972b8e0ae73ac0b836438d86839271c1f814da33861382f11afdc2ac185e3",
+    "PLAN_ROUND_551.md": "5c9f4a5d91d74d1fc4584e3c2865e8ac846fbc8d7bf97089f57194dcdd99adea",
+    "docs/DIRECT_FILE_RECOVERY.md": "6f91a94d86039358ffff243cb44a2ad75a8b21dd19cfe4dea343d4f580e03cfa",
+    "docs/DIRECT_FILE_ROLLOUT_DECISIONS.md": "2194ad01165664bb6786b0c329f3a2a43f3c41cfc04bd2656df8bd86f60412b5",
+    "docs/DIRECT_FILE_ROLLOUT_HANDOFF.md": "0267c3ef7cb9d614d23be5a5f8a4f85fa0d3ee6df6d2e178db02a21e1aef6a22",
+    "docs/DIRECT_FILE_TRANSFER_ROADMAP.md": "3f4156541b30ef793f20ba07b61cd15edb45f1e85505fff4aa06422e2acf8cf9",
+    "docs/DIRECT_FILE_UI.md": "d2fe8ba31d1926173380f7add6afa367ec4ccbe8bc478362248e8b2c49abeeb7",
+    "proxion-messenger-core/src/proxion_messenger_core/_gateway_http.py": "ccbb24a47294661ddbe60766e8ee4b0c806b1b33472120e600f9b498e23b8db1",
+    "proxion-messenger-core/tests/test_static_asset_serving.py": "31161ae809d5defbb2175eec40bd1d3d54c655bcf0ae9011858a9b350da9cc93",
+    "web/browser-dm-file-policy.mjs": "79af849271ce63e343f8b9c28a2a646ca3a861ac67e5d6be3a62fd66e9c2e2c0",
+    "web/browser-dm-file-policy.test.js": "9f7ce4fc6d70ce34efff52aae027ff27e65e3e83a9b43ca40569f8a03eeb5106",
+    "web/build-web.test.js": "04549beb8c90b832e397d558f27da0bf51e5e6db01ffc34746f83b902d8f0f70",
+    "web/direct-file-panel.js": "9995932a418ebf9084d201f70a1ebf292d8457e28c0475c97529a197cc6d8208",
+    "web/direct-files.js": "32d8819a399635ee2c9e486a623f97e8181e9c06fbd99a416cf0fd83924934fe",
+    "web/direct-files.test.js": "fa0b3d3c928bea93ea83028c79cf7464b0c00d7b409423c703b6057b7ec1d44b",
+    "web/eslint.config.mjs": "d0dc569ecd18a8832e07f07fbe4e489857585a60c56873071146bbc10a21fbda",
+    "web/forwarding-adapters.test.js": "9a09d4716c62373ea66c9192da29bd0d22267feab58c848c77619d079a4591e9",
+    "web/locales/de.json": "f2e917c966c32a2e50f2eb06e526f2abb13b28787cca89303651ee07e22b381e",
+    "web/locales/en.json": "30ccf0f1fcbfadfbc8d1887a73e55a89efc4caa28f933478cba2f16493ffe315",
+    "web/locales/es.json": "3a606b90da1a368b81df2e3771d139e8d53763198bdfe7c23afe3daf3b746a10",
+    "web/locales/fr.json": "5ad97e53b78d5f0c6ccad2ceceffa30f612c253af8c46571aa75581dcbf221d7",
+    "web/locales/qps.json": "a04d78998c594e1a654fd21ec1723a82cb17e2738bcc06bcae11a307edd01b42",
+    "web/locales/uk.json": "0baa5b355f9b8535283f4827185a538e701583c76f63f144ef463f9e0b24b280",
+    "web/main.js": "953ff8b3f1f2e9b3227ca80686538da929062a18b66e29c0cf8b44bd36fa0f1c",
+    "web/package.json": "e307f122d620af498b276a5991a680955a2b21a2ca993a4455b42af632e6832d",
+    "web/scripts/build-web.mjs": "73d9a9ba20a1817d6ce8e24c1a8029250d100a49c11eee62665637f2f84ca4c6",
+    "web/scripts/e2e-signin.mjs": "f3ccab0bbaa5043ac8ca8dee09361ec8a43339fa89a7f85eaae3ad6c341b4f2c",
+    "web/smoke_cross_mode_dm.mjs": "7c4eb48410b43760702e715f8fcdf7f778e8738d5c7c0d724e18ffd0e4d6449f",
+    "web/smoke_direct_file_dm.mjs": "e1379b2ada94d22023dd26292cd5edc446889c07a0cfd17ee3bcad870060bf02",
+    "web/smoke_direct_file_ui.mjs": "c8e760ff3ee9e9cf37455350a84cf3d423c8f2c4ba4d16f216abf54c9034cc61",
+    "web/smoke_shell_offline.mjs": "38a746a0d79f9dd5174dac9bb36dddac02fcfdf99aabbdf71e0b7197e28a8625",
+    "web/smoke_web_dm.mjs": "d33b4b9f83cee48b35679014b742b8878b954b7ad905d306c7e310cba5f8d268",
+    "web/sw-cache.test.js": "4cb49014043b69833360fa67eb6b7ebe70f4be91f7aa5840bac53f1fa9e26787",
+    "web/sw.js": "fba092e383359cf85e58ace24b4152f6ec76a1c6b4b5777162668c02a03e8c53"
+  },
+  "raw_logs": {
+    "artifacts/direct-file-default/full-tests.log": "f814aacfd3472eee8d9f7f0ec442ce78502bf892e30061f48acb544fe3c08ea8",
+    "artifacts/direct-file-default/shuffled.log": "732b48dbe0bed0dd6b07e5196259fd258e67ecda60220cbc27e16967eb77ca51",
+    "artifacts/direct-file-default/focused.log": "6318f0d909ebeb8f06d0acf63ed192a05e9ec178a98d7ef4a18b106f2f172b98",
+    "artifacts/direct-file-default/lint.log": "af8f860a045cdfc15e8889e1dde41deeee1cf0b3a25d9400abe89bdeb1862d05",
+    "artifacts/direct-file-default/i18n.log": "1847e15dcecebf7b2d496807302b3bb5e38da2af0f8c2a42060c85d4d3258ba4",
+    "artifacts/direct-file-default/contrast.log": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7",
+    "artifacts/direct-file-default/spacing.log": "9e401c0bbcfd33b7b01ce1ce3e29a3635b050894a6e121a27e502774e85de15d",
+    "artifacts/direct-file-default/type.log": "e54d0bd73ea1c65656a009fc29e7df52928e92223df5170417be1d5732d87b29",
+    "artifacts/direct-file-default/inline-styles.log": "e0ee19dbe1da11bd84ca35bab8c8df0f8d13239382a7781707a8cc73bffa5ef8",
+    "artifacts/direct-file-default/js-colors.log": "1129a574339d6c130d7cbe19a2a202175820346ed07ef8d0c14e20f695569fae",
+    "artifacts/direct-file-default/authn.log": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152",
+    "artifacts/direct-file-default/solid-sdk.log": "e06f6b51395bc4a48da20a6e7dfad64739624dbb407222342b45998125eda9d0",
+    "artifacts/direct-file-default/cold-paths.log": "28f0c712640ac31a7d432987f8941abeba3ef36787f8fdd7e282705df9518a91",
+    "artifacts/direct-file-default/ruff.log": "82b3e6a6c090a57601d22943bd23fca9218d1031dbe5a7b754092f9a156b4f18",
+    "artifacts/direct-file-default/static-assets.log": "3944c86f45122b218e7e60be8fa1319f35acd6afb1f9ccfa7c0cf742757f6eaf",
+    "artifacts/direct-file-default/build.log": "22471cd879af6bbed8574533eec32084e22b7bde9bf801f3e30286abfef3d07c",
+    "artifacts/direct-file-default/paused-build.log": "77f2457221b8ff88a03adbf83a9e05730d1907ea79e4434ea2d3d63b156c6333",
+    "artifacts/direct-file-default/boot-replay.log": "01d522958efd730a30c8b087b1048f49ef8bbec98f8ca4fb35e2844821393b7b",
+    "artifacts/direct-file-default/offline-replay.log": "614f71d6743e926f36385e7712744c461583c3f12180c9c53964e3b0d576aad2",
+    "artifacts/direct-file-default/ui-cross-gateway.log": "515a5839b72feeed1775f217d2037fd8588b6eb2c03571fef5d6fe403d435372",
+    "artifacts/direct-file-default/pod-session.log": "f34cf2fb6c6da6d23a3e27878a847e262fe95fa590816eeb290cb905641daf21",
+    "artifacts/direct-file-default/native-references.log": "3fcc4dd44a867308f237f0df59a32423d7a9e765ad3d4486c8f4e0d4160e2085",
+    "artifacts/direct-file-default/native-transfers.log": "8e5f980f99a00cc56f9dd3a31ceb907cf8f4d85fcc1f5949d06fba4e0cc3f74c",
+    "artifacts/direct-file-default/native-combined.log": "846f3ac843c4533e568db82e13f7d2e009bcb53485775503401a1a3b2c9faa13",
+    "artifacts/direct-file-default/mobile-acp.log": "f5655948e4e6e4b7a611c4b4dfe1f0f5982cf208ecffa8c2e18b62a826a76db9",
+    "artifacts/direct-file-default/cross-mode-legacy.log": "5c8f52a07da030beb488fe69022b8f82ef3c3e224211927e681563a5922f4562",
+    "artifacts/direct-file-default/full-tests-initial.log": "1c44e1420c7cd29f78a93bf80da38099d65b631023e729b3a7c7f9ec064f1f26",
+    "artifacts/direct-file-default/ui-cross-gateway-initial.log": "30bfba41dc3f8850fbb683b46a711da7ef7668cb34811bbf2b8917bf9eb47783",
+    "artifacts/direct-file-default/ui-cross-gateway-pre-final.log": "04ae499f2300da04bafbb7406be910d93185f43cf03d2aa4d53df23e8bb91dcb",
+    "artifacts/direct-file-default/pod-session-initial.log": "1fed556a53571fecae336e6c23192c7f300ec5da8bf83e5dc5364f78273eb2f3",
+    "artifacts/direct-file-default/pod-session-pre-final.log": "716300e6eb3645f9feb6a8b4252fd3a93683179ac4c9daccd7745591bbe797b8",
+    "artifacts/direct-file-default/pod-session-restore-mode.log": "3382fa0a0d52dde2f7ae488996b77ba70290c4a48ce66c9e38c20d92c254fe2b",
+    "artifacts/direct-file-default/native-references-initial.log": "e6822e34c8757ff36fc10ddea3196c12a1ed9d1368098f309410ee0b5f5bd4c4",
+    "artifacts/direct-file-default/native-transfers-initial.log": "1bc8911cff77efab0de02aa8df9977ff6f398700d8d5b8625a297d31fde9a23c",
+    "artifacts/direct-file-default/native-combined-initial.log": "31908c890457a73170d694bdf04403e3b4fd62c6901b80304bbff4c620dc300f",
+    "artifacts/direct-file-default/mobile-acp-initial.log": "d7d9d8df686b77ea843d2189ea3dd60159e6dbdeb3952c8a158f7153223fc39d"
+  },
+  "raw_log_archive": {
+    "path": "artifacts/direct-file-default/raw-logs.tar.gz",
+    "sha256": "2cbb512106c680304b2e9e353f419330cb02d6bdcd1d0c0b3a19788cb61b516d"
+  }
+}

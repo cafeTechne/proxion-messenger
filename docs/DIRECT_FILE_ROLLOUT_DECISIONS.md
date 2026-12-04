@@ -20,6 +20,7 @@ decisions; earlier acceptance records remain historical evidence.
 | D11 | Preserve old prepared sends, signed history and cryptographic ownership. | A routing change cannot rewrite admitted work, advance encryption twice or delete pending jobs to reclaim capacity. |
 | D12 | Track implementation, local verification, push, CI and deployment separately. | Successful push is not proof of CI/deployment; local browsers do not establish physical iOS, public provider or separate-network support. |
 | D13 | Update these records before ending a work session. | Each requirement needs an implementation pointer, evidence and next command so progress is recoverable without conversation history. |
+| D14 | Keep implementation on `feature/browser-dm-direct-default` until release acceptance. | Main deploys automatically after successful CI. A feature-branch push preserves reviewable progress without publishing an unfinished default; CI/deployment state remains separate. |
 
 ## Mode contract
 
@@ -47,8 +48,10 @@ replace the independent default-composer acceptance.
 The user authorized committing/pushing the existing work, detailed plan documents
 and beginning implementation. The existing 123 local commits were pushed to
 `origin/main` at `ba79207`. Plans may be pushed independently. Keep the runtime
-default candidate local until its required candidate verification passes, because
-a successful main push can trigger Pages deployment after CI. Do not introduce
+default candidate off main until its release acceptance passes, because a
+successful main push can trigger Pages deployment after CI. The implementation
+branch is `feature/browser-dm-direct-default`; it can be pushed after local
+candidate verification to preserve reviewable progress. Do not introduce
 another approval requirement for actions already authorized.
 
 Physical/provider/network checks remain explicitly open where unavailable.
@@ -61,3 +64,18 @@ Append a dated decision with its motivation, alternatives, affected requirement
 IDs and tests before changing an established contract. Preserve superseded
 decisions with their replacement pointer. Use client dates in acceptance names.
 No unresolved design option should silently become an implementation default.
+
+## Implementation decisions, December 3, 2026
+
+The shared pure policy uses the .mjs extension so both the Node build CLI and
+browser import the same rules without a package-wide module-format change.
+Gateway static serving and offline fixtures must serve that extension with an
+executable JavaScript MIME type; service-worker install and runtime caching must
+both include it. Actual gateway/offline failures established these dependencies,
+which now have live HTTP, worker and browser regression coverage.
+
+The explicit legacy fixture updates its test build-info mode to
+`legacy-fixture` and recomputes hashes after the local CSP/client-document
+rewrites. It cannot masquerade as the normal production artifact. Its three
+callers have a specific purpose; broad new fixtures must justify the old path
+rather than globally disabling the new default.
