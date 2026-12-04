@@ -1,6 +1,6 @@
 // Shared additive schema for sources, protected controls and receive checkpoints.
 export const DIRECT_FILE_DATABASE = 'proxion-direct-files-v1';
-export const DIRECT_FILE_DB_VERSION = 5;
+export const DIRECT_FILE_DB_VERSION = 6;
 export const DIRECT_CONTROL_LIMIT = 128;
 export const DIRECT_SOURCE_REPORT_LIMIT = 16;
 export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
@@ -25,6 +25,17 @@ export async function directFileTransaction(dbApi, tables, mode, work, current =
                 archives.createIndex('lookup', ['peer', 'transferId']); archives.createIndex('events', 'events', { multiEntry: true });
             }
             if (!database.objectStoreNames.contains('replays')) database.createObjectStore('replays', { keyPath: 'key' }).createIndex('owner', 'owner');
+            const archives = request.transaction.objectStore('archives');
+            if (!archives.indexNames.contains('original')) archives.createIndex('original', 'original');
+            if (!database.objectStoreNames.contains('repairs')) {
+                const repairs = database.createObjectStore('repairs', { keyPath: 'key' });
+                repairs.createIndex('owner', 'owner'); repairs.createIndex('original', 'original'); repairs.createIndex('active', ['owner', 'activeUntil']);
+            }
+            if (!database.objectStoreNames.contains('repair_checkpoints')) {
+                const checkpoints = database.createObjectStore('repair_checkpoints', { keyPath: 'key' });
+                checkpoints.createIndex('owner', 'owner'); checkpoints.createIndex('scope', 'scope'); checkpoints.createIndex('request', 'request');
+            }
+            if (!database.objectStoreNames.contains('repair_chunks')) database.createObjectStore('repair_chunks', { keyPath: 'key' }).createIndex('transfer', 'transfer');
         };
         request.onsuccess = () => { if (blocked) request.result.close(); else resolve(request.result); };
         request.onerror = () => reject(request.error);

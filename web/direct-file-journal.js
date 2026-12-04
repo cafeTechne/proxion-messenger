@@ -3,6 +3,7 @@
 // every typed row, receive state and checkpoint before deleting anything.
 import { directFileTransaction } from './direct-file-db.js';
 import { directFilePrincipal, sameFilePrincipal, directFileScope, decodeDirectFileControl } from './direct-file-protocol.js';
+import { repairBinding } from './direct-file-repair-protocol.js';
 
 export const DIRECT_ARCHIVE_LIMIT = 1024;
 export const DIRECT_REPLAY_LIMIT = 4096;
@@ -29,8 +30,9 @@ export function directJournalAdmission(stores, { scope, direction, control, text
                 || replay && replay.expiresAt > now && replay.digest !== digest) throw Error('Direct file event identity changed');
             if (archive) {
                 const offer = decodeDirectFileControl(archive.offerText, { now, allowExpired: true });
-                if (!offer || (control.kind === 'offer' ? text !== archive.offerText
-                    : control.offerEventId !== offer.eventId || control.conversationId !== offer.conversationId)) throw Error('Archived direct file identity changed');
+                if (!offer || (archive.protocol === 'repair'
+                    ? !repairBinding(offer, control) || control.kind === 'repair-request' && text !== archive.offerText
+                    : control.kind === 'offer' ? text !== archive.offerText : control.offerEventId !== offer.eventId || control.conversationId !== offer.conversationId)) throw Error('Archived direct file identity changed');
                 if (direction === 'out') throw Error('Direct file transfer is archived');
             }
             done(!!archive);
@@ -39,7 +41,7 @@ export function directJournalAdmission(stores, { scope, direction, control, text
 }
 
 export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange = globalThis.IDBKeyRange } = {}) {
-    const tables = ['controls', 'inbox', 'checkpoints', 'reconnects', 'archives', 'replays'];
+    const tables = ['controls', 'inbox', 'checkpoints', 'reconnects', 'archives', 'replays', 'repair_checkpoints'];
     const run = (mode, work, current) => directFileTransaction(dbApi, tables, mode, work, current);
     function binding(self, peer) {
         self = directFilePrincipal(self);
@@ -50,13 +52,14 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
     function read(stores, b, done, fail) {
         const requests = { outgoing: stores.controls.index('scope').getAll(b.range, 513), incoming: stores.inbox.index('owner').getAll(b.owner, 257),
             checkpoints: stores.checkpoints.index('owner').getAll(directJournalKey('proxion-direct-file-checkpoints-v1', b.self.webId, b.self.deviceId), 9), archives: stores.archives.index('owner').getAll(b.owner, DIRECT_ARCHIVE_LIMIT + 1),
-            replays: stores.replays.index('owner').getAll(b.owner, DIRECT_REPLAY_LIMIT + 1) };
+            replays: stores.replays.index('owner').getAll(b.owner, DIRECT_REPLAY_LIMIT + 1),
+            repairCheckpoints: stores.repair_checkpoints.index('owner').getAll(directJournalKey('proxion-direct-file-repair-v1', b.self.webId, b.self.deviceId), 9) };
         let left = Object.keys(requests).length;
         for (const request of Object.values(requests)) request.onsuccess = () => {
             if (--left) return;
             const result = Object.fromEntries(Object.entries(requests).map(([name, request]) => [name, request.result]));
             if (result.outgoing.length > 512 || result.incoming.length > 256 || result.checkpoints.length > 8
-                || result.archives.length > DIRECT_ARCHIVE_LIMIT || result.replays.length > DIRECT_REPLAY_LIMIT) { fail(Error('Direct file journal inventory limit')); return; }
+                || result.archives.length > DIRECT_ARCHIVE_LIMIT || result.replays.length > DIRECT_REPLAY_LIMIT || result.repairCheckpoints.length > 8) { fail(Error('Direct file journal inventory limit')); return; }
             try { done(result); } catch (error) { fail(error); }
         };
     }
@@ -69,28 +72,31 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
         }
         const result = [];
         for (const [transfer, records] of groups) {
-            if (protectedTransfers.has(transfer) || inventory.checkpoints.some(row => row.key === transfer) || inventory.archives.some(row => row.key === transfer)) continue;
+            if (protectedTransfers.has(transfer) || inventory.checkpoints.some(row => row.key === transfer) || inventory.archives.some(row => row.key === transfer)
+                || inventory.repairCheckpoints.some(row => row.key === transfer || row.request === transfer)) continue;
             if (records.some(row => row.state !== (row.direction === 'out' ? 'submitted' : 'applied'))) continue;
             const parsed = records.map(row => ({ row, control: decodeDirectFileControl(row.text, { now: stamp, allowExpired: true }) }));
-            const offers = parsed.filter(item => item.control?.kind === 'offer');
+            const offers = parsed.filter(item => item.control?.kind === 'offer' || item.control?.kind === 'repair-request');
             if (offers.length !== 1) continue;
-            const offer = offers[0].control, peer = sameFilePrincipal(b.self, offer.from) ? offer.to : offer.from;
+            const offer = offers[0].control, repair = offer.kind === 'repair-request', peer = sameFilePrincipal(b.self, offer.from) ? offer.to : offer.from;
             if (!sameFilePrincipal(b.self, offer.from) && !sameFilePrincipal(b.self, offer.to)) continue;
             if (parsed.some(({ row, control: value }) => !value || row.key !== directJournalKey(row.scope, value.eventId) || row.id !== value.eventId
                 || row.kind !== value.kind || row.transferId !== value.transferId || row.scope !== directFileScope(b.self, peer)
-                || value.conversationId !== offer.conversationId || value.kind !== 'offer' && value.offerEventId !== offer.eventId
+                || value.conversationId !== offer.conversationId || (repair ? !repairBinding(offer, value) : value.kind !== 'offer' && value.offerEventId !== offer.eventId)
                 || !sameFilePrincipal(value.from, row.direction === 'out' ? b.self : peer) || !sameFilePrincipal(value.to, row.direction === 'out' ? peer : b.self))) continue;
             const accepts = parsed.filter(({ control }) => control.kind === 'accept' && sameFilePrincipal(control.from, offer.to));
-            const ended = parsed.some(({ control }) => control.kind === 'cancel' || control.kind === 'decline' && sameFilePrincipal(control.from, offer.to)
+            const ended = !repair && parsed.some(({ control }) => control.kind === 'cancel' || control.kind === 'decline' && sameFilePrincipal(control.from, offer.to)
                 || control.kind === 'receipt' && accepts.length === 1 && sameFilePrincipal(control.from, offer.to)
                 && control.sessionId === accepts[0].control.sessionId && control.digest === offer.file.digest && control.size === offer.file.size);
             if (!ended && offer.expiresAt > stamp) continue;
-            const anchors = records.filter(row => ANCHORS.has(row.kind));
+            const anchor = row => ANCHORS.has(row.kind) || repair && row.kind !== 'repair-signal';
+            const anchors = records.filter(anchor);
             if (anchors.length > 16) continue;
             result.push({ key: transfer, scope: records[0].scope, owner: b.owner, peer: b.peer, transferId: offer.transferId,
                 offerText: offers[0].row.text, compactedAt: stamp, records: anchors,
+                ...(repair ? { protocol: 'repair', original: directJournalKey(records[0].scope, offer.originalTransferId) } : {}),
                 events: anchors.map(row => directJournalKey(row.scope, row.direction, row.id)),
-                snapshot: JSON.stringify(records), transient: parsed.filter(({ control }) => !ANCHORS.has(control.kind) && control.expiresAt > stamp).map(({ row, control }) => ({ row, expiresAt: control.expiresAt })), all: records });
+                snapshot: JSON.stringify(records), transient: parsed.filter(({ row, control }) => !anchor(row) && control.expiresAt > stamp).map(({ row, control }) => ({ row, expiresAt: control.expiresAt })), all: records });
         }
         return result;
     }
@@ -133,7 +139,7 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
             request.onsuccess = () => {
                 const cursor = request.result;
                 if (!cursor || result.length === DIRECT_RECENT_ARCHIVES) { done(result); return; }
-                result.push(cursor.value); cursor.continue();
+                if (cursor.value.protocol !== 'repair') result.push(cursor.value); cursor.continue();
             };
         }, current);
     }

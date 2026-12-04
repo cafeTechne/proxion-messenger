@@ -11,6 +11,7 @@ import { directHistorySource, canReleaseDirectSource, canReselectDirectSource } 
 import { createDirectFileReconnect } from './direct-file-reconnect.js';
 import { directJournalKey } from './direct-file-journal.js';
 import { createDirectFileAvailability } from './direct-file-availability.js';
+import { createDirectFileRepair } from './direct-file-repair.js';
 
 const complete = new Set(['saved', 'delivered', 'declined', 'cancelled', 'expired', 'interrupted']);
 export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
@@ -106,6 +107,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
             commitReceived: data => commitReceive(entry, data),
             onState: state => {
                 entry.state = state;
+                if (state.delivered || state.received) entry.repair?.refresh();
                 if (state.delivered && !entry.historySaved) finishHistory(entry);
                 notify();
             },
@@ -148,6 +150,17 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
             current: () => validEntry(entry), canPublish: () => canReportAvailability(entry),
             publish: (control, options) => entry.publisher.publish(control, options),
             loadSource: async ({ current }) => (await readSource(offer.transferId, { current }))?.blob, onChange: notify });
+        entry.repair = createDirectFileRepair({ offer, self: ctx.self, epoch: ctx.epoch, store, now, PC, rtcConfiguration, sessionFactory,
+            sendProtected: transport.sendProtected, resolvePeer, onChange: notify,
+            current: () => validEntry(entry) && getContext()?.historyEnabled === true && !maintenance.has(peer.webId),
+            loadSource: async ({ current }) => (await readSource(offer.transferId, { current }))?.blob,
+            captureHistory: history.snapshot ? options => history.snapshot(offer.transferId, options) : undefined,
+            historyCurrent: history.current,
+            commitFile: history.restoreFile ? async (blob, expected, current) => {
+                if (!await history.restoreFile(messageFor(entry), blob, { expected, current }) || !current()) return false;
+                entry.historySaved = true; await readSource(offer.transferId, { current }); await present(entry); return current();
+            } : undefined,
+        });
         entries.set(offer.transferId, entry); return entry;
     }
     function canReportAvailability(entry) {
@@ -177,6 +190,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const entry = createEntry(offer, ctx, recovered); entry.archived = archived; entry.sourceAvailable = available; entry.retainedSource = copies.retained;
         entry.ownControls = outgoing; entry.checkpoint = checkpoint;
         entry.availability.restore({ outgoing, incoming });
+        await entry.repair.refresh();
         // An expired saved copy needs no new receipt. Archived transfers cannot
         // publish new controls under an old identity.
         if (archived) { detachSession(entry); entry.state = { ...recovered, receiptPending: false, endPending: false }; }
@@ -215,6 +229,17 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                 const archive = await store.journal.lookup(ctx.self, peerWebId, source.id, ctx.current);
                 if (archive?.scope === source.scope) await restoreArchive(archive, ctx, peerWebId);
             }
+            // Recovery controls have a fresh transfer ID. Their original card
+            // must stay reachable even after it leaves the recent archive window.
+            const recoveryOwners = new Set([...outgoing, ...incoming].flatMap(row => {
+                const value = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
+                return value?.v === 3 && (sameFilePrincipal(value.from, ctx.self) && value.to.webId === peerWebId
+                    || sameFilePrincipal(value.to, ctx.self) && value.from.webId === peerWebId) ? [value.originalTransferId] : [];
+            }));
+            for (const id of recoveryOwners) {
+                if (!ctx.current()) return false;
+                if (!entries.has(id)) await restoreArchive(await store.journal.lookup(ctx.self, peerWebId, id, ctx.current), ctx, peerWebId);
+            }
             notify(); return ctx.current();
         })().catch(() => false).finally(() => { if (restores.get(jobKey) === run) restores.delete(jobKey); });
         restores.set(jobKey, run); return run;
@@ -230,6 +255,12 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     async function receive(control, from) {
         const ctx = context(); if (!ctx || !isPeerAllowed(from.webId)) return false;
         if (maintenance.has(from.webId)) return false;
+        if (control.v === 3) {
+            if (!await restoreTransfer(from.webId, control.originalTransferId)) return false;
+            const original = entries.get(control.originalTransferId);
+            if (!validEntry(original) || !sameFilePrincipal(original.peer, from)) return false;
+            const applied = await original.repair.receive(control, from); journalRevision++; return applied;
+        }
         let entry = entries.get(control.transferId);
         if (!entry) {
             await restorePeer(from.webId); entry = entries.get(control.transferId);
@@ -315,9 +346,14 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         } catch (error) { return fail(ctx.current() ? ['source_full', 'control_full'].includes(error.code) ? error.code : 'storage_failed' : 'context_changed'); }
         finally { work.delete(token); if (!work.size && sendingPeers.get(peerWebId) === work) sendingPeers.delete(peerWebId); }
     }
-    async function action(id, name, { current: callerCurrent = () => true } = {}) {
+    async function action(id, name, { current: callerCurrent = () => true, requestId } = {}) {
         const entry = entries.get(id); if (!validEntry(entry) || entry.busy && name !== 'cancel') return { ok: false, reason: 'context_changed' };
         if (!callerCurrent()) return { ok: false, reason: 'context_changed' };
+        if (name === 'recover' || name.startsWith('repair-')) {
+            if (maintenance.has(entry.peer.webId) || entry.removingSource || typeof PC !== 'function') return { ok: false, reason: 'unavailable' };
+            const result = await entry.repair.action(name, { current: callerCurrent, requestId }); journalRevision++; return result;
+        }
+        if (entry.repair.snapshot().recoveryBusy) return { ok: false, reason: 'unavailable' };
         if (maintenance.has(entry.peer.webId) || entry.archived && name !== 'history') return { ok: false, reason: 'unavailable' };
         if (entry.removingSource) return { ok: false, reason: 'unavailable' };
         if (name === 'accept' && !getContext()?.historyEnabled) return { ok: false, reason: 'history_disabled' };
@@ -398,16 +434,17 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         } catch { return null; }
     }
     function model(entry) { return { ...entry.state, metadataSubmitted: submittedOffer(entry), historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
-        retainedSource: entry.retainedSource, archived: !!entry.archived, journalBusy: maintenance.has(entry.peer.webId), busy: entry.busy || maintenance.has(entry.peer.webId), savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
+        retainedSource: entry.retainedSource, archived: !!entry.archived, journalBusy: maintenance.has(entry.peer.webId), busy: entry.busy || maintenance.has(entry.peer.webId) || entry.repair.snapshot().recoveryBusy, savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
         checkpointPresent: entry.session ? entry.state.checkpointPresent === true : !!entry.checkpoint,
         checkpointBytes: entry.session ? entry.state.checkpointBytes || 0 : entry.checkpoint?.bytes || 0,
         checkpointComplete: entry.session ? entry.state.checkpointComplete === true : entry.checkpoint?.complete === true,
         checkpointDamaged: !!entry.checkpoint?.damaged, liveSession: !!entry.session && !entry.state.disposed,
         canReportAvailability: canReportAvailability(entry), ...entry.availability.snapshot(),
+        ...entry.repair.snapshot(),
         ...(entry.reconnect?.snapshot() || {}) }; }
     async function discardCheckpoint(id, { current: callerCurrent = () => true } = {}) {
         const entry = entries.get(id), current = () => validEntry(entry) && callerCurrent();
-        if (!current() || maintenance.has(entry.peer.webId) || entry.busy || entry.state.endPending || entry.state.receiptPending || entry.state.role !== 'recipient'
+        if (!current() || maintenance.has(entry.peer.webId) || entry.busy || entry.repair.snapshot().recoveryBusy || entry.state.endPending || entry.state.receiptPending || entry.state.role !== 'recipient'
             || ['connecting', 'transferring', 'verifying', 'waiting-storage'].includes(entry.state.phase) && entry.session && !entry.state.disposed) return { ok: false, reason: 'unavailable' };
         entry.busy = true; entry.removingSource = true; notify();
         try {
@@ -462,7 +499,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const ctx = context();
         if (!ctx || !callerCurrent()) return { ok: false, reason: 'context_changed' };
         if (maintenance.has(peerWebId) || sendingPeers.has(peerWebId) || [...entries.values()].some(entry => validEntry(entry) && entry.peer.webId === peerWebId
-            && (entry.busy || entry.savingHistory || entry.state.receiptPending || entry.state.endPending || entry.reconnect?.snapshot().reconnectPending
+            && (entry.busy || entry.repair.snapshot().recoveryBusy || entry.savingHistory || entry.state.receiptPending || entry.state.endPending || entry.reconnect?.snapshot().reconnectPending
                 || ['connecting', 'transferring', 'verifying', 'waiting-storage', 'awaiting-receipt', 'waiting-reconnect'].includes(entry.state.phase)))) return { ok: false, reason: 'journal_busy' };
         const lease = {}; maintenance.set(peerWebId, lease); notify();
         const current = () => ctx.current() && callerCurrent() && maintenance.get(peerWebId) === lease;
@@ -490,6 +527,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!timer) timer = setInterval(() => {
             for (const entry of entries.values()) {
                 entry.availability.tick();
+                entry.repair.tick();
                 entry.reconnect?.tick();
                 if (!validEntry(entry)) entry.session?.dispose();
                 else if (entry.offer.expiresAt <= now() && !['saved', 'delivered', 'declined', 'cancelled', 'expired'].includes(entry.state.phase)) {
@@ -507,7 +545,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     }
     function stop() {
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null;
-        for (const entry of entries.values()) { entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); starting = null; journalRevision++; notify();
+        for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); starting = null; journalRevision++; notify();
     }
     return { start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, available: capable, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)

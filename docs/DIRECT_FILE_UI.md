@@ -21,7 +21,15 @@ its owner-controlled signer document. Disabling local history withdraws that
 advertisement. A new send checks the peer's published version and exact device.
 Source updates separately require `direct_file_availability_v: 1` on the peer's
 current exact device. An older client's ordinary offer/transfer flow remains
-available without source reports.
+available without source reports. Recipient recovery separately requires
+`direct_file_recovery_v: 1` from the peer’s current exact device.
+For a completed file with missing local bytes, **Recover file** requests permission
+from the original recipient. **Allow recovery** requires confirmation and expires
+within two minutes. Reload requires a fresh request and permission; retained
+progress resumes under the new connection. **Stop recovery** withdraws the request
+or permission. Restoring bytes preserves the original message, caption and
+delivery. **Finish saving recovered file** retries a complete local save without
+requiring the other person to retransmit.
 An unsupported peer gets an explanation; the prototype does not fall back to
 uploading the new file to a pod.
 

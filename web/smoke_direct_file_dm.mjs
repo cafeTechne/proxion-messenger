@@ -86,7 +86,7 @@ try {
             if (!doc?.signer) throw Error('Own signer not published');
             // The fixture installs the session owner below. Ordinary clients do
             // not advertise this capability before their offer UI is ready.
-            if (!await podPublishSigner(doc.signer, null, { directFileVersion: 1, directFileResumeVersion: 1, directFileAvailabilityVersion: 1, requirePublic: true })) throw Error('Could not publish fixture capability');
+            if (!await podPublishSigner(doc.signer, null, { directFileVersion: 1, directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, requirePublic: true })) throw Error('Could not publish fixture capability');
             return { webId, deviceId: doc.signer };
         });
     }
@@ -98,6 +98,7 @@ try {
             const { createDirectFileOutbox } = await import('./direct-file-outbox.js'), { createDirectFileSession } = await import('./direct-file-session.js');
             const { createDirectFileReconnect } = await import('./direct-file-reconnect.js');
             const { createDirectFileAvailability } = await import('./direct-file-availability.js');
+            const { createDirectFileRepair } = await import('./direct-file-repair.js');
             const auth = await import('./auth.js'), history = await import('./dmhistory.js');
             const store = createDirectFileStore(), epoch = auth.authContext().epoch;
             const current = () => epoch === auth.authContext().epoch && auth.solidSession.info.webId === self.webId;
@@ -139,9 +140,26 @@ try {
                 stopSession: () => { probe.session?.dispose(); probe.session = null; },
                 installSession: (resume, active) => { probe.session = probe.makeSession(probe.offer, resume, active); return probe.session; },
                 onStatus: phase => { probe.resumeStatus = phase; } });
+            probe.ensureRepair = () => probe.repair ||= createDirectFileRepair({ offer: probe.offer, self, epoch, store, current,
+                rtcConfiguration: { iceServers: [] }, sendProtected: controls.sendProtected,
+                resolvePeer: async () => {
+                    const { podFetchPeerSigner } = await import('./pod.js'), { peerPodRootFromWebId } = await import('./webdm.js');
+                    const signer = await podFetchPeerSigner(peerPodRootFromWebId(peer.webId), { fresh: true });
+                    return { version: signer?.direct_file_v, recoveryVersion: signer?.direct_file_recovery_v, principal: { webId: peer.webId, deviceId: signer?.signer } };
+                },
+                loadSource: async ({ current: active }) => (await store.source(scope, probe.offer.transferId, active))?.blob,
+                captureHistory: options => history.dmHistoryDirectRestoreSnapshot(probe.offer.transferId, options),
+                historyCurrent: history.dmHistoryDirectRestoreCurrent,
+                commitFile: (blob, expected, active) => history.dmHistoryRestoreDirectFile({
+                    message_id: probe.offer.transferId, thread_id: peer.webId, from_webid: probe.offer.from.webId,
+                    content: probe.offer.file.name, timestamp: new Date(probe.offer.createdAt).toISOString(),
+                    file: { filename: probe.offer.file.name, mime_type: probe.offer.file.mime, size: probe.offer.file.size,
+                        _directHash: probe.offer.file.digest, _directKind: probe.offer.file.kind, spoiler: false },
+                }, blob, { expected, current: active }) });
             if (value && !resumeOnly) probe.session = probe.makeSession(value);
             if (value) probe.ensureAvailability().restore({ outgoing: await store.outgoingTo(self, peer.webId), incoming: await store.incoming(self) });
             probe.drain = () => controls.drain(async (control, from) => {
+                if (control.v === 3 && probe.offer) return probe.ensureRepair().receive(control, from);
                 if (control.kind === 'lease' && probe.offer) { probe.ensureAvailability().receive(control, from); return true; }
                 if (control.v === 2 && probe.offer) return probe.ensureReconnect().receive(control, from);
                 if (control.kind === 'offer' && !probe.session) { probe.offer = control; probe.session = probe.makeSession(control); return true; }
@@ -156,7 +174,7 @@ try {
         while (Date.now() < until) {
             await Promise.all(pages.map(page => page.evaluate(async () => { await window.proxionWebDm.drainOnce(); await window.dmFileProbe.drain(); })));
             const states = await Promise.all(pages.map(page => page.evaluate(() => window.dmFileProbe.session
-                ? { ...window.dmFileProbe.session.snapshot(), ...window.dmFileProbe.availability?.snapshot() } : null)));
+                ? { ...window.dmFileProbe.session.snapshot(), ...window.dmFileProbe.availability?.snapshot(), ...window.dmFileProbe.repair?.snapshot() } : null)));
             if (predicate(states)) return states;
             await sleep(50);
         }
@@ -293,6 +311,28 @@ try {
     }, offer), true);
     await checkHistory(offer);
     console.log('✓ Both account/device journals retire settled transfers without deleting local files; authenticated replay stays consumed without recreating an incoming offer');
+
+    step = 'recipient-approved reverse recovery over the protected browser transport';
+    await pages[0].evaluate(async () => {
+        const probe = window.dmFileProbe; await probe.store.removeSource(probe.scope, probe.offer.transferId);
+        await probe.ensureRepair().refresh();
+    });
+    await pages[1].evaluate(() => window.dmFileProbe.ensureRepair().refresh());
+    assert.equal((await pages[0].evaluate(() => window.dmFileProbe.repair.action('recover'))).ok, true);
+    await pumpUntil(values => values[1]?.recoveryCanApprove);
+    assert.equal(await pages[0].evaluate(async () => !!await (await import('./dmhistory.js')).dmHistoryGet(window.dmFileProbe.offer.transferId)), false);
+    assert.equal((await pages[1].evaluate(() => {
+        const repair = window.dmFileProbe.repair;
+        return repair.action('repair-allow', { requestId: repair.snapshot().recoveryRequestId });
+    })).ok, true);
+    await pumpUntil(values => values[0]?.recoveryPhase === 'restored' && values[1]?.recoveryPhase === 'served');
+    assert.deepEqual(await pages[0].evaluate(async () => {
+        const row = await (await import('./dmhistory.js')).dmHistoryGet(window.dmFileProbe.offer.transferId);
+        const bytes = Uint8Array.from(atob(row.file.data_b64), char => char.charCodeAt(0));
+        const { directFileDigest } = await import('./direct-file-frames.js');
+        return { author: row.from_webid, size: bytes.length, digest: await directFileDigest(bytes) };
+    }), { author: identities[0].webId, size: offer.file.size, digest: offer.file.digest });
+    console.log('✓ The original recipient explicitly serves a verified copy back to the original sender over fresh protected metadata and a reverse data channel, preserving original completion authority');
 
     step = 'history isolation, reload and pod write audit';
     for (const page of pages) assert.equal(await page.evaluate(async () => {

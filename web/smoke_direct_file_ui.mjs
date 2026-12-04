@@ -532,6 +532,70 @@ try {
     await delivered(b, a, alice.webId, bob.webId, archivedForward.transferId); await exactHistory(a, archivedForward);
     console.log('✓ Confirmed journal cleanup preserves cache slots, saved voice playback and completed cards after both endpoints reload; forwarding still sends a fresh verified copy');
 
+    step = 'explicit recipient recovery of a cold archived original';
+    const originalDelivery = (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId);
+    assert.equal(originalDelivery.archived, true);
+    await a.evaluate(async id => {
+        const history = await import('./dmhistory.js'), { accountDbName } = await import('./auth.js');
+        await history.dmHistoryUpdateContent(id, 'Edited caption kept during recovery');
+        await new Promise((resolve, reject) => {
+            const request = indexedDB.open(accountDbName('proxion-dm-history'), 3);
+            request.onsuccess = () => {
+                const db = request.result, tx = db.transaction('native_files', 'readwrite');
+                tx.objectStore('native_files').delete(id);
+                tx.oncomplete = () => { db.close(); resolve(); }; tx.onerror = () => { db.close(); reject(tx.error); };
+            }; request.onerror = () => reject(request.error);
+        });
+    }, offer.transferId);
+    await a.reload({ waitUntil: 'networkidle2' }); await ready(a); await open(a, bob.webId);
+    await clickAction(a, offer.transferId, 'recover');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryCanApprove);
+    assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId).recoveryPhase, 'requested');
+    await clickAction(b, offer.transferId, 'repair-allow'); await b.waitForSelector('#confirm-modal', { visible: true });
+    await b.click('#confirm-cancel');
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId).recoveryCanApprove, true);
+    const firstRecovery = (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId).recoveryRequestId;
+    await b.evaluate(id => {
+        const send = RTCDataChannel.prototype.send; let count = 0;
+        RTCDataChannel.prototype.send = function (data) {
+            if (this.label.includes(id) && (typeof data === 'string' || ++count > 4)) return;
+            return send.call(this, data);
+        };
+    }, firstRecovery);
+    await clickAction(b, offer.transferId, 'repair-allow'); await b.waitForSelector('#confirm-modal', { visible: true }); await b.click('#confirm-ok');
+    await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryCheckpointBytes === 4 * 16372);
+    assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId).sourceAvailable, false);
+    await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' })));
+    for (const page of pages) await ready(page); await open(a, bob.webId); await open(b, alice.webId);
+    await pump(async () => (await items(a, bob.webId)).some(item => item.offer.transferId === offer.transferId && item.recoveryCheckpointBytes === 4 * 16372)
+        && (await items(b, alice.webId)).some(item => item.offer.transferId === offer.transferId));
+    assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId).recoveryCheckpointBytes, 4 * 16372);
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId).recoveryCanApprove, false);
+    await clickAction(a, offer.transferId, 'repair-stop');
+    await pump(async () => !(await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryRequestLive);
+    await clickAction(a, offer.transferId, 'recover');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryCanApprove);
+    const secondRecovery = (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId).recoveryRequestId;
+    assert.notEqual(secondRecovery, firstRecovery);
+    await b.evaluate(id => {
+        const send = RTCDataChannel.prototype.send; window.recoveryFrames = [];
+        RTCDataChannel.prototype.send = function (data) {
+            if (this.label.includes(id) && data instanceof ArrayBuffer) window.recoveryFrames.push(new DataView(data).getUint32(4));
+            return send.call(this, data);
+        };
+    }, secondRecovery);
+    await clickAction(b, offer.transferId, 'repair-allow'); await b.waitForSelector('#confirm-modal', { visible: true }); await b.click('#confirm-ok');
+    await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryPhase === 'restored');
+    await exactHistory(a, offer);
+    assert.equal(await a.evaluate(async id => (await (await import('./dmhistory.js')).dmHistoryGet(id)).content, offer.transferId), 'Edited caption kept during recovery');
+    const repaired = (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId);
+    assert.equal(repaired.offer.from.webId, alice.webId); assert.equal(repaired.delivered, true); assert.equal(repaired.archived, true);
+    assert.equal(repaired.sourceAvailable, true); assert.equal(repaired.retainedSource, false); assert.equal(repaired.sessionId, originalDelivery.sessionId);
+    assert.equal((await b.evaluate(() => window.recoveryFrames))[0], 4, 'Recovery sends only the missing tail under fresh permission');
+    assert.equal(await a.$$eval('[id="msg-' + offer.transferId + '"]', nodes => nodes.length), 1);
+    await accessible(a); await accessible(b);
+    console.log('✓ Explicit recipient permission restores an archived original after both endpoints reload, resumes only missing bytes and preserves the edited caption, original author, delivery and single message');
+
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);
     await historyPreference(b, false); await closePrivacy(b);

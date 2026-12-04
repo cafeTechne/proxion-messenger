@@ -7,6 +7,7 @@ import { dmEnvelopeFingerprint } from './dm-receipts.js';
 import { createDirectFileAvailability } from './direct-file-availability.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
+import { repairFixture } from './scripts/direct-file-repair-fixtures.mjs';
 
 const clone = value => structuredClone(value), pub = 'A'.repeat(43), peerPub = 'B'.repeat(43);
 async function fixture(self = alice) {
@@ -38,6 +39,17 @@ async function fixture(self = alice) {
         restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; }, advance: ms => { clock += ms; } };
 }
 describe('protected direct-file DM publisher', () => {
+    it('requires recovery negotiation before encryption and retries the exact frozen recovery envelope after reload', async () => {
+        const h = await fixture(), repair = await repairFixture(), value = await repair.request(), text = encodeDirectFileControl(value), scope = directFileScope(alice, bob);
+        await h.store.putControl(scope, text);
+        const request = { id: value.eventId, transferId: value.transferId, text, self: alice, peer: bob, current: () => true };
+        expect((await h.transport.sendProtected(request)).accepted).toBe(false); expect(h.advances()).toBe(0); expect(h.disk.size).toBe(0);
+        h.resolvePeer.mockResolvedValue({ version: 1, recoveryVersion: 1, principal: bob, pub: peerPub });
+        h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });
+        expect((await h.transport.sendProtected(request)).accepted).toBe(false); expect(h.advances()).toBe(1);
+        h.restart(); expect((await h.transport.sendProtected(request)).accepted).toBe(true);
+        expect(h.frames[1]).toEqual(h.frames[0]); expect(h.advances()).toBe(1);
+    });
     it('refuses source reports to a base-file peer without availability support before advancing encryption', async () => {
         const h = await fixture(), value = control(h.value, 'lease', { available: false, leaseUntil: now });
         const text = encodeDirectFileControl(value), scope = directFileScope(alice, bob); await h.store.putControl(scope, text);

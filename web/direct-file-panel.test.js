@@ -25,15 +25,41 @@ function fixture() {
     service.compact = vi.fn(async () => ({ ok: true, archived: 1 }));
     vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
     const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), confirmCheckpointDiscard = vi.fn(async () => true), confirmCompact = vi.fn(async () => true), onCompacted = vi.fn(),
-        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted });
+        confirmRecovery = vi.fn(async () => true), confirmRecoveryDiscard = vi.fn(async () => true),
+        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted, confirmRecovery, confirmRecoveryDiscard });
     const root = nodes['direct-file-transfers'], flush = () => frames.splice(0).forEach(fn => fn());
     const item = (id = 'one') => ({ offer: { transferId: id, file: { name: '<plain>.txt', size: 1000 } },
         role: 'recipient', phase: 'waiting-peer', bytes: 0, received: false, sourceAvailable: false });
     const button = action => root.children[0].children[3].children.find(node => node.dataset.directAction === action);
     return { panel, service, root, data, item, button, flush, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted,
-        compact: nodes['direct-file-compact'], storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
+        confirmRecovery, confirmRecoveryDiscard, compact: nodes['direct-file-compact'], storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
 }
 describe('direct-file card ownership and keyboard lifecycle', () => {
+    it('offers recovery only for a completed original with missing bytes and keeps Stop available during work', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), archived: true, role: 'sender', phase: 'delivered', delivered: true,
+            recoveryEligible: true, recoveryRequester: true, recoveryAttempts: 0 }];
+        await h.panel.changed(); h.flush(); expect(h.button('recover').hidden).toBe(false);
+        await h.root.click({ target: h.button('recover') }); expect(h.service.action).toHaveBeenCalledWith('one', 'recover', { current: expect.any(Function) });
+        h.data.bob[0].recoveryRequestLive = true; h.data.bob[0].busy = true; h.data.bob[0].recoveryBusy = true; h.panel.refresh(); h.flush();
+        expect(h.button('recover').hidden).toBe(true); expect(h.button('repair-stop').hidden).toBe(false); expect(h.button('repair-stop').disabled).toBe(false);
+        expect(h.button('history').hidden).toBe(true);
+    });
+    it('passes the displayed request identity to consent and fences a delayed dialog after navigation', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), recoveryCanApprove: true, recoveryRequestId: 'request-1' }];
+        await h.panel.changed(); h.flush();
+        await h.root.click({ target: h.button('repair-allow') });
+        expect(h.confirmRecovery).toHaveBeenCalledOnce(); expect(h.service.action).toHaveBeenCalledWith('one', 'repair-allow', { current: expect.any(Function), requestId: 'request-1' });
+        let resolve; h.confirmRecovery.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const pending = h.root.click({ target: h.button('repair-allow') }); h.peer('carol'); await h.panel.changed(); resolve(true); await pending;
+        expect(h.service.action).toHaveBeenCalledTimes(1);
+    });
+    it('confirms recovery progress discard while leaving the original checkpoint actions separate', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), recoveryCheckpointPresent: true, recoveryCheckpointComplete: true }];
+        await h.panel.changed(); h.flush(); expect(h.button('repair-save').hidden).toBe(false); expect(h.button('repair-discard').hidden).toBe(false);
+        await h.root.click({ target: h.button('repair-discard') }); expect(h.confirmRecoveryDiscard).toHaveBeenCalledOnce();
+        expect(h.service.action).toHaveBeenCalledWith('one', 'repair-discard', expect.objectContaining({ current: expect.any(Function) }));
+        expect(h.service.discardCheckpoint).not.toHaveBeenCalled();
+    });
     it('shows explicit availability updates for the source owner and preserves current view fencing', async () => {
         const h = fixture(); h.data.bob = [{ ...h.item(), role: 'sender', canReportAvailability: true, sourceReportKnown: true, sourceStatus: 'available' }];
         await h.panel.changed(); h.flush(); expect(h.button('availability').hidden).toBe(false); expect(h.button('retry-availability').hidden).toBe(true);

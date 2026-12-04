@@ -24,7 +24,12 @@ progress. Complete verified downloads can finish saving after reload without
 retransmission. Partial bytes stay visibly unfinished and can be discarded with
 confirmation. The recipient can explicitly resume the missing tail after both
 endpoints reload, using fresh authenticated connection identities and the original
-accepted session. Journal compaction and alternative sources remain open.
+accepted session. Explicit journal compaction preserves completed authority and
+prepared sends. Source owners can publish short-lived verified availability. A
+completed original can be recovered from its original recipient after explicit
+per-request permission, including missing-tail recovery after both endpoints
+reload. The original message and delivery record stay fixed. Room/native routing
+and physical-device/network acceptance retain their separate gates.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |

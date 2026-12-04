@@ -7,6 +7,7 @@ import { directFileTransaction, DIRECT_CONTROL_LIMIT, DIRECT_SOURCE_REPORT_LIMIT
 import { createDirectFileCheckpoints } from './direct-file-checkpoints.js';
 import { createDirectFileRounds } from './direct-file-rounds.js';
 import { createDirectFileJournal, directJournalAdmission, directControlDigest } from './direct-file-journal.js';
+import { createDirectFileRepairs } from './direct-file-repair-store.js';
 export const DIRECT_SOURCE_LIMIT = 10;
 export const DIRECT_OUTBOX_LIMIT = DIRECT_CONTROL_LIMIT;
 export const DIRECT_INBOX_LIMIT = 256;
@@ -200,7 +201,7 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
             objectStore.delete(key(scope, id)); finish(true);
         }, current);
     }
-    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), journal: createDirectFileJournal({ dbApi, keyRange }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage, retainedTo,
+    return { checkpoints: createDirectFileCheckpoints({ dbApi }), reconnects: createDirectFileRounds({ dbApi }), journal: createDirectFileJournal({ dbApi, keyRange }), repairs: createDirectFileRepairs({ dbApi, keyRange }), retainSource, admitOffer, putControl, submitted, receiveControl, incoming, outgoingTo, removeSource, sourceUsage, retainedTo,
         ready: (scope, id, current) => incomingState(scope, id, 'ready', current),
         applied: (scope, id, current) => incomingState(scope, id, 'applied', current),
         incomingControl: (scope, id, current) => get('inbox', scope, id, current),

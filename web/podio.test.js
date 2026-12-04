@@ -179,6 +179,22 @@ describe('createPodIo', () => {
         expect((await pod.podFetchPeerSigner('https://pod.example/bob/', { fresh: true })).direct_file_availability_v).toBeUndefined();
     });
 
+    it('advertises recovery only with parent file support and filters unknown recovery versions', async () => {
+        let metadata = { signer: 'did:key:zDev', direct_file_recovery_v: 1 };
+        const fetch = vi.fn(async (url, options = {}) => {
+            if (!options.method && url.endsWith('signer.json')) return res(200, JSON.stringify(metadata));
+            if (!options.method && url.endsWith('.acl')) return res(200, 'acl:Read'); return res(201);
+        });
+        const pod = io(fetch); await pod.podPublishSigner('did:key:zDev', null, { directFileRecoveryVersion: 1 });
+        expect(JSON.parse(fetch.mock.calls[0][1].body).direct_file_recovery_v).toBeUndefined(); fetch.mockClear();
+        await pod.podPublishSigner('did:key:zDev', null, { directFileVersion: 1, directFileRecoveryVersion: 1 });
+        expect(JSON.parse(fetch.mock.calls[0][1].body)).toMatchObject({ direct_file_v: 1, direct_file_recovery_v: 1 });
+        expect((await pod.podFetchPeerSigner('https://pod.example/bob/')).direct_file_recovery_v).toBeUndefined();
+        metadata.direct_file_v = 1;
+        expect((await pod.podFetchPeerSigner('https://pod.example/bob/', { fresh: true })).direct_file_recovery_v).toBe(1);
+        metadata.direct_file_recovery_v = 2;
+        expect((await pod.podFetchPeerSigner('https://pod.example/bob/', { fresh: true })).direct_file_recovery_v).toBeUndefined();
+    });
     it('reads presence with the server Last-Modified', async () => {
         const lm = 'Tue, 01 Sep 2026 10:00:00 GMT';
         const fetch = vi.fn(async () => res(200, JSON.stringify({ v: 1, status: 'online', heartbeat: 5 }), { 'Last-Modified': lm }));

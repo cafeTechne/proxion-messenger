@@ -3,7 +3,8 @@
 These are local substeps of direct-transfer milestone 3. They extend the opt-in
 [browser composer](DIRECT_FILE_UI.md). Source recovery and durable receive
 checkpoints are implemented. Explicit reconnect now resumes the missing tail of
-a retained prefix. Normal release attachment routes are unchanged.
+a retained prefix. Completed files can also be recovered from the original
+recipient with explicit permission. Normal release attachment routes are unchanged.
 
 ## Restore a missing source
 
@@ -134,7 +135,7 @@ so cleanup does not depend on trusting a broken cursor. Missing or conflicting
 authority still refuses deletion.
 
 The database name remains `proxion-direct-files-v1`; its additive schema version
-is now 5. `checkpoints` and `checkpoint_chunks` are separate from `sources`,
+is now 6. `checkpoints` and `checkpoint_chunks` are separate from `sources`,
 `controls` and `inbox`. `reconnects` retains consumed connection identities and
 attempt ordering. `archives` and `replays` retain completed authority and bounded
 transient-control fingerprints. Earlier upgrades preserve sources, checkpoints and
@@ -291,7 +292,7 @@ missing-source reload and shows previous resume failures as previous attempts.
    so checking availability cannot consume a reconnect attempt or replace a
    pending receipt/cancellation owner. Verify history-only sources without
    allocating another cache slot.
-3. **Next:** add recipient serving separately, using an explicit, revocable grant bound to
+3. **Implemented locally:** recipient serving uses an explicit, revocable grant bound to
    the original offer, verified manifest, source device and intended downloader.
    A digest alone cannot authorize a third party. Define a versioned request and
    connection identity and durable consent/revocation before serving bytes.
@@ -311,6 +312,58 @@ missing-source reload and shows previous resume failures as previous attempts.
 
 ## Remaining sequence
 
+### Recipient-approved recovery
+
+The original sender can choose **Recover file** when a completed file has lost
+its verified local copies. The original recipient sees a request on that file's
+card. **Allow recovery** asks for explicit confirmation; **Decline** refuses it.
+Each request is restricted to the two original devices and the exact original
+offer, manifest and completion receipt. The confirmation carries the displayed
+request identity, so an older dialog cannot approve a replacement request.
+
+Recovery negotiates `direct_file_recovery_v: 1` alongside `direct_file_v: 1`.
+Version-3 controls use a fresh request/transfer identity and a fresh grant. They
+travel through the existing signed, encrypted DM outbox, with exact frozen retry
+after a lost acknowledgement. The completed original journal stays closed.
+No replacement original offer, acceptance, chat message or delivery receipt is
+published. The existing resumed data-channel controller handles a reversed
+internal session; only version-3 recovery controls appear on the wire.
+
+Permission lasts at most two minutes. Each original file/device pair permits
+four requests. Each account/device permits two active recovery slots, eight
+retained recovery checkpoints and 4,096 bounded request descriptors. Requests,
+consent and slot reservation commit atomically with their pending controls.
+Source consent requires authenticated original completion evidence and an exact
+verified source copy. Missing or changed bytes produce a refusal without opening
+a connection. **Locate original file** is also available to an eligible recipient
+who needs to reselect the exact source.
+
+A granted connection is durably consumed before it opens. Reload never
+automatically reopens it or reapproves serving. An interrupted recovery requires
+a new request and permission, retaining its verified ordered prefix. Only the
+missing tail crosses the new data channel. **Stop recovery**, permission expiry,
+account change or local history invalidation stops future serving. Stop does not
+erase pending encrypted send ownership. **Discard recovery progress** requires
+confirmation and removes only recovery bytes after stopping the request.
+
+The receiver verifies the complete file before a history transaction attaches
+its bytes to the latest original record. That transaction preserves the message
+ID, author, current caption, edits, delivery and other record fields. It rejects
+foreign manifests and ownership, deletion tombstones, clear, history opt-out,
+and account changes. Actions and delayed confirmations are fenced to their
+initiating view; an established transfer can continue across conversation
+navigation. A full verified checkpoint survives
+history failure; **Finish saving recovered file** can save it locally after the
+grant expires without sending expired metadata.
+
+Schema 6 adds separate recovery descriptors, checkpoints and chunks, and an
+original-reference index for recovery archives. Earlier sources, pending controls,
+checkpoints and completion archives remain intact. Compaction retains all
+unfinished recovery owners and archives settled recovery controls only after
+expiry. Recovery summaries do not displace original file cards in the recent
+window. Hot recovery references keep an older original card reachable for review
+and cleanup even outside that window.
+
 1. **Completed locally:** verified history sources, exact-file reselection,
    explicit extra-copy removal, scoped cache usage and atomic admission.
 2. **Completed locally:** durable receive prefixes, full-file save recovery after
@@ -320,13 +373,16 @@ missing-source reload and shows previous resume failures as previous attempts.
 4. **Implemented:** bounded control-journal retirement/compaction that preserves unfinished
    prepared sends, ratchet ownership and durable replay evidence.
 5. **Implemented:** explicit original-sender availability, bounded reports and
-   expiry. **Next:** optional recipient serving/failover consent as described above.
+   expiry.
+6. **Implemented locally:** explicit recipient recovery, durable per-request
+   consent, revocation, missing-tail resume and preservation of original history.
    Physical-device and separate-network acceptance,
    room distribution and native migration retain their existing roadmap gates.
 
 The version-1 offer/acceptance/receipt schemas are unchanged. Reconnect uses a
 separately versioned metadata extension. Original-sender leases are implemented;
-recipient grants and sparse ranges remain open, and the composer remains opt-in.
+recipient grants use the separate version-3 exchange. Sparse ranges remain open,
+and the composer remains opt-in.
 
 ## Verification
 
@@ -391,3 +447,21 @@ admission. Signed-in browser journeys check real 60-second expiry without losing
 Accept focus, missing-source reload/reselection and exact encrypted source-report
 retry after sender reload. Recipient serving and alternate-source recovery remain
 the next implementation step.
+
+The recipient-recovery acceptance extends the same signed-in UI journey: remove
+the sender's file bytes from an archived original, cancel the first confirmation,
+approve recovery, interrupt after four chunks, reload both endpoints, request
+fresh permission and resume at chunk four. It checks exact bytes, the edited
+caption, original author and delivery, one original message, accessible cards and
+metadata-only pod writes. The protected transport probe also exercises reverse
+recovery with Firefox as the serving recipient. Unit tests cover atomic consent,
+last-slot races, upgrades from schema 5, exact encrypted retry, late permission
+after Stop, corrupted prefixes, local save failure and older recovery owners
+outside the recent-card window.
+
+The [recipient recovery acceptance](acceptance/direct-file-repair-2026-12-03.json)
+records 41 added tests, 3,978 passing frontend tests in both orders, all 37
+required browser cases, desktop/mobile-width/ACP UI recovery and Firefox reverse
+transport under WAC and ACP. It preserves the initial reload-wait fixture failure
+and the successful complete replay. The opt-in rollout and physical-device,
+provider and separate-network gates remain unchanged.

@@ -17,6 +17,7 @@ import { decodeNativeEdit } from './native-edit-codec.js';
 import { validNativeAction } from './native-action-codec.js';
 import { resolveNativeReply } from './native-reply-codec.js';
 import { nativeMessageRef, validNativeMessageRef, resolveNativeMessageRef, nativeMessageIdForRef } from './native-message-ref.js';
+import { isBlockedMagic } from './e2e-secondary.js';
 
 // Base name; the live database is namespaced per authenticated account by
 // accountDbName (see auth.js) so one account can never read another's cached DM
@@ -45,7 +46,8 @@ export const MAX_TRANSCRIPT_BYTES = 16 * 1024 * 1024;
 // dmHistorySave no-ops (nothing new is cached) but existing history still loads
 // until explicitly cleared. main.js sets this from localStorage at startup.
 let _enabled = true;
-export function dmHistorySetEnabled(v) { _enabled = !!v; }
+let _directRestoreEpoch = 0;
+export function dmHistorySetEnabled(v) { if (_enabled !== !!v) _directRestoreEpoch++; _enabled = !!v; }
 export function dmHistoryEnabled() { return _enabled; }
 
 function _open() {
@@ -312,9 +314,72 @@ export async function dmHistorySaveFile(msg, blob, { current = () => true } = {}
     } catch { return false; }
 }
 
+// Capture only local history identity and deletion ownership, not a stale copy
+// of the caption. The repair transaction merges into the latest matching row.
+export async function dmHistoryDirectRestoreSnapshot(messageId, { current = () => true } = {}) {
+    const name = accountDbName(DB_NAME), epoch = _directRestoreEpoch;
+    if (!_enabled || !current()) return null;
+    try {
+        const db = await _open(), row = await new Promise((resolve, reject) => {
+            const request = db.transaction(STORE).objectStore(STORE).get(messageId); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+        });
+        return _enabled && current() && name === accountDbName(DB_NAME) && epoch === _directRestoreEpoch ? { name, epoch, exists: !!row } : null;
+    } catch { return null; }
+}
+export function dmHistoryDirectRestoreCurrent(snapshot) {
+    return _enabled && snapshot?.name === accountDbName(DB_NAME) && snapshot.epoch === _directRestoreEpoch;
+}
+export async function dmHistoryRestoreDirectFile(msg, blob, { expected, current: callerCurrent = () => true } = {}) {
+    const name = accountDbName(DB_NAME), current = () => _enabled && callerCurrent() && name === accountDbName(DB_NAME)
+        && expected?.name === name && expected.epoch === _directRestoreEpoch;
+    const file = msg?.file;
+    if (!current() || !(blob instanceof Blob) || blob.size > 2 * 1024 * 1024 || blob.size !== file?.size
+        || !/^[a-f0-9]{64}$/.test(file?._directHash || '') || !['file', 'voice'].includes(file?._directKind)
+        || !msg.message_id || !msg.thread_id || !msg.from_webid || msg.e2e === true) return false;
+    try {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (!current() || isBlockedMagic(bytes)) return false;
+        const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
+        if (!current() || digest !== file._directHash) return false;
+        const db = await _open(); if (!current()) return false;
+        const saved = await new Promise(resolve => {
+            const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE], 'readwrite'), messages = tx.objectStore(STORE), files = tx.objectStore(FILE_STORE);
+            let accepted = false;
+            tx.oncomplete = () => resolve(accepted && current()); tx.onabort = tx.onerror = () => resolve(false);
+            const safe = work => { try { if (!current()) tx.abort(); else work(); } catch { try { tx.abort(); } catch { /* Settled. */ } } };
+            const old = messages.get(msg.message_id), state = tx.objectStore(NATIVE_STATE).get(msg.message_id), asset = files.get(msg.message_id);
+            let left = 3;
+            for (const request of [old, state, asset]) request.onsuccess = () => {
+                if (--left) return;
+                safe(() => {
+                    if (state.result?.deletedLocal || state.result?.deletedEveryone || expected.exists && !old.result
+                        || asset.result && asset.result.from_webid !== msg.from_webid) { tx.abort(); return; }
+                    const previous = old.result, known = previous?.file;
+                    if (previous && (previous.thread_id !== msg.thread_id || previous.from_webid !== msg.from_webid || previous.e2e === true || !known
+                        || ['filename', 'mime_type', 'size', '_directHash', '_directKind', '_directDurationMs'].some(field => known[field] !== file[field]))) { tx.abort(); return; }
+                    let count = 1, size = blob.size;
+                    const cursor = files.index('size').openKeyCursor();
+                    cursor.onsuccess = () => safe(() => {
+                        if (cursor.result) {
+                            if (cursor.result.primaryKey !== msg.message_id) { size += cursor.result.key; count++; }
+                            if (count > MAX_NATIVE_HISTORY_FILES || size > MAX_NATIVE_HISTORY_BYTES) { tx.abort(); return; }
+                            cursor.result.continue(); return;
+                        }
+                        const record = previous || _recordForMessage(msg), replacement = { ...(previous?.file || file), _nativeAsset: msg.message_id };
+                        delete replacement.data_b64; delete replacement.unavailable;
+                        files.put({ message_id: msg.message_id, from_webid: msg.from_webid, size: blob.size, digest, blob });
+                        messages.put({ ...record, file: replacement }); accepted = true;
+                    });
+                });
+            };
+        });
+        return saved && current() && await _retainedFile(db, msg, current, digest, true);
+    } catch { return false; }
+}
+
 // Retention or a concurrent clear can remove a just-written message. A native
 // file ACK requires the bytes/reference still to exist, not merely a prior put.
-async function _retainedFile(db, msg, current, digest = null) {
+async function _retainedFile(db, msg, current, digest = null, requirePresent = false) {
     return new Promise(resolve => {
         const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE]), state = tx.objectStore(NATIVE_STATE).get(msg.message_id), record = tx.objectStore(STORE).get(msg.message_id),
             asset = tx.objectStore(FILE_STORE).get(msg.message_id);
@@ -322,7 +387,7 @@ async function _retainedFile(db, msg, current, digest = null) {
         tx.oncomplete = () => {
             const file = record.result?.file, known = asset.result;
             if (current() && state.result?.thread_id === msg.thread_id && state.result.from_webid === msg.from_webid
-                && (state.result.deletedLocal || state.result.deletedEveryone)) { resolve(true); return; }
+                && (state.result.deletedLocal || state.result.deletedEveryone)) { resolve(!requirePresent); return; }
             if (!current() || record.result?.from_webid !== msg.from_webid || !file || file.size !== msg.file?.size) { resolve(false); return; }
             resolve(digest ? file._nativeAsset === msg.message_id && known?.digest === digest && known.from_webid === msg.from_webid
                 && known.blob instanceof Blob && known.blob.size === msg.file.size
@@ -401,6 +466,7 @@ async function _enforceCap(db, threadId) {
 
 // Wipe the entire local DM-history store (Settings → "Clear DM history").
 export async function dmHistoryClearAll() {
+    _directRestoreEpoch++;
     const name = accountDbName(DB_NAME);
     const current = () => name === accountDbName(DB_NAME);
     try {
@@ -545,6 +611,7 @@ export async function dmHistorySearch(query, limit = 50) {
 // Remove one message (on delete) — keep the local cache consistent.
 export async function dmHistoryDelete(messageId) {
     if (!messageId) return;
+    _directRestoreEpoch++;
     try {
         const db = await _open();
         await new Promise((resolve) => {
@@ -577,7 +644,7 @@ export async function dmHistoryDeleteBefore(threadId, beforeIso, sinceIso = '') 
             req.onsuccess = (e) => {
                 const cur = e.target.result;
                 if (cur) {
-                    if (isExpired(cur.value.timestamp, beforeIso, sinceIso)) { os.delete(cur.primaryKey); tx.objectStore(FILE_STORE).delete(cur.primaryKey); }
+                    if (isExpired(cur.value.timestamp, beforeIso, sinceIso)) { _directRestoreEpoch++; os.delete(cur.primaryKey); tx.objectStore(FILE_STORE).delete(cur.primaryKey); }
                     cur.continue();
                 }
             };
@@ -591,6 +658,7 @@ export async function dmHistoryDeleteBefore(threadId, beforeIso, sinceIso = '') 
 // a removed contact's plaintext DMs don't linger locally.
 export async function dmHistoryDeleteThread(threadId) {
     if (!threadId) return;
+    _directRestoreEpoch++;
     try {
         const db = await _open();
         await new Promise((resolve) => {

@@ -2,7 +2,9 @@
 
 Status: in progress. Milestone 1 is complete locally. Milestone 2 has a working
 [session controller](DIRECT_FILE_SESSION.md), [protected DM adapter](DIRECT_FILE_DM.md)
-and opt-in [browser composer and offer UI](DIRECT_FILE_UI.md).
+and opt-in [browser composer and offer UI](DIRECT_FILE_UI.md). Milestone 3 now
+has local resume, retention, compaction, availability and recipient-approved
+recovery; physical-device and separate-network acceptance remain open.
 The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
 source audit and the boundary to application integration. The current browser
 attachment routes still upload chunks to pods; this roadmap specifies their
@@ -188,8 +190,10 @@ Explicit journal compaction now preserves completed authority, replay evidence,
 prepared sends, checkpoints and local files. Original senders can explicitly
 report verified source availability with a bounded 60-second lease. Reports
 restore across reload, expire to unknown and never imply file acceptance or
-continued browser uptime. Continue with explicit recipient serving consent and
-alternate-source recovery.
+continued browser uptime. Recipient-approved recovery now restores a missing
+completed original over a separately versioned, revocable connection, preserving
+its message and delivery. Separate-network and physical-device acceptance remain
+open; room distribution and native migration keep their existing milestones.
 
 - [x] Persist source ownership, verified receive prefixes and receipts. Define quota,
   eviction and file-reselection behavior for each supported browser.
@@ -198,8 +202,8 @@ alternate-source recovery.
 - [x] Resume a contiguous missing tail and refuse changed files or mismatched receipts.
 - [x] Retire and compact bounded control journals while preserving pending prepared
   sends, ratchet recovery and replay evidence.
-- [ ] Add optional recipient source leases and failover after explicit consent,
-  with bounded connections and local retention controls.
+- [x] Add optional recovery from the original recipient after explicit consent,
+  with bounded grants, connections and local retention controls.
 
 Exit: interruption and failover preserve one verified file per recipient. Linked
 metadata is never interpreted as a recoverable copy of absent bytes.
@@ -414,6 +418,32 @@ device/network acceptance retain their separate boundaries.
 
 Evidence and source hashes:
 [explicit resume acceptance](acceptance/direct-file-resume-2026-12-03.json).
+
+## Milestone 3 recipient recovery checkpoint, December 3, 2026
+
+Completed files can be recovered from the original recipient after explicit
+per-request consent. New version-3 request/grant identities keep the completed
+original journal closed. Durable consent is consumed before opening a connection,
+and both endpoint reloads require fresh permission. Recovery resumes the retained
+ordered prefix and preserves the original message, author, current caption,
+edits and delivery record.
+
+Added 41 frontend tests; all 3,978 pass in normal and shuffled order with 70
+optional skips. All 37 required browser cases pass. The signed-in UI journey
+recovers an archived 2 MiB original, cancels an approval dialog, interrupts after
+four chunks, reloads both endpoints and resumes from chunk four under new
+permission. Desktop, mobile-width and ACP journeys each audit 180 signed and
+encrypted controls with no attachment uploads or application page errors.
+Firefox serves a verified copy back to Chromium through the protected transport
+under both local WAC and ACP policies.
+
+The acceptance record includes schema-5 upgrade preservation, atomic capacity
+and consent races, exact encrypted retry, late permission after Stop, failed-save
+checkpoints, deletion fences and recovery owners outside the recent-card window:
+[recipient recovery acceptance](acceptance/direct-file-repair-2026-12-03.json).
+
+The composer remains opt-in. Physical devices, live-provider and separate-network
+acceptance, room distribution and native migration keep their existing gates.
 
 ## References
 

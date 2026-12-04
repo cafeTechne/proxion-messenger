@@ -155,7 +155,7 @@ import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
 import { showConfirm, showPromptModal, installDialogDismiss, installFieldErrorSync, setFieldError } from './dialogs.js';
-import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportRecent, dmHistoryExportTranscript, dmHistoryImport, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered } from './dmhistory.js';
+import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportRecent, dmHistoryExportTranscript, dmHistoryImport, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered } from './dmhistory.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
 import { initI18n, applyStaticI18n, t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
 import { createIdentityResolver } from './identity.js';
@@ -7319,6 +7319,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 availability_limit: 'directFiles.availabilityLimit',
                 availability_unsupported: 'directFiles.availabilityUnsupported',
                 checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed',
+                repair_unsupported: 'directFiles.recoveryUnsupported', repair_full: 'directFiles.recoveryFull', repair_limit: 'directFiles.recoveryLimit', repair_failed: 'directFiles.recoveryFailed', repair_checkpoint_failed: 'directFiles.checkpointFailed',
                 resume_unsupported: 'directFiles.resumeUnsupported', resume_limit: 'directFiles.resumeLimit', resume_failed: 'directFiles.resumeFailed',
                 prefix_changed: 'directFiles.resumeChanged' };
             showToast(t(keys[reason] || 'directFiles.metadataPending'), 'error');
@@ -10018,7 +10019,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     const resolveDirectPeer = async peer => {
                         const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root, { fresh: true });
                         if (signer?.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return null;
-                        return { version: 1, resumeVersion: signer.direct_file_resume_v, availabilityVersion: signer.direct_file_availability_v,
+                        return { version: 1, resumeVersion: signer.direct_file_resume_v, availabilityVersion: signer.direct_file_availability_v, recoveryVersion: signer.direct_file_recovery_v,
                             principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
                     };
                     _browserDirectControls = createDirectFileDmTransport({
@@ -10032,7 +10033,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         _browserDirectFiles?.stop(); _browserDirectPanel?.destroy();
                         _browserDirectFiles = createDirectFiles({ getContext: directContext, store: directStore, transport: _browserDirectControls,
                             resolvePeer: resolveDirectPeer, isPeerAllowed: directPeerAllowed,
-                            history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile },
+                            history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile, snapshot: dmHistoryDirectRestoreSnapshot, current: dmHistoryDirectRestoreCurrent, restoreFile: dmHistoryRestoreDirectFile },
                             onChange: () => _browserDirectPanel?.refresh(),
                             onMessage: message => _handleEventAsync({ ...message, _persistDm: false, _dmHistoryManaged: true }, true),
                             onOffer: offer => {
@@ -10050,6 +10051,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             onError: _directFileError,
                             confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                            confirmRecovery: item => new Promise(resolve => showConfirm(t('directFiles.recoveryConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                            confirmRecoveryDiscard: item => new Promise(resolve => showConfirm(t('directFiles.recoveryDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmCompact: () => new Promise(resolve => showConfirm(t('directFiles.compactConfirm'), () => resolve(true), () => resolve(false))),
                             onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
                             openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
@@ -10184,7 +10187,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // verify our DMs really came from us.
                     _refreshDirectFileCapability = () => {
                         if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFilePreview && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
-                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1 }).catch(() => {});
+                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1 }).catch(() => {});
                     };
                     _refreshDirectFileCapability();
                     _podDmEngine = webDm;
