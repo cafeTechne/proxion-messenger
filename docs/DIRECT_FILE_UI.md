@@ -105,6 +105,9 @@ source hashes, completed checks, fixture repairs and remaining limits.
 The later [journal cleanup acceptance](acceptance/direct-file-journal-2026-12-03.json)
 records confirmed compaction, held-maintenance action checks and forwarding after
 both endpoints reload.
+The [source-availability acceptance](acceptance/direct-file-availability-2026-12-03.json)
+adds exact-device capability negotiation, source repair, real report expiry and
+encrypted report retry in Chromium and Firefox.
 
 Run with `PROXION_CSS_ACP=1` for ACP and `PROXION_DIRECT_FILE_MOBILE=1` for a
 390-pixel touch viewport. This journey is included in the required pod-session,

@@ -382,3 +382,12 @@ later write failure to prove complete rollback, reject changed event identities
 and restore older forwarding authority on demand. Signed-in UI journeys confirm
 cleanup, hold maintenance to verify action disabling, reload both endpoints and
 forward a saved voice note. Alternative sources remain the next milestone 3 task.
+
+The [source-availability acceptance](acceptance/direct-file-availability-2026-12-03.json)
+records 29 further tests and 3,937 passing frontend tests. It covers participant
+and capability checks, monotone observations, expiry, exact pending retry,
+history-only verification, caller-view changes and concurrent report-budget
+admission. Signed-in browser journeys check real 60-second expiry without losing
+Accept focus, missing-source reload/reselection and exact encrypted source-report
+retry after sender reload. Recipient serving and alternate-source recovery remain
+the next implementation step.

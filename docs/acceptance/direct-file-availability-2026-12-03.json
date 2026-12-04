@@ -1,0 +1,856 @@
+{
+  "status": "completed_local_substep",
+  "client_date": "2026-12-03",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-04T00:29:07.644756+00:00",
+  "product_commit": "33f64f4368027d0cc790b4e91d956124c963fc51",
+  "baseline_commit": "563b95fb2abb297e803f2d02636c21416b1c723a",
+  "frontend_passed": 3937,
+  "frontend_optional_skipped": 70,
+  "added_tests": 29,
+  "required_browser_passed": 37,
+  "required_browser_skipped": 0,
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_RECOVERY.md",
+  "milestone": 3,
+  "milestone_status": "in_progress",
+  "completed_substep": "Explicit original-sender source availability, exact encrypted retry, authenticated restoration, expiry to unknown and separate peer capability negotiation",
+  "implementation_commits": [
+    "d60719b",
+    "3bea646",
+    "33f64f4"
+  ],
+  "rollout": {
+    "build_flag": "PROXION_DIRECT_FILES=1",
+    "default_release_route_changed": false,
+    "file_limit_bytes": 2097152,
+    "database_schema_version": 5,
+    "control_version": 1,
+    "reconnect_version": 2,
+    "service_worker": "proxion-shell-v403",
+    "required_source_report_capability": "direct_file_availability_v: 1",
+    "parent_capability_required": "direct_file_v: 1",
+    "source_report_lifetime_ms": 60000,
+    "source_report_limit_per_transfer_device_pair": 16,
+    "outgoing_control_limit_per_device_pair": 128,
+    "automatic_report_publication": false,
+    "recipient_serving_implemented": false
+  },
+  "tests": {
+    "frontend_passed": 3937,
+    "frontend_optional_skipped": 70,
+    "frontend_added": 29,
+    "shuffled_seed": 93714,
+    "required_browser_passed": 37,
+    "required_browser_skipped": 0,
+    "required_cases": [
+      {
+        "group": "ui",
+        "case": "smoke_browser.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_protocol.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_session.mjs",
+        "status": "passed",
+        "seconds": 12,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_webrtc.mjs",
+        "status": "passed",
+        "seconds": 8,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_journey.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_rooms.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_members_scope.mjs",
+        "status": "passed",
+        "seconds": 2,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_voice_channel.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_media_context.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_reference_controls.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_a11y.mjs",
+        "status": "passed",
+        "seconds": 14,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_keyboard.mjs",
+        "status": "passed",
+        "seconds": 15,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_pseudo.mjs",
+        "status": "passed",
+        "seconds": 8,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_firstrun.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_recovery.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_sw_update.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_shell_offline.mjs",
+        "status": "passed",
+        "seconds": 1,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_notification_navigation.mjs",
+        "status": "passed",
+        "seconds": 24,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_owner_claim.mjs",
+        "status": "passed",
+        "seconds": 5,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_federation.mjs",
+        "status": "passed",
+        "seconds": 26,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_contact_entry.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_history.mjs",
+        "status": "passed",
+        "seconds": 42,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_reaction.mjs",
+        "status": "passed",
+        "seconds": 54,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_call.mjs",
+        "status": "passed",
+        "seconds": 14,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_pairing.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_tabs.mjs",
+        "status": "passed",
+        "seconds": 8,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_native_forward.mjs",
+        "status": "passed",
+        "seconds": 56,
+        "evidence": "artifacts/direct-file-availability/ci-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_ui.mjs",
+        "status": "passed",
+        "seconds": 187,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_dm.mjs",
+        "status": "passed",
+        "seconds": 25,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_signedin.mjs",
+        "status": "passed",
+        "seconds": 22,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_session.mjs",
+        "status": "passed",
+        "seconds": 67,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_account.mjs",
+        "status": "passed",
+        "seconds": 19,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_cross_mode_call.mjs",
+        "status": "passed",
+        "seconds": 38,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_dm.mjs",
+        "status": "passed",
+        "seconds": 77,
+        "evidence": "artifacts/direct-file-availability/pod-final.log"
+      },
+      {
+        "group": "native-combined",
+        "case": "native-combined",
+        "status": "passed",
+        "seconds": 724,
+        "evidence": "artifacts/direct-file-availability/native-final.log"
+      },
+      {
+        "group": "native-references",
+        "case": "native-references",
+        "status": "passed",
+        "seconds": 505,
+        "evidence": "artifacts/direct-file-availability/native-refs-final.log"
+      },
+      {
+        "group": "native-transfers",
+        "case": "native-transfers",
+        "status": "passed",
+        "seconds": 376,
+        "evidence": "artifacts/direct-file-availability/native-transfers-final.log"
+      }
+    ],
+    "required_browser_groups": {
+      "ui": 19,
+      "cross_gateway": 8,
+      "pod_session": 7,
+      "native_references": 1,
+      "native_transfers": 1,
+      "native_combined": 1
+    },
+    "additional_journeys": [
+      "390-pixel touch UI with ACP: real capability discovery, positive report, missing-source reload, negative report, exact-file reselection, real 60-second expiry and preserved Accept focus",
+      "Authenticated Chromium sender and Firefox recipient with ACP: source report before acceptance, lost acknowledgement, sender reload and identical frozen encrypted report retry, followed by exact 2 MiB transfer, both-endpoint resume and settled-journal compaction"
+    ],
+    "checks": [
+      "lint",
+      "check:i18n",
+      "check:contrast",
+      "check:spacing",
+      "check:type",
+      "check:inline-styles",
+      "check:js-colors",
+      "check:authn",
+      "check:solid-sdk",
+      "production web build",
+      "git diff --check"
+    ],
+    "localization": "German, Spanish, French and Ukrainian have complete key/placeholder coverage; pseudo-locale is current. Eleven other draft locales retain existing English-fallback warnings."
+  },
+  "verified_invariants": [
+    "Only the original sender can publish a lease for the exact original offer, transfer, conversation and device pair.",
+    "Nonparticipants cannot own availability observations; recipient custody never silently authorizes source publication or serving.",
+    "A fresh exact-device capability check precedes source verification and typed admission; the protected adapter rechecks support before encryption.",
+    "Standalone or unknown availability versions are not advertised or accepted as peer capability. Older base-file clients retain ordinary transfer behavior without new source reports.",
+    "Positive publication rechecks complete source bytes, including canonical verified history-only copies without another source slot.",
+    "Missing or changed bytes report inability to verify rather than delivery or deletion.",
+    "Source observations do not accept a file, open a connection, consume a reconnect attempt or dispose a receipt/cancellation/reconnect owner.",
+    "Fresh unchanged reports coalesce; monotone report timestamps prevent same-clock-tick changes from being ordered by random event IDs.",
+    "Expiry becomes unknown without timer-driven publication; real browser expiry preserves the focused Accept control and leaves session ID, saved state and byte count untouched.",
+    "The 16-report budget survives reload and is enforced atomically under concurrent last-slot pressure. Other control kinds and exact existing retries retain admission.",
+    "Account/device/contact/view ownership fences verification, persistence and protected transport submission.",
+    "Lost acknowledgements and sender reload preserve the exact source report ID and frozen ciphertext with one ratchet advancement.",
+    "Expired pending reports remain retained with their cryptographic jobs; a fresh explicit check uses a new report within the same budget.",
+    "A missing cache copy after reload cannot turn an already submitted offer into an unpublished one.",
+    "Pod-bound writes remain bounded signed encrypted metadata with no attachment payload resource writes."
+  ],
+  "bugs_fixed": [
+    "The existing lease wire format was not connected to source verification, protected publication or transfer cards.",
+    "Restoring a submitted sender offer without its cache copy lost the submitted presentation flag and exposed an unnecessary offer Retry.",
+    "Source checks lacked an initiating-view fence across local verification and protected publication.",
+    "Older clients could parse leases while retaining an expired waiting-source UI state; separate availability negotiation now excludes them from reports.",
+    "Rapid opposite observations could otherwise tie on wall-clock time and regress by random event ordering.",
+    "Unbounded optional source updates could consume the entire control journal; a separate atomic report budget now limits them."
+  ],
+  "scope_limits": [
+    "The direct composer remains opt-in. Default release attachment routes, room distribution and native migration retain their existing milestones.",
+    "A source report is a recent observation, not a file receipt, fetch permission or proof that a closed/suspended browser is online.",
+    "No recipient-serving button or implicit permission is enabled. Recipient grants and alternate-source recovery remain planned.",
+    "Expired pending metadata and prepared cryptographic work are retained; the availability helper does not clear ratchet state to reclaim capacity.",
+    "Physical iOS/macOS/Linux, live solidcommunity.net and separate-network direct/relay signoff remain open."
+  ],
+  "next_action": "Implement explicit recipient serving consent and original-DM-participant recovery with a new request/grant journal and connection identities; preserve original message ID, author, edits and receipt. Keep third-party/room eligibility in its existing membership milestone.",
+  "source_sha256": {
+    "docs/DIRECT_FILE_DM.md": "f9e9d71d9bd873e1302b1911db5e650abda9ad967614a7c822c5d27e32c111a3",
+    "docs/DIRECT_FILE_PROTOCOL.md": "6fef1cf7bf253ddeba6f7893fb7d035b785d1f5c45a49dd53cfb7854ec6d3eb0",
+    "docs/DIRECT_FILE_RECOVERY.md": "c969eb649c7f3190123b0dea0d9061168e155b87cfaba21162b2e8e403007501",
+    "docs/DIRECT_FILE_SESSION.md": "d53803383cba13fe068432f274fc5df7b779e9f92bf37dee921806363323e0da",
+    "docs/DIRECT_FILE_TRANSFER_ROADMAP.md": "e1f13fcd57a026a239366ab94959efab8a9a3e7ec4088a6ac143ce4947fc1909",
+    "docs/DIRECT_FILE_UI.md": "1652d6051492decb35ef03eec6b466429b12ac2caa4e210f7d43935d32529eac",
+    "web/direct-file-availability.js": "72de314208b521ba1657ae67197f7dcf7661d8b84c6a72effef77f28873dc6e9",
+    "web/direct-file-availability.test.js": "6aabcad225a54cbcf3351f0d4a152a671d3980f879622911ee57033d401730e1",
+    "web/direct-file-db.js": "33ee8003e1b222defb7dada05fb87f09373ea72ee6ebcd3594c0d8a6a02f1f3f",
+    "web/direct-file-dm.js": "efea40ea3c5e45277c95e98c49308c5b55649036224f985ac784ff913fe6efd5",
+    "web/direct-file-dm.test.js": "d68d2aec08823b98b56e6bb7bee7fae644130115421d6af3594ec2e7c6f0dfae",
+    "web/direct-file-outbox.js": "edf9cdbadfe98696ce595fcf008cf70ca399870a6ef0828541b1d548e26ccaa4",
+    "web/direct-file-outbox.test.js": "dcea7a273025990d6efc897a0b8a1ae98c09e8802f2b7abab6468cbc7fea3b7a",
+    "web/direct-file-panel.js": "4fe171275002ef03fa3772f4a964e53e348fd19ebc739b4722d20a3946688529",
+    "web/direct-file-panel.test.js": "a3ecbbbe0a7bc0251893693833026acda9c2a30cbbe82b159851823181724799",
+    "web/direct-file-store.js": "037e48c4badb6e0964c11cd76ed6ef8dbead76fc47b8dd6e45562bc2d07330e1",
+    "web/direct-file-store.test.js": "191d98a9a685fca4e55a35d851423c27b9a0607b9a8fd599fd15d3757bb50a03",
+    "web/direct-files.js": "4cb26d1521adfc927fcc0922853b07018c7734749ce3161b959f72c26a46588e",
+    "web/direct-files.test.js": "a634fcc5da4a5d4573c0a7b4b76656af12cb9d2c95393c63f87b634c5446fd48",
+    "web/locales/de.json": "1ca33d4e2caafb155decb5ec715a0638a3a27ce5477bcacc1c63639a631bcbcc",
+    "web/locales/en.json": "87308e2faf51cc53bcb3686dd0bccb8f1c9c9cda253a0bdf4081f0efe413c5a5",
+    "web/locales/es.json": "a20390ef40b9f79bb2b1644c054459893ba11bdd0075feb6b8ffb5614d051c84",
+    "web/locales/fr.json": "2b638f62292a4a180646aacc084e3cae3185a0ec76ad00969aafff0d9522e466",
+    "web/locales/qps.json": "6ff4ffd32e4c5cb3bce9cb1b047d79d9f7fed4c421cb78d6782e562fac3192bf",
+    "web/locales/uk.json": "efbd42d6529546a6aaf92562f3fa66aa6cb331c3afd8946ffdd8b8eeda362272",
+    "web/main.js": "7b71a6c86d4e5cfc8e2372aaf03f70c8a1661389c6774c91019f816e6290f2fd",
+    "web/package.json": "66389d1e01c18b9e30498ed57266a1a699c1101c2dab9e9d7a637c86a704386f",
+    "web/podio.js": "2e4eae4d7968e2bada7cc758fbc01b2294d85cf33c4183b52c25fe489d16c6ad",
+    "web/podio.test.js": "acabedf1a8c03527d09e22e6b70e321f1fa7852db4e7f870ffb609d0dcbf31e8",
+    "web/smoke_direct_file_dm.mjs": "11e24f2b0ffd1ddd4526dbd97a9cf0a3a16dc513dbe74b301364767f972a4d62",
+    "web/smoke_direct_file_ui.mjs": "df2b0c862832817f99ffa074178265e65ece1312cc7e852dc172f1719ed8815d",
+    "web/sw-cache.test.js": "f1fc26c09f402bbad704d94477c2897906bc1953f912d8fea2181c97e4a8ee5a",
+    "web/sw.js": "5f4f052e0357193d80e5c36f8e6291c7fd06e1a2572a3ebbb4e0b8d8ebe61417"
+  },
+  "evidence_files": [
+    {
+      "path": "artifacts/direct-file-availability/RUN.json",
+      "sha256": "4f45acd432e9836550f7e0e6479ab51e7c135d2f6156d40b6e3472c594e7e97f"
+    },
+    {
+      "path": "artifacts/direct-file-availability/application.log",
+      "sha256": "5563a4eefa7574407789bf77d43633cc7f7abd1db4bb18c8036d7574e6b5862c"
+    },
+    {
+      "path": "artifacts/direct-file-availability/baseline.log",
+      "sha256": "bb55f37f5922b85d962a44a6173a0a17159b3b1fe7d1ebe85887d7144cc0e0df"
+    },
+    {
+      "path": "artifacts/direct-file-availability/build-final.log",
+      "sha256": "818089e88caef106b0dcb5d0ba0c39a949889a67b2fc2782baf900282cb11514"
+    },
+    {
+      "path": "artifacts/direct-file-availability/build.log",
+      "sha256": "e29bcbc8edfa0c3f1be7b9ec3d5e121e351acbd841314bd5900b97f7e5c0cec0"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-authn.log",
+      "sha256": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-contrast.log",
+      "sha256": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-i18n.log",
+      "sha256": "0051cb1189434127d1094464760ecd319d0463672cedc881be76899e505c540e"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-inline-styles.log",
+      "sha256": "8e4245eefd237941337e644a4a823ce7bfe7f58fc9133c9bbffcf18377f9b7c1"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-js-colors.log",
+      "sha256": "0291110d437ef0adfaf2b210026d69ddbd7b798530e848267a181daffe3ed764"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-solid-sdk.log",
+      "sha256": "e06f6b51395bc4a48da20a6e7dfad64739624dbb407222342b45998125eda9d0"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-spacing.log",
+      "sha256": "9e401c0bbcfd33b7b01ce1ce3e29a3635b050894a6e121a27e502774e85de15d"
+    },
+    {
+      "path": "artifacts/direct-file-availability/check-type.log",
+      "sha256": "e54d0bd73ea1c65656a009fc29e7df52928e92223df5170417be1d5732d87b29"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_a11y.mjs.log",
+      "sha256": "57df4be098b7c1ee62d15a09f3e0e0f814aa3567ad64add39d6b33395eb03f82"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_browser.mjs.log",
+      "sha256": "b548c3a86b229401a329a45f7c33806b1896b7e347539cbd483e3ed0f11b21c1"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_call.mjs.log",
+      "sha256": "ad388a568cc09d8188d0946e3257a80a53c75d25f5fda0f89adaf657204c3317"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_contact_entry.mjs.log",
+      "sha256": "c0e843bd65f6d486f5e0a9c8e73a457d6b93bb1c2c557007c23dddddb983508f"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_direct_file_protocol.mjs.log",
+      "sha256": "2fb50190ff8c70b1318599c869c0ce907ef8ecba80def55985361ad46738509a"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_direct_file_session.mjs.log",
+      "sha256": "ef986a9b5f33a008840969da948e7131bb51cde1ecf0f4ca132d1f80b2516db6"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_dm_history.mjs.log",
+      "sha256": "68878d9d45b06b1b9d8dcf837c6c29c46b03aedda75cb8092dad959abc7bbf2b"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_dm_reaction.mjs.log",
+      "sha256": "006bc628b94b76e3c001105417a32ec4b96f4d85f0095892d1d2d7231498a7b5"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_federation.mjs.log",
+      "sha256": "7d78230d74fa38a3b93289a2fd1308714dbfe162e26dc144f380a888163e47d5"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_firstrun.mjs.log",
+      "sha256": "03ecb025ddfd012a7bc2edeba21bc06bb8ea038d1cd0a26037771bf29abe2cc8"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_journey.mjs.log",
+      "sha256": "8bd79bc38b687d01a4f95efa406372387ec9d1fa895ddaf168e13791d1032ad9"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_keyboard.mjs.log",
+      "sha256": "69eadbfe09d807ceb374b7907cff046a609d8c16c31327d404cf0d4b7b8c9180"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_media_context.mjs.log",
+      "sha256": "9343664cffa1e4dc3a18f34461d7947f881978c0ed8240d3493d29867dd94637"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_members_scope.mjs.log",
+      "sha256": "16caf647e8589b018e4f25c86060200792fa72be53289a277d30eff600e2c547"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_native_forward.mjs.log",
+      "sha256": "9be2bf6898b41104240d0c895b604681d5df8ff3706ccc0080f7e26831965ff7"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_notification_navigation.mjs.log",
+      "sha256": "88454c02af9f6fc8b8baa471b011c195aecf980587f85a97f94ac4d96ac185a9"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_owner_claim.mjs.log",
+      "sha256": "fd58eb3b958ba5d7a414161499bb667e9654e1740c3c84642f9e5042710758b1"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_pairing.mjs.log",
+      "sha256": "2d48240c994b3ceff90af3bdc9ed0cfe18f5b5148d3c38ec28257589be9ab7b0"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_pseudo.mjs.log",
+      "sha256": "b01e9b650b3c234d30423d6890d91eb00e4080778ad8f7826c596c22afecad75"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_recovery.mjs.log",
+      "sha256": "32f05f106a29e203a89fc926db8cbe83b0f39f793bf9c0643484fbeb0d5c9655"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_reference_controls.mjs.log",
+      "sha256": "a82eb1a4043c2abb703470cfc8a9262bb233d79fe77c6b5e23436f6904fbd3fa"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_rooms.mjs.log",
+      "sha256": "9d0d534d4173a3c12d8a5f0d847fee27087f5e96f8bd994755a4da7f3c7a1ff4"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_shell_offline.mjs.log",
+      "sha256": "59ca4fec3bdfa8f2d8fb0b693a62d59218840eaa166a02ab031a65b2045202f1"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_sw_update.mjs.log",
+      "sha256": "44942955df19200b102e8e49bb1d679f5ba418d1ccd06f3f69e3b717bbd27990"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_tabs.mjs.log",
+      "sha256": "4a7ce247c509690b0778de10d2834a54c8bfc3d063f9b617773707c152158e2a"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_voice_channel.mjs.log",
+      "sha256": "9d2469032ae99491233992fee25170d60b647a7aea1ba0735e4b8376e5fc8829"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci/smoke_webrtc.mjs.log",
+      "sha256": "431fdfc9203856d5cbbe9d44dcb79ea9bdc1b7c2c3cb599e9d6e1130a6c4e078"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_a11y.mjs.log",
+      "sha256": "60df37758d431107ed75041c278093aaaa124a99709142c189073786d4cb8aed"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_browser.mjs.log",
+      "sha256": "f11d942e74925aa58b120b2c5b650b18d44a3b71c3952e187c3751c1dbfcc76f"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_call.mjs.log",
+      "sha256": "34bf062785dcfb39c537373c90b8c1348abef9d90a11bb8b5b63d1ea5be67778"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_contact_entry.mjs.log",
+      "sha256": "a61585d5780bdba66b2590953fb49f16a983d7eecbdc2e66895736a6fd25f4d1"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_direct_file_protocol.mjs.log",
+      "sha256": "55081e57abcdef0c614a491bb02d4f94f753be08c45b68f6a1f0ff6d27e347dc"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_direct_file_session.mjs.log",
+      "sha256": "63397ab3738ae6710c28fd1af09cb99bb17750e866ff60ccdf1e4da42b83bef8"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_dm_history.mjs.log",
+      "sha256": "d5248e26ff8249d56b52856d5fe2f0fe2f6b7b4dd2769554722dafee9ed26487"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_dm_reaction.mjs.log",
+      "sha256": "450c98041df19a4d208fe86fe6cdd065e984140f8f1be84286992658a9271a10"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_federation.mjs.log",
+      "sha256": "c811dff34eb9f4bbae366724b3729f03f25c88658404acad1b72d111099c956c"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_firstrun.mjs.log",
+      "sha256": "93b6aed59530c10f9fe4c06542b0e19090709d735e4b06875e5b220019749e08"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_journey.mjs.log",
+      "sha256": "521836aa599f7b73e2c30f4e9451bb07168872c56864e11894ca080f9d2a7057"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_keyboard.mjs.log",
+      "sha256": "7653350808f784efae65e446baef3535cf8ee442e9ec97fc8673bdf4802fc813"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_media_context.mjs.log",
+      "sha256": "872fa212dba00a08c0c89a1bb77cc285278281932237e1471a9cd20a2b2d114b"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_members_scope.mjs.log",
+      "sha256": "f202f4e3c44e07af8287c63f301ac6ada9f12982d421fd80d035f39ef6cab106"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_native_forward.mjs.log",
+      "sha256": "36b12614791e716d9cfc932b11038e8cdf294914c42176ab678b8e059d23e780"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_notification_navigation.mjs.log",
+      "sha256": "d86dc585ca6cf4a60bd0b3dea3cbc3236cb35d1898764c8bbdd48563d269242c"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_owner_claim.mjs.log",
+      "sha256": "2aba68dca692c992e5370e9e9302a201cfd7087161e458d2b9c9591c140fac9b"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_pairing.mjs.log",
+      "sha256": "e61eea6f50cf930e2b63f9d1515999357f6dd9e554d3074aa689559b45cac0b7"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_pseudo.mjs.log",
+      "sha256": "967f3fd94354e1b30bdf1aec871f55bfb4545feda6612a3160e6988eff82fcad"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_recovery.mjs.log",
+      "sha256": "56463f7e1c1d8a82a9aa4f55056abdd40e8a7ce179ae081469655ae92ae7d90b"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_reference_controls.mjs.log",
+      "sha256": "2a8abd9f4ae3e97b9be8ff4cefd8a1f8198f31f9efd98e71e4ec382a1109cad7"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_rooms.mjs.log",
+      "sha256": "73a67f3ce2bbb6acb8a6250a9e3bcad0f983379512b0c766d3ea39a641439b8f"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_shell_offline.mjs.log",
+      "sha256": "d3a6b94e3ac7fdded3a59396ac01ca00adfa7ff9ffb6c8c65c70e39b2aed04aa"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_sw_update.mjs.log",
+      "sha256": "9f9d39e7e4266891c9f947c684de9172a1c50d314995dec8ed287f9109e82b30"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_tabs.mjs.log",
+      "sha256": "ca342864bd88ff304497d19db75bb1a10006a127065a860c0103a7df615be818"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_voice_channel.mjs.log",
+      "sha256": "46c3e972a2b9aec1fe270fa90a94bc0df759902786d0ee65d1443f58b396325b"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final/smoke_webrtc.mjs.log",
+      "sha256": "0519cad89bcb4dea8904eea285964c169c34735c9088e33cc2cab1addb5b676c"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci-final.log",
+      "sha256": "e233b7e9238980b8caee27df63061514a0ca90671d46b9db881c62074eab9410"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ci.log",
+      "sha256": "4c1d58fe4fdcd376a93bbc09cf5d3ebcc9db9c4611897470af98233acf9c7906"
+    },
+    {
+      "path": "artifacts/direct-file-availability/firefox-acp-final.log",
+      "sha256": "cc959542e5a4ef4af4fa66edfdb05006eb41dc7d7c103d105f763a16600bd0ef"
+    },
+    {
+      "path": "artifacts/direct-file-availability/firefox-acp-negotiated.log",
+      "sha256": "cc959542e5a4ef4af4fa66edfdb05006eb41dc7d7c103d105f763a16600bd0ef"
+    },
+    {
+      "path": "artifacts/direct-file-availability/firefox-acp.log",
+      "sha256": "cc959542e5a4ef4af4fa66edfdb05006eb41dc7d7c103d105f763a16600bd0ef"
+    },
+    {
+      "path": "artifacts/direct-file-availability/focused-final.log",
+      "sha256": "79f510e9cd55dfa3d8dc97e923cb94b31d9b06e8d74547eb3f90ff217825334a"
+    },
+    {
+      "path": "artifacts/direct-file-availability/lint.log",
+      "sha256": "1d4df303865dba72c986001f88af09a8d24e5782c38ece75139b4e7d30a1b983"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native/native-combined.log",
+      "sha256": "c9c10ec763014e25c1eb7c01ae404360c33abb9f7f7db2bf7d7a31a1841f8862"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-final/native-combined.log",
+      "sha256": "f1caee1dcee85929f30cf5c75a4691ff35b96d7c94ee046dcae194a258909282"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-final.log",
+      "sha256": "db86609ca65d16799bdfba18e7889444c06dd32b0da796862308e78e9b039e0c"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-refs/native-references.log",
+      "sha256": "1dd7c0e542a5f510566371e6e205be1864dff8ed2d1d996dac76ce8210690b92"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-refs-final/native-references.log",
+      "sha256": "06c9b23c2e1c37007da624ec80f62846cf837b3d6293a4cadfe4193dc21cc1ee"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-refs-final.log",
+      "sha256": "5b5013b3c15eba019dac6e988c40f08cf03231104114b16a6e57f685b5441b14"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-refs.log",
+      "sha256": "b7476213cd7eb65cc99a2163af7b39aadc7c8b5bd33eacca80d85c3fa74031e2"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-transfers/native-transfers.log",
+      "sha256": "b20511ad930afb303603c24b861af3162def900a2282a6cd422759e72ca8c301"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-transfers-final/native-transfers.log",
+      "sha256": "bcd5ba29219b555291df6a4dae0383a654bba76d1d464bfb3f05c989521fdc80"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-transfers-final.log",
+      "sha256": "dea719effca68356aeff0d5cb63776504ece13fc4988716503512503ad5f1fa1"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native-transfers.log",
+      "sha256": "84fda7599a86d65a42c0036c425ee5f979e0a812e8f15ee314528fa9d27ace24"
+    },
+    {
+      "path": "artifacts/direct-file-availability/native.log",
+      "sha256": "981fb714cd70c48b079a684ad8a449939888c79c65931b67b215f58890a81c95"
+    },
+    {
+      "path": "artifacts/direct-file-availability/negotiation.log",
+      "sha256": "677d1ac660bf1ed85b2c3a7b767b5d448efdcea0730647a759247ceec270ba78"
+    },
+    {
+      "path": "artifacts/direct-file-availability/participants.log",
+      "sha256": "575c425fc27c114c5864049c4fc2239e17d683cc1bb91cfbf4bf19202c534218"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_cross_mode_call.mjs.log",
+      "sha256": "fdb80afd4cd12ff1e77d6d511dfe31e943fa4c2299f64b702e9533a2009c63d9"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_direct_file_dm.mjs.log",
+      "sha256": "81ef062c325f2ae4f9400c778ea4cf6b778555767788fcd7fa116e9b8bae25eb"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_direct_file_ui.mjs.log",
+      "sha256": "9d258eb2f14005ce3c81151cf7b7229227910f1222d53199b71c46166c9288a2"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_web_account.mjs.log",
+      "sha256": "36f27f32fa12301c15231949b577ce0568737a2254d319aec6e9219f90495999"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_web_dm.mjs.log",
+      "sha256": "7dd4f9762f6b2299ec03cdfeef8630ef04a75bdd4afe5fe31fded1bc91e9cde3"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_web_session.mjs.log",
+      "sha256": "e5c8acc543e9b3e5828c5967191ee06e2e132da40e56e7d89846491431d9d8dd"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod/smoke_web_signedin.mjs.log",
+      "sha256": "d77fbdb9c16a2113a60067ee28dc6747b878889f51877e287ad78ade591ca077"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_cross_mode_call.mjs.log",
+      "sha256": "0f2c02fd124d1968f10b3b6a13b8e697cde16f1d6c60db48d6d6fd675d9a6ac0"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_direct_file_dm.mjs.log",
+      "sha256": "0e42f34d8edc21732258490aba4018b67aa20279b797bb1ac6d9049994e979a6"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_direct_file_ui.mjs.log",
+      "sha256": "91beebdd132f70dbf25bf92c0ca053deafc6836b0862860b0630e49c7ce8d1e5"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_web_account.mjs.log",
+      "sha256": "6826ab00ca9cb5e8c3d78a6688797d80b42b63f44e723646fb44c9435a8738ec"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_web_dm.mjs.log",
+      "sha256": "8a143e4cc3099b018a7070ed8c309bacd9a7e621c26cce95196e8390e49b29e8"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_web_session.mjs.log",
+      "sha256": "3538438fd69878566874802f6354705a453a1f334e1fd32ae278f71e91bde36e"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final/smoke_web_signedin.mjs.log",
+      "sha256": "ee860dda7858b97d09f761f1874d17b0c874b13aed5402b827028cdfbf8e4154"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod-final.log",
+      "sha256": "b17ae09532ace00b71f1166b6902b4ba7dfaa97df1d379d44eba62512d083d0a"
+    },
+    {
+      "path": "artifacts/direct-file-availability/pod.log",
+      "sha256": "1ade1bcd6ee89cf4d5d9c5844299e46218f92d4b3bbc735a366fa087bb13fb3d"
+    },
+    {
+      "path": "artifacts/direct-file-availability/transport.log",
+      "sha256": "6f0a3e885c82a3f8e13e618a22cedb406ff0e93275af729126f1927e8f282173"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ui-mobile-acp-final.log",
+      "sha256": "9edc11955c0ea63064ef3d5da2c2881117671eff2f9a1fa7f4782bb755e54c64"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ui-mobile-acp.log",
+      "sha256": "abcab4c964d115fd367c9fd356a8499bc6390f7cd81351950b24a0238a2ef126"
+    },
+    {
+      "path": "artifacts/direct-file-availability/ui.log",
+      "sha256": "9edc11955c0ea63064ef3d5da2c2881117671eff2f9a1fa7f4782bb755e54c64"
+    },
+    {
+      "path": "artifacts/direct-file-availability/unit-final.log",
+      "sha256": "10c720181357206d556072342a4f7354e357c4d98596a0e7cbe06d6158581785"
+    },
+    {
+      "path": "artifacts/direct-file-availability/unit-focused.log",
+      "sha256": "f86016cb4aa1feb6da44350a8cd008867274c30b74e62d83341c70383b5f1021"
+    },
+    {
+      "path": "artifacts/direct-file-availability/unit-shuffled.log",
+      "sha256": "5ac8820b5454ed2facf4d44a1631d9dde9b4e9bff64be1bb5c901af16c730d7f"
+    },
+    {
+      "path": "artifacts/direct-file-availability/unit.log",
+      "sha256": "32941c0af82a9244efbe57efbb08c82e14e7bf082555ab94a41bb0d9d1f3a68c"
+    }
+  ],
+  "evidence_archive": {
+    "path": "artifacts/direct-file-availability-33f64f4.tar.gz",
+    "sha256": "b4089be5377e5c6fb058c7e19533d8d49441033272a8910b48442e4e83ad08c9"
+  }
+}
