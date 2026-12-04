@@ -144,7 +144,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!recovered || !complete.has(recovered.phase)) {
             installSession(entry);
         }
-        entry.availability = createDirectFileAvailability({ offer, self: ctx.self, now,
+        entry.availability = createDirectFileAvailability({ offer, self: ctx.self, now, resolvePeer,
             current: () => validEntry(entry), canPublish: () => canReportAvailability(entry),
             publish: (control, options) => entry.publisher.publish(control, options),
             loadSource: async ({ current }) => (await readSource(offer.transferId, { current }))?.blob, onChange: notify });

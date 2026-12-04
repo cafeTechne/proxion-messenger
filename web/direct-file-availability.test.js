@@ -9,8 +9,9 @@ async function fixture(self = alice) {
     let clock = now, active = true, allowed = true, bytes = source, id = 100;
     const publish = vi.fn(async (report, options) => { expect(options.current()).toBe(true); sent.push(report); return { ok: true }; });
     const loadSource = vi.fn(async () => bytes), onChange = vi.fn();
-    const settings = { offer: value, self, publish, loadSource, onChange, current: () => active, canPublish: () => allowed, now: () => clock, uuid: () => uuid(id++) };
-    return { value, source, sent, publish, loadSource, onChange, settings, service: createDirectFileAvailability(settings),
+    const resolvePeer = vi.fn(async () => ({ version: 1, availabilityVersion: 1, principal: self === alice ? bob : alice }));
+    const settings = { offer: value, self, publish, loadSource, resolvePeer, onChange, current: () => active, canPublish: () => allowed, now: () => clock, uuid: () => uuid(id++) };
+    return { value, source, sent, publish, loadSource, resolvePeer, onChange, settings, service: createDirectFileAvailability(settings),
         advance: ms => { clock += ms; }, active: value => { active = value; }, allow: value => { allowed = value; }, sourceCopy: value => { bytes = value; } };
 }
 const lease = (value, overrides = {}) => control(value, 'lease', { available: true, leaseUntil: now + 60000, ...overrides });
@@ -18,6 +19,15 @@ function row(report, self, state = 'submitted') {
     return { scope: directFileScope(self, self === alice ? bob : alice), id: report.eventId, kind: report.kind, text: encodeDirectFileControl(report, { now, allowExpired: true }), state };
 }
 describe('explicit original-sender availability observations', () => {
+    it('requires fresh exact-device availability capability before verifying bytes or creating a report', async () => {
+        for (const peer of [{ version: 1, principal: bob }, { version: 1, availabilityVersion: 2, principal: bob },
+            { version: 1, availabilityVersion: 1, principal: { ...bob, deviceId: alice.deviceId } }, null]) {
+            const h = await fixture(); h.resolvePeer.mockResolvedValue(peer);
+            expect(await h.service.update()).toMatchObject({ reason: 'availability_unsupported' });
+            expect(h.loadSource).not.toHaveBeenCalled(); expect(h.publish).not.toHaveBeenCalled();
+            expect(h.service.snapshot().availabilityPending).toBe(false);
+        }
+    });
     it('bounds original-sender reports across reload without consuming another control or changing the file', async () => {
         const h = await fixture(), reports = Array.from({ length: DIRECT_SOURCE_REPORT_LIMIT }, (_, index) => row(lease(h.value, { eventId: uuid(1000 + index) }), alice));
         h.service.restore({ outgoing: reports }); h.advance(60000);
@@ -97,7 +107,7 @@ describe('explicit original-sender availability observations', () => {
     it('fences account and view replacement during hashing and during protected publication', async () => {
         const h = await fixture(); let release, active = true;
         h.loadSource.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
-        const checking = h.service.update({ current: () => active }); active = false; release(h.source);
+        const checking = h.service.update({ current: () => active }); await vi.waitFor(() => expect(release).toBeTypeOf('function')); active = false; release(h.source);
         expect(await checking).toMatchObject({ reason: 'context_changed' }); expect(h.publish).not.toHaveBeenCalled();
         const other = await fixture(); other.publish.mockImplementationOnce(async () => { other.active(false); return { ok: true }; });
         expect(await other.service.update()).toMatchObject({ reason: 'context_changed' }); expect(other.service.snapshot().sourceStatus).toBe('unknown');

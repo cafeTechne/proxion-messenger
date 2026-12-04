@@ -250,6 +250,13 @@ not a delivery receipt or a promise that a device remains online. Expiry becomes
 unknown. Receiving or checking a report never opens a connection, accepts a file,
 consumes a reconnect attempt or changes a pending receipt/cancellation owner.
 
+Both clients advertise `direct_file_availability_v: 1` alongside enabled
+`direct_file_v: 1`. Before checking bytes or admitting a report, the sender freshly
+verifies the exact peer device's capability. The protected transport rechecks it
+before encryption. Older clients keep ordinary offers and transfers but do not
+receive new reports: their partial lease UI could otherwise retain an expired
+waiting-source state. A capability advertises software support, not online status.
+
 The action is explicit. There is no timer-driven publication or background source
 catalog. Repeated checks with an unchanged fresh report reuse it without another
 control. Changed reports get monotone timestamps and fresh event IDs; stale replay

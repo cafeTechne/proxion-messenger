@@ -7317,6 +7317,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 journal_busy: 'directFiles.journalBusy', archive_full: 'directFiles.archiveFull',
                 availability_expired: 'directFiles.availabilityExpired',
                 availability_limit: 'directFiles.availabilityLimit',
+                availability_unsupported: 'directFiles.availabilityUnsupported',
                 checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed',
                 resume_unsupported: 'directFiles.resumeUnsupported', resume_limit: 'directFiles.resumeLimit', resume_failed: 'directFiles.resumeFailed',
                 prefix_changed: 'directFiles.resumeChanged' };
@@ -10017,7 +10018,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     const resolveDirectPeer = async peer => {
                         const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root, { fresh: true });
                         if (signer?.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return null;
-                        return { version: 1, resumeVersion: signer.direct_file_resume_v, principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
+                        return { version: 1, resumeVersion: signer.direct_file_resume_v, availabilityVersion: signer.direct_file_availability_v,
+                            principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
                     };
                     _browserDirectControls = createDirectFileDmTransport({
                         getContext: directContext, store: directStore,
@@ -10182,7 +10184,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // verify our DMs really came from us.
                     _refreshDirectFileCapability = () => {
                         if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFilePreview && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
-                            directFileResumeVersion: 1 }).catch(() => {});
+                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1 }).catch(() => {});
                     };
                     _refreshDirectFileCapability();
                     _podDmEngine = webDm;

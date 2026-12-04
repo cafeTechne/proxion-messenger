@@ -50,7 +50,7 @@ async function fixture(self = alice, { PC = class {} } = {}) {
     const onMessage = vi.fn(), onOffer = vi.fn();
     const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled }),
         store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer,
-        resolvePeer: async peerWebId => ({ version: peerVersion, resumeVersion: 1, principal: peerWebId === bob.webId ? bob : alice }) });
+        resolvePeer: async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice }) });
     live.push(service);
     async function incoming(control) {
         const row = await store.receiveControl(encodeDirectFileControl(control, { now }), { self, authenticatedFrom: control.from, receiveId: 'a'.repeat(64) });
@@ -119,7 +119,7 @@ describe('application source availability', () => {
         h.sessions[0].emit({ phase: 'waiting-peer' }); let release, active = true;
         h.history.get.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
         const reporting = h.service.action(sent.transferId, 'availability', { current: () => active });
-        active = false; release(null); expect((await reporting).reason).toBe('context_changed'); expect(h.sent).toHaveLength(1);
+        await vi.waitFor(() => expect(release).toBeTypeOf('function')); active = false; release(null); expect((await reporting).reason).toBe('context_changed'); expect(h.sent).toHaveLength(1);
     });
 });
 describe('application journal cleanup ownership', () => {

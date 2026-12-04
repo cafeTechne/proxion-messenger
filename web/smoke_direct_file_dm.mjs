@@ -86,7 +86,7 @@ try {
             if (!doc?.signer) throw Error('Own signer not published');
             // The fixture installs the session owner below. Ordinary clients do
             // not advertise this capability before their offer UI is ready.
-            if (!await podPublishSigner(doc.signer, null, { directFileVersion: 1, directFileResumeVersion: 1, requirePublic: true })) throw Error('Could not publish fixture capability');
+            if (!await podPublishSigner(doc.signer, null, { directFileVersion: 1, directFileResumeVersion: 1, directFileAvailabilityVersion: 1, requirePublic: true })) throw Error('Could not publish fixture capability');
             return { webId, deviceId: doc.signer };
         });
     }
@@ -108,6 +108,11 @@ try {
                 verifyLeaseSource: (control, context) => probe.availability.verifySource(control, context.current) });
             probe.ensureAvailability = () => probe.availability ||= createDirectFileAvailability({ offer: probe.offer, self, current,
                 canPublish: () => probe.session?.snapshot().role === 'sender' && probe.session.snapshot().phase === 'waiting-peer',
+                resolvePeer: async () => {
+                    const { podFetchPeerSigner } = await import('./pod.js'), { peerPodRootFromWebId } = await import('./webdm.js');
+                    const signer = await podFetchPeerSigner(peerPodRootFromWebId(peer.webId), { fresh: true });
+                    return { version: signer?.direct_file_v, availabilityVersion: signer?.direct_file_availability_v, principal: { webId: peer.webId, deviceId: signer?.signer } };
+                },
                 loadSource: async ({ current: active }) => (await store.source(scope, probe.offer.transferId, active))?.blob,
                 publish: outbox.publish });
             probe.makeSession = (offer, resume = null, live = current) => createDirectFileSession({ offer, self, authenticatedFrom: offer.from, current: () => current() && live(), resume,

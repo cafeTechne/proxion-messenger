@@ -1363,5 +1363,6 @@
   "directFiles.availabilityPending": "El aviso del origen está pendiente de confirmación.",
   "directFiles.availabilityExpired": "Ese aviso ha caducado. Comprueba el origen de nuevo para crear un aviso actualizado.",
   "directFiles.availabilityLimit": "Este archivo ha alcanzado su límite de avisos del origen. Sus acciones existentes para aceptar y reanudar siguen disponibles.",
-  "directFiles.resumeSourceMissing": "El último intento de reanudación no pudo verificar el origen."
+  "directFiles.resumeSourceMissing": "El último intento de reanudación no pudo verificar el origen.",
+  "directFiles.availabilityUnsupported": "No se pudo confirmar que este contacto admite avisos del origen. Vuelve a intentarlo cuando ambos clientes estén conectados y actualizados."
 }

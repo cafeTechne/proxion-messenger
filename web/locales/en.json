@@ -1362,5 +1362,6 @@
   "directFiles.availabilityPending": "The source update is awaiting confirmation.",
   "directFiles.availabilityExpired": "That source update expired. Check the source again to create a fresh report.",
   "directFiles.availabilityLimit": "This file has reached its source-update limit. Its existing Accept and Resume actions remain available.",
-  "directFiles.resumeSourceMissing": "The last resume attempt could not verify the source."
+  "directFiles.resumeSourceMissing": "The last resume attempt could not verify the source.",
+  "directFiles.availabilityUnsupported": "Could not confirm that this contact supports source updates. Try again when both clients are online and updated."
 }

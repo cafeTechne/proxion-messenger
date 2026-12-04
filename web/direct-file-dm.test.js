@@ -25,7 +25,7 @@ async function fixture(self = alice) {
         hasPendingDmSend: vi.fn(async (_peer, id) => preparations.has(id)),
     };
     const getContext = () => ({ ready: true, self, epoch, pub });
-    const resolvePeer = vi.fn(async () => ({ version: 1, principal: bob, pub: peerPub }));
+    const resolvePeer = vi.fn(async () => ({ version: 1, availabilityVersion: 1, principal: bob, pub: peerPub }));
     const dropDm = vi.fn(async (frame, options) => { expect(options.requireSigned).toBe(true); expect(options.current()).toBe(true); frames.push(clone(frame)); return true; });
     const options = { getContext, resolvePeer, dropDm, e2e, store, now: () => clock, isPeerAllowed: () => allowed, onError: error => errors.push(error) };
     let transport = createDirectFileDmTransport(options);
@@ -38,6 +38,13 @@ async function fixture(self = alice) {
         restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; }, advance: ms => { clock += ms; } };
 }
 describe('protected direct-file DM publisher', () => {
+    it('refuses source reports to a base-file peer without availability support before advancing encryption', async () => {
+        const h = await fixture(), value = control(h.value, 'lease', { available: false, leaseUntil: now });
+        const text = encodeDirectFileControl(value), scope = directFileScope(alice, bob); await h.store.putControl(scope, text);
+        h.resolvePeer.mockResolvedValue({ version: 1, principal: bob, pub: peerPub });
+        expect((await h.transport.sendProtected({ id: value.eventId, transferId: value.transferId, text, self: alice, peer: bob, current: () => true })).accepted).toBe(false);
+        expect(h.advances()).toBe(0); expect(h.disk.size).toBe(0);
+    });
     it('retains the exact encrypted source report through a lost acknowledgement and reload without advancing keys twice', async () => {
         const h = await fixture(), scope = directFileScope(alice, bob); expect((await h.publisher().publish(h.value)).ok).toBe(true);
         let availability;
@@ -46,6 +53,7 @@ describe('protected direct-file DM publisher', () => {
             sendProtected: request => h.transport.sendProtected(request), authorize: value => availability.authorizes(value),
             verifyLeaseSource: (value, context) => availability.verifySource(value, context.current) });
         const make = () => createDirectFileAvailability({ offer: h.value, self: alice, now: () => now, canPublish: () => true,
+            resolvePeer: h.resolvePeer,
             loadSource: async ({ current }) => (await h.store.source(scope, h.value.transferId, current))?.blob,
             publish: publisher.publish });
         availability = make(); h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });

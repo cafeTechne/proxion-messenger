@@ -5,7 +5,7 @@ import { directFileControl, decodeDirectFileControl, encodeDirectFileControl, di
 import { verifyDirectFile } from './direct-file-frames.js';
 import { DIRECT_SOURCE_REPORT_LIMIT } from './direct-file-db.js';
 
-export function createDirectFileAvailability({ offer, self, publish, loadSource, current = () => true,
+export function createDirectFileAvailability({ offer, self, publish, loadSource, resolvePeer, current = () => true,
     canPublish = () => false, onChange = () => {}, now = Date.now, uuid = () => crypto.randomUUID() }) {
     const sender = sameFilePrincipal(self, offer.from), peer = sender ? offer.to : offer.from, scope = directFileScope(self, peer);
     let latest = null, pending = null, stamp = '', disposed = false, updating = null;
@@ -74,6 +74,10 @@ export function createDirectFileAvailability({ offer, self, publish, loadSource,
         const active = () => live() && sender && canPublish() && callerCurrent();
         const run = (async () => {
             if (!active()) return { ok: false, reason: 'unavailable' };
+            let destination;
+            try { destination = await resolvePeer(peer.webId); } catch { destination = null; }
+            if (!active()) return { ok: false, reason: 'context_changed' };
+            if (destination?.version !== 1 || destination.availabilityVersion !== 1 || !sameFilePrincipal(destination.principal, peer)) return { ok: false, reason: 'availability_unsupported' };
             if (pending && lease(pending)) return transmit(pending, callerCurrent);
             if (retry) return { ok: false, reason: 'availability_expired' };
             const source = await loadSource({ current: active }), available = await verifyDirectFile(source, offer.file, active);

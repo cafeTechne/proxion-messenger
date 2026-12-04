@@ -8,6 +8,11 @@ legacy byte routes. Confirmed journal compaction is implemented in local recover
 original-sender availability uses the existing lease schema. Recipient serving
 and alternate sources remain milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
 
+Source updates additionally require the peer's advertised
+`direct_file_availability_v: 1`, accepted only with `direct_file_v: 1`. The flag
+keeps partial older lease UIs from receiving reports they cannot expire correctly.
+It does not change the version-1 control schema or imply source availability.
+
 ## Payload route audit
 
 | Producer or consumer | Current byte path | Migration requirement |

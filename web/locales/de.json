@@ -1363,5 +1363,6 @@
   "directFiles.availabilityPending": "Die Quellmeldung wartet auf Bestätigung.",
   "directFiles.availabilityExpired": "Diese Quellmeldung ist abgelaufen. Prüfe die Quelle erneut, um eine neue Meldung zu erstellen.",
   "directFiles.availabilityLimit": "Diese Datei hat ihr Limit für Quellmeldungen erreicht. Die vorhandenen Aktionen zum Annehmen und Fortsetzen bleiben verfügbar.",
-  "directFiles.resumeSourceMissing": "Beim letzten Fortsetzungsversuch konnte die Quelle nicht geprüft werden."
+  "directFiles.resumeSourceMissing": "Beim letzten Fortsetzungsversuch konnte die Quelle nicht geprüft werden.",
+  "directFiles.availabilityUnsupported": "Es konnte nicht bestätigt werden, dass dieser Kontakt Quellmeldungen unterstützt. Versuche es erneut, wenn beide Clients online und aktuell sind."
 }

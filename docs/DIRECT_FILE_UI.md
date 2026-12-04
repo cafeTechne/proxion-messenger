@@ -19,6 +19,9 @@ Use primary Solid browser accounts, local DM history and a browser with WebRTC,
 IndexedDB and the required cryptography. A ready client publishes version 1 on
 its owner-controlled signer document. Disabling local history withdraws that
 advertisement. A new send checks the peer's published version and exact device.
+Source updates separately require `direct_file_availability_v: 1` on the peer's
+current exact device. An older client's ordinary offer/transfer flow remains
+available without source reports.
 An unsupported peer gets an explanation; the prototype does not fall back to
 uploading the new file to a pod.
 
