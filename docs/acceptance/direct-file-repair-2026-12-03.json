@@ -1,0 +1,492 @@
+{
+  "status": "completed_local_substep",
+  "client_date": "2026-12-03",
+  "client_timezone": "America/Detroit",
+  "recorded_at_utc": "2026-12-04T01:50:57.421048+00:00",
+  "product_commit": "bc8cb8d6aef6ebd3358b554ca66f87b4543e221e",
+  "baseline_commit": "80269b776d75aa74dcc6517d08a11d008c678f0e",
+  "frontend_passed": 3980,
+  "frontend_optional_skipped": 70,
+  "added_tests": 43,
+  "required_browser_passed": 37,
+  "required_browser_skipped": 0,
+  "plan": "docs/DIRECT_FILE_TRANSFER_ROADMAP.md",
+  "contract": "docs/DIRECT_FILE_RECOVERY.md",
+  "milestone": 3,
+  "milestone_status": "local_implementation_complete_external_acceptance_open",
+  "completed_substep": "Explicit original-recipient recovery with durable per-request consent, revocation, fresh consumed connections, missing-tail resume and preservation of original message and delivery.",
+  "rollout": {
+    "build_flag": "PROXION_DIRECT_FILES=1",
+    "default_release_route_changed": false,
+    "database_schema_version": 6,
+    "file_limit_bytes": 2097152,
+    "recovery_control_version": 3,
+    "service_worker": "proxion-shell-v404",
+    "required_recovery_capability": "direct_file_recovery_v: 1",
+    "parent_capability_required": "direct_file_v: 1",
+    "grant_lifetime_ms_max": 120000,
+    "requests_per_original_device_pair_max": 4,
+    "active_recovery_slots_per_account_device": 2,
+    "retained_recovery_checkpoints_per_account_device": 8,
+    "retained_request_descriptors_per_account_device": 4096,
+    "automatic_request_or_approval": false,
+    "recipient_serving_implemented": "original DM participant and original device only"
+  },
+  "tests": {
+    "frontend_passed": 3980,
+    "frontend_optional_skipped": 70,
+    "frontend_added": 43,
+    "shuffled_seed": 93714,
+    "required_cases": [
+      {
+        "group": "ui",
+        "case": "smoke_browser.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_protocol.mjs",
+        "status": "passed",
+        "seconds": 2,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_direct_file_session.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_webrtc.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_journey.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_rooms.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_members_scope.mjs",
+        "status": "passed",
+        "seconds": 2,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_voice_channel.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_media_context.mjs",
+        "status": "passed",
+        "seconds": 6,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_reference_controls.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_a11y.mjs",
+        "status": "passed",
+        "seconds": 14,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_keyboard.mjs",
+        "status": "passed",
+        "seconds": 15,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_pseudo.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_firstrun.mjs",
+        "status": "passed",
+        "seconds": 9,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_recovery.mjs",
+        "status": "passed",
+        "seconds": 3,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_sw_update.mjs",
+        "status": "passed",
+        "seconds": 4,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_shell_offline.mjs",
+        "status": "passed",
+        "seconds": 1,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_notification_navigation.mjs",
+        "status": "passed",
+        "seconds": 24,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "ui",
+        "case": "smoke_owner_claim.mjs",
+        "status": "passed",
+        "seconds": 5,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_federation.mjs",
+        "status": "passed",
+        "seconds": 26,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_contact_entry.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_history.mjs",
+        "status": "passed",
+        "seconds": 42,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_dm_reaction.mjs",
+        "status": "passed",
+        "seconds": 51,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_call.mjs",
+        "status": "passed",
+        "seconds": 12,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_pairing.mjs",
+        "status": "passed",
+        "seconds": 7,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_tabs.mjs",
+        "status": "passed",
+        "seconds": 8,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "cross-gateway",
+        "case": "smoke_native_forward.mjs",
+        "status": "passed",
+        "seconds": 56,
+        "evidence": "artifacts/direct-file-repair/browser-regression.log"
+      },
+      {
+        "group": "native-combined",
+        "case": "native-combined",
+        "status": "passed",
+        "seconds": 739,
+        "evidence": "artifacts/direct-file-repair/native-combined.log"
+      },
+      {
+        "group": "native-references",
+        "case": "native-references",
+        "status": "passed",
+        "seconds": 484,
+        "evidence": "artifacts/direct-file-repair/native-references.log"
+      },
+      {
+        "group": "native-transfers",
+        "case": "native-transfers",
+        "status": "passed",
+        "seconds": 331,
+        "evidence": "artifacts/direct-file-repair/native-transfers.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_ui.mjs",
+        "status": "passed",
+        "seconds": 171,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_direct_file_dm.mjs",
+        "status": "passed",
+        "seconds": 38,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_signedin.mjs",
+        "status": "passed",
+        "seconds": 22,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_session.mjs",
+        "status": "passed",
+        "seconds": 41,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_account.mjs",
+        "status": "passed",
+        "seconds": 18,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_cross_mode_call.mjs",
+        "status": "passed",
+        "seconds": 39,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      },
+      {
+        "group": "pod-session",
+        "case": "smoke_web_dm.mjs",
+        "status": "passed",
+        "seconds": 98,
+        "evidence": "artifacts/direct-file-repair/pod-session.log"
+      }
+    ],
+    "required_browser_groups": {
+      "ui": 19,
+      "cross-gateway": 8,
+      "native-combined": 1,
+      "native-references": 1,
+      "native-transfers": 1,
+      "pod-session": 7
+    },
+    "additional_journeys": [
+      {
+        "case": "final-ui",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-repair/final-ui.log",
+        "audited_encrypted_control_posts": 180
+      },
+      {
+        "case": "mobile",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-repair/mobile.log",
+        "audited_encrypted_control_posts": 180
+      },
+      {
+        "case": "acp",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-repair/acp.log",
+        "audited_encrypted_control_posts": 180
+      },
+      {
+        "case": "firefox",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-repair/firefox.log"
+      },
+      {
+        "case": "firefox-acp",
+        "status": "passed",
+        "evidence": "artifacts/direct-file-repair/firefox-acp.log"
+      }
+    ],
+    "checks": [
+      "lint",
+      "check:i18n",
+      "check:contrast",
+      "check:spacing",
+      "check:type",
+      "check:inline-styles",
+      "check:js-colors",
+      "check:authn",
+      "check:solid-sdk",
+      "production web build",
+      "git diff --check"
+    ],
+    "localization": "German, Spanish, French and Ukrainian retain complete key and placeholder coverage; generated pseudo-locale is current. Eleven other draft locales use their documented English fallback.",
+    "final_ownership_guard_verification": "Normal and shuffled full frontend suite plus a complete signed-in UI replay after restoring older recovery owners outside the recent archive window.",
+    "final_save_retry": "Final signed-in UI replay injects file-store quota refusal, exposes Finish saving immediately during the grant and confirms recovery only after local custody succeeds."
+  },
+  "verified_invariants": [
+    "Only the two original DM devices can request and consent to recovery of the exact original offer, manifest and completion receipt.",
+    "A fresh exact-device recovery-capability check precedes admission, and protected transport rechecks support before encryption.",
+    "Authenticated submitted/applied original offer, acceptance and receipt evidence is rechecked transactionally, including cold archives.",
+    "A new request uses a fresh transfer identity; the original transfer stays closed and no replacement original offer, acceptance, message or receipt is published.",
+    "Displayed consent binds the exact request identity and initiating view. No connection opens before durable explicit consent.",
+    "Each granted connection is consumed once before opening; reload does not reopen a consumed grant or autoapprove serving.",
+    "Atomic slot admission, four-attempt accounting, bounded checkpoints and descriptor inventory prevent unbounded active recovery.",
+    "Lost acknowledgements retry the same control ID and frozen encrypted envelope after reload without advancing encryption twice.",
+    "Ordered chunks and cursor commit together; gaps, changed generations and corrupt retained bytes are refused.",
+    "Both endpoints reload after four chunks; a new request and consent resume only the missing tail.",
+    "Stop and local history invalidation stop serving. Late permission after Stop is consumed without reopening or blocking the receive queue.",
+    "A complete verified checkpoint survives history refusal and can be saved locally after permission expires without expired metadata publication.",
+    "The restore transaction preserves latest original caption, edits, author, message ID, delivery and other fields, while rejecting foreign manifests, deletion tombstones and invalid account/history ownership.",
+    "Post-commit deletion is checked before confirming local restoration.",
+    "Schema-five upgrade preserves retained sources, pending controls and archived completion authority.",
+    "Recovery controls and original cards remain separately addressable; recovery summaries do not displace recent originals, and active recovery owners remain reachable outside that window.",
+    "Signed-in browser recovery and reverse Firefox serving use bounded encrypted metadata with no attachment-resource writes or uncaught application errors."
+  ],
+  "bugs_fixed": [
+    "Completed files had no recipient-approved recovery path when the original sender lost its bytes.",
+    "Reusing the ordinary history writer for restoration could overwrite a newer caption; restoration now merges into the latest original record.",
+    "The generic native-file retention check intentionally accepts deletion tombstones for native acknowledgements; recovery now explicitly requires present bytes and cannot claim restoration after deletion.",
+    "A late grant after Stop could otherwise retry a closed descriptor indefinitely; closed recovery exchanges consume it without reopening.",
+    "Full recovered bytes awaiting history storage kept Finish saving disabled while the grant was live; it now retries local commit immediately before confirming recovery.",
+    "Recovery originals could disappear outside the recent-card window; retained recovery references now restore their original card on demand.",
+    "The eligible-recipient reselection predicate now returns an explicit boolean for unsupported roles."
+  ],
+  "corrected_checks": [
+    {
+      "case": "initial extended browser UI journey",
+      "status": "failed_then_corrected_and_replayed",
+      "initial_evidence": "artifacts/direct-file-repair/ui.log",
+      "reason": "The fixture asserted the recovery cursor immediately after navigation, before asynchronous card restoration completed.",
+      "correction": "Wait for the exact original card and its retained recovery cursor on both reloaded endpoints.",
+      "full_case_replays": [
+        "artifacts/direct-file-repair/pod-session.log",
+        "artifacts/direct-file-repair/final-ui.log",
+        "artifacts/direct-file-repair/mobile.log",
+        "artifacts/direct-file-repair/acp.log"
+      ]
+    }
+  ],
+  "fixture_diagnostics": "Firefox local HTTP Solid provider cookie/font diagnostics are retained in raw evidence and separated from application page errors.",
+  "scope_limits": [
+    "The direct composer remains opt-in; default release file routes have not been migrated.",
+    "Recovery is limited to the original two DM devices. Third-party or room source authority is not enabled by a file digest.",
+    "Room distribution and native/linked-device direct-file migration remain in their existing milestones.",
+    "Expired pending controls and prepared encrypted send ownership are retained rather than clearing ratchet state to reclaim capacity.",
+    "Physical iOS/macOS/Linux, live solidcommunity.net and separate-network or relay acceptance remain open.",
+    "Mobile-width browser checks do not establish physical iOS or Safari signoff."
+  ],
+  "next_action": "Proceed with the existing membership-bound Solid room distribution milestone while retaining the opt-in rollout and separate physical-provider/network acceptance gates.",
+  "source_sha256": {
+    "docs/CAPABILITIES.md": "db19599be6fa89428e8a2ad5fc473eae319d78ea6b38dc8bdc9df74239c498f9",
+    "docs/DIRECT_FILE_RECOVERY.md": "1b78c14792f42e8ef472648055d94951034e86de6f8f2f6876989c9fb50a8f7c",
+    "docs/DIRECT_FILE_TRANSFER_ROADMAP.md": "92c41da2645dab0f87c6e32c536632409029b7aea679abbfb6f7b186dbfae026",
+    "docs/DIRECT_FILE_UI.md": "c18c92086601168126dc64ae222c6d86d153de3485b4e0887b82c357a04b4e41",
+    "web/direct-file-db.js": "782b659b78f1871e6fe695967329405b740e63096c5397609bc69d94954974ee",
+    "web/direct-file-dm.js": "f71ae3beee59493a81d5a8322cc655442abf2aa45ce5b6f8aa700c6b44edc043",
+    "web/direct-file-dm.test.js": "9c50c51b547ba3462cb49face16b2cab2fca0289e86055b64ee27462df06ee32",
+    "web/direct-file-frames.js": "e66f52ab7315eb276df9f47616ad82b241c651a88d9c145cb5cb9614078afe1d",
+    "web/direct-file-journal.js": "46b43aa1b6ef0755eec84586db6f00592c456573e824987426e5504be63469d4",
+    "web/direct-file-outbox.js": "edf9cdbadfe98696ce595fcf008cf70ca399870a6ef0828541b1d548e26ccaa4",
+    "web/direct-file-panel.js": "99eae27b5d2592e7474df4e2854f7a17fbcf01830ca66a93ddd4b7e45f19f03e",
+    "web/direct-file-panel.test.js": "38c3411af74ffa27bcdd1c87cc6b2bef967c1a298c9f2351a2e5d3444c5e9229",
+    "web/direct-file-protocol.js": "4adbbc15b92171d5aa8504accd33e75e8cc31e4a58bd732bb43b17127c8e1087",
+    "web/direct-file-repair-protocol.js": "836af07176efe88e60eafca23c5eead7faec9968007a9c8998e96955b6da2269",
+    "web/direct-file-repair-protocol.test.js": "c6a0998c9742e28a459c6416a92e8a7efdd4e0909ee8d2e7c8f6c21a3c8d2f91",
+    "web/direct-file-repair-store.js": "b2fa667bfead7b8982f09256e7f821dc66a8203f0d8e9533203b2af5bceabcde",
+    "web/direct-file-repair-store.test.js": "c65dfabcef1d62a536ba8872a1ffce3ea3eb32520fe61af7df22e5aa3003db12",
+    "web/direct-file-repair.js": "8fa9d7f5144e16ba5e886bea0c0f1abbfcee118f22f601c2042dfc1f47b181e8",
+    "web/direct-file-repair.test.js": "9a107dc36e11bca4a75a8b27f29ea150e96f56fe1c7fad909b4c21c085041f2b",
+    "web/direct-file-session.js": "6bf045993ca1ee2c1ef178ed154b6d3931f93ef30355c7637276de3a603582a4",
+    "web/direct-file-sources.js": "6346eb2d746bdffd948690f796c2d943050edbc262f66b8fade7f7afaefd136f",
+    "web/direct-file-sources.test.js": "357f151edbd8cf329adddd24d91cefaf8da0b30ef3d263acb05b9d3dfe18b19a",
+    "web/direct-file-store.js": "a7099f74cf940662f1c328200f4670b1d915c81eafbdb415dcfadb256a959ee0",
+    "web/direct-files-repair.test.js": "5d512a5fcea16368cd261f8f6442bf08fb853a19b7399b42355eb083c5885b88",
+    "web/direct-files.js": "6dd796047d08b15416a8fe43f5e150d18802afe71bb0dda0a353873127a46cc1",
+    "web/dmhistory-direct-repair.test.js": "85753fbf4d307f8e0234ae723dbc8e178299031805534de4fe2b2deea95d751f",
+    "web/dmhistory.js": "047200e84d2a232c5ae5a38c357eb4e4ef3942c147002e564b971c98bd5bead7",
+    "web/eslint.config.mjs": "6fc9e7e3534ada9749411498bdecf2273af71323404de2b177c15e29be65c6bf",
+    "web/locales/de.json": "b38fe18ea6be9f43ab7ba0c365f557034f138e2202af9738de2924a86c19e0ba",
+    "web/locales/en.json": "cb7a774444aa6b4aa3a3036053d01b6a5f6098b20c89c3cdebbdc090cf7e1257",
+    "web/locales/es.json": "1a12a4bd3eae0096feac42fd6d60733511b876b9b16cd434621cf81acb29e4b7",
+    "web/locales/fr.json": "37792e1aa8e7b22337c154ac852af44ae9ba3b16aea62c09ff795e06393f3de0",
+    "web/locales/qps.json": "c982018020485a25449e6823150143cdbfad9695c9d427fdcf9bdbdc26e78711",
+    "web/locales/uk.json": "99a43e333560cd8ed81bfe57fcaac769d1d4f997567b1da4449562f225590ac9",
+    "web/main.js": "731e62404018be4938004d77d986e911f6ab04dd16748259234e0f31068177c6",
+    "web/package.json": "4d767224357b94ceb99276ccad9d53b618129ba7344e763f2b1d7ab249d0296a",
+    "web/podio.js": "0f9e032ae5f838e3b29782560dd5101149fd530e868f196ea55e7ce931d1e8d1",
+    "web/podio.test.js": "65a1e1971fe511ecb7956e816f6ea9570d48c6de4fe3ae21fff282cbb876919c",
+    "web/scripts/direct-file-repair-fixtures.mjs": "2b846b6e777b89127ba7a276a1c6e7c777ea0154792efda44fbee79eb400a195",
+    "web/smoke_direct_file_dm.mjs": "993447f59c5c5b07e34888889a15913639c1efd70838147cca2d9fab7cd5c4cb",
+    "web/smoke_direct_file_ui.mjs": "f8c24a472794a265c736c62bbcdd9496413c02d06971568022e6df70d3e4471f",
+    "web/sw-cache.test.js": "59eedcabcdd919cf9691eda151fa173c17f31d7e825b348fcd60541a532b2955",
+    "web/sw.js": "1b824bf425bcb5f6a6fe3611bf764178ddd6abe238ea9f6fc47c92b83f6e3b36"
+  },
+  "raw_logs": {
+    "artifacts/direct-file-repair/full-tests.log": "6902436d0e81e1a66dee33af9719d9312afd135fc6208e32bc46df683956abbf",
+    "artifacts/direct-file-repair/shuffled.log": "e19252492fcbe652eb400e0a810163ff1c8f4a0174e4d7202f993c4728990c82",
+    "artifacts/direct-file-repair/focused.log": "b389c41fb555853e1a3aa54d33d6c0107b81c89a373114f838a30411628fb8a9",
+    "artifacts/direct-file-repair/composition.log": "e7b612d816aeff3dd973f590a09e50e2ed74d64cc76f7f0c8868ebafefbaec5e",
+    "artifacts/direct-file-repair/history.log": "6ac67f0f35bad3b6dda7762d667dd6ed31d5f1f63963ce1310c37244760c8559",
+    "artifacts/direct-file-repair/controller.log": "58d80a7afb9086dee284a634c8b00f3c0c6c36f2ebaa8f70fc1da55b11b7fdbf",
+    "artifacts/direct-file-repair/unit.log": "5f08fde74027806695ac1a64157e81babdf71febfa9ab2503f2ed4299f9b8e9d",
+    "artifacts/direct-file-repair/lint.log": "93921aa27bde2a8959e75c2d7590568eb87a75f784d557b0e9b261f691cfc008",
+    "artifacts/direct-file-repair/i18n.log": "f58125e869a1347fc4310ea5b3360b01ebbe86547becdb7ae8aa5c39ae01d775",
+    "artifacts/direct-file-repair/contrast.log": "16379a4e3c75000737567e29c48d28066a942fcd9876a48e7f1a5cc84a88b8b7",
+    "artifacts/direct-file-repair/spacing.log": "9e401c0bbcfd33b7b01ce1ce3e29a3635b050894a6e121a27e502774e85de15d",
+    "artifacts/direct-file-repair/type.log": "e54d0bd73ea1c65656a009fc29e7df52928e92223df5170417be1d5732d87b29",
+    "artifacts/direct-file-repair/inline-styles.log": "e0ee19dbe1da11bd84ca35bab8c8df0f8d13239382a7781707a8cc73bffa5ef8",
+    "artifacts/direct-file-repair/js-colors.log": "1129a574339d6c130d7cbe19a2a202175820346ed07ef8d0c14e20f695569fae",
+    "artifacts/direct-file-repair/authn.log": "28bfa58ed002655ec6d2fef73bfe969bf1ef514dcfe852f06596502102c60152",
+    "artifacts/direct-file-repair/solid-sdk.log": "e06f6b51395bc4a48da20a6e7dfad64739624dbb407222342b45998125eda9d0",
+    "artifacts/direct-file-repair/build.log": "ff080e2265c318aacf7725cf2252f4d1617ad820f99b8a1a378124a0ccb6322a",
+    "artifacts/direct-file-repair/browser-regression.log": "1f1776d38d1fb99a2139c0aff15be3851f95f8d5c3f8065ab989fd36219943af",
+    "artifacts/direct-file-repair/native-combined.log": "dd537fd55be96a61cbb5e3db1d89f541b93100c6b27113865e7853d60c2163c1",
+    "artifacts/direct-file-repair/native-references.log": "87b9cdf411e67d5f93998785a9e7326881112a934cdf0afb4db4a45467ec05af",
+    "artifacts/direct-file-repair/native-transfers.log": "de9ca71e626597dbca8ebb006c9ba366c144f698758b25f645876c872a5624b4",
+    "artifacts/direct-file-repair/pod-session.log": "c5c51d0801917d978388d8d4a1b4a4fb9b4966a4f5e99a24410ec026f17c34b4",
+    "artifacts/direct-file-repair/ui.log": "1a06f2df99521463da1397d52cb1327fecf5593c15f928a13ed2d3878abdeefd",
+    "artifacts/direct-file-repair/final-ui.log": "c754b2d5ec64c6a6b30eaad6922e27cde98c0debd4a0af01d500afb6ef4b3123",
+    "artifacts/direct-file-repair/mobile.log": "c754b2d5ec64c6a6b30eaad6922e27cde98c0debd4a0af01d500afb6ef4b3123",
+    "artifacts/direct-file-repair/acp.log": "c754b2d5ec64c6a6b30eaad6922e27cde98c0debd4a0af01d500afb6ef4b3123",
+    "artifacts/direct-file-repair/firefox.log": "4bb247e7d6f5bbe9d85bfdddf2950378594ab75b936926e0a7d099bd52997a2c",
+    "artifacts/direct-file-repair/firefox-acp.log": "7530022727eb25630df6e9d598de78439e7a9f167f580ef297765d8b318ba282"
+  },
+  "raw_log_archive": {
+    "path": "artifacts/direct-file-repair/raw-logs.tar.gz",
+    "sha256": "29961e91eb1db1a209aaaf1c90a175e3022391a39095ef4dd5fd0f91eab8a000"
+  },
+  "implementation_commits": [
+    "cd9a8c0",
+    "bc8cb8d"
+  ]
+}
