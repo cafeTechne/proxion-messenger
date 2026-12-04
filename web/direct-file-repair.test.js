@@ -108,6 +108,25 @@ describe('explicit recipient file recovery lifecycle', () => {
         expect((await a.service.action('repair-save')).ok).toBe(true); expect(a.sent).toHaveLength(before);
         expect(a.service.snapshot().recoveryPhase).toBe('restored');
     });
+    it('retries full local save immediately during permission and publishes completion only after custody succeeds', async () => {
+        const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1), pair = await approve(h, a, b);
+        a.commitFile.mockResolvedValueOnce(false); sendFile(h, a, pair);
+        await wait(() => a.service.snapshot().recoveryPhase === 'waiting-storage');
+        expect(a.service.snapshot().recoveryBusy).toBe(false);
+        expect(a.sent.some(value => value.kind === 'repair-complete')).toBe(false);
+        expect((await a.service.action('repair-save')).ok).toBe(true);
+        expect(a.service.snapshot().recoveryPhase).toBe('restored');
+        expect(a.sent.filter(value => value.kind === 'repair-complete')).toHaveLength(1);
+        expect(await h.stores[0].repairs.load(h.args(0))).toBeNull();
+    });
+    it('shows an interrupted recovery when history ownership cannot be captured after grant consumption', async () => {
+        const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1), request = await ask(h, a, b);
+        await b.service.action('repair-allow', { requestId: request.eventId });
+        a.service.dispose(); const restored = owner(h, 0, { captureHistory: async () => null });
+        await restored.service.refresh(); await deliver(h, b, restored, 0);
+        expect(restored.pcs).toHaveLength(0); expect(restored.service.snapshot().recoveryPhase).toBe('interrupted');
+        expect(restored.service.snapshot().recoveryBusy).toBe(false);
+    });
     it('withdraws permission immediately when the serving history is cleared', async () => {
         const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1); await approve(h, a, b);
         b.clearHistory(); b.service.tick(); expect(b.pcs[0].closed).toBe(true); expect(b.service.snapshot().recoveryPhase).toBe('interrupted');

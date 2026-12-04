@@ -584,7 +584,18 @@ try {
             return send.call(this, data);
         };
     }, secondRecovery);
+    await a.evaluate(id => {
+        const put = IDBObjectStore.prototype.put;
+        window.restoreRecoveryHistory = () => { IDBObjectStore.prototype.put = put; };
+        IDBObjectStore.prototype.put = function (value, ...args) {
+            if (this.name === 'native_files' && value.message_id === id) throw new DOMException('Injected recovery storage refusal', 'QuotaExceededError');
+            return put.call(this, value, ...args);
+        };
+    }, offer.transferId);
     await clickAction(b, offer.transferId, 'repair-allow'); await b.waitForSelector('#confirm-modal', { visible: true }); await b.click('#confirm-ok');
+    await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryPhase === 'waiting-storage');
+    assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId).sourceAvailable, false);
+    await a.evaluate(() => window.restoreRecoveryHistory()); await clickAction(a, offer.transferId, 'repair-save');
     await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryPhase === 'restored');
     await exactHistory(a, offer);
     assert.equal(await a.evaluate(async id => (await (await import('./dmhistory.js')).dmHistoryGet(id)).content, offer.transferId), 'Edited caption kept during recovery');

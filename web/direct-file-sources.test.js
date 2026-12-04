@@ -27,5 +27,6 @@ describe('verified history sources', () => {
             expect(canReleaseDirectSource({ ...base, ...extra })).toBe(false);
         expect(canReselectDirectSource({ ...base, sourceAvailable: false })).toBe(true);
         expect(canReselectDirectSource({ ...base, role: 'recipient', sourceAvailable: false })).toBe(false);
+        expect(canReselectDirectSource({ ...base, sourceAvailable: false, recoveryCheckpointComplete: true })).toBe(false);
     });
 });

@@ -460,8 +460,13 @@ after Stop, corrupted prefixes, local save failure and older recovery owners
 outside the recent-card window.
 
 The [recipient recovery acceptance](acceptance/direct-file-repair-2026-12-03.json)
-records 41 added tests, 3,978 passing frontend tests in both orders, all 37
+records 43 added tests, 3,980 passing frontend tests in both orders, all 37
 required browser cases, desktop/mobile-width/ACP UI recovery and Firefox reverse
 transport under WAC and ACP. It preserves the initial reload-wait fixture failure
 and the successful complete replay. The opt-in rollout and physical-device,
 provider and separate-network gates remain unchanged.
+
+Finish saving is immediately available after recovery history storage refusal.
+A live grant retries local commit and then its recovery confirmation; an expired
+grant saves only locally. The browser journey injects an actual file-store quota
+refusal and finishes saving before the grant expires.

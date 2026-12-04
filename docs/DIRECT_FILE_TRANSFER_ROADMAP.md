@@ -386,7 +386,7 @@ and normal release route remain unchanged.
 ## Milestone 3 explicit resume checkpoint, December 3, 2026
 
 Explicit missing-tail resume is implemented in `c49986b`, with the final ownership
-guard in `667af88`. Added 41 frontend tests; all 3,880 pass in normal and shuffled order, with 70 optional skips. All 37 required
+guard in `667af88`. Added 43 frontend tests; all 3,880 pass in normal and shuffled order, with 70 optional skips. All 37 required
 browser cases have passing results through the groups and complete native replay.
 The actual composer interrupts one 2 MiB file twice, reloads both endpoints and
 resumes from chunk indices 4 and 7. It verifies exactly the missing byte count,
@@ -428,7 +428,7 @@ and both endpoint reloads require fresh permission. Recovery resumes the retaine
 ordered prefix and preserves the original message, author, current caption,
 edits and delivery record.
 
-Added 41 frontend tests; all 3,978 pass in normal and shuffled order with 70
+Added 43 frontend tests; all 3,980 pass in normal and shuffled order with 70
 optional skips. All 37 required browser cases pass. The signed-in UI journey
 recovers an archived 2 MiB original, cancels an approval dialog, interrupts after
 four chunks, reloads both endpoints and resumes from chunk four under new

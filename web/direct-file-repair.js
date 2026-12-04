@@ -12,7 +12,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
     const requester = sameFilePrincipal(self, offer.from), peer = requester ? offer.to : offer.from, scope = directFileScope(self, peer);
     const supported = typeof captureHistory === 'function' && typeof historyCurrent === 'function' && typeof commitFile === 'function';
     let disposed = false, generation = 0, row = null, request = null, response = null, session = null, pair = null, witness = null;
-    let phase = 'idle', busy = 0, info = null, checkpoint = null, damaged = false, pending = null, refreshing = null;
+    let phase = 'idle', busy = 0, info = null, checkpoint = null, damaged = false, pending = null, refreshing = null, saveCurrent = null;
     const issued = new Map(), owner = () => !disposed && supported && ownerCurrent() && (requester || sameFilePrincipal(self, offer.to));
     const notify = () => { if (owner()) { try { onChange(); } catch { /* Custody is independent of presentation. */ } } };
     const liveGrant = () => owner() && !!response && response.kind === 'repair-grant' && response.expiresAt > now() && !row?.closed;
@@ -81,8 +81,8 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         if (!active() || !consumed.fresh || value.kind !== 'repair-grant') return consumed.fresh;
         row = consumed.row; response = value; pair = directRepairSession(offer, request, response);
         if (!witness) witness = await captureHistory({ current: active });
-        if (!witness || !active()) return false;
-        const token = generation, granted = () => owner() && token === generation && liveGrant() && historyCurrent(witness);
+        if (!witness || !active()) { phase = 'interrupted'; notify(); return false; }
+        const token = generation, granted = () => owner() && token === generation && liveGrant() && historyCurrent(witness) && (!saveCurrent || saveCurrent());
         const originalRequest = request, originalGrant = response, mapping = pair;
         const args = { offer, self, request: originalRequest, grant: originalGrant };
         session = sessionFactory({ offer: mapping.offer, self, authenticatedFrom: mapping.offer.from, current: granted, now, PC, rtcConfiguration,
@@ -182,6 +182,11 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
     async function finish(callerCurrent) {
         const active = () => owner() && callerCurrent();
         if (!requester || !active()) return { ok: false, reason: 'unavailable' };
+        if (session?.snapshot().phase === 'waiting-storage' && liveGrant()) {
+            saveCurrent = callerCurrent;
+            try { return { ok: await session.retryCommit() }; }
+            finally { if (!callerCurrent()) { stop(); phase = 'interrupted'; } saveCurrent = null; notify(); }
+        }
         const saved = await store.repairs.load({ offer, self, current: active });
         if (!saved?.ended) return { ok: false, reason: 'repair_checkpoint_failed' };
         const expected = await captureHistory({ current: active });
@@ -217,7 +222,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         return true;
     }
     function snapshot() {
-        const data = session?.snapshot(), running = !!session && liveGrant() && !data.disposed && !['saved', 'delivered', 'failed', 'cancelled'].includes(data.phase);
+        const data = session?.snapshot(), running = !!session && liveGrant() && !data.disposed && !['saved', 'delivered', 'failed', 'cancelled', 'waiting-storage'].includes(data.phase);
         return { recoveryEligible: !!info, recoveryRequester: requester, recoveryPhase: phase, recoveryBusy: busy > 0 || running,
             recoveryPending: !!pending && pending.expiresAt > now() || !!data?.receiptPending && liveGrant(),
             recoveryRequestLive: !!row && row.id === request?.transferId && request.expiresAt > now() && !row.closed,
@@ -238,7 +243,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
             if (name === 'repair-retry') return await retry(callerCurrent);
             if (name === 'repair-save') return await finish(callerCurrent);
             if (name === 'repair-discard') {
-                if (pending || session && liveGrant() && !session.snapshot().disposed) return { ok: false, reason: 'unavailable' };
+                if (pending || session && liveGrant() && !session.snapshot().disposed && session.snapshot().phase !== 'waiting-storage') return { ok: false, reason: 'unavailable' };
                 const cancelled = await cancel(callerCurrent); if (!cancelled.ok) return cancelled;
                 await store.repairs.drop({ offer, self, current: () => owner() && callerCurrent() }); checkpoint = null; damaged = false; notify(); return { ok: true };
             }

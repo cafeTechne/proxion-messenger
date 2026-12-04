@@ -19,6 +19,6 @@ export function canReleaseDirectSource(item) {
         && (!['saved', 'delivered'].includes(item.phase) || item.historySaved === true);
 }
 export function canReselectDirectSource(item) {
-    return !!(item?.role === 'sender' || item?.recoveryEligible && !item.recoveryRequester) && !item.sourceAvailable && !item.busy && !item.savingHistory
+    return !!(item?.role === 'sender' || item?.recoveryEligible && !item.recoveryRequester) && !item.sourceAvailable && !item.busy && !item.savingHistory && !item.recoveryCheckpointComplete
         && (ended.has(item.phase) || item.phase === 'waiting-peer') && !item.receiptPending && !item.endPending;
 }
