@@ -107,7 +107,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
                 retry: item.receiptPending || item.endPending || item.reconnectPending || item.phase === 'waiting-storage'
                     || item.role === 'sender' && item.phase === 'waiting-peer' && !item.metadataSubmitted,
                 history: item.role === 'sender' && item.delivered && !item.historySaved && item.sourceAvailable !== false,
-                resend: item.role === 'sender' && item.sourceAvailable && ['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(item.phase),
+                resend: !item.newOffersPaused && item.role === 'sender' && item.sourceAvailable && ['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(item.phase),
                 download: item.sourceAvailable,
                 release: canReleaseDirectSource(item),
                 reselect: canReselectDirectSource(item),
@@ -158,7 +158,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
         const stamp = ++version, selected = getPeer();
         usageKey = null;
         if (storage) { storage.hidden = !selected; storage.textContent = t('directFiles.checkingCache'); }
-        if (hint) { hint.hidden = !selected; hint.textContent = t('directFiles.preview'); }
+        if (hint) { hint.hidden = !selected; hint.textContent = t(service.newOffersPaused?.() ? 'directFiles.sendsPaused' : 'directFiles.preview'); }
         if (selected !== peer) { peer = selected; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; }
         if (selected) {
             const ok = await service.restorePeer(selected);

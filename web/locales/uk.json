@@ -1410,5 +1410,6 @@
   "directFiles.recoveryState.waiting-peer": "Очікування співрозмовника",
   "directFiles.recoveryState.waiting-source": "Джерело недоступне",
   "directFiles.recoveryState.failed": "Відновлення перервано",
-  "directFiles.recoveryState.expired": "Дозвіл закінчився"
+  "directFiles.recoveryState.expired": "Дозвіл закінчився",
+  "directFiles.sendsPaused": "Надсилання нових файлів призупинено. Наявні передавання та завантаження залишаються доступними."
 }

@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v404";
+const CACHE = "proxion-shell-v405";
 const SHELL = [
   "./",
   "index.html",
@@ -89,6 +89,7 @@ const SHELL = [
   "direct-file-session.js",
   "direct-file-dm.js",
   "direct-files.js",
+  "browser-dm-file-policy.mjs",
   "direct-file-records.js",
   "direct-file-panel.js",
   "direct-file-sources.js",
@@ -213,7 +214,7 @@ const IS_LOCAL = self.location.hostname === "localhost" ||
 
 // Runtime-cache only same-origin static assets. Never persist authenticated pod
 // GETs or dynamic gateway responses, and keep the cache from growing unbounded.
-const STATIC_ASSET = /\.(?:js|jsonld|css|svg|png|ico|woff2|json|webmanifest)$/;
+const STATIC_ASSET = /\.(?:m?js|jsonld|css|svg|png|ico|woff2|json|webmanifest)$/;
 
 // The page itself must be cached for the worker to be useful offline; the rest
 // is cached one by one, so a single asset that 404s (or a gateway that serves

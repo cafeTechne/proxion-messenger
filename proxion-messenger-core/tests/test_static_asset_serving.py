@@ -33,6 +33,7 @@ def served(tmp_path, monkeypatch):
     (web / "index.html").write_text(
         "<html><head><title>t</title></head><body>" + "<p>hi</p>" * 300 + "</body></html>")
     (web / "main.js").write_bytes(_JS.encode())
+    (web / "policy.mjs").write_bytes(_JS.encode())
     (web / "sw.js").write_text("// sw\n" + "self.x = 1;\n" * 200)
     ws_port, http_port = free_port(), free_port()
     gw = ProxionGateway(AgentState.generate(), {}, {}, GatewayConfig(
@@ -67,6 +68,21 @@ def test_plain_client_gets_identity_body(served):
     r, body = _get(c, "/main.js")
     assert r.getheader("Content-Encoding") is None
     assert body.decode() == _JS
+    c.close()
+
+
+def test_shared_module_asset_is_executable_and_revalidates(served):
+    _, port = served
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    r, body = _get(c, "/policy.mjs")
+    assert r.status == 200
+    assert r.getheader("Content-Type") == "application/javascript; charset=utf-8"
+    assert body.decode() == _JS
+    etag = r.getheader("ETag")
+    assert etag
+    r2, body2 = _get(c, "/policy.mjs", **{"If-None-Match": etag})
+    assert r2.status == 304
+    assert body2 == b""
     c.close()
 
 

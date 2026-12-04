@@ -16,7 +16,7 @@ if (!executable) skipSmoke('No Chromium configured for the direct file UI journe
 const temp = mkdtempSync(join(tmpdir(), 'proxion-direct-ui-'));
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const errors = [], writes = [], identityReads = [];
-let css, served, browser, pages = [], step = 'prototype build';
+let css, served, browser, pages = [], step = 'production default build';
 const row = id => `[data-direct-transfer="${id}"]`;
 async function showSidebar(page) {
     if (await page.evaluate(() => innerWidth <= 768 && !document.getElementById('sidebar').classList.contains('active'))) {
@@ -152,9 +152,14 @@ async function accessible(page) {
     assert.deepEqual(violations, []);
 }
 try {
-    process.env.PROXION_DIRECT_FILES = '1';
+    delete process.env.PROXION_DIRECT_FILES;
     served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true });
     if (!served) skipSmoke('Local HTTPS build unavailable.');
+    const build = JSON.parse(readFileSync(join(served.buildDir, 'build-info.json'), 'utf8'));
+    assert.deepEqual(build.features.browserDmAttachments, { policyVersion: 1, mode: 'direct' });
+    const html = readFileSync(join(served.buildDir, 'index.html'), 'utf8');
+    assert.ok(html.includes('<meta name="proxion-direct-files" content="1">'));
+    assert.ok(!html.includes('name="proxion-legacy-dm-media-fixture"'));
     css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
     if (!css) skipSmoke('Local Solid server unavailable.');
     const stamp = Date.now();
@@ -607,6 +612,45 @@ try {
     await accessible(a); await accessible(b);
     console.log('✓ Explicit recipient permission restores an archived original after both endpoints reload, resumes only missing bytes and preserves the edited caption, original author, delivery and single message');
 
+    step = 'outgoing pause preserves downloads and incoming file protocol';
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryPhase === 'served');
+    const setMode = mode => {
+        const index = join(served.buildDir, 'index.html'), infoPath = join(served.buildDir, 'build-info.json');
+        const html = readFileSync(index, 'utf8').replace(/(<meta name="proxion-direct-files" content=")[01](">)/, '$1' + mode + '$2');
+        writeFileSync(index, html);
+        const info = JSON.parse(readFileSync(infoPath, 'utf8'));
+        info.features.browserDmAttachments.mode = mode === '1' ? 'direct' : 'paused';
+        info.assets['index.html'] = createHash('sha256').update(html).digest('hex');
+        writeFileSync(infoPath, JSON.stringify(info, null, 2) + '\n');
+    };
+    setMode('0'); await a.reload({ waitUntil: 'networkidle2' }); await ready(a); await open(a, bob.webId);
+    await a.waitForFunction(() => window.proxionDirectFiles.newOffersPaused() && document.getElementById('direct-file-hint').textContent.includes('New file sends are paused'));
+    await a.waitForFunction(async peer => await window.proxionDirectFiles.restorePeer(peer), { timeout: 30000 }, bob.webId);
+    await exactHistory(a, offer);
+    const pausedIds = (await items(a, bob.webId)).map(item => item.offer.transferId);
+    const pausedUsage = await a.evaluate(peer => window.proxionDirectFiles.usage(peer), bob.webId);
+    await choose(a, 'paused-new.txt', 'no new source or upload during pause', 'text/plain', false);
+    await a.waitForFunction(() => [...document.querySelectorAll('.toast__msg')].some(el => el.textContent.includes('New file sends are paused')));
+    assert.deepEqual((await items(a, bob.webId)).map(item => item.offer.transferId), pausedIds);
+    assert.equal((await a.evaluate(peer => window.proxionDirectFiles.usage(peer), bob.webId)).count, pausedUsage.count);
+    if ((await b.evaluate(peer => window.proxionDirectFiles.usage(peer), alice.webId)).count >= 10) {
+        const removable = (await items(b, alice.webId)).find(item => item.retainedSource && item.historySaved);
+        assert.ok(removable); await release(b, removable.offer.transferId);
+    }
+    const pauseIncoming = await choose(b, 'during-pause.txt', 'received while outgoing is paused');
+    await receivedOffer(a, bob.webId, pauseIncoming.transferId); await clickAction(a, pauseIncoming.transferId, 'accept');
+    await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === pauseIncoming.transferId)?.phase === 'waiting-storage');
+    const held = (await items(a, bob.webId)).find(item => item.offer.transferId === pauseIncoming.transferId);
+    assert.equal(held.checkpointComplete, true); assert.equal(held.received, false);
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === pauseIncoming.transferId).delivered, false);
+    const localCopy = (await items(a, bob.webId)).find(item => item.retainedSource && item.historySaved && ['saved', 'delivered'].includes(item.phase));
+    assert.ok(localCopy); await release(a, localCopy.offer.transferId); await clickAction(a, pauseIncoming.transferId, 'retry');
+    await delivered(b, a, alice.webId, bob.webId, pauseIncoming.transferId); await exactHistory(a, pauseIncoming);
+    setMode('1'); await a.reload({ waitUntil: 'networkidle2' }); await ready(a); await open(a, bob.webId);
+    await a.waitForFunction(() => !window.proxionDirectFiles.newOffersPaused());
+    await a.waitForFunction(async peer => await window.proxionDirectFiles.restorePeer(peer), { timeout: 30000 }, bob.webId);
+    console.log('✓ Pausing outgoing creation admits no new file or source, preserves existing downloads and still receives an exact file through the advertised protocol; restoring direct mode requires no local-data reset');
+
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);
     await historyPreference(b, false); await closePrivacy(b);
@@ -644,7 +688,7 @@ try {
     }), false);
     assert.deepEqual(errors, []);
     console.log(`✓ ${drops.length} bounded signed/encrypted pod controls, no attachment resource writes, no control bubbles and no uncaught page errors`);
-    console.log('DIRECT FILE UI JOURNEY PASSED: prototype build; default release route remains unchanged');
+    console.log('DIRECT FILE UI JOURNEY PASSED: unconfigured production-default browser DM route; no legacy media fixture');
 } catch (error) {
     console.error(`✗ ${step}:`, error);
     for (const [index, page] of pages.entries()) {

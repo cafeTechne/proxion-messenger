@@ -10,7 +10,7 @@ const live = [];
 afterEach(() => live.splice(0).forEach(service => service.stop()));
 async function fixture(self = alice, { PC = class {} } = {}) {
     const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), sessions = [], records = new Map(), callbacks = [], queue = [];
-    let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now;
+    let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now, sends = true;
     const sent = [], transport = {
         compact: vi.fn((peer, options) => store.journal.compact(self, peer, { ...options, now: clock }).then(result => ({ ok: true, ...result }))),
         sendProtected: vi.fn(async request => { sent.push(request); return { accepted: true, id: request.id }; }),
@@ -48,7 +48,7 @@ async function fixture(self = alice, { PC = class {} } = {}) {
         sessions.push(session); return session;
     }
     const onMessage = vi.fn(), onOffer = vi.fn();
-    const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled }),
+    const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled, sendEnabled: sends }),
         store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer,
         resolvePeer: async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice }) });
     live.push(service);
@@ -57,9 +57,37 @@ async function fixture(self = alice, { PC = class {} } = {}) {
         await store.ready(row.scope, row.id); queue.push({ ...row, control }); await service.drain();
     }
     return { service, store, sessions, records, sent, transport, history, onMessage, onOffer, incoming,
-        epoch: () => { epoch++; }, historyEnabled: value => { enabled = value; }, active: value => { active = value; }, peerVersion: value => { peerVersion = value; }, advance: ms => { clock += ms; } };
+        sendEnabled: value => { sends = value; }, epoch: () => { epoch++; }, historyEnabled: value => { enabled = value; }, active: value => { active = value; }, peerVersion: value => { peerVersion = value; }, advance: ms => { clock += ms; } };
 }
 const file = () => new Blob(['direct bytes stay local'], { type: 'text/plain' });
+describe('outgoing pause preserves file protocol support', () => {
+    it('rejects before reading bytes or reserving any durable source/control while remaining receive-capable', async () => {
+        const h = await fixture(); h.sendEnabled(false); const blob = file(), read = vi.spyOn(blob, 'arrayBuffer');
+        expect(h.service.available()).toBe(true); expect(h.service.newOffersPaused()).toBe(true);
+        expect(await h.service.send(bob.webId, blob, { name: 'paused.txt', mime: 'text/plain' })).toEqual({ ok: false, reason: 'file_sends_paused' });
+        expect(read).not.toHaveBeenCalled(); expect(h.sent).toEqual([]); expect(h.sessions).toEqual([]);
+        expect(await h.store.outgoingTo(alice, bob.webId)).toEqual([]);
+        expect((await h.service.usage(bob.webId)).count).toBe(0);
+    });
+    it('allows exact retry of an admitted offer while preventing Send again from reading a new source', async () => {
+        const h = await fixture();
+        h.transport.sendProtected.mockImplementationOnce(async request => { h.sent.push(request); return { accepted: false, id: request.id }; });
+        const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        expect(sent.ok).toBe(false);
+        h.sendEnabled(false); const original = h.sent[0].text;
+        expect((await h.service.action(sent.transferId, 'retry')).ok).toBe(true); expect(h.sent.at(-1).text).toBe(original);
+        expect(h.sent).toHaveLength(2);
+        h.history.get.mockClear();
+        expect((await h.service.resend(sent.transferId)).reason).toBe('file_sends_paused');
+        expect(h.history.get).not.toHaveBeenCalled();
+        expect(h.service.list(bob.webId)[0].newOffersPaused).toBe(true);
+    });
+    it('continues authenticated incoming offer acceptance while local outgoing creation is paused', async () => {
+        const h = await fixture(bob), value = await offer(); h.sendEnabled(false);
+        await h.incoming(value); expect((await h.service.action(value.transferId, 'accept')).ok).toBe(true);
+        expect(h.sessions[0].accept).toHaveBeenCalledOnce();
+    });
+});
 describe('application source availability', () => {
     it('publishes a checked original-sender observation without a new offer, session or saved message', async () => {
         const h = await fixture(); const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });

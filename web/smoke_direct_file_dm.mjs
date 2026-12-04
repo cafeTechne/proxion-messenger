@@ -16,7 +16,8 @@ const browsers = [], errors = [], writes = [], fixtureWarnings = [];
 let css, served, pages, auditing = false, step = 'build';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 try {
-    served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true });
+    // The probe below owns its sessions; do not compete with the real app owner.
+    served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true, legacyDmMedia: true });
     if (!served) skipSmoke('Local HTTPS build unavailable.');
     css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
     if (!css) skipSmoke('Local Solid server unavailable.');

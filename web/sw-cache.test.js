@@ -60,7 +60,7 @@ describe('service worker fetch handler', () => {
     beforeEach(() => { sw = loadSW(); });
 
     it('bumps the cache name to evict stale caches on upgrade', () => {
-        expect(SRC).toContain('proxion-shell-v404');
+        expect(SRC).toContain('proxion-shell-v405');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 
@@ -84,6 +84,11 @@ describe('service worker fetch handler', () => {
         const { responded } = await dispatch(sw.listeners, { url: ORIGIN + '/main.js' });
         expect(responded).toBe(true);
         expect(sw.puts.map((p) => p.key)).toEqual([ORIGIN + '/main.js']);
+    });
+    it('caches a shared browser/build module after an install-time cache miss', async () => {
+        const url = ORIGIN + '/browser-dm-file-policy.mjs';
+        expect((await dispatch(sw.listeners, { url })).responded).toBe(true);
+        expect(sw.puts.map(row => row.key)).toEqual([url]);
     });
 
     it('does not cache a same-origin non-static GET (unbounded growth guard)', async () => {

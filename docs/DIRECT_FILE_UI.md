@@ -1,19 +1,28 @@
-# Browser DM direct-file prototype
+# Browser DM direct transfers
 
-The opt-in browser build connects the file picker, voice recorder, local GIF tray
-and private forwarding to protected offers and WebRTC data channels. Pods carry
-bounded encrypted control records. Files remain in device storage and travel over
-the data channel. The normal release build retains its existing attachment route.
+The browser default candidate connects the file picker, voice recorder, local
+GIF tray and private forwarding to protected offers and WebRTC data channels.
+Pods carry bounded encrypted control records. Files remain in device storage and
+travel over the data channel. Release and deployed status are recorded in the
+[rollout handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md); a candidate build is not proof
+of production promotion.
 
-## Enable on a test deployment
+## Build and outgoing pause
 
-Build both participants' browser clients with `PROXION_DIRECT_FILES=1`. For a
-separate HTTPS test deployment, set its public base URL as usual:
+A normal static build enables direct browser DM transfers without an environment
+opt-in. Existing `PROXION_DIRECT_FILES=1` build commands remain compatible.
 
 ```sh
-PROXION_DIRECT_FILES=1 PROXION_PUBLIC_APP_URL=https://your-test-host/app/ \
-  node web/scripts/build-web.mjs web /tmp/proxion-direct-preview
+PROXION_PUBLIC_APP_URL=https://your-test-host/app/ \
+  node web/scripts/build-web.mjs web /tmp/proxion-direct-build
 ```
+
+`PROXION_DIRECT_FILES=0` pauses new outgoing offers. It preserves the receive
+protocol, existing transfer cards, verified downloads, admitted metadata retries
+and local save recovery. It does not switch new attachments to pod uploads.
+Any other setting fails the build. Absent, conflicting or malformed runtime
+markers also pause new offers. `build-info.json` records the mode and policy
+version. Desktop/gateway attachment migration remains a separate contract.
 
 Use primary Solid browser accounts, local DM history and a browser with WebRTC,
 IndexedDB and the required cryptography. A ready client publishes version 1 on
@@ -30,7 +39,7 @@ progress resumes under the new connection. **Stop recovery** withdraws the reque
 or permission. Restoring bytes preserves the original message, caption and
 delivery. **Finish saving recovered file** retries a complete local save without
 requiring the other person to retransmit.
-An unsupported peer gets an explanation; the prototype does not fall back to
+An unsupported peer gets an explanation; the browser default does not fall back to
 uploading the new file to a pod.
 
 ## User journey
@@ -90,13 +99,15 @@ creates new connection identities. **Compact transfer journal** confirms explici
 retirement of settled metadata, preserving pending sends, checkpoints, saved files
 and replay evidence. Reload restores recent completed cards; forwarding loads older
 authority on demand. Explicit original-sender availability is implemented;
-recipient serving consent and alternative sources remain milestone 3 work.
+original-recipient recovery uses separately negotiated explicit per-request
+consent and fresh connection identities. Room/native source eligibility remains
+a separate milestone.
 Bounds refuse further admission when full; they do not silently
 evict retained sources. Device storage is not a pod backup.
 
 ## Verification
 
-`npm run smoke:direct-file-ui` builds the prototype and signs two accounts into a
+`npm run smoke:direct-file-ui` builds the unconfigured production default and signs two accounts into a
 temporary Solid server. It uses the actual picker, keyboard acceptance, message
 menu, recorder and GIF tray. It covers exact 2 MiB bytes, decline, cancellation,
 reload, local storage refusal/retry, retained partial bytes, full-file save after

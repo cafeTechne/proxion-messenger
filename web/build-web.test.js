@@ -35,12 +35,11 @@ describe('injectWebHead', () => {
         expect(injectWebHead(once)).toBe(once);
     });
 
-    it('enables the direct-file composer only in an explicit prototype build', () => {
+    it('defaults browser attachments to direct and uses explicit zero for outgoing pause', () => {
         const html = '<head></head>';
-        expect(injectWebHead(html)).not.toContain('proxion-direct-files');
-        const preview = injectWebHead(html, { directFiles: true });
-        expect(preview).toContain('<meta name="proxion-direct-files" content="1">');
-        expect(injectWebHead(preview, { directFiles: true })).toBe(preview);
+        expect(injectWebHead(html)).toContain('<meta name="proxion-direct-files" content="1">');
+        expect(injectWebHead(html, { directFiles: false })).toContain('<meta name="proxion-direct-files" content="0">');
+        expect(injectWebHead(injectWebHead(html))).toBe(injectWebHead(html));
     });
 
     it('CSP restricts default-src to self and allows pod https/wss', () => {
@@ -59,6 +58,32 @@ describe('injectWebHead', () => {
 });
 
 describe('static build output', () => {
+    it.each([undefined, '1', '0'])('builds an actual CLI artifact with a consistent default or configured mode: %s', setting => {
+        const root = mkdtempSync(join(tmpdir(), 'proxion-file-build-')), src = join(root, 'src'), out = join(root, 'out');
+        try {
+            mkdirSync(src); writeFileSync(join(src, 'index.html'), '<head></head><body></body>');
+            const env = { ...process.env }; delete env.PROXION_DIRECT_FILES;
+            if (setting !== undefined) env.PROXION_DIRECT_FILES = setting;
+            execFileSync(process.execPath, [fileURLToPath(new URL('./scripts/build-web.mjs', import.meta.url)), src, out], { env });
+            const html = readFileSync(join(out, 'index.html'), 'utf8'), info = JSON.parse(readFileSync(join(out, 'build-info.json'), 'utf8'));
+            expect(html).toContain('name="proxion-direct-files" content="' + (setting === '0' ? '0' : '1') + '"');
+            expect(html).not.toContain('name="proxion-legacy-dm-media-fixture"');
+            expect(info.features.browserDmAttachments).toEqual({ policyVersion: 1, mode: setting === '0' ? 'paused' : 'direct' });
+            expect(info.assets['index.html']).toBe(createHash('sha256').update(html).digest('hex'));
+        } finally { rmSync(root, { recursive: true, force: true }); }
+    });
+    it('rejects malformed policy before creating or overwriting output', () => {
+        const root = mkdtempSync(join(tmpdir(), 'proxion-file-build-')), src = join(root, 'src'), out = join(root, 'out');
+        try {
+            mkdirSync(src); writeFileSync(join(src, 'index.html'), '<head></head>');
+            const script = fileURLToPath(new URL('./scripts/build-web.mjs', import.meta.url)), env = { ...process.env, PROXION_DIRECT_FILES: 'legacy' };
+            expect(() => execFileSync(process.execPath, [script, src, out], { env, stdio: 'pipe' })).toThrow();
+            expect(existsSync(out)).toBe(false);
+            mkdirSync(out); writeFileSync(join(out, 'index.html'), 'retained build');
+            expect(() => execFileSync(process.execPath, [script, src, out], { env, stdio: 'pipe' })).toThrow();
+            expect(readFileSync(join(out, 'index.html'), 'utf8')).toBe('retained build');
+        } finally { rmSync(root, { recursive: true, force: true }); }
+    });
     it('binds all OIDC client URLs to a custom host and subdirectory', () => {
         const doc = clientDocumentForHost({ scope: 'openid webid', client_id: 'https://old.example/clientid.jsonld' }, 'https://chat.example/messenger/');
         expect(doc.client_id).toBe('https://chat.example/messenger/clientid.jsonld');

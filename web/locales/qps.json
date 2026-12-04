@@ -1394,5 +1394,6 @@
   "directFiles.recoveryState.waiting-peer": "⟦Ŵáíţíñǧ ƒóŕ ŕéçóṽéŕý ρééŕ áéíóúáéíóú⟧",
   "directFiles.recoveryState.waiting-source": "⟦Ŕéçóṽéŕý šóúŕçé úñáṽáíĺáḅĺé áéíóúáéíóúá⟧",
   "directFiles.recoveryState.failed": "⟦Ŕéçóṽéŕý íñţéŕŕúρţéð áéíóúáéí⟧",
-  "directFiles.recoveryState.expired": "⟦Ŕéçóṽéŕý ρéŕɱíššíóñ éẋρíŕéð áéíóúáéíóúá⟧"
+  "directFiles.recoveryState.expired": "⟦Ŕéçóṽéŕý ρéŕɱíššíóñ éẋρíŕéð áéíóúáéíóúá⟧",
+  "directFiles.sendsPaused": "⟦Ñéŵ ƒíĺé šéñðš áŕé ρáúšéð. Éẋíšţíñǧ ţŕáñšƒéŕš áñð ðóŵñĺóáðš ŕéɱáíñ áṽáíĺáḅĺé. áéíóúáéíóúáéíóúáéíóúáéíóúáéíóúá⟧"
 }

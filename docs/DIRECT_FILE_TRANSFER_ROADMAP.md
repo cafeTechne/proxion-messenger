@@ -7,8 +7,10 @@ has local resume, retention, compaction, availability and recipient-approved
 recovery; physical-device and separate-network acceptance remain open.
 The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
 source audit and the boundary to application integration. The current browser
-attachment routes still upload chunks to pods; this roadmap specifies their
-replacement, not an already shipped capability.
+deployed baseline and unsupported modes retain their existing attachment routes.
+The browser-DM default candidate is implemented under
+[round 547](../PLAN_ROUND_547.md); release/deployment state and follow-up gates
+are tracked in the [rollout handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md).
 
 ## Outcome and scope
 
@@ -171,8 +173,10 @@ GIFs and forwarding to the real protected DM adapter. Signed-in WAC and ACP UI
 journeys audit pod writes and transfer exact bytes without pod payload resources.
 Unsupported peers get a visible explanation with no automatic legacy upload.
 
-Keep the prototype opt-in while milestone 3 addresses accepted-session resume,
-source retention and recovery. Unaccepted offers and completed files survive
+Browser-DM default rollout now has separate build-policy, network, compatibility
+and release contracts in [rounds 547-550](../PLAN_ROUND_547.md). Room/native
+migration remains independently specified in [551](../PLAN_ROUND_551.md).
+Unaccepted offers and completed files survive
 reload. Complete received checkpoints can finish saving locally; an interrupted
 recipient can explicitly resume its retained prefix over a fresh connection.
 Normal release builds retain existing composers, legacy reads and prepared sends.

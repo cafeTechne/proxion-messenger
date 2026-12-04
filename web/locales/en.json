@@ -1393,5 +1393,6 @@
   "directFiles.recoveryState.waiting-peer": "Waiting for recovery peer",
   "directFiles.recoveryState.waiting-source": "Recovery source unavailable",
   "directFiles.recoveryState.failed": "Recovery interrupted",
-  "directFiles.recoveryState.expired": "Recovery permission expired"
+  "directFiles.recoveryState.expired": "Recovery permission expired",
+  "directFiles.sendsPaused": "New file sends are paused. Existing transfers and downloads remain available."
 }

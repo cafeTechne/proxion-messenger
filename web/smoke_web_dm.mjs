@@ -86,7 +86,9 @@ async function send(page, text) {
 
 try {
   step = 'serve';
-  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { keepLocalPodCsp: true });
+  // Preserve the old admitted-media/outbox contract independently of the
+  // production-default composer journey in smoke_direct_file_ui.mjs.
+  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { keepLocalPodCsp: true, legacyDmMedia: true });
   if (!served) { await cleanup(); skipSmoke('could not build/serve over https (openssl?).'); }
   ok('built + serving the web app over https');
 

@@ -41,8 +41,10 @@ describe('actual source classification adapter', () => {
     it('offers forwarding while the authenticated direct-file journal is still restoring', () => {
         const message = { message_id: 'direct-file', thread_id: 'ab', from_webid: 'https://bob.example/#me', content: 'voice.webm', sender_verified: true,
             file: { _directHash: 'a'.repeat(64), _directKind: 'voice' } };
-        expect(fixture(message, { _isPodDmView: () => true, _directFilePreview: true, transport: { mode: 'web' }, _browserDirectFiles: { has: () => false } })(message.message_id, view))
+        const dependencies = { _isPodDmView: () => true, _directFileProtocolEnabled: true, _browserDmFileMode: 'direct', transport: { mode: 'web' }, _browserDirectFiles: { has: () => false } };
+        expect(fixture(message, dependencies)(message.message_id, view))
             .toMatchObject({ kind: 'direct-file', digest: 'a'.repeat(64) });
+        expect(fixture(message, { ...dependencies, _browserDmFileMode: 'paused' })(message.message_id, view)).toBeNull();
     });
 });
 describe('direct-file forwarding restoration', () => {

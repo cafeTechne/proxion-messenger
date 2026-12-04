@@ -14,7 +14,7 @@ const HERE = fileURLToPath(new URL('.', import.meta.url));
 const chrome = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(path => path && existsSync(path));
 if (!chrome) skipSmoke('Set PROXION_CHROME to a browser executable.');
 const build = mkdtempSync(join(tmpdir(), 'proxion-offline-shell-'));
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.jsonld': 'application/ld+json',
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.jsonld': 'application/ld+json',
     '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 let browser, server;
 try {
@@ -41,6 +41,7 @@ try {
         if (!navigator.serviceWorker.controller || registration?.installing || registration?.waiting) return false;
         const cache = await caches.open((await caches.keys()).find(name => name.startsWith('proxion-shell-')));
         return !!(await cache.match(new URL('call-preview.js', location.href).href))
+            && !!(await cache.match(new URL('browser-dm-file-policy.mjs', location.href).href))
             && !!(await cache.match(new URL('device-capture.js', location.href).href));
     }, { timeout: 20000, polling: 200 });
     const before = await page.evaluate(() => performance.timeOrigin);
@@ -50,6 +51,7 @@ try {
     assert(await page.evaluate(previous => performance.timeOrigin !== previous && !!navigator.serviceWorker.controller, before));
     assert.equal(await page.evaluate(async () => typeof (await import('./call-preview.js')).createCallPreview), 'function');
     assert.equal(await page.evaluate(async () => typeof (await import('./device-capture.js')).capturePreferredMedia), 'function');
+    assert.equal(await page.evaluate(async () => (await import('./browser-dm-file-policy.mjs')).browserDmFileMode(document)), 'direct');
     assert.deepEqual(errors, []);
     console.log('SMOKE PASSED: real static app and extracted capture modules boot offline with production CSP and HTTP cache disabled');
 } finally {

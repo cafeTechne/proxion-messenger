@@ -315,6 +315,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     async function send(peerWebId, blob, metadata = {}, { current: callerCurrent = () => true, onAdmitted = () => {}, transferId = crypto.randomUUID() } = {}) {
         const ctx = context(), fail = reason => ({ ok: false, reason });
         if (!ctx || !callerCurrent()) return fail('context_changed');
+        if (getContext()?.sendEnabled === false) return fail('file_sends_paused');
         if (!getContext()?.historyEnabled) return fail('history_disabled');
         if (typeof PC !== 'function') return fail('unsupported');
         if (!(blob instanceof Blob) || blob.size > DIRECT_FILE_BYTES) return fail('file_invalid');
@@ -322,7 +323,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const work = sendingPeers.get(peerWebId) || new Set(), token = {}; work.add(token); sendingPeers.set(peerWebId, work);
         try {
             const destination = await resolvePeer(peerWebId);
-            const peer = directFilePrincipal(destination?.principal), current = () => ctx.current() && isPeerAllowed(peerWebId);
+            const peer = directFilePrincipal(destination?.principal), current = () => ctx.current() && isPeerAllowed(peerWebId) && getContext()?.sendEnabled !== false;
             if (!current() || !callerCurrent()) return fail('context_changed');
             if (destination?.version !== 1 || !peer || peer.webId !== peerWebId || peer.webId === ctx.self.webId) return fail('unsupported_peer');
             const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', await blob.arrayBuffer()))].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -434,6 +435,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         } catch { return null; }
     }
     function model(entry) { return { ...entry.state, metadataSubmitted: submittedOffer(entry), historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
+        newOffersPaused: getContext()?.sendEnabled === false,
         retainedSource: entry.retainedSource, archived: !!entry.archived, journalBusy: maintenance.has(entry.peer.webId), busy: entry.busy || maintenance.has(entry.peer.webId) || entry.repair.snapshot().recoveryBusy, savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
         checkpointPresent: entry.session ? entry.state.checkpointPresent === true : !!entry.checkpoint,
         checkpointBytes: entry.session ? entry.state.checkpointBytes || 0 : entry.checkpoint?.bytes || 0,
@@ -515,6 +517,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         finally { if (maintenance.get(peerWebId) === lease) maintenance.delete(peerWebId); notify(); drain().catch(() => {}); }
     }
     async function resend(id, options) {
+        if (getContext()?.sendEnabled === false) return { ok: false, reason: 'file_sends_paused' };
         const entry = entries.get(id);
         if (!validEntry(entry) || entry.state.role !== 'sender' || !['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(entry.state.phase)) return { ok: false, reason: 'unavailable' };
         const source = await readSource(id); if (!source) return { ok: false, reason: 'source_missing' };
@@ -547,7 +550,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null;
         for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); starting = null; journalRevision++; notify();
     }
-    return { start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, available: capable, has: id => entries.has(id),
+    return { start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
             .map(model)
             .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),

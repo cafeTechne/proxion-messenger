@@ -12,6 +12,14 @@ import { createServer as https } from 'https';
 import { createServer as net } from 'net';
 import { tmpdir } from 'os';
 import { join, extname, normalize } from 'path';
+import { createHash } from 'node:crypto';
+
+// Only legacy read/prepared-send compatibility probes use this marker. The
+// normal build cannot select it through PROXION_DIRECT_FILES.
+export function legacyDmMediaFixtureHtml(html) {
+  return html.replace(/\s*<meta\b(?=[^>]*\bname\s*=\s*["'](?:proxion-direct-files|proxion-legacy-dm-media-fixture)["'])[^>]*>/gi, '')
+    .replace(/<head(\s[^>]*)?>/i, tag => tag + '\n    <meta name="proxion-legacy-dm-media-fixture" content="1">');
+}
 
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -41,14 +49,15 @@ export async function makeCert() {
 // Build the web app, inject an https-origin client-id doc (and drop the CSP so an
 // http test pod is reachable), and serve it over https. Returns
 // { origin, server, buildDir } or null if the cert/build fails.
-export async function buildAndServeHttps(webDir, buildWebScript, { keepLocalPodCsp = false } = {}) {
+export async function buildAndServeHttps(webDir, buildWebScript, { keepLocalPodCsp = false, legacyDmMedia = false } = {}) {
   const tls = await makeCert();
   if (!tls) return null;
   const buildDir = mkdtempSync(join(tmpdir(), 'proxion-web-'));
   const built = await new Promise((res) => { const b = spawn(process.execPath, [buildWebScript, webDir, buildDir]); b.on('exit', (c) => res(c === 0)); b.on('error', () => res(false)); });
   if (!built) return null;
   const idxPath = join(buildDir, 'index.html');
-  const builtHtml = readFileSync(idxPath, 'utf8');
+  const originalHtml = readFileSync(idxPath, 'utf8');
+  const builtHtml = legacyDmMedia ? legacyDmMediaFixtureHtml(originalHtml) : originalHtml;
   writeFileSync(idxPath, keepLocalPodCsp
     ? builtHtml.replace("connect-src 'self' https: wss:", "connect-src 'self' https: wss: http://localhost:* ws://localhost:* http://127.0.0.1:* ws://127.0.0.1:*")
     : builtHtml.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''));
@@ -60,6 +69,13 @@ export async function buildAndServeHttps(webDir, buildWebScript, { keepLocalPodC
     redirect_uris: [origin], scope: 'openid profile offline_access webid',
     grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none',
   }));
+  const infoPath = join(buildDir, 'build-info.json');
+  if (existsSync(infoPath)) {
+    const info = JSON.parse(readFileSync(infoPath, 'utf8'));
+    if (legacyDmMedia) info.features.browserDmAttachments.mode = 'legacy-fixture';
+    for (const name of Object.keys(info.assets)) info.assets[name] = createHash('sha256').update(readFileSync(join(buildDir, name))).digest('hex');
+    writeFileSync(infoPath, JSON.stringify(info, null, 2) + '\n');
+  }
   const server = https({ key: tls.key, cert: tls.cert }, (req, rs) => {
     try {
       let p = decodeURIComponent(req.url.split('?')[0]);

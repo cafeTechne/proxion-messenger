@@ -1394,5 +1394,6 @@
   "directFiles.recoveryState.waiting-peer": "Kontakt wird erwartet",
   "directFiles.recoveryState.waiting-source": "Quelldatei nicht verfügbar",
   "directFiles.recoveryState.failed": "Wiederherstellung unterbrochen",
-  "directFiles.recoveryState.expired": "Erlaubnis abgelaufen"
+  "directFiles.recoveryState.expired": "Erlaubnis abgelaufen",
+  "directFiles.sendsPaused": "Neue Dateisendungen sind pausiert. Bestehende Übertragungen und Downloads bleiben verfügbar."
 }

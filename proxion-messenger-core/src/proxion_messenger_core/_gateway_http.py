@@ -3587,6 +3587,7 @@ class HttpEndpointsMixin:
                 _EXT_CT = {
                     '.html': b'text/html; charset=utf-8',
                     '.js':   b'application/javascript; charset=utf-8',
+                    '.mjs':  b'application/javascript; charset=utf-8',
                     '.css':  b'text/css',
                     '.json': b'application/manifest+json',
                     # clientid.jsonld is in the service worker's shell list.

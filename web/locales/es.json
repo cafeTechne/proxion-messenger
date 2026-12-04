@@ -1394,5 +1394,6 @@
   "directFiles.recoveryState.waiting-peer": "Esperando al contacto",
   "directFiles.recoveryState.waiting-source": "Origen no disponible",
   "directFiles.recoveryState.failed": "Recuperación interrumpida",
-  "directFiles.recoveryState.expired": "Permiso caducado"
+  "directFiles.recoveryState.expired": "Permiso caducado",
+  "directFiles.sendsPaused": "Los nuevos envíos de archivos están pausados. Las transferencias y descargas existentes siguen disponibles."
 }

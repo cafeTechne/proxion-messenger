@@ -113,7 +113,8 @@ const waitFor = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, { t
 
 try {
   step = 'serve';
-  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'));
+  // Browser/native payload migration remains a separate compatibility contract.
+  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { legacyDmMedia: true });
   if (!served) { await cleanup(); skipSmoke('could not build/serve over https (openssl?).'); }
 
   step = 'css';

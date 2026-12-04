@@ -1,6 +1,6 @@
 # Local file recovery and retained download progress
 
-These are local substeps of direct-transfer milestone 3. They extend the opt-in
+These are local substeps of direct-transfer milestone 3. They extend the
 [browser composer](DIRECT_FILE_UI.md). Source recovery and durable receive
 checkpoints are implemented. Explicit reconnect now resumes the missing tail of
 a retained prefix. Completed files can also be recovered from the original
@@ -382,7 +382,8 @@ and cleanup even outside that window.
 The version-1 offer/acceptance/receipt schemas are unchanged. Reconnect uses a
 separately versioned metadata extension. Original-sender leases are implemented;
 recipient grants use the separate version-3 exchange. Sparse ranges remain open,
-and the composer remains opt-in.
+and browser-default release progress is tracked in the
+[rollout handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md).
 
 ## Verification
 
