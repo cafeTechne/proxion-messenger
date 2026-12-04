@@ -4,6 +4,7 @@ import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
 import { dmEnvelopeFingerprint } from './dm-receipts.js';
+import { createDirectFileAvailability } from './direct-file-availability.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
 
@@ -37,6 +38,23 @@ async function fixture(self = alice) {
         restart: () => { transport.stop(); transport = createDirectFileDmTransport(options); return transport; }, advance: ms => { clock += ms; } };
 }
 describe('protected direct-file DM publisher', () => {
+    it('retains the exact encrypted source report through a lost acknowledgement and reload without advancing keys twice', async () => {
+        const h = await fixture(), scope = directFileScope(alice, bob); expect((await h.publisher().publish(h.value)).ok).toBe(true);
+        let availability;
+        const publisher = createDirectFileOutbox({ store: h.store, now: () => now,
+            getContext: () => ({ ...h.options.getContext(), peer: bob, peerVersion: 1 }),
+            sendProtected: request => h.transport.sendProtected(request), authorize: value => availability.authorizes(value),
+            verifyLeaseSource: (value, context) => availability.verifySource(value, context.current) });
+        const make = () => createDirectFileAvailability({ offer: h.value, self: alice, now: () => now, canPublish: () => true,
+            loadSource: async ({ current }) => (await h.store.source(scope, h.value.transferId, current))?.blob,
+            publish: publisher.publish });
+        availability = make(); h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });
+        expect((await availability.update()).reason).toBe('metadata_unconfirmed');
+        const report = h.frames[1]; expect(h.disk.size).toBeGreaterThan(0); h.restart(); availability = make();
+        availability.restore({ outgoing: await h.store.outgoingTo(alice, bob.webId) });
+        expect((await availability.update({ retry: true })).ok).toBe(true); expect(h.frames[2]).toEqual(report); expect(h.advances()).toBe(2);
+        await h.transport.sweep(); expect(h.disk.size).toBe(0); expect(JSON.stringify(h.frames)).not.toContain('direct bytes stay local');
+    });
     it('preserves a lost-acknowledgement frozen job during retirement, then frees it only after exact retry and typed commit', async () => {
         const h = await fixture(), scope = directFileScope(alice, bob);
         h.dropDm.mockImplementationOnce(async frame => { h.frames.push(clone(frame)); return false; });

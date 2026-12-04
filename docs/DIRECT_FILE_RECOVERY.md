@@ -235,6 +235,73 @@ local source/history bytes. Summary metadata alone never establishes current fil
 custody. Archive or replay capacity refuses cleanup without evicting pending work
 or older authority; removing a transfer copy does not erase replay evidence.
 
+## Report original-source availability
+
+Before an unfinished offer completes, the original sender can choose **Update
+source availability**. The service verifies a full matching cache or readable
+history copy before reporting availability. A failed or missing verification
+reports that this device could not verify the source; it does not cancel the
+offer or erase bytes. History-only verification consumes no new cache slot.
+
+Reports use the existing version-1 `lease` schema, with the exact original offer,
+transfer, conversation and device principals. Each expires within 60 seconds of
+creation and cannot outlive its offer. An available report is a recent observation,
+not a delivery receipt or a promise that a device remains online. Expiry becomes
+unknown. Receiving or checking a report never opens a connection, accepts a file,
+consumes a reconnect attempt or changes a pending receipt/cancellation owner.
+
+The action is explicit. There is no timer-driven publication or background source
+catalog. Repeated checks with an unchanged fresh report reuse it without another
+control. Changed reports get monotone timestamps and fresh event IDs; stale replay
+cannot replace a newer observation. There are at most 16 reports per exact
+transfer/device-pair scope, enforced by the control-store transaction, so availability
+alone cannot consume the 128-control journal. Existing acceptance, cancellation,
+receipt and reconnect controls retain their own admission rules.
+
+**Retry source update** preserves the original event and encrypted envelope after
+a lost acknowledgement or reload. An expired pending report is never rewritten,
+re-encrypted under its old ID or cleared from cryptographic recovery; a later
+explicit check uses a fresh report within the same budget. Reports restore from
+submitted outgoing controls or authenticated ready/applied incoming controls.
+Unknown pending incoming metadata never establishes source availability.
+
+Account, device, contact and initiating view own publication. The checked source
+is verified again before positive publication, including when the bytes are in
+history rather than the extra transfer cache. Active transfers, history saves,
+pending end/receipt controls, reconnect negotiation and journal maintenance exclude
+the action. Completed, archived, expired or cancelled offers cannot advertise new
+version-1 leases. The UI preserves an already submitted offer's status after a
+missing-source reload and shows previous resume failures as previous attempts.
+
+## Source availability work sequence
+
+1. **Implemented:** connect the existing version-1 sender lease to verified local sources and the
+   offer cards. Use an explicit action, a maximum 60-second report and no periodic
+   pod writes. A report is an observation, not delivery, authorization to serve
+   someone else, or a promise that a browser remains online.
+2. **Implemented:** preserve exact pending publication identity, restore authenticated reports
+   across reload and show expiry as unknown. Keep byte-session state independent
+   so checking availability cannot consume a reconnect attempt or replace a
+   pending receipt/cancellation owner. Verify history-only sources without
+   allocating another cache slot.
+3. **Next:** add recipient serving separately, using an explicit, revocable grant bound to
+   the original offer, verified manifest, source device and intended downloader.
+   A digest alone cannot authorize a third party. Define a versioned request and
+   connection identity and durable consent/revocation before serving bytes.
+   Archived offers remain closed; new serving authority must not reopen an old
+   session or change an original completion receipt.
+   Start with recovery by the other original DM participant. Require a saved
+   original receipt and matching local bytes, then explicit source-device consent
+   for one requester. Persist a new request/grant identity outside the closed
+   transfer journal before advertising it. Use bounded grant lifetime, serving
+   slots and fresh connection generations. Revocation, expiry or account change
+   stops future serving. Restoring bytes must preserve the original message ID,
+   author, edits and completion receipt. Third-party/room eligibility remains in
+   the room membership milestone.
+4. Exercise alternate-source recovery with exact retained prefixes, source loss,
+   consent withdrawal and both endpoint reloads before completing milestone 3.
+   Keep room membership and native migration in their existing milestones.
+
 ## Remaining sequence
 
 1. **Completed locally:** verified history sources, exact-file reselection,
@@ -245,13 +312,14 @@ or older authority; removing a transfer copy does not erase replay evidence.
    missing-tail resume with one original offer, acceptance and saved file.
 4. **Implemented:** bounded control-journal retirement/compaction that preserves unfinished
    prepared sends, ratchet ownership and durable replay evidence.
-5. **Later in this milestone:** explicit source availability and optional recipient
-   serving/failover consent. Physical-device and separate-network acceptance,
+5. **Implemented:** explicit original-sender availability, bounded reports and
+   expiry. **Next:** optional recipient serving/failover consent as described above.
+   Physical-device and separate-network acceptance,
    room distribution and native migration retain their existing roadmap gates.
 
 The version-1 offer/acceptance/receipt schemas are unchanged. Reconnect uses a
-separately versioned metadata extension. Source leases and sparse ranges remain
-open, and the composer remains opt-in.
+separately versioned metadata extension. Original-sender leases are implemented;
+recipient grants and sparse ranges remain open, and the composer remains opt-in.
 
 ## Verification
 

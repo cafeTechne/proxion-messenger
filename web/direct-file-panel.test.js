@@ -34,6 +34,26 @@ function fixture() {
         compact: nodes['direct-file-compact'], storage: nodes['direct-file-storage'], peer: value => { peer = value; } };
 }
 describe('direct-file card ownership and keyboard lifecycle', () => {
+    it('shows explicit availability updates for the source owner and preserves current view fencing', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), role: 'sender', canReportAvailability: true, sourceReportKnown: true, sourceStatus: 'available' }];
+        await h.panel.changed(); h.flush(); expect(h.button('availability').hidden).toBe(false); expect(h.button('retry-availability').hidden).toBe(true);
+        expect(h.root.children[0].children[2].textContent).toContain('directFiles.sourceReportedAvailable');
+        await h.root.click({ target: h.button('availability') }); expect(h.service.action).toHaveBeenCalledWith('one', 'availability', { current: expect.any(Function) });
+        h.data.bob[0].availabilityPending = true; h.panel.refresh(); h.flush();
+        expect(h.button('availability').hidden).toBe(true); expect(h.button('retry-availability').hidden).toBe(false);
+        expect(h.root.children[0].children[2].textContent).toContain('directFiles.availabilityPending');
+        await h.root.click({ target: h.button('retry-availability') }); expect(h.service.action).toHaveBeenLastCalledWith('one', 'retry-availability', { current: expect.any(Function) });
+        h.data.bob[0].availabilityPending = false; h.data.bob[0].availabilityLimited = true; h.panel.refresh(); h.flush();
+        expect(h.button('availability').hidden).toBe(true); expect(h.root.children[0].children[2].textContent).toContain('directFiles.availabilityLimit');
+    });
+    it('shows stale or unavailable source observations without removing explicit recipient acceptance', async () => {
+        const h = fixture(); h.data.bob = [{ ...h.item(), sourceReportKnown: true, sourceStatus: 'unavailable' }];
+        await h.panel.changed(); h.flush(); expect(h.button('accept').hidden).toBe(false); expect(h.button('availability').hidden).toBe(true);
+        expect(h.root.children[0].children[2].textContent).toContain('directFiles.sourceReportedUnavailable');
+        const card = h.root.children[0]; h.data.bob[0].sourceStatus = 'unknown'; h.panel.refresh(); h.flush();
+        expect(h.root.children[0]).toBe(card); expect(h.root.children[0].children[2].textContent).toContain('directFiles.sourceReportExpired');
+        h.data.bob[0].phase = 'saved'; h.panel.refresh(); h.flush(); expect(h.root.children[0].children[2].textContent).not.toContain('directFiles.sourceReport');
+    });
     it('compacts only after explicit confirmation and refreshes journal usage without replacing cards', async () => {
         const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush(); const card = h.root.children[0];
         await h.compact.click(); h.flush(); expect(h.confirmCompact).toHaveBeenCalledOnce(); expect(h.service.compact).toHaveBeenCalledWith('bob', expect.objectContaining({ current: expect.any(Function) }));

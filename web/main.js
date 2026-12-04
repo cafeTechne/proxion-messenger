@@ -7315,6 +7315,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 metadata_unconfirmed: 'directFiles.metadataPending', source_changed: 'directFiles.sourceChanged',
                 source_full: 'directFiles.sourceFull', control_full: 'directFiles.journalFull', unavailable: 'directFiles.actionUnavailable',
                 journal_busy: 'directFiles.journalBusy', archive_full: 'directFiles.archiveFull',
+                availability_expired: 'directFiles.availabilityExpired',
+                availability_limit: 'directFiles.availabilityLimit',
                 checkpoint_full: 'directFiles.checkpointFull', checkpoint_failed: 'directFiles.checkpointFailed',
                 resume_unsupported: 'directFiles.resumeUnsupported', resume_limit: 'directFiles.resumeLimit', resume_failed: 'directFiles.resumeFailed',
                 prefix_changed: 'directFiles.resumeChanged' };

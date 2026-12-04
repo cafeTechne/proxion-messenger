@@ -1,14 +1,25 @@
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { describe, it, expect } from 'vitest';
 import { createDirectFileStore, DIRECT_INBOX_LIMIT, DIRECT_OUTBOX_LIMIT, DIRECT_SOURCE_LIMIT } from './direct-file-store.js';
-import { DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION } from './direct-file-db.js';
+import { DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION, DIRECT_SOURCE_REPORT_LIMIT } from './direct-file-db.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { resetLocalData } from './local-data.js';
 import { createRoomMediaStore } from './room-media.js';
-import { alice, bob, now, uuid, offer } from './scripts/direct-file-fixtures.mjs';
+import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fixtures.mjs';
 const scope = directFileScope(alice, bob), blob = () => new Blob(['direct bytes stay local']);
 
 describe('local direct-file sources and metadata outbox', () => {
+    it('atomically bounds source reports while leaving room for acceptance, cancellation and exact retry', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), value = await offer();
+        const report = index => control(value, 'lease', { eventId: uuid(500 + index), available: true, leaseUntil: now + 60000 });
+        for (let i = 0; i < DIRECT_SOURCE_REPORT_LIMIT - 1; i++) await store.putControl(scope, encodeDirectFileControl(report(i)));
+        const results = await Promise.allSettled([16, 17].map(i => store.putControl(scope, encodeDirectFileControl(report(i)))));
+        expect(results.filter(row => row.status === 'fulfilled')).toHaveLength(1);
+        expect(results.find(row => row.status === 'rejected').reason.code).toBe('availability_limit');
+        expect((await store.putControl(scope, encodeDirectFileControl(report(0)))).state).toBe('pending');
+        await store.putControl(scope, encodeDirectFileControl(control(value, 'cancel', { eventId: uuid(800), reason: 'cancelled' })));
+        expect(await store.outgoingTo(alice, bob.webId)).toHaveLength(DIRECT_SOURCE_REPORT_LIMIT + 1);
+    });
     it('inventories one exact account/device/peer across peer-device rotations without reading another scope', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), value = await offer();
         const rotatedPeer = { ...bob, deviceId: alice.deviceId }, rotatedSelf = { ...alice, deviceId: bob.deviceId };

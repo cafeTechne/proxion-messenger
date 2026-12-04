@@ -1354,5 +1354,14 @@
   "directFiles.compactEmpty": "Aucun transfert terminé ne peut encore être compacté. Le travail en attente est conservé.",
   "directFiles.journalBusy": "Attendez la fin des transferts actifs et des confirmations en attente avant de compacter.",
   "directFiles.archiveFull": "Les archives des transferts terminés sont pleines. Les enregistrements existants et le travail en attente sont conservés.",
-  "directFiles.journalUsage": "Journal : {outgoing} contrôles sortants pour ce contact (128 par paire d’appareils), {incoming} contrôles entrants pour ce compte/appareil (256 maximum). Résumés terminés : {archived}/{archiveLimit}."
+  "directFiles.journalUsage": "Journal : {outgoing} contrôles sortants pour ce contact (128 par paire d’appareils), {incoming} contrôles entrants pour ce compte/appareil (256 maximum). Résumés terminés : {archived}/{archiveLimit}.",
+  "directFiles.updateAvailability": "Actualiser la disponibilité de la source",
+  "directFiles.retryAvailability": "Réessayer la mise à jour de la source",
+  "directFiles.sourceReportedAvailable": "L’expéditeur a récemment vérifié une copie correspondante. Les deux appareils doivent toujours être en ligne.",
+  "directFiles.sourceReportedUnavailable": "L’expéditeur n’a pas pu vérifier de copie locale. Il peut retrouver le fichier original et actualiser à nouveau.",
+  "directFiles.sourceReportExpired": "Le rapport de la source a expiré. Sa disponibilité est inconnue.",
+  "directFiles.availabilityPending": "La mise à jour de la source attend une confirmation.",
+  "directFiles.availabilityExpired": "Cette mise à jour a expiré. Vérifiez à nouveau la source pour créer un nouveau rapport.",
+  "directFiles.availabilityLimit": "Ce fichier a atteint sa limite de mises à jour de la source. Les actions existantes pour accepter et reprendre restent disponibles.",
+  "directFiles.resumeSourceMissing": "La dernière tentative de reprise n’a pas pu vérifier la source."
 }

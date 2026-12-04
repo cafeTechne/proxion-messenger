@@ -60,6 +60,68 @@ async function fixture(self = alice, { PC = class {} } = {}) {
         epoch: () => { epoch++; }, historyEnabled: value => { enabled = value; }, active: value => { active = value; }, peerVersion: value => { peerVersion = value; }, advance: ms => { clock += ms; } };
 }
 const file = () => new Blob(['direct bytes stay local'], { type: 'text/plain' });
+describe('application source availability', () => {
+    it('publishes a checked original-sender observation without a new offer, session or saved message', async () => {
+        const h = await fixture(); const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        const sessions = h.sessions.length; expect((await h.service.action(sent.transferId, 'availability')).ok).toBe(true);
+        const report = decodeDirectFileControl(h.sent.at(-1).text);
+        expect(report).toMatchObject({ kind: 'lease', available: true, transferId: sent.transferId });
+        expect(h.sent.filter(row => decodeDirectFileControl(row.text).kind === 'offer')).toHaveLength(1);
+        expect(h.sessions).toHaveLength(sessions); expect(h.records.size).toBe(0);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ phase: 'waiting-peer', sourceStatus: 'available', delivered: false, canReportAvailability: true });
+        await h.service.action(sent.transferId, 'availability'); expect(h.sent).toHaveLength(2);
+    });
+    it('keeps a submitted offer published after reload with missing source bytes and permits an honest unavailable report', async () => {
+        const h = await fixture(); const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        await h.store.removeSource(directFileScope(alice, bob), sent.transferId); h.service.stop(); expect(await h.service.restorePeer(bob.webId)).toBe(true);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ metadataSubmitted: true, sourceAvailable: false, canReportAvailability: true });
+        expect((await h.service.action(sent.transferId, 'availability')).ok).toBe(true);
+        expect(decodeDirectFileControl(h.sent.at(-1).text)).toMatchObject({ kind: 'lease', available: false });
+        h.service.stop(); await h.service.restorePeer(bob.webId);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ metadataSubmitted: true, sourceStatus: 'unavailable', sourceAvailable: false });
+        expect(h.sent.filter(row => decodeDirectFileControl(row.text).kind === 'offer')).toHaveLength(1);
+    });
+    it('verifies history-only bytes for a positive report without consuming another source slot', async () => {
+        const h = await fixture(); const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' }), value = decodeDirectFileControl(h.sent[0].text);
+        h.records.set(sent.transferId, { message_id: sent.transferId, thread_id: bob.webId, from_webid: alice.webId, e2e: false,
+            file: { filename: value.file.name, mime_type: value.file.mime, size: value.file.size, _directHash: value.file.digest, _directKind: value.file.kind,
+                data_b64: Buffer.from(await file().arrayBuffer()).toString('base64') } });
+        await h.store.removeSource(directFileScope(alice, bob), sent.transferId); h.service.stop(); await h.service.restorePeer(bob.webId);
+        expect((await h.service.action(sent.transferId, 'availability')).ok).toBe(true);
+        expect(decodeDirectFileControl(h.sent.at(-1).text).available).toBe(true); expect((await h.service.usage(bob.webId)).count).toBe(0);
+    });
+    it('restores a pending report and retries its exact metadata identity after a lost acknowledgement', async () => {
+        const h = await fixture(); const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        h.transport.sendProtected.mockImplementationOnce(async request => { h.sent.push(request); return { accepted: false }; });
+        expect((await h.service.action(sent.transferId, 'availability')).reason).toBe('metadata_unconfirmed'); const report = h.sent.at(-1).text;
+        h.service.stop(); await h.service.restorePeer(bob.webId);
+        expect(h.service.list(bob.webId)[0].availabilityPending).toBe(true);
+        expect((await h.service.action(sent.transferId, 'retry-availability')).ok).toBe(true); expect(h.sent.at(-1).text).toBe(report);
+        expect(h.service.list(bob.webId)[0].availabilityPending).toBe(false);
+    });
+    it('keeps reconnect ownership intact when an availability report arrives and treats expiry as unknown', async () => {
+        const h = await checkpointFixture({ complete: false }); await h.service.action(h.value.transferId, 'resume');
+        const request = decodeDirectFileControl(h.sent[0].text), count = h.sessions.length;
+        await h.incoming(control(h.value, 'lease', { eventId: uuid(166), available: true, leaseUntil: now + 60000 }));
+        expect(h.item()).toMatchObject({ sourceStatus: 'available', phase: 'waiting-reconnect', reconnectWaiting: true, checkpointPresent: true });
+        expect(h.sessions).toHaveLength(count); h.advance(60000); expect(h.item().sourceStatus).toBe('unknown');
+        await h.incoming(control(h.value, 'resume-accept', { v: 2, sessionId: request.sessionId, eventId: uuid(167), attempt: request.attempt,
+            resumeEventId: request.eventId, bytes: request.bytes, prefixDigest: request.prefixDigest, expiresAt: request.expiresAt }));
+        expect(h.sessions.at(-1).options.resume).toMatchObject({ request }); expect(h.sessions.at(-1).startResume).toHaveBeenCalledOnce();
+    });
+    it('refuses recipient, live-transfer and closed-transfer publication, and fences a stale initiating view', async () => {
+        const recipient = await fixture(bob), value = await offer(); await recipient.incoming(value);
+        expect((await recipient.service.action(value.transferId, 'availability')).ok).toBe(false); expect(recipient.sent).toHaveLength(0);
+        const h = await fixture(); const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        for (const phase of ['connecting', 'transferring', 'saved', 'delivered', 'cancelled']) {
+            h.sessions[0].emit({ phase }); expect((await h.service.action(sent.transferId, 'availability')).ok).toBe(false);
+        }
+        h.sessions[0].emit({ phase: 'waiting-peer' }); let release, active = true;
+        h.history.get.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+        const reporting = h.service.action(sent.transferId, 'availability', { current: () => active });
+        active = false; release(null); expect((await reporting).reason).toBe('context_changed'); expect(h.sent).toHaveLength(1);
+    });
+});
 describe('application journal cleanup ownership', () => {
     async function ended(h) {
         const sent = await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });

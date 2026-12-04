@@ -203,6 +203,36 @@ try {
     await receivedOffer(b, alice.webId, offer.transferId);
     await accessible(b);
     assert.equal(await b.$(`[id="msg-${offer.transferId}"]`), null, 'An offer alone is not a saved attachment');
+    step = 'explicit source availability, missing-source reload, reselection and real expiry';
+    await clickAction(a, offer.transferId, 'availability');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.sourceStatus === 'available');
+    await a.evaluate(async value => {
+        const { directFileScope } = await import('./direct-file-protocol.js');
+        await (await import('./direct-file-store.js')).createDirectFileStore().removeSource(directFileScope(value.from, value.to), value.transferId);
+    }, offer);
+    await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' })));
+    for (const page of pages) await ready(page); await open(a, bob.webId); await open(b, alice.webId);
+    await a.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .some(item => item.offer.transferId === id && item.canReportAvailability && !item.sourceAvailable), {}, offer.transferId);
+    assert.equal(await a.$eval(row(offer.transferId) + ' [data-direct-action="retry"]', el => el.hidden), true, 'A submitted offer stays submitted when its cache copy is lost');
+    assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.sourceStatus, 'available');
+    await clickAction(a, offer.transferId, 'availability');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.sourceStatus === 'unavailable');
+    await reselect(a, offer.transferId, bytes, 'located-ui-source.txt');
+    await a.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .some(item => item.offer.transferId === id && item.sourceAvailable && !item.busy), {}, offer.transferId);
+    await clickAction(a, offer.transferId, 'availability');
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId)?.sourceStatus === 'available');
+    await b.focus(row(offer.transferId) + ' [data-direct-action="accept"]');
+    await b.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
+        .find(item => item.offer.transferId === id)?.sourceStatus === 'unknown', { timeout: 75000, polling: 500 }, offer.transferId);
+    await b.waitForFunction(id => document.querySelector(`[data-direct-transfer="${id}"] .direct-file-status`)?.textContent.includes('report has expired'), {}, offer.transferId);
+    assert.equal(await b.evaluate(() => document.activeElement?.dataset.directAction), 'accept');
+    const beforeAccept = (await items(b, alice.webId)).find(item => item.offer.transferId === offer.transferId);
+    assert.equal(beforeAccept.sessionId, null); assert.equal(beforeAccept.received, false); assert.equal(beforeAccept.bytes, 0);
+    assert.equal(writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/')).map(w => JSON.parse(w.body)).filter(w => w.message_id === offer.eventId).length, 1);
+    console.log('✓ Explicit source reports survive reload, missing bytes report unavailable, exact reselection repairs the source and real lease expiry becomes unknown without losing Accept focus or starting a download');
+    step = 'file picker, incoming offer, keyboard acceptance and two MiB';
     await privacy(b); await historyPreference(b, false); await closePrivacy(b);
     await clickAction(b, offer.transferId, 'accept'); await b.waitForSelector('#settings-modal', { visible: true });
     assert.equal(await b.$eval('#settings-dm-history-toggle', el => el.checked), false);

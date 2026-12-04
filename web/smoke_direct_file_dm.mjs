@@ -97,13 +97,19 @@ try {
             const protocol = await import('./direct-file-protocol.js'), { createDirectFileStore } = await import('./direct-file-store.js');
             const { createDirectFileOutbox } = await import('./direct-file-outbox.js'), { createDirectFileSession } = await import('./direct-file-session.js');
             const { createDirectFileReconnect } = await import('./direct-file-reconnect.js');
+            const { createDirectFileAvailability } = await import('./direct-file-availability.js');
             const auth = await import('./auth.js'), history = await import('./dmhistory.js');
             const store = createDirectFileStore(), epoch = auth.authContext().epoch;
             const current = () => epoch === auth.authContext().epoch && auth.solidSession.info.webId === self.webId;
             const scope = protocol.directFileScope(self, peer), probe = window.dmFileProbe = { self, peer, store, scope, offer: value, refuseStorage, commits: 0 };
             const controls = window.proxionDirectFileControls;
             const outbox = probe.outbox = createDirectFileOutbox({ store, getContext: () => ({ self, peer, epoch, ready: current(), peerVersion: 1 }),
-                sendProtected: controls.sendProtected, authorize: control => probe.session?.authorizes(control) || probe.reconnect?.authorizes(control) });
+                sendProtected: controls.sendProtected, authorize: control => probe.session?.authorizes(control) || probe.reconnect?.authorizes(control) || probe.availability?.authorizes(control),
+                verifyLeaseSource: (control, context) => probe.availability.verifySource(control, context.current) });
+            probe.ensureAvailability = () => probe.availability ||= createDirectFileAvailability({ offer: probe.offer, self, current,
+                canPublish: () => probe.session?.snapshot().role === 'sender' && probe.session.snapshot().phase === 'waiting-peer',
+                loadSource: async ({ current: active }) => (await store.source(scope, probe.offer.transferId, active))?.blob,
+                publish: outbox.publish });
             probe.makeSession = (offer, resume = null, live = current) => createDirectFileSession({ offer, self, authenticatedFrom: offer.from, current: () => current() && live(), resume,
                 rtcConfiguration: { iceServers: [] }, publish: outbox.publish, journal: store.checkpoints,
                 loadSource: async ({ current: active }) => (await store.source(scope, offer.transferId, active))?.blob,
@@ -129,7 +135,9 @@ try {
                 installSession: (resume, active) => { probe.session = probe.makeSession(probe.offer, resume, active); return probe.session; },
                 onStatus: phase => { probe.resumeStatus = phase; } });
             if (value && !resumeOnly) probe.session = probe.makeSession(value);
+            if (value) probe.ensureAvailability().restore({ outgoing: await store.outgoingTo(self, peer.webId), incoming: await store.incoming(self) });
             probe.drain = () => controls.drain(async (control, from) => {
+                if (control.kind === 'lease' && probe.offer) { probe.ensureAvailability().receive(control, from); return true; }
                 if (control.v === 2 && probe.offer) return probe.ensureReconnect().receive(control, from);
                 if (control.kind === 'offer' && !probe.session) { probe.offer = control; probe.session = probe.makeSession(control); return true; }
                 if (!probe.session || control.transferId !== probe.offer.transferId) return false;
@@ -142,7 +150,8 @@ try {
         const until = Date.now() + timeout;
         while (Date.now() < until) {
             await Promise.all(pages.map(page => page.evaluate(async () => { await window.proxionWebDm.drainOnce(); await window.dmFileProbe.drain(); })));
-            const states = await Promise.all(pages.map(page => page.evaluate(() => window.dmFileProbe.session?.snapshot() || null)));
+            const states = await Promise.all(pages.map(page => page.evaluate(() => window.dmFileProbe.session
+                ? { ...window.dmFileProbe.session.snapshot(), ...window.dmFileProbe.availability?.snapshot() } : null)));
             if (predicate(states)) return states;
             await sleep(50);
         }
@@ -190,6 +199,25 @@ try {
     assert.equal((await pages[0].evaluate(id => window.dmFileProbe.outbox.retry(id), offer.eventId)).ok, true);
     const offerCopies = writes.filter(row => row.method === 'POST' && row.url.includes('/dm-inbox/') && row.body).map(row => JSON.parse(row.body)).filter(row => row.message_id === offer.eventId);
     assert.equal(offerCopies.length, 2); assert.deepEqual(offerCopies[0], offerCopies[1]);
+    step = 'source availability lost acknowledgement and reload';
+    await pages[0].evaluate(async () => {
+        const { solidSession } = await import('./auth.js'), prior = solidSession.fetch.bind(solidSession); let lose = true;
+        solidSession.fetch = async (url, options) => {
+            const response = await prior(url, options);
+            if (lose && options?.method === 'POST' && String(url).includes('/proxion/dm-inbox/')) { lose = false; return new Response(null, { status: 503 }); }
+            return response;
+        };
+    });
+    assert.equal((await pages[0].evaluate(() => window.dmFileProbe.ensureAvailability().update())).ok, false);
+    const reportId = await pages[0].evaluate(() => window.dmFileProbe.availability.snapshot().availabilityEventId);
+    let reportStates = await pumpUntil(values => values[1]?.sourceStatus === 'available');
+    assert.equal(reportStates[1].sessionId, null); assert.equal(reportStates[1].received, false);
+    await pages[0].reload({ waitUntil: 'networkidle2' }); await identity(pages[0]); await install(pages[0], identities[0], identities[1], offer);
+    assert.equal((await pages[0].evaluate(() => window.dmFileProbe.availability.update({ retry: true }))).ok, true);
+    const reportCopies = writes.filter(row => row.method === 'POST' && row.url.includes('/dm-inbox/') && row.body).map(row => JSON.parse(row.body)).filter(row => row.message_id === reportId);
+    assert.equal(reportCopies.length, 2); assert.deepEqual(reportCopies[0], reportCopies[1]);
+    console.log('✓ Authenticated source availability reaches the recipient without accepting the file; sender reload retries the exact lost-acknowledgement encrypted report');
+    step = 'lost real pod acknowledgement and sender reload';
     assert.equal(await pages[1].evaluate(() => window.dmFileProbe.session.accept()), true);
     await pumpUntil(states => states[0]?.delivered && states[1]?.received); await checkHistory(offer);
     console.log('✓ Two signed-in accounts exchange authenticated encrypted DM controls; sender reload preserves the exact lost-ACK envelope and the full 2 MiB file travels over a data channel');

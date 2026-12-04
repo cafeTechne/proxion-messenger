@@ -15,6 +15,29 @@ async function fixture({ retain = true } = {}) {
     return { store, value, scope, context, sendProtected, options, outbox: createDirectFileOutbox(options), advance: time => { clock = time; } };
 }
 describe('metadata-only protected control publication', () => {
+    it('allows a verified history-only lease without allocating a source slot and still requires exact authorization', async () => {
+        const h = await fixture({ retain: false }), report = control(h.value, 'lease', { available: true, leaseUntil: now + 60000 });
+        const verifyLeaseSource = vi.fn(async () => true);
+        const publisher = createDirectFileOutbox({ ...h.options, authorize: () => true, verifyLeaseSource });
+        expect((await publisher.publish(report)).ok).toBe(true); expect(verifyLeaseSource).toHaveBeenCalledOnce();
+        expect(await h.store.source(h.scope, h.value.transferId)).toBe(null);
+        const refused = createDirectFileOutbox({ ...h.options, verifyLeaseSource });
+        expect((await refused.publish({ ...report, eventId: uuid(90) })).reason).toBe('not_authorized');
+        expect(verifyLeaseSource).toHaveBeenCalledOnce();
+    });
+    it('refuses a positive lease when its source verification fails before persistence or transport', async () => {
+        const h = await fixture(), report = control(h.value, 'lease', { available: true, leaseUntil: now + 60000 });
+        const publisher = createDirectFileOutbox({ ...h.options, authorize: () => true, verifyLeaseSource: async () => false });
+        expect((await publisher.publish(report)).reason).toBe('source_unavailable'); expect(h.sendProtected).not.toHaveBeenCalled();
+        expect(await h.store.control(h.scope, report.eventId)).toBe(null);
+    });
+    it('fences a caller view while verifying a source or retaining its typed intent', async () => {
+        const h = await fixture(), report = control(h.value, 'lease', { available: true, leaseUntil: now + 60000 }); let active = true;
+        const publisher = createDirectFileOutbox({ ...h.options, authorize: () => true,
+            verifyLeaseSource: async () => { active = false; return true; } });
+        expect((await publisher.publish(report, { current: () => active })).reason).toBe('context_changed');
+        expect(h.sendProtected).not.toHaveBeenCalled(); expect(await h.store.control(h.scope, report.eventId)).toBe(null);
+    });
     it('requires explicit peer protocol support before any offer publication', async () => {
         const h = await fixture(); h.context.peerVersion = undefined;
         expect((await h.outbox.publish(h.value)).ok).toBe(false); expect(h.sendProtected).not.toHaveBeenCalled();

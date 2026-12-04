@@ -1354,5 +1354,14 @@
   "directFiles.compactEmpty": "Aún no hay registros finalizados que se puedan compactar. Se conserva el trabajo pendiente.",
   "directFiles.journalBusy": "Espera a que terminen las transferencias activas y las confirmaciones pendientes antes de compactar.",
   "directFiles.archiveFull": "El archivo de transferencias finalizadas está lleno. Se conservan los registros existentes y el trabajo pendiente.",
-  "directFiles.journalUsage": "Registro: {outgoing} controles salientes para este contacto (128 por par de dispositivos), {incoming} controles entrantes para esta cuenta/dispositivo (máximo 256). Resúmenes finalizados: {archived}/{archiveLimit}."
+  "directFiles.journalUsage": "Registro: {outgoing} controles salientes para este contacto (128 por par de dispositivos), {incoming} controles entrantes para esta cuenta/dispositivo (máximo 256). Resúmenes finalizados: {archived}/{archiveLimit}.",
+  "directFiles.updateAvailability": "Actualizar disponibilidad del origen",
+  "directFiles.retryAvailability": "Reintentar aviso del origen",
+  "directFiles.sourceReportedAvailable": "El remitente verificó recientemente una copia coincidente. Ambos dispositivos deben estar conectados.",
+  "directFiles.sourceReportedUnavailable": "El remitente no pudo verificar una copia local. Puede localizar el archivo original y actualizar de nuevo.",
+  "directFiles.sourceReportExpired": "El aviso del origen ha caducado. Se desconoce la disponibilidad.",
+  "directFiles.availabilityPending": "El aviso del origen está pendiente de confirmación.",
+  "directFiles.availabilityExpired": "Ese aviso ha caducado. Comprueba el origen de nuevo para crear un aviso actualizado.",
+  "directFiles.availabilityLimit": "Este archivo ha alcanzado su límite de avisos del origen. Sus acciones existentes para aceptar y reanudar siguen disponibles.",
+  "directFiles.resumeSourceMissing": "El último intento de reanudación no pudo verificar el origen."
 }

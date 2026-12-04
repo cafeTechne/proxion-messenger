@@ -91,6 +91,13 @@ submission commits. Archived authenticated replay crosses receive recovery witho
 recreating a hot inbox row or notifying a new session owner. Sources and local
 history are preserved.
 
+The availability helper uses the existing protected lease route. Positive reports
+require exact source verification, including verified history-only copies without
+an extra cache allocation. The publisher fences the initiating view through source
+verification, typed admission and transport submission. Reports remain distinct
+from byte-session state, acceptance and delivery. Lost acknowledgements and reload
+retry the original frozen encrypted report; expired pending work stays retained.
+
 The direct-file database is now schema version 5. Additive migrations preserve
 earlier sources, controls, inbox records and checkpoints, and retain consumed
 reconnect identities alongside completed summaries and replay fingerprints.

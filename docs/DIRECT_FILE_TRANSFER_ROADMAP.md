@@ -185,7 +185,11 @@ files awaiting local save. Quotas, explicit discard and damaged-cursor cleanup
 preserve separate control authority. Explicit authenticated reconnect now sends
 only the missing tail while preserving the original offer and accepted session.
 Explicit journal compaction now preserves completed authority, replay evidence,
-prepared sends, checkpoints and local files. Continue with source availability.
+prepared sends, checkpoints and local files. Original senders can explicitly
+report verified source availability with a bounded 60-second lease. Reports
+restore across reload, expire to unknown and never imply file acceptance or
+continued browser uptime. Continue with explicit recipient serving consent and
+alternate-source recovery.
 
 - [x] Persist source ownership, verified receive prefixes and receipts. Define quota,
   eviction and file-reselection behavior for each supported browser.

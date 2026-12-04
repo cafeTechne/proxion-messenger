@@ -3,7 +3,7 @@
 import { directFileId, directFilePrincipal, directFileManifest, decodeDirectFileControl, directFileScope, sameFilePrincipal } from './direct-file-protocol.js';
 import { isBlockedMagic } from './e2e-secondary.js';
 
-import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
+import { directFileTransaction, DIRECT_CONTROL_LIMIT, DIRECT_SOURCE_REPORT_LIMIT } from './direct-file-db.js';
 import { createDirectFileCheckpoints } from './direct-file-checkpoints.js';
 import { createDirectFileRounds } from './direct-file-rounds.js';
 import { createDirectFileJournal, directJournalAdmission, directControlDigest } from './direct-file-journal.js';
@@ -38,6 +38,8 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
         if (existing && identity(existing) !== identity(row)) throw Error('Direct file identity already retained');
         if (table === 'controls' && row.kind === 'offer' && rows.some(item => item.scope === row.scope
             && item.transferId === row.transferId && item.kind === 'offer' && item.id !== row.id)) throw Error('Direct file offer already retained');
+        if (table === 'controls' && row.kind === 'lease' && !existing && rows.filter(item => item.transferId === row.transferId && item.kind === 'lease').length >= DIRECT_SOURCE_REPORT_LIMIT)
+            throw Object.assign(Error('Source report limit reached'), { code: 'availability_limit' });
         if (!existing && rows.length >= limit) {
             const error = Error('Direct file store is full'); error.code = table === 'sources' ? 'source_full' : 'control_full'; throw error;
         }

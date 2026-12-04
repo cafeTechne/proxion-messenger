@@ -2,6 +2,7 @@
 export const DIRECT_FILE_DATABASE = 'proxion-direct-files-v1';
 export const DIRECT_FILE_DB_VERSION = 5;
 export const DIRECT_CONTROL_LIMIT = 128;
+export const DIRECT_SOURCE_REPORT_LIMIT = 16;
 export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
     if (!current() || !dbApi) throw Error('Direct file storage unavailable');
     const db = await new Promise((resolve, reject) => {

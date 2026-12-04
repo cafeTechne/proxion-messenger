@@ -1353,5 +1353,14 @@
   "directFiles.compactEmpty": "No completed transfer records can be compacted yet. Pending work is kept.",
   "directFiles.journalBusy": "Wait for active transfers and pending confirmations before compacting.",
   "directFiles.archiveFull": "The completed-transfer archive is full. Existing records and pending work are kept.",
-  "directFiles.journalUsage": "Journal: {outgoing} outgoing controls for this contact (128 per device pair), {incoming} incoming controls for this account/device (256 maximum). Completed summaries: {archived}/{archiveLimit}."
+  "directFiles.journalUsage": "Journal: {outgoing} outgoing controls for this contact (128 per device pair), {incoming} incoming controls for this account/device (256 maximum). Completed summaries: {archived}/{archiveLimit}.",
+  "directFiles.updateAvailability": "Update source availability",
+  "directFiles.retryAvailability": "Retry source update",
+  "directFiles.sourceReportedAvailable": "The sender recently verified a matching copy. Both devices still need to be online.",
+  "directFiles.sourceReportedUnavailable": "The sender could not verify a local copy. They can locate the original file and update again.",
+  "directFiles.sourceReportExpired": "The source report has expired. Availability is unknown.",
+  "directFiles.availabilityPending": "The source update is awaiting confirmation.",
+  "directFiles.availabilityExpired": "That source update expired. Check the source again to create a fresh report.",
+  "directFiles.availabilityLimit": "This file has reached its source-update limit. Its existing Accept and Resume actions remain available.",
+  "directFiles.resumeSourceMissing": "The last resume attempt could not verify the source."
 }

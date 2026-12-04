@@ -5,7 +5,8 @@ Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md), opt-in
 implemented. The version-1 wire schema remains unchanged; explicit missing-tail
 resume uses the version-2 extension below. Normal release builds still use the
 legacy byte routes. Confirmed journal compaction is implemented in local recovery;
-source availability remains milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
+original-sender availability uses the existing lease schema. Recipient serving
+and alternate sources remain milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
 
 ## Payload route audit
 
@@ -159,6 +160,9 @@ accounts or conversations.
 
 `submitted` means metadata transport submission only. It is not a file receipt.
 The initial limits are 10 retained sources and 128 controls per local scope.
+Original-sender availability has an additional 16-report limit per transfer,
+enforced atomically before control admission. An unchanged fresh report coalesces;
+lease expiry never renews itself.
 Admission is atomic and refuses new records at the limit without evicting old
 pending work. The prototype supports confirmed source-copy removal, exact-file
 reselection and visible quota refusals. Receive checkpoints reserve at most two
@@ -207,7 +211,8 @@ bounded framing, explicit acceptance, byte verification and receipt ordering.
 The protected DM transport and opt-in composer have signed-in Solid journeys
 without pod payload writes, including explicit missing-tail resume after both
 endpoints reload, confirmed journal compaction and archived replay suppression.
-Source availability remains open.
+Explicit original-sender availability is implemented; recipient serving and
+alternate-source recovery remain open.
 
 For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
 executable before running the smoke. Firefox data-only `sendrecv` SDP attributes

@@ -1354,5 +1354,14 @@
   "directFiles.compactEmpty": "Noch keine abgeschlossenen Übertragungsdatensätze zum Komprimieren. Ausstehende Vorgänge bleiben erhalten.",
   "directFiles.journalBusy": "Warte vor dem Komprimieren, bis aktive Übertragungen und ausstehende Bestätigungen abgeschlossen sind.",
   "directFiles.archiveFull": "Das Archiv abgeschlossener Übertragungen ist voll. Vorhandene Datensätze und ausstehende Vorgänge bleiben erhalten.",
-  "directFiles.journalUsage": "Journal: {outgoing} ausgehende Steuerdaten für diesen Kontakt (128 je Gerätepaar), {incoming} eingehende Steuerdaten für dieses Konto/Gerät (maximal 256). Abgeschlossene Zusammenfassungen: {archived}/{archiveLimit}."
+  "directFiles.journalUsage": "Journal: {outgoing} ausgehende Steuerdaten für diesen Kontakt (128 je Gerätepaar), {incoming} eingehende Steuerdaten für dieses Konto/Gerät (maximal 256). Abgeschlossene Zusammenfassungen: {archived}/{archiveLimit}.",
+  "directFiles.updateAvailability": "Quellverfügbarkeit aktualisieren",
+  "directFiles.retryAvailability": "Quellmeldung erneut senden",
+  "directFiles.sourceReportedAvailable": "Der Absender hat kürzlich eine passende Kopie geprüft. Beide Geräte müssen weiterhin online sein.",
+  "directFiles.sourceReportedUnavailable": "Der Absender konnte keine lokale Kopie prüfen. Er kann die Originaldatei suchen und erneut aktualisieren.",
+  "directFiles.sourceReportExpired": "Die Quellmeldung ist abgelaufen. Die Verfügbarkeit ist unbekannt.",
+  "directFiles.availabilityPending": "Die Quellmeldung wartet auf Bestätigung.",
+  "directFiles.availabilityExpired": "Diese Quellmeldung ist abgelaufen. Prüfe die Quelle erneut, um eine neue Meldung zu erstellen.",
+  "directFiles.availabilityLimit": "Diese Datei hat ihr Limit für Quellmeldungen erreicht. Die vorhandenen Aktionen zum Annehmen und Fortsetzen bleiben verfügbar.",
+  "directFiles.resumeSourceMissing": "Beim letzten Fortsetzungsversuch konnte die Quelle nicht geprüft werden."
 }
