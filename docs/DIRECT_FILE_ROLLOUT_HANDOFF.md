@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v426`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v427`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -268,11 +268,20 @@ ten are done. One line per finished round:
   reports `stream_in_use` instead of failing through the writable fallback;
   saving a large copy streams through the save picker with progress.
 
+- 575, native downloads and recovery: a finished native download takes a
+  free name (`name (1).ext`) instead of replacing an existing file of the same
+  name, and the directory is synced after the rename; `.part` files nobody
+  resumed are removed after 14 days (`PROXION_STREAM_PART_MAX_AGE_DAYS`), never
+  while a sink holds them; file-transfer log lines no longer carry file names
+  or peer gateway addresses; a recovered DM file whose completion was lost to a
+  reload is recognised from the restored file itself, the row closes as
+  restored and the completion is sent while the grant is still live.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 575.
+each round rather than replaced. Next: round 576.
 
 ## Commands and local tools
 

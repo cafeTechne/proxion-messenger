@@ -156,7 +156,7 @@ class FileTransferMixin:
                 await asyncio.sleep(delay)
                 ok = await self._relay_ephemeral(peer_gw, payload)
             if not ok:
-                logger.info("file relay %s to %s failed after retries", ct, peer_gw)
+                logger.info("file relay %s failed after retries", ct)
                 if ct not in ("file_complete", "file_reject", "file_received"):
                     self._mark_file_relay_failed(key)
                 await self._notify_file_send_failed(websocket, payload, "relay_failed")

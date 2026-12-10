@@ -198,6 +198,39 @@ describe('explicit recipient file recovery lifecycle', () => {
         const again = owner(h, 0); await again.service.refresh();
         expect(again.service.snapshot()).toMatchObject({ recoveryPhase: 'restored', recoveryPending: false });
     });
+    it('treats a committed file as restored after a reload that lost its completion control', async () => {
+        for (const expired of [false, true]) {
+            const h = await repairFixture(), b = owner(h, 1);
+            let committed = false;
+            // The file reaches history, then the page dies before the session stores its completion.
+            const a = owner(h, 0, { commitFile: vi.fn(() => { committed = true; return new Promise(() => {}); }) });
+            const pair = await approve(h, a, b);
+            sendFile(h, a, pair);
+            await wait(() => committed);
+            a.service.dispose();
+            expect((await h.stores[0].repairs.inspect(h.args(0))).outgoing
+                .some(item => decodeDirectFileControl(item.text, { allowExpired: true })?.kind === 'repair-complete')).toBe(false);
+
+            const stillMissing = owner(h, 0);
+            await stillMissing.service.refresh();
+            expect(stillMissing.service.snapshot().recoveryPhase).toBe('interrupted'); // no file, no claim
+            stillMissing.service.dispose();
+
+            const reloaded = owner(h, 0, { loadSource: async () => h.blob });
+            if (expired) reloaded.advance(10 * 60 * 1000);
+            await reloaded.service.refresh();
+            expect(reloaded.service.snapshot()).toMatchObject({ recoveryPhase: 'restored', recoveryRequestLive: false });
+            expect((await h.stores[0].repairs.inspect(h.args(0))).rows.at(-1)?.outcome).toBe('restored');
+            const completion = reloaded.sent.find(value => value.kind === 'repair-complete');
+            if (expired) expect(completion).toBeUndefined();
+            else {
+                expect(completion).toMatchObject({ originalTransferId: h.value.transferId, grantEventId: pair.grant.eventId, digest: h.value.file.digest });
+                await deliver(h, reloaded, b, 1);
+                await wait(() => b.service.snapshot().recoveryPhase === 'served');
+            }
+            reloaded.service.dispose();
+        }
+    });
     it('keeps a completed recovery visible as completed when Stop is pressed afterwards', async () => {
         const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1);
         const pair = await approve(h, a, b);

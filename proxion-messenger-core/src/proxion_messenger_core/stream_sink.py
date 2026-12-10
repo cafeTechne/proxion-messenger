@@ -11,6 +11,7 @@ import hashlib
 import os
 import re
 import stat
+import time
 from pathlib import Path
 
 DIRECT_STREAM_MAX_BYTES: int = 2 * 1024 * 1024 * 1024 * 1024  # 2 TiB
@@ -86,6 +87,99 @@ def _resolve_contained(allowed_dir: str | Path, filename: str) -> tuple[Path, Pa
     if candidate.parent != base:
         raise PermissionError("Target escapes allowed stream directory")
     return base, candidate
+
+
+_MAX_NAME_ATTEMPTS = 1000
+
+
+def _numbered(target: Path, n: int) -> Path:
+    """`name (n).ext`, kept within the 255-byte name limit."""
+    suffix = "".join(target.suffixes[-1:])
+    stem = target.name[: len(target.name) - len(suffix)] if suffix else target.name
+    tag = f" ({n})"
+    while len((stem + tag + suffix).encode("utf-8")) > 255 and stem:
+        stem = stem[:-1]
+    return target.with_name(stem + tag + suffix)
+
+
+def _claim_free_name(part: Path, target: Path) -> Path:
+    """Move `part` to `target`, or `target (n)` if taken, never replacing a file.
+
+    A hard link fails if the name exists, so the check and the move are one
+    step. Filesystems without hard links reserve the name with O_EXCL first.
+    """
+    for n in range(_MAX_NAME_ATTEMPTS):
+        candidate = target if n == 0 else _numbered(target, n)
+        try:
+            os.link(part, candidate)
+        except FileExistsError:
+            continue
+        except OSError:
+            try:
+                fd = os.open(candidate, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            except FileExistsError:
+                continue
+            os.close(fd)
+            os.replace(part, candidate)
+            return candidate
+        part.unlink()
+        return candidate
+    raise FileExistsError("No free file name for the finished download")
+
+
+def _fsync_dir(path: Path) -> None:
+    """Persist a rename in `path` (POSIX); a no-op where directories cannot be opened."""
+    try:
+        fd = os.open(path, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+_PART_NAME_RE = re.compile(r"^\..+\.[a-f0-9-]{8,64}\.part$")
+
+
+def sweep_stale_parts(
+    directory: str | Path,
+    max_age_seconds: float,
+    *,
+    in_use: frozenset[Path] | set[Path] = frozenset(),
+    now: float | None = None,
+) -> int:
+    """Delete abandoned `.part` downloads older than `max_age_seconds`.
+
+    Only regular files named like a sink's part file are touched; symlinks,
+    other files and parts still held by an open sink are left alone. Returns
+    the number removed.
+    """
+    base = Path(directory)
+    if base.is_symlink() or not base.is_dir():
+        return 0
+    cutoff = (time.time() if now is None else now) - max_age_seconds
+    held = {Path(p).resolve() for p in in_use}
+    removed = 0
+    for entry in base.iterdir():
+        if not _PART_NAME_RE.match(entry.name):
+            continue
+        try:
+            info = entry.lstat()
+        except OSError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_mtime >= cutoff:
+            continue
+        if entry.resolve() in held:
+            continue
+        try:
+            entry.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
 
 
 class NativeStreamSink:
@@ -198,10 +292,11 @@ class NativeStreamSink:
         os.fsync(self._fh.fileno())
         self._fh.close()
         self._closed = True
-        if self._target.is_symlink() or self._part.is_symlink():
+        if self._part.is_symlink():
             self._unlink_part()
-            raise PermissionError("Refusing to overwrite symlink on finalize")
-        os.replace(self._part, self._target)
+            raise PermissionError("Refusing to finalize a symlinked part file")
+        self._target = _claim_free_name(self._part, self._target)
+        _fsync_dir(self._base)
         return self._target
 
     def abort(self) -> None:

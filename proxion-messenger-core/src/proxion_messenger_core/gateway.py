@@ -4702,6 +4702,7 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 asyncio.create_task(self._supervised(self._relay_retry_loop)),
                 asyncio.create_task(self._supervised(self._expire_messages_loop)),
                 asyncio.create_task(self._supervised(self._retention_purge_loop)),
+                asyncio.create_task(self._supervised(self._stream_part_sweep_loop)),
                 asyncio.create_task(self._supervised(self._checksum_maintenance_loop)),
                 asyncio.create_task(self._supervised(self._prekey_replenishment_loop)),
                 asyncio.create_task(self._supervised(self._read_position_flush_loop)),

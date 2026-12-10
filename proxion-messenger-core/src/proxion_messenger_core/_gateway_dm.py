@@ -427,9 +427,9 @@ class DmHandlerMixin:
                 tmp_path = tmp.name
             try:
                 _send_file_pod(cert, client, tmp_path, mime_type)
-                logger.info(f"Sent file {filename} to pod DM {cert_id}")
+                logger.info("Sent a file to a pod DM (%d bytes)", len(file_bytes))
             except Exception as exc:
-                logger.warning(f"Pod DM file send failed: {exc}")
+                logger.warning("Pod DM file send failed: %s", type(exc).__name__)
                 await websocket.send(json.dumps({"type": "error", "message": f"File send failed: {exc}"}))
             finally:
                 _os.unlink(tmp_path)

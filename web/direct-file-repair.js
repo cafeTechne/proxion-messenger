@@ -78,6 +78,14 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
                             : completed || (row.closed ? 'cancelled'
                                 : request.expiresAt <= now() || row.used ? 'interrupted' : response ? 'permission' : requester ? 'requested' : 'consent');
                     }
+                    if (requester && phase === 'interrupted' && row && !row.closed && row.used && response?.kind === 'repair-grant'
+                        && await restoredOnDisk()) {
+                        // Reloaded after the file was committed but before its
+                        // completion was stored: the file itself is the evidence.
+                        phase = 'restored';
+                        await confirmRestored(data);
+                        if (!owner()) return false;
+                    }
                     pending = data.outgoing.flatMap(item => {
                         const value = decodeDirectFileControl(item.text);
                         return value?.v === 3 && value.originalTransferId === offer.transferId && value.transferId === request?.transferId && item.state === 'pending'
@@ -87,6 +95,25 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
                 notify(); return true;
             } catch { info = null; return false; }
         })().finally(() => { if (refreshing === job) refreshing = null; }); refreshing = job; return job;
+    }
+    async function restoredOnDisk() {
+        try {
+            const blob = await loadSource({ current: owner });
+            return !!blob && owner() && await verifyDirectFile(blob, offer.file, owner);
+        } catch { return false; }
+    }
+    // Records the outcome, and tells the source while its grant still allows it
+    // (stored in the outbox first, so Retry can resend it after another reload).
+    async function confirmRestored(data) {
+        const grant = response, original = request;
+        if (grant.expiresAt > now() && !data.outgoing.some(item => decodeDirectFileControl(item.text, { allowExpired: true })?.kind === 'repair-complete')) {
+            try {
+                const value = make('repair-complete', { grantEventId: grant.eventId, size: offer.file.size, digest: offer.file.digest }, grant);
+                storedCompletions.add(encodeDirectFileControl(value));
+                await publish(value);
+            } catch { /* Retry resends it. */ }
+        }
+        try { row = await store.repairs.close({ offer, self, request: original, outcome: 'restored', current: owner }); } catch { /* Re-derived on the next refresh. */ }
     }
     async function publish(value, active = owner) {
         const result = await publisher.publish(value, { current: active });

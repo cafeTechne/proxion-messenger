@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import binascii
 import json
+import logging
 import os
 from pathlib import Path
 
@@ -14,7 +16,10 @@ from .stream_sink import (
     NativeStreamSink,
     NativeStreamSource,
     _TRANSFER_ID_RE,
+    sweep_stale_parts,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class StreamSinkGatewayMixin:
@@ -28,6 +33,35 @@ class StreamSinkGatewayMixin:
         else:
             data_dir = os.path.expanduser("~/.proxion")
         return Path(data_dir)
+
+    _STREAM_PART_SWEEP_FIRST_DELAY = 60.0
+    _STREAM_PART_DEFAULT_MAX_AGE_DAYS = 14
+
+    def _stream_part_max_age_seconds(self) -> float:
+        raw = os.environ.get("PROXION_STREAM_PART_MAX_AGE_DAYS", "")
+        try:
+            days = float(raw) if raw else self._STREAM_PART_DEFAULT_MAX_AGE_DAYS
+        except ValueError:
+            days = self._STREAM_PART_DEFAULT_MAX_AGE_DAYS
+        return max(1.0, days) * 86400
+
+    def _sweep_stream_parts(self) -> int:
+        """Remove partial downloads nobody resumed within the configured age."""
+        sinks = getattr(self, "_stream_sinks", None) or {}
+        in_use = {entry["sink"].part_path for entry in list(sinks.values())}
+        removed = sweep_stale_parts(self._stream_downloads_dir(), self._stream_part_max_age_seconds(), in_use=in_use)
+        if removed:
+            logger.info("Removed %d abandoned partial downloads", removed)
+        return removed
+
+    async def _stream_part_sweep_loop(self) -> None:
+        await asyncio.sleep(self._STREAM_PART_SWEEP_FIRST_DELAY)
+        while True:
+            try:
+                await asyncio.get_running_loop().run_in_executor(None, self._sweep_stream_parts)
+            except OSError:
+                logger.warning("Partial download sweep failed")
+            await asyncio.sleep(86400)
 
     def _stream_downloads_dir(self) -> Path:
         dl_dir = self._stream_data_dir() / "downloads"

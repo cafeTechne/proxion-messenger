@@ -227,3 +227,31 @@ async def test_owner_stream_source_reads_sparse_2tib_file_and_blocks_executables
         "type": "stream_source_closed", "req_id": "sc1", "source_id": sid,
     }
     sparse_src.unlink()
+
+
+@pytest.mark.asyncio
+async def test_sweep_keeps_open_sinks_and_honours_the_configured_age(tmp_path, monkeypatch, caplog):
+    import logging
+    import os
+
+    gw = _make_gateway(tmp_path)
+    ws = _owner(gw)
+    tid = "71111111-aaaa-4bbb-8ccc-dddddddddddd"
+    await gw._handle_stream_sink_open(ws, {
+        "cmd": "stream_sink_open", "req_id": "o", "transfer_id": tid, "filename": "secret-plans.zip", "expected_size": 8,
+    })
+    downloads = gw._stream_downloads_dir()
+    open_part = gw._stream_sinks[tid]["sink"].part_path
+    stale = downloads / ".other.zip.72222222-aaaa-4bbb-8ccc-dddddddddddd.part"
+    stale.write_bytes(b"x")
+    month_ago = os.path.getmtime(stale) - 30 * 86400
+    for path in (open_part, stale):
+        os.utime(path, (month_ago, month_ago))
+
+    monkeypatch.setenv("PROXION_STREAM_PART_MAX_AGE_DAYS", "60")
+    assert gw._sweep_stream_parts() == 0
+    monkeypatch.setenv("PROXION_STREAM_PART_MAX_AGE_DAYS", "not-a-number")  # falls back to 14 days
+    with caplog.at_level(logging.INFO):
+        assert gw._sweep_stream_parts() == 1
+    assert open_part.exists() and not stale.exists()
+    assert "secret-plans" not in caplog.text and "other.zip" not in caplog.text
