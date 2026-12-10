@@ -827,6 +827,16 @@ export function createRoomDirectFiles({
         senderPeers.clear(); downloaderPeers.clear(); offers.clear(); alternateSources.clear(); revokedOffers.clear();
     }
 
+    // After a reload, the sender points the offer at its original bytes again.
+    async function reattachSource(transferId, source) {
+        const held = offers.get(transferId);
+        const self = directFilePrincipal(getSelf?.());
+        if (!held?.offer || !self || !sameFilePrincipal(held.offer.from, self)) return { ok: false, reason: 'unavailable' };
+        if (held.source) return { ok: true };
+        const res = await enableSourceServing(transferId, source);
+        return res.ok ? { ok: true } : res;
+    }
+
     // Stop one download and forget its progress; other downloads are untouched.
     async function cancelDownload(transferId) {
         const held = offers.get(transferId);
@@ -919,6 +929,7 @@ export function createRoomDirectFiles({
         cancelOffer,
         cancelDownload,
         readReceived,
+        reattachSource,
         list,
         deliveredDevices: transferId => scheduler.deliveredDevices(transferId),
         downloadStatus: transferId => downloaderPeers.get(transferId)?.snapshot() || null,

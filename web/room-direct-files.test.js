@@ -314,4 +314,27 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(await again.receiveControl(revoke, alice)).toBe(true);
         expect(await store.streams.load({ offer: second.offer, self: carol })).toBeNull();
     });
+
+    it('lets a reloaded sender re-attach its original large file and serve it again', async () => {
+        const bytes = bigFile();
+        const world = roomWorld();
+        const aliceNode = world.spawn(alice);
+        const res = await aliceNode.offerFile('room-r', new Blob([bytes], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' });
+        aliceNode.stop();
+        const reloadedAlice = world.spawn(alice);
+        expect(await reloadedAlice.receiveControl(world.offerText(), alice)).toBe(true);
+        expect(reloadedAlice.list('room-r')[0]).toMatchObject({ role: 'sender', phase: 'source-missing' });
+        const changed = bytes.slice(); changed[5] ^= 1;
+        expect(await reloadedAlice.reattachSource(res.transferId, new Blob([changed]))).toEqual({ ok: false, reason: 'source_changed' });
+        expect(await reloadedAlice.reattachSource(res.transferId, new Blob([bytes]))).toEqual({ ok: true });
+        expect(reloadedAlice.list('room-r')[0].phase).toBe('serving');
+
+        const disk = makeCommitDisk(bytes.length);
+        const carolNode = world.spawn(carol, { openStreamSink: async () => disk.open() });
+        await carolNode.receiveControl(world.offerText(), alice);
+        expect(await carolNode.reattachSource(res.transferId, new Blob([bytes]))).toEqual({ ok: false, reason: 'unavailable' });
+        expect((await carolNode.requestDownload(res.offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(carolNode.downloadStatus(res.transferId)?.phase).toBe('saved'), { timeout: 4000 });
+        expect(sameBytes(disk.bytes, bytes)).toBe(true);
+    });
 });

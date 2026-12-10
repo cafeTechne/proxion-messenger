@@ -162,6 +162,40 @@ describe('room-direct-file-panel and rendering presentation', () => {
         again.destroy();
     });
 
+    it('offers Locate original file to a sender whose source is missing', async () => {
+        const { doc, root } = makePanelDoc();
+        const offer = { ...makeOffer(), mode: 'stream' };
+        let items = [{ offer, role: 'sender', phase: 'source-missing', bytes: 0, route: 'unknown', liveSession: false, sourceAvailable: false, deliveredCount: 0, activeUploads: 0, revoked: false }];
+        const picked = new Blob(['original']);
+        const service = { list: () => items, reattachSource: vi.fn(async () => { items = [{ ...items[0], phase: 'serving', sourceAvailable: true }]; return { ok: true }; }) };
+        const opened = [];
+        const create = doc.createElement;
+        doc.createElement = () => Object.assign(create(), { click() { opened.push(this.type); } });
+        const onError = vi.fn();
+        const panel = createRoomDirectFilePanel({ service, getRoomId: () => 'room-design', doc, onError });
+        panel.changed();
+        const row = root.children[0];
+        const reselect = row.children[3].children.find(b => b.dataset.roomDirectAction === 'reselect');
+        expect(reselect.hidden).toBe(false);
+        expect(reselect.textContent).toBe('directFiles.reselect');
+        await root.dispatchClick(reselect);
+        expect(opened).toEqual(['file']);
+        const input = row.children[4];
+        input.files = [picked];
+        await input.onchange();
+        expect(service.reattachSource).toHaveBeenCalledWith(offer.transferId, picked);
+        expect(onError).not.toHaveBeenCalled();
+        await new Promise(r => setTimeout(r, 0));
+        expect(reselect.hidden).toBe(true);
+        service.reattachSource.mockResolvedValueOnce({ ok: false, reason: 'source_changed' });
+        items = [{ ...items[0], phase: 'source-missing', sourceAvailable: false }];
+        panel.refresh(); await new Promise(r => setTimeout(r, 0));
+        input.files = [picked];
+        await input.onchange();
+        expect(onError).toHaveBeenCalledWith('source_changed');
+        panel.destroy();
+    });
+
     it('renders [proxion-room-direct-file:v1] Long Chat messages as attachment cards and clean snippets', () => {
         const offer = makeOffer();
         const encoded = encodeRoomDirectFileControl(offer, { now });

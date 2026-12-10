@@ -112,9 +112,24 @@ export function createBrowserRoomDirectRuntime({
                 offerMessageIds.set(parsed.transferId, set);
             }
             if (await io.ingestRoomMessage(roomId, msg)) count++;
+            if (parsed) await reattachOwnInline(parsed, msg);
         }
         if (count > 0) panel.refresh();
         return count;
+    }
+
+    // A reloaded sender still holds its inline offer's bytes in the message;
+    // serve them again once they verify against the offer.
+    async function reattachOwnInline(offer, msg) {
+        const self = io.getSelf();
+        if (offer.mode !== 'inline' || !self || offer.from.webId !== self.webId || offer.from.deviceId !== self.deviceId
+            || controller.hasSource(offer.transferId) || typeof msg.file?.data_b64 !== 'string') return false;
+        let bytes;
+        try { bytes = b64ToU8(msg.file.data_b64); } catch { return false; }
+        const blob = new Blob([bytes], { type: offer.file.mime });
+        if (!await verifyDirectFile(blob, offer.file, () => true)) return false;
+        const res = await controller.reattachSource(offer.transferId, blob).catch(() => null);
+        return res?.ok === true;
     }
 
     async function handleFeedClick(event) {

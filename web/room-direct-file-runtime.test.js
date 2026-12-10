@@ -192,7 +192,29 @@ describe('room-direct-file-runtime: end-to-end feed click download and attachmen
         roomMsg.file.data_b64 = btoa('Tampered room payload!');
         expect(await bobRt.readSource(offered.transferId, roomMsg.message_id)).toBeNull();
 
+        // A reloaded sender serves its own inline offer again from verified message bytes.
         aliceRt.stop();
+        const aliceMessage = { ...chatLog[0], file: { filename: 'hello.txt', mime_type: 'text/plain', size: 22, data_b64: btoa('Hydrated room payload!') } };
+        const tamperedRt = makeRuntime(alice, 't');
+        await tamperedRt.ingestMessages(roomId, [{ ...aliceMessage, file: { ...aliceMessage.file, data_b64: btoa('Tampered room payload!') } }]);
+        expect(tamperedRt.controller.hasSource(offered.transferId)).toBe(false);
+        tamperedRt.stop();
+        const reloadedAlice = makeRuntime(alice, 'c');
+        expect(reloadedAlice.controller.hasSource(offered.transferId)).toBe(false);
+        await reloadedAlice.ingestMessages(roomId, [aliceMessage]);
+        expect(reloadedAlice.controller.hasSource(offered.transferId)).toBe(true);
+        expect(reloadedAlice.controller.list(roomId)[0]).toMatchObject({ role: 'sender', phase: 'serving' });
+
+        delete roomMsg.file.data_b64;
+        bobRt.controller.stop();
+        const bobAgain = makeRuntime(bob, 'd');
+        await bobAgain.ingestMessages(roomId, [roomMsg]);
+        expect((await bobAgain.handleFeedClick({ target: fakeBtn }))).toBe(true);
+        for (let i = 0; i < 40 && !roomMsg.file.data_b64; i++) await new Promise(r => setTimeout(r, 5));
+        expect(atob(roomMsg.file.data_b64)).toBe('Hydrated room payload!');
+
+        reloadedAlice.stop();
+        bobAgain.stop();
         bobRt.stop();
     });
 });

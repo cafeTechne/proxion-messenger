@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v420`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v421`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -224,13 +224,17 @@ ten are done. One line per finished round:
   partial ones offer Resume; completed DM stream cursors no longer count toward
   the 16-cursor limit (a device that had received 16 large DM files could not
   start a 17th) and drop their block digests, with at most 64 markers kept.
+- 569, room senders after a reload: a sender's own inline room offers are
+  served again from the verified bytes already in its local message (they were
+  refused as source_missing after any reload); large offers show "Locate
+  original file", and only the original sender's exact bytes re-attach.
 
 ## Exact next step
 
 Continue the batch on `feature/browser-dm-direct-default` with the next
 `PLAN_ROUND_*.md`. Known candidates: OPFS storage hygiene for stream files
-(orphaned partials, usage accounting, explicit removal); stream senders losing
-their in-memory source on reload (DM `streamSources`, room offers map);
+(orphaned partials, usage accounting, explicit removal); DM stream senders
+losing their in-memory source on reload (`streamSources`);
 persisting a save-picker handle for in-place DM resume; making the recovery
 completion durable with the file commit; native/gateway sink resume checks.
 

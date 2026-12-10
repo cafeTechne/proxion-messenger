@@ -5,8 +5,9 @@ import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { directFileReasonKey } from './direct-file-panel.js';
 
-const ACTIONS = ['download', 'retry', 'save', 'cancel', 'stop-serving'];
+const ACTIONS = ['download', 'retry', 'save', 'reselect', 'cancel', 'stop-serving'];
 const ACTION_LABELS = {
+    reselect: 'directFiles.reselect',
     download: 'directFiles.download',
     save: 'file.download',
     retry: 'btn.retry',
@@ -119,8 +120,22 @@ export function createRoomDirectFilePanel({
                     buttons[action] = btn;
                     actions.append(btn);
                 }
-                element.append(name, detail, message, actions);
-                row = { element, name, detail, message, buttons, item };
+                // Hidden picker for "Locate original file" on a sender row.
+                const input = doc.createElement('input');
+                input.type = 'file'; input.hidden = true;
+                input.setAttribute('aria-label', t('directFiles.reselect'));
+                element.append(name, detail, message, actions, input);
+                row = { element, name, detail, message, buttons, item, input };
+                input.onchange = async () => {
+                    const file = input.files?.[0]; input.value = '';
+                    if (!file || busyIds.has(id)) return;
+                    busyIds.add(id); update();
+                    try {
+                        const res = await service.reattachSource(id, file);
+                        if (!res?.ok) onError(res?.reason || 'source_changed');
+                    } catch { onError('storage_failed'); }
+                    finally { busyIds.delete(id); refresh(); }
+                };
                 rows.set(id, row);
                 root.append(element);
             }
@@ -136,6 +151,7 @@ export function createRoomDirectFilePanel({
                 retry: item.role === 'recipient' && ['failed', 'interrupted'].includes(item.phase) && !item.revoked,
                 save: item.role === 'recipient' && item.savedOnDevice === true && item.offer.mode === 'stream',
                 cancel: item.role === 'recipient' && (['requesting', 'connecting', 'transferring'].includes(item.phase) || stored),
+                reselect: item.role === 'sender' && item.phase === 'source-missing' && !item.revoked,
                 'stop-serving': item.role === 'sender' && !item.revoked && item.sourceAvailable && item.phase !== 'expired',
             };
             const retryLabel = t(stored ? 'directFiles.resume' : ACTION_LABELS.retry);
@@ -166,6 +182,7 @@ export function createRoomDirectFilePanel({
         const row = id ? rows.get(id) : null;
         if (!btn || !row || busyIds.has(id)) return;
         const action = btn.dataset.roomDirectAction;
+        if (action === 'reselect') { row.input?.click?.(); return; }
         busyIds.add(id);
         update();
         try {
