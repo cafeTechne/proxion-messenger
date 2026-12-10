@@ -96,13 +96,14 @@ function _fanoutObj(env) {
     return {
         from_webid: env && env.from_webid, message_id: env && env.message_id, to_device_id: env && env.to_device_id,
         content: p.content, nonce: p.nonce, msg_num: p.msg_num, pn: p.pn, ratchet_pub: p.ratchet_pub, x25519_pub: p.x25519_pub,
-        e2e: p.e2e, kem: p.kem,
+        e2e: p.e2e, kem: p.kem, pq_pub: p.pq_pub, pq_ct: p.pq_ct, pq_ref: p.pq_ref,
     };
 }
 
 // The post-quantum handshake ciphertext is signed only when present, so the bytes
 // for every other envelope (and for older clients) stay exactly as before.
-const _withKem = (fields, obj) => obj && obj.kem != null ? [...fields, 'kem'] : fields;
+const _PQ_FIELDS = ['kem', 'pq_pub', 'pq_ct', 'pq_ref'];
+const _withKem = (fields, obj) => obj ? [...fields, ..._PQ_FIELDS.filter(key => obj[key] != null)] : fields;
 
 export function canonicalDmBytes(env) { return _canonical(_withKem(SIGNED_FIELDS, env), env); }
 

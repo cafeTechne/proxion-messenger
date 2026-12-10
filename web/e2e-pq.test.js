@@ -25,6 +25,7 @@ vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 import {
     initE2E, _resetForTesting, myX25519PubB64u, myXwingPubB64u, cachePeerPub, cachePeerXwing,
     ratchetEncrypt, ratchetDecrypt, ratchetSessionQuantumSafe, peerQuantumSafeCapable, E2EDecryptError,
+    loadRatchetState, pqEnvelopeFields, pqHeaderFromEnvelope,
 } from './e2e.js';
 
 const parties = {};
@@ -37,7 +38,8 @@ async function become(name) {
     return { pub: myX25519PubB64u(), xwing: myXwingPubB64u() };
 }
 const open = (peer, enc, extra = {}) => ratchetDecrypt(peer, enc.ciphertext, enc.nonce, enc.msgNum, enc.ratchetPub, enc.pn,
-    { pqTransport: true, ...(enc.kem ? { kem: enc.kem } : {}), ...extra });
+    { pqTransport: true, ...(enc.kem ? { kem: enc.kem } : {}), ...(enc.pqPub ? { pqPub: enc.pqPub } : {}),
+        ...(enc.pqCt ? { pqCt: enc.pqCt, pqRef: enc.pqRef } : {}), ...extra });
 
 describe('post-quantum DM handshake (X-Wing)', () => {
     it('starts a hybrid session that both sides can read, and stops repeating the handshake after a reply', async () => {
@@ -111,5 +113,91 @@ describe('post-quantum DM handshake (X-Wing)', () => {
         expect(cachePeerXwing('x', 'too-short')).toBe(false);
         expect(cachePeerXwing('x', 42)).toBe(false);
         expect(peerQuantumSafeCapable('x')).toBe(false);
+    });
+});
+
+describe('post-quantum ratchet step', () => {
+    it('upgrades a classically started session once both sides have stepped, and keeps rotating', async () => {
+        const kate = await become('kate');
+        const liam = await become('liam');
+        cachePeerPub('kate', kate.pub); // no X-Wing key known: classical start
+        const a1 = await ratchetEncrypt('kate', 'a1', { pq: true });
+        expect(a1.kem).toBeUndefined();
+        expect(a1.pqPub).toBeTruthy(); // Liam advertises a ratchet key from the start
+
+        await become('kate');
+        cachePeerPub('liam', liam.pub);
+        expect(await open('liam', a1)).toBe('a1');
+        // Kate's first chain was derived when the session started, before she saw Liam's key.
+        const b1 = await ratchetEncrypt('liam', 'b1', { pq: true });
+        expect(b1.pqCt).toBeUndefined(); expect(b1.pqPub).toBeTruthy();
+        expect(await ratchetSessionQuantumSafe('liam')).toBe(false);
+
+        await become('liam');
+        expect(await open('kate', b1)).toBe('b1');
+        const a2 = await ratchetEncrypt('kate', 'a2', { pq: true }); // new chain: encapsulates to Kate's key
+        const a3 = await ratchetEncrypt('kate', 'a3', { pq: true });
+        expect(a2.pqCt).toBeTruthy(); expect(a3.pqCt).toBe(a2.pqCt); // every message of the chain carries it
+        expect(await ratchetSessionQuantumSafe('kate')).toBe(true);
+
+        await become('kate');
+        expect(await open('liam', a3)).toBe('a3'); // a later message of the chain arrives first
+        expect(await open('liam', a2)).toBe('a2');
+        expect(await ratchetSessionQuantumSafe('liam')).toBe(true);
+        const rotated = (await loadRatchetState('liam')).pqSelf.id;
+        expect(rotated).not.toBe(a2.pqRef); // Kate rotated the key Liam used
+        const b2 = await ratchetEncrypt('liam', 'b2', { pq: true });
+        expect(b2.pqCt).toBeTruthy(); // Kate's step towards Liam's key
+
+        await become('liam');
+        expect(await open('kate', b2)).toBe('b2');
+        const a4 = await ratchetEncrypt('kate', 'a4', { pq: true });
+        expect(a4.pqRef).toBe(rotated); // the rotated key is the one used next
+        await become('kate');
+        expect(await open('liam', a4)).toBe('a4');
+    });
+
+    it('fails closed on a tampered ratchet ciphertext or an unknown key reference', async () => {
+        const nina = await become('nina');
+        const omar = await become('omar');
+        cachePeerPub('nina', nina.pub);
+        const o1 = await ratchetEncrypt('nina', 'o1', { pq: true });
+        await become('nina');
+        cachePeerPub('omar', omar.pub);
+        await open('omar', o1);
+        const n1 = await ratchetEncrypt('omar', 'n1', { pq: true });
+        await become('omar');
+        await open('nina', n1);
+        const o2 = await ratchetEncrypt('nina', 'o2', { pq: true });
+        expect(o2.pqCt).toBeTruthy();
+        await become('nina');
+        const flipped = o2.pqCt.slice(0, 20) + (o2.pqCt[20] === 'A' ? 'B' : 'A') + o2.pqCt.slice(21);
+        await expect(open('omar', { ...o2, pqCt: flipped })).rejects.toBeInstanceOf(E2EDecryptError);
+        await expect(open('omar', { ...o2, pqRef: 'unknown-key' })).rejects.toThrow('Unknown post-quantum ratchet key');
+        await expect(open('omar', { ...o2, pqCt: undefined, pqRef: undefined })).rejects.toBeInstanceOf(E2EDecryptError);
+        expect(await open('omar', o2)).toBe('o2'); // the failures left the session intact
+    });
+
+    it('learns an advertised key only from an authenticated sender', async () => {
+        const pia = await become('pia');
+        const quin = await become('quin');
+        cachePeerPub('pia', pia.pub);
+        const q1 = await ratchetEncrypt('pia', 'q1', { pq: true });
+        await become('pia');
+        cachePeerPub('quin', quin.pub);
+        await open('quin', q1);
+        const forged = (await become('zed')).xwing;
+        await become('quin');
+        const q2 = await ratchetEncrypt('pia', 'q2', { pq: true });
+        await become('pia');
+        expect(await open('quin', { ...q2, pqPub: forged }, { allowInit: false })).toBe('q2');
+        expect((await loadRatchetState('quin')).pqPeer?.pub).not.toBe(forged);
+    });
+
+    it('maps result fields to envelope fields and back', () => {
+        const fields = pqEnvelopeFields({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r' });
+        expect(fields).toEqual({ kem: 'k', pq_pub: 'p', pq_ct: 'c', pq_ref: 'r' });
+        expect(pqHeaderFromEnvelope(fields)).toEqual({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r' });
+        expect(pqHeaderFromEnvelope({ kem: 5 })).toEqual({});
     });
 });

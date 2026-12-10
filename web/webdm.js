@@ -40,6 +40,10 @@ export function isDmPeerWebId(id) {
 // Reserved control text is never ordinary chat, including unknown versions.
 export const isDirectFileText = text => typeof text === 'string' && text.startsWith('[proxion-direct-file:');
 
+// Post-quantum header fields (handshake and ratchet step) as decrypt options.
+const pqHeader = env => Object.fromEntries([['kem', 'kem'], ['pq_pub', 'pqPub'], ['pq_ct', 'pqCt'], ['pq_ref', 'pqRef']]
+    .filter(([wire]) => typeof env?.[wire] === 'string').map(([wire, name]) => [name, env[wire]]));
+
 // Build the wire envelope from an (already-encrypted) DM command payload.
 export function envelopeFromDmPayload(payload, selfWebId, displayName = '') {
     return {
@@ -56,7 +60,7 @@ export function envelopeFromDmPayload(payload, selfWebId, displayName = '') {
         x25519_pub: payload.x25519_pub || null,
         reply_to_id: payload.reply_to_id || null,
         timestamp: payload.timestamp || new Date().toISOString(),
-        ...(typeof payload.kem === 'string' ? { kem: payload.kem } : {}),
+        ...Object.fromEntries(['kem', 'pq_pub', 'pq_ct', 'pq_ref'].filter(key => typeof payload[key] === 'string').map(key => [key, payload[key]])),
     };
 }
 
@@ -352,7 +356,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                 // it was set up with can produce (the AEAD tag must verify, and a
                 // failed decrypt leaves the stored state unchanged).
                 content = await e2e.ratchetDecrypt(from, env.content, env.nonce, env.msg_num, env.ratchet_pub, env.pn || 0,
-                    { allowInit: sender_verified, pqTransport: true, ...(typeof env.kem === 'string' ? { kem: env.kem } : {}),
+                    { allowInit: sender_verified, pqTransport: true, ...pqHeader(env),
                         ...(context.recoverable ? { receiveId: context.fingerprint, current: context.current } : {}) });
             }
         } catch (err) {

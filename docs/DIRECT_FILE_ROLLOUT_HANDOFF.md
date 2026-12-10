@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v431`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v432`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -335,11 +335,20 @@ ten are done. One line per finished round:
   assertion also caught that direct-file controls used their own outbox without
   the handshake; fixed before commit.
 
+- 581, post-quantum ratchet step: pod DM sessions advertise short-lived X-Wing
+  keys (`pq_pub`), each new sending chain encapsulates to the peer's latest key
+  (`pq_ct`, `pq_ref`) and mixes that secret into the root step; receivers rotate
+  their key. Classical sessions upgrade after one exchange and later steps heal
+  after compromise. Fields are signed when present; advertised keys are only
+  learned from authenticated senders. The signed-in UI smoke asserts a ratchet
+  step happened. In the `smoke:ci` run `smoke_media_context` timed out at its
+  first step once and passed twice on rerun; pod-session passed 7 of 7.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 581 (post-quantum ratchet step).
+each round rather than replaced. Next: round 582 (unwanted contact, dangerous files, gateway log audit).
 
 ## Commands and local tools
 

@@ -162,3 +162,22 @@ Limits, stated plainly:
   ratchet exists.
 - The DM header shows `PQ` and says so in its tooltip only for sessions that
   actually began with the handshake.
+
+## Post-quantum ratchet step, December 10, 2026
+
+Pod DM sessions now take a post-quantum step alongside the X25519 ratchet. Each
+side advertises a short-lived X-Wing key (`pq_pub`) until the peer uses it. When
+a side starts a new sending chain it encapsulates to the peer's latest key and
+derives that root-key step from both the X25519 result and the X-Wing secret;
+every message of the chain carries `pq_ct` and the key it used (`pq_ref`). The
+receiver mixes the same secret and rotates its key, keeping the previous one for
+chains already in flight. The fields are covered by the envelope signature when
+present, and an advertised key is only learned from a message whose sender was
+authenticated, because ratchet headers are not bound by the message key.
+
+Consequences: classical sessions started before round 580 become post-quantum
+after the first full exchange; after a device compromise, the first step taken
+with fresh keys again protects later messages against a quantum attacker. A
+receiver's first reply chain is derived when the session starts, so the first
+step happens one direction change later. Gateway, native and per-device fanout
+DMs still do not carry these fields.

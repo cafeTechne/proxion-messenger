@@ -4,7 +4,7 @@ import { createHistorySettings } from './history-settings.js';
 import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
-    ratchetEncrypt, ratchetDecrypt, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
+    ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
     e2eScopedKey,
 } from './e2e.js';
 import { podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
@@ -3234,7 +3234,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             p.msg_num ?? 0, p.ratchet_pub ?? null, p.pn ?? 0,
                             { allowInit: !fromPod || event.allow_session_init === true,
                                 // Pod copies carry the post-quantum handshake; gateway copies do not.
-                                ...(fromPod ? { pqTransport: true, ...(typeof p.kem === 'string' ? { kem: p.kem } : {}) } : {}),
+                                ...(fromPod ? { pqTransport: true, ...pqHeaderFromEnvelope(p) } : {}),
                                 ...(fromPod && event._dmReceiveId ? {
                                     receiveId: event._dmReceiveId, current: event._dmCurrent,
                                 } : {}) });

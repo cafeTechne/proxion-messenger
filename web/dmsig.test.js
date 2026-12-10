@@ -295,5 +295,9 @@ describe('post-quantum handshake field', () => {
         const fanBase = canonicalFanoutBytes(fan);
         expect(canonicalFanoutBytes({ ...fan, payload: { ...fan.payload, kem: 'K1' } })).not.toEqual(fanBase);
         expect(canonicalFanoutBytes({ ...fan, payload: { ...fan.payload } })).toEqual(fanBase);
+        for (const field of ['pq_pub', 'pq_ct', 'pq_ref']) {
+            expect(canonicalDmBytes({ ...env, [field]: 'X' })).not.toEqual(base);
+            expect(canonicalFanoutBytes({ ...fan, payload: { ...fan.payload, [field]: 'X' } })).not.toEqual(fanBase);
+        }
     });
 });

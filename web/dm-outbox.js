@@ -78,7 +78,8 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
     }
     function framesFor(job, encrypted) {
         const field = enc => ({ content: enc.ciphertext, nonce: enc.nonce, msg_num: enc.msgNum,
-            pn: enc.pn, ratchet_pub: enc.ratchetPub, e2e: true, ...(enc.kem ? { kem: enc.kem } : {}) });
+            pn: enc.pn, ratchet_pub: enc.ratchetPub, e2e: true, ...(enc.kem ? { kem: enc.kem } : {}),
+            ...(enc.pqPub ? { pq_pub: enc.pqPub } : {}), ...(enc.pqCt ? { pq_ct: enc.pqCt, pq_ref: enc.pqRef } : {}) });
         const fanout = [];
         for (let index = 0; index < job.entries.length; index++) {
             const entry = job.entries[index];
@@ -180,7 +181,8 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
             const payload = entry.primary ? job.frames?.find(frame => frame.cmd !== 'send_dm_fanout')
                 : job.frames?.flatMap(frame => frame.fanout || []).find(target => target.to_webid === entry.account && target.to_device_id === entry.device)?.payload;
             if (payload) result[index] = { ciphertext: payload.content, nonce: payload.nonce,
-                msgNum: payload.msg_num, pn: payload.pn, ratchetPub: payload.ratchet_pub, ...(payload.kem ? { kem: payload.kem } : {}) };
+                msgNum: payload.msg_num, pn: payload.pn, ratchetPub: payload.ratchet_pub, ...(payload.kem ? { kem: payload.kem } : {}),
+                ...(payload.pq_pub ? { pqPub: payload.pq_pub } : {}), ...(payload.pq_ct ? { pqCt: payload.pq_ct, pqRef: payload.pq_ref } : {}) };
         });
         return result;
     }

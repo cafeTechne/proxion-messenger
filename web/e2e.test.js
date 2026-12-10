@@ -60,6 +60,7 @@ import {
     markPeerVerified,
     ratchetEncrypt,
     ratchetDecrypt,
+    pqHeaderFromEnvelope,
     finishDmReceive,
     pendingDmReceives,
     finishDmSend, releaseDmSendHold, dmSendHoldState, E2EHeaderPendingError,
@@ -804,7 +805,7 @@ describe('recoverable pod DM receives', () => {
         const persist = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
         const deps = {
             crossMode: null, crossRooms: null, clientDid: 'bob-device', selfWebId: 'bob',
-            cachePeerPub: vi.fn(), ratchetDecrypt, E2EDecryptError, isDirectFileText,
+            cachePeerPub: vi.fn(), ratchetDecrypt, pqHeaderFromEnvelope, E2EDecryptError, isDirectFileText,
             isSealedPlain: () => false, isUndecryptable: text => text.startsWith('[could not decrypt]') || text.startsWith('[decryption error]'),
             peerDidToCertId: {}, handleEvent: msg => events.push(msg), dmHistorySave: persist,
         };

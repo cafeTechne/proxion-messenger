@@ -916,6 +916,38 @@ const ZERO_ROOT = new Uint8Array(32);
 
 const _concat = (a, b) => { const out = new Uint8Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
 
+// ── Post-quantum ratchet step ────────────────────────────────────────────────
+// Each side advertises a short-lived X-Wing key (`pq_pub`) until the peer uses
+// it. Starting a new sending chain, a side encapsulates to the peer's latest key
+// and mixes that secret into the root-key step with the X25519 result; every
+// message of that chain carries the ciphertext (`pq_ct`) and the key it used
+// (`pq_ref`). The receiver mixes the same secret, then rotates its key. Running
+// sessions, including classical ones, gain post-quantum protection and heal
+// after a compromise once both sides have taken a step. Pod transport only.
+async function _pqId(pubBytes) {
+    return b64uEnc(new Uint8Array(await crypto.subtle.digest('SHA-256', pubBytes)).slice(0, 12));
+}
+async function _newPqSelf() {
+    const seed = crypto.getRandomValues(new Uint8Array(XWING.seed));
+    const pub = xwingKeyPair(seed).publicKey;
+    return { id: await _pqId(pub), seed: b64uEnc(seed), pub: b64uEnc(pub) };
+}
+/** The post-quantum header fields of an encrypt result, as envelope fields. */
+export function pqEnvelopeFields(result) {
+    return {
+        ...(result?.kem ? { kem: result.kem } : {}),
+        ...(result?.pqPub ? { pq_pub: result.pqPub } : {}),
+        ...(result?.pqCt ? { pq_ct: result.pqCt, pq_ref: result.pqRef } : {}),
+    };
+}
+/** Decrypt options from an envelope's post-quantum header fields. */
+export function pqHeaderFromEnvelope(env) {
+    const pick = key => typeof env?.[key] === 'string' ? env[key] : undefined;
+    const out = { kem: pick('kem'), pqPub: pick('pq_pub'), pqCt: pick('pq_ct'), pqRef: pick('pq_ref') };
+    for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key];
+    return out;
+}
+
 // With the peer's X-Wing key, the first root key also depends on an X-Wing
 // shared secret; its ciphertext travels as `kem` until the peer replies.
 async function _initSenderState(peerPubB64u, peerXwingB64u = null) {
@@ -996,7 +1028,7 @@ async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = n
 }
 
 // Buffer skipped keys from current recv chain up to `upTo` and apply DH ratchet step.
-async function _dhRatchetReceive(state, newRatchetPubB64u, pn) {
+async function _dhRatchetReceive(state, newRatchetPubB64u, pn, pq = null) {
     // Advance current recv chain to pn, buffering skipped keys. `pn` arrives off
     // the wire (attacker-controlled), so bound the work with MAX_SKIP exactly as
     // the in-chain loop does — otherwise a forged huge pn spins this in an
@@ -1030,8 +1062,21 @@ async function _dhRatchetReceive(state, newRatchetPubB64u, pn) {
     const dhBits = new Uint8Array(await crypto.subtle.deriveBits(
         { name: 'X25519', public: newRatchetKey }, myRatchetPriv, 256));
 
+    let ikm = dhBits;
+    if (pq?.pqCt) {
+        const mine = [state.pqSelf, state.pqSelfPrev].find(key => key && key.id === pq.pqRef);
+        if (!mine) throw new E2EDecryptError('Unknown post-quantum ratchet key');
+        let cipherText;
+        try { cipherText = b64uDec(pq.pqCt); } catch { throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext'); }
+        if (cipherText.length !== XWING.cipherText) throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext');
+        ikm = _concat(dhBits, xwingDecapsulate(cipherText, b64uDec(mine.seed)));
+        // The peer used our current key: rotate, keeping it for late chains. A
+        // previous key leaves the current (still advertised) one in place.
+        if (mine === state.pqSelf) { state.pqSelfPrev = state.pqSelf; state.pqSelf = await _newPqSelf(); }
+        state.pq = 1;
+    }
     const { newRootKey, chainKey: newRecvChain } = await kdfRk(
-        new Uint8Array(state.rootKey), dhBits);
+        new Uint8Array(state.rootKey), ikm);
 
     state.rootKey = Array.from(newRootKey);
     state.recvChain = Array.from(newRecvChain);
@@ -1049,7 +1094,7 @@ function _capSkippedKeys(state) {
 }
 
 // Generate new ratchet keypair and advance send chain.
-async function _dhRatchetSend(state) {
+async function _dhRatchetSend(state, pqOn = false) {
     const newKp = await crypto.subtle.generateKey(
         { name: 'X25519' }, true, ['deriveBits']);
     const newPubJwk  = await crypto.subtle.exportKey('jwk', newKp.publicKey);
@@ -1060,8 +1105,18 @@ async function _dhRatchetSend(state) {
     const dhBits = new Uint8Array(await crypto.subtle.deriveBits(
         { name: 'X25519', public: theirKey }, newKp.privateKey, 256));
 
+    let ikm = dhBits;
+    state.pqChain = null;
+    if (pqOn && state.pqPeer) {
+        const { cipherText, sharedSecret } = xwingEncapsulate(b64uDec(state.pqPeer.pub));
+        ikm = _concat(dhBits, sharedSecret);
+        state.pqChain = { ct: b64uEnc(cipherText), ref: state.pqPeer.id };
+        state.pqPeerUsed = state.pqPeer.id;
+        state.pqPeer = null;
+        state.pq = 1;
+    }
     const { newRootKey, chainKey: newSendChain } = await kdfRk(
-        new Uint8Array(state.rootKey), dhBits);
+        new Uint8Array(state.rootKey), ikm);
 
     state.sendPrevLen = state.sendMsgNum;
     state.sendChain = Array.from(newSendChain);
@@ -1110,8 +1165,9 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         const peerXwing = opts.pq === true && _myXwingSeed ? (opts.peerXwing || _peerXwing(peerId)) : null;
         state = await _initSenderState(peerPubB64u, peerXwing);
     } else if (state.pendingDhRatchet) {
-        state = await _dhRatchetSend(state);
+        state = await _dhRatchetSend(state, opts.pq === true && !!_myXwingSeed);
     }
+    if (opts.pq === true && _myXwingSeed && !state.pqSelf) state.pqSelf = await _newPqSelf();
 
     const msgNum     = state.sendMsgNum;
     const pn         = state.sendPrevLen;
@@ -1129,7 +1185,9 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
 
     const result = { ciphertext: b64uEnc(ct), nonce: b64uEnc(nonce), msgNum, pn, ratchetPub,
         // Repeated until the peer replies, so whichever message arrives first can start its session.
-        ...(state.pqCt && !state.recvChain ? { kem: state.pqCt } : {}) };
+        ...(state.pqCt && !state.recvChain ? { kem: state.pqCt } : {}),
+        ...(opts.pq === true && state.pqSelf ? { pqPub: state.pqSelf.pub } : {}),
+        ...(opts.pq === true && state.pqChain ? { pqCt: state.pqChain.ct, pqRef: state.pqChain.ref } : {}) };
     if (sendId) state.pendingSends = { ...state.pendingSends, [sendId]: result };
     if (opts.holdForReceive) {
         state.sendHolds = { ...state.sendHolds, [sendId]: 'waiting' };
@@ -1211,7 +1269,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             }
             state = await _initReceiverState(ratchetPubB64u, identityKey, opts.pqTransport === true ? opts.kem || null : null);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
-            state = await _dhRatchetReceive(state, ratchetPubB64u, pn);
+            state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true ? opts : null);
         }
         if (msgNum < state.recvMsgNum) {
             throw new E2EDecryptError('Message already consumed: msgNum=' + msgNum);
@@ -1246,6 +1304,17 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
     const text = _DEC.decode(plain);
     // The peer has replied, so it holds the session: stop repeating the handshake.
     if (state.pqCt && state.recvChain) delete state.pqCt;
+    // Remember the peer's advertised ratchet key. Headers are not bound by the
+    // message key, so only a message whose sender the caller authenticated
+    // (signed envelope) may change it.
+    if (opts.pqTransport === true && opts.allowInit !== false && typeof opts.pqPub === 'string') {
+        let pub = null;
+        try { pub = b64uDec(opts.pqPub); } catch { /* Ignored below. */ }
+        if (pub && pub.length === XWING.publicKey) {
+            const id = await _pqId(pub);
+            if (id !== state.pqPeerUsed && id !== state.pqPeer?.id) state.pqPeer = { id, pub: opts.pqPub };
+        }
+    }
     if (receiveId) {
         state.pendingReceives = { ...state.pendingReceives, [receiveId]: text };
         if (opts.receiveData) state.pendingReceiveData = { ...state.pendingReceiveData, [receiveId]: opts.receiveData };
