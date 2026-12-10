@@ -236,13 +236,19 @@ growth, including waiting recipients and disappearing sources.
 
 ### 5. Native compatibility and existing attachments
 
-- [x] Negotiate the transport with native and cross-mode peers. Audit gateway
+- [ ] Negotiate the transport with native and cross-mode peers. Audit gateway
   custody, ratchet holds, inline offers and linked-device behavior before mapping
-  them to new receipts and ownership rules.
+  them to new receipts and ownership rules. The adapters
+  (`crossmode-direct-file.js`, `crossroom-direct-file.js`,
+  `gateway-stream-bridge.js`, `native-direct-file-policy.js`) and the gateway
+  stream commands are built and unit tested, but desktop mode does not use them
+  yet: gateway-mode DMs and rooms still take the existing native routes.
 - [ ] Make the new route the supported default after its required modes pass.
   Unsupported peers must not trigger a hidden new legacy pod upload.
-- [x] Keep existing pod-backed files readable during migration. Provide explicit
+- [ ] Keep existing pod-backed files readable during migration. Provide explicit
   re-sharing and cleanup without automatic deletion or signed-history rewriting.
+  Existing files stay readable; the re-share and cleanup module
+  (`legacy-attachment-reshare.js`) is tested but has no menu entry yet.
 - [x] Update capability descriptions, pending-send controls, storage guidance,
   locale keys, service-worker assets and availability wording.
 

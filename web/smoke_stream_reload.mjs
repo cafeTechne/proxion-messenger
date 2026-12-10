@@ -16,7 +16,10 @@ const executable = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/
 if (!executable) skipSmoke('No Chromium configured for the stream reload smoke.');
 
 const MiB = 1024 * 1024;
-const BLOCKS = 24, HOLD_AFTER = 8;
+// PROXION_STREAM_RELOAD_BLOCKS raises the size (1 MiB blocks up to 2 GiB) for a
+// large-file run; the recipient's peak JS heap is reported either way.
+const BLOCKS = Math.max(12, Math.min(2048, Number(process.env.PROXION_STREAM_RELOAD_BLOCKS) || 24)), HOLD_AFTER = 8;
+let heapPeak = 0;
 const browsers = [], queue = [], errors = [], writes = [], sent = [];
 let served, pages, step = 'build';
 
@@ -115,7 +118,12 @@ try {
     if (!served) skipSmoke('HTTPS build unavailable.');
     const chrome = await puppeteer.launch({ executablePath: executable, headless: 'new', args: ['--no-sandbox', '--ignore-certificate-errors'] });
     browsers.push(chrome);
-    pages = await Promise.all([0, 1].map(async () => (await chrome.createBrowserContext()).newPage()));
+    // PROXION_DIRECT_FILE_FIREFOX runs the reloading recipient in Firefox.
+    const firefox = process.env.PROXION_DIRECT_FILE_FIREFOX;
+    if (firefox && !existsSync(firefox)) throw Error('Configured Firefox executable unavailable');
+    const receiver = firefox ? await puppeteer.launch({ browser: 'firefox', executablePath: firefox, headless: true, acceptInsecureCerts: true }) : chrome;
+    if (receiver !== chrome) browsers.push(receiver);
+    pages = await Promise.all([chrome, receiver].map(async browser => (await browser.createBrowserContext()).newPage()));
     for (let index = 0; index < pages.length; index++) {
         const page = pages[index];
         page.on('pageerror', error => errors.push(error.message));
@@ -127,9 +135,13 @@ try {
     }
     let roomMode = false;
     const snapshots = () => Promise.all(pages.map(page => page.evaluate(() => window.sessionProbe?.session.snapshot() || null)));
-    async function drainUntil(predicate, timeout = 30000) {
+    // CDP only: Firefox (BiDi) has no page metrics and throws synchronously.
+    async function recipientMetrics() { try { return await pages[1].metrics(); } catch { return null; } }
+    async function drainUntil(predicate, timeout = Math.max(30000, BLOCKS * 1000)) {
         const deadline = Date.now() + timeout;
+        let rounds = 0;
         while (Date.now() < deadline) {
+            if (rounds++ % 50 === 0) heapPeak = Math.max(heapPeak, (await recipientMetrics())?.JSHeapUsedSize || 0);
             while (queue.length) {
                 const { index, text, room } = queue.shift();
                 if (room) {
@@ -180,7 +192,7 @@ try {
         writes: window.sessionProbe.writeOffsets.length,
         cursor: (await window.sessionProbe.store.streams.load({ offer, self: window.sessionProbe.self }))?.nextBlock,
     }), offer);
-    assert.equal(first.inPlace, true, 'Chromium should select the in-place OPFS sink');
+    assert.equal(first.inPlace, true, 'The browser should select the in-place OPFS sink');
     assert.equal(first.writes, HOLD_AFTER);
     assert.equal(first.cursor, HOLD_AFTER);
 
@@ -194,7 +206,10 @@ try {
     assert.equal(resumed, HOLD_AFTER, 'Resume must start at the first block not on disk');
 
     step = 'resumed session';
+    heapPeak = 0;
+    const resumedAt = Date.now();
     await drainUntil(states => states[0]?.delivered && states[1]?.received);
+    const resumedMs = Date.now() - resumedAt;
     assert.ok(sent.length > 0 && Math.min(...sent) >= HOLD_AFTER, `Sender resent verified blocks: ${Math.min(...sent)}`);
     const result = await pages[1].evaluate(async offer => {
         const probe = window.sessionProbe;
@@ -224,6 +239,7 @@ try {
     assert.equal(sweep.keptFile, true, 'The sweep must keep a file its cursor describes');
     assert.ok(sweep.before >= 2);
     console.log(`✓ ${BLOCKS} MiB DM stream survives a recipient reload after ${HOLD_AFTER} blocks in place, resumes at block ${resumed} and verifies (${MiB * BLOCKS} bytes)`);
+    console.log(`  ${firefox ? 'Firefox' : 'Chromium'} recipient resumed ${BLOCKS - HOLD_AFTER} MiB in ${(resumedMs / 1000).toFixed(1)} s; peak JS heap ${heapPeak ? (heapPeak / MiB).toFixed(1) + ' MiB' : 'not reported by this browser'}`);
 
     step = 'room offer';
     roomMode = true; queue.length = 0; sent.length = 0;

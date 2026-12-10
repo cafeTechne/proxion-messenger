@@ -1,0 +1,66 @@
+{
+  "status": "completed_local_batch",
+  "client_date": "2026-12-10",
+  "recorded_at_utc": "2026-12-10T21:09:32.407673+00:00",
+  "baseline_commit": "c1e074b",
+  "product_commit_parent": "fd0e1364b7f7901d947965afa95bcbac4c9c07cf",
+  "rounds": "564-577",
+  "frontend_passed": 4129,
+  "frontend_optional_skipped": 70,
+  "frontend_orders": [
+    "default",
+    "shuffle seed 93714"
+  ],
+  "backend_passed": 4791,
+  "backend_not_collected": "18 CLI test modules need typer, which is not installed in this workspace",
+  "required_browser": {
+    "smoke:ci": "32 passed, 0 failed",
+    "pod-session": "7 passed, 0 failed"
+  },
+  "large_file_run": {
+    "command": "PROXION_STREAM_RELOAD_BLOCKS=512 node smoke_stream_reload.mjs",
+    "browser": "Chromium (Linux)",
+    "result": "512 MiB DM stream, recipient reloaded after 8 blocks, resumed 504 MiB in 7.7 s, recipient peak JS heap 12.4 MiB; room stream case passed at the same size"
+  },
+  "firefox_run": {
+    "command": "PROXION_DIRECT_FILE_FIREFOX=<firefox> node smoke_stream_reload.mjs",
+    "browser": "Firefox (Linux) recipient, Chromium sender",
+    "result": "24 MiB DM and room streams resume after a recipient reload, written in place to OPFS"
+  },
+  "bugs_found_by_browser_runs": [
+    "Chromium stalled v4 streams sent as 256 KiB messages (round 565)",
+    "A DM sender whose connection failed rejected resumed sessions (round 565)",
+    "Firefox: awaiting navigator.storage.persist() stalled large downloads until the user answered its prompt (found and fixed in round 577)"
+  ],
+  "bugs_fixed_by_inspection": [
+    "Native .part files deleted on page reload let a resume finalize a sparse file (573)",
+    "Finished native downloads replaced existing files of the same name (575)",
+    "Saved markers outlived files cleared by the browser (574)",
+    "Concurrent large downloads could overcommit storage (574)",
+    "Room Cancel revoked every download in the room (568)",
+    "Completed DM cursors blocked the 17th large download (568)"
+  ],
+  "scope_limits": [
+    "Local automation only: no physical iOS/macOS devices, no live provider, no separate networks",
+    "Safari untested",
+    "Desktop (gateway) mode does not use direct transfers yet",
+    "Control bridges in the stream smokes are transport doubles"
+  ],
+  "source_sha256": {
+    "web/direct-file-stream.js": "abc558236d4febc604c9fac579f58ad24a558f2f9d9c3ec20a25d928788ffbe3",
+    "web/opfs-stream-sink.js": "db817152ebe3470a821727a272de808337763e0628aa808521bd60c73ef972f5",
+    "web/opfs-stream-worker.js": "febe23f4df65fcac2b16fcb52c19842f72c194c6bf3ca8ded14d43c702272208",
+    "web/room-direct-files.js": "2bed9697e46d9d3dfd8e4b9a4cb8516b0c653181ed6672c0006db7e8f8a6b25e",
+    "web/room-direct-file.js": "9d60e217f8bb18a1fac443203e6c32ee2efc6272ccb0af569f2b80236e710316",
+    "web/room-direct-file-panel.js": "19ee221685ebc6aec474c61c339d3e5ba659ee25b3bb84e3c7060ed62c12d8c0",
+    "web/room-direct-file-runtime.js": "b3c7414597f6cf12ca33fc374e4115947845bad8d3a8eae26211ecafc433ecfe",
+    "web/direct-files.js": "1a610c6c9c404afd61a93f68d920e82f33f143601aae0c63c70376b9d8d9e5ef",
+    "web/direct-file-panel.js": "08a1389d950e6adadeef015a7d44006b99d60d4c704426000731f3db666e2a86",
+    "web/direct-file-repair.js": "7c7f7492fbe42e094b7e3bc2c614d85f8de6aeeb72fb7c4c3115d3d2395a0eda",
+    "web/gateway-stream-bridge.js": "db873b1d12f3bdcce11440cad2470107ccfc5c617bf4a4b0785bd5e5bd292897",
+    "web/smoke_stream_reload.mjs": "d3a2615ceeef37ba8ece877372fd3011bcb7fc132c01eb0004c793dfe43aaa7b",
+    "web/smoke_room_share.mjs": "cf641672203384c4e9f021f1a7c7322ef8df14c1d073f6200cc480ebb9e6d5e9",
+    "proxion-messenger-core/src/proxion_messenger_core/stream_sink.py": "888c60e211ccf8b0fb1f3beba8a1cd3c246d52326d8e8ac2b3876a8a574bb747",
+    "proxion-messenger-core/src/proxion_messenger_core/_gateway_stream_sink.py": "42b980880dcf5f934209f6e2433cd3d8382ebfb1832d52c0b18d5dbaa877ccb9"
+  }
+}

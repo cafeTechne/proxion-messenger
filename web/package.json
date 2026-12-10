@@ -40,6 +40,7 @@
     "smoke:direct-file-ui": "node smoke_direct_file_ui.mjs",
     "smoke:room-direct-files": "node smoke_room_direct_files.mjs",
     "smoke:stream-reload": "node smoke_stream_reload.mjs",
+    "smoke:room-share": "node smoke_room_share.mjs",
     "smoke:pod-storage": "node smoke_pod_storage.mjs",
     "smoke:asset-inventory": "node smoke_asset_inventory.mjs",
     "smoke:acp": "node scripts/run-smokes.mjs pod-acp",

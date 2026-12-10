@@ -37,7 +37,7 @@ acceptance retain their separate gates.
 | Privacy | Pod access controls; authorized participants and apps can read room text | End-to-end encryption | Native DMs use end-to-end encryption; room text uses room access controls |
 | Friends and messaging | Member/message menus can request friendship and open a DM | Friend requests and encrypted exchange | Gateway contacts and signed exchange |
 | Edit, delete, reactions, pins, polls | Signed room operations supported | These operations remain unavailable for WebID DMs | Supported for compatible native conversations; cross-mode DMs have WebID limits |
-| Attachments and voice notes | Direct device-to-device room offers (`<= 2 MiB` inline, `> 2 MiB` up to `2 TiB` streaming) with per-device receipts alongside read-only legacy pod files | Direct device-to-device transfers (`<= 2 MiB` inline cached, `> 2 MiB` up to `2 TiB` disk streaming when both peers advertise `direct_file_stream_v: 1`) | Encrypted gateway custody up to 25 MiB (distinct from recipient delivery) and owner-gated 64-bit disk streaming up to 2 TiB when compatible |
+| Attachments and voice notes | Direct device-to-device room offers (`<= 2 MiB` inline, `> 2 MiB` up to `2 TiB` streaming) with per-device receipts alongside read-only legacy pod files | Direct device-to-device transfers (`<= 2 MiB` inline cached, `> 2 MiB` up to `2 TiB` disk streaming when both peers advertise `direct_file_stream_v: 1`) | Encrypted gateway custody up to 25 MiB (distinct from recipient delivery). The gateway's 2 TiB disk-streaming commands exist, but desktop mode does not use direct transfers yet |
 | Scheduled/disappearing messages | Unavailable | Unavailable | Supported for compatible gateway conversations |
 | Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer and bans remain unavailable |
 | Calls | Drop-in room voice for up to eight browser participants, mute, camera and screen sharing where supported; one-to-one calls through DMs | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice. Solid room group voice currently requires browser mode |
@@ -45,6 +45,20 @@ acceptance retain their separate gates.
 | Backup/import/export | Local DM transcript download; gateway backup and account transfer unavailable in browser mode | Readable transcript of retained text and file descriptions; browser key/media recovery remains open | Same local transcript; gateway identity recovery kit and account data transfer are separate operations |
 | Pod capacity and cleanup | Provider-reported usage and quota where exposed; explicit full-storage recovery; conditional removal of selected own room files | Destination storage refusals block automatic writes until explicit retry | Room inventory remains read-only through the gateway bridge; capacity metadata may be unavailable |
 | Notifications | Foreground/in-app | Foreground/in-app in browser mode | Optional closed-app delivery needs an acknowledged subscription, a running reachable gateway and working push/provider services |
+
+### Large files by browser
+
+Files above 2 MiB stream to disk (origin private file system) instead of chat
+history. Results below come from local automation (`smoke_stream_reload.mjs`,
+`smoke_room_share.mjs`); untested cells say so.
+
+| | Chromium (Linux) | Firefox (Linux) | Safari (macOS) | Safari (iOS) |
+| --- | --- | --- | --- | --- |
+| Send and receive inline files (2 MiB and under) | Tested | Tested | Not tested | Not tested |
+| Receive large files, written in place | Tested (512 MiB) | Tested (24 MiB) | Not tested | Not tested |
+| Resume after the recipient reloads | Tested | Tested | Not tested | Not tested |
+| Save a copy with progress (save picker) | Picker available, not automated | Falls back to a download link | Not tested | Not tested |
+| Persistent storage | Asked when the first large download starts; a warning shows if refused | Asks the user; downloads do not wait for the answer | Not tested | Not tested |
 
 Notification permission and a public origin establish prerequisites only. They
 do not confirm subscription, background delivery or an available gateway.

@@ -96,3 +96,25 @@ disk-backed sinks) proceed in `PLAN_ROUND_553.md` under v4 `stream-*` controls
 (`web/direct-file-stream.js`) rather than stretching IndexedDB blob storage.
 Direct WebRTC DataChannel remains the default without mandatory relays; optional
 frame padding (`padToBytes`) obscures trailing chunk sizes on the direct path.
+
+## Implementation decisions, December 10, 2026
+
+The streaming tier planned in round 553 is complete; its last item (R553-06,
+a large real-browser run with a heap measurement) passed in round 577: a 512 MiB
+DM stream with a recipient reload resumed the remaining 504 MiB in 7.7 s with a
+recipient peak JS heap of 12.4 MiB in Chromium, and the same reload case passes
+with a Firefox recipient.
+
+Storage persistence is requested when the first large download starts but never
+awaited. Firefox answers `navigator.storage.persist()` only after the user
+responds to a prompt, and waiting for it stalled downloads.
+
+Room copy sharing is pull-based. A member's shared copy is revealed only in
+answer to a `room-source-query` from a member who may download it; nothing is
+broadcast, so neither the room nor its members' pod hosts learn who holds which
+file unless someone asks. Sharing is per file, off by default and lasts 30
+minutes.
+
+Recovered DM files are recognised from the restored file itself after a reload,
+because the file commit (DM history) and the control outbox live in different
+databases and cannot share a transaction.

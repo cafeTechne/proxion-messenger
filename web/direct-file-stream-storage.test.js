@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
     createStorageReservations, checkStreamStorageHeadroom, createDiskStreamSink, requestStreamStoragePersistence,
-    streamStoragePersisted, streamStoragePersistedNow, checkStoredStreamFile,
+    streamStoragePersisted, streamStoragePersistedNow, checkStoredStreamFile, resetStreamStoragePersistence,
 } from './direct-file-stream.js';
 import { createOpfsStreamSink } from './opfs-stream-sink.js';
 import { saveFileCopy } from './direct-file-panel.js';
@@ -110,6 +110,20 @@ describe('storage persistence', () => {
         expect(await requestStreamStoragePersistence({ storage: {}, reset: true })).toBeNull();
         expect(await streamStoragePersistedNow({ storage: { persisted: async () => true } })).toBe(true);
         await requestStreamStoragePersistence({ storage: {}, reset: true });
+    });
+
+    it('opens a download while the persistence prompt is still unanswered', async () => {
+        resetStreamStoragePersistence();
+        const persist = vi.fn(() => new Promise(() => {})); // Firefox waits for the user to answer
+        const storage = storageWith(1024 * MiB, { persisted: async () => false, persist });
+        const sink = await Promise.race([
+            createDiskStreamSink({ fileName: 'x', expectedSize: MiB, storage, inPlace: true, reservations: createStorageReservations(), openInPlace: async () => fakeSink() }),
+            new Promise(resolve => setTimeout(() => resolve('stalled'), 200)),
+        ]);
+        expect(sink).not.toBe('stalled');
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(streamStoragePersisted()).toBeNull(); // still unanswered
+        resetStreamStoragePersistence();
     });
 
     it('does not block a download when persistence is refused', async () => {

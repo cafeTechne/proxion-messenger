@@ -234,10 +234,11 @@ export async function checkStreamStorageHeadroom(expectedSize, { storage = globa
 
 // Origin storage is best-effort unless the browser grants persistence, and
 // best-effort data can be cleared when the disk runs low. Ask once per session,
-// before the first large download; refusal never blocks the download.
+// when the first large download starts; the download never waits for the answer.
 let persistenceAsked = null;
 let persistenceState = null; // null unknown, true persisted, false may be cleared
 export function streamStoragePersisted() { return persistenceState; }
+export function resetStreamStoragePersistence() { persistenceAsked = null; persistenceState = null; }
 // Current persistence without asking (no permission prompt): for status lines.
 export async function streamStoragePersistedNow({ storage = globalThis.navigator?.storage } = {}) {
     if (persistenceState !== null) return persistenceState;
@@ -296,7 +297,9 @@ export async function createDiskStreamSink({ handle = null, opfsRoot = null, fil
     }
     if (handle) return writableStreamSink({ targetHandle: handle, isOpfs: false, startOffset });
     const remaining = Math.max(0, expectedSize - startOffset);
-    await requestStreamStoragePersistence({ storage });
+    // Not awaited: Firefox asks the user, and the download must not wait on
+    // (or be stalled by) an unanswered permission prompt.
+    requestStreamStoragePersistence({ storage }).catch(() => {});
     const headroom = await checkStreamStorageHeadroom(remaining, { storage, reserved: reservations.total() });
     if (!headroom.ok) throw Object.assign(Error('Insufficient browser storage'), { code: headroom.reason });
     const release = reservations.reserve(remaining);

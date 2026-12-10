@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v428`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v429`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -287,11 +287,20 @@ ten are done. One line per finished round:
   Forward button on their transfer row (they never become chat messages);
   forwarding re-offers the saved file under a new transfer.
 
+- 577, batch close-out: a three-member browser case (`smoke_room_share.mjs`,
+  in the `ui` group) shares a copy, fails over from an offline sender and
+  forwards the copy; `smoke_stream_reload.mjs` takes a size knob and a Firefox
+  recipient. A 512 MiB run resumed 504 MiB in 7.7 s with a 12.4 MiB recipient
+  heap. The Firefox run found that awaiting `navigator.storage.persist()`
+  stalled downloads behind Firefox's prompt; it is no longer awaited. Full
+  `smoke:ci` (32) and `pod-session` (7) pass. Record:
+  [streams acceptance](acceptance/direct-file-streams-2026-12-10.json).
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 577.
+each round rather than replaced. Next: round 578.
 
 ## Commands and local tools
 
