@@ -1354,6 +1354,7 @@
   "directFiles.journalBusy": "Wait for active transfers and pending confirmations before compacting.",
   "directFiles.archiveFull": "The completed-transfer archive is full. Existing records and pending work are kept.",
   "directFiles.journalUsage": "Journal: {outgoing} outgoing controls for this contact (128 per device pair), {incoming} incoming controls for this account/device (256 maximum). Completed summaries: {archived}/{archiveLimit}.",
+  "directFiles.largeFilesUsage": "Large files on this device (all chats): {count} ({size}).",
   "directFiles.updateAvailability": "Update source availability",
   "directFiles.retryAvailability": "Retry source update",
   "directFiles.sourceReportedAvailable": "The sender recently verified a matching copy. Both devices still need to be online.",

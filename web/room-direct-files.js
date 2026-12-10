@@ -508,17 +508,20 @@ export function createRoomDirectFiles({
         const startBlock = explicit ? target : await resumeStreamStart({ sink, cursor, file: offer.file });
         let tracked = false;
         if (streamCursors) {
+            // Every stored stream file needs a cursor row: it marks the file as
+            // ours for resume, the saved marker and the orphan sweep.
             try {
                 if (cursor && !explicit) {
                     await streamCursors.resume({ offer, self, sessionId, nextBlock: startBlock });
                 } else {
                     if (cursor) await streamCursors.drop({ offer, self });
-                    if (startBlock === 0) {
-                        await streamCursors.begin({ offer, self, sessionId, sinkMode: sink?.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name });
-                    }
+                    await streamCursors.begin({ offer, self, sessionId, sinkMode: sink?.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name });
                 }
-                tracked = (cursor && !explicit) || startBlock === 0;
-            } catch { tracked = false; }
+                tracked = true;
+            } catch (error) {
+                await settleStreamSink(sink, { keep: true });
+                return { ok: false, reason: error?.code === 'checkpoint_full' ? 'checkpoint_full' : 'checkpoint_failed' };
+            }
         }
         return {
             ok: true, sink, startBlock, tracked,

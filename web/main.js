@@ -65,6 +65,7 @@ import { createDmAttachments, parseDmAttachment, DM_ASSET_MAX, DM_ASSET_PREFIX }
 import { createDmMedia, createDmMediaStore, deliverDmMedia, forwardDmMedia } from './dm-media.js';
 import { createDmReceiptStore } from './dm-receipts.js';
 import { createDirectFileStore } from './direct-file-store.js';
+import { inPlaceStreamSupported, streamStorageUsage, sweepOrphanStreamFiles } from './opfs-stream-sink.js';
 import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFiles } from './direct-files.js';
 import { browserDmFileMode, browserRoomFileMode } from './browser-dm-file-policy.mjs';
@@ -10054,6 +10055,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // R105: gateway-free call signaling over the pod call-inbox.
                     _browserDirectControls?.stop();
                     const directStore = createDirectFileStore();
+                    // Large received files live in OPFS; drop ones no transfer record
+                    // describes (in-use files are skipped by the worker).
+                    const streamFilesReady = inPlaceStreamSupported();
+                    if (streamFilesReady && tabLock.isLeader()) sweepOrphanStreamFiles({ knownTransferIds: () => directStore.streams.transferIds() }).catch(() => {});
                     const directContext = () => ({ ready: !!solidSession.info.isLoggedIn && !!clientDid && !accountDid && tabLock.isLeader(),
                         self: { webId: selfWebId, deviceId: clientDid }, pub: myX25519PubB64u(), epoch: authContext().epoch, historyEnabled: dmHistoryEnabled(), sendEnabled: _browserDmFileMode === 'direct' });
                     const directPeerAllowed = peer => !blocks.isBlocked(peer) && !_webBlockStore.load().includes(peer);
@@ -10074,6 +10079,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     if (_directFileProtocolEnabled && document.getElementById('direct-file-transfers')) {
                         _browserDirectFiles?.stop(); _browserDirectPanel?.destroy();
                         _browserDirectFiles = createDirectFiles({ getContext: directContext, store: directStore, transport: _browserDirectControls,
+                            streamStorage: streamFilesReady ? () => streamStorageUsage() : null,
                             resolvePeer: resolveDirectPeer, isPeerAllowed: directPeerAllowed,
                             history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile, snapshot: dmHistoryDirectRestoreSnapshot, current: dmHistoryDirectRestoreCurrent, restoreFile: dmHistoryRestoreDirectFile },
                             onChange: () => _browserDirectPanel?.refresh(),

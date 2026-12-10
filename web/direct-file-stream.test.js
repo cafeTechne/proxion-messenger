@@ -317,22 +317,26 @@ describe('R564 room stream cursors and verified resume', () => {
         expect(done.completedAt).toEqual(expect.any(Number));
     });
 
-    it('keeps at most 64 completion markers per device, evicting the oldest', async () => {
+    it('lists transfer ids from every account sharing the device', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const { file } = await fixture();
+        const dm = { v: 4, kind: 'stream-offer', transferId: uuid(1201).toUpperCase(), from: alice, to: bob, file };
+        const room = { v: 1, kind: 'room-offer', mode: 'stream', roomId: 'r', transferId: uuid(1202), from: bob, file };
+        await store.streams.begin({ offer: dm, self: bob, sessionId: uuid(1203) });
+        await store.streams.begin({ offer: room, self: alice, sessionId: uuid(1204) });
+        expect(await store.streams.transferIds()).toEqual(new Set([uuid(1201), uuid(1202)]));
+    });
+
+    it('keeps every completion marker, so no saved file loses its record', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const { file } = await fixture();
         const offerN = n => ({ v: 1, kind: 'room-offer', mode: 'stream', roomId: 'room-cap', transferId: uuid(900 + n), from: alice, file });
-        let clock = 1000;
-        const spy = vi.spyOn(Date, 'now').mockImplementation(() => ++clock);
-        try {
-            for (let n = 0; n < 66; n++) {
-                await store.streams.begin({ offer: offerN(n), self: bob, sessionId: uuid(1000 + n) });
-                await store.streams.complete({ offer: offerN(n), self: bob, sessionId: uuid(1000 + n) });
-            }
-        } finally { spy.mockRestore(); }
-        expect(await store.streams.load({ offer: offerN(0), self: bob })).toBeNull();
-        expect(await store.streams.load({ offer: offerN(1), self: bob })).toBeNull();
-        expect((await store.streams.load({ offer: offerN(2), self: bob })).completed).toBe(true);
-        expect((await store.streams.load({ offer: offerN(65), self: bob })).completed).toBe(true);
+        for (let n = 0; n < 70; n++) {
+            await store.streams.begin({ offer: offerN(n), self: bob, sessionId: uuid(1000 + n) });
+            await store.streams.complete({ offer: offerN(n), self: bob, sessionId: uuid(1000 + n) });
+        }
+        expect((await store.streams.load({ offer: offerN(0), self: bob })).completed).toBe(true);
+        expect((await store.streams.load({ offer: offerN(69), self: bob })).completed).toBe(true);
     });
 
     it('rebinds a cursor to a new session only at or below its verified block', async () => {

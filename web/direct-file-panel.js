@@ -66,7 +66,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
     function updateUsage(items) {
         if (!storage) return;
         storage.hidden = !peer; if (!peer) { usageKey = null; return; }
-        const key = JSON.stringify([peer, service.journalRevision?.(), items.map(item => [item.offer.transferId, item.retainedSource, item.checkpointPresent])]);
+        const key = JSON.stringify([peer, service.journalRevision?.(), items.map(item => [item.offer.transferId, item.retainedSource, item.checkpointPresent, item.sourceAvailable])]);
         if (key === usageKey) return;
         usageKey = key; const stamp = version, selected = peer;
         storage.textContent = t('directFiles.checkingCache');
@@ -75,6 +75,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             storage.textContent = t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes), limit: usage.perScopeLimit });
             if (usage.checkpoints) storage.textContent += ' ' + t('directFiles.checkpointUsage', { count: usage.checkpoints.count, limit: usage.checkpoints.limit, perContact: usage.checkpoints.perScopeLimit });
             if (usage.journal) storage.textContent += ' ' + t('directFiles.journalUsage', usage.journal);
+            if (usage.largeFiles?.count) storage.textContent += ' ' + t('directFiles.largeFilesUsage', { count: usage.largeFiles.count, size: formatFileSize(usage.largeFiles.bytes) });
         }).catch(() => {
             if (!destroyed && stamp === version && usageKey === key) storage.textContent = t('directFiles.cacheUnavailable');
         });

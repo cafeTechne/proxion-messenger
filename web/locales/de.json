@@ -1355,6 +1355,7 @@
   "directFiles.journalBusy": "Warte vor dem Komprimieren, bis aktive Übertragungen und ausstehende Bestätigungen abgeschlossen sind.",
   "directFiles.archiveFull": "Das Archiv abgeschlossener Übertragungen ist voll. Vorhandene Datensätze und ausstehende Vorgänge bleiben erhalten.",
   "directFiles.journalUsage": "Journal: {outgoing} ausgehende Steuerdaten für diesen Kontakt (128 je Gerätepaar), {incoming} eingehende Steuerdaten für dieses Konto/Gerät (maximal 256). Abgeschlossene Zusammenfassungen: {archived}/{archiveLimit}.",
+  "directFiles.largeFilesUsage": "Große Dateien auf diesem Gerät (alle Chats): {count} ({size}).",
   "directFiles.updateAvailability": "Quellverfügbarkeit aktualisieren",
   "directFiles.retryAvailability": "Quellmeldung erneut senden",
   "directFiles.sourceReportedAvailable": "Der Absender hat kürzlich eine passende Kopie geprüft. Beide Geräte müssen weiterhin online sein.",

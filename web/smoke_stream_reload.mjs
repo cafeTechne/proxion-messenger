@@ -207,6 +207,22 @@ try {
     assert.equal(result.root, offer.file.rootDigest, 'Reloaded download must hash to the offer root');
     assert.deepEqual(result.writes, Array.from({ length: BLOCKS - HOLD_AFTER }, (_, i) => HOLD_AFTER + i));
     assert.deepEqual(writes, []); assert.deepEqual(errors, []);
+    step = 'orphan sweep';
+    const sweep = await pages[1].evaluate(async offer => {
+        const opfs = await import('./opfs-stream-sink.js');
+        const dir = await navigator.storage.getDirectory();
+        const orphan = `${crypto.randomUUID()}-left-behind.bin`;
+        const writable = await (await dir.getFileHandle(orphan, { create: true })).createWritable();
+        await writable.write(new Uint8Array(1234)); await writable.close();
+        const before = await opfs.streamStorageUsage();
+        const result = await opfs.sweepOrphanStreamFiles({ knownTransferIds: () => window.sessionProbe.store.streams.transferIds() });
+        const exists = async name => { try { await dir.getFileHandle(name); return true; } catch { return false; } };
+        return { before: before.count, removed: result.removed, orphanGone: !await exists(orphan), keptFile: await exists(`${offer.transferId}-${offer.file.name}`), orphan };
+    }, offer);
+    assert.deepEqual(sweep.removed, [sweep.orphan]);
+    assert.equal(sweep.orphanGone, true);
+    assert.equal(sweep.keptFile, true, 'The sweep must keep a file its cursor describes');
+    assert.ok(sweep.before >= 2);
     console.log(`✓ ${BLOCKS} MiB DM stream survives a recipient reload after ${HOLD_AFTER} blocks in place, resumes at block ${resumed} and verifies (${MiB * BLOCKS} bytes)`);
 
     step = 'room offer';

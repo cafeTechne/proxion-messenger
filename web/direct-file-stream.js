@@ -28,8 +28,6 @@ export const DIRECT_STREAM_BUFFER_BYTES = 262144;
 export const DIRECT_STREAM_SEND_MESSAGE_BYTES = 65536;
 export const DIRECT_STREAM_CURSOR_SCOPE_LIMIT = 4;
 export const DIRECT_STREAM_CURSOR_OWNER_LIMIT = 16;
-// Completed rows are small "saved on this device" markers kept per device.
-export const DIRECT_STREAM_COMPLETED_LIMIT = 64;
 
 function toHex(buffer) {
     return [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -784,16 +782,10 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
             req.onsuccess = () => {
                 const row = req.result;
                 if (!row || row.sessionId !== sessionId) { fail(Error('Stream cursor missing')); return; }
-                // The marker no longer needs the block digests.
+                // The marker no longer needs the block digests. It stays until
+                // its file is removed: evicting it would orphan a saved file.
                 const updated = { ...row, nextBlock: b.file.blockCount, completed: true, completedAt: Date.now(), packedDigests: null };
-                store.put(updated);
-                const ownerReq = store.index('owner').getAll(b.owner);
-                ownerReq.onsuccess = () => {
-                    const markers = ownerReq.result.filter(r => r.completed && r.key !== b.key)
-                        .sort((x, y) => (x.completedAt || 0) - (y.completedAt || 0));
-                    for (const old of markers.slice(0, Math.max(0, markers.length + 1 - DIRECT_STREAM_COMPLETED_LIMIT))) store.delete(old.key);
-                    done(updated);
-                };
+                store.put(updated); done(updated);
             };
         }, current);
     }
@@ -824,7 +816,16 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
         return run('readwrite', (store, done) => { store.delete(b.key); done(true); }, current);
     }
 
-    return { begin, setManifest, advance, resume, complete, load, drop };
+    // Transfer ids of every row in the shared store (all accounts), so a
+    // storage sweep never treats a file it still describes as orphaned.
+    async function transferIds({ current = () => true } = {}) {
+        return run('readonly', (store, done) => {
+            const req = store.getAll();
+            req.onsuccess = () => done(new Set(req.result.map(row => String(row.transferId || '').toLowerCase()).filter(Boolean)));
+        }, current);
+    }
+
+    return { begin, setManifest, advance, resume, complete, load, drop, transferIds };
 }
 
 /**

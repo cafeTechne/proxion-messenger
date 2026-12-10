@@ -20,7 +20,7 @@ const isStreamSource = value => value instanceof Blob
 const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, restore() {}, authorizes: () => false, verifySource: async () => false, refresh: async () => true, action: async () => ({ ok: false, reason: 'unavailable' }), receive: async () => false };
 export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
-    openStreamSink = null, sessionFactory = createDirectFileSession }) {
+    openStreamSink = null, streamStorage = null, sessionFactory = createDirectFileSession }) {
     const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
     let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
@@ -618,8 +618,9 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     }
     async function usage(peerWebId) {
         const ctx = context(); if (!ctx) throw Error('Direct file context changed');
-        const [sources, checkpoints, journal] = await Promise.all([store.sourceUsage(ctx.self, peerWebId, ctx.current), store.checkpoints.usage(ctx.self, ctx.current), store.journal.usage(ctx.self, peerWebId, ctx.current)]);
-        return { ...sources, checkpoints, journal };
+        const [sources, checkpoints, journal, largeFiles] = await Promise.all([store.sourceUsage(ctx.self, peerWebId, ctx.current), store.checkpoints.usage(ctx.self, ctx.current), store.journal.usage(ctx.self, peerWebId, ctx.current),
+            streamStorage ? streamStorage().catch(() => null) : null]);
+        return { ...sources, checkpoints, journal, largeFiles };
     }
     async function compact(peerWebId, { current: callerCurrent = () => true } = {}) {
         const ctx = context();

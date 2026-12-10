@@ -348,4 +348,21 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         await vi.waitFor(() => expect(carolNode.downloadStatus(res.transferId)?.phase).toBe('saved'), { timeout: 4000 });
         expect(sameBytes(disk.bytes, bytes)).toBe(true);
     });
+
+    it('refuses a room stream download it cannot track instead of writing an unmarked file', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const bytes = bigFile();
+        const world = roomWorld();
+        const aliceNode = world.spawn(alice);
+        const res = await aliceNode.offerFile('room-r', new Blob([bytes], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' });
+        for (let n = 0; n < 16; n++) {
+            await store.streams.begin({ offer: { ...res.offer, roomId: `room-full-${n}`, transferId: uuid(5000 + n) }, self: carol, sessionId: uuid(5100 + n) });
+        }
+        const opened = [];
+        const carolNode = world.spawn(carol, { streamCursors: store.streams, openStreamSink: async () => { const sink = makeCommitDisk(bytes.length).open(); opened.push(sink); return sink; } });
+        await carolNode.receiveControl(world.offerText(), alice);
+        expect(await carolNode.requestDownload(res.offer)).toEqual({ ok: false, reason: 'checkpoint_full' });
+        expect(world.requests).toEqual([]);
+        expect(opened).toHaveLength(1);
+    });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createOpfsStreamHost, createOpfsStreamSink, inPlaceStreamSupported } from './opfs-stream-sink.js';
+import { createOpfsStreamHost, createOpfsStreamSink, inPlaceStreamSupported, listStreamFiles, sweepOrphanStreamFiles, streamStorageUsage, streamFileTransferId } from './opfs-stream-sink.js';
 import { createDiskStreamSink } from './direct-file-stream.js';
 
 // Models FileSystemSyncAccessHandle: writes land in the file immediately, and
@@ -8,7 +8,7 @@ function fakeRoot() {
     const files = new Map(), locked = new Set(), log = [];
     const root = {
         files, log,
-        async getFileHandle(name, { create }) {
+        async getFileHandle(name, { create } = {}) {
             if (!files.has(name)) { if (!create) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); files.set(name, new Uint8Array(0)); }
             return {
                 async createSyncAccessHandle() {
@@ -29,6 +29,11 @@ function fakeRoot() {
             };
         },
         async removeEntry(name) { if (!files.delete(name)) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); },
+        async *entries() {
+            for (const name of [...files.keys()]) yield [name, { kind: 'file', getFile: async () => new Blob([files.get(name)]) }];
+            yield ['folder', { kind: 'directory' }];
+        },
+        lock(name) { locked.add(name); },
     };
     return root;
 }
@@ -94,5 +99,25 @@ describe('R566 in-place OPFS stream sink', () => {
         const sink = await createDiskStreamSink({ fileName: 'x.bin', expectedSize: 10, storage, inPlace: true });
         expect(writableOpened).toBe(true);
         expect(sink.inPlace).toBeUndefined();
+    });
+
+    it('sweeps only idle stream files that no cursor row knows about', async () => {
+        const root = fakeRoot();
+        const id = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+        root.files.set(`${id(1)}-kept.zip`, new Uint8Array(10));
+        root.files.set(`${id(2)}-orphan.zip`, new Uint8Array(20));
+        root.files.set(`${id(3)}-writing.zip`, new Uint8Array(30));
+        root.files.set('notes.txt', new Uint8Array(40));
+        root.lock(`${id(3)}-writing.zip`); // another tab holds it
+        const call = createOpfsStreamHost({ getRoot: async () => root });
+        expect(streamFileTransferId(`${id(1).toUpperCase()}-x`)).toBe(id(1));
+        expect(streamFileTransferId('notes.txt')).toBeNull();
+        expect((await listStreamFiles({ call })).map(f => f.name).sort()).toEqual([`${id(1)}-kept.zip`, `${id(2)}-orphan.zip`, `${id(3)}-writing.zip`]);
+        expect(await streamStorageUsage({ call })).toEqual({ count: 3, bytes: 60 });
+        const result = await sweepOrphanStreamFiles({ call, knownTransferIds: async () => new Set([id(1)]) });
+        expect(result.removed).toEqual([`${id(2)}-orphan.zip`]);
+        expect([...root.files.keys()].sort()).toEqual([`${id(1)}-kept.zip`, `${id(3)}-writing.zip`, 'notes.txt']);
+        const empty = createOpfsStreamHost({ getRoot: async () => fakeRoot() });
+        expect(await sweepOrphanStreamFiles({ call: empty, knownTransferIds: async () => { throw Error('not needed when OPFS holds no stream files'); } })).toEqual({ removed: [] });
     });
 });

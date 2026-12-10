@@ -137,6 +137,17 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         expect(h.button('checkpoint').hidden).toBe(true); expect(h.button('discard-checkpoint').hidden).toBe(true); expect(h.button('retry').hidden).toBe(false);
         expect(h.storage.textContent).toContain('directFiles.checkpointUsage'); expect(h.storage.textContent).toContain('"limit":8');
     });
+    it('reports large-file storage on this device only when there is some', async () => {
+        const h = fixture(); h.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, largeFiles: { count: 2, bytes: 3 * 1024 * 1024 } });
+        h.data.bob = [h.item()];
+        await h.panel.changed(); h.flush(); await Promise.resolve();
+        expect(h.storage.textContent).toContain('directFiles.largeFilesUsage');
+        expect(h.storage.textContent).toContain('"count":2');
+        const g = fixture(); g.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, largeFiles: { count: 0, bytes: 0 } });
+        g.data.bob = [g.item()];
+        await g.panel.changed(); g.flush(); await Promise.resolve();
+        expect(g.storage.textContent).not.toContain('directFiles.largeFilesUsage');
+    });
     it('preserves focused controls during progress and moves focus to status when the action ends', async () => {
         const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();
         const accept = h.button('accept'); accept.focus(); h.data.bob[0].busy = true; h.panel.refresh(); h.flush();

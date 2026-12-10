@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v422`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v423`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -223,7 +223,8 @@ ten are done. One line per finished round:
   completion markers survive reloads, so finished files show as saved and
   partial ones offer Resume; completed DM stream cursors no longer count toward
   the 16-cursor limit (a device that had received 16 large DM files could not
-  start a 17th) and drop their block digests, with at most 64 markers kept.
+  start a 17th) and drop their block digests. (Round 571 removed a 64-marker
+  cap added here: evicting a marker orphaned its saved file.)
 - 569, room senders after a reload: a sender's own inline room offers are
   served again from the verified bytes already in its local message (they were
   refused as source_missing after any reload); large offers show "Locate
@@ -234,12 +235,18 @@ ten are done. One line per finished round:
   confirmation (the generic text wrongly promised a chat-history copy); the DM
   card then says the file is not on this device, and a room offer can be
   fetched again.
+- 571, stream storage accounting: completion markers are no longer evicted;
+  room downloads that cannot create a cursor are refused like DM ones; a
+  once-per-session sweep removes `<uuid>-<name>` OPFS files that no cursor row
+  (any account on the device) describes, and the worker only deletes a file
+  after taking an exclusive handle, so files any tab is writing survive; the DM
+  storage line reports large files on this device. Room completions from the
+  unreleased rounds 564-567 had no marker and will be swept.
 
 ## Exact next step
 
 Continue the batch on `feature/browser-dm-direct-default` with the next
-`PLAN_ROUND_*.md`. Known candidates: OPFS usage accounting and orphaned
-partial files; DM stream senders
+`PLAN_ROUND_*.md`. Known candidates: DM stream senders
 losing their in-memory source on reload (`streamSources`);
 persisting a save-picker handle for in-place DM resume; making the recovery
 completion durable with the file commit; native/gateway sink resume checks.

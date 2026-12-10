@@ -5,6 +5,9 @@
 // page reload loses nothing that was verified.
 
 const NAME = /^[^/\\\0]{1,255}$/;
+// Stream files are named `<transferId>-<file name>` (createDiskStreamSink).
+const STREAM_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-./i;
+export const streamFileTransferId = name => STREAM_FILE.exec(name)?.[1]?.toLowerCase() || null;
 const MAX_READ = 4 * 1024 * 1024;
 const unavailable = cause => Object.assign(Error('In-place stream storage unavailable'), { code: 'stream_sink_unavailable', cause });
 
@@ -26,8 +29,28 @@ export function createOpfsStreamHost({ getRoot = () => globalThis.navigator.stor
     const safeInt = v => Number.isSafeInteger(v) && v >= 0;
 
     return async function handle({ op, name, offset, length, bytes, size }) {
+        if (op === 'list') {
+            const root = await getRoot(), files = [];
+            for await (const [entryName, entry] of root.entries()) {
+                if (entry.kind !== 'file' || !streamFileTransferId(entryName)) continue;
+                let fileSize = null;
+                try { fileSize = (await entry.getFile()).size; } catch { /* In use or unreadable. */ }
+                files.push({ name: entryName, size: fileSize });
+            }
+            return { files };
+        }
         if (typeof name !== 'string' || !NAME.test(name)) throw Error('Invalid stream file name');
         switch (op) {
+        case 'remove-idle': {
+            // Taking an exclusive handle fails while any tab still writes the file.
+            if (open.has(name)) return { removed: false };
+            const root = await getRoot();
+            let file;
+            try { file = await root.getFileHandle(name); } catch { return { removed: false }; }
+            try { (await file.createSyncAccessHandle()).close(); } catch { return { removed: false }; }
+            await root.removeEntry(name);
+            return { removed: true };
+        }
         case 'open': {
             if (open.has(name)) throw Error('Stream file already open');
             const root = await getRoot();
@@ -144,4 +167,34 @@ export async function createOpfsStreamSink({ fileName, expectedSize, call = null
             };
         },
     };
+}
+
+const defaultCall = message => workerChannel(defaultWorker).call(message);
+
+/** Stream-named files in OPFS with their sizes (null when unreadable). */
+export async function listStreamFiles({ call = defaultCall } = {}) {
+    return (await call({ op: 'list' })).files;
+}
+
+/**
+ * Removes stream files whose transfer has no cursor row in the shared database
+ * (every account on this device), skipping any file still being written.
+ * `knownTransferIds` resolves to the set of transfer ids that must be kept.
+ */
+export async function sweepOrphanStreamFiles({ knownTransferIds, call = defaultCall }) {
+    const files = await listStreamFiles({ call });
+    if (!files.length) return { removed: [] };
+    const keep = await knownTransferIds();
+    const removed = [];
+    for (const file of files) {
+        if (keep.has(streamFileTransferId(file.name))) continue;
+        if ((await call({ op: 'remove-idle', name: file.name })).removed) removed.push(file.name);
+    }
+    return { removed };
+}
+
+/** Count and bytes of large-file storage on this device, across all chats. */
+export async function streamStorageUsage({ call = defaultCall } = {}) {
+    const files = await listStreamFiles({ call });
+    return { count: files.length, bytes: files.reduce((sum, file) => sum + (file.size || 0), 0) };
 }
