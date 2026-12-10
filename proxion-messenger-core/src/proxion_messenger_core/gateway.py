@@ -1347,9 +1347,9 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             if not self._check_signal_rate_limit(websocket):
                 await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited"}))
                 return
-        elif cmd in ("file_chunk", "native_media_part", "native_media_fetch", "stream_sink_write", "stream_source_read"):
+        elif cmd in ("file_chunk", "native_media_part", "native_media_fetch", "stream_sink_write", "stream_sink_read", "stream_source_read"):
             if not self._check_file_chunk_rate_limit(websocket):
-                if cmd in ("native_media_part", "native_media_fetch", "stream_sink_write", "stream_source_read"):
+                if cmd in ("native_media_part", "native_media_fetch", "stream_sink_write", "stream_sink_read", "stream_source_read"):
                     await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited",
                         "cmd": cmd, "seq": data.get("seq"), **_mid}))
                 else:
@@ -1724,6 +1724,10 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_stream_sink_finalize(websocket, data)
             elif cmd == "stream_sink_abort":
                 await self._handle_stream_sink_abort(websocket, data)
+            elif cmd == "stream_sink_read":
+                await self._handle_stream_sink_read(websocket, data)
+            elif cmd == "stream_sink_suspend":
+                await self._handle_stream_sink_suspend(websocket, data)
             elif cmd == "stream_source_open":
                 await self._handle_stream_source_open(websocket, data)
             elif cmd == "stream_source_read":

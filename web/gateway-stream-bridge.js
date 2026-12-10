@@ -17,6 +17,8 @@ const STREAM_REPLY_TYPES = new Set([
     'stream_sink_written',
     'stream_sink_finalized',
     'stream_sink_aborted',
+    'stream_sink_chunk',
+    'stream_sink_suspended',
     'stream_sink_error',
     'stream_source_opened',
     'stream_source_chunk',
@@ -86,6 +88,8 @@ export function createGatewayStreamBridge({
             filename: fileName,
             expected_size: expectedSize,
         });
+        // Part-file length as of opening, plus bytes written since.
+        let partSize = Number.isSafeInteger(opened.size) && opened.size >= 0 ? opened.size : 0;
         return createGatewayStreamSink({
             transferId,
             fileName: opened.target || fileName,
@@ -101,7 +105,25 @@ export function createGatewayStreamBridge({
                         data_b64: u8ToB64(part),
                         block_digest: digest,
                     });
+                    partSize = Math.max(partSize, offset + pos + part.byteLength);
                 }
+            },
+            readChunk: async ({ offset, length }) => {
+                const out = new Uint8Array(length);
+                let filled = 0;
+                while (filled < length) {
+                    const want = Math.min(GATEWAY_STREAM_MAX_SLICE_BYTES, length - filled);
+                    const reply = await request('stream_sink_read', { transfer_id: transferId, offset: offset + filled, length: want });
+                    const bytes = b64ToU8(reply.data_b64 || '');
+                    out.set(bytes, filled);
+                    filled += bytes.byteLength;
+                    if (bytes.byteLength < want) return out.subarray(0, filled);
+                }
+                return out;
+            },
+            storedSize: async () => partSize,
+            suspendSink: async () => {
+                await request('stream_sink_suspend', { transfer_id: transferId }).catch(() => {});
             },
             finalizeSink: async () => {
                 await request('stream_sink_finalize', { transfer_id: transferId });

@@ -84,23 +84,74 @@ async def test_owner_session_streams_64bit_offsets_and_finalizes_while_guest_rej
     saved.unlink()
 
 
-@pytest.mark.asyncio
-async def test_socket_disconnect_aborts_open_sink_and_deletes_part_file(tmp_path):
-    gw = _make_gateway(tmp_path)
-    owner_ws = DummySocket()
-    gw._client_webids[owner_ws] = pub_key_to_did(gw.agent.identity_pub_bytes)
-    gw._session_meta[owner_ws] = {"ip_addr": "127.0.0.1"}
-    gw._proven_sockets.add(owner_ws)
+def _owner(gw) -> DummySocket:
+    ws = DummySocket()
+    gw._client_webids[ws] = pub_key_to_did(gw.agent.identity_pub_bytes)
+    gw._session_meta[ws] = {"ip_addr": "127.0.0.1"}
+    gw._proven_sockets.add(ws)
+    return ws
 
-    tid = "abababab-1111-4222-8333-cdcdcdcdcdcd"
-    await gw._handle_stream_sink_open(owner_ws, {
-        "cmd": "stream_sink_open", "req_id": "r1", "transfer_id": tid,
-        "filename": "partial.zip", "expected_size": 1024,
+
+async def _write(gw, ws, tid, offset, data, req="w"):
+    await gw._handle_stream_sink_write(ws, {
+        "cmd": "stream_sink_write", "req_id": req, "transfer_id": tid, "offset": offset,
+        "data_b64": base64.b64encode(data).decode("ascii"), "block_digest": hash_stream_block(data),
     })
-    part_files = list((tmp_path / "downloads").glob("*.part"))
-    assert len(part_files) == 1
+    return ws.sent[-1]
 
-    gw._cleanup_stream_sinks(owner_ws)
+
+@pytest.mark.asyncio
+async def test_socket_disconnect_keeps_part_file_for_a_verified_resume(tmp_path):
+    gw = _make_gateway(tmp_path)
+    first = _owner(gw)
+    tid = "abababab-1111-4222-8333-cdcdcdcdcdcd"
+    open_cmd = {"cmd": "stream_sink_open", "req_id": "r1", "transfer_id": tid, "filename": "partial.zip", "expected_size": 1024}
+    await gw._handle_stream_sink_open(first, open_cmd)
+    block = bytes(range(256)) * 2
+    assert (await _write(gw, first, tid, 0, block))["type"] == "stream_sink_written"
+
+    # A page reload closes the socket: the verified prefix must stay on disk.
+    gw._cleanup_stream_sinks(first)
+    assert len(list((tmp_path / "downloads").glob("*.part"))) == 1
+
+    second = _owner(gw)
+    await gw._handle_stream_sink_open(second, {**open_cmd, "req_id": "r2"})
+    assert second.sent[-1]["type"] == "stream_sink_opened"
+    assert second.sent[-1]["size"] == len(block)
+    await gw._handle_stream_sink_read(second, {"cmd": "stream_sink_read", "req_id": "r3", "transfer_id": tid, "offset": 0, "length": len(block)})
+    assert second.sent[-1]["type"] == "stream_sink_chunk"
+    assert base64.b64decode(second.sent[-1]["data_b64"]) == block
+    await gw._handle_stream_sink_read(second, {"cmd": "stream_sink_read", "req_id": "r4", "transfer_id": tid, "offset": 500, "length": 100})
+    assert len(base64.b64decode(second.sent[-1]["data_b64"])) == 12  # short read at the end of the part
+
+    # Reads are owner-only, bounded, and only for the socket that opened the sink.
+    await gw._handle_stream_sink_read(first, {"cmd": "stream_sink_read", "req_id": "r5", "transfer_id": tid, "offset": 0, "length": 4})
+    assert first.sent[-1]["code"] == "E_AUTH"
+    await gw._handle_stream_sink_read(second, {"cmd": "stream_sink_read", "req_id": "r6", "transfer_id": tid, "offset": 0, "length": 5 * 1024 * 1024})
+    assert second.sent[-1]["code"] == "E_SIZE"
+
+    # Suspend releases the sink but keeps the part; abort removes it.
+    await gw._handle_stream_sink_suspend(second, {"cmd": "stream_sink_suspend", "req_id": "r7", "transfer_id": tid})
+    assert second.sent[-1] == {"type": "stream_sink_suspended", "req_id": "r7", "transfer_id": tid}
+    assert tid not in gw._stream_sinks
+    assert len(list((tmp_path / "downloads").glob("*.part"))) == 1
+    await gw._handle_stream_sink_open(second, {**open_cmd, "req_id": "r8"})
+    await gw._handle_stream_sink_abort(second, {"cmd": "stream_sink_abort", "req_id": "r9", "transfer_id": tid})
+    assert list((tmp_path / "downloads").glob("*.part")) == []
+
+
+@pytest.mark.asyncio
+async def test_failed_write_closes_and_removes_the_sink(tmp_path):
+    gw = _make_gateway(tmp_path)
+    ws = _owner(gw)
+    tid = "cdcdcdcd-1111-4222-8333-abababababab"
+    await gw._handle_stream_sink_open(ws, {"cmd": "stream_sink_open", "req_id": "f1", "transfer_id": tid, "filename": "bad.zip", "expected_size": 64})
+    sink = gw._stream_sinks[tid]["sink"]
+    # Past the expected size: write() raises before it would clean up itself.
+    await _write(gw, ws, tid, 60, b"too long for the end", req="f2")
+    assert ws.sent[-1]["code"] == "E_WRITE"
+    assert tid not in gw._stream_sinks
+    assert sink._fh.closed
     assert list((tmp_path / "downloads").glob("*.part")) == []
 
 

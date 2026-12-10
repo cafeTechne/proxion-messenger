@@ -3,12 +3,12 @@ import { u8ToB64, b64ToU8 } from './util.js';
 import { directStreamManifest, directFileControl } from './direct-file-protocol.js';
 import {
     DIRECT_STREAM_MAX_BYTES, hashStreamBlock, hashFileStream,
-    pumpDirectStream, createDirectStreamConsumer,
+    pumpDirectStream, createDirectStreamConsumer, resumeStreamStart, settleStreamSink,
 } from './direct-file-stream.js';
 import { createGatewayStreamBridge } from './gateway-stream-bridge.js';
 import { alice, bob, now, uuid } from './scripts/direct-file-fixtures.mjs';
 
-function createMockGatewayBackend(initialUploads = new Map()) {
+function createMockGatewayBackend(initialUploads = new Map(), parts = new Map()) {
     const uploads = new Map(initialUploads);
     const downloads = new Map();
     const openSinks = new Map();
@@ -50,14 +50,30 @@ function createMockGatewayBackend(initialUploads = new Map()) {
                 return;
             }
             if (cmd === 'stream_sink_open') {
+                // Part files outlive a session, as the gateway keeps them on disconnect.
+                const part = parts.get(msg.transfer_id) || { buf: new Uint8Array(msg.expected_size), high: 0 };
+                parts.set(msg.transfer_id, part);
                 openSinks.set(msg.transfer_id, {
                     filename: msg.filename,
                     expectedSize: msg.expected_size,
-                    buf: new Uint8Array(msg.expected_size),
+                    buf: part.buf,
+                    part,
                 });
                 bridge.handleEvent({
-                    type: 'stream_sink_opened', req_id, transfer_id: msg.transfer_id, target: msg.filename,
+                    type: 'stream_sink_opened', req_id, transfer_id: msg.transfer_id, target: msg.filename, size: part.high,
                 });
+                return;
+            }
+            if (cmd === 'stream_sink_read') {
+                const sink = openSinks.get(msg.transfer_id);
+                if (!sink) { bridge.handleEvent({ type: 'stream_sink_error', req_id, transfer_id: msg.transfer_id, code: 'E_AUTH' }); return; }
+                const slice = sink.buf.subarray(msg.offset, Math.min(sink.part.high, msg.offset + msg.length));
+                bridge.handleEvent({ type: 'stream_sink_chunk', req_id, transfer_id: msg.transfer_id, offset: msg.offset, bytes: slice.byteLength, data_b64: u8ToB64(slice) });
+                return;
+            }
+            if (cmd === 'stream_sink_suspend') {
+                openSinks.delete(msg.transfer_id);
+                bridge.handleEvent({ type: 'stream_sink_suspended', req_id, transfer_id: msg.transfer_id });
                 return;
             }
             if (cmd === 'stream_sink_write') {
@@ -70,6 +86,7 @@ function createMockGatewayBackend(initialUploads = new Map()) {
                     return;
                 }
                 sink.buf.set(raw, msg.offset);
+                sink.part.high = Math.max(sink.part.high, msg.offset + raw.byteLength);
                 bridge.handleEvent({
                     type: 'stream_sink_written', req_id, transfer_id: msg.transfer_id,
                     offset: msg.offset, bytes: raw.byteLength,
@@ -87,6 +104,7 @@ function createMockGatewayBackend(initialUploads = new Map()) {
             }
             if (cmd === 'stream_sink_abort') {
                 openSinks.delete(msg.transfer_id);
+                parts.delete(msg.transfer_id);
                 bridge.handleEvent({ type: 'stream_sink_aborted', req_id, transfer_id: msg.transfer_id });
             }
         });
@@ -202,5 +220,32 @@ describe('gateway-stream-bridge: native 64-bit source & sink streaming over WebR
         });
         hangingBridge.reset('socket_closed');
         await expect(pendingOpen).rejects.toMatchObject({ code: 'socket_closed' });
+    });
+
+    it('keeps a suspended native part and verifies its prefix through the gateway on resume', async () => {
+        const blockSize = 1024 * 1024;
+        const payload = new Uint8Array(3 * blockSize + 77);
+        for (let i = 0; i < payload.length; i++) payload[i] = (i * 7 + 1) & 0xff;
+        const manifest = await hashFileStream(new Blob([payload]));
+        const file = { size: payload.length, blockSize: manifest.blockSize, blockCount: manifest.blockCount, rootDigest: manifest.rootDigest };
+        const parts = new Map();
+        const transferId = uuid(9101);
+        const first = createMockGatewayBackend(new Map(), parts);
+        const sink = await first.bridge.openSink({ transferId, fileName: 'native.zip', expectedSize: payload.length });
+        expect(typeof sink.suspend).toBe('function');
+        await sink.write(0, payload.subarray(0, blockSize));
+        await sink.write(blockSize, payload.subarray(blockSize, 2 * blockSize));
+        expect(await settleStreamSink(sink, { keep: true })).toBe('kept');
+        expect(first.openSinks.size).toBe(0);
+        expect(parts.get(transferId).high).toBe(2 * blockSize);
+
+        // Reconnected page: a fresh bridge reopens the same part file.
+        const second = createMockGatewayBackend(new Map(), parts);
+        const reopened = await second.bridge.openSink({ transferId, fileName: 'native.zip', expectedSize: payload.length });
+        const cursor = { nextBlock: 2, blockDigests: manifest.blockDigests };
+        expect(await resumeStreamStart({ sink: reopened, cursor, file })).toBe(2);
+        parts.get(transferId).buf[blockSize + 10] ^= 1;
+        expect(await resumeStreamStart({ sink: reopened, cursor, file })).toBe(1);
+        expect(await resumeStreamStart({ sink: reopened, cursor: { nextBlock: 3, blockDigests: manifest.blockDigests }, file })).toBe(1);
     });
 });

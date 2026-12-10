@@ -151,7 +151,39 @@ class NativeStreamSink:
 
         self._fh.seek(offset)
         written = self._fh.write(raw)
+        # Hand verified bytes to the OS so a page reload can resume from them.
+        self._fh.flush()
         return written
+
+    def size(self) -> int:
+        """Current length of the part file."""
+        if self._closed or self._aborted:
+            raise RuntimeError("Stream sink is closed")
+        self._fh.flush()
+        return os.fstat(self._fh.fileno()).st_size
+
+    def read(self, offset: int, length: int) -> bytes:
+        """Read back stored bytes so a resume can verify its prefix."""
+        if self._closed or self._aborted:
+            raise RuntimeError("Stream sink is closed")
+        if not isinstance(offset, int) or not isinstance(length, int) or offset < 0 or length < 0:
+            raise ValueError("Invalid read range")
+        if length > DIRECT_STREAM_MAX_SLICE_BYTES:
+            raise ValueError("Read length out of bounds")
+        self._fh.flush()
+        self._fh.seek(offset)
+        return self._fh.read(length)
+
+    def suspend(self) -> None:
+        """Close the sink but keep the part file for a later resume."""
+        if self._closed or self._aborted:
+            return
+        self._closed = True
+        try:
+            self._fh.flush()
+            os.fsync(self._fh.fileno())
+        finally:
+            self._fh.close()
 
     def finalize(self) -> Path:
         if self._closed or self._aborted:

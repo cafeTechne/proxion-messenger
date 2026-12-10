@@ -832,11 +832,11 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
  * Adapter bridging a Tauri/local-gateway native 64-bit stream sink (stream_sink.py)
  * into createDiskStreamSink({ customSink }) without buffering in IndexedDB or RAM.
  */
-export function createGatewayStreamSink({ transferId, fileName, expectedSize, writeChunk, finalizeSink, abortSink }) {
+export function createGatewayStreamSink({ transferId, fileName, expectedSize, writeChunk, finalizeSink, abortSink, suspendSink, readChunk, storedSize }) {
     if (typeof writeChunk !== 'function' || typeof finalizeSink !== 'function') {
         throw Error('Invalid gateway stream sink bridge');
     }
-    return {
+    const sink = {
         isOpfs: false,
         isNative: true,
         async write(offset, bytes) {
@@ -849,4 +849,13 @@ export function createGatewayStreamSink({ transferId, fileName, expectedSize, wr
             if (typeof abortSink === 'function') await abortSink({ transferId, fileName });
         },
     };
+    // With read-back, a resume verifies the stored part file like OPFS does.
+    if (typeof suspendSink === 'function') sink.suspend = () => suspendSink({ transferId, fileName });
+    if (typeof readChunk === 'function' && typeof storedSize === 'function') {
+        sink.committed = async () => ({
+            size: await storedSize(),
+            readSlice: (offset, length) => readChunk({ transferId, offset, length }),
+        });
+    }
+    return sink;
 }

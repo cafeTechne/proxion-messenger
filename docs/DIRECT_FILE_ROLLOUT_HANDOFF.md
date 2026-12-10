@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v424`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v425`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -248,14 +248,21 @@ ten are done. One line per finished round:
   the resumed file landed in OPFS instead of the picked location, and
   Download/removal could not find it. A reloaded DM sender relocating its
   original large file is now covered by a test (it already worked).
+- 573, native stream sinks: a closed gateway socket (any page reload) aborted
+  its sinks and deleted their `.part` files while DM kept its cursor, so a
+  resume wrote block N onward into a fresh sparse file that `finalize()`'s
+  size check accepted. Disconnect now suspends (flush, fsync, keep the part);
+  new owner-only `stream_sink_read` and `stream_sink_suspend` let the bridge
+  sink offer `committed()` and `suspend()`, so native resume verifies its prefix
+  like OPFS. Writes flush to the OS, and a failed write closes and removes its
+  sink. Kept `.part` files stay in the downloads folder until resumed, aborted
+  or finalized.
 
 ## Exact next step
 
 Continue the batch on `feature/browser-dm-direct-default` with the next
-`PLAN_ROUND_*.md`. Known candidates: DM stream senders
-losing their in-memory source on reload (`streamSources`);
- making the recovery
-completion durable with the file commit; native/gateway sink resume checks.
+`PLAN_ROUND_*.md`. Known candidates: making the recovery completion durable
+with the file commit; age-based cleanup of abandoned native `.part` files.
 
 ## Commands and local tools
 

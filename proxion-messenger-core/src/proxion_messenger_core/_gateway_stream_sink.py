@@ -52,13 +52,15 @@ class StreamSinkGatewayMixin:
             pass
 
     def _cleanup_stream_sinks(self, websocket) -> None:
+        # A closed socket is usually a page reload: keep each part file so the
+        # next session can verify its prefix and resume. Explicit abort deletes.
         sinks = getattr(self, "_stream_sinks", None)
         if sinks:
             for key in [k for k, entry in sinks.items() if entry["ws"] is websocket]:
                 entry = sinks.pop(key, None)
                 if entry:
                     try:
-                        entry["sink"].abort()
+                        entry["sink"].suspend()
                     except Exception:
                         pass
         sources = getattr(self, "_stream_sources", None)
@@ -110,7 +112,7 @@ class StreamSinkGatewayMixin:
             return
         await self._send_stream_sink_reply(websocket, {
             "type": "stream_sink_opened", "req_id": req_id, "transfer_id": transfer_id,
-            "target": sink.target_path.name,
+            "target": sink.target_path.name, "size": sink.size(),
         })
 
     async def _handle_stream_sink_write(self, websocket, data: dict) -> None:
@@ -142,6 +144,10 @@ class StreamSinkGatewayMixin:
             written = entry["sink"].write(offset, raw, expected_block_digest=digest if isinstance(digest, str) else None)
         except (binascii.Error, ValueError, PermissionError, RuntimeError, OSError) as exc:
             sinks.pop(transfer_id, None)
+            try:
+                entry["sink"].abort()
+            except Exception:
+                pass
             await self._send_stream_sink_reply(websocket, {
                 "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id,
                 "code": "E_WRITE", "message": str(exc),
@@ -174,6 +180,56 @@ class StreamSinkGatewayMixin:
         await self._send_stream_sink_reply(websocket, {
             "type": "stream_sink_finalized", "req_id": req_id, "transfer_id": transfer_id,
             "filename": final_path.name,
+        })
+
+    def _owned_stream_sink(self, websocket, transfer_id):
+        sinks = getattr(self, "_stream_sinks", None) or {}
+        entry = sinks.get(transfer_id)
+        if not self._stream_sink_owner_allowed(websocket) or not entry or entry["ws"] is not websocket:
+            return None
+        return entry
+
+    async def _handle_stream_sink_read(self, websocket, data: dict) -> None:
+        req_id = data.get("req_id", "")
+        transfer_id = data.get("transfer_id", "")
+        entry = self._owned_stream_sink(websocket, transfer_id)
+        if not entry:
+            await self._send_stream_sink_reply(websocket, {
+                "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id, "code": "E_AUTH",
+            })
+            return
+        offset = data.get("offset")
+        length = data.get("length")
+        if type(offset) is not int or type(length) is not int or offset < 0 or length < 0 or length > DIRECT_STREAM_MAX_SLICE_BYTES:
+            await self._send_stream_sink_reply(websocket, {
+                "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id, "code": "E_SIZE",
+            })
+            return
+        try:
+            chunk = entry["sink"].read(offset, length)
+        except (ValueError, RuntimeError, OSError) as exc:
+            await self._send_stream_sink_reply(websocket, {
+                "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id,
+                "code": "E_READ", "message": str(exc),
+            })
+            return
+        await self._send_stream_sink_reply(websocket, {
+            "type": "stream_sink_chunk", "req_id": req_id, "transfer_id": transfer_id,
+            "offset": offset, "bytes": len(chunk), "data_b64": base64.b64encode(chunk).decode("ascii"),
+        })
+
+    async def _handle_stream_sink_suspend(self, websocket, data: dict) -> None:
+        req_id = data.get("req_id", "")
+        transfer_id = data.get("transfer_id", "")
+        entry = self._owned_stream_sink(websocket, transfer_id)
+        if entry:
+            self._stream_sinks.pop(transfer_id, None)
+            try:
+                entry["sink"].suspend()
+            except OSError:
+                pass
+        await self._send_stream_sink_reply(websocket, {
+            "type": "stream_sink_suspended", "req_id": req_id, "transfer_id": transfer_id,
         })
 
     async def _handle_stream_sink_abort(self, websocket, data: dict) -> None:
