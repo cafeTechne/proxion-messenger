@@ -540,6 +540,8 @@
   "conn.relay.badUrl": "Introduce una dirección de retransmisor que empiece por turn: o turns:",
   "e2e.none": "Sin E2E",
   "e2e.tip.encrypted": "Cifrado de extremo a extremo. Toca Verificar para confirmar su identidad.",
+  "e2e.tip.quantumSafe": "Esta conversación comenzó con un intercambio de claves poscuántico.",
+  "e2e.tip.notQuantumSafe": "Las claves de esta conversación aún no están protegidas frente a futuros ordenadores cuánticos.",
   "e2e.tip.verified": "Cifrado de extremo a extremo y verificado.",
   "e2e.tip.notExchanged": "Todavía no hay clave de cifrado de este contacto. Los mensajes se enviarán cuando la comparta.",
   "e2e.plain": "Sin cifrar",

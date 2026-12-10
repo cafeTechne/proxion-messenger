@@ -135,3 +135,30 @@ X25519MLKEM768 first; current browsers then agree a hybrid TLS key. A gateway
 whose Python links an older OpenSSL logs that its key exchange is classical
 only. Direct file transfers do not rely on this: they get their own X-Wing
 layer above WebRTC DTLS in the next round.
+
+## Post-quantum DM handshake, December 10, 2026
+
+Each browser device now has a static X-Wing key next to its X25519 identity. The
+seed lives in IndexedDB encrypted under the device's state key, and the public
+key is published as `xwing_pub` in `proxion/identity/x25519-pub.json`. When a pod
+DM session starts and the peer has published an X-Wing key, the sender
+encapsulates to it and the first root key is derived from the X25519 result and
+the X-Wing shared secret together (`kdfRk(0, dh || ss)`). The ciphertext travels
+as `kem` on every message until the peer replies, is covered by the envelope
+signature when present (signed bytes are unchanged without it), and the
+receiver refuses a pod-delivered first message without it from a peer known to
+publish an X-Wing key (a sticky record, like the file-channel one).
+
+Limits, stated plainly:
+
+- Only pod-delivered browser DMs use it. Gateway, native and cross-mode DMs and
+  per-device fanout keep the classical start until the gateway's Python ratchet
+  implements the same handshake; their transports do not carry `kem`.
+- Existing sessions stay classical until they restart. The post-quantum ratchet
+  step (next round) upgrades running sessions and heals after compromise.
+- The X-Wing key is long-term, as the X25519 identity is. Recorded traffic stays
+  safe unless ML-KEM is broken or the device key leaks; after a device key leak,
+  only later ratchet steps add protection, classically until the post-quantum
+  ratchet exists.
+- The DM header shows `PQ` and says so in its tooltip only for sessions that
+  actually began with the handshake.

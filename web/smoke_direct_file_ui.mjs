@@ -176,6 +176,26 @@ try {
         await page.setViewport(process.env.PROXION_DIRECT_FILE_MOBILE === '1' ? { width: 390, height: 844, isMobile: true, hasTouch: true } : { width: 1280, height: 900 }); return page;
     }));
     for (const page of pages) {
+        // Direct-file channels between these accounts are sealed (post-quantum
+        // layer), so chunk indices are read from the plaintext the layer encrypts:
+        // the holder's frames carry a one-byte associated-data tag of 1.
+        await page.evaluateOnNewDocument(() => {
+            const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
+            crypto.subtle.encrypt = (algorithm, key, data) => {
+                try {
+                    const aad = algorithm?.additionalData && new Uint8Array(algorithm.additionalData);
+                    if (aad?.length === 1 && aad[0] === 1) { window.sealedFrames = (window.sealedFrames || 0) + 1; window.sealedTap?.(new Uint8Array(data)); }
+                } catch { /* Observation only. */ }
+                return encrypt(algorithm, key, data);
+            };
+            // Raw-channel classification: handshake messages always pass.
+            window.frameKind = data => {
+                if (!(data instanceof ArrayBuffer) || data.byteLength < 4) return typeof data === 'string' ? 'text' : 'other';
+                const magic = new DataView(data).getUint32(0);
+                return magic === 0x50585131 || magic === 0x50585132 ? 'handshake' : magic === 0x50584531 ? 'sealed' : 'chunk';
+            };
+            window.plainChunk = plain => plain[0] === 0 && plain.length >= 13 ? { index: new DataView(plain.buffer, plain.byteOffset + 1).getUint32(4), bytes: plain.length - 13 } : null;
+        });
         page.on('pageerror', error => errors.push(error.message));
         page.on('response', response => {
             if (/\/proxion\/identity\/(?:signer|x25519-pub)\.json$/.test(response.url()))
@@ -275,7 +295,7 @@ try {
         const send = RTCDataChannel.prototype.send; let chunks = 0;
         window.restoreDirectSend = () => { RTCDataChannel.prototype.send = send; };
         RTCDataChannel.prototype.send = function (data) {
-            if (this.label.includes(id)) {
+            if (this.label.includes(id) && window.frameKind(data) !== 'handshake') {
                 if (typeof data === 'string' || ++chunks > 4) return;
             }
             return send.call(this, data);
@@ -327,9 +347,16 @@ try {
     async function traceChunks(limit, protocol) {
         await a.evaluate(({ id, limit, protocol }) => {
             const send = RTCDataChannel.prototype.send; window.resumeTrace = { indices: [], bytes: 0 };
+            let sealedSent = 0;
+            window.sealedTap = plain => {
+                const chunk = window.plainChunk(plain);
+                if (chunk && window.resumeTrace.indices.length < limit) { window.resumeTrace.indices.push(chunk.index); window.resumeTrace.bytes += chunk.bytes; }
+            };
             RTCDataChannel.prototype.send = function (data) {
-                if (this.label.includes(id) && this.protocol === protocol) {
-                    if (data instanceof ArrayBuffer) {
+                const kind = window.frameKind(data);
+                if (this.label.includes(id) && (this.protocol === protocol || this.protocol === protocol + '+pq1') && kind !== 'handshake') {
+                    if (kind === 'sealed') { if (sealedSent >= limit) return; sealedSent++; }
+                    else if (data instanceof ArrayBuffer) {
                         if (window.resumeTrace.indices.length >= limit) return;
                         window.resumeTrace.indices.push(new DataView(data).getUint32(4)); window.resumeTrace.bytes += data.byteLength - 12;
                     } else if (window.resumeTrace.indices.length >= limit) return;
@@ -567,7 +594,7 @@ try {
     await b.evaluate(id => {
         const send = RTCDataChannel.prototype.send; let count = 0;
         RTCDataChannel.prototype.send = function (data) {
-            if (this.label.includes(id) && (typeof data === 'string' || ++count > 4)) return;
+            if (this.label.includes(id) && window.frameKind(data) !== 'handshake' && (typeof data === 'string' || ++count > 4)) return;
             return send.call(this, data);
         };
     }, firstRecovery);
@@ -588,8 +615,9 @@ try {
     assert.notEqual(secondRecovery, firstRecovery);
     await b.evaluate(id => {
         const send = RTCDataChannel.prototype.send; window.recoveryFrames = [];
+        window.sealedTap = plain => { const chunk = window.plainChunk(plain); if (chunk) window.recoveryFrames.push(chunk.index); };
         RTCDataChannel.prototype.send = function (data) {
-            if (this.label.includes(id) && data instanceof ArrayBuffer) window.recoveryFrames.push(new DataView(data).getUint32(4));
+            if (this.label.includes(id) && window.frameKind(data) === 'chunk') window.recoveryFrames.push(new DataView(data).getUint32(4));
             return send.call(this, data);
         };
     }, secondRecovery);
@@ -693,8 +721,16 @@ try {
         const incoming = await (await import('./direct-file-store.js')).createDirectFileStore().incoming(self), { dmHistoryGet } = await import('./dmhistory.js');
         return (await Promise.all(incoming.map(row => dmHistoryGet(row.id)))).some(Boolean);
     }), false);
+    // Post-quantum protection actually ran: first DM envelopes carried the X-Wing
+    // handshake, both sessions began with it, and file frames went through the sealed layer.
+    assert.ok(drops.some(write => { const envelope = JSON.parse(write.body); return typeof (envelope.kem ?? envelope.payload?.kem) === 'string'; }), 'No DM envelope carried the post-quantum handshake');
+    for (const [page, peer] of [[a, bob.webId], [b, alice.webId]]) {
+        assert.equal(await page.evaluate(async peer => (await import('./e2e.js')).ratchetSessionQuantumSafe(peer), peer), true, 'DM session did not begin with the post-quantum handshake');
+    }
+    assert.ok((await a.evaluate(() => window.sealedFrames || 0)) + (await b.evaluate(() => window.sealedFrames || 0)) > 0, 'No sealed file frames since the last reload');
     assert.deepEqual(errors, []);
     console.log(`✓ ${drops.length} bounded signed/encrypted pod controls, no attachment resource writes, no control bubbles and no uncaught page errors`);
+    console.log('✓ DM sessions began with the X-Wing handshake and file frames travelled through the sealed post-quantum layer');
     console.log('DIRECT FILE UI JOURNEY PASSED: unconfigured production-default browser DM route; no legacy media fixture');
 } catch (error) {
     console.error(`✗ ${step}:`, error);

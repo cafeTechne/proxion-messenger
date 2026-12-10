@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v430`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v431`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -320,11 +320,26 @@ ten are done. One line per finished round:
   failed before any transfer: Chromium could not read the sender's 512 MiB
   in-memory test blob while hashing it (`NotReadableError`); the rerun passed.
 
+- 580, post-quantum DM handshake: browser devices publish a static X-Wing key
+  (`xwing_pub` next to the X25519 key; the seed is stored encrypted under the
+  state key). Pod DM sessions, including direct-file controls, start with
+  `kdfRk(0, dh || xwing_ss)`, the ciphertext rides as a signed `kem` field until
+  the peer replies, and a pod-delivered first message without it is refused from
+  a peer known to publish a key. The DM header shows `PQ` for such sessions.
+  Gateway, native and per-device fanout DMs stay classical. The real signed-in
+  UI smoke now asserts both post-quantum layers ran. Two failures in the first
+  run, kept for the record: `smoke_direct_file_ui` cut chunks by patching the
+  raw channel and lost one to the new handshake message (its instrumentation now
+  reads plaintext frames, and every original index/byte assertion still holds);
+  `native-reference-navigation` timed out once and passed on rerun. The new
+  assertion also caught that direct-file controls used their own outbox without
+  the handshake; fixed before commit.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 580 (post-quantum DM handshake and quantum-safe labels).
+each round rather than replaced. Next: round 581 (post-quantum ratchet step).
 
 ## Commands and local tools
 

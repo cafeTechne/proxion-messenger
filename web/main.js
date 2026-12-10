@@ -1207,6 +1207,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         const _dmOutbox = createDmOutbox({
             e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
+            pqHandshake: () => transport.mode === 'web',
             getScope: _outgoingScope, getGeneration: _outgoingGeneration, isActive: () => !!clientDid && tabLock.isLeader(),
             nativeReferencesReady: job => job?.nativeControl === 'action' ? _nativeRefs.actionsAvailable() : _nativeRefs.available(),
             send: (frame, job) => {
@@ -3232,6 +3233,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         text = await ratchetDecrypt(pid, p.content, p.nonce,
                             p.msg_num ?? 0, p.ratchet_pub ?? null, p.pn ?? 0,
                             { allowInit: !fromPod || event.allow_session_init === true,
+                                // Pod copies carry the post-quantum handshake; gateway copies do not.
+                                ...(fromPod ? { pqTransport: true, ...(typeof p.kem === 'string' ? { kem: p.kem } : {}) } : {}),
                                 ...(fromPod && event._dmReceiveId ? {
                                     receiveId: event._dmReceiveId, current: event._dmCurrent,
                                 } : {}) });
@@ -10104,7 +10107,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
                     };
                     _browserDirectControls = createDirectFileDmTransport({
-                        getContext: directContext, store: directStore,
+                        getContext: directContext, store: directStore, pqHandshake: () => transport.mode === 'web',
                         e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
                         dropDm: (frame, options) => webDm.dropDm(frame, options),
                         isPeerAllowed: directPeerAllowed, resolvePeer: resolveDirectPeer,

@@ -281,3 +281,19 @@ it('contains malformed room proofs, snapshots and changes at verification bounda
         ['verifyFriendIntent', null],
     ]) await expect(api[name](value, 'invalid')).resolves.toBeNull();
 });
+
+describe('post-quantum handshake field', () => {
+    it('signs kem only when present, leaving every other envelope byte-identical', async () => {
+        const { canonicalDmBytes, canonicalFanoutBytes } = await import('./dmsig.js');
+        const env = { from_webid: 'https://a.example/#me', message_id: 'm1', content: 'c', nonce: 'n', msg_num: 0, pn: 0, ratchet_pub: 'r', x25519_pub: 'x', e2e: true, timestamp: 't' };
+        const base = canonicalDmBytes(env);
+        expect(canonicalDmBytes({ ...env, kem: undefined })).toEqual(base);
+        const withKem = canonicalDmBytes({ ...env, kem: 'K1' });
+        expect(withKem).not.toEqual(base);
+        expect(canonicalDmBytes({ ...env, kem: 'K2' })).not.toEqual(withKem);
+        const fan = { from_webid: 'w', message_id: 'm', to_device_id: 'd', payload: { content: 'c', nonce: 'n', msg_num: 0, pn: 0, ratchet_pub: 'r', x25519_pub: 'x', e2e: true } };
+        const fanBase = canonicalFanoutBytes(fan);
+        expect(canonicalFanoutBytes({ ...fan, payload: { ...fan.payload, kem: 'K1' } })).not.toEqual(fanBase);
+        expect(canonicalFanoutBytes({ ...fan, payload: { ...fan.payload } })).toEqual(fanBase);
+    });
+});

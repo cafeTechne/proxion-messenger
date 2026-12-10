@@ -206,7 +206,7 @@ describe('createWebDm receive', () => {
         ] });
         await dm.drainOnce();
         expect(e2e.cachePeerPub).toHaveBeenCalledWith('https://bob', 'XP');
-        expect(e2e.ratchetDecrypt).toHaveBeenCalledWith('https://bob', 'CT9', 'N', 0, 'RP', 0, { allowInit: true });
+        expect(e2e.ratchetDecrypt).toHaveBeenCalledWith('https://bob', 'CT9', 'N', 0, 'RP', 0, { allowInit: true, pqTransport: true });
         expect(events).toHaveLength(1);
         expect(events[0]).toMatchObject({
             type: 'message', message_id: 'm9', thread_id: 'https://bob',

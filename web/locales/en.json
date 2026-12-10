@@ -587,6 +587,8 @@
   "conn.relay.badUrl": "Enter a relay address starting with turn: or turns:",
   "e2e.none": "Not yet encrypted",
   "e2e.tip.encrypted": "End-to-end encrypted. Use Verify to confirm their identity.",
+  "e2e.tip.quantumSafe": "This conversation began with a post-quantum key exchange.",
+  "e2e.tip.notQuantumSafe": "This conversation's keys are not yet protected against future quantum computers.",
   "e2e.tip.verified": "End-to-end encrypted and verified.",
   "e2e.tip.notExchanged": "No encryption key from them yet. Messages send once they share one.",
   "e2e.plain": "Unencrypted",

@@ -11,6 +11,7 @@
 import { solidSession, podStorageRoot, authContext } from './auth.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { podPublishIdentityAcl } from './pod.js';
+import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
 
 export class E2EDecryptError extends Error {
     constructor(msg) { super(msg); this.name = 'E2EDecryptError'; }
@@ -36,6 +37,9 @@ export let e2eSupported = false;
 let _myPrivKey   = null;  // CryptoKey (X25519, non-extractable, deriveBits)
 let _myPubB64u   = null;  // base64url-encoded 32-byte X25519 public key
 let _stateEncKey = null;  // CryptoKey AES-256-GCM (for encrypting ratchet state)
+// Post-quantum DM handshake (X-Wing): this device's static key. The seed is kept
+// in IndexedDB encrypted under the state key; null when that store is unusable.
+let _myXwingSeed = null, _myXwingPubB64u = null;
 let _initDone    = false;
 let _initPromise = null;
 const _stateCache = {};   // peerId -> state (in-memory, cleared on reset)
@@ -54,7 +58,7 @@ function _syncRuntime() {
     const context = authContext();
     if (_runtimeOwner !== context.webId) {
         _runtimeOwner = context.webId;
-        _myPrivKey = _myPubB64u = _stateEncKey = null;
+        _myPrivKey = _myPubB64u = _stateEncKey = null; _myXwingSeed = _myXwingPubB64u = null;
         _initDone = false; e2eSupported = false;
         for (const key in _stateCache) delete _stateCache[key];
     }
@@ -194,6 +198,7 @@ const _LEGACY_CLAIM_KEY = 'proxion_e2e_legacy_claimed';   // WebID that claimed 
 // Peer-scoped localStorage families that must not bleed across accounts.
 const _LS_PEER_PREFIXES = [
     'proxion_e2e_state_', 'proxion_e2e_peer_pub_', 'proxion_e2e_verified_', 'proxion_verified_',
+    'proxion_e2e_peer_xwing_', 'proxion_e2e_peer_pq_',
 ];
 
 function _currentWebId() {
@@ -432,8 +437,40 @@ async function _doInit(context) {
     }
     context.assert();
     _myPrivKey = identity.x25519Priv; _myPubB64u = identity.x25519Pub; _stateEncKey = identity.stateKey;
+    try { await _loadXwing(keyId, context); } catch (err) { if (err instanceof E2EContextError) throw err; _myXwingSeed = _myXwingPubB64u = null; }
+    context.assert();
     _initDone = true; e2eSupported = true;
     _publishPubToPod(context).catch(() => {});
+}
+
+// The X-Wing seed record is created once per device, atomically like the X25519
+// identity, and stored encrypted under the state key.
+async function _loadXwing(keyId, context) {
+    const recKey = keyId + '::xwing';
+    const sealed = async seed => {
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        return { v: 1, iv: b64uEnc(iv), ct: b64uEnc(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, _stateEncKey, seed))) };
+    };
+    let record = await _idbGetKeys(recKey);
+    context.assert();
+    if (!record) {
+        const candidate = await sealed(crypto.getRandomValues(new Uint8Array(XWING.seed)));
+        const db = await _openKeyDb();
+        context.assert();
+        record = await new Promise((resolve, reject) => {
+            const tx = db.transaction(_KEY_STORE, 'readwrite'), store = tx.objectStore(_KEY_STORE);
+            let result;
+            const read = store.get(recKey);
+            read.onsuccess = () => { result = read.result; if (!result) { result = candidate; store.put(candidate, recKey); } };
+            tx.oncomplete = () => resolve(result);
+            tx.onabort = tx.onerror = () => reject(tx.error || Error('Key storage failed'));
+        });
+        context.assert();
+    }
+    const seed = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(record.iv) }, _stateEncKey, b64uDec(record.ct)));
+    context.assert();
+    _myXwingSeed = seed;
+    _myXwingPubB64u = b64uEnc(xwingKeyPair(seed).publicKey);
 }
 
 async function _publishPubToPod(context) {
@@ -444,7 +481,7 @@ async function _publishPubToPod(context) {
     const res = await solidSession.fetch(url, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: 1, pub: _myPubB64u }),
+        body: JSON.stringify({ version: 1, pub: _myPubB64u, ...(_myXwingPubB64u ? { xwing_pub: _myXwingPubB64u } : {}) }),
     });
     if (!context.current() || !res || !res.ok) return;
     // A peer must READ this public X25519 key from our pod to discover it without a
@@ -479,6 +516,31 @@ export function onPeerPubChanged(fn) { _peerPubListeners.add(fn); }
 function _peerPub(peerId) {
     return localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)) || null;
 }
+
+// A peer's X-Wing key from its pod key document. Once a peer has published one,
+// it is remembered (sticky): a later pod-delivered first message without the
+// post-quantum handshake is refused instead of silently accepted.
+export function cachePeerXwing(peerId, xwingB64u) {
+    if (!peerId || typeof xwingB64u !== 'string') return false;
+    let bytes;
+    try { bytes = b64uDec(xwingB64u); } catch { return false; }
+    if (bytes.length !== XWING.publicKey) return false;
+    localStorage.setItem(e2eScopedKey('proxion_e2e_peer_xwing_' + peerId), xwingB64u);
+    localStorage.setItem(e2eScopedKey('proxion_e2e_peer_pq_' + peerId), '1');
+    return true;
+}
+function _peerXwing(peerId) {
+    return localStorage.getItem(e2eScopedKey('proxion_e2e_peer_xwing_' + peerId)) || null;
+}
+function _peerRequiresPq(peerId) {
+    return localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pq_' + peerId)) === '1';
+}
+/** True when this device and the peer both have X-Wing keys for DM handshakes. */
+export function peerQuantumSafeCapable(peerId) {
+    _syncRuntime();
+    return !!_myXwingSeed && !!_peerXwing(peerId);
+}
+export function myXwingPubB64u() { _syncRuntime(); return _myXwingPubB64u; }
 
 export function isE2EEnabled(peerId) {
     _syncRuntime();
@@ -527,6 +589,7 @@ export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null) {
         if (!current()) return false;
         if (data?.version === 1 && typeof data.pub === 'string') {
             cachePeerPub(peerId, data.pub);
+            if (typeof data.xwing_pub === 'string') cachePeerXwing(peerId, data.xwing_pub);
             return true;
         }
     } catch {}
@@ -851,7 +914,11 @@ export function removeDmSendJob(id, current = () => true) {
 
 const ZERO_ROOT = new Uint8Array(32);
 
-async function _initSenderState(peerPubB64u) {
+const _concat = (a, b) => { const out = new Uint8Array(a.length + b.length); out.set(a); out.set(b, a.length); return out; };
+
+// With the peer's X-Wing key, the first root key also depends on an X-Wing
+// shared secret; its ciphertext travels as `kem` until the peer replies.
+async function _initSenderState(peerPubB64u, peerXwingB64u = null) {
     const ratchetKp = await crypto.subtle.generateKey(
         { name: 'X25519' }, true, ['deriveBits']);
     const ratchetPubJwk = await crypto.subtle.exportKey('jwk', ratchetKp.publicKey);
@@ -862,9 +929,15 @@ async function _initSenderState(peerPubB64u) {
     const dhBits = new Uint8Array(await crypto.subtle.deriveBits(
         { name: 'X25519', public: peerKey }, ratchetKp.privateKey, 256));
 
-    const { newRootKey: rootKey, chainKey: sendChain } = await kdfRk(ZERO_ROOT, dhBits);
+    let ikm = dhBits, pqCt = null;
+    if (peerXwingB64u) {
+        const { cipherText, sharedSecret } = xwingEncapsulate(b64uDec(peerXwingB64u));
+        ikm = _concat(dhBits, sharedSecret); pqCt = b64uEnc(cipherText);
+    }
+    const { newRootKey: rootKey, chainKey: sendChain } = await kdfRk(ZERO_ROOT, ikm);
 
     return {
+        ...(pqCt ? { pq: 1, pqCt } : {}),
         rootKey: Array.from(rootKey),
         myRatchetPrivJwk: ratchetPrivJwk,
         myRatchetPub: ratchetPubJwk.x,
@@ -879,14 +952,22 @@ async function _initSenderState(peerPubB64u) {
     };
 }
 
-async function _initReceiverState(senderRatchetPubB64u, identityKey) {
+async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = null) {
     const senderRatchetKey = await crypto.subtle.importKey(
         'raw', b64uDec(senderRatchetPubB64u), { name: 'X25519' }, false, []);
 
     // Derive initial recv chain (symmetric with sender's send chain)
     const dhBits = new Uint8Array(await crypto.subtle.deriveBits(
         { name: 'X25519', public: senderRatchetKey }, identityKey, 256));
-    const { newRootKey: rootKey, chainKey: recvChain } = await kdfRk(ZERO_ROOT, dhBits);
+    let ikm = dhBits;
+    if (kemB64u) {
+        if (!_myXwingSeed) throw new E2EDecryptError('No post-quantum key on this device');
+        let cipherText;
+        try { cipherText = b64uDec(kemB64u); } catch { throw new E2EDecryptError('Invalid post-quantum ciphertext'); }
+        if (cipherText.length !== XWING.cipherText) throw new E2EDecryptError('Invalid post-quantum ciphertext');
+        ikm = _concat(dhBits, xwingDecapsulate(cipherText, _myXwingSeed));
+    }
+    const { newRootKey: rootKey, chainKey: recvChain } = await kdfRk(ZERO_ROOT, ikm);
 
     // Pre-derive send chain: generate own ratchet keypair + DH ratchet step
     const myRatchetKp = await crypto.subtle.generateKey(
@@ -899,6 +980,7 @@ async function _initReceiverState(senderRatchetPubB64u, identityKey) {
     const { newRootKey: newRoot, chainKey: sendChain } = await kdfRk(rootKey, dhBits2);
 
     return {
+        ...(kemB64u ? { pq: 1 } : {}),
         rootKey: Array.from(newRoot),
         myRatchetPrivJwk,
         myRatchetPub: myRatchetPubJwk.x,
@@ -1023,7 +1105,10 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
     if (!state) {
         const peerPubB64u = opts.peerPub || _peerPub(peerId);
         if (!peerPubB64u) throw new Error('No E2E pubkey cached for peer: ' + peerId);
-        state = await _initSenderState(peerPubB64u);
+        // Only callers whose transport carries `kem` (pod DMs) start a
+        // post-quantum session; other transports keep the classical handshake.
+        const peerXwing = opts.pq === true && _myXwingSeed ? (opts.peerXwing || _peerXwing(peerId)) : null;
+        state = await _initSenderState(peerPubB64u, peerXwing);
     } else if (state.pendingDhRatchet) {
         state = await _dhRatchetSend(state);
     }
@@ -1042,7 +1127,9 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         await _aesKey(msgKey),
         _ENC.encode(plaintext)));
 
-    const result = { ciphertext: b64uEnc(ct), nonce: b64uEnc(nonce), msgNum, pn, ratchetPub };
+    const result = { ciphertext: b64uEnc(ct), nonce: b64uEnc(nonce), msgNum, pn, ratchetPub,
+        // Repeated until the peer replies, so whichever message arrives first can start its session.
+        ...(state.pqCt && !state.recvChain ? { kem: state.pqCt } : {}) };
     if (sendId) state.pendingSends = { ...state.pendingSends, [sendId]: result };
     if (opts.holdForReceive) {
         state.sendHolds = { ...state.sendHolds, [sendId]: 'waiting' };
@@ -1061,6 +1148,11 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
 export function ratchetDecrypt(peerId, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn = 0, opts = {}) {
     return _serialize(peerId, context => _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn,
         { ...opts, current: () => context.current() && (!opts.current || opts.current()) }));
+}
+
+// True when the session with peerId began with the post-quantum handshake.
+export function ratchetSessionQuantumSafe(peerId) {
+    return _serialize(peerId, async () => (await loadRatchetState(peerId))?.pq === 1);
 }
 
 // True when a ratchet session exists for peerId (serialized with ratchet ops).
@@ -1112,7 +1204,12 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
     } else {
         if (!state) {
             if (opts && opts.allowInit === false) throw new E2ENoSessionError('No session for peer');
-            state = await _initReceiverState(ratchetPubB64u, identityKey);
+            // On a transport that carries the handshake, a peer known to publish an
+            // X-Wing key must use it: a missing `kem` is a downgrade, not a fallback.
+            if (opts.pqTransport === true && !opts.kem && _peerRequiresPq(peerId)) {
+                throw new E2EDecryptError('Post-quantum handshake required');
+            }
+            state = await _initReceiverState(ratchetPubB64u, identityKey, opts.pqTransport === true ? opts.kem || null : null);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
             state = await _dhRatchetReceive(state, ratchetPubB64u, pn);
         }
@@ -1147,6 +1244,8 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
         throw new E2EDecryptError('AES-GCM decryption failed for msgNum=' + msgNum);
     }
     const text = _DEC.decode(plain);
+    // The peer has replied, so it holds the session: stop repeating the handshake.
+    if (state.pqCt && state.recvChain) delete state.pqCt;
     if (receiveId) {
         state.pendingReceives = { ...state.pendingReceives, [receiveId]: text };
         if (opts.receiveData) state.pendingReceiveData = { ...state.pendingReceiveData, [receiveId]: opts.receiveData };
@@ -1159,6 +1258,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
 // ── Test utility (not for production use) ────────────────────────────────────
 
 export function _resetForTesting() {
+    _myXwingSeed = _myXwingPubB64u = null;
     _runtimeOwner = undefined; _runtimeEpoch = null; _runtimeGeneration++;
     _activityCheck = () => true; _wasActive = true;
     _myPrivKey = null;

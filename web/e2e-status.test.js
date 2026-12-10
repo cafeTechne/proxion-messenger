@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const safety = vi.hoisted(() => ({ compute: async () => '12345 67890 11111' }));
 let e2eEnabled, supported, verifiedPeers;
+const pqPeers = new Set();
 vi.mock('./e2e.js', () => ({
   get e2eSupported() { return supported; },
   isE2EEnabled: (id) => e2eEnabled.has(id),
@@ -9,6 +10,7 @@ vi.mock('./e2e.js', () => ({
   myX25519PubB64u: () => 'MYPUBKEYbase64url0000',
   safetyNumber: (...args) => safety.compute(...args),
   e2eScopedKey: (k) => k,
+  ratchetSessionQuantumSafe: async (id) => pqPeers.has(id),
 }));
 
 import { createE2EStatus } from './e2e-status.js';
@@ -158,4 +160,19 @@ it('does not render a safety number calculated for the previous account', async 
 it('contains a rejected safety-number calculation when opening Verify', async () => {
   store['proxion_e2e_peer_pub_peer']='PEER'; safety.compute=async()=>{throw Error('crypto unavailable');};
   await expect(createE2EStatus()._openVerifyModal('peer')).resolves.toBeUndefined();
+});
+
+describe('post-quantum badge', () => {
+  it('marks a conversation whose session began with the post-quantum handshake', async () => {
+    els['dm-e2e-status'] = mkEl({ style: { display: 'none' } });
+    els['dm-e2e-verify-btn'] = mkEl({ style: { display: 'none' } });
+    const { _updateE2EStatus } = createE2EStatus();
+    e2eEnabled.add('pq-peer'); e2eEnabled.add('classic-peer'); pqPeers.add('pq-peer');
+    _updateE2EStatus('pq-peer');
+    await vi.waitFor(() => expect(els['dm-e2e-status'].dataset.pq).toBe('1'));
+    expect(els['dm-e2e-status'].title).toContain('e2e.tip.quantumSafe');
+    _updateE2EStatus('classic-peer');
+    await vi.waitFor(() => expect(els['dm-e2e-status'].dataset.pq).toBe('0'));
+    expect(els['dm-e2e-status'].title).toContain('e2e.tip.notQuantumSafe');
+  });
 });

@@ -540,6 +540,8 @@
   "conn.relay.badUrl": "Gib eine Relay-Adresse ein, die mit turn: oder turns: beginnt",
   "e2e.none": "Kein E2E",
   "e2e.tip.encrypted": "Ende-zu-Ende-verschlüsselt. Tippe auf Verifizieren, um die Identität zu bestätigen.",
+  "e2e.tip.quantumSafe": "Diese Unterhaltung begann mit einem Post-Quanten-Schlüsselaustausch.",
+  "e2e.tip.notQuantumSafe": "Die Schlüssel dieser Unterhaltung sind noch nicht gegen künftige Quantencomputer geschützt.",
   "e2e.tip.verified": "Ende-zu-Ende-verschlüsselt und verifiziert.",
   "e2e.tip.notExchanged": "Noch kein Schlüssel von dieser Person. Nachrichten werden gesendet, sobald sie einen teilt.",
   "e2e.plain": "Unverschlüsselt",

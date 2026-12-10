@@ -8,7 +8,9 @@ import { directFilePrincipal, sameFilePrincipal, directFileScope, directFileConv
 
 const publicKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
 export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, resolvePeer,
-    isPeerAllowed = () => true, now = Date.now, onError = () => {} }) {
+    isPeerAllowed = () => true, now = Date.now, onError = () => {},
+    // True when controls travel by pod drop, which carries the post-quantum handshake.
+    pqHandshake = () => false }) {
     let generation = 0, draining = null, drainAgain = false;
     const active = new Map(), subscribers = new Set(), maintenance = new Map();
     function context(callerCurrent = () => true) {
@@ -31,7 +33,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
             && job.route.x25519_pub === job.pub && job.record.message_id === job.id && job.record.from_webid === job.actor
             && job.controlScope === directFileScope(control.from, control.to);
     }
-    const outbox = createDmOutbox({ e2e, getScope: () => context()?.scope || '', getGeneration: () => JSON.stringify([generation, getContext()?.epoch, getContext()?.pub]),
+    const outbox = createDmOutbox({ e2e, pqHandshake, getScope: () => context()?.scope || '', getGeneration: () => JSON.stringify([generation, getContext()?.epoch, getContext()?.pub]),
         isActive: () => !!context(), persistMessage: async (_record, current) => current(), clearDelivery: async () => true,
         onError, planStatus: job => {
             const ctx = context();

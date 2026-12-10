@@ -33,7 +33,9 @@ function validReplyPlan(job) {
 // bridge a crash between encryption and saving the fully prepared wire frames.
 export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActive = () => true, send,
     persistMessage, clearDelivery, canSend = () => true, planStatus = () => 'ready', nativeReferencesReady = () => false, onCancelled = () => {}, onPending = () => {}, onConfirmed = () => {},
-    onError = err => console.warn('[dm-outbox] pending:', err), canRelease = async () => true, now = Date.now }) {
+    onError = err => console.warn('[dm-outbox] pending:', err), canRelease = async () => true, now = Date.now,
+    // True when the transport carries the post-quantum handshake (pod DMs).
+    pqHandshake = () => false }) {
     const failures = new Set(), headerWaiting = new Set();
     const rememberFailure = (id, err) => {
         if (err?.name === 'E2EHeaderPendingError') headerWaiting.add(id);
@@ -76,7 +78,7 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
     }
     function framesFor(job, encrypted) {
         const field = enc => ({ content: enc.ciphertext, nonce: enc.nonce, msg_num: enc.msgNum,
-            pn: enc.pn, ratchet_pub: enc.ratchetPub, e2e: true });
+            pn: enc.pn, ratchet_pub: enc.ratchetPub, e2e: true, ...(enc.kem ? { kem: enc.kem } : {}) });
         const fanout = [];
         for (let index = 0; index < job.entries.length; index++) {
             const entry = job.entries[index];
@@ -178,7 +180,7 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
             const payload = entry.primary ? job.frames?.find(frame => frame.cmd !== 'send_dm_fanout')
                 : job.frames?.flatMap(frame => frame.fanout || []).find(target => target.to_webid === entry.account && target.to_device_id === entry.device)?.payload;
             if (payload) result[index] = { ciphertext: payload.content, nonce: payload.nonce,
-                msgNum: payload.msg_num, pn: payload.pn, ratchetPub: payload.ratchet_pub };
+                msgNum: payload.msg_num, pn: payload.pn, ratchetPub: payload.ratchet_pub, ...(payload.kem ? { kem: payload.kem } : {}) };
         });
         return result;
     }
@@ -204,7 +206,7 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
                     if (!ctx.current() || job.wireText !== undefined && !nativeReferencesReady(job)) throw Error('Send context changed');
                     if (!validReplyPlan(job)) throw Error('Invalid native reply send plan');
                     encrypted[index] = await e2e.ratchetEncrypt(entry.peerId, job.wireText ?? job.record.content,
-                        { sendId: job.sendId, peerPub: entry.pub, current: () => ctx.current() && (job.wireText === undefined || nativeReferencesReady(job)), ...(job.wireText !== undefined ? { holdForReceive: true } : {}) });
+                        { sendId: job.sendId, peerPub: entry.pub, ...(pqHandshake() ? { pq: true } : {}), current: () => ctx.current() && (job.wireText === undefined || nativeReferencesReady(job)), ...(job.wireText !== undefined ? { holdForReceive: true } : {}) });
                 };
                 if (!job.frames) {
                     const peers = job.entries.filter(entry => entry.account === job.peer);

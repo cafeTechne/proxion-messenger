@@ -7,12 +7,12 @@
 // is cluster-owned state (state._fingerprintBarDid); the "Mark as verified"
 // button handler in main.js reads it back via e2eStatus.state.
 
-import { e2eSupported, isE2EEnabled, isPeerVerified, myX25519PubB64u, safetyNumber, e2eScopedKey } from './e2e.js';
+import { e2eSupported, isE2EEnabled, isPeerVerified, myX25519PubB64u, safetyNumber, e2eScopedKey, ratchetSessionQuantumSafe } from './e2e.js';
 import { t } from './i18n.js';
 import { isPlaintextOptedIn } from './dmkey.js';
 
 export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-context') } = {}) {
-    let revision = 0;
+    let revision = 0, pqRevision = 0;
     const state = {
         _fingerprintBarDid: null, // R11.2.2: peer whose safety number the bar shows
     };
@@ -28,6 +28,15 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
             el.title = verified ? t('e2e.tip.verified') : t('e2e.tip.encrypted');
             el.dataset.state = verified ? 'verified' : 'encrypted';
             el.style.display = 'inline';
+            // Whether this conversation's session began with the post-quantum handshake.
+            const shown = ++pqRevision;
+            delete el.dataset.pq;
+            Promise.resolve(ratchetSessionQuantumSafe(peerId)).then(pq => {
+                if (shown !== pqRevision || el.dataset.state === 'none') return;
+                el.dataset.pq = pq ? '1' : '0';
+                el.title += ' ' + t(pq ? 'e2e.tip.quantumSafe' : 'e2e.tip.notQuantumSafe');
+                if (pq) el.insertAdjacentText?.('beforeend', ' PQ');
+            }).catch(() => {});
             // Nothing left to verify once verified.
             if (btn) btn.style.display = verified ? 'none' : 'inline';
         } else if (peerId && isPlaintextOptedIn(peerId)) {

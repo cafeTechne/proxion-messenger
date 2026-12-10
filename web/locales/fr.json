@@ -540,6 +540,8 @@
   "conn.relay.badUrl": "Saisissez une adresse de relais commençant par turn: ou turns:",
   "e2e.none": "Pas d'E2E",
   "e2e.tip.encrypted": "Chiffré de bout en bout. Touchez Vérifier pour confirmer son identité.",
+  "e2e.tip.quantumSafe": "Cette conversation a commencé par un échange de clés post-quantique.",
+  "e2e.tip.notQuantumSafe": "Les clés de cette conversation ne sont pas encore protégées contre les futurs ordinateurs quantiques.",
   "e2e.tip.verified": "Chiffré de bout en bout et vérifié.",
   "e2e.tip.notExchanged": "Pas encore de clé de chiffrement de ce contact. Les messages partiront dès qu'il en partagera une.",
   "e2e.plain": "Non chiffré",

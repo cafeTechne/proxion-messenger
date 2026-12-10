@@ -56,6 +56,7 @@ export function envelopeFromDmPayload(payload, selfWebId, displayName = '') {
         x25519_pub: payload.x25519_pub || null,
         reply_to_id: payload.reply_to_id || null,
         timestamp: payload.timestamp || new Date().toISOString(),
+        ...(typeof payload.kem === 'string' ? { kem: payload.kem } : {}),
     };
 }
 
@@ -351,7 +352,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                 // it was set up with can produce (the AEAD tag must verify, and a
                 // failed decrypt leaves the stored state unchanged).
                 content = await e2e.ratchetDecrypt(from, env.content, env.nonce, env.msg_num, env.ratchet_pub, env.pn || 0,
-                    { allowInit: sender_verified,
+                    { allowInit: sender_verified, pqTransport: true, ...(typeof env.kem === 'string' ? { kem: env.kem } : {}),
                         ...(context.recoverable ? { receiveId: context.fingerprint, current: context.current } : {}) });
             }
         } catch (err) {
