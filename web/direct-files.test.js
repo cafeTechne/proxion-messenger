@@ -8,7 +8,7 @@ import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fix
 
 const live = [];
 afterEach(() => live.splice(0).forEach(service => service.stop()));
-async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer } = {}) {
+async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer, onChange } = {}) {
     const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), sessions = [], records = new Map(), callbacks = [], queue = [];
     let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now, sends = true;
     const sent = [], transport = {
@@ -49,7 +49,7 @@ async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true
     }
     const onMessage = vi.fn(), onOffer = vi.fn();
     const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled, sendEnabled: sends }),
-        store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer, isPeerAllowed,
+        store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer, isPeerAllowed, ...(onChange ? { onChange } : {}),
         resolvePeer: resolvePeer || (async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice })) });
     live.push(service);
     async function incoming(control) {
@@ -458,6 +458,23 @@ describe('application direct-file ownership', () => {
         const receipt = control(value, 'receipt', { eventId: uuid(701), sessionId: uuid(700), digest: value.file.digest, size: value.file.size, status: 'committed' });
         await h.incoming(receipt); await vi.waitFor(() => expect(h.onMessage).toHaveBeenCalledTimes(1));
         expect(h.service.list(bob.webId)[0]).toMatchObject({ delivered: true, historySaved: true }); expect(h.sent).toHaveLength(0);
+    });
+    it('notifies views once when the authenticated context becomes ready', async () => {
+        const onChange = vi.fn(), h = await fixture(alice, { onChange });
+        h.active(false);
+        vi.useFakeTimers();
+        try {
+            await h.service.start();
+            expect(h.service.ready()).toBe(false);
+            onChange.mockClear();
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(onChange).not.toHaveBeenCalled();
+            h.active(true);
+            await vi.advanceTimersByTimeAsync(1000);
+            expect(onChange).toHaveBeenCalledTimes(1);
+            await vi.advanceTimersByTimeAsync(3000);
+            expect(onChange).toHaveBeenCalledTimes(1);
+        } finally { h.service.stop(); vi.useRealTimers(); }
     });
     it('expires an idle offer while retaining the original local source', async () => {
         const h = await fixture(), sent = await h.service.send(bob.webId, file(), { name: 'notes.txt', mime: 'text/plain' });

@@ -28,8 +28,9 @@ endpoint devices retain and transfer file bytes.
 
 Read [rollout decisions](DIRECT_FILE_ROLLOUT_DECISIONS.md) before implementation.
 Rounds 547-550 and 552-563 were retired on December 7, 2026, and rounds 564
-(room stream block-cursor resume), 565 (verified DM stream resume) and 566
-(in-place OPFS sink, real reload smoke) on December 10, 2026, after their code,
+(room stream block-cursor resume), 565 (verified DM stream resume) 566
+(in-place OPFS sink, real reload smoke) and 567 (round 549 findings) on
+December 10, 2026, after their code,
 unit tests, build verifier, CI/Pages gates, v4 2 TiB streaming engine, Solid room
 WebRTC direct-transfer stack + browser runtime composition
 (`room-direct-file-runtime.js`), independent Solid room composer mode routing
@@ -69,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v418`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v419`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -182,27 +183,44 @@ The acceptance record preserves initial and pre-final failures and final replays
 Do not erase the failures, bypass capacity, weaken receipts or report them as
 irrelevant timeouts.
 
-## Concrete round 549 findings
+## Round 549 findings (closed in round 567)
 
-- A completed recovery reload can display “Recovery stopped” beside an otherwise
-  correctly delivered/readable original. `direct-file-repair.js:refresh` maps
-  every closed non-refused descriptor to cancelled. Reconstruct served/restored
-  only from exact typed completion evidence, preserving actual cancellation.
-- Inspect whether opening a DM before authenticated context readiness needs an
-  automatic restoration retry. Stable test baselines do not prove the UI race
-  itself is eliminated.
-- Verify caption preservation and visible download/forward/playback after exact
-  source reselection. The recipient recovery transaction is tested separately;
-  a good Blob in history alone does not establish correct visible presentation.
+- "Recovery stopped" beside a delivered original: the reported mapping was
+  already replaced in `73296ec` (stored `outcome` plus typed `repair-complete`
+  evidence). Two remaining paths were reproduced and fixed. A reload after the
+  requester committed the file but before its completion was sent left the row
+  open and showed "interrupted" with a Stop button; the requester's own stored
+  completion (pending or submitted) now proves restoration, Retry resends it
+  after a reload, and a successful resend stores the `restored` outcome. Stop
+  after a completed recovery set the phase to cancelled; it is now refused once
+  restored or served. Remaining window: a reload between the file commit and
+  the outbox persisting the completion control still reads as interrupted.
+- DM opened before authenticated context readiness: the panel deferred the
+  restore but nothing told it when the context became ready, so the view stayed
+  empty until an unrelated change. `direct-files.js` now notifies once on the
+  not-ready to ready transition (checked every second), which runs the deferred
+  restore. A fake-timer test fails without the change.
+- Caption and controls after exact source reselection: no defect. Storage
+  already merged into the newest row (`dmhistory-direct-repair.test.js`); new
+  rendering tests show the refreshed row replaces the unavailable card in place
+  with the caption, a download link, an updated message map for forwarding and
+  an audio player for voice notes.
+- `smoke_direct_file_ui.mjs` ran axe while buttons were still fading out of
+  their busy state (a 150 ms opacity transition), so `color-contrast` could
+  measure a partly transparent enabled button. Round 567 made that likely in the
+  recovery case (2 of 3 runs). The smoke now waits for the recovered row to be
+  idle and for panel transitions to finish before each axe check; 3 of 3 runs
+  pass.
 
 ## Exact next step
 
-Continue on `feature/browser-dm-direct-default` with
-[round 567](../PLAN_ROUND_567.md): reproduce and fix or close the three round 549
-recipient-recovery findings below. Browser smokes run in this workspace with
-the local Chromium (see commands below); `smoke:ci` passed 30/30 on December 10.
-Later candidates: persisting a save-picker handle so a DM stream written to a
-user-chosen file can resume in place.
+Continue on `feature/browser-dm-direct-default`; rounds 551-567 are committed.
+Candidates, most useful first: persist a save-picker handle so a Chromium
+desktop DM stream written to a user-chosen file can resume in place (today it
+resumes into the OPFS name and restarts from block 0); make the recovery
+completion control durable in the same step that commits the restored file;
+physical-device, separate-network and live solidcommunity.net acceptance
+(cannot run in this workspace).
 
 ## Commands and local tools
 
@@ -233,6 +251,6 @@ needs to be resumed. Raw logs are copied under the ignored evidence directory.
 ## Still open
 
 Physical iOS/macOS/Linux, live solidcommunity.net and separate-network/relay
-acceptance; room/native direct distribution; release CI/deployment verification;
-the concrete round 549 findings. Preserve separate statuses and continue the
+acceptance; room/native direct distribution; release CI/deployment
+verification. Preserve separate statuses and continue the
 authorized independent implementation without asking the user to repeat context.

@@ -145,6 +145,10 @@ async function forward(page, id, peer) {
     await page.focus(target); await page.keyboard.press('Enter'); await page.waitForSelector('#forward-modal', { hidden: true });
 }
 async function accessible(page) {
+    // Check the settled panel: a button leaving its busy state fades in over a
+    // short opacity transition, and axe would measure the partial contrast.
+    await page.waitForFunction(() => !(document.getElementById('direct-file-transfers')?.getAnimations({ subtree: true }) || [])
+        .some(animation => animation.playState === 'running'));
     await page.evaluate(readFileSync(join(HERE, 'node_modules/axe-core/axe.min.js'), 'utf8'));
     const violations = await page.evaluate(async () => (await window.axe.run('#direct-file-transfers', {
         runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -601,7 +605,10 @@ try {
     await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryPhase === 'waiting-storage');
     assert.equal((await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId).sourceAvailable, false);
     await a.evaluate(() => window.restoreRecoveryHistory()); await clickAction(a, offer.transferId, 'repair-save');
-    await pump(async () => (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId)?.recoveryPhase === 'restored');
+    await pump(async () => {
+        const item = (await items(a, bob.webId)).find(value => value.offer.transferId === offer.transferId);
+        return item?.recoveryPhase === 'restored' && !item.busy;
+    });
     await exactHistory(a, offer);
     assert.equal(await a.evaluate(async id => (await (await import('./dmhistory.js')).dmHistoryGet(id)).content, offer.transferId), 'Edited caption kept during recovery');
     const repaired = (await items(a, bob.webId)).find(item => item.offer.transferId === offer.transferId);

@@ -13,7 +13,8 @@ local-only pod-sync guard, independent Solid room composer mode routing, and
 zero-pod-upload room/DM direct attachment forwarding were completed in rounds
 552-563, post-reload Solid room stream block-cursor resume in round 564, and
 verified DM stream resume plus real-browser stream message sizing in round 565,
-and in-place OPFS stream writes with a real-browser reload smoke in round 566,
+in-place OPFS stream writes with a real-browser reload smoke in round 566, and
+the round 549 recipient-recovery findings in round 567,
 under the [round 551](../PLAN_ROUND_551.md) contract; release/deployment state and follow-up gates
 are tracked in the [rollout handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md).
 

@@ -13,7 +13,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
     const supported = typeof captureHistory === 'function' && typeof historyCurrent === 'function' && typeof commitFile === 'function';
     let disposed = false, generation = 0, row = null, request = null, response = null, session = null, pair = null, witness = null;
     let phase = 'idle', busy = 0, info = null, checkpoint = null, damaged = false, pending = null, refreshing = null, saveCurrent = null;
-    const issued = new Map(), owner = () => !disposed && supported && ownerCurrent() && (requester || sameFilePrincipal(self, offer.to));
+    const issued = new Map(), storedCompletions = new Set(), owner = () => !disposed && supported && ownerCurrent() && (requester || sameFilePrincipal(self, offer.to));
     const notify = () => { if (owner()) { try { onChange(); } catch { /* Custody is independent of presentation. */ } } };
     const liveGrant = () => owner() && !!response && response.kind === 'repair-grant' && response.expiresAt > now() && !row?.closed;
     function stop() { generation++; const old = session; session = null; pair = null; old?.dispose(); }
@@ -32,6 +32,9 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
             if (value.kind === 'repair-request') return requester && known;
             if (value.kind === 'repair-cancel') return known;
             if (value.kind === 'repair-refuse') return !requester && known;
+            // After a reload, a requester may resend the completion it recorded
+            // when the file was committed; nothing else can be resent unsessioned.
+            if (value.kind === 'repair-complete' && requester && !session) return storedCompletions.has(text);
             if (value.kind === 'repair-grant') {
                 if (requester || !known || row?.closed) return false;
                 const active = () => owner() && request?.transferId === value.transferId && !row?.closed;
@@ -59,22 +62,26 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
                     request = row ? decodeDirectFileControl(row.requestText, { allowExpired: true }) : null;
                     response = row?.responseText ? decodeDirectFileControl(row.responseText, { allowExpired: true }) : null;
                     if (row) {
-                        const completedByControl = !row.cancelText && [...data.outgoing, ...data.incoming].some(item => {
+                        // A requester creates its completion only after the file is
+                        // committed, so even an unsent one proves restoration; a
+                        // source needs the requester's received completion.
+                        storedCompletions.clear();
+                        const completedByControl = !row.cancelText && [...(requester ? data.outgoing : data.incoming)].filter(item => {
                             const parsed = decodeDirectFileControl(item.text, { allowExpired: true });
                             return parsed?.kind === 'repair-complete' && repairBinding(request, parsed)
                                 && parsed.digest === offer.file.digest && parsed.size === offer.file.size
-                                && (requester ? item.state === 'submitted' : ['ready', 'applied'].includes(item.state));
-                        });
-                        phase = row.closed
-                            ? response?.kind === 'repair-refuse' ? 'declined'
-                                : (row.outcome === 'restored' || row.outcome === 'served') ? row.outcome
-                                : completedByControl ? (requester ? 'restored' : 'served') : 'cancelled'
-                            : request.expiresAt <= now() || row.used ? 'interrupted' : response ? 'permission' : requester ? 'requested' : 'consent';
+                                && (requester ? ['pending', 'submitted'].includes(item.state) : ['ready', 'applied'].includes(item.state));
+                        }).map(item => { if (requester) storedCompletions.add(item.text); return item; }).length > 0;
+                        const completed = row.outcome === 'restored' || row.outcome === 'served' ? row.outcome
+                            : completedByControl ? (requester ? 'restored' : 'served') : null;
+                        phase = response?.kind === 'repair-refuse' && row.closed ? 'declined'
+                            : completed || (row.closed ? 'cancelled'
+                                : request.expiresAt <= now() || row.used ? 'interrupted' : response ? 'permission' : requester ? 'requested' : 'consent');
                     }
                     pending = data.outgoing.flatMap(item => {
                         const value = decodeDirectFileControl(item.text);
                         return value?.v === 3 && value.originalTransferId === offer.transferId && value.transferId === request?.transferId && item.state === 'pending'
-                            && ['repair-request', 'repair-grant', 'repair-refuse', 'repair-cancel'].includes(value.kind) ? [value] : [];
+                            && ['repair-request', 'repair-grant', 'repair-refuse', 'repair-cancel', 'repair-complete'].includes(value.kind) ? [value] : [];
                     }).sort((a, b) => b.createdAt - a.createdAt)[0] || null;
                 }
                 notify(); return true;
@@ -170,6 +177,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         notify(); return result.ok && refusal ? { ok: false, reason: refusal } : result;
     }
     async function cancel(callerCurrent = () => true) {
+        if (['restored', 'served'].includes(phase)) return { ok: false, reason: 'unavailable' };
         const target = request; stop(); phase = 'cancelled'; notify();
         const active = () => owner() && callerCurrent();
         const data = await store.repairs.inspect({ offer, self, current: active }), actual = data.rows.find(value => value.id === target?.transferId);
@@ -189,6 +197,9 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         const value = pending; witness = await captureHistory({ current: active });
         const result = await publish(value, active);
         if (result.ok && value.kind === 'repair-grant' && !row.used && !row.closed) await start(value, active);
+        if (result.ok && value.kind === 'repair-complete' && requester && request && !row?.closed) {
+            row = await store.repairs.close({ offer, self, request, outcome: 'restored', current: active }); notify();
+        }
         return result;
     }
     async function finish(callerCurrent) {
@@ -237,7 +248,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         const data = session?.snapshot(), running = !!session && liveGrant() && !data.disposed && !['saved', 'delivered', 'failed', 'cancelled', 'waiting-storage'].includes(data.phase);
         return { recoveryEligible: !!info, recoveryRequester: requester, recoveryPhase: phase, recoveryBusy: busy > 0 || running,
             recoveryPending: !!pending && pending.expiresAt > now() || !!data?.receiptPending && liveGrant(),
-            recoveryRequestLive: !!row && row.id === request?.transferId && request.expiresAt > now() && !row.closed,
+            recoveryRequestLive: !!row && row.id === request?.transferId && request.expiresAt > now() && !row.closed && !['restored', 'served'].includes(phase),
             recoveryCanApprove: !requester && !!row && row.id === request?.transferId && request.expiresAt > now() && !row.closed && !response && !session,
             recoveryCheckpointPresent: !!checkpoint, recoveryCheckpointBytes: data?.checkpointBytes ?? checkpoint?.bytes ?? 0,
             recoveryCheckpointComplete: data?.checkpointComplete === true || checkpoint?.ended === true,

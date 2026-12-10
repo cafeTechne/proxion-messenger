@@ -149,6 +149,46 @@ describe('history files in the feed', () => {
   });
 });
 
+describe('restored direct file presentation (round 549 finding 3)', () => {
+  function renderRestored({ id, filename, mime, caption }) {
+    view = { type: 'dm', id: 'bob' };
+    const feed = els['message-feed'] = mkEl();
+    const r = make();
+    const base = { message_id: id, thread_id: 'bob', from_webid: 'https://pod.example/alice/profile/card#me', timestamp: '2026-01-01T00:00:00Z',
+      content: caption, own: true, local: true, source: 'local_dm', sender_verified: true,
+      file: { filename, mime_type: mime, size: 5, _directHash: 'a'.repeat(64), _directKind: mime.startsWith('audio/') ? 'voice' : 'file' } };
+    r.renderMessage({ ...base, file: { ...base.file, unavailable: true } });
+    const stale = els[`msg-${id}`];
+    expect(stale._children[1].innerHTML).toContain(t('file.unavailable'));
+    Object.assign(stale, { parentNode: feed, remove: vi.fn(() => { delete els[`msg-${id}`]; }), contains: () => false, previousElementSibling: null, nextSibling: null });
+    const inserted = [];
+    feed.insertBefore = node => { inserted.push(node); return node; };
+    global.document.createDocumentFragment = () => mkEl();
+    global.document.activeElement = null;
+    // What direct-files present({ refresh: true }) emits after an exact reselection.
+    r.renderMessage({ ...base, file: { ...base.file, data_b64: 'aGVsbG8=', _nativeAsset: id }, _refreshAttachment: true });
+    return { stale, inserted };
+  }
+
+  it('replaces the unavailable card in place, keeping the caption and adding a download', () => {
+    const { stale, inserted } = renderRestored({ id: 'direct-1', filename: 'report.pdf', mime: 'application/pdf', caption: 'Q3 numbers, final' });
+    expect(stale.remove).toHaveBeenCalledTimes(1);
+    expect(inserted).toHaveLength(1);
+    const body = inserted[0]._children[1].innerHTML;
+    expect(body).toContain('Q3 numbers, final');
+    expect(body).toContain('download="report.pdf"');
+    expect(body).not.toContain(t('file.unavailable'));
+    expect(host.allMessages.filter(m => m.message_id === 'direct-1')).toHaveLength(1);
+    expect(host.allMessages.find(m => m.message_id === 'direct-1').file.data_b64).toBe('aGVsbG8=');
+    expect(host.messageMap['direct-1'].file.data_b64).toBe('aGVsbG8=');
+  });
+
+  it('gives a restored voice note a player', () => {
+    const { inserted } = renderRestored({ id: 'direct-2', filename: 'voice.webm', mime: 'audio/webm', caption: 'voice.webm' });
+    expect(inserted[0]._children[1].innerHTML).toMatch(/<audio[^>]*controls/);
+  });
+});
+
 it('shows an edited native caption even when it starts with the attachment marker', () => {
   expect(isFileCaption({ file: {}, content: '📎 original.txt' })).toBe(true);
   expect(isFileCaption({ file: {}, content: '📎 my caption', native_edit_seq: 1 })).toBe(false);

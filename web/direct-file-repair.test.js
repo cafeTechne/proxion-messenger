@@ -9,7 +9,7 @@ import { alice, bob, now } from './scripts/direct-file-fixtures.mjs';
 
 const live = [];
 afterEach(() => { live.splice(0).forEach(value => value.dispose()); vi.restoreAllMocks(); });
-const wait = async fn => vi.waitFor(() => expect(fn()).toBeTruthy(), { interval: 5, timeout: 2000 });
+const wait = async fn => vi.waitFor(async () => expect(await fn()).toBeTruthy(), { interval: 5, timeout: 2000 });
 class Channel extends EventTarget {
     constructor(label) { super(); Object.assign(this, { label, protocol: 'proxion-direct-file-v2', ordered: true, maxRetransmits: null, maxPacketLifeTime: null, readyState: 'open', bufferedAmount: 0 }); }
     fire(data) { this.onmessage?.({ data }); }
@@ -18,8 +18,12 @@ class Channel extends EventTarget {
 }
 function owner(h, index, overrides = {}) {
     const self = index ? bob : alice, peer = index ? alice : bob, store = h.stores[index], sent = [], pcs = [];
-    let current = true, historyValid = true, clock = now, version = 1, source = index ? h.blob : null;
-    const sendProtected = vi.fn(async request => { sent.push(decodeDirectFileControl(request.text)); return { accepted: true, id: request.id }; });
+    let current = true, historyValid = true, clock = now, version = 1, source = index ? h.blob : null, refusedKind = null;
+    const sendProtected = vi.fn(async request => {
+        const value = decodeDirectFileControl(request.text);
+        if (value?.kind === refusedKind) return { accepted: false, id: request.id };
+        sent.push(value); return { accepted: true, id: request.id };
+    });
     class Connection {
         constructor() { this.sctp = { maxMessageSize: 65536 }; pcs.push(this); }
         createDataChannel(label) { this.channel = new Channel(label); return this.channel; }
@@ -37,7 +41,7 @@ function owner(h, index, overrides = {}) {
     live.push(service);
     return { service, sent, pcs, sendProtected, commitFile, captures,
         invalidate: () => { current = false; }, clearHistory: () => { historyValid = false; }, source: value => { source = value; },
-        version: value => { version = value; }, advance: ms => { clock += ms; } };
+        version: value => { version = value; }, advance: ms => { clock += ms; }, refuseKind: kind => { refusedKind = kind; } };
 }
 async function deliver(h, from, to, index) {
     while (from.sent.length) {
@@ -170,5 +174,36 @@ describe('explicit recipient file recovery lifecycle', () => {
         await reloadedA.service.refresh(); await reloadedB.service.refresh();
         expect(reloadedA.service.snapshot().recoveryPhase).toBe('restored');
         expect(reloadedB.service.snapshot().recoveryPhase).toBe('served');
+    });
+    it('shows a restored file with a pending confirmation, not an interruption, after a reload inside the receipt window', async () => {
+        const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1);
+        const pair = await approve(h, a, b);
+        a.refuseKind('repair-complete');
+        sendFile(h, a, pair);
+        await wait(() => a.commitFile.mock.calls.length === 1);
+        await wait(() => a.service.snapshot().recoveryPending);
+        // Reload only once the completion control is durable, as after a real commit.
+        await wait(async () => (await h.stores[0].repairs.inspect(h.args(0))).outgoing
+            .some(item => decodeDirectFileControl(item.text, { allowExpired: true })?.kind === 'repair-complete'));
+        a.service.dispose();
+        const reloaded = owner(h, 0);
+        await reloaded.service.refresh();
+        expect(reloaded.service.snapshot()).toMatchObject({ recoveryPhase: 'restored', recoveryPending: true, recoveryRequestLive: false });
+        expect((await reloaded.service.action('repair-stop')).ok).toBe(false);
+        expect(reloaded.service.snapshot().recoveryPhase).toBe('restored');
+        expect(await reloaded.service.action('repair-retry')).toEqual({ ok: true });
+        expect(reloaded.sent.find(value => value.kind === 'repair-complete')).toMatchObject({ originalTransferId: h.value.transferId });
+        await wait(async () => (await h.stores[0].repairs.inspect(h.args(0))).rows.at(-1)?.outcome === 'restored');
+        reloaded.service.dispose();
+        const again = owner(h, 0); await again.service.refresh();
+        expect(again.service.snapshot()).toMatchObject({ recoveryPhase: 'restored', recoveryPending: false });
+    });
+    it('keeps a completed recovery visible as completed when Stop is pressed afterwards', async () => {
+        const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1);
+        const pair = await approve(h, a, b);
+        sendFile(h, a, pair);
+        await wait(() => a.service.snapshot().recoveryPhase === 'restored' && !a.service.snapshot().recoveryPending);
+        await a.service.action('repair-stop');
+        expect(a.service.snapshot().recoveryPhase).toBe('restored');
     });
 });

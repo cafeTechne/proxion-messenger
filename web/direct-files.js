@@ -22,7 +22,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
     openStreamSink = null, sessionFactory = createDirectFileSession }) {
     const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
-    let generation = 0, unsubscribe = null, timer = null, starting = null, journalRevision = 0;
+    let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
     function context() {
         const value = getContext(), self = directFilePrincipal(value?.self), epoch = value?.epoch, pub = value?.pub, version = generation;
@@ -635,9 +635,17 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (entry.session && !complete.has(entry.state.phase)) await entry.session.cancel();
         return send(entry.peer.webId, source.blob, source.file, options);
     }
+    // Views opened before the authenticated context is ready defer their
+    // restoration; tell them once it becomes ready so they retry unprompted.
+    function watchReady() {
+        const ready = !!context();
+        if (ready && !wasReady) notify();
+        wasReady = ready;
+    }
     function start() {
         if (starting) return starting;
         if (!unsubscribe) unsubscribe = transport.subscribe(() => drain());
+        if (!readyTimer) { wasReady = !!context(); readyTimer = setInterval(watchReady, 1000); }
         if (!timer) timer = setInterval(() => {
             for (const entry of entries.values()) {
                 entry.availability.tick();
@@ -658,7 +666,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const run = drain(); starting = run; run.finally(() => { if (starting === run) starting = null; }).catch(() => {}); return run;
     }
     function stop() {
-        generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null;
+        generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null; if (readyTimer) clearInterval(readyTimer); readyTimer = null; wasReady = false;
         for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); streamSources.clear(); starting = null; journalRevision++; notify();
     }
     return { start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
