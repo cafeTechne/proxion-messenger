@@ -645,6 +645,38 @@ describe('application direct-file ownership', () => {
         } finally { vi.unstubAllGlobals(); }
     });
 
+    it('stops claiming a saved large file that was cleared or cut short before a reload', async () => {
+        for (const [mode, idBase] of [['missing', 1701], ['damaged', 1711]]) {
+            const h = await fixture(bob, { PC: class {} });
+            const size = 2 * 1024 * 1024 + 10;
+            const value = directFileControl({
+                v: 4, kind: 'stream-offer', eventId: uuid(idBase), transferId: uuid(idBase + 1),
+                conversationId: await directFileConversation(alice, bob), from: alice, to: bob, createdAt: now, expiresAt: now + 3600000,
+                file: directStreamManifest({ name: 'big.zip', mime: 'application/zip', size, blockSize: 1024 * 1024, blockCount: 3, rootDigest: 'c'.repeat(64), kind: 'file', spoiler: false }),
+            }, { now });
+            const name = `${value.transferId}-big.zip`;
+            const files = new Map([[name, new Blob([new Uint8Array(size)])]]);
+            const dir = {
+                async getFileHandle(entry) { if (!files.has(entry)) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); return { getFile: async () => files.get(entry) }; },
+                async removeEntry(entry) { if (!files.delete(entry)) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); },
+            };
+            vi.stubGlobal('navigator', { storage: { getDirectory: async () => dir } });
+            try {
+                await h.incoming(value);
+                expect((await h.service.action(value.transferId, 'accept')).ok).toBe(true);
+                await h.store.streams.begin({ offer: value, self: bob, sessionId: uuid(idBase + 2) });
+                await h.store.streams.complete({ offer: value, self: bob, sessionId: uuid(idBase + 2) });
+                h.sessions.at(-1).emit({ phase: 'saved', received: true });
+                if (mode === 'missing') files.delete(name); else files.set(name, new Blob([new Uint8Array(10)]));
+                h.service.stop(); expect(await h.service.restorePeer(alice.webId)).toBe(true);
+                const item = h.service.list(alice.webId).find(row => row.offer.transferId === value.transferId);
+                expect(item).toMatchObject({ sourceAvailable: false, stream: true });
+                expect(await h.store.streams.load({ offer: value, self: bob })).toBeNull();
+                expect(files.has(name)).toBe(false); // a short copy is removed, not left behind
+            } finally { vi.unstubAllGlobals(); }
+        }
+    });
+
     it('admits >2 MiB files via v4 stream-offer to streamVersion=1 peers without copying file bytes into IndexedDB', async () => {
         const h = await fixture(alice, {
             resolvePeer: async peerWebId => ({ version: 1, resumeVersion: 1, availabilityVersion: 1, streamVersion: 1, principal: peerWebId === bob.webId ? bob : alice }),

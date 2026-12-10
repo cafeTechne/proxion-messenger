@@ -2,7 +2,7 @@
 // journals and local file history own presentation after reload.
 import { directFilePrincipal, directFileControl, directFileConversation, directFileScope, directFileManifest, directStreamManifest,
     sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
-import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink } from './direct-file-stream.js';
+import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink, checkStoredStreamFile } from './direct-file-stream.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
 import { createDirectFileSession } from './direct-file-session.js';
 import { verifyDirectFile } from './direct-file-frames.js';
@@ -20,7 +20,9 @@ const isStreamSource = value => value instanceof Blob
 const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, restore() {}, authorizes: () => false, verifySource: async () => false, refresh: async () => true, action: async () => ({ ok: false, reason: 'unavailable' }), receive: async () => false };
 export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
-    openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession }) {
+    openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession,
+    checkStoredStream = offer => checkStoredStreamFile(offer.transferId + '-' + offer.file.name, offer.file.size),
+    removeStoredStream = async offer => { const dir = await globalThis.navigator?.storage?.getDirectory?.(); await dir?.removeEntry?.(offer.transferId + '-' + offer.file.name); } }) {
     const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
     let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
@@ -203,6 +205,20 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         let streamCursor = null;
         if (isStream && !archived && sameFilePrincipal(ctx.self, offer.to) && store.streams) {
             try { streamCursor = await store.streams.load({ offer, self: ctx.self, current: ctx.current }); } catch { streamCursor = { damaged: true, bytes: 0, completed: false }; }
+            // A saved marker whose file was cleared or cut short is dropped, so
+            // the card says the file is not on this device instead of offering
+            // a Download that cannot work.
+            if (streamCursor?.completed) {
+                let state = 'present';
+                try { state = await checkStoredStream(offer); } catch { /* OPFS unusable now: keep the marker. */ }
+                if (state !== 'present' && ctx.current()) {
+                    try {
+                        if (state === 'damaged') await removeStoredStream(offer);
+                        await store.streams.drop({ offer, self: ctx.self, current: ctx.current });
+                    } catch { /* Retried on the next restore. */ }
+                    streamCursor = null;
+                }
+            }
         }
         const available = !!copies.blob || streamCursor?.completed === true;
         let checkpoint = archived ? null : isStream

@@ -3,7 +3,8 @@
 // `directFileReasonKey`. Never presents one member's receipt as whole-room delivery.
 import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
-import { directFileReasonKey } from './direct-file-panel.js';
+import { directFileReasonKey, saveFileCopy } from './direct-file-panel.js';
+import { streamStoragePersisted } from './direct-file-stream.js';
 
 const ACTIONS = ['download', 'retry', 'save', 'remove', 'reselect', 'cancel', 'stop-serving'];
 const ACTION_LABELS = {
@@ -52,7 +53,10 @@ export function roomDirectStatusText(item) {
     const route = item.liveSession && (item.route === 'direct' || item.route === 'relayed')
         ? ' ' + t(item.route === 'direct' ? 'directFiles.routeDirect' : 'directFiles.routeRelayed')
         : '';
-    return base + route;
+    const atRisk = item.role !== 'sender' && item.offer.mode === 'stream' && item.phase === 'saved' && streamStoragePersisted() === false
+        ? ' ' + t('directFiles.storageMayBeCleared')
+        : '';
+    return base + route + atRisk;
 }
 
 export function createRoomDirectFilePanel({
@@ -201,10 +205,7 @@ export function createRoomDirectFilePanel({
             } else if (action === 'save') {
                 const file = await service.readReceived(id);
                 if (!file) { onError('source_missing'); return; }
-                const url = URL.createObjectURL(file), link = doc.createElement('a');
-                link.href = url; link.download = row.item.offer.file.name;
-                doc.body.append(link); link.click(); link.remove();
-                setTimeout(() => URL.revokeObjectURL(url), 1000);
+                await saveFileCopy(file, row.item.offer.file.name, { doc, onProgress: progress => { row.message.textContent = t('directFiles.savingCopy', { progress }); } });
             } else if (action === 'remove') {
                 const res = await service.removeReceived(id);
                 if (res && res.ok === false) onError(res.reason || 'storage_failed');

@@ -13,7 +13,7 @@ import {
 import {
     DIRECT_STREAM_MAX_BYTES, DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD,
     hashFileStream, pumpDirectStream, createDirectStreamConsumer, createDiskStreamSink,
-    resumeStreamStart, createStreamCheckpointer, settleStreamSink,
+    resumeStreamStart, createStreamCheckpointer, settleStreamSink, checkStoredStreamFile,
 } from './direct-file-stream.js';
 import {
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
@@ -39,6 +39,10 @@ async function defaultRemoveStoredFile(offer) {
     try { await dir.removeEntry(`${offer.transferId}-${offer.file.name}`); } catch (error) { if (error?.name !== 'NotFoundError') throw error; }
 }
 
+function defaultCheckStoredFile(offer) {
+    return checkStoredStreamFile(`${offer.transferId}-${offer.file.name}`, offer.file.size);
+}
+
 async function defaultOpenStoredFile(offer) {
     const dir = await globalThis.navigator?.storage?.getDirectory?.();
     if (!dir) return null;
@@ -57,6 +61,7 @@ export function createRoomDirectFiles({
     streamCursors = null,
     openStoredFile = defaultOpenStoredFile,
     removeStoredFile = defaultRemoveStoredFile,
+    checkStoredFile = defaultCheckStoredFile,
     onChange = () => {},
     PC = globalThis.RTCPeerConnection,
     rtcConfiguration,
@@ -476,9 +481,27 @@ export function createRoomDirectFiles({
         let row = null;
         try { row = await streamCursors.load({ offer, self }); } catch { row = null; }
         if (offers.get(offer.transferId) !== held) return;
+        // A saved marker is only as good as the file behind it: the browser
+        // may have cleared it, or another tab removed it.
+        if (row?.completed && !await storedCopyPresent(offer, self)) row = null;
+        if (offers.get(offer.transferId) !== held) return;
         held.stored = row?.completed ? { completed: true, bytes: offer.file.size }
             : row?.nextBlock > 0 ? { completed: false, bytes: row.bytes } : null;
         notify();
+    }
+
+    // Checks a completed download's saved file. A missing or wrong-sized file
+    // loses its marker (and a damaged file is removed) so the row offers a
+    // fresh download instead of a Save that cannot work.
+    async function storedCopyPresent(offer, self) {
+        let state;
+        try { state = await checkStoredFile(offer); } catch { return true; /* OPFS unusable now: keep the marker. */ }
+        if (state === 'present') return true;
+        try {
+            if (state === 'damaged') await removeStoredFile(offer);
+            await streamCursors.drop({ offer, self });
+        } catch { /* Retried on the next check. */ }
+        return false;
     }
 
     // Resolve where a stream download starts: an explicit block, or the stored
@@ -864,8 +887,14 @@ export function createRoomDirectFiles({
         if (!held?.offer || held.offer.mode !== 'stream' || !held.stored?.completed) return null;
         try {
             const file = await openStoredFile(held.offer);
-            return file && file.size === held.offer.file.size ? file : null;
-        } catch { return null; }
+            if (file && file.size === held.offer.file.size) return file;
+        } catch { /* Checked below. */ }
+        const self = directFilePrincipal(getSelf?.());
+        if (self && streamCursors && !await storedCopyPresent(held.offer, self) && offers.get(transferId) === held) {
+            held.stored = null;
+            notify();
+        }
+        return null;
     }
 
     // Delete this device's saved copy of a completed stream and its marker.

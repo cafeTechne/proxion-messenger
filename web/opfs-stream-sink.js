@@ -141,7 +141,11 @@ export async function createOpfsStreamSink({ fileName, expectedSize, call = null
         throw unavailable();
     }
     const rpc = call || (message => workerChannel(makeWorker).call(message));
-    try { await rpc({ op: 'open', name: fileName }); } catch (error) { throw unavailable(error); }
+    try { await rpc({ op: 'open', name: fileName }); } catch (error) {
+        // Another tab or worker holds the sync handle for this file.
+        if (error?.name === 'NoModificationAllowedError') throw Object.assign(Error('Stream file in use'), { code: 'stream_in_use', cause: error });
+        throw unavailable(error);
+    }
     let state = 'open';
     const live = () => { if (state !== 'open') throw Error('Stream sink closed'); };
     return {

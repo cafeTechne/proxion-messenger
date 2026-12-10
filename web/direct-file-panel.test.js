@@ -147,6 +147,11 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         g.data.bob = [g.item()];
         await g.panel.changed(); g.flush(); await Promise.resolve();
         expect(g.storage.textContent).not.toContain('directFiles.largeFilesUsage');
+        expect(h.storage.textContent).not.toContain('directFiles.storageMayBeCleared');
+        const r = fixture(); r.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, largeFiles: { count: 1, bytes: 5, persisted: false } });
+        r.data.bob = [r.item()];
+        await r.panel.changed(); r.flush(); await Promise.resolve();
+        expect(r.storage.textContent).toContain('directFiles.storageMayBeCleared');
     });
     it('preserves focused controls during progress and moves focus to status when the action ends', async () => {
         const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush();

@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v425`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v426`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -258,11 +258,21 @@ ten are done. One line per finished round:
   sink. Kept `.part` files stay in the downloads folder until resumed, aborted
   or finalized.
 
+- 574, large-file storage in browsers: the app asks once for persistent
+  storage before the first large download and warns when the browser refuses
+  (best-effort storage can be cleared when the disk is low); a saved marker
+  whose OPFS file is gone or the wrong size is dropped on restore and on Save,
+  so DM cards and room rows stop offering a copy they cannot produce; running
+  downloads reserve the bytes they still need, so two downloads can no longer
+  both pass a free-space check only one fits; a file another tab is writing
+  reports `stream_in_use` instead of failing through the writable fallback;
+  saving a large copy streams through the save picker with progress.
+
 ## Exact next step
 
-Continue the batch on `feature/browser-dm-direct-default` with the next
-`PLAN_ROUND_*.md`. Known candidates: making the recovery completion durable
-with the file commit; age-based cleanup of abandoned native `.part` files.
+Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
+plan). It holds the full remaining-work inventory and round order and is updated
+each round rather than replaced. Next: round 575.
 
 ## Commands and local tools
 

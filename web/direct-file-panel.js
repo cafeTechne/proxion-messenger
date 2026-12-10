@@ -2,6 +2,45 @@ import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 
+// Large copies are written through a save picker in chunks, with progress,
+// where the browser has one; small files and other browsers use a link.
+const PICKER_MIN_BYTES = 2 * 1024 * 1024 + 1;
+export async function saveFileCopy(file, name, { picker = globalThis.showSaveFilePicker, doc = globalThis.document, onProgress = () => {} } = {}) {
+    if (typeof picker === 'function' && file.size >= PICKER_MIN_BYTES && typeof file.stream === 'function') {
+        let handle = null;
+        try { handle = await picker({ suggestedName: name }); } catch (error) {
+            if (error?.name === 'AbortError') return { ok: false, cancelled: true };
+            handle = null; // No user activation left or picker refused: use a link.
+        }
+        if (handle) {
+            const writable = await handle.createWritable();
+            const reader = file.stream().getReader();
+            let written = 0, shown = -1;
+            try {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    await writable.write(value);
+                    written += value.byteLength;
+                    const progress = Math.floor((written * 100) / file.size);
+                    if (progress !== shown) { shown = progress; onProgress(progress); }
+                }
+                await writable.close();
+            } catch (error) {
+                try { await writable.abort(); } catch { /* Already closed. */ }
+                try { await reader.cancel(); } catch { /* Already done. */ }
+                throw error;
+            }
+            return { ok: true, picked: true };
+        }
+    }
+    const url = URL.createObjectURL(file), link = doc.createElement('a');
+    link.href = url; link.download = name;
+    doc.body.append(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return { ok: true, picked: false };
+}
+
 const DIRECT_FILE_REASON_KEYS = {
     unsupported_peer: 'directFiles.unsupportedPeer',
     stream_unsupported_peer: 'directFiles.streamUnsupportedPeer',
@@ -16,6 +55,7 @@ const DIRECT_FILE_REASON_KEYS = {
     file_too_large: 'directFiles.fileInvalid',
     storage_quota_exceeded: 'directFiles.storageQuotaExceeded',
     stream_sink_unavailable: 'directFiles.storageFailed',
+    stream_in_use: 'directFiles.streamInUse',
     storage_failed: 'directFiles.storageFailed',
     context_changed: 'media.conversationChanged',
     interrupted: 'directFiles.interrupted',
@@ -76,6 +116,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             if (usage.checkpoints) storage.textContent += ' ' + t('directFiles.checkpointUsage', { count: usage.checkpoints.count, limit: usage.checkpoints.limit, perContact: usage.checkpoints.perScopeLimit });
             if (usage.journal) storage.textContent += ' ' + t('directFiles.journalUsage', usage.journal);
             if (usage.largeFiles?.count) storage.textContent += ' ' + t('directFiles.largeFilesUsage', { count: usage.largeFiles.count, size: formatFileSize(usage.largeFiles.bytes) });
+            if (usage.largeFiles?.count && usage.largeFiles.persisted === false) storage.textContent += ' ' + t('directFiles.storageMayBeCleared');
         }).catch(() => {
             if (!destroyed && stamp === version && usageKey === key) storage.textContent = t('directFiles.cacheUnavailable');
         });
@@ -271,8 +312,9 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             if (action === 'download') {
                 const source = await service.readSource(id);
                 if (!source || !current() || !source.current()) { if (current()) onError('source_missing'); return; }
-                const url = URL.createObjectURL(source.blob), link = doc.createElement('a'); link.href = url; link.download = source.file.name;
-                doc.body.append(link); link.click(); link.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); return;
+                const row = rows.get(id);
+                await saveFileCopy(source.blob, source.file.name, { doc, onProgress: progress => { if (row && current()) row.message.textContent = t('directFiles.savingCopy', { progress }); } });
+                return;
             }
             const result = action === 'resend' ? await service.resend(id, { current })
                 : ['availability', 'retry-availability', 'recover', 'repair-stop', 'repair-retry', 'repair-save'].includes(action) ? await service.action(id, action, { current }) : await service.action(id, action);

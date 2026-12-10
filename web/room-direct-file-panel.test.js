@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createRoomDirectFilePanel } from './room-direct-file-panel.js';
+import { createRoomDirectFilePanel, roomDirectStatusText } from './room-direct-file-panel.js';
+import { requestStreamStoragePersistence } from './direct-file-stream.js';
 import { encodeRoomDirectFileControl } from './room-direct-file.js';
 import { directFileManifest } from './direct-file-protocol.js';
 import { createRendering, replySnippet } from './rendering.js';
@@ -276,5 +277,18 @@ describe('room-direct-file-panel and rendering presentation', () => {
         expect(bodyHtml).toContain(`data-room-direct-offer="${offer.transferId}"`);
         expect(bodyHtml).toContain('architecture.pdf');
         expect(bodyHtml).not.toContain('[proxion-room-direct-file:v1]');
+    });
+});
+
+describe('room large-file storage warning', () => {
+    it('warns on saved large files only when the browser refused persistent storage', async () => {
+        const item = { offer: { mode: 'stream', file: { size: 10 } }, role: 'recipient', phase: 'saved', bytes: 10 };
+        await requestStreamStoragePersistence({ storage: { persisted: async () => false, persist: async () => true }, reset: true });
+        expect(roomDirectStatusText(item)).not.toContain('directFiles.storageMayBeCleared');
+        await requestStreamStoragePersistence({ storage: { persisted: async () => false, persist: async () => false }, reset: true });
+        expect(roomDirectStatusText(item)).toContain('directFiles.storageMayBeCleared');
+        expect(roomDirectStatusText({ ...item, offer: { mode: 'inline', file: { size: 10 } } })).not.toContain('directFiles.storageMayBeCleared');
+        expect(roomDirectStatusText({ ...item, phase: 'transferring' })).not.toContain('directFiles.storageMayBeCleared');
+        await requestStreamStoragePersistence({ storage: {}, reset: true });
     });
 });

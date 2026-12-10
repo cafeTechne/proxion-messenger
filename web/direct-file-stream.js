@@ -192,11 +192,30 @@ export function decodeStreamFrame(value) {
 }
 
 /**
+ * Bytes promised to stream downloads that are still running. Each download
+ * checks its headroom net of the others, so two large downloads cannot both
+ * pass a check that only one of them fits.
+ */
+export function createStorageReservations() {
+    const held = new Map();
+    let next = 1;
+    return {
+        total() { let sum = 0; for (const bytes of held.values()) sum += bytes; return sum; },
+        reserve(bytes) {
+            const id = next++;
+            held.set(id, Math.max(0, Number.isSafeInteger(bytes) ? bytes : 0));
+            return () => { held.delete(id); };
+        },
+    };
+}
+export const streamStorageReservations = createStorageReservations();
+
+/**
  * Check browser storage headroom before accepting an OPFS-backed stream.
  * User-chosen FileSystemFileHandle targets write directly to OS disk and bypass
  * browser origin quota limits.
  */
-export async function checkStreamStorageHeadroom(expectedSize, { storage = globalThis.navigator?.storage, safetyMarginBytes = 64 * 1024 * 1024 } = {}) {
+export async function checkStreamStorageHeadroom(expectedSize, { storage = globalThis.navigator?.storage, safetyMarginBytes = 64 * 1024 * 1024, reserved = 0 } = {}) {
     if (!Number.isSafeInteger(expectedSize) || expectedSize < 0 || expectedSize > DIRECT_STREAM_MAX_BYTES) {
         return { ok: false, reason: 'file_invalid' };
     }
@@ -204,7 +223,7 @@ export async function checkStreamStorageHeadroom(expectedSize, { storage = globa
     try {
         const { quota, usage } = await storage.estimate();
         if (!Number.isFinite(quota) || !Number.isFinite(usage)) return { ok: true, available: null };
-        const available = Math.max(0, quota - usage);
+        const available = Math.max(0, quota - usage - reserved);
         return available >= expectedSize + safetyMarginBytes
             ? { ok: true, available }
             : { ok: false, reason: 'storage_quota_exceeded', available };
@@ -213,32 +232,97 @@ export async function checkStreamStorageHeadroom(expectedSize, { storage = globa
     }
 }
 
+// Origin storage is best-effort unless the browser grants persistence, and
+// best-effort data can be cleared when the disk runs low. Ask once per session,
+// before the first large download; refusal never blocks the download.
+let persistenceAsked = null;
+let persistenceState = null; // null unknown, true persisted, false may be cleared
+export function streamStoragePersisted() { return persistenceState; }
+// Current persistence without asking (no permission prompt): for status lines.
+export async function streamStoragePersistedNow({ storage = globalThis.navigator?.storage } = {}) {
+    if (persistenceState !== null) return persistenceState;
+    if (!storage || typeof storage.persisted !== 'function') return null;
+    try { return (await storage.persisted()) === true; } catch { return null; }
+}
+export async function requestStreamStoragePersistence({ storage = globalThis.navigator?.storage, reset = false } = {}) {
+    if (reset) { persistenceAsked = null; persistenceState = null; }
+    if (persistenceAsked) return persistenceAsked;
+    persistenceAsked = (async () => {
+        if (!storage || typeof storage.persist !== 'function') return null;
+        try {
+            if (typeof storage.persisted === 'function' && await storage.persisted()) return (persistenceState = true);
+            return (persistenceState = (await storage.persist()) === true);
+        } catch { return null; }
+    })();
+    return persistenceAsked;
+}
+
+/**
+ * Whether the saved copy of a completed stream is still on disk with its full
+ * size: 'present', 'missing' (deleted or cleared by the browser) or 'damaged'
+ * (shorter or longer than the offer). Throws only when OPFS itself is unusable.
+ */
+export async function checkStoredStreamFile(fileName, expectedSize, { getDirectory = () => globalThis.navigator?.storage?.getDirectory?.() } = {}) {
+    const dir = await getDirectory();
+    if (!dir || typeof dir.getFileHandle !== 'function') throw Error('Stream storage unavailable');
+    let file;
+    try { file = await (await dir.getFileHandle(fileName)).getFile(); } catch (error) {
+        if (error?.name === 'NotFoundError' || error?.name === 'TypeError') return 'missing';
+        throw error;
+    }
+    return file.size === expectedSize ? 'present' : 'damaged';
+}
+
+// Releases a storage reservation exactly once, when the sink finishes in any way.
+function holdReservation(sink, release) {
+    let done = false;
+    const free = () => { if (!done) { done = true; release(); } };
+    for (const name of ['close', 'abort', 'suspend']) {
+        const original = sink[name];
+        if (typeof original !== 'function') continue;
+        sink[name] = async (...args) => { try { return await original.apply(sink, args); } finally { free(); } };
+    }
+    return sink;
+}
+
 /**
  * Create a streaming disk sink from a FileSystemFileHandle (showSaveFilePicker
  * or OPFS) or a native/custom { write(offset, bytes), close(), abort() } sink.
  */
-export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null, inPlace = inPlaceStreamSupported() } = {}) {
+export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null, inPlace = inPlaceStreamSupported(), reservations = streamStorageReservations, openInPlace = createOpfsStreamSink } = {}) {
     if (customSink) {
         if (typeof customSink.write !== 'function' || typeof customSink.close !== 'function') throw Error('Invalid custom stream sink');
         return customSink;
     }
-    let targetHandle = handle;
-    let isOpfs = false;
-    if (!targetHandle) {
-        const headroom = await checkStreamStorageHeadroom(Math.max(0, expectedSize - startOffset), { storage });
-        if (!headroom.ok) throw Object.assign(Error('Insufficient browser storage'), { code: headroom.reason });
+    if (handle) return writableStreamSink({ targetHandle: handle, isOpfs: false, startOffset });
+    const remaining = Math.max(0, expectedSize - startOffset);
+    await requestStreamStoragePersistence({ storage });
+    const headroom = await checkStreamStorageHeadroom(remaining, { storage, reserved: reservations.total() });
+    if (!headroom.ok) throw Object.assign(Error('Insufficient browser storage'), { code: headroom.reason });
+    const release = reservations.reserve(remaining);
+    try {
         // Default OPFS targets write in place through a worker so verified
         // blocks survive a reload; otherwise use a swap-file writable below.
         if (!opfsRoot && inPlace && fileName) {
-            try { return await createOpfsStreamSink({ fileName, expectedSize }); } catch { /* Fall back to a writable. */ }
+            try { return holdReservation(await openInPlace({ fileName, expectedSize }), release); } catch (error) {
+                // Another tab holds this file: a writable would fail the same way.
+                if (error?.code === 'stream_in_use') throw error;
+            }
         }
         const dir = opfsRoot || (storage && typeof storage.getDirectory === 'function' ? await storage.getDirectory() : null);
         if (!dir || typeof dir.getFileHandle !== 'function' || !fileName) {
             throw Object.assign(Error('Disk streaming unavailable'), { code: 'stream_sink_unavailable' });
         }
-        targetHandle = await dir.getFileHandle(fileName, { create: true });
-        isOpfs = true;
+        const targetHandle = await dir.getFileHandle(fileName, { create: true });
+        return holdReservation(await writableStreamSink({ targetHandle, isOpfs: true, startOffset, opfsRoot, fileName }), release);
+    } catch (error) {
+        release();
+        if (error?.name === 'NoModificationAllowedError') throw Object.assign(Error('Stream file in use'), { code: 'stream_in_use', cause: error });
+        throw error;
     }
+}
+
+async function writableStreamSink({ targetHandle, isOpfs, startOffset, opfsRoot = null, fileName = null }) {
     let writable = await targetHandle.createWritable({ keepExistingData: startOffset > 0 });
     return {
         isOpfs,

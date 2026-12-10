@@ -457,7 +457,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                     streamInitialDigests = existing?.blockDigests || null;
                     checkpointPresent = true; checkpointBytes = Math.min(offer.file.size, startBlock * offer.file.blockSize); checkpointComplete = false; checkpointIssue = null;
                 } catch (error) {
-                    checkpointIssue = ['checkpoint_full', 'control_full', 'storage_quota_exceeded', 'stream_sink_unavailable'].includes(error?.code) ? error.code : 'checkpoint_failed';
+                    checkpointIssue = ['checkpoint_full', 'control_full', 'storage_quota_exceeded', 'stream_sink_unavailable', 'stream_in_use'].includes(error?.code) ? error.code : 'checkpoint_failed';
                     notify(); return false;
                 }
                 acceptControl = isResume

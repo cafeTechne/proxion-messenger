@@ -69,7 +69,7 @@ import { inPlaceStreamSupported, streamStorageUsage, sweepOrphanStreamFiles } fr
 import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFiles } from './direct-files.js';
 import { browserDmFileMode, browserRoomFileMode } from './browser-dm-file-policy.mjs';
-import { DIRECT_STREAM_MAX_BYTES } from './direct-file-stream.js';
+import { DIRECT_STREAM_MAX_BYTES, streamStoragePersistedNow } from './direct-file-stream.js';
 import { createDirectFilePanel, directFileReasonKey } from './direct-file-panel.js';
 import { createBrowserRoomDirectRuntime } from './room-direct-file-runtime.js';
 import { createGatewayDmReceiver, isGatewayDmReceive } from './gateway-dm-receive.js';
@@ -10079,7 +10079,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     if (_directFileProtocolEnabled && document.getElementById('direct-file-transfers')) {
                         _browserDirectFiles?.stop(); _browserDirectPanel?.destroy();
                         _browserDirectFiles = createDirectFiles({ getContext: directContext, store: directStore, transport: _browserDirectControls,
-                            streamStorage: streamFilesReady ? () => streamStorageUsage() : null,
+                            streamStorage: streamFilesReady ? async () => ({ ...await streamStorageUsage(), persisted: await streamStoragePersistedNow() }) : null,
                             resolvePeer: resolveDirectPeer, isPeerAllowed: directPeerAllowed,
                             history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile, snapshot: dmHistoryDirectRestoreSnapshot, current: dmHistoryDirectRestoreCurrent, restoreFile: dmHistoryRestoreDirectFile },
                             onChange: () => _browserDirectPanel?.refresh(),

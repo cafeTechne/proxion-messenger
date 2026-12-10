@@ -63,7 +63,7 @@ describe('R566 in-place OPFS stream sink', () => {
         root.files.set('tx-a.zip', new Uint8Array([9, 9, 9, 9, 9, 9, 9, 9]));
         const first = await sinkOn(root);
         await first.write(0, new Uint8Array([1, 2, 3]));
-        await expect(sinkOn(root)).rejects.toMatchObject({ code: 'stream_sink_unavailable' }); // one handle per file
+        await expect(sinkOn(root)).rejects.toMatchObject({ code: 'stream_in_use' }); // one handle per file: another tab holds it
         await first.suspend();
         await expect(first.write(3, new Uint8Array([4]))).rejects.toThrow();
         const second = await sinkOn(root);

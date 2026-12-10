@@ -271,6 +271,52 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(await remover.removeReceived(offer.transferId)).toEqual({ ok: false, reason: 'unavailable' });
     });
 
+    it('drops a saved marker whose file the browser cleared or cut short', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const world = roomWorld();
+        const res = await world.spawn(alice).offerFile('room-r', new Blob([bigFile()]), { name: 'big.zip', mime: 'application/zip' });
+        const offer = res.offer;
+        const markSaved = async () => {
+            await store.streams.begin({ offer, self: carol, sessionId: uuid() });
+            const row = await store.streams.load({ offer, self: carol });
+            await store.streams.complete({ offer, self: carol, sessionId: row.sessionId });
+        };
+        await markSaved();
+
+        const present = world.spawn(carol, { streamCursors: store.streams, checkStoredFile: async () => 'present' });
+        await present.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(present.list('room-r')[0]?.savedOnDevice).toBe(true));
+
+        const removed = [];
+        const cleared = world.spawn(carol, { streamCursors: store.streams, checkStoredFile: async () => 'missing', removeStoredFile: async value => { removed.push(value.transferId); } });
+        await cleared.receiveControl(world.offerText(), alice);
+        await vi.waitFor(async () => expect(await store.streams.load({ offer, self: carol })).toBeNull());
+        expect(cleared.list('room-r')[0]).toMatchObject({ phase: 'offered', savedOnDevice: false });
+        expect(removed).toEqual([]); // nothing on disk to remove
+
+        await markSaved();
+        const damaged = world.spawn(carol, { streamCursors: store.streams, checkStoredFile: async () => 'damaged', removeStoredFile: async value => { removed.push(value.transferId); } });
+        await damaged.receiveControl(world.offerText(), alice);
+        await vi.waitFor(async () => expect(await store.streams.load({ offer, self: carol })).toBeNull());
+        expect(removed).toEqual([offer.transferId]);
+
+        // OPFS unusable for a moment: the marker is kept, not thrown away.
+        await markSaved();
+        const flaky = world.spawn(carol, { streamCursors: store.streams, checkStoredFile: async () => { throw Error('busy'); } });
+        await flaky.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(flaky.list('room-r')[0]?.savedOnDevice).toBe(true));
+
+        // Save finds the file gone after the page loaded: the row stops claiming it.
+        let state = 'present';
+        const later = world.spawn(carol, { streamCursors: store.streams, checkStoredFile: async () => state, openStoredFile: async () => { throw Object.assign(Error('gone'), { name: 'NotFoundError' }); } });
+        await later.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(later.list('room-r')[0]?.savedOnDevice).toBe(true));
+        state = 'missing';
+        expect(await later.readReceived(offer.transferId)).toBeNull();
+        expect(later.list('room-r')[0]).toMatchObject({ savedOnDevice: false });
+        expect(await store.streams.load({ offer, self: carol })).toBeNull();
+    });
+
     it('cancels one room download without touching other stored progress', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const bytes = bigFile();
