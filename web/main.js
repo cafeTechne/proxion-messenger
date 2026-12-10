@@ -10100,7 +10100,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         const root = peerPodRootFromWebId(peer), signer = await podFetchPeerSigner(root, { fresh: true });
                         if (!signer) return { version: 0, reason: 'peer_unavailable' };
                         if (signer.direct_file_v !== 1 || !await fetchAndCachePeerPub(peer, root)) return { version: 0, reason: 'unsupported_peer' };
-                        return { version: 1, resumeVersion: signer.direct_file_resume_v, availabilityVersion: signer.direct_file_availability_v, recoveryVersion: signer.direct_file_recovery_v, streamVersion: signer.direct_file_stream_v,
+                        return { version: 1, resumeVersion: signer.direct_file_resume_v, availabilityVersion: signer.direct_file_availability_v, recoveryVersion: signer.direct_file_recovery_v, streamVersion: signer.direct_file_stream_v, pqVersion: signer.direct_file_pq_v,
                             principal: { webId: peer, deviceId: signer.signer }, pub: cachedPeerPub(peer) };
                     };
                     _browserDirectControls = createDirectFileDmTransport({
@@ -10307,7 +10307,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // verify our DMs really came from us.
                     _refreshDirectFileCapability = () => {
                         if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFileProtocolEnabled && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
-                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, directFileStreamVersion: 1 }).catch(() => {});
+                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, directFileStreamVersion: 1, directFilePqVersion: 1 }).catch(() => {});
                     };
                     _refreshDirectFileCapability();
                     _podDmEngine = webDm;

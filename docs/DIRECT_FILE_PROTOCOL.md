@@ -277,3 +277,38 @@ so browser DM schemas and recovery tables stay immutable:
   verified completion per recipient device; one member's receipt never implies
   whole-room delivery. Mode-scoped routing and gateway-vs-recipient custody
   boundaries are enforced by `web/native-direct-file-policy.js`.
+
+## Post-quantum channel layer (`+pq1`)
+
+WebRTC encrypts data channels with DTLS, whose key exchange the browser chooses
+and which is classical today. Recorded transfers would become readable once
+large quantum computers exist. Devices that advertise `direct_file_pq_v: 1` in
+their signer document therefore add a second key agreement inside the channel
+(`pq-channel.js`), used by DM (inline and v4 streams), recipient recovery and
+room transfers alike.
+
+- **Negotiation.** The device holding the file creates the channel with the
+  usual protocol plus the suffix `+pq1` when the downloading device has
+  advertised the capability. A downloader always accepts a sealed channel and
+  refuses an unsealed one from a device that has advertised it. The record of
+  which devices advertised it (`pq-peers.js`) is sticky, so a failed or
+  suppressed signer lookup cannot downgrade a later transfer.
+- **Handshake.** The downloader sends `PXQ1 || pk` with a fresh X-Wing
+  (ML-KEM-768 + X25519) public key; the holder answers `PXQ2 || ct`. Both derive
+  two AES-256-GCM keys, one per direction, with HKDF-SHA-256 over the X-Wing
+  shared secret, salted with SHA-256(channel label and protocol || pk || ct).
+- **Frames.** Every existing frame (chunks, manifests, end frames, text) is
+  sent as `PXE1 || AES-GCM(type || data)`, nonce = a 64-bit per-direction
+  counter, associated data = the direction. Frames must arrive in counter order;
+  any failure (tamper, replay, reorder, wrong binding) closes the channel, and
+  the session fails as it would for a broken connection. Block verification
+  against the Merkle root still runs on the decrypted frames.
+- **What it covers.** File contents and frame metadata are unreadable to a
+  recording of the channel unless ML-KEM-768 itself is broken. IP addresses,
+  timing and sizes remain visible to the network, as before. Signaling and
+  offers travel in the existing protected controls; their post-quantum
+  protection follows with the DM handshake work.
+
+Both implementations of X-Wing (browser `pq-kem.js` over the pinned
+`pq.bundle.js`, gateway `pq_kem.py`) reproduce the IETF X-Wing and NIST ML-KEM
+vectors in `web/test-vectors/pq-kem.json`.

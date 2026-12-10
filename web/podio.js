@@ -327,7 +327,7 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
     // certified under, if any) next to the public x25519 key. A recipient fetches it
     // from the SENDER's pod to decide whether a DM's envelope signer is allowed to
     // speak for that WebID: an attacker cannot write here, so it is the trust anchor.
-    async function podPublishSigner(signerDid, accountDid, { requirePublic = false, directFileVersion = 0, directFileResumeVersion = 0, directFileAvailabilityVersion = 0, directFileRecoveryVersion = 0, directFileStreamVersion = 0 } = {}) {
+    async function podPublishSigner(signerDid, accountDid, { requirePublic = false, directFileVersion = 0, directFileResumeVersion = 0, directFileAvailabilityVersion = 0, directFileRecoveryVersion = 0, directFileStreamVersion = 0, directFilePqVersion = 0 } = {}) {
         const root = _root();
         if (!root || !signerDid || !_loggedIn()) return false;
         const url = root.replace(/\/?$/, '/') + SIGNER_PATH;
@@ -338,7 +338,8 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
                 body: JSON.stringify({ version: 1, signer: signerDid, account_did: accountDid || null,
                     ...(directFileVersion === 1 ? { direct_file_v: 1, ...(directFileResumeVersion === 1 ? { direct_file_resume_v: 1 } : {}),
                         ...(directFileAvailabilityVersion === 1 ? { direct_file_availability_v: 1 } : {}), ...(directFileRecoveryVersion === 1 ? { direct_file_recovery_v: 1 } : {}),
-                        ...(directFileStreamVersion === 1 ? { direct_file_stream_v: 1 } : {}) } : {}) }),
+                        ...(directFileStreamVersion === 1 ? { direct_file_stream_v: 1 } : {}),
+                        ...(directFilePqVersion === 1 ? { direct_file_pq_v: 1 } : {}) } : {}) }),
             });
             if (!res || !res.ok) return false;
             // The signer is a trust anchor a PEER must read from OUR pod, so give it a
@@ -366,7 +367,8 @@ export function createPodIo({ fetch, isLoggedIn, storageRoot, webId }) {
                 return { signer: d.signer, account_did: typeof d.account_did === 'string' ? d.account_did : null,
                     ...(d.direct_file_v === 1 ? { direct_file_v: 1, ...(d.direct_file_resume_v === 1 ? { direct_file_resume_v: 1 } : {}),
                         ...(d.direct_file_availability_v === 1 ? { direct_file_availability_v: 1 } : {}), ...(d.direct_file_recovery_v === 1 ? { direct_file_recovery_v: 1 } : {}),
-                        ...(d.direct_file_stream_v === 1 ? { direct_file_stream_v: 1 } : {}) } : {}) };
+                        ...(d.direct_file_stream_v === 1 ? { direct_file_stream_v: 1 } : {}),
+                        ...(d.direct_file_pq_v === 1 ? { direct_file_pq_v: 1 } : {}) } : {}) };
             }
         } catch { /* peer has not published a signer identity */ }
         return null;

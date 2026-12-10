@@ -20,6 +20,7 @@ const MiB = 1024 * 1024;
 // large-file run; the recipient's peak JS heap is reported either way.
 const BLOCKS = Math.max(12, Math.min(2048, Number(process.env.PROXION_STREAM_RELOAD_BLOCKS) || 24)), HOLD_AFTER = 8;
 let heapPeak = 0;
+const SEALED = process.env.PROXION_SMOKE_SEALED === '1';
 const browsers = [], queue = [], errors = [], writes = [], sent = [];
 let served, pages, step = 'build';
 
@@ -51,7 +52,7 @@ async function setupSide({ offer, sender, holdAfter }) {
         }
     }
     probe.session = createDirectFileSession({
-        offer, self, authenticatedFrom: offer.from, rtcConfiguration: { iceServers: [] },
+        offer, self, authenticatedFrom: offer.from, rtcConfiguration: { iceServers: [] }, pqPeer: () => window.smokeSealed === true,
         PC: CountingPC, publish: outbox.publish, streamCursors: sender ? null : store.streams,
         loadStreamSource: sender ? async () => ({ source: window.streamProbeData.blob, manifest: window.streamProbeData.hashed }) : undefined,
         openStreamSink: sender ? undefined : async ({ startOffset }) => {
@@ -96,7 +97,7 @@ async function setupRoomSide({ offer, sender, holdAfter }) {
         sendPeerControl: async (_to, text) => window.roomReloadSend(text),
         streamCursors: store.streams,
         PC: CountingPC,
-        rtcConfiguration: { iceServers: [] },
+        rtcConfiguration: { iceServers: [] }, pqPeer: () => window.smokeSealed === true,
         openStreamSink: async ({ offer: roomOffer, startOffset }) => {
             const sink = await stream.createDiskStreamSink({ fileName: `${roomOffer.transferId}-${roomOffer.file.name}`, startOffset, expectedSize: roomOffer.file.size });
             probe.inPlace = sink.inPlace === true;
@@ -130,6 +131,9 @@ try {
         page.on('request', request => { if (['POST', 'PUT', 'PATCH'].includes(request.method())) writes.push(request.method() + ' ' + request.url()); });
         await page.exposeFunction('sessionProbePublish', async (id, text) => { queue.push({ index: 1 - index, text }); return { accepted: true, id }; });
         await page.exposeFunction('streamReloadSent', blockIndex => { sent.push(blockIndex); });
+        // PROXION_SMOKE_SEALED=1 runs both sessions through the post-quantum layer;
+        // sealed frames hide block indices, so the sender-side count is skipped.
+        if (SEALED) await page.evaluateOnNewDocument(() => { window.smokeSealed = true; });
         await page.exposeFunction('roomReloadSend', async text => { queue.push({ index: 1 - index, text, room: true }); return true; });
         await page.goto(served.origin, { waitUntil: 'networkidle2' });
     }
@@ -210,7 +214,8 @@ try {
     const resumedAt = Date.now();
     await drainUntil(states => states[0]?.delivered && states[1]?.received);
     const resumedMs = Date.now() - resumedAt;
-    assert.ok(sent.length > 0 && Math.min(...sent) >= HOLD_AFTER, `Sender resent verified blocks: ${Math.min(...sent)}`);
+    if (!SEALED) assert.ok(sent.length > 0 && Math.min(...sent) >= HOLD_AFTER, `Sender resent verified blocks: ${Math.min(...sent)}`);
+    else assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.snapshot().quantumSafe), true, 'Sealed run must use the post-quantum layer');
     const result = await pages[1].evaluate(async offer => {
         const probe = window.sessionProbe;
         const dir = await navigator.storage.getDirectory();
@@ -238,7 +243,7 @@ try {
     assert.equal(sweep.orphanGone, true);
     assert.equal(sweep.keptFile, true, 'The sweep must keep a file its cursor describes');
     assert.ok(sweep.before >= 2);
-    console.log(`✓ ${BLOCKS} MiB DM stream survives a recipient reload after ${HOLD_AFTER} blocks in place, resumes at block ${resumed} and verifies (${MiB * BLOCKS} bytes)`);
+    console.log(`✓ ${SEALED ? 'sealed ' : ''}${BLOCKS} MiB DM stream survives a recipient reload after ${HOLD_AFTER} blocks in place, resumes at block ${resumed} and verifies (${MiB * BLOCKS} bytes)`);
     console.log(`  ${firefox ? 'Firefox' : 'Chromium'} recipient resumed ${BLOCKS - HOLD_AFTER} MiB in ${(resumedMs / 1000).toFixed(1)} s; peak JS heap ${heapPeak ? (heapPeak / MiB).toFixed(1) + ' MiB' : 'not reported by this browser'}`);
 
     step = 'room offer';
@@ -270,7 +275,7 @@ try {
     }, { text: roomOffer.text, id: roomOffer.offer.transferId }), HOLD_AFTER * MiB, 'Room download must resume at the verified on-disk offset');
     step = 'room resumed download';
     await drainUntil(async () => pages[1].evaluate(id => window.roomProbe.controller.downloadStatus(id)?.phase === 'saved', roomOffer.offer.transferId));
-    assert.ok(sent.length > 0 && Math.min(...sent) >= HOLD_AFTER, `Room sender resent verified blocks: ${Math.min(...sent)}`);
+    if (!SEALED) assert.ok(sent.length > 0 && Math.min(...sent) >= HOLD_AFTER, `Room sender resent verified blocks: ${Math.min(...sent)}`);
     const roomResult = await pages[1].evaluate(async offer => {
         const stream = await import('./direct-file-stream.js');
         const dir = await navigator.storage.getDirectory();

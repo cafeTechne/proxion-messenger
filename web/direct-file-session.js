@@ -7,6 +7,7 @@ import { DIRECT_FRAME_BYTES, DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDi
 import { DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD, pumpDirectStream, createDirectStreamConsumer,
     resumeStreamStart, createStreamCheckpointer, settleStreamSink } from './direct-file-stream.js';
 import { buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute } from './connectivity.js';
+import { wrapPqChannel, pqProtocol, PQ_PROTOCOL_SUFFIX } from './pq-channel.js';
 
 export const DIRECT_BUFFER_BYTES = 65536;
 export const DIRECT_CANDIDATE_LIMIT = 32;
@@ -17,13 +18,16 @@ const encoder = new TextEncoder();
 export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, loadStreamSource, openStreamSink, streamCursors = null, commitReceived, journal = null, resume = null,
     current = () => true, onState = () => {}, onError = () => {}, PC = globalThis.RTCPeerConnection,
     rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(),
-    timeoutMs = 60000, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    timeoutMs = 60000, setTimer = setTimeout, clearTimer = clearTimeout,
+    // True when the peer device has advertised post-quantum protection: the
+    // sender then seals the channel and the recipient refuses an unsealed one.
+    pqPeer = () => false }) {
     const initial = { self, authenticatedFrom, now: now() }, pair = resume ? directFileResumePair(offer, resume.request, resume.ack, { now: now() }) : null;
     let state = resume ? createDirectFileResumeState(offer, initial, resume) : createDirectFileState(offer, initial);
     if (!state || typeof publish !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs < 1) throw Error('Invalid direct file session');
     offer = state.offer;
     const isStream = state.stream === true;
-    let disposed = false, operation = 0, pc = null, channel = null, timer = null, chain = Promise.resolve();
+    let disposed = false, operation = 0, pc = null, channel = null, timer = null, chain = Promise.resolve(), quantumSafe = false;
     let pumping = false, receiver = null, streamConsumer = null, streamSink = null, streamInitialDigests = null, receivedBlob = null, committing = null, receipt = null, receiptPending = false, queued = 0;
     let remoteDescription = null, descriptionSubmitted = false, acceptControl = null, endControl = null, endPending = false;
     const earlyCandidates = [], localCandidates = [], seenCandidates = new Set(), issued = new Map(), waits = new Set();
@@ -34,7 +38,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     if (resume && state.role === 'recipient' && journal) { checkpointPresent = true; checkpointBytes = state.bytes; }
     const owner = () => !disposed && current() && !!directFileControl(offer, { now: now() });
     const active = () => owner() && !finished.has(state.phase) && state.phase !== 'failed';
-    const snapshot = () => Object.freeze({ ...state, route, receiptPending, endPending, disposed, checkpointPresent, checkpointBytes, checkpointComplete, checkpointIssue });
+    const snapshot = () => Object.freeze({ ...state, route, receiptPending, endPending, disposed, checkpointPresent, checkpointBytes, checkpointComplete, checkpointIssue, quantumSafe });
     const notify = () => { try { onState(snapshot()); } catch { /* Rendering cannot change custody. */ } };
     const report = reason => { try { onError(reason); } catch { /* Keep cleanup independent of UI. */ } };
     const local = (type, extra = {}) => { state = observeDirectFileLocal(state, { type, sessionId: state.sessionId, ...extra }); notify(); };
@@ -218,12 +222,17 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         job.finally(() => { if (committing === job) committing = null; }).catch(() => {});
         return job;
     }
-    function attach(target) {
-        const label = channelLabel(), protocol = isStream ? 'proxion-direct-file-v4' : pair ? 'proxion-direct-file-v2' : 'proxion-direct-file-v1';
-        if (!active() || channel || target.label !== label || target.protocol !== protocol
-            || target.ordered !== true || target.maxRetransmits != null || target.maxPacketLifeTime != null) {
-            try { target.close(); } catch { /* Closed. */ } fail('unsupported'); return;
+    function attach(incoming) {
+        const label = channelLabel(), protocol = baseProtocol();
+        const sealed = incoming.protocol === protocol + PQ_PROTOCOL_SUFFIX;
+        // A sealed channel is always accepted; an unsealed one only from a peer
+        // that never advertised post-quantum protection.
+        if (!active() || channel || incoming.label !== label || !(sealed || incoming.protocol === protocol && !pqPeer())
+            || incoming.ordered !== true || incoming.maxRetransmits != null || incoming.maxPacketLifeTime != null) {
+            try { incoming.close(); } catch { /* Closed. */ } fail('unsupported'); return;
         }
+        const target = sealed ? wrapPqChannel(incoming, { role: state.role, binding: `${label}|${protocol}` }) : incoming;
+        quantumSafe = sealed;
         channel = target; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = (isStream ? DIRECT_STREAM_BUFFER_BYTES : DIRECT_BUFFER_BYTES) / 2;
         if (state.role === 'recipient') {
             if (isStream) {
@@ -303,6 +312,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (state.role === 'recipient' && receiveQueued) receiveChain.then(finish).catch(finish); else finish();
         };
     }
+    const baseProtocol = () => isStream ? 'proxion-direct-file-v4' : pair ? 'proxion-direct-file-v2' : 'proxion-direct-file-v1';
     const channelLabel = () => isStream
         ? `proxion-direct-file-v4:${offer.transferId}:${state.sessionId}`
         : `proxion-direct-file-v${pair ? 2 : 1}:${offer.transferId}:${state.sessionId}` + (pair ? ':' + pair.ack.eventId : '');
@@ -390,13 +400,13 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (state.phase === 'failed') return false;
             if (control.kind === 'accept' && !previousSession) {
                 if (!connect()) return false;
-                attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v1' }));
+                attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: pqProtocol(baseProtocol(), pqPeer()) }));
                 return active() && describe('offer');
             }
             if (['stream-accept', 'stream-resume'].includes(control.kind) && (!previousSession || control.kind === 'stream-resume')) {
                 restartNegotiation();
                 if (!connect()) return false;
-                attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v4' }));
+                attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: pqProtocol(baseProtocol(), pqPeer()) }));
                 return active() && describe('offer');
             }
             return ['signal', 'resume-signal', 'stream-signal'].includes(control.kind) ? applySignal(control.signal) : true;
@@ -419,7 +429,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             }
             if (!connect()) return false;
             if (state.role === 'recipient') return true;
-            attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v2' }));
+            attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: pqProtocol(baseProtocol(), pqPeer()) }));
             return active() && describe('offer');
         });
     }

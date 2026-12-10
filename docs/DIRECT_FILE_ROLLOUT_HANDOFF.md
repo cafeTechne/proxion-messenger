@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v429`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v430`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -307,11 +307,24 @@ ten are done. One line per finished round:
   one `make_server_tls_context`; a real OpenSSL client limited to that group
   completes TLS 1.3. Older OpenSSL builds log that key exchange is classical.
 
+- 579, post-quantum file channels: every direct transfer between devices that
+  advertise `direct_file_pq_v: 1` (DM inline and streams, recipient recovery,
+  rooms) runs through `pq-channel.js`: an X-Wing handshake inside the channel,
+  then AES-256-GCM frames with per-direction keys and strict counters. A
+  downloader refuses an unsealed channel from a device that advertised it, and
+  that record is sticky (`pq-peers.js`), so suppressing a signer lookup cannot
+  downgrade. Real Chromium runs the sealed room-share and reload smokes; the
+  room downloader's answer path now survives a connection torn down mid-answer.
+  A sealed 512 MiB Chromium run resumed 504 MiB in 7.6 s (7.7 s unsealed) with a
+  10.6 MiB recipient heap; Firefox passes sealed. The first sealed 512 MiB attempt
+  failed before any transfer: Chromium could not read the sender's 512 MiB
+  in-memory test blob while hashing it (`NotReadableError`); the rerun passed.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 579 (post-quantum encryption of direct file sessions).
+each round rather than replaced. Next: round 580 (post-quantum DM handshake and quantum-safe labels).
 
 ## Commands and local tools
 

@@ -626,3 +626,53 @@ describe('direct file session controller', () => {
         });
     });
 });
+
+describe('post-quantum sealed DM channels', () => {
+    function link(a, b) {
+        for (const [from, to] of [[a, b], [b, a]]) {
+            const send = from.send.bind(from);
+            from.send = data => { send(data); queueMicrotask(() => { if (to.readyState === 'open') to.fire('message', data); }); };
+        }
+    }
+    it('transfers a file through the sealed layer when both devices advertise it', async () => {
+        const r = await setup({ self: bob, pqPeer: () => true });
+        expect(await r.session.accept()).toBe(true);
+        const sessionId = r.session.snapshot().sessionId;
+        const s = await setup({ offer: r.value, pqPeer: () => true });
+        await s.session.announce();
+        expect(await s.session.receive(s.inbound('accept', { sessionId }), bob)).toBe(true);
+        expect(await s.session.receive(s.inbound('signal', { sessionId, signal: { kind: 'description', type: 'answer', sdp } }), bob)).toBe(true);
+        const rawSender = s.pcs[0].channel;
+        expect(rawSender.protocol).toBe('proxion-direct-file-v1+pq1');
+        expect(await r.session.receive(r.inbound('signal', { signal: { kind: 'description', type: 'offer', sdp } }), alice)).toBe(true);
+        const rawRecipient = new Channel(rawSender.label, { protocol: rawSender.protocol });
+        link(rawSender, rawRecipient);
+        r.pcs[0].ondatachannel({ channel: rawRecipient });
+        rawSender.open(); rawRecipient.open();
+        await wait(() => r.commit.mock.calls.length === 1);
+        expect(await r.commit.mock.calls[0][0].blob.text()).toBe('direct bytes stay local');
+        expect(r.session.snapshot().quantumSafe).toBe(true);
+        expect(s.session.snapshot().quantumSafe).toBe(true);
+        const wire = rawSender.sent.map(data => typeof data === 'string' ? data : new TextDecoder().decode(data)).join('');
+        expect(wire).not.toContain('direct bytes stay local');
+        expect(wire).not.toContain(r.value.transferId);
+    });
+
+    it('refuses an unsealed channel from a device that advertised post-quantum protection', async () => {
+        const h = await setup({ self: bob, pqPeer: () => true }); await h.session.accept();
+        const channel = new Channel(`proxion-direct-file-v1:${h.value.transferId}:${h.session.snapshot().sessionId}`);
+        h.pcs[0].ondatachannel({ channel });
+        expect(h.session.snapshot().reason).toBe('unsupported');
+        expect(channel.readyState).toBe('closed');
+    });
+
+    it('still accepts a sealed channel when this device has no record for the sender, and unsealed ones stay unchanged', async () => {
+        const h = await setup({ self: bob }); await h.session.accept();
+        const channel = new Channel(`proxion-direct-file-v1:${h.value.transferId}:${h.session.snapshot().sessionId}`, { protocol: 'proxion-direct-file-v1+pq1' });
+        h.pcs[0].ondatachannel({ channel });
+        expect(h.session.snapshot().reason).not.toBe('unsupported');
+        const plain = await setup();
+        await plain.session.receive(plain.inbound('accept'), bob);
+        expect(plain.pcs[0].channel.protocol).toBe('proxion-direct-file-v1');
+    });
+});

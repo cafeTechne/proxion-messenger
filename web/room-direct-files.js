@@ -18,6 +18,7 @@ import {
 import {
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
 } from './connectivity.js';
+import { wrapPqChannel, pqProtocol, PQ_PROTOCOL_SUFFIX } from './pq-channel.js';
 import {
     roomDirectFileControl, encodeRoomDirectFileControl, decodeRoomDirectFileControl,
     authorizeRoomDirectTransfer, createRoomFanoutScheduler,
@@ -64,6 +65,8 @@ export function createRoomDirectFiles({
     checkStoredFile = defaultCheckStoredFile,
     // Called once when a member answers this device's source query.
     onSourceAvailable = null,
+    // True for a member device that advertised post-quantum file protection.
+    pqPeer = () => false,
     shareMinutes = 30,
     onChange = () => {},
     PC = globalThis.RTCPeerConnection,
@@ -208,7 +211,9 @@ export function createRoomDirectFiles({
             );
             const protocol = offer.mode === 'stream' ? CHANNEL_PROTOCOL_STREAM : CHANNEL_PROTOCOL_INLINE;
             const label = `${protocol}:${offer.roomId}:${offer.transferId}:${request.sessionId}`;
-            channel = pc.createDataChannel(label, { ordered: true, protocol });
+            const sealed = pqPeer(request.from);
+            const raw = pc.createDataChannel(label, { ordered: true, protocol: pqProtocol(protocol, sealed) });
+            channel = sealed ? wrapPqChannel(raw, { role: 'sender', binding: `${label}|${protocol}` }) : raw;
             channel.binaryType = 'arraybuffer';
             channel.bufferedAmountLowThreshold = (offer.mode === 'stream' ? DIRECT_STREAM_BUFFER_BYTES : INLINE_BUFFER_BYTES) / 2;
 
@@ -581,7 +586,7 @@ export function createRoomDirectFiles({
         let closed = false, finished = false, pc = null, channel = null, remoteDescSet = false, route = 'unknown', bytes = 0, phase = 'requesting';
         const earlyCandidates = [], pendingLocalCandidates = [];
         let descSent = false, streamSink = null, startBlock = Number.isSafeInteger(requestedBlock) ? requestedBlock : 0;
-        let initialDigests = null, cursorTracked = false, sinkSettled = null;
+        let initialDigests = null, cursorTracked = false, sinkSettled = null, quantumSafe = false;
         const live = () => !stopped && !closed && !finished
             && checkAuth({ offer, downloader: self }).allowed
             && checkAuth({ offer, downloader: self, provider }).allowed;
@@ -628,13 +633,19 @@ export function createRoomDirectFiles({
         pc = openPeerConnection(
             cand => { if (!descSent) pendingLocalCandidates.push(cand); else sendSignal(cand); },
             ev => {
-                const target = ev.channel;
+                const incoming = ev.channel;
                 const expectedProtocol = offer.mode === 'stream' ? CHANNEL_PROTOCOL_STREAM : CHANNEL_PROTOCOL_INLINE;
                 const expectedLabel = `${expectedProtocol}:${offer.roomId}:${offer.transferId}:${sessionId}`;
-                if (!live() || channel || target.protocol !== expectedProtocol || target.label !== expectedLabel || target.ordered !== true) {
-                    try { target.close(); } catch { /* Closed. */ }
+                // Sealed channels are always accepted; unsealed ones only from a
+                // member that never advertised post-quantum protection.
+                const sealed = incoming.protocol === expectedProtocol + PQ_PROTOCOL_SUFFIX;
+                if (!live() || channel || !(sealed || incoming.protocol === expectedProtocol && !pqPeer(provider))
+                    || incoming.label !== expectedLabel || incoming.ordered !== true) {
+                    try { incoming.close(); } catch { /* Closed. */ }
                     phase = 'failed'; teardown(true); return;
                 }
+                const target = sealed ? wrapPqChannel(incoming, { role: 'recipient', binding: `${expectedLabel}|${expectedProtocol}` }) : incoming;
+                quantumSafe = sealed;
                 channel = target; channel.binaryType = 'arraybuffer';
                 if (offer.mode === 'stream') {
                     const consumer = createDirectStreamConsumer({
@@ -700,7 +711,7 @@ export function createRoomDirectFiles({
         const dl = {
             offer, provider, sessionId,
             get finished() { return finished; },
-            snapshot: () => ({ transferId: offer.transferId, roomId: offer.roomId, sessionId, phase, bytes, size: offer.file.size, route }),
+            snapshot: () => ({ transferId: offer.transferId, roomId: offer.roomId, sessionId, phase, bytes, size: offer.file.size, route, quantumSafe }),
             abort: async reason => {
                 if (finished) return;
                 const keep = RESUMABLE_ENDINGS.has(reason);
@@ -726,12 +737,17 @@ export function createRoomDirectFiles({
                     return live();
                 }
                 if (sig.type !== 'offer' || !isDirectFileSdpAllowed(sig.sdp, { allowRelay })) { phase = 'failed'; teardown(true); return false; }
-                await pc.setRemoteDescription({ type: 'offer', sdp: sig.sdp });
+                // The connection can be torn down during any await (a refused channel).
+                const conn = pc, same = () => live() && pc === conn;
+                await conn.setRemoteDescription({ type: 'offer', sdp: sig.sdp });
+                if (!same()) return false;
                 remoteDescSet = true;
-                for (const c of earlyCandidates.splice(0)) { if (!live()) return false; await pc.addIceCandidate(c); }
-                const answer = await pc.createAnswer();
-                if (!live() || !pc) return false;
-                await pc.setLocalDescription(answer);
+                for (const c of earlyCandidates.splice(0)) { if (!same()) return false; await conn.addIceCandidate(c); }
+                if (!same()) return false;
+                const answer = await conn.createAnswer();
+                if (!same()) return false;
+                await conn.setLocalDescription(answer);
+                if (!same()) return false;
                 sendSignal({ kind: 'description', type: 'answer', sdp: answer.sdp });
                 descSent = true;
                 for (const c of pendingLocalCandidates.splice(0)) sendSignal(c);

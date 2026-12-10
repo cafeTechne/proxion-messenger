@@ -39,7 +39,7 @@ async function setupMember({ index, room }) {
         publishRoomOffer: async (_roomId, text) => { probe.published.push(text); await window.shareSend(-1, text); return true; },
         sendPeerControl: async (to, text) => window.shareSend(members.findIndex(m => m.webId === to.webId), text),
         streamCursors: store.streams,
-        rtcConfiguration: { iceServers: [] },
+        rtcConfiguration: { iceServers: [] }, pqPeer: () => window.smokeSealed === true,
         openStreamSink: async ({ offer, startOffset }) => stream.createDiskStreamSink({ fileName: `${offer.transferId}-${offer.file.name}`, startOffset, expectedSize: offer.file.size }),
     });
     probe.room = room;
@@ -66,6 +66,8 @@ try {
             }
             return true;
         });
+        // Production seals channels between capable devices; so does this smoke.
+        await page.evaluateOnNewDocument(() => { window.smokeSealed = true; });
         await page.goto(served.origin, { waitUntil: 'networkidle2' });
         await page.evaluate(setupMember, { index, room: 'room-share' });
     }
@@ -121,6 +123,7 @@ try {
         return { size: file?.size, root: file && (await window.shareProbe.stream.hashFileStream(file)).rootDigest };
     }, offer);
     assert.deepEqual(carolFile, { size: offer.file.size, root: offer.file.rootDigest });
+    assert.equal(await pages[2].evaluate(id => window.shareProbe.controller.downloadStatus(id)?.quantumSafe, offer.transferId), true, 'Room transfer must be sealed');
 
     step = 'bob forwards his saved copy';
     const forwarded = await pages[1].evaluate(async id => {
@@ -140,7 +143,7 @@ try {
     assert.equal(await pages[1].evaluate(id => window.shareProbe.controller.list('room-share').find(i => i.offer.transferId === id).sharing, offer.transferId), false);
 
     assert.deepEqual(writes, []); assert.deepEqual(errors, []);
-    console.log(`✓ ${BLOCKS} MiB room stream: a member shares their saved copy without announcing it, a downloader whose sender went offline asks once and finishes from that member's copy (verified root), and the copy forwards as a new offer`);
+    console.log(`✓ ${BLOCKS} MiB room stream, sealed post-quantum: a member shares their saved copy without announcing it, a downloader whose sender went offline asks once and finishes from that member's copy (verified root), and the copy forwards as a new offer`);
 } catch (error) { console.error(`✗ ${step}:`, error); process.exitCode = 1; }
 finally {
     for (const browser of browsers) await browser.close();

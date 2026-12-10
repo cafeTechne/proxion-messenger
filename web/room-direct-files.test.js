@@ -271,6 +271,30 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(await remover.removeReceived(offer.transferId)).toEqual({ ok: false, reason: 'unavailable' });
     });
 
+    it('seals room transfers between members that advertise post-quantum protection, and refuses a downgrade', async () => {
+        const world = roomWorld();
+        const aliceNode = world.spawn(alice, { pqPeer: () => true });
+        const disk = [];
+        const carolNode = world.spawn(carol, { pqPeer: () => true, openStreamSink: async ({ offer }) => {
+            const buf = new Uint8Array(offer.file.size);
+            return { isOpfs: false, async write(offset, bytes) { buf.set(bytes, offset); }, async close() { disk.push(buf); }, async abort() {} };
+        } });
+        const bytes = bigFile();
+        const { offer } = await aliceNode.offerFile('room-pq', new Blob([bytes]), { name: 'pq.zip', mime: 'application/zip' });
+        expect((await carolNode.requestDownload(offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(carolNode.downloadStatus(offer.transferId)?.phase).toBe('saved'), { timeout: 8000 });
+        expect(carolNode.downloadStatus(offer.transferId).quantumSafe).toBe(true);
+        expect(sameBytes(disk[0], bytes)).toBe(true);
+
+        // A provider that does not seal, towards a downloader that knows it should: refused.
+        const downgrade = roomWorld();
+        const plainAlice = downgrade.spawn(alice, { pqPeer: () => false });
+        const strictCarol = downgrade.spawn(carol, { pqPeer: () => true, commitInlineFile: async () => true });
+        const small = await plainAlice.offerFile('room-pq2', new Blob(['tiny']), { name: 't.txt', mime: 'text/plain' });
+        expect((await strictCarol.requestDownload(small.offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(strictCarol.downloadStatus(small.transferId)?.phase).toBe('failed'));
+    });
+
     it('drops a saved marker whose file the browser cleared or cut short', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const world = roomWorld();

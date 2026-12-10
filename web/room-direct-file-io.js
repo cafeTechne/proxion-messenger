@@ -6,6 +6,7 @@ import { isPeerPodRootAllowed } from './ssrf.js';
 import { signRoomDirectControl, verifyRoomDirectControl } from './dmsig.js';
 import { parseRoomAttachment, ROOM_ASSET_PREFIX } from './room-attachments.js';
 import { DIRECT_CONTROL_BYTES } from './direct-file-protocol.js';
+import { pqPeers as defaultPqPeers } from './pq-peers.js';
 import {
     ROOM_DIRECT_FILE_PREFIX, decodeRoomDirectFileControl,
 } from './room-direct-file.js';
@@ -52,6 +53,7 @@ export function createRoomDirectFileIo({
     lookupRoom,
     readRoster,
     fetchPeerSigner,
+    pqPeers = defaultPqPeers,
     writeChatMessage,
     sendDrop,
     isBlocked = () => false,
@@ -85,6 +87,7 @@ export function createRoomDirectFileIo({
             return null;
         }
         liveSigners.set(webId, doc.signer);
+        pqPeers.observe({ webId, deviceId: doc.signer }, doc.direct_file_pq_v);
         return doc.signer;
     }
 

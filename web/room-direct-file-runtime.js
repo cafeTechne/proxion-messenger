@@ -2,6 +2,7 @@
 // Keeps `main.js` lean by encapsulating `createRoomDirectFileIo`,
 // `createRoomDirectFiles`, `createRoomDirectFilePanel`, `[data-room-direct-offer]`
 // feed button downloads, inline attachment hydration, and session teardown.
+import { pqPeers } from './pq-peers.js';
 import { u8ToB64, b64ToU8 } from './util.js';
 import { verifyDirectFile } from './direct-file-frames.js';
 import { parseRoomDirectOffer } from './room-direct-file.js';
@@ -84,6 +85,7 @@ export function createBrowserRoomDirectRuntime({
         openStreamSink,
         streamCursors,
         onChange: () => panel.refresh(),
+        pqPeer: principal => pqPeers.supports(principal),
         // A member answered this device's source query: download from them.
         onSourceAvailable: async (offer, sourcePrincipal) => {
             const prep = await io.prepareDownload(offer, { sourcePrincipal });

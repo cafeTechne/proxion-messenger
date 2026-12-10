@@ -13,16 +13,26 @@ import { createDirectFileReconnect } from './direct-file-reconnect.js';
 import { directJournalKey } from './direct-file-journal.js';
 import { createDirectFileAvailability } from './direct-file-availability.js';
 import { createDirectFileRepair } from './direct-file-repair.js';
+import { pqPeers as defaultPqPeers } from './pq-peers.js';
 
 const complete = new Set(['saved', 'delivered', 'declined', 'cancelled', 'expired', 'interrupted']);
 const isStreamSource = value => value instanceof Blob
     || (!!value && typeof value.readSlice === 'function' && Number.isSafeInteger(value.size) && value.size >= 0);
 const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, restore() {}, authorizes: () => false, verifySource: async () => false, refresh: async () => true, action: async () => ({ ok: false, reason: 'unavailable' }), receive: async () => false };
-export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
+export function createDirectFiles({ getContext, store, transport, resolvePeer: resolvePeerRaw, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
     openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession,
     checkStoredStream = offer => checkStoredStreamFile(offer.transferId + '-' + offer.file.name, offer.file.size),
-    removeStoredStream = async offer => { const dir = await globalThis.navigator?.storage?.getDirectory?.(); await dir?.removeEntry?.(offer.transferId + '-' + offer.file.name); } }) {
+    removeStoredStream = async offer => { const dir = await globalThis.navigator?.storage?.getDirectory?.(); await dir?.removeEntry?.(offer.transferId + '-' + offer.file.name); },
+    pqPeers = defaultPqPeers }) {
+    // Every signer lookup records whether that device seals file channels.
+    const resolvePeer = async peerWebId => {
+        const destination = await resolvePeerRaw(peerWebId);
+        if (destination?.principal) pqPeers.observe(destination.principal, destination.pqVersion);
+        return destination;
+    };
+    const learnedPeers = new Set();
+    const learnPeer = peerWebId => { if (!learnedPeers.has(peerWebId)) { learnedPeers.add(peerWebId); resolvePeer(peerWebId).catch(() => { learnedPeers.delete(peerWebId); }); } };
     const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
     let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
@@ -117,6 +127,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         const current = () => validEntry(entry) && getContext()?.historyEnabled === true && active();
         const isStream = entry.offer.kind === 'stream-offer';
         entry.session = sessionFactory({ offer: entry.offer, self: entry.ctx.self, authenticatedFrom: entry.offer.from, current, now, PC, rtcConfiguration, allowRelay, resume,
+            pqPeer: () => pqPeers.supports(entry.peer),
             publish: entry.publisher.publish, journal: isStream ? null : store.checkpoints, streamCursors: isStream ? store.streams : null,
             loadSource: isStream ? undefined : async ({ current: live }) => (await readSource(entry.offer.transferId, { current: live }))?.blob,
             loadStreamSource: isStream ? async () => streamSources.get(entry.offer.transferId) || null : undefined,
@@ -145,6 +156,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
     }
     function createEntry(offer, ctx, recovered = null) {
         const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from, isStream = offer.kind === 'stream-offer';
+        learnPeer(peer.webId);
         const entry = { offer, ctx, peer, scope: directFileScope(ctx.self, peer), state: recovered, stream: isStream,
             historySaved: recovered?.historySaved === true, issued: new Set(), ownControls: [], sourceAvailable: false, retainedSource: false, busy: false, checkpoint: null };
         entry.publisher = createDirectFileOutbox({ store, now,
@@ -174,6 +186,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
             publish: (control, options) => entry.publisher.publish(control, options),
             loadSource: async ({ current }) => (await readSource(offer.transferId, { current }))?.blob, onChange: notify });
         entry.repair = isStream ? noopSubcontroller : createDirectFileRepair({ offer, self: ctx.self, epoch: ctx.epoch, store, now, PC, rtcConfiguration, allowRelay, sessionFactory,
+            pqPeer: () => pqPeers.supports(peer),
             sendProtected: transport.sendProtected, resolvePeer, onChange: notify,
             current: () => validEntry(entry) && getContext()?.historyEnabled === true && !maintenance.has(peer.webId),
             loadSource: async ({ current }) => (await readSource(offer.transferId, { current }))?.blob,
