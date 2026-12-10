@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { verifyAuthBundleFiles } from './build-authn.mjs';
-import { browserDmFileBuildMode, BROWSER_DM_FILE_POLICY_VERSION } from '../browser-dm-file-policy.mjs';
+import { browserDmFileBuildMode, browserRoomFileBuildMode, BROWSER_DM_FILE_POLICY_VERSION } from '../browser-dm-file-policy.mjs';
 
 // Frame-busting guard. The CSP below sets frame-ancestors 'none', but browsers
 // ignore that directive in a <meta> CSP (it is header-only) and GitHub Pages
@@ -61,12 +61,14 @@ export function clientDocumentForHost(template, appUrl) {
 
 // Pure: inject the web-mode meta, CSP, and frame-bust guard right after <head>.
 // Idempotent — if the mode meta is already present the html is returned unchanged.
-export function injectWebHead(html, { csp = WEB_CSP, directFiles = true } = {}) {
+export function injectWebHead(html, { csp = WEB_CSP, directFiles = true, roomDirectFiles } = {}) {
     if (typeof directFiles !== 'boolean') throw Error('Direct-file build policy must be explicit');
+    if (roomDirectFiles !== undefined && typeof roomDirectFiles !== 'boolean') throw Error('Room direct-file build policy must be boolean when provided');
     // Rebuilds reconcile the policy marker. Development fixture markers never
     // survive a production build, even when its input was a prepared index.
-    html = html.replace(/\s*<meta\b(?=[^>]*\bname\s*=\s*["'](?:proxion-direct-files|proxion-legacy-dm-media-fixture)["'])[^>]*>/gi, '');
-    const fileMeta = '<meta name="proxion-direct-files" content="' + (directFiles ? '1' : '0') + '">';
+    html = html.replace(/\s*<meta\b(?=[^>]*\bname\s*=\s*["'](?:proxion-direct-files|proxion-room-direct-files|proxion-legacy-dm-media-fixture)["'])[^>]*>/gi, '');
+    const fileMeta = '<meta name="proxion-direct-files" content="' + (directFiles ? '1' : '0') + '">'
+        + (typeof roomDirectFiles === 'boolean' ? '\n    <meta name="proxion-room-direct-files" content="' + (roomDirectFiles ? '1' : '0') + '">' : '');
     const mode = /<meta\b(?=[^>]*\bname\s*=\s*["']proxion-mode["'])[^>]*>/i;
     if (mode.test(html)) return html.replace(mode, tag => tag + '\n    ' + fileMeta);
     const inject =
@@ -99,6 +101,7 @@ async function main() {
         process.exit(2);
     }
     const fileMode = browserDmFileBuildMode(process.env.PROXION_DIRECT_FILES);
+    const roomFileMode = browserRoomFileBuildMode(process.env.PROXION_ROOM_DIRECT_FILES);
     if (existsSync(join(srcDir, 'solid-authn.bundle.js'))) await verifyAuthBundleFiles(srcDir);
     await mkdir(outDir, { recursive: true });
     await cp(srcDir, outDir, { recursive: true, filter: (s) => !_skip(s) });
@@ -109,11 +112,14 @@ async function main() {
     }
     const idxPath = join(outDir, 'index.html');
     const html = await readFile(idxPath, 'utf8');
-    await writeFile(idxPath, injectWebHead(html, { directFiles: fileMode === 'direct' }), 'utf8');
+    await writeFile(idxPath, injectWebHead(html, {
+        directFiles: fileMode === 'direct',
+        ...(roomFileMode !== 'legacy' ? { roomDirectFiles: roomFileMode === 'direct' } : {}),
+    }), 'utf8');
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
     const assets = {};
-    for (const name of ['index.html', 'sw.js', 'main.js', 'solid-authn.bundle.js', 'clientid.jsonld']) {
+    for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'clientid.jsonld']) {
         if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
     }
     const features = { browserDmAttachments: { policyVersion: BROWSER_DM_FILE_POLICY_VERSION, mode: fileMode } };

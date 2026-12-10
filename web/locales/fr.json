@@ -1395,5 +1395,17 @@
   "directFiles.recoveryState.waiting-source": "Source indisponible",
   "directFiles.recoveryState.failed": "Récupération interrompue",
   "directFiles.recoveryState.expired": "Autorisation expirée",
-  "directFiles.sendsPaused": "Les nouveaux envois de fichiers sont suspendus. Les transferts et téléchargements existants restent disponibles."
+  "directFiles.sendsPaused": "Les nouveaux envois de fichiers sont suspendus. Les transferts et téléchargements existants restent disponibles.",
+  "directFiles.routeDirect": "(Direct)",
+  "directFiles.routeRelayed": "(Relayé)",
+  "directFiles.connectionFailed": "Impossible de se connecter à l'autre appareil. Les deux personnes doivent rester en ligne et autoriser les connexions directes.",
+  "directFiles.integrityFailed": "Le fichier reçu ne correspond pas à la somme de contrôle attendue et n'a pas été enregistré.",
+  "directFiles.peerBlocked": "Débloquez ce contact avant d'envoyer des fichiers.",
+  "directFiles.peerUnavailable": "Impossible de vérifier l'appareil de ce contact pour le moment. Réessayez une fois connecté.",
+  "directFiles.streamUnsupportedPeer": "Ce contact doit mettre à jour Proxion pour recevoir des fichiers de plus de 2 Mio.",
+  "directFiles.storageQuotaExceeded": "Espace de stockage du navigateur insuffisant pour ce fichier volumineux. Libérez de l'espace ou utilisez un navigateur permettant de choisir l'emplacement d'enregistrement.",
+  "directFiles.roomDeliveredCount": "Telecharge par {count} appareil(s) de membres",
+  "directFiles.roomServing": "Partage avec les membres du salon tant que vous etes en ligne",
+  "directFiles.roomStopServing": "Arreter le partage",
+  "directFiles.roomStoppedServing": "Partage arrete"
 }

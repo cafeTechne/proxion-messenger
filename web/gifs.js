@@ -116,10 +116,14 @@ export async function listFavorites(context = accountContext()) {
     } catch (error) { if (!context.current()) return []; throw error; }
 }
 
-export async function saveFavorite({ filename, mime, data_b64 }) {
-    const context = accountContext(), id = await contentId(data_b64);
+export async function saveFavorite({ filename, mime, data_b64, localOnly = false }) {
+    const context = accountContext(), id = await contentId(data_b64), local = localOnly === true;
     if (!context.current()) throw Error('GIF account changed');
-    const row = { id, filename: filename || 'image', mime, data_b64, addedAt: Date.now(), lastUsedAt: 0, useCount: 0 };
+    const row = {
+        id, filename: filename || 'image', mime, data_b64,
+        addedAt: Date.now(), lastUsedAt: 0, useCount: 0,
+        ...(local ? { localOnly: true } : {}),
+    };
     const result = await transaction('readwrite', context, (store, finish, safe) => {
         const existing = store.get(id); existing.onsuccess = () => safe(() => {
             if (existing.result) { finish('exists'); return; }
@@ -129,13 +133,20 @@ export async function saveFavorite({ filename, mime, data_b64 }) {
             });
         });
     });
-    if (result === 'saved' && context.current()) podSyncGifFavorite(row).catch(() => {});
+    if (result === 'saved' && !local && context.current()) podSyncGifFavorite(row).catch(() => {});
     return result;
 }
 
 export async function removeFavorite(id, context = accountContext()) {
-    await transaction('readwrite', context, (store, finish, safe) => safe(() => { store.delete(id); finish(true); }));
-    if (context.current()) podSyncRemoveGifFavorite(id).catch(() => {});
+    const removedLocalOnly = await transaction('readwrite', context, (store, finish, safe) => {
+        const req = store.get(id);
+        req.onsuccess = () => safe(() => {
+            const local = req.result?.localOnly === true;
+            store.delete(id);
+            finish(local);
+        });
+    });
+    if (!removedLocalOnly && context.current()) podSyncRemoveGifFavorite(id).catch(() => {});
 }
 
 export async function upsertFavorite(row, context = accountContext()) {
@@ -162,6 +173,7 @@ export async function pushAllGifsToPod() {
     try { rows = await listFavorites(context); } catch { return; }
     for (const row of rows) {
         if (!context.current()) return;
+        if (row?.localOnly === true) continue;
         try { await podSyncGifFavorite(row); } catch { /* best effort */ }
     }
 }

@@ -2,13 +2,59 @@ import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 
+const DIRECT_FILE_REASON_KEYS = {
+    unsupported_peer: 'directFiles.unsupportedPeer',
+    stream_unsupported_peer: 'directFiles.streamUnsupportedPeer',
+    peer_blocked: 'directFiles.peerBlocked',
+    peer_unavailable: 'directFiles.peerUnavailable',
+    unsupported: 'directFiles.unsupported',
+    file_sends_paused: 'directFiles.sendsPaused',
+    history_disabled: 'directFiles.historyDisabled',
+    source_missing: 'directFiles.sourceMissing',
+    source_unavailable: 'directFiles.sourceMissing',
+    file_invalid: 'directFiles.fileInvalid',
+    file_too_large: 'directFiles.fileInvalid',
+    storage_quota_exceeded: 'directFiles.storageQuotaExceeded',
+    stream_sink_unavailable: 'directFiles.storageFailed',
+    storage_failed: 'directFiles.storageFailed',
+    context_changed: 'media.conversationChanged',
+    interrupted: 'directFiles.interrupted',
+    connection_failed: 'directFiles.connectionFailed',
+    invalid_frame: 'directFiles.integrityFailed',
+    metadata_unconfirmed: 'directFiles.metadataPending',
+    source_changed: 'directFiles.sourceChanged',
+    source_full: 'directFiles.sourceFull',
+    control_full: 'directFiles.journalFull',
+    unavailable: 'directFiles.actionUnavailable',
+    journal_busy: 'directFiles.journalBusy',
+    archive_full: 'directFiles.archiveFull',
+    availability_expired: 'directFiles.availabilityExpired',
+    availability_limit: 'directFiles.availabilityLimit',
+    availability_unsupported: 'directFiles.availabilityUnsupported',
+    checkpoint_full: 'directFiles.checkpointFull',
+    checkpoint_failed: 'directFiles.checkpointFailed',
+    checkpoint_unconfirmed: 'directFiles.checkpointFailed',
+    repair_unsupported: 'directFiles.recoveryUnsupported',
+    repair_full: 'directFiles.recoveryFull',
+    repair_limit: 'directFiles.recoveryLimit',
+    repair_failed: 'directFiles.recoveryFailed',
+    repair_checkpoint_failed: 'directFiles.checkpointFailed',
+    resume_unsupported: 'directFiles.resumeUnsupported',
+    resume_limit: 'directFiles.resumeLimit',
+    resume_failed: 'directFiles.resumeFailed',
+    prefix_changed: 'directFiles.resumeChanged',
+};
+export function directFileReasonKey(reason, fallback = 'directFiles.metadataPending') {
+    return DIRECT_FILE_REASON_KEYS[reason] || fallback;
+}
+
 // Reconcile keyed rows so progress updates do not replace focused controls.
 export function createDirectFilePanel({ service, getPeer, onError = () => {}, onCompacted = () => {}, openHistory = () => {}, confirmRelease = async () => false, confirmCheckpointDiscard = async () => false, confirmRecovery = async () => false, confirmRecoveryDiscard = async () => false, confirmCompact = async () => false, doc = document }) {
     const root = doc.getElementById('direct-file-transfers'), rows = new Map();
     const hint = doc.getElementById('direct-file-hint');
     const storage = doc.getElementById('direct-file-storage'), confirming = new Set();
     const compact = doc.getElementById('direct-file-compact'); let compacting = false;
-    let peer = null, version = 0, scheduled = false, destroyed = false;
+    let peer = null, version = 0, scheduled = false, destroyed = false, pendingRestorePeer = null;
     let usageKey = null;
     const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint', 'resume', 'availability', 'retry-availability', 'recover', 'repair-allow', 'repair-decline', 'repair-stop', 'repair-retry', 'repair-save', 'repair-discard'];
     const labels = { accept: 'directFiles.accept', decline: 'btn.decline', cancel: 'btn.cancel', retry: 'btn.retry',
@@ -45,7 +91,12 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             : phase === 'waiting-source' ? 'sourceMissing' : phase === 'waiting-storage' ? 'waitingStorage'
                 : phase === 'awaiting-receipt' ? 'waitingReceipt' : phase;
         const progress = item.offer.file.size ? Math.floor(item.bytes * 10 / item.offer.file.size) * 10 : 0;
-        const text = t(key === 'waiting-reconnect' ? 'directFiles.waitingReconnect' : statuses[key] || 'directFiles.interrupted', { progress });
+        const text = key === 'failed' && item.reason
+            ? t(directFileReasonKey(item.reason, 'directFiles.failed'))
+            : t(key === 'waiting-reconnect' ? 'directFiles.waitingReconnect' : statuses[key] || 'directFiles.interrupted', { progress });
+        const route = item.liveSession && ['connecting', 'transferring', 'verifying', 'awaiting-receipt'].includes(phase)
+            && (item.route === 'direct' || item.route === 'relayed')
+            ? ' ' + t(item.route === 'direct' ? 'directFiles.routeDirect' : 'directFiles.routeRelayed') : '';
         const retained = item.checkpointPresent && !['connecting', 'transferring', 'verifying'].includes(item.phase)
             ? ' ' + (item.checkpointDamaged ? t('directFiles.checkpointDamaged') : item.checkpointComplete ? t('directFiles.checkpointComplete')
                 : t('directFiles.checkpointProgress', { size: formatFileSize(item.checkpointBytes) })) : '';
@@ -53,7 +104,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             ? ' ' + t(item.availabilityPending ? 'directFiles.availabilityPending'
                 : item.sourceStatus === 'available' ? 'directFiles.sourceReportedAvailable' : item.sourceStatus === 'unavailable' ? 'directFiles.sourceReportedUnavailable' : 'directFiles.sourceReportExpired') : '';
         const recovery = item.recoveryPhase && item.recoveryPhase !== 'idle' ? ' ' + t(recoveryStatuses[item.recoveryPhase] || 'directFiles.recoveryFailed', { size: formatFileSize(item.recoveryCheckpointBytes || item.recoveryBytes || 0) }) : '';
-        return text + retained + report + recovery + (item.recoveryPending ? ' ' + t('directFiles.confirmationPending') : '')
+        return text + route + retained + report + recovery + (item.recoveryPending ? ' ' + t('directFiles.confirmationPending') : '')
             + (item.recoveryCheckpointPresent && !item.recoveryBusy ? ' ' + t(item.recoveryCheckpointDamaged ? 'directFiles.checkpointDamaged' : item.recoveryCheckpointComplete ? 'directFiles.checkpointComplete' : 'directFiles.checkpointProgress', { size: formatFileSize(item.recoveryCheckpointBytes) }) : '')
             + (item.canReportAvailability && item.availabilityLimited && !item.availabilityPending ? ' ' + t('directFiles.availabilityLimit') : '')
             + (item.role === 'sender' && item.sourceAvailable === false ? ' ' + t('directFiles.sourceMissing') : '')
@@ -64,7 +115,12 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
     function update() {
         scheduled = false; if (!root || destroyed) return;
         const livePeer = getPeer();
-        if (livePeer !== peer) { peer = livePeer; rows.clear(); root.replaceChildren(); }
+        if (livePeer !== peer) { peer = livePeer; pendingRestorePeer = null; rows.clear(); root.replaceChildren(); }
+        if (pendingRestorePeer && pendingRestorePeer === peer && (!service.ready || service.ready())) {
+            pendingRestorePeer = null;
+            changed().catch(() => {});
+            return;
+        }
         const items = peer ? service.list(peer) : [], ids = new Set(items.map(item => item.offer.transferId));
         if (compact) { compact.hidden = !peer; compact.disabled = compacting; }
         updateUsage(items);
@@ -161,9 +217,17 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
         if (hint) { hint.hidden = !selected; hint.textContent = t(service.newOffersPaused?.() ? 'directFiles.sendsPaused' : 'directFiles.preview'); }
         if (selected !== peer) { peer = selected; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; }
         if (selected) {
+            if (typeof service.ready === 'function' && !service.ready()) {
+                pendingRestorePeer = selected;
+                return;
+            }
+            pendingRestorePeer = null;
             const ok = await service.restorePeer(selected);
             if (stamp !== version || selected !== getPeer()) return;
-            if (!ok) onError('storage_failed');
+            if (!ok) {
+                if (typeof service.ready === 'function' && !service.ready()) { pendingRestorePeer = selected; return; }
+                onError('storage_failed');
+            }
         }
         refresh();
     }
@@ -219,6 +283,6 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
     }
     root?.addEventListener('click', click);
     compact?.addEventListener('click', compactClick);
-    return { refresh, changed, reset() { version++; peer = null; usageKey = null; confirming.clear(); rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; if (storage) storage.hidden = true; if (compact) compact.hidden = true; },
+    return { refresh, changed, reset() { version++; peer = null; pendingRestorePeer = null; usageKey = null; confirming.clear(); rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; if (hint) hint.hidden = true; if (storage) storage.hidden = true; if (compact) compact.hidden = true; },
         destroy() { destroyed = true; root?.removeEventListener('click', click); compact?.removeEventListener('click', compactClick); this.reset(); } };
 }

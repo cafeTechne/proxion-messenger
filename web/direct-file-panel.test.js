@@ -197,4 +197,31 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         await Promise.resolve(); expect(h.storage.textContent).toContain('"count":7');
         finish({ count: 3, bytes: 22, perScopeLimit: 10 }); await Promise.resolve(); expect(h.storage.textContent).toContain('"count":7');
     });
+    it('defers peer restoration without emitting storage_failed until context is ready and retries automatically', async () => {
+        const h = fixture();
+        let ready = false;
+        h.service.ready = () => ready;
+        h.data.bob = [h.item()];
+        await h.panel.changed();
+        expect(h.service.restorePeer).not.toHaveBeenCalled();
+        expect(h.onError).not.toHaveBeenCalled();
+        ready = true;
+        h.panel.refresh(); h.flush();
+        await Promise.resolve();
+        expect(h.service.restorePeer).toHaveBeenCalledWith('bob');
+        expect(h.onError).not.toHaveBeenCalled();
+    });
+    it('shows specific failure reasons and displays verified route labels only while active', async () => {
+        const h = fixture();
+        h.data.bob = [{ ...h.item(), phase: 'failed', reason: 'connection_failed', liveSession: false, route: 'unknown' }];
+        await h.panel.changed(); h.flush();
+        expect(h.root.children[0].children[2].textContent).toContain('directFiles.connectionFailed');
+        h.data.bob = [{ ...h.item(), phase: 'transferring', bytes: 50, liveSession: true, route: 'direct' }];
+        h.panel.refresh(); h.flush();
+        expect(h.root.children[0].children[2].textContent).toContain('directFiles.routeDirect');
+        h.data.bob = [{ ...h.item(), phase: 'transferring', bytes: 50, liveSession: true, route: 'unknown' }];
+        h.panel.refresh(); h.flush();
+        expect(h.root.children[0].children[2].textContent).not.toContain('directFiles.routeDirect');
+        expect(h.root.children[0].children[2].textContent).not.toContain('directFiles.routeRelayed');
+    });
 });

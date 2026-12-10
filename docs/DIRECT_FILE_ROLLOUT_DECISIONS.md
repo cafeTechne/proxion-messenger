@@ -13,7 +13,7 @@ decisions; earlier acceptance records remain historical evidence.
 | D04 | Unknown build settings fail before output; unknown browser markers fail closed. | Typos or mixed cached assets must not select a different custody route. Emit one mode marker plus an additive build-info feature manifest. |
 | D05 | Separate receive/control support from creation of new outgoing offers. | A paused capable client still needs exact receipts, metadata retry, download, checkpoints and local save. History opt-out and unsupported cryptography still withdraw capability. |
 | D06 | Preserve a marked development-only legacy media fixture. | Existing admitted legacy sends and read compatibility need coverage. Test helpers are excluded from builds; no ordinary production setting selects legacy upload. |
-| D07 | Keep 2 MiB, exact original-device identity, source quotas and wire versions fixed. | Default rollout does not include a separate limit, fanout or protocol expansion. Larger files receive an explicit limit result. |
+| D07 | Keep 2 MiB, exact original-device identity, source quotas and wire versions fixed for inline v1-v3 media. | Inline IndexedDB-backed chat attachments retain their 2 MiB contract (see D16 for separately negotiated v4 disk-to-disk streaming up to 2 TiB). |
 | D08 | No automatic fallback to pod attachment storage. | A capability/network/storage failure retains or refuses work explicitly. Ordinary text signaling and old stored-file reads remain independent. |
 | D09 | Direct-only file networking stays the default until explicit relay policy exists. | Call TURN settings are not file relay permission. Any approved relay forwards live encrypted packets and is labeled accurately. |
 | D10 | Local history is required for current durable file custody. | Do not advertise durable acceptance when bytes and history cannot be retained. Disabled/failed storage must produce a precise recovery action. |
@@ -21,6 +21,8 @@ decisions; earlier acceptance records remain historical evidence.
 | D12 | Track implementation, local verification, push, CI and deployment separately. | Successful push is not proof of CI/deployment; local browsers do not establish physical iOS, public provider or separate-network support. |
 | D13 | Update these records before ending a work session. | Each requirement needs an implementation pointer, evidence and next command so progress is recoverable without conversation history. |
 | D14 | Keep implementation on `feature/browser-dm-direct-default` until release acceptance. | Main deploys automatically after successful CI. A feature-branch push preserves reviewable progress without publishing an unfinished default; CI/deployment state remains separate. |
+| D15 | Reuse `connectivity.js` as the single ICE/route source of truth; keep direct-only default without third-party relays. | Avoids duplicating STUN/TURN rules, isolates file transfers from `DEFAULT_TURN`, and reports selected-route evidence (`direct`, `relayed`, `unknown`) strictly from generation-fenced `getStats()`. |
+| D16 | Add a separately negotiated v4 streaming tier (`direct_file_stream_v: 1`) for files above `DIRECT_FILE_BYTES` up to 2 TiB. | Inline v1-v3 attachments keep D07's 2 MiB IndexedDB contract, while large files stream disk-to-disk (`File.slice` to File System Access, OPFS or native 64-bit sinks) verified per 1-4 MiB block via a SHA-256 Merkle root with O(blockSize) RAM. |
 
 ## Mode contract
 
@@ -79,3 +81,18 @@ The explicit legacy fixture updates its test build-info mode to
 rewrites. It cannot masquerade as the normal production artifact. Its three
 callers have a specific purpose; broad new fixtures must justify the old path
 rather than globally disabling the new default.
+
+## Implementation decisions, December 4, 2026
+
+Rounds 547 through 550 were consolidated into `PLAN_ROUND_552.md` and retired
+after Phases 1-3 completed locally (`proxion-shell-v406`, 4,028 passing unit
+tests, static build verifier `web/scripts/verify-web-build.mjs` wired into CI
+and Pages workflows, typed schema-v6 repair `outcome` persistence, readiness
+gating on DM open, caption-preserving reselection via `dmHistoryRestoreDirectFile`,
+and in-place DOM attachment refresh).
+
+Large-file transfers (> 2 MiB, targeting 2 GiB in browsers and up to 2 TiB on
+disk-backed sinks) proceed in `PLAN_ROUND_553.md` under v4 `stream-*` controls
+(`web/direct-file-stream.js`) rather than stretching IndexedDB blob storage.
+Direct WebRTC DataChannel remains the default without mandatory relays; optional
+frame padding (`padToBytes`) obscures trailing chunk sizes on the direct path.

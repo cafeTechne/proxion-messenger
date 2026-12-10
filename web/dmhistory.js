@@ -18,6 +18,7 @@ import { validNativeAction } from './native-action-codec.js';
 import { resolveNativeReply } from './native-reply-codec.js';
 import { nativeMessageRef, validNativeMessageRef, resolveNativeMessageRef, nativeMessageIdForRef } from './native-message-ref.js';
 import { isBlockedMagic } from './e2e-secondary.js';
+import { DIRECT_FILE_BYTES } from './direct-file-protocol.js';
 
 // Base name; the live database is namespaced per authenticated account by
 // accountDbName (see auth.js) so one account can never read another's cached DM
@@ -333,7 +334,7 @@ export async function dmHistoryRestoreDirectFile(msg, blob, { expected, current:
     const name = accountDbName(DB_NAME), current = () => _enabled && callerCurrent() && name === accountDbName(DB_NAME)
         && expected?.name === name && expected.epoch === _directRestoreEpoch;
     const file = msg?.file;
-    if (!current() || !(blob instanceof Blob) || blob.size > 2 * 1024 * 1024 || blob.size !== file?.size
+    if (!current() || !(blob instanceof Blob) || blob.size > DIRECT_FILE_BYTES || blob.size !== file?.size
         || !/^[a-f0-9]{64}$/.test(file?._directHash || '') || !['file', 'voice'].includes(file?._directKind)
         || !msg.message_id || !msg.thread_id || !msg.from_webid || msg.e2e === true) return false;
     try {

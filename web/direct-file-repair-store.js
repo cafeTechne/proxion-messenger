@@ -2,7 +2,7 @@
 // rechecked against the original authenticated journals inside every mutation.
 import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
 import { directFileControl, directFilePrincipal, directFileScope, sameFilePrincipal, decodeDirectFileControl,
-    encodeDirectFileControl, DIRECT_RECOVERY_ATTEMPTS } from './direct-file-protocol.js';
+    encodeDirectFileControl, DIRECT_RECOVERY_ATTEMPTS, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
 import { directRepairRequest, directRepairResponse, repairBinding } from './direct-file-repair-protocol.js';
 import { directJournalAdmission, directControlDigest } from './direct-file-journal.js';
 import { decodeDirectFileChunk, directFileDigest, validDirectFileEnd, verifyDirectFile, DIRECT_CHUNK_BYTES } from './direct-file-frames.js';
@@ -144,13 +144,23 @@ export function createDirectFileRepairs({ dbApi = globalThis.indexedDB, keyRange
             } catch (error) { fail(error); }
         }, fail), current);
     }
-    async function close({ offer, self, request: requestValue, control = null, current = () => true }) {
+    async function close({ offer, self, request: requestValue, control = null, outcome = null, current = () => true }) {
         const b = binding(offer, self), digest = control ? await directControlDigest(encodeDirectFileControl(control)) : null;
         return run('readwrite', (stores, done, fail) => read(stores, b, current, inventory => {
             try {
                 const row = inventory.rows.find(candidate => candidate.id === requestValue.transferId);
                 if (!row || row.requestText !== encodeDirectFileControl(requestValue, options) || !directRepairRequest(offer, inventory.receipt, requestValue, options)) throw Error('File repair owner changed');
-                const commit = () => { const saved = { ...row, closed: true, activeUntil: 0, ...(control ? { cancelText: encodeDirectFileControl(control) } : {}) }; stores.repairs.put(saved); done(saved); };
+                const validOutcome = outcome === null ? null
+                    : outcome === 'restored' && !control && inventory.requester && row.used ? 'restored'
+                    : outcome === 'served' && !control && !inventory.requester && row.used
+                        && inventory.incoming.some(proofRow => {
+                            const parsed = decodeDirectFileControl(proofRow.text, options);
+                            return ['ready', 'applied'].includes(proofRow.state) && parsed?.kind === 'repair-complete'
+                                && repairBinding(requestValue, parsed) && parsed.digest === offer.file.digest && parsed.size === offer.file.size;
+                        }) ? 'served'
+                    : undefined;
+                if (validOutcome === undefined) throw Error('Invalid file repair outcome');
+                const commit = () => { const saved = { ...row, closed: true, activeUntil: 0, ...(control ? { cancelText: encodeDirectFileControl(control) } : {}), ...(validOutcome ? { outcome: validOutcome } : {}) }; stores.repairs.put(saved); done(saved); };
                 if (!control) { commit(); return; }
                 const permission = row.responseText ? decodeDirectFileControl(row.responseText, options) : null;
                 if (control.kind !== 'repair-cancel' || !repairBinding(requestValue, control) || !sameFilePrincipal(control.from, self)
@@ -177,7 +187,7 @@ export function createDirectFileRepairs({ dbApi = globalThis.indexedDB, keyRange
         const b = binding(offer, self);
         const saved = await run('readonly', (stores, done, fail) => checkpointBinding(stores, b, current, header => {
             if (!header) { done(null); return; }
-            const request = stores.repair_chunks.index('transfer').getAll(b.original, 130);
+            const request = stores.repair_chunks.index('transfer').getAll(b.original, Math.ceil(DIRECT_FILE_BYTES / DIRECT_CHUNK_BYTES) + 2);
             request.onsuccess = () => done({ header, chunks: request.result.sort((a, z) => a.index - z.index) });
         }, fail), current);
         if (!saved) return null;

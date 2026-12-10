@@ -24,7 +24,7 @@ export const SIGNAL_CMDS = new Set(['voice_invite', 'voice_answer', 'ice_candida
 // client dispatch.
 const RECV_TYPES = SIGNAL_CMDS;
 
-export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisplayName, peerPodRoot, isBlocked, isAllowedCaller, handleRoomSignal }) {
+export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisplayName, peerPodRoot, isBlocked, isAllowedCaller, handleRoomSignal, handleRoomFileControl }) {
     let _unsub = null;
     let _inbox = null;
     let _active = false;
@@ -77,6 +77,8 @@ export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisp
                             // handler authenticates the roster, sender and session;
                             // room packets never enter the ordinary app dispatch.
                             if (!blocked && handleRoomSignal) await handleRoomSignal(signal);
+                        } else if (signal?.type === 'room_direct_file_control') {
+                            if (!blocked && handleRoomFileControl) await handleRoomFileControl(signal);
                         } else if (signal && !blocked && allowed && RECV_TYPES.has(signal.type)) handleEvent(signal);
                     } catch (err) {
                         console.warn('[webcalls] signal handling failed:', err);

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import {
     buildIceServers, candidateType, classifyConnectivity, probeIceCandidates,
+    buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
     DEFAULT_STUN, DEFAULT_TURN,
 } from './connectivity.js';
 
@@ -160,4 +161,49 @@ it('a timed out probe cannot receive late candidate changes', async () => {
         late({ candidate: { type: 'relay', candidate: 'candidate' } });
         expect(counts.relay).toBe(0);
     } finally { vi.useRealTimers(); }
+});
+
+describe('direct-file ICE config and selected-route diagnostics', () => {
+    it('defaults to STUN-only and never inherits DEFAULT_TURN call relays', () => {
+        const cfg = buildDirectFileIceConfig();
+        expect(cfg.iceTransportPolicy).toBe('all');
+        expect(cfg.iceServers.flatMap(s => s.urls)).toEqual(DEFAULT_STUN);
+        expect(() => buildDirectFileIceConfig({ iceTransportPolicy: 'relay' })).toThrow(/permission/i);
+    });
+    it('strips TURN URLs when direct-only and prefers turns: while dropping expired relays when allowed', () => {
+        const mixed = {
+            iceServers: [
+                { urls: ['turn:r.example:3478', 'turns:r.example:443', 'stun:s.example:3478'], username: 'u', credential: 'p', expiresAt: 2000 },
+                { urls: ['turns:expired.example:443'], expiresAt: 500 },
+            ],
+        };
+        const direct = buildDirectFileIceConfig(mixed, { allowRelay: false, now: 1000 });
+        expect(direct.iceServers).toEqual([{ urls: ['stun:s.example:3478'], username: 'u', credential: 'p' }]);
+        const relayed = buildDirectFileIceConfig(mixed, { allowRelay: true, now: 1000 });
+        expect(relayed.iceServers).toHaveLength(1);
+        expect(relayed.iceServers[0].urls[0]).toBe('turns:r.example:443');
+        expect('expiresAt' in relayed.iceServers[0]).toBe(false);
+        expect(() => buildDirectFileIceConfig({ iceTransportPolicy: 'relay', iceServers: [{ urls: ['stun:s.example:3478'] }] }, { allowRelay: true })).toThrow(/unavailable/i);
+    });
+    it('filters relay candidates and SDP relay lines when direct-only', () => {
+        expect(isDirectFileCandidateAllowed({ candidate: 'candidate:1 1 udp 1 1.2.3.4 9 typ relay' }, { allowRelay: false })).toBe(false);
+        expect(isDirectFileCandidateAllowed({ candidate: 'candidate:1 1 udp 1 1.2.3.4 9 typ srflx' }, { allowRelay: false })).toBe(true);
+        expect(isDirectFileSdpAllowed('v=0\r\na=candidate:1 1 udp 1 1.2.3.4 9 typ relay\r\n', { allowRelay: false })).toBe(false);
+        expect(isDirectFileSdpAllowed('v=0\r\na=candidate:1 1 udp 1 1.2.3.4 9 typ relay\r\n', { allowRelay: true })).toBe(true);
+    });
+    it('classifies selected candidate pair stats into direct, relayed, or unknown', () => {
+        expect(inspectSelectedRoute(null)).toBe('unknown');
+        expect(inspectSelectedRoute(new Map([
+            ['t', { id: 't', type: 'transport', selectedCandidatePairId: 'p' }],
+            ['p', { id: 'p', type: 'candidate-pair', localCandidateId: 'l', remoteCandidateId: 'r' }],
+            ['l', { id: 'l', type: 'local-candidate', candidateType: 'host' }],
+            ['r', { id: 'r', type: 'remote-candidate', candidateType: 'srflx' }],
+        ]))).toBe('direct');
+        expect(inspectSelectedRoute([
+            { id: 'p', type: 'candidate-pair', nominated: true, state: 'succeeded', localCandidateId: 'l', remoteCandidateId: 'r' },
+            { id: 'l', type: 'local-candidate', candidateType: 'relay' },
+            { id: 'r', type: 'remote-candidate', candidateType: 'host' },
+        ])).toBe('relayed');
+        expect(inspectSelectedRoute([{ id: 'p', type: 'candidate-pair', state: 'in-progress', localCandidateId: 'l', remoteCandidateId: 'r' }])).toBe('unknown');
+    });
 });

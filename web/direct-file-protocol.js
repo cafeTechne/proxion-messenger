@@ -4,10 +4,12 @@ import { isDmPeerWebId } from './webdm.js';
 import { didToEd25519Pub } from './dmsig.js';
 import { FILE_MIMES, sanitizeFilename } from './e2e-secondary.js';
 import { extractAllFingerprints } from './callsec.js';
+import { DIRECT_STREAM_MAX_BYTES, DIRECT_STREAM_BLOCK_SMALL, DIRECT_STREAM_BLOCK_LARGE, directStreamBlockCount } from './direct-file-stream.js';
 
 export const DIRECT_FILE_PREFIX = '[proxion-direct-file:v1]';
 export const DIRECT_RESUME_PREFIX = '[proxion-direct-file:v2]';
 export const DIRECT_RECOVERY_PREFIX = '[proxion-direct-file:v3]';
+export const DIRECT_STREAM_PREFIX = '[proxion-direct-file:v4]';
 export const DIRECT_RECOVERY_ATTEMPTS = 4;
 export const DIRECT_FILE_CHUNK_BYTES = 16372;
 export const DIRECT_RESUME_ATTEMPTS = 4;
@@ -32,6 +34,12 @@ const fields = {
     'repair-cancel': ['offerEventId', 'originalTransferId', 'receiptEventId', 'grantEventId'],
     'repair-signal': ['offerEventId', 'originalTransferId', 'receiptEventId', 'grantEventId', 'signal'],
     'repair-complete': ['offerEventId', 'originalTransferId', 'receiptEventId', 'grantEventId', 'digest', 'size'],
+    'stream-offer': ['file'],
+    'stream-accept': ['offerEventId', 'sessionId', 'startBlock'],
+    'stream-resume': ['offerEventId', 'sessionId', 'startBlock', 'attempt'],
+    'stream-signal': ['offerEventId', 'sessionId', 'signal'],
+    'stream-complete': ['offerEventId', 'sessionId', 'rootDigest', 'size'],
+    'stream-cancel': ['offerEventId', 'reason'],
 };
 const allFields = [...new Set([...common, ...Object.values(fields).flat()])];
 export const directFileId = value => typeof value === 'string' && UUID.test(value);
@@ -64,6 +72,18 @@ export function directFileManifest(value) {
             ...(value.kind === 'voice' ? { durationMs: value.durationMs } : {}) };
     } catch { return null; }
 }
+export function directStreamManifest(value) {
+    try {
+        if (!metadataObject(value, ['name', 'mime', 'size', 'blockSize', 'blockCount', 'rootDigest', 'kind', 'spoiler'])
+            || typeof value.name !== 'string' || !value.name || enc.encode(value.name).length > 255 || sanitizeFilename(value.name) !== value.name
+            || !FILE_MIMES.has(value.mime) || !Number.isSafeInteger(value.size) || value.size < 0 || value.size > DIRECT_STREAM_MAX_BYTES
+            || ![DIRECT_STREAM_BLOCK_SMALL, DIRECT_STREAM_BLOCK_LARGE].includes(value.blockSize)
+            || value.blockCount !== directStreamBlockCount(value.size, value.blockSize)
+            || !digestValue(value.rootDigest) || value.kind !== 'file' || typeof value.spoiler !== 'boolean') return null;
+        return { name: value.name, mime: value.mime, size: value.size, blockSize: value.blockSize,
+            blockCount: value.blockCount, rootDigest: value.rootDigest, kind: value.kind, spoiler: value.spoiler };
+    } catch { return null; }
+}
 function validSignal(value) {
     if (!metadataObject(value, ['kind', 'type', 'sdp', 'candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment'], ['kind'])) return false;
     if (value?.kind === 'description') {
@@ -91,14 +111,21 @@ function validSignal(value) {
 export function directFileControl(value, { now = Date.now(), allowExpired = false } = {}) {
     try {
         if (!metadataObject(value, allFields, common) || typeof value.kind !== 'string' || !Object.hasOwn(fields, value.kind)
-            || !metadataObject(value, [...common, ...fields[value.kind]]) || value.v !== (value.kind.startsWith('repair-') ? 3 : value.kind.startsWith('resume') ? 2 : 1)
+            || !metadataObject(value, [...common, ...fields[value.kind]]) || value.v !== (value.kind.startsWith('stream-') ? 4 : value.kind.startsWith('repair-') ? 3 : value.kind.startsWith('resume') ? 2 : 1)
             || !directFileId(value.eventId) || !directFileId(value.transferId) || !digestValue(value.conversationId)
             || !directFilePrincipal(value.from) || !directFilePrincipal(value.to) || value.from.webId === value.to.webId
             || !Number.isSafeInteger(value.createdAt) || !Number.isSafeInteger(value.expiresAt) || value.createdAt < 0
             || value.expiresAt <= value.createdAt || value.createdAt > now + 30000 || (!allowExpired && value.expiresAt <= now)) return null;
-        const ttl = value.kind === 'signal' || value.v >= 2 ? 120000 : value.kind === 'lease' ? DIRECT_SOURCE_LEASE_MS : 7 * 86400000;
-        if (value.expiresAt - value.createdAt > ttl || (value.kind !== 'offer' && !directFileId(value.offerEventId))) return null;
-        if ((['signal', 'accept', 'receipt'].includes(value.kind) || value.v === 2) && !directFileId(value.sessionId)) return null;
+        const ttl = ['signal', 'stream-signal'].includes(value.kind) || value.v === 2 || value.v === 3 ? 120000 : value.kind === 'lease' ? DIRECT_SOURCE_LEASE_MS : 7 * 86400000;
+        if (value.expiresAt - value.createdAt > ttl || (!['offer', 'stream-offer'].includes(value.kind) && !directFileId(value.offerEventId))) return null;
+        if ((['signal', 'accept', 'receipt', 'stream-accept', 'stream-resume', 'stream-signal', 'stream-complete'].includes(value.kind) || value.v === 2) && !directFileId(value.sessionId)) return null;
+        if (value.v === 4) {
+            if (value.kind === 'stream-offer' && !directStreamManifest(value.file)) return null;
+            if (['stream-accept', 'stream-resume'].includes(value.kind) && (!Number.isSafeInteger(value.startBlock) || value.startBlock < 0 || value.startBlock > Math.ceil(DIRECT_STREAM_MAX_BYTES / DIRECT_STREAM_BLOCK_SMALL))) return null;
+            if (value.kind === 'stream-resume' && (!Number.isInteger(value.attempt) || value.attempt < 1 || value.attempt > DIRECT_RESUME_ATTEMPTS)) return null;
+            if (value.kind === 'stream-complete' && (!digestValue(value.rootDigest) || !Number.isSafeInteger(value.size) || value.size < 0 || value.size > DIRECT_STREAM_MAX_BYTES)) return null;
+            if (value.kind === 'stream-cancel' && !['declined', 'cancelled', 'expired', 'source_missing', 'storage_quota_exceeded', 'connection_failed', 'unsupported'].includes(value.reason)) return null;
+        }
         if (value.v === 3) {
             if (!directFileId(value.originalTransferId) || value.originalTransferId === value.transferId || !directFileId(value.receiptEventId)) return null;
             if (value.kind === 'repair-request' && (value.eventId !== value.transferId || !Number.isInteger(value.attempt) || value.attempt < 1 || value.attempt > DIRECT_RECOVERY_ATTEMPTS)) return null;
@@ -109,7 +136,7 @@ export function directFileControl(value, { now = Date.now(), allowExpired = fals
             if (value.kind === 'repair-complete' && (!digestValue(value.digest) || !Number.isSafeInteger(value.size) || value.size < 0 || value.size > DIRECT_FILE_BYTES)) return null;
         }
         if (value.kind === 'offer' && !directFileManifest(value.file)) return null;
-        if (['signal', 'resume-signal', 'repair-signal'].includes(value.kind) && !validSignal(value.signal)) return null;
+        if (['signal', 'resume-signal', 'repair-signal', 'stream-signal'].includes(value.kind) && !validSignal(value.signal)) return null;
         if (['resume', 'resume-accept'].includes(value.kind) && (!Number.isSafeInteger(value.attempt) || value.attempt < 1 || value.attempt > DIRECT_RESUME_ATTEMPTS
             || !Number.isSafeInteger(value.bytes) || value.bytes < 0 || value.bytes > DIRECT_FILE_BYTES || !digestValue(value.prefixDigest))) return null;
         if (['resume-accept', 'resume-refuse', 'resume-signal'].includes(value.kind) && !directFileId(value.resumeEventId)) return null;
@@ -136,15 +163,20 @@ function canonical(value) {
 export function encodeDirectFileControl(value, options) {
     const control = directFileControl(value, options);
     if (!control) throw Error('Invalid direct-file control metadata');
-    return (control.v === 3 ? DIRECT_RECOVERY_PREFIX : control.v === 2 ? DIRECT_RESUME_PREFIX : DIRECT_FILE_PREFIX) + JSON.stringify(canonical(control));
+    const prefix = control.v === 4 ? DIRECT_STREAM_PREFIX : control.v === 3 ? DIRECT_RECOVERY_PREFIX : control.v === 2 ? DIRECT_RESUME_PREFIX : DIRECT_FILE_PREFIX;
+    return prefix + JSON.stringify(canonical(control));
 }
 export function decodeDirectFileControl(text, options) {
     if (typeof text !== 'string' || text.length > DIRECT_CONTROL_BYTES || enc.encode(text).length > DIRECT_CONTROL_BYTES) return null;
-    const prefix = text.startsWith(DIRECT_FILE_PREFIX) ? DIRECT_FILE_PREFIX : text.startsWith(DIRECT_RESUME_PREFIX) ? DIRECT_RESUME_PREFIX : text.startsWith(DIRECT_RECOVERY_PREFIX) ? DIRECT_RECOVERY_PREFIX : null;
+    const prefix = text.startsWith(DIRECT_FILE_PREFIX) ? DIRECT_FILE_PREFIX
+        : text.startsWith(DIRECT_RESUME_PREFIX) ? DIRECT_RESUME_PREFIX
+        : text.startsWith(DIRECT_RECOVERY_PREFIX) ? DIRECT_RECOVERY_PREFIX
+        : text.startsWith(DIRECT_STREAM_PREFIX) ? DIRECT_STREAM_PREFIX : null;
     if (!prefix) return null;
     try {
         const control = directFileControl(JSON.parse(text.slice(prefix.length)), options);
-        return control?.v === (prefix === DIRECT_FILE_PREFIX ? 1 : prefix === DIRECT_RESUME_PREFIX ? 2 : 3) ? control : null;
+        const expectedV = prefix === DIRECT_FILE_PREFIX ? 1 : prefix === DIRECT_RESUME_PREFIX ? 2 : prefix === DIRECT_RECOVERY_PREFIX ? 3 : 4;
+        return control?.v === expectedV ? control : null;
     } catch { return null; }
 }
 export function directFileResumeRequest(offer, value, options) {

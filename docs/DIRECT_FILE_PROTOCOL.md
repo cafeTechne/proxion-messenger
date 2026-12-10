@@ -22,7 +22,7 @@ It does not change the version-1 control schema or imply source availability.
 | [Legacy file send](../web/main.js), [file transport](../web/filetransfer.js) | Inline or chunked gateway commands; local-room sends can also call `podUploadFile` | Remove the additional pod copy when the new route is enabled; do not select this as a hidden fallback |
 | [Native inline sender](../web/native-media-send.js) | Prepared encrypted bytes submitted through gateway commands | Preserve source identity, key holds and exact prepared envelopes while negotiating a new route |
 | [Native chunk sender](../web/native-media-chunks-send.js), [receiver](../web/native-media-chunks-receive.js) | Durable gateway ciphertext and per-chunk custody; final client verification/history | Gateway custody is distinct from recipient commit; transport migration must preserve this boundary |
-| [GIF favorite synchronization](../web/pod.js), [GIF tray](../web/gifs.js) | `podSyncAddGifFavorite` PUTs image bytes plus a metadata pointer | A saved favorite must not reintroduce a pod payload copy of a new direct attachment |
+| [GIF favorite synchronization](../web/pod.js), [GIF tray](../web/gifs.js) | `podSyncGifFavorite` PUTs image bytes plus a metadata pointer for legacy favorites; direct DM (`_directHash`) and direct room (`_roomDirectId`) favorites persist with `localOnly: true` | Guarded: `localOnly: true` favorites stay in local IndexedDB and skip `podSyncGifFavorite`, `pushAllGifsToPod`, and `podSyncRemoveGifFavorite` |
 | [Profile storage](../web/pod.js) | `podWriteProfile` can PUT an avatar image | Separate existing binary producer. Resolve profile-media policy before claiming globally binary-free pod traffic |
 | [Local DM history](../web/dmhistory.js), [media drafts](../web/native-media-drafts.js) | IndexedDB blobs or local byte records | Retain endpoint custody; linked descriptions and metadata are not copies of bytes |
 | [Transcript export](../web/history-settings.js) | Local plaintext text/descriptions, with no attachment bytes | Preserve the distinction between transcript portability and file backup |
@@ -227,3 +227,50 @@ Milestone 1 local verification is recorded in the
 [December 2 acceptance record](acceptance/direct-file-protocol-2026-12-02.json),
 including source hashes, final test counts, both browser probe variants and the
 remaining application integration boundaries.
+
+## Version 4 streaming extension (`[proxion-direct-file:v4]`)
+
+Files larger than `DIRECT_FILE_BYTES` (2 MiB) up to `DIRECT_STREAM_MAX_BYTES`
+(2 TiB) use version 4 controls and a dedicated `proxion-direct-file-v4`
+data channel (`web/direct-file-stream.js`) over the shared session controller
+(`web/direct-file-session.js`), negotiated when both peers publish
+`direct_file_stream_v: 1` in `signer.json`:
+
+- Controls: `stream-offer` (carries `{ name, mime, size, blockSize, blockCount, rootDigest, kind, spoiler }`),
+  `stream-accept` (`startBlock: 0`), `stream-resume` (`startBlock`, `attempt`),
+  `stream-signal`, `stream-complete` (`rootDigest`, `size`), and `stream-cancel`.
+- Block verification: 1 MiB blocks up to 2 GiB and 4 MiB blocks above 2 GiB up
+  to 2 TiB, hashed with domain-separated SHA-256 (`0x00 || block` leaves,
+  `0x01 || left || right` internal nodes) into `rootDigest`.
+- Wire frames: `PXFM` (`0x5058464d`) transmits packed 32-byte block digests
+  verified against `rootDigest` before any data frame is accepted; `PXFS`
+  (`0x50584653`) transmits `(blockIndex, offsetInBlock, payloadLength)` slices
+  up to negotiated SCTP `maxMessageSize` (16 KiB to 256 KiB) with optional
+  final-frame padding (`padToBytes`) on the direct path; `stream-end` JSON
+  confirms completion.
+- Custody: sender streams directly from `File.slice` or `NativeStreamSource`
+  (`stream_source_*`) without copying file bytes into IndexedDB; recipient writes
+  verified blocks directly to a user-chosen `FileSystemFileHandle`, an OPFS file
+  after upfront `navigator.storage.estimate()` headroom validation, or an
+  owner-gated 64-bit native disk sink (`stream_sink_*` via
+  `web/gateway-stream-bridge.js`). IndexedDB schema v6 retains only compact
+  block cursors (`store.streams`).
+
+## Solid room direct-transfer extension (`[proxion-room-direct-file:v1]`)
+
+Solid room offers and per-device sessions use a separate protocol domain
+(`web/room-direct-file.js`, `web/room-direct-files.js`, `web/room-direct-file-io.js`)
+so browser DM schemas and recovery tables stay immutable:
+
+- Long Chat messages carry only validated `room-offer` metadata (`inline` up to
+  2 MiB or `stream` above 2 MiB up to 2 TiB). Legacy `[proxion-attachment:v1]`
+  room manifests remain readable without rewriting signed messages.
+- Ephemeral peer controls (`room-request`, `room-grant`, `room-refuse`,
+  `room-signal`, `room-complete`, `room-revoke`) use Ed25519 proofs under domain
+  `proxion-room-direct-file-v1`, verified against each member's live published
+  pod signer DID and the room owner's signed roster resource outside the
+  append-writable chat container.
+- Fair per-member fanout bounds concurrent sender uploads (default 3) and tracks
+  verified completion per recipient device; one member's receipt never implies
+  whole-room delivery. Mode-scoped routing and gateway-vs-recipient custody
+  boundaries are enforced by `web/native-direct-file-policy.js`.

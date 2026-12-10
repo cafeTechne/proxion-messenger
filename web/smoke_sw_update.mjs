@@ -34,15 +34,20 @@ const ok = (m) => console.log(`  \u2713 ${m}`);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SW_SRC = readFileSync(join(HERE, 'sw.js'), 'utf8');
+const POLICY_SRC = readFileSync(join(HERE, 'browser-dm-file-policy.mjs'), 'utf8');
 let version = 1;
 let offline = false;
 function files(v) {
+  const directFlag = v === 1 ? '1' : '0';
   return {
     '/': ['text/html', `<!doctype html><meta charset="utf-8"><meta name="app-ver" content="${v}">`
+      + `<meta name="proxion-direct-files" content="${directFlag}">`
       + `<link rel="stylesheet" href="style.css"><script src="main.js"></script>`
+      + `<script type="module">import { browserDmFileMode } from "./browser-dm-file-policy.mjs"; window.__fileMode = browserDmFileMode(document);</script>`
       + `<script>navigator.serviceWorker.register("sw.js")</script>`],
     '/style.css': ['text/css', `:root { --app-ver: "${v}"; }`],
     '/main.js': ['text/javascript', `window.__jsVer = "${v}";`],
+    '/browser-dm-file-policy.mjs': ['text/javascript', POLICY_SRC],
     // A new deploy ships a new worker (the cache name bump).
     '/sw.js': ['text/javascript', SW_SRC.replace(/proxion-shell-v\d+/, `proxion-shell-smoke${v}`)],
   };
@@ -70,6 +75,7 @@ async function cleanup() {
 const versions = (page) => page.evaluate(() => ({
   html: document.querySelector('meta[name="app-ver"]')?.content,
   js: window.__jsVer,
+  fileMode: window.__fileMode,
   css: getComputedStyle(document.documentElement).getPropertyValue('--app-ver').trim().replace(/"/g, ''),
   controlled: !!navigator.serviceWorker.controller,
 }));
@@ -90,14 +96,14 @@ try {
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, { timeout: 15000 });
   await page.reload({ waitUntil: 'load' });
   const v1 = await versions(page);
-  if (v1.controlled && v1.html === '1' && v1.js === '1') ok('v1 installed and controlling the page');
+  if (v1.controlled && v1.html === '1' && v1.js === '1' && v1.fileMode === 'direct') ok('v1 installed and controlling the page in direct mode');
   else fail(`v1 not installed: ${JSON.stringify(v1)}`);
 
   step = 'deploy v2';
   version = 2;
   await page.reload({ waitUntil: 'load' });
   const first = await versions(page);
-  if (first.html === '2' && first.js === '2' && first.css === '2') ok('first load after the deploy runs v2 HTML with v2 scripts and styles');
+  if (first.html === '2' && first.js === '2' && first.css === '2' && first.fileMode === 'paused') ok('first load after direct-to-paused rollback runs v2 HTML/scripts in paused mode');
   else fail(`first load after the deploy mixed versions: ${JSON.stringify(first)}`);
 
   // Let the v2 worker install and take over, then reload once more.
@@ -116,7 +122,7 @@ try {
   offline = true;
   await page.reload({ waitUntil: 'load' }).catch(() => null);
   const off = await versions(page);
-  if (off.html === '2' && off.js === '2' && off.css === '2') ok('offline reload serves the v2 shell from the cache, consistently');
+  if (off.html === '2' && off.js === '2' && off.css === '2' && off.fileMode === 'paused') ok('offline reload serves the v2 paused shell from the cache, consistently');
   else fail(`offline reload: ${JSON.stringify(off)}`);
 
   if (errors.length) fail('page errors: ' + errors.slice(0, 5).join(' | '));

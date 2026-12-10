@@ -1395,5 +1395,17 @@
   "directFiles.recoveryState.waiting-source": "Quelldatei nicht verfügbar",
   "directFiles.recoveryState.failed": "Wiederherstellung unterbrochen",
   "directFiles.recoveryState.expired": "Erlaubnis abgelaufen",
-  "directFiles.sendsPaused": "Neue Dateisendungen sind pausiert. Bestehende Übertragungen und Downloads bleiben verfügbar."
+  "directFiles.sendsPaused": "Neue Dateisendungen sind pausiert. Bestehende Übertragungen und Downloads bleiben verfügbar.",
+  "directFiles.routeDirect": "(Direkt)",
+  "directFiles.routeRelayed": "(Weitergeleitet)",
+  "directFiles.connectionFailed": "Verbindung zum anderen Gerät fehlgeschlagen. Beide Personen müssen online bleiben und direkte Verbindungen zulassen.",
+  "directFiles.integrityFailed": "Die empfangene Datei stimmt nicht mit der erwarteten Prüfsumme überein und wurde nicht gespeichert.",
+  "directFiles.peerBlocked": "Hebe die Blockierung dieses Kontakts auf, bevor du Dateien sendest.",
+  "directFiles.peerUnavailable": "Das Gerät dieses Kontakts konnte derzeit nicht überprüft werden. Versuche es erneut, wenn du verbunden bist.",
+  "directFiles.streamUnsupportedPeer": "Dieser Kontakt benötigt ein aktualisiertes Proxion, um Dateien über 2 MiB zu empfangen.",
+  "directFiles.storageQuotaExceeded": "Nicht genügend Browser-Speicherplatz für diese große Datei. Gib Speicherplatz frei oder verwende einen Browser mit direkter Speicherortauswahl.",
+  "directFiles.roomDeliveredCount": "Von {count} Mitgliedsgeraet(en) heruntergeladen",
+  "directFiles.roomServing": "Wird online fuer Raummitglieder bereitgestellt",
+  "directFiles.roomStopServing": "Bereitstellung beenden",
+  "directFiles.roomStoppedServing": "Bereitstellung beendet"
 }

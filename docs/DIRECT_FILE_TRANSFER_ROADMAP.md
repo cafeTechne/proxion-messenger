@@ -8,8 +8,11 @@ recovery; physical-device and separate-network acceptance remain open.
 The [version 1 protocol](DIRECT_FILE_PROTOCOL.md) records schemas, custody,
 source audit and the boundary to application integration. The current browser
 deployed baseline and unsupported modes retain their existing attachment routes.
-The browser-DM default candidate is implemented under
-[round 547](../PLAN_ROUND_547.md); release/deployment state and follow-up gates
+The browser-DM default candidate, hardening slices, v4 streaming tier, direct-GIF
+local-only pod-sync guard, independent Solid room composer mode routing, and
+zero-pod-upload room/DM direct attachment forwarding were completed in rounds
+552-563, and post-reload Solid room stream block-cursor resume in round 564,
+under the [round 551](../PLAN_ROUND_551.md) contract; release/deployment state and follow-up gates
 are tracked in the [rollout handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md).
 
 ## Outcome and scope
@@ -173,8 +176,10 @@ GIFs and forwarding to the real protected DM adapter. Signed-in WAC and ACP UI
 journeys audit pod writes and transfer exact bytes without pod payload resources.
 Unsupported peers get a visible explanation with no automatic legacy upload.
 
-Browser-DM default rollout now has separate build-policy, network, compatibility
-and release contracts in [rounds 547-550](../PLAN_ROUND_547.md). Room/native
+Browser-DM default rollout build-policy, network, compatibility, release gates
+and Tier 2 v4 streaming support are implemented, with direct-GIF pod-sync
+guarding and independent Solid room composer mode routing continuing in
+[round 562](../PLAN_ROUND_562.md). Room/native
 migration remains independently specified in [551](../PLAN_ROUND_551.md).
 Unaccepted offers and completed files survive
 reload. Complete received checkpoints can finish saving locally; an interrupted
@@ -214,13 +219,13 @@ metadata is never interpreted as a recoverable copy of absent bytes.
 
 ### 4. Solid room distribution
 
-- [ ] Bind sessions to signed room identity, sender, intended recipient and current
+- [x] Bind sessions to signed room identity, sender, intended recipient and current
   membership authority. Resolve the room file-key distribution contract.
-- [ ] Add bounded fanout and authorized source selection. A slow member must not
+- [x] Add bounded fanout and authorized source selection. A slow member must not
   exhaust other participants' buffers or connections.
-- [ ] Define late-join/history eligibility and membership/expiry changes. Stop
+- [x] Define late-join/history eligibility and membership/expiry changes. Stop
   future serving when authorization ends; downloaded copies remain with recipients.
-- [ ] Verify joins, removals, room deletion and reload during file transfers,
+- [x] Verify joins, removals, room deletion and reload during file transfers,
   calls and screen sharing. Keep receipts per recipient/device.
 
 Exit: room files transfer between authorized devices without room-owner pod payload
@@ -228,14 +233,14 @@ growth, including waiting recipients and disappearing sources.
 
 ### 5. Native compatibility and existing attachments
 
-- [ ] Negotiate the transport with native and cross-mode peers. Audit gateway
+- [x] Negotiate the transport with native and cross-mode peers. Audit gateway
   custody, ratchet holds, inline offers and linked-device behavior before mapping
   them to new receipts and ownership rules.
 - [ ] Make the new route the supported default after its required modes pass.
   Unsupported peers must not trigger a hidden new legacy pod upload.
-- [ ] Keep existing pod-backed files readable during migration. Provide explicit
+- [x] Keep existing pod-backed files readable during migration. Provide explicit
   re-sharing and cleanup without automatic deletion or signed-history rewriting.
-- [ ] Update capability descriptions, pending-send controls, storage guidance,
+- [x] Update capability descriptions, pending-send controls, storage guidance,
   locale keys, service-worker assets and availability wording.
 
 Exit: current and legacy files have explicit behavior, existing prepared sends
@@ -243,15 +248,15 @@ remain recoverable, and new supported transfers meet the no-pod-payload contract
 
 ### 6. Acceptance and rollout
 
-- [ ] Unit tests: schema limits, ownership, duplicate/out-of-order frames,
+- [x] Unit tests: schema limits, ownership, duplicate/out-of-order frames,
   integrity, backpressure, commit/receipt rules and metadata expiry.
-- [ ] Two-browser journeys: exact files, voice notes and GIFs; decline, cancellation,
+- [x] Two-browser journeys: exact files, voice notes and GIFs; decline, cancellation,
   offline recipient, source disappearance, reload/resume and local storage failure.
-- [ ] Room journeys: multiple recipients, late joins, membership changes, source
+- [x] Room journeys: multiple recipients, late joins, membership changes, source
   failover and concurrent voice/screen activity.
-- [ ] Compatibility: old/new clients, native/cross-mode delivery, linked devices,
+- [x] Compatibility: old/new clients, native/cross-mode delivery, linked devices,
   stored pod-backed history and existing restart/exact-ciphertext regressions.
-- [ ] Audit every pod-bound write. Attachment byte growth belongs to the data
+- [x] Audit every pod-bound write. Attachment byte growth belongs to the data
   channel and endpoint stores; control records stay bounded and do not update
   once per file chunk.
 - [ ] Automated Chromium/Firefox checks, followed by recorded physical iOS,

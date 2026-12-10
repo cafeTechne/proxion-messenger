@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { nativeMessageRef } from './native-message-ref.js';
 import { DM_ASSET_PREFIX } from './dm-attachments.js';
 import { ROOM_ASSET_PREFIX } from './room-attachments.js';
+import { isDmPeerWebId } from './webdm.js';
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function extract(name, dependencies) {
     const start = source.search(new RegExp('        (?:async )?function ' + name + '\\('));
@@ -29,7 +30,7 @@ describe('actual source classification adapter', () => {
         }
     });
     it('does not turn malformed/private asset manifests or unverified pod sources into text copies', () => {
-        for (const content of [DM_ASSET_PREFIX + '{}', ROOM_ASSET_PREFIX + '{}']) {
+        for (const content of [DM_ASSET_PREFIX + '{}', ROOM_ASSET_PREFIX + '{}', '[proxion-room-direct-file:v1]{}', '[proxion-direct-file:v1]{}']) {
             const message = { message_id: 'text', thread_id: 'ab', from_webid: 'did:key:bob', content };
             expect(fixture(message)(message.message_id, view)).toBeNull();
         }
@@ -106,5 +107,103 @@ describe('actual private destination send adapter', () => {
         const h = fixture(), r = request(); r.target.peerWebId = 'did:key:mallory';
         expect(await h.send(r)).toBeUndefined(); expect(h.deps._requireDmKey).not.toHaveBeenCalled();
         expect(h.deps._dmOutbox.queue).not.toHaveBeenCalled(); expect(h.deps._nativeMedia.sender.enqueue).not.toHaveBeenCalled();
+    });
+});
+
+describe('zero-pod-upload room-direct-file and direct-file cross-destination forwarding (R563-02)', () => {
+    it('classifies room-direct-file only when locally retained/hydrated and at least one direct destination mode is active', () => {
+        const roomView = { id: 'room-a', type: 'local_room' };
+        const msg = {
+            message_id: 'msg-room-1', thread_id: 'room-a', from_webid: 'https://bob.example/#me',
+            content: '[proxion-room-direct-file:v1]{"kind":"room-offer"}', sender_verified: true,
+            file: { _roomDirectId: 'tx-room-1', _podHash: 'c'.repeat(64), filename: 'spec.pdf' },
+        };
+        const baseDeps = {
+            messageMap: { [msg.message_id]: msg }, selfWebId: 'https://alice.example/#me', selfPubHex: '',
+            isSealedCopy: () => false, isUndecryptable: () => false, _isPodDmView: () => false, _isPodRoomView: () => true,
+            nativeMessageRef, _nativeEditContext: () => null, dmHistoryEnabled: () => true, _nativeMedia: { available: () => false },
+            DM_ASSET_PREFIX, ROOM_ASSET_PREFIX, transport: { mode: 'web' },
+            _browserDmFileMode: 'direct', _browserRoomFileMode: 'direct',
+            _browserRoomDirect: { hasLocalSource: vi.fn(() => true) },
+        };
+        const sourceFor = deps => extract('_forwardSource', deps)(msg.message_id, roomView);
+        expect(sourceFor(baseDeps)).toMatchObject({ kind: 'room-direct-file', transferId: 'tx-room-1', digest: 'c'.repeat(64) });
+        expect(sourceFor({ ...baseDeps, _browserRoomDirect: { hasLocalSource: () => false } })).toBeNull();
+        expect(sourceFor({ ...baseDeps, _browserDmFileMode: 'paused', _browserRoomFileMode: 'paused' })).toBeNull();
+        expect(sourceFor({ ...baseDeps, _browserDmFileMode: 'paused', _browserRoomFileMode: 'direct' }))
+            .toMatchObject({ kind: 'room-direct-file' });
+    });
+
+    it('filters DM and Solid room forward targets independently according to _browserDmFileMode and _browserRoomFileMode', () => {
+        const rows = [
+            { id: 'nav-room-b', dataset: { name: 'Engineering' } },
+            { id: 'nav-https://carol.example/profile/card#me', dataset: {} },
+        ];
+        const targetsFor = (dmMode, roomMode) => extract('_forwardTargets', {
+            document: { querySelectorAll: () => rows },
+            _referenceConversation: ({ thread_id }) => thread_id === 'room-b'
+                ? { id: 'room-b', type: 'local_room' }
+                : { id: thread_id, type: 'local_dm', peerWebid: thread_id },
+            localDmPeers: { 'https://carol.example/profile/card#me': { peer_webid: 'https://carol.example/profile/card#me', display_name: 'Carol' } },
+            peerDidToCertId: {}, hiddenDms: new Set(), blocks: { isBlocked: () => false },
+            isDmPeerWebId, resolvePeerName: () => 'Carol', dmFallbackName: () => 'Carol',
+            _threadNames: { 'room-b': 'Engineering' }, t: (k, v) => `${k}:${v?.name || ''}`,
+            transport: { mode: 'web' }, _browserDmFileMode: dmMode, _browserRoomFileMode: roomMode,
+            _browserRoomDirect: {}, _isPodRoomView: target => target.id === 'room-b',
+        })({ kind: 'room-direct-file' });
+
+        expect(targetsFor('direct', 'direct').map(t => t.id)).toEqual(['room-b', 'https://carol.example/profile/card#me']);
+        expect(targetsFor('direct', 'legacy').map(t => t.id)).toEqual(['https://carol.example/profile/card#me']);
+        expect(targetsFor('direct', 'paused').map(t => t.id)).toEqual(['https://carol.example/profile/card#me']);
+        expect(targetsFor('paused', 'direct').map(t => t.id)).toEqual(['room-b']);
+        expect(targetsFor('paused', 'paused')).toEqual([]);
+    });
+
+    it('verifies room-direct-file source digest and forwards into either Solid rooms or WebID DMs via direct offers', async () => {
+        const blob = new Blob(['verified-room-bytes'], { type: 'text/plain' });
+        const goodRuntime = {
+            readSource: vi.fn(async () => ({ blob, digest: 'd'.repeat(64), file: { name: 'note.txt', mime: 'text/plain' }, current: () => true })),
+            offerFile: vi.fn(async () => ({ ok: true, transferId: 'new-room-tx' })),
+        };
+        const badRuntime = {
+            readSource: vi.fn(async () => ({ blob, digest: 'e'.repeat(64), file: { name: 'note.txt', mime: 'text/plain' }, current: () => true })),
+        };
+        const roomSrc = { kind: 'room-direct-file', transferId: 'tx-1', messageId: 'm-1', digest: 'd'.repeat(64) };
+        const loaded = await extract('_loadForwardSource', { _browserRoomDirect: goodRuntime })(roomSrc, () => true);
+        expect(loaded).toEqual({ blob, metadata: { name: 'note.txt', mime: 'text/plain' } });
+        expect(await extract('_loadForwardSource', { _browserRoomDirect: badRuntime })(roomSrc, () => true)).toBeNull();
+
+        const onAdmittedRoom = vi.fn();
+        const sendToRoom = extract('_sendForwardCopy', {
+            activeView: { id: 'room-b', type: 'local_room' },
+            _isPodRoomView: () => true,
+            _browserRoomFileMode: 'direct',
+            _browserRoomDirect: goodRuntime,
+        });
+        expect(await sendToRoom({
+            id: 'copy-room', source: { kind: 'direct-file' }, payload: loaded,
+            target: { id: 'room-b', type: 'local_room' }, current: () => true, onAdmitted: onAdmittedRoom,
+        })).toEqual({ queued: true });
+        expect(goodRuntime.offerFile).toHaveBeenCalledWith('room-b', blob, loaded.metadata, expect.objectContaining({ current: expect.any(Function) }));
+        expect(onAdmittedRoom).toHaveBeenCalledOnce();
+
+        const dmDirect = { send: vi.fn(async (_peer, _b, _m, opts) => { opts.onAdmitted(); return { ok: true, transferId: opts.transferId }; }) };
+        const onAdmittedDm = vi.fn();
+        const sendToDm = extract('_sendForwardCopy', {
+            activeView: { id: 'https://carol.example/profile/card#me', type: 'local_dm', peerWebid: 'https://carol.example/profile/card#me' },
+            _directFileProtocolEnabled: true,
+            _browserDmFileMode: 'direct',
+            _browserDirectFiles: dmDirect,
+            isDmPeerWebId,
+            _podUpdateDmIndex: vi.fn(async () => {}),
+            _directFileError: vi.fn(),
+        });
+        expect(await sendToDm({
+            id: 'copy-dm', source: roomSrc, payload: loaded,
+            target: { id: 'https://carol.example/profile/card#me', type: 'local_dm', peerWebId: 'https://carol.example/profile/card#me' },
+            current: () => true, onAdmitted: onAdmittedDm,
+        })).toEqual({ queued: true });
+        expect(dmDirect.send).toHaveBeenCalledWith('https://carol.example/profile/card#me', blob, loaded.metadata, expect.objectContaining({ transferId: 'copy-dm' }));
+        expect(onAdmittedDm).toHaveBeenCalledOnce();
     });
 });

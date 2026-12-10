@@ -153,4 +153,22 @@ describe('explicit recipient file recovery lifecycle', () => {
         expect(b.pcs).toHaveLength(0); expect(b.sent[0]).toMatchObject({ kind: 'repair-refuse', reason: 'source_missing' });
         await deliver(h, b, a, 0); expect(a.service.snapshot().recoveryPhase).toBe('declined');
     });
+    it('preserves restored and served completion states after reload instead of mapping closed rows to cancelled', async () => {
+        const h = await repairFixture(), a = owner(h, 0), b = owner(h, 1);
+        const pair = await approve(h, a, b);
+        sendFile(h, a, pair);
+        await wait(() => a.service.snapshot().recoveryPhase === 'restored' && !a.service.snapshot().recoveryPending);
+        await deliver(h, a, b, 1);
+        await wait(() => b.service.snapshot().recoveryPhase === 'served');
+        await wait(async () => {
+            const rowsA = (await h.stores[0].repairs.inspect(h.args(0))).rows;
+            const rowsB = (await h.stores[1].repairs.inspect(h.args(1))).rows;
+            return rowsA.at(-1)?.closed === true && rowsB.at(-1)?.closed === true;
+        });
+        a.service.dispose(); b.service.dispose();
+        const reloadedA = owner(h, 0), reloadedB = owner(h, 1);
+        await reloadedA.service.refresh(); await reloadedB.service.refresh();
+        expect(reloadedA.service.snapshot().recoveryPhase).toBe('restored');
+        expect(reloadedB.service.snapshot().recoveryPhase).toBe('served');
+    });
 });

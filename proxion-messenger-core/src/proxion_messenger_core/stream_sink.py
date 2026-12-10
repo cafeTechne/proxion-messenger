@@ -1,0 +1,257 @@
+"""64-bit disk-backed streaming sink and source for files up to 2 TiB.
+
+Designed for Tauri/desktop and local-gateway direct-file transfers so large
+files stream directly between WebRTC data channels and the OS filesystem
+without buffering in RAM, base64 JSON frames, or SQLite blobs.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+import stat
+from pathlib import Path
+
+DIRECT_STREAM_MAX_BYTES: int = 2 * 1024 * 1024 * 1024 * 1024  # 2 TiB
+DIRECT_STREAM_MAX_SLICE_BYTES: int = 4 * 1024 * 1024  # 4 MiB max block
+
+BLOCKED_MAGIC: tuple[bytes, ...] = (
+    b"\x4d\x5a",        # MZ (Windows PE/DOS)
+    b"\x7fELF",         # ELF (Linux)
+    b"\xce\xfa\xed\xfe",  # Mach-O 32-bit
+    b"\xcf\xfa\xed\xfe",  # Mach-O 64-bit
+    b"\xca\xfe\xba\xbe",  # Mach-O universal
+    b"#!",              # shebang script
+)
+
+_LEAF_DOMAIN = b"\x00"
+_NODE_DOMAIN = b"\x01"
+_TRANSFER_ID_RE = re.compile(r"^[a-f0-9-]{8,64}$")
+_HEX64_RE = re.compile(r"^[a-f0-9]{64}$")
+
+
+def is_blocked_magic(head: bytes) -> bool:
+    """Return True if leading bytes match an executable binary or shebang."""
+    return any(head[: len(sig)] == sig for sig in BLOCKED_MAGIC)
+
+
+def hash_stream_block(data: bytes) -> str:
+    """Domain-separated leaf SHA-256 matching web/direct-file-stream.js."""
+    h = hashlib.sha256()
+    h.update(_LEAF_DOMAIN)
+    h.update(data)
+    return h.hexdigest()
+
+
+def compute_merkle_root(block_digests: list[str]) -> str:
+    """Domain-separated SHA-256 Merkle root matching web/direct-file-stream.js."""
+    if not block_digests:
+        return hashlib.sha256(_LEAF_DOMAIN).hexdigest()
+    level = [bytes.fromhex(d) for d in block_digests]
+    while len(level) > 1:
+        nxt: list[bytes] = []
+        for i in range(0, len(level), 2):
+            left = level[i]
+            right = level[i + 1] if i + 1 < len(level) else left
+            h = hashlib.sha256()
+            h.update(_NODE_DOMAIN)
+            h.update(left)
+            h.update(right)
+            nxt.append(h.digest())
+        level = nxt
+    return level[0].hex()
+
+
+def sanitize_stream_filename(name: str) -> str:
+    """Validate a plain single-component filename without traversal or control chars."""
+    if not isinstance(name, str) or not name or len(name.encode("utf-8")) > 255:
+        raise ValueError("Invalid stream filename")
+    if "/" in name or "\\" in name or name in {".", ".."} or any(ord(c) < 32 for c in name):
+        raise ValueError("Path separators and control characters are forbidden")
+    return name
+
+
+def _resolve_contained(allowed_dir: str | Path, filename: str) -> tuple[Path, Path]:
+    base_raw = Path(allowed_dir)
+    if base_raw.is_symlink():
+        raise PermissionError("Allowed stream directory must not be a symlink")
+    base = base_raw.resolve(strict=True)
+    if not base.is_dir():
+        raise NotADirectoryError("Allowed stream directory does not exist")
+    clean = sanitize_stream_filename(filename)
+    candidate = base / clean
+    if candidate.is_symlink():
+        raise PermissionError("Target file must not be a symlink")
+    if candidate.parent != base:
+        raise PermissionError("Target escapes allowed stream directory")
+    return base, candidate
+
+
+class NativeStreamSink:
+    """64-bit random-access temporary `.part` file writer with atomic finalize."""
+
+    def __init__(
+        self,
+        allowed_dir: str | Path,
+        filename: str,
+        transfer_id: str,
+        expected_size: int,
+    ) -> None:
+        if not isinstance(transfer_id, str) or not _TRANSFER_ID_RE.match(transfer_id):
+            raise ValueError("Invalid transfer_id")
+        if not isinstance(expected_size, int) or isinstance(expected_size, bool):
+            raise ValueError("Invalid expected_size")
+        if expected_size < 0 or expected_size > DIRECT_STREAM_MAX_BYTES:
+            raise ValueError("expected_size out of 0..2 TiB bounds")
+
+        self._base, self._target = _resolve_contained(allowed_dir, filename)
+        self._part = self._base / f".{self._target.name}.{transfer_id}.part"
+        if self._part.is_symlink():
+            raise PermissionError("Temporary part file must not be a symlink")
+
+        self.expected_size = expected_size
+        self._closed = False
+        self._aborted = False
+        mode = "r+b" if self._part.exists() else "w+b"
+        self._fh = open(self._part, mode)
+
+    @property
+    def target_path(self) -> Path:
+        return self._target
+
+    @property
+    def part_path(self) -> Path:
+        return self._part
+
+    def write(
+        self,
+        offset: int,
+        data: bytes,
+        expected_block_digest: str | None = None,
+    ) -> int:
+        if self._closed or self._aborted:
+            raise RuntimeError("Stream sink is closed")
+        if not isinstance(offset, int) or offset < 0:
+            raise ValueError("Invalid 64-bit offset")
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise TypeError("data must be bytes-like")
+        raw = bytes(data)
+        if len(raw) == 0 or len(raw) > DIRECT_STREAM_MAX_SLICE_BYTES:
+            raise ValueError("Slice length out of bounds")
+        if offset + len(raw) > self.expected_size:
+            raise ValueError("Write exceeds expected file size")
+        if offset == 0 and is_blocked_magic(raw):
+            self.abort()
+            raise PermissionError("Blocked executable file signature")
+        if expected_block_digest is not None:
+            if not _HEX64_RE.match(expected_block_digest) or hash_stream_block(raw) != expected_block_digest:
+                self.abort()
+                raise ValueError("Block SHA-256 digest mismatch")
+
+        self._fh.seek(offset)
+        written = self._fh.write(raw)
+        return written
+
+    def finalize(self) -> Path:
+        if self._closed or self._aborted:
+            raise RuntimeError("Stream sink cannot be finalized")
+        self._fh.flush()
+        if self.expected_size == 0:
+            self._fh.truncate(0)
+        else:
+            actual_end = os.fstat(self._fh.fileno()).st_size
+            if actual_end != self.expected_size:
+                raise ValueError(f"Incomplete stream file: {actual_end} != {self.expected_size}")
+        os.fsync(self._fh.fileno())
+        self._fh.close()
+        self._closed = True
+        if self._target.is_symlink() or self._part.is_symlink():
+            self._unlink_part()
+            raise PermissionError("Refusing to overwrite symlink on finalize")
+        os.replace(self._part, self._target)
+        return self._target
+
+    def abort(self) -> None:
+        if self._aborted:
+            return
+        self._aborted = True
+        try:
+            if not self._fh.closed:
+                self._fh.close()
+        finally:
+            self._unlink_part()
+
+    def _unlink_part(self) -> None:
+        try:
+            if self._part.exists() or self._part.is_symlink():
+                self._part.unlink()
+        except OSError:
+            pass
+
+
+class NativeStreamSource:
+    """Zero-copy 64-bit random-access reader for approved local files up to 2 TiB."""
+
+    def __init__(self, allowed_dir: str | Path, filename: str) -> None:
+        _, target = _resolve_contained(allowed_dir, filename)
+        flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+        fd = os.open(target, flags)
+        try:
+            st = os.fstat(fd)
+            if not stat.S_ISREG(st.st_mode):
+                raise PermissionError("Stream source must be a regular file")
+            size = st.st_size
+            if size > DIRECT_STREAM_MAX_BYTES:
+                raise ValueError("Source file exceeds 2 TiB limit")
+            self._fh = os.fdopen(fd, "rb")
+        except Exception:
+            os.close(fd)
+            raise
+
+        self._target = target
+        self.size = size
+        self._closed = False
+        if size > 0:
+            try:
+                head = self._fh.read(8)
+                if is_blocked_magic(head):
+                    raise PermissionError("Blocked executable file signature")
+            except Exception:
+                self.close()
+                raise
+
+    @property
+    def target_path(self) -> Path:
+        return self._target
+
+    def read_slice(self, offset: int, length: int) -> bytes:
+        if self._closed:
+            raise RuntimeError("Stream source is closed")
+        if type(offset) is not int or type(length) is not int:
+            raise ValueError("Invalid offset or length")
+        if offset < 0 or length < 0 or length > DIRECT_STREAM_MAX_SLICE_BYTES or offset + length > self.size:
+            raise ValueError("Slice out of bounds")
+        if length == 0:
+            return b""
+        if hasattr(os, "pread"):
+            data = os.pread(self._fh.fileno(), length, offset)
+        else:
+            self._fh.seek(offset)
+            data = self._fh.read(length)
+        if len(data) != length:
+            raise IOError("Short read from stream source")
+        return data
+
+    def close(self) -> None:
+        if self._closed:
+            return
+        self._closed = True
+        if not self._fh.closed:
+            self._fh.close()
+
+    def __enter__(self) -> NativeStreamSource:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()

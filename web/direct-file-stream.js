@@ -1,0 +1,784 @@
+// Tier 2 streaming large-file primitives (2 GiB in browsers, up to 2 TiB on
+// disk-backed/native sinks). Zero full-file RAM buffering: hashes and verifies
+// fixed blocks with WebCrypto SHA-256 into a domain-separated Merkle root,
+// streams directly from File/disk offsets to File System Access / OPFS / native
+// sinks, and uses 64-bit safe block/offset math throughout.
+import { isBlockedMagic } from './e2e-secondary.js';
+import { directFileTransaction } from './direct-file-db.js';
+
+export const DIRECT_STREAM_MAX_BYTES = 2 * 1024 * 1024 * 1024 * 1024; // 2 TiB (< Number.MAX_SAFE_INTEGER)
+export const DIRECT_STREAM_2GIB = 2 * 1024 * 1024 * 1024;
+export const DIRECT_STREAM_BLOCK_SMALL = 1024 * 1024; // 1 MiB blocks for <= 2 GiB
+export const DIRECT_STREAM_BLOCK_LARGE = 4 * 1024 * 1024; // 4 MiB blocks for > 2 GiB up to 2 TiB
+export const DIRECT_STREAM_FRAME_HEADER = 16;
+export const DIRECT_STREAM_MIN_PAYLOAD = 16368;
+export const DIRECT_STREAM_MAX_PAYLOAD = 262144 - DIRECT_STREAM_FRAME_HEADER; // 256 KiB SCTP frame ceiling
+const STREAM_MAGIC = 0x50584653; // PXFS
+const MANIFEST_MAGIC = 0x5058464d; // PXFM
+const LEAF_DOMAIN = 0x00;
+const NODE_DOMAIN = 0x01;
+const HEX64 = /^[a-f0-9]{64}$/;
+const encoder = new TextEncoder();
+export const DIRECT_STREAM_BUFFER_BYTES = 262144;
+export const DIRECT_STREAM_CURSOR_SCOPE_LIMIT = 4;
+export const DIRECT_STREAM_CURSOR_OWNER_LIMIT = 16;
+
+function toHex(buffer) {
+    return [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
+function fromHex(hex) {
+    if (typeof hex !== 'string' || !HEX64.test(hex)) throw Error('Invalid SHA-256 digest');
+    const out = new Uint8Array(32);
+    for (let i = 0; i < 32; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+    return out;
+}
+
+export function directStreamBlockSize(fileSize) {
+    if (!Number.isSafeInteger(fileSize) || fileSize < 0 || fileSize > DIRECT_STREAM_MAX_BYTES) {
+        throw Error('Invalid stream file size');
+    }
+    return fileSize > DIRECT_STREAM_2GIB ? DIRECT_STREAM_BLOCK_LARGE : DIRECT_STREAM_BLOCK_SMALL;
+}
+
+export function directStreamBlockCount(fileSize, blockSize = directStreamBlockSize(fileSize)) {
+    if (!Number.isSafeInteger(fileSize) || fileSize < 0 || fileSize > DIRECT_STREAM_MAX_BYTES
+        || !Number.isSafeInteger(blockSize) || blockSize < 1024 || blockSize > DIRECT_STREAM_BLOCK_LARGE) {
+        throw Error('Invalid stream block parameters');
+    }
+    return fileSize === 0 ? 0 : Math.ceil(fileSize / blockSize);
+}
+
+export function directStreamFramePayloadSize(maxMessageSize = 65536) {
+    const cap = Number.isSafeInteger(maxMessageSize) && maxMessageSize >= DIRECT_STREAM_MIN_PAYLOAD + DIRECT_STREAM_FRAME_HEADER
+        ? Math.min(maxMessageSize - DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD)
+        : DIRECT_STREAM_MIN_PAYLOAD;
+    return Math.max(DIRECT_STREAM_MIN_PAYLOAD, cap);
+}
+
+export function directStreamBlockOffset(blockIndex, blockSize) {
+    if (!Number.isSafeInteger(blockIndex) || blockIndex < 0 || !Number.isSafeInteger(blockSize) || blockSize < 1) {
+        throw Error('Invalid stream block index');
+    }
+    const offset = blockIndex * blockSize;
+    if (!Number.isSafeInteger(offset) || offset > DIRECT_STREAM_MAX_BYTES) throw Error('Stream offset out of bounds');
+    return offset;
+}
+
+export async function hashStreamBlock(bytes) {
+    const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    const tagged = new Uint8Array(1 + view.byteLength);
+    tagged[0] = LEAF_DOMAIN;
+    tagged.set(view, 1);
+    return toHex(await crypto.subtle.digest('SHA-256', tagged));
+}
+
+export async function computeMerkleRoot(blockDigests) {
+    if (!Array.isArray(blockDigests)) throw Error('Invalid block digest list');
+    if (blockDigests.length === 0) {
+        return toHex(await crypto.subtle.digest('SHA-256', new Uint8Array([LEAF_DOMAIN])));
+    }
+    let level = blockDigests.map(fromHex);
+    while (level.length > 1) {
+        const next = [];
+        for (let i = 0; i < level.length; i += 2) {
+            const left = level[i], right = i + 1 < level.length ? level[i + 1] : level[i];
+            const pair = new Uint8Array(1 + 64);
+            pair[0] = NODE_DOMAIN;
+            pair.set(left, 1);
+            pair.set(right, 33);
+            next.push(new Uint8Array(await crypto.subtle.digest('SHA-256', pair)));
+        }
+        level = next;
+    }
+    return toHex(level[0]);
+}
+
+/**
+ * Wrap a browser File/Blob as a zero-copy streaming source. Native/Tauri
+ * adapters implement the same { size, readSlice(offset, length) } contract.
+ */
+export function createFileStreamSource(file) {
+    if (!(file instanceof Blob) || !Number.isSafeInteger(file.size) || file.size > DIRECT_STREAM_MAX_BYTES) {
+        throw Error('Invalid stream file source');
+    }
+    return {
+        size: file.size,
+        async readSlice(offset, length) {
+            if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || length < 0 || offset + length > file.size) {
+                throw Error('Stream slice out of bounds');
+            }
+            return new Uint8Array(await file.slice(offset, offset + length).arrayBuffer());
+        },
+    };
+}
+
+/**
+ * Stream-hash a file source one block at a time (O(blockSize) RAM).
+ * Also checks blocked executable magic bytes on block 0.
+ */
+export async function hashFileStream(source, { blockSize = directStreamBlockSize(source.size), onProgress = () => {}, current = () => true } = {}) {
+    const reader = source instanceof Blob ? createFileStreamSource(source) : source;
+    if (!reader || typeof reader.readSlice !== 'function' || !Number.isSafeInteger(reader.size)
+        || reader.size < 0 || reader.size > DIRECT_STREAM_MAX_BYTES) {
+        throw Error('Invalid stream source');
+    }
+    const blockCount = directStreamBlockCount(reader.size, blockSize);
+    const blockDigests = [];
+    for (let index = 0; index < blockCount; index++) {
+        if (!current()) throw Error('Stream hashing cancelled');
+        const offset = directStreamBlockOffset(index, blockSize);
+        const length = Math.min(blockSize, reader.size - offset);
+        const bytes = await reader.readSlice(offset, length);
+        if (!current()) throw Error('Stream hashing cancelled');
+        if (bytes.byteLength !== length) throw Error('Unexpected stream slice length');
+        if (index === 0 && isBlockedMagic(bytes)) throw Object.assign(Error('Blocked file type'), { code: 'file_invalid' });
+        blockDigests.push(await hashStreamBlock(bytes));
+        onProgress({ blockIndex: index + 1, blockCount, bytes: offset + length, total: reader.size });
+    }
+    const rootDigest = await computeMerkleRoot(blockDigests);
+    return { size: reader.size, blockSize, blockCount, blockDigests, rootDigest };
+}
+
+/**
+ * Binary frame codec supporting 64-bit file sizes via (blockIndex, offsetInBlock)
+ * plus optional direct-path padding bytes (padLength) to obscure chunk boundaries
+ * without introducing relays.
+ * Header (16 bytes): [magic:4][blockIndex:4][offsetInBlock:4][payloadLength:4]
+ * Frame bytes: header + payload + optional zero/random padding up to maxFrameBytes.
+ */
+export function encodeStreamFrame(blockIndex, offsetInBlock, payload, { padToBytes = 0 } = {}) {
+    const view = payload instanceof Uint8Array ? payload : new Uint8Array(payload);
+    if (!Number.isSafeInteger(blockIndex) || blockIndex < 0 || blockIndex > 0xffffffff
+        || !Number.isSafeInteger(offsetInBlock) || offsetInBlock < 0 || offsetInBlock > 0xffffffff
+        || !view.byteLength || view.byteLength > DIRECT_STREAM_MAX_PAYLOAD) {
+        throw Error('Invalid stream frame');
+    }
+    const targetPayload = padToBytes > view.byteLength ? Math.min(padToBytes, DIRECT_STREAM_MAX_PAYLOAD) : view.byteLength;
+    const buffer = new ArrayBuffer(DIRECT_STREAM_FRAME_HEADER + targetPayload);
+    const header = new DataView(buffer);
+    header.setUint32(0, STREAM_MAGIC);
+    header.setUint32(4, blockIndex);
+    header.setUint32(8, offsetInBlock);
+    header.setUint32(12, view.byteLength);
+    new Uint8Array(buffer, DIRECT_STREAM_FRAME_HEADER, view.byteLength).set(view);
+    if (targetPayload > view.byteLength && typeof crypto !== 'undefined' && crypto.getRandomValues) {
+        const padLen = targetPayload - view.byteLength;
+        for (let off = 0; off < padLen; off += 65536) {
+            crypto.getRandomValues(new Uint8Array(buffer, DIRECT_STREAM_FRAME_HEADER + view.byteLength + off, Math.min(65536, padLen - off)));
+        }
+    }
+    return buffer;
+}
+
+export function decodeStreamFrame(value) {
+    if (!(value instanceof ArrayBuffer) || value.byteLength <= DIRECT_STREAM_FRAME_HEADER
+        || value.byteLength > DIRECT_STREAM_FRAME_HEADER + DIRECT_STREAM_MAX_PAYLOAD) return null;
+    const header = new DataView(value);
+    if (header.getUint32(0) !== STREAM_MAGIC) return null;
+    const payloadLength = header.getUint32(12);
+    if (payloadLength < 1 || payloadLength > value.byteLength - DIRECT_STREAM_FRAME_HEADER) return null;
+    return {
+        blockIndex: header.getUint32(4),
+        offsetInBlock: header.getUint32(8),
+        bytes: new Uint8Array(value, DIRECT_STREAM_FRAME_HEADER, payloadLength).slice(),
+    };
+}
+
+/**
+ * Check browser storage headroom before accepting an OPFS-backed stream.
+ * User-chosen FileSystemFileHandle targets write directly to OS disk and bypass
+ * browser origin quota limits.
+ */
+export async function checkStreamStorageHeadroom(expectedSize, { storage = globalThis.navigator?.storage, safetyMarginBytes = 64 * 1024 * 1024 } = {}) {
+    if (!Number.isSafeInteger(expectedSize) || expectedSize < 0 || expectedSize > DIRECT_STREAM_MAX_BYTES) {
+        return { ok: false, reason: 'file_invalid' };
+    }
+    if (!storage || typeof storage.estimate !== 'function') return { ok: true, available: null };
+    try {
+        const { quota, usage } = await storage.estimate();
+        if (!Number.isFinite(quota) || !Number.isFinite(usage)) return { ok: true, available: null };
+        const available = Math.max(0, quota - usage);
+        return available >= expectedSize + safetyMarginBytes
+            ? { ok: true, available }
+            : { ok: false, reason: 'storage_quota_exceeded', available };
+    } catch {
+        return { ok: true, available: null };
+    }
+}
+
+/**
+ * Create a streaming disk sink from a FileSystemFileHandle (showSaveFilePicker
+ * or OPFS) or a native/custom { write(offset, bytes), close(), abort() } sink.
+ */
+export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null } = {}) {
+    if (customSink) {
+        if (typeof customSink.write !== 'function' || typeof customSink.close !== 'function') throw Error('Invalid custom stream sink');
+        return customSink;
+    }
+    let targetHandle = handle;
+    let isOpfs = false;
+    if (!targetHandle) {
+        const headroom = await checkStreamStorageHeadroom(Math.max(0, expectedSize - startOffset), { storage });
+        if (!headroom.ok) throw Object.assign(Error('Insufficient browser storage'), { code: headroom.reason });
+        const dir = opfsRoot || (storage && typeof storage.getDirectory === 'function' ? await storage.getDirectory() : null);
+        if (!dir || typeof dir.getFileHandle !== 'function' || !fileName) {
+            throw Object.assign(Error('Disk streaming unavailable'), { code: 'stream_sink_unavailable' });
+        }
+        targetHandle = await dir.getFileHandle(fileName, { create: true });
+        isOpfs = true;
+    }
+    let writable = await targetHandle.createWritable({ keepExistingData: startOffset > 0 });
+    return {
+        isOpfs,
+        handle: targetHandle,
+        async write(offset, bytes) {
+            await writable.seek(offset);
+            await writable.write(bytes);
+        },
+        async close() { await writable.close(); },
+        // Commits written blocks so a later session can verify and reuse them.
+        async checkpoint() {
+            await writable.close();
+            writable = await targetHandle.createWritable({ keepExistingData: true });
+        },
+        // Commits written blocks and releases the writer without finishing the file.
+        async suspend() { await writable.close(); },
+        async committed() { return typeof targetHandle.getFile === 'function' ? targetHandle.getFile() : null; },
+        async abort() {
+            try { await writable.abort(); } catch { /* Already closed. */ }
+            if (isOpfs && opfsRoot && fileName && typeof opfsRoot.removeEntry === 'function') {
+                try { await opfsRoot.removeEntry(fileName); } catch { /* Best-effort cleanup. */ }
+            }
+        },
+    };
+}
+
+/**
+ * Count leading blocks of a stored partial file that match the authenticated
+ * block digests, up to `upTo`. A resume cursor is trusted only this far, so
+ * blocks that never reached disk are transferred again.
+ */
+export async function verifiedStreamPrefix({ source, file, blockDigests, upTo = file?.blockCount, current = () => true }) {
+    const reader = source instanceof Blob ? createFileStreamSource(source) : source;
+    if (!reader || typeof reader.readSlice !== 'function' || !Number.isSafeInteger(reader.size)
+        || !file || !Array.isArray(blockDigests) || blockDigests.length !== file.blockCount) return 0;
+    const limit = Math.min(Number.isSafeInteger(upTo) ? Math.max(0, upTo) : 0, file.blockCount);
+    let verified = 0;
+    for (; verified < limit; verified++) {
+        if (!current()) return 0;
+        const offset = directStreamBlockOffset(verified, file.blockSize);
+        const length = Math.min(file.blockSize, file.size - offset);
+        if (offset + length > reader.size) break;
+        const bytes = await reader.readSlice(offset, length);
+        if (bytes.byteLength !== length || await hashStreamBlock(bytes) !== blockDigests[verified]) break;
+    }
+    return current() ? verified : 0;
+}
+
+/**
+ * Streaming receiver: buffers at most ONE block (1 MiB or 4 MiB) in RAM,
+ * verifies its SHA-256 digest against the authenticated block digest list,
+ * writes the verified block to the disk sink, and advances the compact resume
+ * cursor. Never holds the full file in memory.
+ */
+export function createStreamReceiver({ size, blockSize = directStreamBlockSize(size), rootDigest, blockDigests, sink, startBlock = 0, onBlockVerified = () => {} }) {
+    const blockCount = directStreamBlockCount(size, blockSize);
+    if (!Array.isArray(blockDigests) || blockDigests.length !== blockCount || !HEX64.test(rootDigest || '')
+        || !Number.isSafeInteger(startBlock) || startBlock < 0 || startBlock > blockCount
+        || !sink || typeof sink.write !== 'function' || typeof sink.close !== 'function') {
+        throw Error('Invalid stream receiver');
+    }
+    let currentBlock = startBlock;
+    let blockBuffer = null;
+    let blockFilled = 0;
+    let finished = false;
+    let aborted = false;
+
+    function expectedBlockLength(index) {
+        const offset = directStreamBlockOffset(index, blockSize);
+        return Math.min(blockSize, size - offset);
+    }
+
+    async function pushFrame(rawFrame) {
+        if (finished || aborted) throw Error('Stream receiver closed');
+        const frame = decodeStreamFrame(rawFrame);
+        if (!frame || frame.blockIndex !== currentBlock || currentBlock >= blockCount) {
+            aborted = true; blockBuffer = null; throw Error('Unexpected stream frame');
+        }
+        const need = expectedBlockLength(currentBlock);
+        if (!blockBuffer) { blockBuffer = new Uint8Array(need); blockFilled = 0; }
+        if (frame.offsetInBlock !== blockFilled || blockFilled + frame.bytes.byteLength > need) {
+            aborted = true; blockBuffer = null; throw Error('Out-of-order stream frame');
+        }
+        blockBuffer.set(frame.bytes, blockFilled);
+        blockFilled += frame.bytes.byteLength;
+        if (blockFilled < need) return { blockVerified: false, blockIndex: currentBlock, bytes: directStreamBlockOffset(currentBlock, blockSize) + blockFilled };
+
+        const completed = blockBuffer;
+        blockBuffer = null; blockFilled = 0;
+        if (currentBlock === 0 && isBlockedMagic(completed)) {
+            aborted = true; throw Object.assign(Error('Blocked file type'), { code: 'file_invalid' });
+        }
+        const actualDigest = await hashStreamBlock(completed);
+        if (actualDigest !== blockDigests[currentBlock]) {
+            aborted = true; throw Object.assign(Error('Block integrity mismatch'), { code: 'invalid_frame' });
+        }
+        const offset = directStreamBlockOffset(currentBlock, blockSize);
+        await sink.write(offset, completed);
+        currentBlock++;
+        const totalBytes = Math.min(size, offset + completed.byteLength);
+        onBlockVerified({ nextBlock: currentBlock, blockCount, bytes: totalBytes, total: size });
+        return { blockVerified: true, blockIndex: currentBlock - 1, nextBlock: currentBlock, bytes: totalBytes };
+    }
+
+    async function finalize() {
+        if (finished || aborted || currentBlock !== blockCount || blockBuffer !== null) {
+            throw Error('Stream incomplete');
+        }
+        const computedRoot = await computeMerkleRoot(blockDigests);
+        if (computedRoot !== rootDigest) {
+            aborted = true; throw Object.assign(Error('Merkle root mismatch'), { code: 'invalid_frame' });
+        }
+        await sink.close();
+        finished = true;
+        return { verified: true, size, rootDigest, blockCount };
+    }
+
+    async function abort() {
+        aborted = true; blockBuffer = null;
+        if (typeof sink.abort === 'function') await sink.abort();
+    }
+
+    return { pushFrame, finalize, abort, cursor: () => ({ nextBlock: currentBlock, blockCount, bytes: Math.min(size, currentBlock * blockSize) }) };
+}
+
+export function packBlockDigests(blockDigests) {
+    if (!Array.isArray(blockDigests)) throw Error('Invalid block digest list');
+    const packed = new Uint8Array(blockDigests.length * 32);
+    for (let i = 0; i < blockDigests.length; i++) packed.set(fromHex(blockDigests[i]), i * 32);
+    return packed;
+}
+
+export function unpackBlockDigests(packed) {
+    const view = packed instanceof Uint8Array ? packed : new Uint8Array(packed);
+    if (view.byteLength % 32 !== 0) throw Error('Invalid packed block digests');
+    const count = view.byteLength / 32, out = new Array(count);
+    for (let i = 0; i < count; i++) out[i] = toHex(view.subarray(i * 32, (i + 1) * 32));
+    return out;
+}
+
+export function encodeStreamManifestFrame(sliceOffset, totalBytes, sliceBytes) {
+    const view = sliceBytes instanceof Uint8Array ? sliceBytes : new Uint8Array(sliceBytes);
+    if (!Number.isSafeInteger(sliceOffset) || sliceOffset < 0 || !Number.isSafeInteger(totalBytes) || totalBytes < 0
+        || totalBytes % 32 !== 0 || sliceOffset + view.byteLength > totalBytes || view.byteLength > DIRECT_STREAM_MAX_PAYLOAD
+        || (totalBytes > 0 && !view.byteLength)) {
+        throw Error('Invalid stream manifest frame');
+    }
+    const buffer = new ArrayBuffer(DIRECT_STREAM_FRAME_HEADER + view.byteLength);
+    const header = new DataView(buffer);
+    header.setUint32(0, MANIFEST_MAGIC);
+    header.setUint32(4, sliceOffset);
+    header.setUint32(8, totalBytes);
+    header.setUint32(12, view.byteLength);
+    if (view.byteLength) new Uint8Array(buffer, DIRECT_STREAM_FRAME_HEADER).set(view);
+    return buffer;
+}
+
+export function decodeStreamManifestFrame(value) {
+    if (!(value instanceof ArrayBuffer) || value.byteLength < DIRECT_STREAM_FRAME_HEADER
+        || value.byteLength > DIRECT_STREAM_FRAME_HEADER + DIRECT_STREAM_MAX_PAYLOAD) return null;
+    const header = new DataView(value);
+    if (header.getUint32(0) !== MANIFEST_MAGIC) return null;
+    const sliceOffset = header.getUint32(4), totalBytes = header.getUint32(8), payloadLength = header.getUint32(12);
+    if (totalBytes % 32 !== 0 || payloadLength !== value.byteLength - DIRECT_STREAM_FRAME_HEADER
+        || sliceOffset + payloadLength > totalBytes || (totalBytes > 0 && payloadLength < 1)) return null;
+    return { sliceOffset, totalBytes, bytes: new Uint8Array(value, DIRECT_STREAM_FRAME_HEADER, payloadLength).slice() };
+}
+
+export function encodeStreamEnd({ transferId, sessionId, size, rootDigest, blockCount }) {
+    if (typeof transferId !== 'string' || !transferId || typeof sessionId !== 'string' || !sessionId
+        || !Number.isSafeInteger(size) || size < 0 || size > DIRECT_STREAM_MAX_BYTES
+        || !HEX64.test(rootDigest || '') || !Number.isSafeInteger(blockCount) || blockCount < 0) {
+        throw Error('Invalid stream end');
+    }
+    return JSON.stringify({ v: 4, kind: 'stream-end', transferId, sessionId, size, rootDigest, blockCount });
+}
+
+export function validStreamEnd(raw, expected) {
+    if (typeof raw !== 'string' || raw.length > 512 || encoder.encode(raw).length > 512) return false;
+    try {
+        const parsed = JSON.parse(raw);
+        return parsed?.v === 4 && parsed.kind === 'stream-end'
+            && parsed.transferId === expected.transferId && parsed.sessionId === expected.sessionId
+            && parsed.size === expected.size && parsed.rootDigest === expected.rootDigest
+            && parsed.blockCount === expected.blockCount;
+    } catch { return false; }
+}
+
+function waitChannelCapacity(channel, bytesNeeded, bufferLimit, current) {
+    if (!current() || channel?.readyState !== 'open') return Promise.resolve(false);
+    if ((channel.bufferedAmount || 0) + bytesNeeded <= bufferLimit) return Promise.resolve(true);
+    return new Promise(resolve => {
+        const low = () => { if ((channel.bufferedAmount || 0) + bytesNeeded <= bufferLimit) finish(true); };
+        const closed = () => finish(false);
+        const finish = ok => {
+            channel.removeEventListener?.('bufferedamountlow', low);
+            channel.removeEventListener?.('close', closed);
+            channel.removeEventListener?.('error', closed);
+            resolve(ok && current() && channel.readyState === 'open');
+        };
+        channel.addEventListener?.('bufferedamountlow', low);
+        channel.addEventListener?.('close', closed);
+        channel.addEventListener?.('error', closed);
+        low();
+    });
+}
+
+/**
+ * R553-01 Sender pump: streams packed block-digest manifest frames followed by
+ * block slices from startBlock..blockCount-1 over an ordered WebRTC DataChannel
+ * with bounded bufferedAmount backpressure and optional final-frame padding.
+ */
+export async function pumpDirectStream({
+    source, manifest, transferId, sessionId, channel,
+    startBlock = 0, sendManifest = startBlock === 0,
+    maxMessageSize = 65536, bufferLimit = DIRECT_STREAM_BUFFER_BYTES,
+    padFinalFrame = false, current = () => true, onProgress = () => {},
+}) {
+    const reader = source instanceof Blob ? createFileStreamSource(source) : source;
+    const payloadCap = directStreamFramePayloadSize(maxMessageSize);
+    const { size, blockSize, blockCount, rootDigest, blockDigests } = manifest;
+    if (!reader || reader.size !== size || blockCount !== directStreamBlockCount(size, blockSize)
+        || !Array.isArray(blockDigests) || blockDigests.length !== blockCount) {
+        throw Error('Invalid stream pump parameters');
+    }
+    if (sendManifest) {
+        const packed = packBlockDigests(blockDigests);
+        if (packed.byteLength === 0) {
+            const frame = encodeStreamManifestFrame(0, 0, new Uint8Array(0));
+            if (!await waitChannelCapacity(channel, frame.byteLength, bufferLimit, current)) return false;
+            channel.send(frame);
+        } else {
+            for (let off = 0; off < packed.byteLength; off += payloadCap) {
+                const slice = packed.subarray(off, Math.min(off + payloadCap, packed.byteLength));
+                const frame = encodeStreamManifestFrame(off, packed.byteLength, slice);
+                if (!await waitChannelCapacity(channel, frame.byteLength, bufferLimit, current)) return false;
+                channel.send(frame);
+            }
+        }
+    }
+    for (let b = startBlock; b < blockCount; b++) {
+        if (!current()) return false;
+        const blockStart = directStreamBlockOffset(b, blockSize);
+        const blockLen = Math.min(blockSize, size - blockStart);
+        for (let offInBlock = 0; offInBlock < blockLen; offInBlock += payloadCap) {
+            const chunkLen = Math.min(payloadCap, blockLen - offInBlock);
+            const slice = await reader.readSlice(blockStart + offInBlock, chunkLen);
+            if (!current()) return false;
+            const isFinal = b === blockCount - 1 && offInBlock + chunkLen === blockLen;
+            const padToBytes = padFinalFrame && isFinal ? payloadCap : 0;
+            const frame = encodeStreamFrame(b, offInBlock, slice, { padToBytes });
+            if (!await waitChannelCapacity(channel, frame.byteLength, bufferLimit, current)) return false;
+            channel.send(frame);
+            onProgress({ blockIndex: b, bytes: blockStart + offInBlock + chunkLen, total: size });
+        }
+    }
+    const endText = encodeStreamEnd({ transferId, sessionId, size, rootDigest, blockCount });
+    if (!await waitChannelCapacity(channel, encoder.encode(endText).byteLength, bufferLimit, current)) return false;
+    channel.send(endText);
+    return true;
+}
+
+/**
+ * R553-01 Recipient consumer: serializes incoming manifest, block, and end frames,
+ * verifies the block-digest manifest against rootDigest BEFORE accepting data,
+ * verifies every block before writing to disk, and updates the compact cursor store.
+ */
+export function createDirectStreamConsumer({
+    offer, sessionId, sink, cursorStore = null, self = null,
+    initialDigests = null, startBlock = 0, current = () => true, onProgress = () => {}, onComplete = () => {}, onError = () => {},
+    afterBlock = null,
+}) {
+    const file = offer?.file;
+    if (!file || typeof offer.transferId !== 'string' || typeof sessionId !== 'string') throw Error('Invalid stream consumer');
+    const expectedTotalManifestBytes = file.blockCount * 32;
+    let blockDigests = Array.isArray(initialDigests) && initialDigests.length === file.blockCount ? initialDigests : null;
+    let manifestBuf = blockDigests ? null : new Uint8Array(expectedTotalManifestBytes);
+    let manifestFilled = 0;
+    let receiver = null;
+    let chain = Promise.resolve();
+    let failed = false;
+    let completed = false;
+    // A resumed recipient already holds verified digests; a sender may still
+    // repeat the manifest, which must match them byte for byte.
+    let knownPacked = null;
+    let repeatOpen = !!blockDigests;
+
+    function ensureReceiver() {
+        if (!receiver) {
+            receiver = createStreamReceiver({
+                size: file.size, blockSize: file.blockSize, rootDigest: file.rootDigest,
+                blockDigests, sink, startBlock,
+                onBlockVerified: info => onProgress(info),
+            });
+        }
+        return receiver;
+    }
+
+    async function handleFrame(raw) {
+        if (failed || completed || !current()) return false;
+        if (typeof raw === 'string') {
+            if (!blockDigests) throw Object.assign(Error('Missing stream manifest'), { code: 'invalid_frame' });
+            const rec = ensureReceiver();
+            if (!validStreamEnd(raw, { transferId: offer.transferId, sessionId, size: file.size, rootDigest: file.rootDigest, blockCount: file.blockCount })) {
+                throw Object.assign(Error('Invalid stream end frame'), { code: 'invalid_frame' });
+            }
+            const result = await rec.finalize();
+            if (cursorStore && self) await cursorStore.complete({ offer, self, sessionId, current });
+            completed = true;
+            onComplete(result);
+            return true;
+        }
+        if (!blockDigests) {
+            const mf = decodeStreamManifestFrame(raw);
+            if (!mf || mf.totalBytes !== expectedTotalManifestBytes || mf.sliceOffset !== manifestFilled) {
+                throw Object.assign(Error('Invalid stream manifest sequence'), { code: 'invalid_frame' });
+            }
+            if (mf.bytes.byteLength) manifestBuf.set(mf.bytes, manifestFilled);
+            manifestFilled += mf.bytes.byteLength;
+            if (manifestFilled < expectedTotalManifestBytes) return true;
+            const unpacked = unpackBlockDigests(manifestBuf);
+            const verifiedRoot = await computeMerkleRoot(unpacked);
+            if (verifiedRoot !== file.rootDigest) {
+                manifestBuf = null;
+                throw Object.assign(Error('Stream manifest root mismatch'), { code: 'invalid_frame' });
+            }
+            blockDigests = unpacked;
+            const packed = manifestBuf;
+            manifestBuf = null;
+            if (cursorStore && self) await cursorStore.setManifest({ offer, self, sessionId, packedDigests: packed, current });
+            ensureReceiver();
+            return true;
+        }
+        if (repeatOpen) {
+            const mf = decodeStreamManifestFrame(raw);
+            if (mf) {
+                knownPacked ||= packBlockDigests(blockDigests);
+                if (mf.totalBytes !== expectedTotalManifestBytes || mf.sliceOffset !== manifestFilled
+                    || mf.bytes.some((byte, i) => byte !== knownPacked[mf.sliceOffset + i])) {
+                    throw Object.assign(Error('Stream manifest changed'), { code: 'invalid_frame' });
+                }
+                manifestFilled += mf.bytes.byteLength;
+                return true;
+            }
+            if (manifestFilled !== 0 && manifestFilled !== expectedTotalManifestBytes) {
+                throw Object.assign(Error('Incomplete repeated manifest'), { code: 'invalid_frame' });
+            }
+            repeatOpen = false; knownPacked = null;
+        }
+        const rec = ensureReceiver();
+        const step = await rec.pushFrame(raw);
+        if (step.blockVerified && cursorStore && self) {
+            await cursorStore.advance({ offer, self, sessionId, nextBlock: step.nextBlock, current });
+        }
+        if (step.blockVerified && afterBlock) await afterBlock({ nextBlock: step.nextBlock, bytes: step.bytes });
+        return true;
+    }
+
+    function push(raw) {
+        const job = chain.then(() => handleFrame(raw)).catch(async err => {
+            if (!failed) {
+                failed = true;
+                if (receiver) await receiver.abort().catch(() => {});
+                else if (typeof sink.abort === 'function') await sink.abort().catch(() => {});
+                onError(err?.code || 'invalid_frame');
+            }
+            return false;
+        });
+        chain = job;
+        return job;
+    }
+
+    return {
+        push,
+        cursor: () => receiver ? receiver.cursor() : { nextBlock: startBlock, blockCount: file.blockCount, bytes: Math.min(file.size, startBlock * file.blockSize) },
+        abort: async () => { failed = true; if (receiver) await receiver.abort(); else if (typeof sink.abort === 'function') await sink.abort(); },
+    };
+}
+
+/**
+ * R553-02 Compact IndexedDB stream cursor store under existing DB schema v6.
+ * Stores only cursor progress and verified packed 32-byte block hashes — never
+ * raw file bytes. Isolated from v1 inline checkpoints via distinct v4 owner/scope.
+ */
+export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {}) {
+    const run = (mode, work, current) => directFileTransaction(dbApi, 'checkpoints', mode, work, current);
+    const ownerFor = self => JSON.stringify(['proxion-direct-file-stream-cursors-v4', self.webId, self.deviceId]);
+    const scopeFor = (self, peer) => JSON.stringify(['proxion-direct-file-stream-v4', self.webId, self.deviceId, peer.webId, peer.deviceId]);
+    // Room cursors bind to the original offering device, not the serving one,
+    // so progress survives failover to a consenting alternate source.
+    const roomScopeFor = (self, roomId, from) => JSON.stringify(['proxion-room-direct-file-stream-v1', self.webId, self.deviceId, roomId, from.webId, from.deviceId]);
+    const keyFor = (scope, transferId) => JSON.stringify([scope, transferId]);
+
+    function bind(offer, self) {
+        if (!offer?.file || typeof offer.transferId !== 'string' || !self?.webId || !self?.deviceId) {
+            throw Error('Invalid stream cursor binding');
+        }
+        const isRoom = typeof offer.roomId === 'string';
+        if (isRoom && (!offer.roomId || !offer.from?.webId || !offer.from?.deviceId)) throw Error('Invalid stream cursor binding');
+        const scope = isRoom
+            ? roomScopeFor(self, offer.roomId, offer.from)
+            : scopeFor(self, offer.from?.webId === self.webId ? offer.to : offer.from);
+        return { key: keyFor(scope, offer.transferId), scope, owner: ownerFor(self), transferId: offer.transferId, file: offer.file };
+    }
+
+    async function begin({ offer, self, sessionId, sinkMode = 'opfs', fileName = null, packedDigests = null, current = () => true }) {
+        const b = bind(offer, self);
+        if (packedDigests) {
+            const unpacked = unpackBlockDigests(packedDigests);
+            if (unpacked.length !== b.file.blockCount || await computeMerkleRoot(unpacked) !== b.file.rootDigest) {
+                throw Error('Invalid initial stream manifest');
+            }
+        }
+        return run('readwrite', (store, done, fail) => {
+            const ownerReq = store.index('owner').getAll(b.owner);
+            const scopeReq = store.index('scope').getAll(b.scope);
+            let left = 2;
+            const check = () => {
+                if (--left) return;
+                try {
+                    const existing = scopeReq.result.find(r => r.key === b.key);
+                    if (!existing) {
+                        if (scopeReq.result.length >= DIRECT_STREAM_CURSOR_SCOPE_LIMIT || ownerReq.result.length >= DIRECT_STREAM_CURSOR_OWNER_LIMIT) {
+                            throw Object.assign(Error('Stream cursor limit reached'), { code: 'checkpoint_full' });
+                        }
+                    }
+                    const row = existing || {
+                        key: b.key, scope: b.scope, owner: b.owner, transferId: b.transferId, sessionId,
+                        size: b.file.size, blockSize: b.file.blockSize, blockCount: b.file.blockCount,
+                        rootDigest: b.file.rootDigest, nextBlock: 0, completed: false,
+                        sinkMode, fileName: fileName || b.file.name,
+                        packedDigests: packedDigests ? new Uint8Array(packedDigests) : null,
+                    };
+                    store.put(row);
+                    done(row);
+                } catch (err) { fail(err); }
+            };
+            ownerReq.onsuccess = check; scopeReq.onsuccess = check;
+        }, current);
+    }
+
+    async function setManifest({ offer, self, sessionId, packedDigests, current = () => true }) {
+        const b = bind(offer, self);
+        const bytes = packedDigests instanceof Uint8Array ? packedDigests : new Uint8Array(packedDigests);
+        const unpacked = unpackBlockDigests(bytes);
+        if (unpacked.length !== b.file.blockCount || await computeMerkleRoot(unpacked) !== b.file.rootDigest) {
+            throw Object.assign(Error('Stream cursor manifest mismatch'), { code: 'invalid_frame' });
+        }
+        return run('readwrite', (store, done, fail) => {
+            const req = store.get(b.key);
+            req.onsuccess = () => {
+                const row = req.result;
+                if (!row || row.sessionId !== sessionId || row.rootDigest !== b.file.rootDigest) { fail(Error('Stream cursor missing')); return; }
+                const updated = { ...row, packedDigests: new Uint8Array(bytes) };
+                store.put(updated); done(updated);
+            };
+        }, current);
+    }
+
+    async function advance({ offer, self, sessionId, nextBlock, current = () => true }) {
+        const b = bind(offer, self);
+        if (!Number.isSafeInteger(nextBlock) || nextBlock < 0 || nextBlock > b.file.blockCount) throw Error('Invalid stream cursor block');
+        return run('readwrite', (store, done, fail) => {
+            const req = store.get(b.key);
+            req.onsuccess = () => {
+                const row = req.result;
+                if (!row || row.sessionId !== sessionId || nextBlock < row.nextBlock) { fail(Error('Stream cursor regression')); return; }
+                const updated = { ...row, nextBlock };
+                store.put(updated); done(updated);
+            };
+        }, current);
+    }
+
+    // Rebinds an existing cursor to a new download session. `nextBlock` may only
+    // lower the cursor (to the prefix actually verified on disk).
+    async function resume({ offer, self, sessionId, nextBlock, current = () => true }) {
+        const b = bind(offer, self);
+        if (typeof sessionId !== 'string' || !sessionId || !Number.isSafeInteger(nextBlock) || nextBlock < 0) throw Error('Invalid stream cursor resume');
+        return run('readwrite', (store, done, fail) => {
+            const req = store.get(b.key);
+            req.onsuccess = () => {
+                const row = req.result;
+                if (!row || row.completed || row.rootDigest !== b.file.rootDigest || nextBlock > row.nextBlock
+                    || (nextBlock > 0 && !row.packedDigests)) { fail(Error('Stream cursor missing')); return; }
+                const updated = { ...row, sessionId, nextBlock };
+                store.put(updated); done(updated);
+            };
+        }, current);
+    }
+
+    async function complete({ offer, self, sessionId, current = () => true }) {
+        const b = bind(offer, self);
+        return run('readwrite', (store, done, fail) => {
+            const req = store.get(b.key);
+            req.onsuccess = () => {
+                const row = req.result;
+                if (!row || row.sessionId !== sessionId) { fail(Error('Stream cursor missing')); return; }
+                const updated = { ...row, nextBlock: b.file.blockCount, completed: true };
+                store.put(updated); done(updated);
+            };
+        }, current);
+    }
+
+    async function load({ offer, self, current = () => true }) {
+        const b = bind(offer, self);
+        const row = await run('readonly', (store, done) => {
+            const req = store.get(b.key); req.onsuccess = () => done(req.result || null);
+        }, current);
+        if (!row) return null;
+        if (row.rootDigest !== b.file.rootDigest || row.size !== b.file.size || row.blockSize !== b.file.blockSize
+            || row.blockCount !== b.file.blockCount || !Number.isSafeInteger(row.nextBlock)
+            || row.nextBlock < 0 || row.nextBlock > b.file.blockCount) {
+            throw Object.assign(Error('Stream cursor corrupt'), { code: 'checkpoint_corrupt' });
+        }
+        let blockDigests = null;
+        if (row.packedDigests) {
+            blockDigests = unpackBlockDigests(row.packedDigests);
+            if (blockDigests.length !== b.file.blockCount || await computeMerkleRoot(blockDigests) !== b.file.rootDigest) {
+                throw Object.assign(Error('Stream cursor digests corrupt'), { code: 'checkpoint_corrupt' });
+            }
+        }
+        return { ...row, blockDigests, bytes: Math.min(row.size, row.nextBlock * row.blockSize) };
+    }
+
+    async function drop({ offer, self, current = () => true }) {
+        const b = bind(offer, self);
+        return run('readwrite', (store, done) => { store.delete(b.key); done(true); }, current);
+    }
+
+    return { begin, setManifest, advance, resume, complete, load, drop };
+}
+
+/**
+ * Adapter bridging a Tauri/local-gateway native 64-bit stream sink (stream_sink.py)
+ * into createDiskStreamSink({ customSink }) without buffering in IndexedDB or RAM.
+ */
+export function createGatewayStreamSink({ transferId, fileName, expectedSize, writeChunk, finalizeSink, abortSink }) {
+    if (typeof writeChunk !== 'function' || typeof finalizeSink !== 'function') {
+        throw Error('Invalid gateway stream sink bridge');
+    }
+    return {
+        isOpfs: false,
+        isNative: true,
+        async write(offset, bytes) {
+            await writeChunk({ transferId, fileName, expectedSize, offset, bytes });
+        },
+        async close() {
+            await finalizeSink({ transferId, fileName, expectedSize });
+        },
+        async abort() {
+            if (typeof abortSink === 'function') await abortSink({ transferId, fileName });
+        },
+    };
+}

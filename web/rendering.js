@@ -23,6 +23,7 @@
 import { didIdTag, dmFallbackName, escHtml, presenceLabel, webidColor, avatarInitial, renderMarkdown, expireLabel as _expireLabel, b64attr, formatFileSize, gatewayUrl } from './util.js';
 import { parsePoll } from './polls.js';
 import { parseRoomAttachment } from './room-attachments.js';
+import { parseRoomDirectOffer } from './room-direct-file.js';
 import { parseDmAttachment } from './dm-attachments.js';
 import { isDmPeerWebId } from './webdm.js';
 import { applyRoomEmoji, getRoomEmoji } from './room-emoji.js';
@@ -94,7 +95,7 @@ export function replySnippet(parent) {
     if (parent.deleted) return t('msg.replyDeleted');
     // A parent this device could not open: the notice, never its ciphertext.
     if (parent.e2e === true || isUndecryptable(parent.content)) return t('e2e.undecryptable');
-    const asset = parseRoomAttachment(parent.content) || parseDmAttachment(parent.content);
+    const asset = parseRoomAttachment(parent.content) || parseRoomDirectOffer(parent.content)?.file || parseDmAttachment(parent.content);
     if (asset) return asset.kind === "voice" ? t("msg.replyVoice") : asset.name;
     const text = String(parent.content || "").replace(/\s+/g, " ").trim();
     if (text) return text.length > 200 ? text.slice(0, 200) + "…" : text;
@@ -586,6 +587,9 @@ export function createRendering({
             allMessages.push(msg);
             buf.ids.add(msg.message_id);
             buf.len = allMessages.length;
+        } else if (msg._refreshAttachment) {
+            const idx = allMessages.findIndex(item => item?.message_id === msg.message_id);
+            if (idx >= 0) allMessages[idx] = msg;
         }
         // Carry the client pod-partition timestamp across the server echo, so a later
         // edit/delete/seq addresses the day file the message was actually written to
@@ -594,12 +598,34 @@ export function createRendering({
         if (_prevPodTs && !msg.pod_ts) msg.pod_ts = _prevPodTs;
         messageMap[msg.message_id] = msg;
         const feed = document.getElementById("message-feed");
-        const rendered = !!document.getElementById(`msg-${msg.message_id}`);
+        const existingEl = document.getElementById(`msg-${msg.message_id}`);
+        const rendered = !!existingEl;
         const detached = _tailDetached(feed);
-        // Only append a new message (the newest in the buffer), and only while
-        // the rendered rows reach the bottom; a reader paged far up gets the
-        // scroll-to-bottom count instead.
-        if (detached && isNewToBuffer) {
+        if (rendered && msg._refreshAttachment && feed) {
+            const scrollTop = feed.scrollTop;
+            const activeEl = document.activeElement;
+            const hadFocus = !!activeEl && existingEl.contains(activeEl);
+            const focusSelector = activeEl?.dataset?.action ? `[data-action="${activeEl.dataset.action}"]`
+                : activeEl?.tagName === 'A' ? 'a[download], a'
+                : activeEl?.tagName === 'BUTTON' ? 'button' : null;
+            const prevSib = existingEl.previousElementSibling;
+            const prev = prevSib?.dataset?.messageId ? messageMap[prevSib.dataset.messageId] : null;
+            const nextSib = existingEl.nextSibling;
+            const parent = existingEl.parentNode;
+            existingEl.remove();
+            const frag = document.createDocumentFragment();
+            _renderMessageEl(msg, frag, prev);
+            const replacement = frag.firstElementChild;
+            if (replacement && parent) {
+                parent.insertBefore(replacement, nextSib);
+                feed.scrollTop = scrollTop;
+                if (hadFocus) {
+                    const target = (focusSelector && replacement.querySelector(focusSelector)) || replacement.querySelector('a, button') || replacement;
+                    if (target && !target.hasAttribute('tabindex') && target === replacement) target.tabIndex = -1;
+                    target?.focus?.();
+                }
+            }
+        } else if (detached && isNewToBuffer) {
             state._scrollBottomUnread++;
             _updateScrollBottomBtn();
         } else if (!rendered && !detached && (isNewToBuffer || allMessages.length <= RENDER_WINDOW)) {
@@ -759,12 +785,28 @@ export function createRendering({
             (selfPubHex && msg.from_pub_hex === selfPubHex);
 
         const asset = isPodRoom(activeView) ? parseRoomAttachment(msg.content) : null;
+        const roomOffer = isPodRoom(activeView) && !asset ? parseRoomDirectOffer(msg.content) : null;
         const dmAsset = ['local_dm', 'dm'].includes(activeView?.type)
             && isDmPeerWebId(activeView.peerWebid || activeView.peerDid || activeView.id) ? parseDmAttachment(msg.content) : null;
         const parsedAsset = asset || dmAsset;
         if (parsedAsset) {
             const prior = msg.file?._podHash === parsedAsset.sha256 ? msg.file : {};
             msg.file = { ...prior, filename: parsedAsset.name, mime_type: parsedAsset.mime, size: parsedAsset.size, spoiler: parsedAsset.spoiler === true, _podHash: parsedAsset.sha256, kind: parsedAsset.kind, durationMs: parsedAsset.durationMs };
+            renderedText = '';
+        } else if (roomOffer) {
+            const digest = roomOffer.mode === 'stream' ? roomOffer.file.rootDigest : roomOffer.file.digest;
+            const prior = msg.file?._roomDirectId === roomOffer.transferId ? msg.file : {};
+            msg.file = {
+                ...prior,
+                filename: roomOffer.file.name,
+                mime_type: roomOffer.file.mime,
+                size: roomOffer.file.size,
+                spoiler: roomOffer.file.spoiler === true,
+                _roomDirectId: roomOffer.transferId,
+                _podHash: digest,
+                kind: roomOffer.file.kind,
+                durationMs: roomOffer.file.durationMs,
+            };
             renderedText = '';
         }
         let fileHtml = "";
@@ -778,6 +820,13 @@ export function createRendering({
                 const attr = dmAsset ? `data-dm-asset="${msgIdEsc}"` : `data-room-asset="${msgIdEsc}"`;
                 const canLoad = dmAsset ? (msg.sender_verified || isOwn) : msg.sender_verified;
                 fileHtml = `<div class="attachment"><span class="attachment-name">${escHtml(parsedAsset.name)}</span> <button type="button" class="btn btn--sm" ${attr}${canLoad ? '' : ' disabled'}>${escHtml(t(msg.file.unavailable ? 'btn.retry' : 'roomMedia.load'))}</button></div>`;
+            } else if (roomOffer && !hasBytes) {
+                const offerIdEsc = escHtml(roomOffer.transferId);
+                const sizeLabel = formatFileSize(roomOffer.file.size);
+                const btnHtml = !isOwn
+                    ? ` <button type="button" class="btn btn--sm" data-room-direct-offer="${offerIdEsc}" data-msg-id="${msgIdEsc}"${msg.sender_verified ? '' : ' disabled'}>${escHtml(t(msg.file.unavailable ? 'btn.retry' : 'directFiles.download'))}</button>`
+                    : '';
+                fileHtml = `<div class="attachment" data-room-direct-card="${offerIdEsc}"><span class="attachment-name">${escHtml(roomOffer.file.name)}</span> <span class="text-secondary">${escHtml(sizeLabel)}</span>${btnHtml}</div>`;
             } else {
                 fileHtml = attachmentHtml(msg.file);
             }

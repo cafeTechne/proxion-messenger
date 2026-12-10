@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDirectFileSession, DIRECT_BUFFER_BYTES, DIRECT_CANDIDATE_LIMIT, DIRECT_SESSION_QUEUE_LIMIT } from './direct-file-session.js';
 import { DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
-import { directFileControl } from './direct-file-protocol.js';
+import { directFileControl, directFileConversation, directStreamManifest } from './direct-file-protocol.js';
+import { hashFileStream } from './direct-file-stream.js';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
 import { resumeFixture } from './scripts/direct-file-resume-fixtures.mjs';
 
@@ -418,5 +419,105 @@ describe('direct file session controller', () => {
         confirmed = true; expect(await h.session[kind]()).toBe(true);
         expect(h.session.snapshot().endPending).toBe(false); expect(publish).toHaveBeenCalledTimes(2);
         expect(publish.mock.calls[0][0]).toEqual(publish.mock.calls[1][0]); expect(h.pcs).toHaveLength(0);
+    });
+    it('classifies verified direct and relayed routes from selected candidate pair stats and ignores stale resolutions', async () => {
+        const h = await setup({ self: bob });
+        let resolveStats;
+        await h.session.accept();
+        h.pcs[0].getStats = () => new Promise(resolve => { resolveStats = resolve; });
+        await h.session.receive(h.inbound('signal', { signal: { kind: 'description', type: 'offer', sdp } }), alice);
+        const channel = new Channel(`proxion-direct-file-v1:${h.value.transferId}:${h.session.snapshot().sessionId}`);
+        h.pcs[0].ondatachannel({ channel }); channel.open();
+        expect(h.session.snapshot().route).toBe('unknown');
+        await wait(() => typeof resolveStats === 'function');
+        resolveStats(new Map([
+            ['t1', { id: 't1', type: 'transport', selectedCandidatePairId: 'p1' }],
+            ['p1', { id: 'p1', type: 'candidate-pair', localCandidateId: 'l1', remoteCandidateId: 'r1' }],
+            ['l1', { id: 'l1', type: 'local-candidate', candidateType: 'srflx' }],
+            ['r1', { id: 'r1', type: 'remote-candidate', candidateType: 'host' }],
+        ]));
+        await wait(() => h.session.snapshot().route === 'direct');
+        // Stale getStats promise resolving after cancellation must not mutate route.
+        let resolveStale;
+        h.pcs[0].getStats = () => new Promise(resolve => { resolveStale = resolve; });
+        h.pcs[0].iceConnectionState = 'completed'; h.pcs[0].oniceconnectionstatechange();
+        await wait(() => typeof resolveStale === 'function');
+        await h.session.cancel();
+        resolveStale(new Map([
+            ['p2', { id: 'p2', type: 'candidate-pair', selected: true, localCandidateId: 'l2', remoteCandidateId: 'r2' }],
+            ['l2', { id: 'l2', type: 'local-candidate', candidateType: 'relay' }],
+            ['r2', { id: 'r2', type: 'remote-candidate', candidateType: 'host' }],
+        ]));
+        await Promise.resolve();
+        expect(h.session.snapshot().route).toBe('unknown');
+    });
+    it('handles ICE connection failure distinctly and retains no receipt', async () => {
+        const h = await setup({ self: bob });
+        await h.recipient();
+        h.pcs[0].iceConnectionState = 'failed'; h.pcs[0].oniceconnectionstatechange();
+        expect(h.session.snapshot()).toMatchObject({ phase: 'failed', reason: 'connection_failed', route: 'unknown', received: false });
+        expect(h.commit).not.toHaveBeenCalled();
+    });
+    it('transfers a v4 stream-offer end-to-end over the shared session controller to a disk sink with zero Blob buffering', async () => {
+        const payload = new Uint8Array(1024 * 1024 + 12345);
+        for (let i = 0; i < payload.length; i++) payload[i] = (i * 29 + 3) & 0xff;
+        const blob = new Blob([payload], { type: 'application/zip' });
+        const hashed = await hashFileStream(blob);
+        const conv = await directFileConversation(alice, bob);
+        const streamOffer = directFileControl({
+            v: 4, kind: 'stream-offer', eventId: uuid(80), transferId: uuid(81),
+            conversationId: conv, from: alice, to: bob, createdAt: now, expiresAt: now + 3600000,
+            file: directStreamManifest({
+                name: 'dataset.zip', mime: 'application/zip', size: payload.length,
+                blockSize: hashed.blockSize, blockCount: hashed.blockCount, rootDigest: hashed.rootDigest,
+                kind: 'file', spoiler: false,
+            }),
+        }, { now });
+
+        const disk = new Uint8Array(payload.length);
+        let sinkClosed = false;
+        const sink = {
+            isOpfs: false,
+            write: vi.fn(async (offset, bytes) => { disk.set(bytes, offset); }),
+            close: vi.fn(async () => { sinkClosed = true; }),
+            abort: vi.fn(async () => {}),
+        };
+
+        const senderSide = await setup({
+            self: alice, offer: streamOffer,
+            loadStreamSource: async () => ({ source: blob, manifest: hashed }),
+        });
+        const recipientSide = await setup({
+            self: bob, offer: streamOffer,
+            openStreamSink: async () => sink,
+        });
+
+        expect(await senderSide.session.announce()).toBe(true);
+        expect(await recipientSide.session.accept()).toBe(true);
+        const acceptCtrl = recipientSide.publish.mock.calls.find(([c]) => c.kind === 'stream-accept')[0];
+        expect(await senderSide.session.receive(acceptCtrl, bob)).toBe(true);
+
+        const sdpOffer = senderSide.publish.mock.calls.find(([c]) => c.kind === 'stream-signal')[0];
+        expect(await recipientSide.session.receive(sdpOffer, alice)).toBe(true);
+        const sdpAnswer = recipientSide.publish.mock.calls.find(([c]) => c.kind === 'stream-signal')[0];
+        expect(await senderSide.session.receive(sdpAnswer, bob)).toBe(true);
+
+        // Pipe sender's v4 DataChannel frames directly into recipient's v4 DataChannel!
+        const recvChannel = new Channel(senderSide.pcs[0].channel.label, { protocol: 'proxion-direct-file-v4' });
+        recipientSide.pcs[0].ondatachannel({ channel: recvChannel });
+        recvChannel.open();
+        senderSide.pcs[0].channel.send = data => {
+            senderSide.pcs[0].channel.sent.push(data);
+            recvChannel.fire('message', data);
+        };
+        senderSide.pcs[0].channel.open();
+
+        await wait(() => recipientSide.session.snapshot().phase === 'saved' && !recipientSide.session.snapshot().receiptPending);
+        expect(sinkClosed).toBe(true);
+        expect(disk).toEqual(payload);
+
+        const completeCtrl = recipientSide.publish.mock.calls.find(([c]) => c.kind === 'stream-complete')[0];
+        expect(await senderSide.session.receive(completeCtrl, bob)).toBe(true);
+        expect(senderSide.session.snapshot()).toMatchObject({ phase: 'delivered', delivered: true, bytes: payload.length });
     });
 });

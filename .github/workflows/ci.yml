@@ -71,6 +71,14 @@ jobs:
       - name: No color literals in JS
         working-directory: web
         run: npm run check:js-colors
+      - name: Verify default and paused static web builds
+        env:
+          PROXION_BUILD_REVISION: ${{ github.sha }}
+        run: |
+          node web/scripts/build-web.mjs web "$RUNNER_TEMP/proxion-web-direct"
+          node web/scripts/verify-web-build.mjs "$RUNNER_TEMP/proxion-web-direct" --expect-mode=direct --expect-revision="$PROXION_BUILD_REVISION"
+          PROXION_DIRECT_FILES=0 node web/scripts/build-web.mjs web "$RUNNER_TEMP/proxion-web-paused"
+          node web/scripts/verify-web-build.mjs "$RUNNER_TEMP/proxion-web-paused" --expect-mode=paused --expect-revision="$PROXION_BUILD_REVISION"
 
   browser-smokes:
     name: Browser smokes (${{ matrix.group }})

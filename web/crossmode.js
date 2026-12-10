@@ -37,7 +37,7 @@ export function createCrossMode({
     verifyDmSig, verifyFanoutSig, verifyDeviceCert, e2e, persistMessage, receipts,
     isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
     getContacts, getMyPub, fetchAndCachePeerPub, onStateChange = () => {}, getSelfId = () => getClientDid(),
-    isAllowedCaller = isKnownSender,
+    isAllowedCaller = isKnownSender, signerCapabilities = null, getControlHandlers = null,
 }) {
     let _dm = null, _presence = null, _calls = null, _callActive = false, _startedFor = null;
     let _generation = 0, _starting = null, _startingFor = null;
@@ -76,7 +76,8 @@ export function createCrossMode({
         const conflict = !!(prev && prev.signer && prev.signer !== getClientDid());
         // No account did: a gateway-issued cert would let any registering socket
         // speak for the account (see docs), so the signer stands on its own.
-        if (!await io.podPublishSigner(getClientDid(), null, { requirePublic: true })) throw new Error('signer publication failed');
+        const extraCaps = typeof signerCapabilities === 'function' ? (signerCapabilities() || {}) : (signerCapabilities || {});
+        if (!await io.podPublishSigner(getClientDid(), null, { requirePublic: true, ...extraCaps })) throw new Error('signer publication failed');
         if (!current()) throw new Error('session changed');
         const url = info.pod_root + X25519_PUB_PATH;
         const res = await bridge.fetch(url, {
@@ -146,6 +147,8 @@ export function createCrossMode({
             isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
             strictSender: true,
         });
+        const initialHandlers = typeof getControlHandlers === 'function' ? getControlHandlers() : getControlHandlers;
+        if (initialHandlers) _dm.setControlHandlers(initialHandlers);
         _presence = createWebPresence({
             pod: bridge.io, notify,
             handleEvent: dispatch,
@@ -253,6 +256,7 @@ export function createCrossMode({
         drainOnce: () => (_dm ? _dm.drainOnce() : Promise.resolve()),
         dropDm: payload => (_state.ready && _dm ? _dm.dropDm(payload) : Promise.resolve(false)),
         dropFanout: payload => (_state.ready && _dm ? _dm.dropFanout(payload) : Promise.resolve(false)),
+        setControlHandlers: handlers => _dm?.setControlHandlers(handlers),
         drainCalls: () => (_calls ? _calls.drainOnce() : Promise.resolve()),
         bridge,
     };

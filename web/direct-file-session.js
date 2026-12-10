@@ -4,24 +4,16 @@
 import { directFileControl, directFilePrincipal, directFileConversation, sameFilePrincipal, encodeDirectFileControl, directFileResumePair } from './direct-file-protocol.js';
 import { createDirectFileState, createDirectFileResumeState, observeDirectFileControl, observeDirectFileLocal } from './direct-file-state.js';
 import { DIRECT_FRAME_BYTES, DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd, createDirectFileAssembler, verifyDirectFile, directFileDigest } from './direct-file-frames.js';
-import { buildIceServers, candidateType } from './connectivity.js';
+import { DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD, pumpDirectStream, createDirectStreamConsumer } from './direct-file-stream.js';
+import { buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute } from './connectivity.js';
 
 export const DIRECT_BUFFER_BYTES = 65536;
 export const DIRECT_CANDIDATE_LIMIT = 32;
 export const DIRECT_SESSION_QUEUE_LIMIT = 64;
 const finished = new Set(['saved', 'delivered', 'declined', 'cancelled']);
 const encoder = new TextEncoder();
-function connectionConfig(config, allowRelay) {
-    if (config?.iceTransportPolicy === 'relay' && !allowRelay) throw Error('File relay permission required');
-    const iceServers = (config?.iceServers ?? buildIceServers({ includeDefaultRelay: false })).flatMap(server => {
-        const urls = (Array.isArray(server.urls) ? server.urls : [server.urls])
-            .filter(url => typeof url === 'string' && (allowRelay ? /^(?:stuns?|turns?):/i : /^stuns?:/i).test(url));
-        return urls.length ? [{ ...server, urls }] : [];
-    });
-    return { iceServers, iceTransportPolicy: config?.iceTransportPolicy || 'all' };
-}
 
-export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, commitReceived, journal = null, resume = null,
+export function createDirectFileSession({ offer, self, authenticatedFrom, publish, loadSource, loadStreamSource, openStreamSink, streamCursors = null, commitReceived, journal = null, resume = null,
     current = () => true, onState = () => {}, onError = () => {}, PC = globalThis.RTCPeerConnection,
     rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(),
     timeoutMs = 60000, setTimer = setTimeout, clearTimer = clearTimeout }) {
@@ -29,28 +21,39 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     let state = resume ? createDirectFileResumeState(offer, initial, resume) : createDirectFileState(offer, initial);
     if (!state || typeof publish !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs < 1) throw Error('Invalid direct file session');
     offer = state.offer;
+    const isStream = state.stream === true;
     let disposed = false, operation = 0, pc = null, channel = null, timer = null, chain = Promise.resolve();
-    let pumping = false, receiver = null, receivedBlob = null, committing = null, receipt = null, receiptPending = false, queued = 0;
+    let pumping = false, receiver = null, streamConsumer = null, streamSink = null, streamInitialDigests = null, receivedBlob = null, committing = null, receipt = null, receiptPending = false, queued = 0;
     let remoteDescription = null, descriptionSubmitted = false, acceptControl = null, endControl = null, endPending = false;
     const earlyCandidates = [], localCandidates = [], seenCandidates = new Set(), issued = new Map(), waits = new Set();
     let outgoing = Promise.resolve(), localCandidateCount = 0;
     let receiveChain = Promise.resolve(), receiveQueued = 0, receiveBytes = 0;
     let checkpointPresent = false, checkpointBytes = 0, checkpointComplete = false, checkpointIssue = null;
-    let prefix = new ArrayBuffer(0);
+    let prefix = new ArrayBuffer(0), route = 'unknown';
     if (resume && state.role === 'recipient' && journal) { checkpointPresent = true; checkpointBytes = state.bytes; }
     const owner = () => !disposed && current() && !!directFileControl(offer, { now: now() });
     const active = () => owner() && !finished.has(state.phase) && state.phase !== 'failed';
-    const snapshot = () => Object.freeze({ ...state, receiptPending, endPending, disposed, checkpointPresent, checkpointBytes, checkpointComplete, checkpointIssue });
+    const snapshot = () => Object.freeze({ ...state, route, receiptPending, endPending, disposed, checkpointPresent, checkpointBytes, checkpointComplete, checkpointIssue });
     const notify = () => { try { onState(snapshot()); } catch { /* Rendering cannot change custody. */ } };
     const report = reason => { try { onError(reason); } catch { /* Keep cleanup independent of UI. */ } };
     const local = (type, extra = {}) => { state = observeDirectFileLocal(state, { type, sessionId: state.sessionId, ...extra }); notify(); };
+    function probeRoute(connection, epoch) {
+        if (!connection || typeof connection.getStats !== 'function') return;
+        Promise.resolve().then(() => connection.getStats()).then(stats => {
+            if (!active() || epoch !== operation || pc !== connection) return;
+            const next = inspectSelectedRoute(stats);
+            if (next !== route) { route = next; notify(); }
+        }).catch(() => {});
+    }
     function stopConnection() {
         if (timer !== null) clearTimer(timer); timer = null;
         for (const finish of [...waits]) finish(false);
-        earlyCandidates.length = 0; localCandidates.length = 0;
+        earlyCandidates.length = 0; localCandidates.length = 0; route = 'unknown';
         if (channel) { channel.onopen = channel.onmessage = channel.onclose = channel.onerror = null; try { channel.close(); } catch { /* Closed. */ } }
-        if (pc) { pc.onicecandidate = pc.ondatachannel = pc.onconnectionstatechange = null; try { pc.close(); } catch { /* Closed. */ } }
+        if (pc) { pc.onicecandidate = pc.ondatachannel = pc.onconnectionstatechange = pc.oniceconnectionstatechange = null; try { pc.close(); } catch { /* Closed. */ } }
         channel = null; pc = null; receiver?.clear(); receiver = null;
+        if (streamConsumer && !finished.has(state.phase) && state.phase !== 'verifying') streamConsumer.abort().catch(() => {});
+        streamConsumer = null; streamSink = null;
     }
     function fail(reason) {
         if (disposed || finished.has(state.phase) || state.phase === 'failed') return;
@@ -67,8 +70,9 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         return owner() && conversation === offer.conversationId;
     }
     function make(kind, data) {
-        const stamp = now(), ttl = ['signal', 'resume-signal'].includes(kind) ? 120000 : 7 * 86400000;
-        const control = directFileControl({ v: kind === 'resume-signal' ? 2 : 1, kind, eventId: uuid(), transferId: offer.transferId,
+        const stamp = now(), ttl = ['signal', 'resume-signal', 'stream-signal'].includes(kind) ? 120000 : 7 * 86400000;
+        const version = kind.startsWith('stream-') ? 4 : kind === 'resume-signal' ? 2 : 1;
+        const control = directFileControl({ v: version, kind, eventId: uuid(), transferId: offer.transferId,
             conversationId: offer.conversationId, from: state.self, to: state.peer, createdAt: stamp,
             expiresAt: Math.min(offer.expiresAt, stamp + ttl), offerEventId: offer.eventId, ...data }, { now: stamp });
         if (!control || issued.size >= 96) throw Error('Direct file control limit');
@@ -80,7 +84,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     }
     function signal(value) {
         let control;
-        try { control = make(pair ? 'resume-signal' : 'signal', { sessionId: state.sessionId, signal: value, ...(state.connection || {}) }); }
+        try { control = make(isStream ? 'stream-signal' : pair ? 'resume-signal' : 'signal', { sessionId: state.sessionId, signal: value, ...(state.connection || {}) }); }
         catch { fail('unsupported'); return Promise.resolve(false); }
         const epoch = operation, connection = pc;
         const job = outgoing.then(async () => {
@@ -124,20 +128,41 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         pumping = true; const epoch = operation, live = () => active() && epoch === operation;
         let sourceReady = false;
         try {
+            if (isStream) {
+                const streamData = await loadStreamSource?.({ offer, current: live });
+                if (!live()) return;
+                if (!streamData?.source || streamData.manifest?.rootDigest !== offer.file.rootDigest || streamData.manifest?.size !== offer.file.size) {
+                    if (live()) fail('source_unavailable'); return;
+                }
+                sourceReady = true;
+                const ok = await pumpDirectStream({
+                    source: streamData.source, manifest: streamData.manifest,
+                    transferId: offer.transferId, sessionId: state.sessionId, channel,
+                    startBlock: state.startBlock || 0, sendManifest: true,
+                    maxMessageSize: pc?.sctp?.maxMessageSize || 65536, bufferLimit: DIRECT_STREAM_BUFFER_BYTES,
+                    padFinalFrame: true, current: live,
+                    onProgress: ({ bytes }) => {
+                        if (state.phase === 'connecting') local('channel-open');
+                        local('progress', { bytes }); touch();
+                    },
+                });
+                if (ok && live()) { local('sent'); touch(); }
+                return;
+            }
             const blob = await loadSource?.({ offer, current: live });
             if (!live()) return;
             if (!await verifyDirectFile(blob, offer.file, live)) { if (live()) fail('source_unavailable'); return; }
-            const bytes = new Uint8Array(await blob.arrayBuffer());
-            if (!live()) return;
-            if (pair && await directFileDigest(bytes.slice(0, pair.request.bytes)) !== pair.request.prefixDigest) { if (live()) fail('source_unavailable'); return; }
+            if (pair && await directFileDigest(await blob.slice(0, pair.request.bytes).arrayBuffer()) !== pair.request.prefixDigest) { if (live()) fail('source_unavailable'); return; }
             if (!live()) return;
             sourceReady = true;
-            for (let offset = pair?.request.bytes || 0, index = Math.ceil(offset / DIRECT_CHUNK_BYTES); offset < bytes.length; offset += DIRECT_CHUNK_BYTES, index++) {
-                const frame = encodeDirectFileChunk(index, bytes.subarray(offset, offset + DIRECT_CHUNK_BYTES));
+            for (let offset = pair?.request.bytes || 0, index = Math.ceil(offset / DIRECT_CHUNK_BYTES); offset < blob.size; offset += DIRECT_CHUNK_BYTES, index++) {
+                const slice = new Uint8Array(await blob.slice(offset, offset + DIRECT_CHUNK_BYTES).arrayBuffer());
+                if (!live()) return;
+                const frame = encodeDirectFileChunk(index, slice);
                 if (!await waitForCapacity(frame.byteLength) || !live()) return;
                 channel.send(frame);
                 if (state.phase === 'connecting') local('channel-open');
-                local('progress', { bytes: Math.min(offset + DIRECT_CHUNK_BYTES, bytes.length) }); touch();
+                local('progress', { bytes: Math.min(offset + DIRECT_CHUNK_BYTES, blob.size) }); touch();
             }
             const endFrame = encodeDirectFileEnd(offer, state.sessionId, state.connection);
             if (!await waitForCapacity(encoder.encode(endFrame).length) || !live()) return;
@@ -181,22 +206,50 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         return job;
     }
     function attach(target) {
-        const label = channelLabel(), protocol = pair ? 'proxion-direct-file-v2' : 'proxion-direct-file-v1';
+        const label = channelLabel(), protocol = isStream ? 'proxion-direct-file-v4' : pair ? 'proxion-direct-file-v2' : 'proxion-direct-file-v1';
         if (!active() || channel || target.label !== label || target.protocol !== protocol
             || target.ordered !== true || target.maxRetransmits != null || target.maxPacketLifeTime != null) {
             try { target.close(); } catch { /* Closed. */ } fail('unsupported'); return;
         }
-        channel = target; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = DIRECT_BUFFER_BYTES / 2;
-        if (state.role === 'recipient') receiver = createDirectFileAssembler(offer, state.sessionId, { prefix, generation: state.connection });
+        channel = target; channel.binaryType = 'arraybuffer'; channel.bufferedAmountLowThreshold = (isStream ? DIRECT_STREAM_BUFFER_BYTES : DIRECT_BUFFER_BYTES) / 2;
+        if (state.role === 'recipient') {
+            if (isStream) {
+                streamConsumer = createDirectStreamConsumer({
+                    offer, sessionId: state.sessionId, sink: streamSink, cursorStore: streamCursors,
+                    self: state.self, initialDigests: streamInitialDigests, startBlock: state.startBlock || 0,
+                    current: () => active(),
+                    onProgress: ({ bytes }) => {
+                        if (state.phase === 'connecting') local('channel-open');
+                        checkpointBytes = bytes; local('progress', { bytes }); touch();
+                    },
+                    onComplete: () => {
+                        if (!active()) return;
+                        if (timer !== null) clearTimer(timer); timer = null;
+                        checkpointPresent = false; checkpointBytes = offer.file.size; checkpointComplete = true;
+                        local('progress', { bytes: offer.file.size });
+                        local('verify');
+                        receipt = make('stream-complete', { sessionId: state.sessionId, rootDigest: offer.file.rootDigest, size: offer.file.size });
+                        receiptPending = true;
+                        local('receiver-committed', { rootDigest: offer.file.rootDigest, size: offer.file.size });
+                        stopConnection();
+                        retryReceipt();
+                    },
+                    onError: reason => { if (active()) fail(reason || 'invalid_frame'); },
+                });
+            } else {
+                receiver = createDirectFileAssembler(offer, state.sessionId, { prefix, generation: state.connection });
+            }
+        }
         channel.onopen = () => {
             if (channel !== target) return;
             if (!active()) { stopConnection(); return; }
             if (pc?.sctp?.maxMessageSize && pc.sctp.maxMessageSize < DIRECT_FRAME_BYTES) { fail('unsupported'); return; }
-            local('channel-open'); touch(); if (state.role === 'sender') pump();
+            local('channel-open'); probeRoute(pc, operation); touch(); if (state.role === 'sender') pump();
         };
         const consume = async value => {
             const epoch = operation, live = () => active() && epoch === operation;
             if (!live() || channel !== target) return;
+            if (isStream) { await streamConsumer.push(value); return; }
             const result = receiver.push(value);
             if (journal) {
                 try {
@@ -218,8 +271,13 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (!active() || channel !== target) return;
             if (state.role !== 'recipient') { fail('invalid_frame'); return; }
             const value = event.data, size = typeof value === 'string' ? encoder.encode(value).length : value instanceof ArrayBuffer ? value.byteLength : Infinity;
-            const frames = Math.ceil(offer.file.size / DIRECT_CHUNK_BYTES) + 1;
-            if (size > (typeof value === 'string' ? 512 : DIRECT_FRAME_BYTES) || receiveQueued >= frames || receiveBytes + size > frames * DIRECT_FRAME_BYTES + 512) { fail('invalid_frame'); return; }
+            if (isStream) {
+                const maxFrame = typeof value === 'string' ? 512 : DIRECT_STREAM_FRAME_HEADER + DIRECT_STREAM_MAX_PAYLOAD;
+                if (size > maxFrame || receiveQueued >= 256 || receiveBytes + size > 16 * 1024 * 1024) { fail('invalid_frame'); return; }
+            } else {
+                const frames = Math.ceil(offer.file.size / DIRECT_CHUNK_BYTES) + 1;
+                if (size > (typeof value === 'string' ? 512 : DIRECT_FRAME_BYTES) || receiveQueued >= frames || receiveBytes + size > frames * DIRECT_FRAME_BYTES + 512) { fail('invalid_frame'); return; }
+            }
             const retained = typeof value === 'string' ? value : value.slice(0);
             receiveQueued++; receiveBytes += size; touch();
             const work = receiveChain.then(() => consume(retained)).catch(() => { if (active()) fail('invalid_frame'); })
@@ -231,15 +289,20 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (state.role === 'recipient' && receiveQueued) receiveChain.then(finish).catch(finish); else finish();
         };
     }
-    const channelLabel = () => `proxion-direct-file-v${pair ? 2 : 1}:${offer.transferId}:${state.sessionId}` + (pair ? ':' + pair.ack.eventId : '');
+    const channelLabel = () => isStream
+        ? `proxion-direct-file-v4:${offer.transferId}:${state.sessionId}`
+        : `proxion-direct-file-v${pair ? 2 : 1}:${offer.transferId}:${state.sessionId}` + (pair ? ':' + pair.ack.eventId : '');
     function connect() {
         if (pc) return true;
         if (!active() || typeof PC !== 'function') { fail('unsupported'); return false; }
-        const connection = pc = new PC(connectionConfig(rtcConfiguration, allowRelay));
+        let config;
+        try { config = buildDirectFileIceConfig(rtcConfiguration, { allowRelay, now: now() }); }
+        catch { fail('unsupported'); return false; }
+        const connection = pc = new PC(config), epoch = operation;
         pc.onicecandidate = event => {
             if (!active() || pc !== connection || !event.candidate) return;
             const value = event.candidate.toJSON();
-            if (!allowRelay && candidateType(value) === 'relay') return;
+            if (!isDirectFileCandidateAllowed(value, { allowRelay })) return;
             if (++localCandidateCount > DIRECT_CANDIDATE_LIMIT) { fail('unsupported'); return; }
             const candidate = { kind: 'candidate', candidate: value.candidate, sdpMid: value.sdpMid, sdpMLineIndex: value.sdpMLineIndex,
                 ...(value.usernameFragment === undefined ? {} : { usernameFragment: value.usernameFragment }) };
@@ -253,7 +316,16 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             if (!active() || pc !== connection) return;
             if (pc.connectionState === 'failed') fail('connection_failed');
             else if (pc.connectionState === 'disconnected') local('disconnected');
-            else if (pc.connectionState === 'connected' && channel?.readyState === 'open') local('channel-open');
+            else if (pc.connectionState === 'connected') {
+                probeRoute(connection, epoch);
+                if (channel?.readyState === 'open') local('channel-open');
+            }
+        };
+        pc.oniceconnectionstatechange = () => {
+            if (!active() || pc !== connection) return;
+            if (pc.iceConnectionState === 'failed') fail('connection_failed');
+            else if (pc.iceConnectionState === 'disconnected') local('disconnected');
+            else if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') probeRoute(connection, epoch);
         };
         touch(); return true;
     }
@@ -261,7 +333,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         if (!active() || !['connecting', 'transferring'].includes(state.phase) || !connect()) return false;
         const connection = pc, epoch = operation, live = () => active() && epoch === operation;
         if (value.kind === 'candidate') {
-            if (!allowRelay && candidateType(value) === 'relay') return false;
+            if (!isDirectFileCandidateAllowed(value, { allowRelay })) return false;
             const key = JSON.stringify(value);
             if (seenCandidates.has(key)) return true;
             if (seenCandidates.size >= DIRECT_CANDIDATE_LIMIT) { fail('unsupported'); return false; }
@@ -272,7 +344,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             return live();
         }
         const expected = state.role === 'sender' ? 'answer' : 'offer';
-        if (value.type !== expected || !allowRelay && value.sdp.split(/\r?\n/).some(line => line.startsWith('a=candidate:') && candidateType(line.slice(2)) === 'relay')) {
+        if (value.type !== expected || !isDirectFileSdpAllowed(value.sdp, { allowRelay })) {
             fail('unsupported'); return false;
         }
         if (remoteDescription) {
@@ -307,7 +379,13 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                 attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v1' }));
                 return active() && describe('offer');
             }
-            return ['signal', 'resume-signal'].includes(control.kind) ? applySignal(control.signal) : true;
+            if (['stream-accept', 'stream-resume'].includes(control.kind) && (!previousSession || control.kind === 'stream-resume')) {
+                if (pc) { operation++; stopConnection(); remoteDescription = null; descriptionSubmitted = false; seenCandidates.clear(); localCandidateCount = 0; pumping = false; }
+                if (!connect()) return false;
+                attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v4' }));
+                return active() && describe('offer');
+            }
+            return ['signal', 'resume-signal', 'stream-signal'].includes(control.kind) ? applySignal(control.signal) : true;
         });
     }
     function announce() {
@@ -331,9 +409,41 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
             return active() && describe('offer');
         });
     }
-    function accept() {
+    function accept({ attempt = 1 } = {}) {
         return serialized(async () => {
-            if (state.role !== 'recipient' || !await bound() || !active() || state.sessionId) return false;
+            if (state.role !== 'recipient' || !await bound() || !active()) return false;
+            if (isStream) {
+                if (pc) { operation++; stopConnection(); remoteDescription = null; descriptionSubmitted = false; seenCandidates.clear(); localCandidateCount = 0; }
+                let existing = null;
+                if (streamCursors) {
+                    try { existing = await streamCursors.load({ offer, self: state.self, current: active }); }
+                    catch (error) { checkpointIssue = error?.code || 'checkpoint_failed'; notify(); return false; }
+                    if (!active()) return false;
+                }
+                const sessionId = existing?.sessionId || state.sessionId || uuid();
+                const startBlock = existing?.nextBlock || 0;
+                const isResume = !!existing?.sessionId;
+                try {
+                    streamSink = await openStreamSink?.({ offer, sessionId, startBlock, startOffset: startBlock * offer.file.blockSize, cursor: existing, current: active });
+                    if (!active() || !streamSink) { checkpointIssue = 'storage_failed'; notify(); return false; }
+                    if (streamCursors && !existing) {
+                        await streamCursors.begin({ offer, self: state.self, sessionId, sinkMode: streamSink.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name, current: active });
+                        if (!active()) return false;
+                    }
+                    streamInitialDigests = existing?.blockDigests || null;
+                    checkpointPresent = true; checkpointBytes = Math.min(offer.file.size, startBlock * offer.file.blockSize); checkpointComplete = false; checkpointIssue = null;
+                } catch (error) {
+                    checkpointIssue = ['checkpoint_full', 'control_full', 'storage_quota_exceeded', 'stream_sink_unavailable'].includes(error?.code) ? error.code : 'checkpoint_failed';
+                    notify(); return false;
+                }
+                acceptControl = isResume
+                    ? make('stream-resume', { sessionId, startBlock, attempt })
+                    : make('stream-accept', { sessionId, startBlock });
+                local('accept', { sessionId, startBlock });
+                if (!connect()) return false;
+                const ok = await submit(acceptControl); if (!ok && active()) fail('metadata_unconfirmed'); return ok;
+            }
+            if (state.sessionId) return false;
             if (!acceptControl) acceptControl = make('accept', { sessionId: uuid() });
             if (journal) {
                 try {
@@ -351,12 +461,14 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
     }
     async function end(kind) {
         if (!await bound() || !owner()) return false;
+        const wireKind = isStream ? 'stream-cancel' : kind;
+        const expectedReason = kind === 'decline' ? 'declined' : 'cancelled';
         if (!endControl) {
             if (finished.has(state.phase) || kind === 'decline' && (state.role !== 'recipient' || state.sessionId)) return false;
-            endControl = make(kind, { reason: kind === 'decline' ? 'declined' : 'cancelled' }); endPending = true;
+            endControl = make(wireKind, { reason: expectedReason }); endPending = true;
             operation++; local(kind); stopConnection(); receivedBlob = null;
         }
-        if (endControl.kind !== kind) return false;
+        if (endControl.kind !== wireKind || endControl.reason !== expectedReason) return false;
         const ok = await submit(endControl);
         if (owner() && ok) { endPending = false; notify(); }
         return ok;

@@ -5,31 +5,31 @@ records the earlier baseline; [remediation progress](remediation/PROGRESS.json)
 records fixes and outstanding acceptance. A locally tested path does not establish
 deployment, provider, physical-device or packaged-release signoff.
 
-The planned attachment architecture uses pods for control metadata and transfers
-file bytes between authorized devices. See the [direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md)
-for protocol, availability, migration and acceptance work. The table below records
-current behavior; browser attachments still use pod-hosted chunks today. The
-[protocol foundations](DIRECT_FILE_PROTOCOL.md) include local source/control
-separation. The [session controller](DIRECT_FILE_SESSION.md) now handles bounded
-data-channel transfers and local storage/receipt retry in Chromium and Firefox
-probes. The [protected DM adapter](DIRECT_FILE_DM.md) also passes a signed-in Solid
-transport journey. An opt-in [composer prototype](DIRECT_FILE_UI.md) now supports
-offers, transfer cards, files, voice notes, GIFs and forwarding through those
-modules. Normal file sends continue to use the current routes below while
-source-retention and migration work remains open.
+Browser DM attachments default to direct device-to-device transfers in static
+builds, using Solid pods only for bounded encrypted control metadata while
+endpoint devices retain and transfer file bytes. See the
+[direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md),
+[protocol foundations](DIRECT_FILE_PROTOCOL.md),
+[session controller](DIRECT_FILE_SESSION.md),
+[protected DM adapter](DIRECT_FILE_DM.md), and
+[browser composer](DIRECT_FILE_UI.md). Explicit `PROXION_DIRECT_FILES=0` builds
+pause creation of new outgoing offers without re-enabling pod payload uploads.
+Solid rooms and gateway/native modes retain their separate transfer contracts
+below.
 
-The prototype also has [local recovery](DIRECT_FILE_RECOVERY.md): verified history
-reuse, exact-file reselection, explicit transfer-cache cleanup and durable received
-progress. Complete verified downloads can finish saving after reload without
-retransmission. Partial bytes stay visibly unfinished and can be discarded with
-confirmation. The recipient can explicitly resume the missing tail after both
-endpoints reload, using fresh authenticated connection identities and the original
-accepted session. Explicit journal compaction preserves completed authority and
-prepared sends. Source owners can publish short-lived verified availability. A
-completed original can be recovered from its original recipient after explicit
-per-request permission, including missing-tail recovery after both endpoints
-reload. The original message and delivery record stay fixed. Room/native routing
-and physical-device/network acceptance retain their separate gates.
+Browser DM transfers also include [local recovery](DIRECT_FILE_RECOVERY.md):
+verified history reuse, exact-file reselection, explicit transfer-cache cleanup
+and durable received progress. Complete verified downloads can finish saving
+after reload without retransmission. Partial bytes stay visibly unfinished and
+can be discarded with confirmation. The recipient can explicitly resume the
+missing tail after both endpoints reload, using fresh authenticated connection
+identities and the original accepted session. Explicit journal compaction
+preserves completed authority and prepared sends. Source owners can publish
+short-lived verified availability. A completed original can be recovered from
+its original recipient after explicit per-request permission, including
+missing-tail recovery after both endpoints reload. The original message and
+delivery record stay fixed. Room/native routing and physical-device/network
+acceptance retain their separate gates.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |
@@ -37,7 +37,7 @@ and physical-device/network acceptance retain their separate gates.
 | Privacy | Pod access controls; authorized participants and apps can read room text | End-to-end encryption | Native DMs use end-to-end encryption; room text uses room access controls |
 | Friends and messaging | Member/message menus can request friendship and open a DM | Friend requests and encrypted exchange | Gateway contacts and signed exchange |
 | Edit, delete, reactions, pins, polls | Signed room operations supported | These operations remain unavailable for WebID DMs | Supported for compatible native conversations; cross-mode DMs have WebID limits |
-| Attachments and voice notes | Shared pod files and private copies | Encrypted transfers; native media depends on original primary-device custody | Transfer behavior depends on peer mode and linked-device support |
+| Attachments and voice notes | Direct device-to-device room offers (`<= 2 MiB` inline, `> 2 MiB` up to `2 TiB` streaming) with per-device receipts alongside read-only legacy pod files | Direct device-to-device transfers (`<= 2 MiB` inline cached, `> 2 MiB` up to `2 TiB` disk streaming when both peers advertise `direct_file_stream_v: 1`) | Encrypted gateway custody up to 25 MiB (distinct from recipient delivery) and owner-gated 64-bit disk streaming up to 2 TiB when compatible |
 | Scheduled/disappearing messages | Unavailable | Unavailable | Supported for compatible gateway conversations |
 | Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer and bans remain unavailable |
 | Calls | Drop-in room voice for up to eight browser participants, mute, camera and screen sharing where supported; one-to-one calls through DMs | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice. Solid room group voice currently requires browser mode |

@@ -1395,5 +1395,17 @@
   "directFiles.recoveryState.waiting-source": "Origen no disponible",
   "directFiles.recoveryState.failed": "Recuperación interrumpida",
   "directFiles.recoveryState.expired": "Permiso caducado",
-  "directFiles.sendsPaused": "Los nuevos envíos de archivos están pausados. Las transferencias y descargas existentes siguen disponibles."
+  "directFiles.sendsPaused": "Los nuevos envíos de archivos están pausados. Las transferencias y descargas existentes siguen disponibles.",
+  "directFiles.routeDirect": "(Directo)",
+  "directFiles.routeRelayed": "(Retransmitido)",
+  "directFiles.connectionFailed": "No se pudo conectar con el otro dispositivo. Ambas personas deben seguir conectadas y permitir conexiones directas.",
+  "directFiles.integrityFailed": "El archivo recibido no coincidió con la suma de verificación esperada y no se guardó.",
+  "directFiles.peerBlocked": "Desbloquea a este contacto antes de enviar archivos.",
+  "directFiles.peerUnavailable": "No se pudo verificar el dispositivo de este contacto ahora mismo. Inténtalo de nuevo cuando estés conectado.",
+  "directFiles.streamUnsupportedPeer": "Este contacto necesita una versión actualizada de Proxion para recibir archivos de más de 2 MiB.",
+  "directFiles.storageQuotaExceeded": "No hay suficiente espacio en el navegador para guardar este archivo grande. Libera espacio o usa un navegador que permita elegir dónde guardar.",
+  "directFiles.roomDeliveredCount": "Descargado por {count} dispositivo(s) de miembros",
+  "directFiles.roomServing": "Disponible para miembros de la sala mientras estes en linea",
+  "directFiles.roomStopServing": "Dejar de compartir",
+  "directFiles.roomStoppedServing": "Se dejo de compartir"
 }

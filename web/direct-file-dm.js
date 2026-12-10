@@ -71,6 +71,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
                 if (row.state === 'submitted') return { accepted: true, id: control.eventId };
                 const peer = await resolvePeer(control.to.webId);
                 if (!current() || peer?.version !== 1 || control.v === 2 && peer.resumeVersion !== 1 || control.v === 3 && peer.recoveryVersion !== 1
+                    || control.v === 4 && peer.streamVersion !== 1
                     || control.kind === 'lease' && peer.availabilityVersion !== 1 || !publicKey(peer.pub)
                     || !sameFilePrincipal(control.to, peer.principal)) return refused();
                 let job = await outbox.find(control.eventId);

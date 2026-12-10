@@ -111,6 +111,14 @@ _SCHEMA: dict[str, dict[str, tuple]] = {
         "attempt_id": (str, 64),
         "result": (str, 16),
     },
+    # Owner-only 64-bit disk streaming sink & source (_gateway_stream_sink)
+    "stream_sink_open":     {"transfer_id": (str, 64), "filename": (str, 255)},
+    "stream_sink_write":    {"transfer_id": (str, 64), "data_b64": (str, 5_600_000)},
+    "stream_sink_finalize": {"transfer_id": (str, 64)},
+    "stream_sink_abort":    {"transfer_id": (str, 64)},
+    "stream_source_open":   {"source_id": (str, 64), "filename": (str, 255)},
+    "stream_source_read":   {"source_id": (str, 64)},
+    "stream_source_close":  {"source_id": (str, 64)},
 }
 
 # Optional per-command id fields that must be path-safe WHEN PRESENT, because a
@@ -138,6 +146,8 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     "edit_message", "edit_local_message", "delete_local_message", "forward_message",
     "send_file", "file_offer", "file_accept", "file_reject", "file_chunk", "file_complete",
     "file_received",
+    "stream_sink_open", "stream_sink_write", "stream_sink_finalize", "stream_sink_abort",
+    "stream_source_open", "stream_source_close",
     "send_voice_message", "schedule_message", "cancel_scheduled",
     "add_reaction", "remove_reaction", "pin_message", "unpin_message",
     "set_disappear_timer",
@@ -191,13 +201,14 @@ TEARDOWN_COMMANDS: frozenset[str] = frozenset({
     "stop_tunnel", "disconnect_pod", "unsubscribe_push", "delete_webhook",
     "revoke_session", "logout_all_devices", "unregister_device", "pair_cancel",
     "expire_dm_session", "block", "revoke_contact", "decline_ownership",
+    "stream_sink_abort", "stream_source_close",
 })
 
 # READ_ONLY: queries, the auth handshake, and caller-scoped bookkeeping the
 # client needs in order to read (read markers, delivery acks, ratchet session
 # upkeep, typing/screen-share notices inside an existing call or thread).
 READ_ONLY_COMMANDS: frozenset[str] = frozenset({
-    "register", "auth_response", "link_pod", "ping", "list_owner_devices", "dm_receive_recover", "native_media_capability", "native_media_fetch", "native_edit_capability", "native_ref_capability",
+    "register", "auth_response", "link_pod", "ping", "list_owner_devices", "dm_receive_recover", "native_media_capability", "native_media_fetch", "native_edit_capability", "native_ref_capability", "stream_source_read",
     "get_rooms", "get_dms", "get_local_history", "get_room_members", "get_message",
     "get_files", "export_ticket",
     "read_dm", "read_room", "search", "get_receipts", "get_message_readers",

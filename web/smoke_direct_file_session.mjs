@@ -156,6 +156,103 @@ try {
     assert.equal(await pages[1].evaluate(() => window.sessionProbe.commits), 0);
     assert.deepEqual(writes, []); assert.deepEqual(errors, []);
     console.log('✓ Empty files, decline and cancellation keep exact completion semantics; no capture or HTTP attachment writes');
+
+    step = 'v4 32 MiB streaming transfer, selected-route diagnostics and bounded JS heap';
+    queue.length = 0;
+    const streamOffer = await pages[0].evaluate(async () => {
+        window.sessionProbe?.session.dispose();
+        const protocol = await import('./direct-file-protocol.js');
+        const stream = await import('./direct-file-stream.js');
+        const { ed25519PubToDid } = await import('./callsec.js');
+        const self = { webId: 'https://pod.example/alice/profile/card#me', deviceId: ed25519PubToDid(new Uint8Array(32).fill(1)) };
+        const peer = { webId: 'https://pod.example/bob/profile/card#me', deviceId: ed25519PubToDid(new Uint8Array(32).fill(2)) };
+        const totalSize = 32 * 1024 * 1024;
+        const unit = new Uint8Array(1024 * 1024);
+        for (let i = 0; i < unit.length; i++) unit[i] = (i * 13 + 5) & 0xff;
+        const blob = new Blob(Array.from({ length: 32 }, (_, idx) => { const b = unit.slice(); b[0] = idx; return b; }), { type: 'application/zip' });
+        const hashed = await stream.hashFileStream(blob);
+        const stamp = Date.now();
+        window.streamProbeData = { blob, hashed, heapBefore: performance.memory?.usedJSHeapSize || 0 };
+        return {
+            v: 4, kind: 'stream-offer', eventId: crypto.randomUUID(), transferId: crypto.randomUUID(),
+            conversationId: await protocol.directFileConversation(self, peer),
+            from: self, to: peer, createdAt: stamp, expiresAt: stamp + 3600000,
+            file: protocol.directStreamManifest({
+                name: 'large-stream.zip', mime: 'application/zip', size: totalSize,
+                blockSize: hashed.blockSize, blockCount: hashed.blockCount, rootDigest: hashed.rootDigest,
+                kind: 'file', spoiler: false,
+            }),
+        };
+    });
+    for (let index = 0; index < pages.length; index++) await pages[index].evaluate(async (offer, sender) => {
+        window.sessionProbe?.session.dispose();
+        const protocol = await import('./direct-file-protocol.js');
+        const stream = await import('./direct-file-stream.js');
+        const { createDirectFileStore } = await import('./direct-file-store.js');
+        const { createDirectFileOutbox } = await import('./direct-file-outbox.js');
+        const { createDirectFileSession } = await import('./direct-file-session.js');
+        const self = sender ? offer.from : offer.to, peer = sender ? offer.to : offer.from, store = createDirectFileStore();
+        const scope = protocol.directFileScope(self, peer);
+        const probe = window.sessionProbe = {
+            protocol, stream, store, scope, self, peer, peakBuffer: 0, peakHeapDelta: 0,
+            heapBase: performance.memory?.usedJSHeapSize || 0,
+            writtenBlocks: 0, writtenBytes: 0, closedSink: false, observedRoutes: new Set(),
+        };
+        const outbox = createDirectFileOutbox({
+            getContext: () => ({ ready: true, peerVersion: 1, self, peer, epoch: 1 }), store,
+            authorize: value => (value.kind === 'stream-offer' && value.eventId === offer.eventId) || probe.session.authorizes(value),
+            sendProtected: ({ id, text, current }) => current() ? window.sessionProbePublish(id, text) : { accepted: false, id },
+        });
+        class ObservedStreamPC extends RTCPeerConnection {
+            createDataChannel(label, options) {
+                const ch = super.createDataChannel(label, options), nativeSend = ch.send.bind(ch);
+                ch.send = data => {
+                    nativeSend(data);
+                    probe.peakBuffer = Math.max(probe.peakBuffer, ch.bufferedAmount);
+                    const used = performance.memory?.usedJSHeapSize || 0;
+                    if (used > probe.heapBase) probe.peakHeapDelta = Math.max(probe.peakHeapDelta, used - probe.heapBase);
+                };
+                return ch;
+            }
+        }
+        probe.session = createDirectFileSession({
+            offer, self, authenticatedFrom: offer.from, rtcConfiguration: { iceServers: [] },
+            PC: ObservedStreamPC, publish: outbox.publish, streamCursors: store.streams,
+            onState: snap => { if (snap.route !== 'unknown') probe.observedRoutes.add(snap.route); },
+            loadStreamSource: sender ? async () => ({ source: window.streamProbeData.blob, manifest: window.streamProbeData.hashed }) : undefined,
+            openStreamSink: sender ? undefined : async () => ({
+                isOpfs: false,
+                async write(_offset, bytes) {
+                    probe.writtenBlocks++;
+                    probe.writtenBytes += bytes.byteLength;
+                    const used = performance.memory?.usedJSHeapSize || 0;
+                    if (used > probe.heapBase) probe.peakHeapDelta = Math.max(probe.peakHeapDelta, used - probe.heapBase);
+                },
+                async close() { probe.closedSink = true; },
+                async abort() {},
+            }),
+        });
+    }, streamOffer, index === 0);
+    assert.equal(await pages[0].evaluate(() => window.sessionProbe.session.announce()), true);
+    assert.equal(await pages[1].evaluate(() => window.sessionProbe.session.accept()), true);
+    await drainUntil(states => states[0].delivered && states[1].received, 30000);
+    const streamStats = await Promise.all(pages.map(page => page.evaluate(async () => ({
+        peakBuffer: window.sessionProbe.peakBuffer,
+        peakHeapDelta: window.sessionProbe.peakHeapDelta,
+        writtenBlocks: window.sessionProbe.writtenBlocks,
+        writtenBytes: window.sessionProbe.writtenBytes,
+        closedSink: window.sessionProbe.closedSink,
+        routes: [...window.sessionProbe.observedRoutes],
+        inlineCheckpointCount: (await window.sessionProbe.store.checkpoints.usage(window.sessionProbe.self)).count,
+    }))));
+    assert.ok(streamStats[0].peakBuffer <= 262144, `Stream send buffer exceeded 256 KiB: ${streamStats[0].peakBuffer}`);
+    assert.equal(streamStats[1].writtenBlocks, 32);
+    assert.equal(streamStats[1].writtenBytes, 32 * 1024 * 1024);
+    assert.equal(streamStats[1].closedSink, true);
+    assert.equal(streamStats[1].inlineCheckpointCount, 0);
+    assert.ok(streamStats[0].routes.includes('direct') || streamStats[1].routes.includes('direct'), 'Expected verified direct route on loopback');
+    assert.deepEqual(writes, []); assert.deepEqual(errors, []);
+    console.log(`✓ 32 MiB v4 stream verified block-by-block over WebRTC (peak buffer=${streamStats[0].peakBuffer}B, receiver heap delta=${Math.round(streamStats[1].peakHeapDelta / 1024)}KiB, routes=${JSON.stringify(streamStats[0].routes)})`);
     console.log('SESSION PROBE PASSED: the protected application DM adapter and composer remain a separate integration step');
 } catch (error) { console.error(`✗ ${step}:`, error); process.exitCode = 1; }
 finally {

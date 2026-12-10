@@ -1,0 +1,318 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { createRoomDirectFiles } from './room-direct-files.js';
+import { createDirectFileStore } from './direct-file-store.js';
+import { decodeRoomDirectFileControl, roomDirectFileControl } from './room-direct-file.js';
+import { ed25519PubToDid } from './callsec.js';
+import { alice, bob, now, uuid, sdp } from './scripts/direct-file-fixtures.mjs';
+
+const carol = {
+    webId: 'https://pod.example/carol/profile/card#me',
+    deviceId: ed25519PubToDid(new Uint8Array(32).fill(3)),
+};
+
+class MockChannel extends EventTarget {
+    constructor(label, options = {}) {
+        super();
+        Object.assign(this, {
+            label, protocol: options.protocol || 'proxion-room-file-v1',
+            ordered: options.ordered !== false, readyState: 'connecting', bufferedAmount: 0,
+        });
+    }
+    send(data) {
+        if (this.readyState !== 'open') throw Error('Channel closed');
+        if (this.peer?.readyState === 'open') {
+            const ev = new Event('message'); ev.data = data;
+            this.peer.onmessage?.(ev);
+        }
+    }
+    close() {
+        this.readyState = 'closed';
+        if (this.peer && this.peer.readyState !== 'closed') {
+            this.peer.readyState = 'closed';
+            this.peer.onclose?.(new Event('close'));
+        }
+    }
+}
+
+function createLinkedRtcWorld() {
+    const waitingOffers = [];
+    return function makePC() {
+        return class LinkedPC {
+            constructor() { this.sctp = { maxMessageSize: 65536 }; this.closed = false; }
+            createDataChannel(label, options) {
+                this.dc = new MockChannel(label, options);
+                waitingOffers.push(this);
+                return this.dc;
+            }
+            async createOffer() { return { type: 'offer', sdp }; }
+            async createAnswer() { return { type: 'answer', sdp }; }
+            async setLocalDescription(d) { this.localDescription = d; }
+            async setRemoteDescription(d) {
+                this.remoteDescription = d;
+                if (d.type === 'offer') {
+                    const senderPc = waitingOffers.shift();
+                    if (senderPc?.dc) {
+                        const recvDc = new MockChannel(senderPc.dc.label, { protocol: senderPc.dc.protocol, ordered: true });
+                        senderPc.dc.peer = recvDc; recvDc.peer = senderPc.dc;
+                        this.dc = recvDc;
+                        this.ondatachannel?.({ channel: recvDc });
+                    }
+                } else if (d.type === 'answer' && this.dc?.peer) {
+                    this.dc.readyState = 'open';
+                    this.dc.peer.readyState = 'open';
+                    queueMicrotask(() => {
+                        this.dc?.peer?.onopen?.(new Event('open'));
+                        this.dc?.onopen?.(new Event('open'));
+                    });
+                }
+            }
+            async addIceCandidate() {}
+            async getStats() {
+                return new Map([
+                    ['t', { id: 't', type: 'transport', selectedCandidatePairId: 'p' }],
+                    ['p', { id: 'p', type: 'candidate-pair', localCandidateId: 'l', remoteCandidateId: 'r' }],
+                    ['l', { id: 'l', type: 'local-candidate', candidateType: 'host' }],
+                    ['r', { id: 'r', type: 'remote-candidate', candidateType: 'host' }],
+                ]);
+            }
+            close() { this.closed = true; this.dc?.close(); }
+        };
+    };
+}
+
+const controllers = [];
+afterEach(() => controllers.splice(0).forEach(c => c.stop()));
+
+describe('createRoomDirectFiles WebRTC room transfer controller', () => {
+    it('transfers both inline and >2 MiB streaming room files to multiple members with isolated per-device receipts and live revocation', async () => {
+        const makePC = createLinkedRtcWorld();
+        const activeMembers = new Set([alice.webId, bob.webId, carol.webId]);
+        const signers = new Map([[alice.webId, alice.deviceId], [bob.webId, bob.deviceId], [carol.webId, carol.deviceId]]);
+        const getRoom = roomId => ({ roomId, verified: true, closed: false, owner: alice.webId, members: [...activeMembers] });
+
+        const nodes = new Map();
+        const roomBroadcasts = [];
+        let idSeq = 1;
+
+        function spawn(principal, extra = {}) {
+            const ctrl = createRoomDirectFiles({
+                getSelf: () => principal,
+                getRoom,
+                getLiveSigners: webId => signers.get(webId),
+                PC: makePC(),
+                now: () => now,
+                uuid: () => uuid(idSeq++),
+                publishRoomOffer: async (_roomId, text) => {
+                    roomBroadcasts.push({ from: principal, text });
+                    for (const [webId, peerCtrl] of nodes) {
+                        if (webId !== principal.webId) await peerCtrl.receiveControl(text, principal);
+                    }
+                    return true;
+                },
+                sendPeerControl: async (to, text) => {
+                    const target = nodes.get(to.webId);
+                    if (target) queueMicrotask(() => target.receiveControl(text, principal));
+                },
+                ...extra,
+            });
+            controllers.push(ctrl);
+            nodes.set(principal.webId, ctrl);
+            return ctrl;
+        }
+
+        const bobInlineSaved = [];
+        const carolStreamDisk = [];
+        const aliceNode = spawn(alice);
+        const bobNode = spawn(bob, {
+            commitInlineFile: async ({ blob }) => { bobInlineSaved.push(await blob.text()); return true; },
+        });
+        const carolNode = spawn(carol, {
+            openStreamSink: async ({ offer }) => {
+                const buf = new Uint8Array(offer.file.size);
+                return {
+                    isOpfs: false,
+                    async write(offset, bytes) { buf.set(bytes, offset); },
+                    async close() { carolStreamDisk.push(buf); },
+                    async abort() {},
+                };
+            },
+        });
+
+        // 1. Inline file offer from Alice downloaded by Bob; Carol has not downloaded it -> receipt lists ONLY Bob!
+        const inlineRes = await aliceNode.offerFile('room-1', new Blob(['hello solid room'], { type: 'text/plain' }), { name: 'note.txt', mime: 'text/plain' });
+        expect(inlineRes.ok).toBe(true);
+        expect((await bobNode.requestDownload(inlineRes.offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(bobNode.downloadStatus(inlineRes.transferId)?.phase).toBe('saved'));
+        await vi.waitFor(() => expect(aliceNode.deliveredDevices(inlineRes.transferId)).toEqual([`${bob.webId}#${bob.deviceId}`]));
+        expect(bobInlineSaved).toEqual(['hello solid room']);
+
+        // 2. >2 MiB streaming file offer from Alice downloaded by Carol to disk sink!
+        const bigBytes = new Uint8Array(2 * 1024 * 1024 + 8192);
+        for (let i = 0; i < bigBytes.length; i++) bigBytes[i] = (i * 7 + 1) & 0xff;
+        const streamRes = await aliceNode.offerFile('room-1', new Blob([bigBytes], { type: 'application/zip' }), { name: 'release.zip', mime: 'application/zip' });
+        expect(streamRes.ok).toBe(true);
+        expect(streamRes.offer.mode).toBe('stream');
+        expect((await carolNode.requestDownload(streamRes.offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(carolNode.downloadStatus(streamRes.transferId)?.phase).toBe('saved'), { timeout: 4000 });
+        await vi.waitFor(() => expect(aliceNode.deliveredDevices(streamRes.transferId)).toEqual([`${carol.webId}#${carol.deviceId}`]));
+        expect(carolStreamDisk[0]).toEqual(bigBytes);
+
+        // 3. Removing Bob revokes future downloads from Bob while keeping Bob's earlier saved file intact!
+        activeMembers.delete(bob.webId);
+        aliceNode.revokeMember('room-1', bob.webId);
+        expect((await bobNode.requestDownload(streamRes.offer)).reason).toBe('not_member');
+        expect(bobInlineSaved).toEqual(['hello solid room']);
+    });
+
+    // A disk whose writes persist only when committed, like an OPFS writable.
+    function makeDisk(size) {
+        let disk = new Uint8Array(0);
+        const writes = [];
+        let gate = null;
+        return {
+            writes,
+            get bytes() { return disk; },
+            corrupt(offset) { disk[offset] ^= 0xff; },
+            holdAt(offset) {
+                let release, reached;
+                const hit = new Promise(r => { reached = r; });
+                gate = { offset, wait: new Promise(r => { release = r; }), reached };
+                return { hit, release: () => release() };
+            },
+            open() {
+                const pending = new Uint8Array(size);
+                pending.set(disk);
+                let high = disk.length, open = true;
+                const commit = () => { if (open) disk = pending.slice(0, Math.max(high, disk.length)); };
+                return {
+                    isOpfs: true,
+                    async write(offset, bytes) {
+                        if (gate && offset === gate.offset) { const g = gate; gate = null; g.reached(); await g.wait; }
+                        if (!open) return;
+                        writes.push(offset);
+                        pending.set(bytes, offset); high = Math.max(high, offset + bytes.byteLength);
+                    },
+                    async checkpoint() { commit(); },
+                    async suspend() { commit(); open = false; },
+                    async close() { commit(); open = false; },
+                    async abort() { open = false; },
+                    async committed() { return new Blob([disk]); },
+                };
+            },
+        };
+    }
+
+    function roomWorld() {
+        const makePC = createLinkedRtcWorld();
+        const members = [alice.webId, carol.webId];
+        const signers = new Map([[alice.webId, alice.deviceId], [carol.webId, carol.deviceId]]);
+        const nodes = new Map();
+        const requests = [];
+        let idSeq = 500, offerText = null;
+        const spawn = (principal, extra = {}) => {
+            const ctrl = createRoomDirectFiles({
+                getSelf: () => principal,
+                getRoom: roomId => ({ roomId, verified: true, closed: false, owner: alice.webId, members }),
+                getLiveSigners: webId => signers.get(webId),
+                PC: makePC(), now: () => now, uuid: () => uuid(idSeq++),
+                publishRoomOffer: async (_roomId, text) => {
+                    offerText = text;
+                    for (const [webId, peer] of nodes) if (webId !== principal.webId) await peer.receiveControl(text, principal);
+                    return true;
+                },
+                sendPeerControl: async (to, text) => {
+                    const decoded = decodeRoomDirectFileControl(text, { now });
+                    if (decoded?.kind === 'room-request') requests.push(decoded.startBlock);
+                    const target = nodes.get(to.webId);
+                    if (target) queueMicrotask(() => target.receiveControl(text, principal));
+                },
+                ...extra,
+            });
+            controllers.push(ctrl);
+            nodes.set(principal.webId, ctrl);
+            return ctrl;
+        };
+        return { spawn, requests, offerText: () => offerText };
+    }
+
+    const MiB = 1024 * 1024;
+    const bigFile = () => {
+        const bytes = new Uint8Array(3 * MiB + 4096);
+        for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 13 + 5) & 0xff;
+        return bytes;
+    };
+
+    async function interruptAfterTwoBlocks(world, store, disk, bytes) {
+        const aliceNode = world.spawn(alice);
+        const carolNode = world.spawn(carol, { openStreamSink: async () => disk.open(), streamCursors: store.streams });
+        const res = await aliceNode.offerFile('room-r', new Blob([bytes], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' });
+        expect(res.offer.mode).toBe('stream');
+        const hold = disk.holdAt(2 * MiB);
+        expect((await carolNode.requestDownload(res.offer)).ok).toBe(true);
+        await hold.hit;
+        await vi.waitFor(async () => expect((await store.streams.load({ offer: res.offer, self: carol }))?.nextBlock).toBe(2));
+        carolNode.stop(); // connection lost: verified blocks are committed, cursor kept
+        hold.release();
+        return { aliceNode, offer: res.offer };
+    }
+
+    it('resumes an interrupted >2 MiB room download from its stored block cursor after a reload', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const bytes = bigFile();
+        const disk = makeDisk(bytes.length);
+        const world = roomWorld();
+        const { offer } = await interruptAfterTwoBlocks(world, store, disk, bytes);
+        expect(disk.writes).toEqual([0, MiB]);
+        expect(disk.bytes.length).toBe(2 * MiB);
+
+        // Reloaded page: a fresh controller sharing only IndexedDB and the disk.
+        const reloaded = world.spawn(carol, { openStreamSink: async () => disk.open(), streamCursors: store.streams });
+        expect(await reloaded.receiveControl(world.offerText(), alice)).toBe(true);
+        expect((await reloaded.requestDownload(offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(reloaded.downloadStatus(offer.transferId)?.phase).toBe('saved'), { timeout: 4000 });
+        expect(world.requests).toEqual([0, 2]);
+        expect(disk.writes).toEqual([0, MiB, 2 * MiB, 3 * MiB]); // verified prefix never re-sent
+        expect(disk.bytes).toEqual(bytes);
+        expect(await store.streams.load({ offer, self: carol })).toBeNull();
+    });
+
+    it('clips a stored cursor to the prefix that verifies on disk', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const bytes = bigFile();
+        const disk = makeDisk(bytes.length);
+        const world = roomWorld();
+        const { offer } = await interruptAfterTwoBlocks(world, store, disk, bytes);
+        disk.corrupt(MiB + 17); // block 1 damaged after the cursor recorded it
+
+        const reloaded = world.spawn(carol, { openStreamSink: async () => disk.open(), streamCursors: store.streams });
+        await reloaded.receiveControl(world.offerText(), alice);
+        expect((await reloaded.requestDownload(offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(reloaded.downloadStatus(offer.transferId)?.phase).toBe('saved'), { timeout: 4000 });
+        expect(world.requests).toEqual([0, 1]);
+        expect(disk.bytes).toEqual(bytes);
+    });
+
+    it('drops a stored room cursor on revocation and room closure', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const bytes = bigFile();
+        const world = roomWorld();
+        const { offer } = await interruptAfterTwoBlocks(world, store, makeDisk(bytes.length), bytes);
+        const reloaded = world.spawn(carol, { streamCursors: store.streams });
+        await reloaded.receiveControl(world.offerText(), alice);
+        reloaded.closeRoom('room-r');
+        await vi.waitFor(async () => expect(await store.streams.load({ offer, self: carol })).toBeNull());
+
+        const secondWorld = roomWorld();
+        const second = await interruptAfterTwoBlocks(secondWorld, store, makeDisk(bytes.length), bytes);
+        const again = secondWorld.spawn(carol, { streamCursors: store.streams });
+        await again.receiveControl(secondWorld.offerText(), alice);
+        expect(await store.streams.load({ offer: second.offer, self: carol })).not.toBeNull();
+        const revoke = roomDirectFileControl({
+            v: 1, kind: 'room-revoke', eventId: uuid(990), createdAt: now, expiresAt: now + 60000, from: alice,
+            roomId: 'room-r', transferId: second.offer.transferId, offerEventId: second.offer.eventId, reason: 'cancelled',
+        }, { now });
+        expect(await again.receiveControl(revoke, alice)).toBe(true);
+        expect(await store.streams.load({ offer: second.offer, self: carol })).toBeNull();
+    });
+});

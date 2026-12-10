@@ -1394,5 +1394,17 @@
   "directFiles.recoveryState.waiting-source": "Recovery source unavailable",
   "directFiles.recoveryState.failed": "Recovery interrupted",
   "directFiles.recoveryState.expired": "Recovery permission expired",
-  "directFiles.sendsPaused": "New file sends are paused. Existing transfers and downloads remain available."
+  "directFiles.sendsPaused": "New file sends are paused. Existing transfers and downloads remain available.",
+  "directFiles.routeDirect": "(Direct)",
+  "directFiles.routeRelayed": "(Relayed)",
+  "directFiles.connectionFailed": "Could not connect to the other device. Both people need to stay online and allow direct connections.",
+  "directFiles.integrityFailed": "The received file did not match the expected checksum and was not saved.",
+  "directFiles.peerBlocked": "Unblock this contact before sending files.",
+  "directFiles.peerUnavailable": "Could not verify this contact's device right now. Try again when connected.",
+  "directFiles.streamUnsupportedPeer": "This contact needs an updated Proxion to receive files larger than 2 MiB.",
+  "directFiles.storageQuotaExceeded": "Not enough browser storage space to save this large file. Free disk space or use a browser that supports choosing a save location.",
+  "directFiles.roomDeliveredCount": "Downloaded by {count} member device(s)",
+  "directFiles.roomServing": "Serving to room members while online",
+  "directFiles.roomStopServing": "Stop serving",
+  "directFiles.roomStoppedServing": "Stopped serving"
 }

@@ -8,7 +8,7 @@ import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fix
 
 const live = [];
 afterEach(() => live.splice(0).forEach(service => service.stop()));
-async function fixture(self = alice, { PC = class {} } = {}) {
+async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer } = {}) {
     const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), sessions = [], records = new Map(), callbacks = [], queue = [];
     let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now, sends = true;
     const sent = [], transport = {
@@ -49,8 +49,8 @@ async function fixture(self = alice, { PC = class {} } = {}) {
     }
     const onMessage = vi.fn(), onOffer = vi.fn();
     const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled, sendEnabled: sends }),
-        store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer,
-        resolvePeer: async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice }) });
+        store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer, isPeerAllowed,
+        resolvePeer: resolvePeer || (async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice })) });
     live.push(service);
     async function incoming(control) {
         const row = await store.receiveControl(encodeDirectFileControl(control, { now }), { self, authenticatedFrom: control.from, receiveId: 'a'.repeat(64) });
@@ -535,5 +535,33 @@ describe('application direct-file ownership', () => {
         expect((await h.service.action(result.transferId, 'cancel')).reason).toBe('unavailable');
         expect(h.service.list(bob.webId)[0]).toMatchObject({ removingSource: true, phase: 'failed' });
         remove(); expect((await pending).ok).toBe(true); expect(h.service.list(bob.webId)[0].removingSource).toBe(false);
+    });
+    it('reports specific refusal reasons for blocked peers, unreachable peers, v1-only peers on >2 MiB, and >2 TiB files', async () => {
+        let allowed = false;
+        const h = await fixture(alice, { isPeerAllowed: () => allowed, resolvePeer: async () => ({ version: 0, reason: 'peer_unavailable' }) });
+        expect((await h.service.send(bob.webId, file())).reason).toBe('peer_blocked');
+        allowed = true;
+        const overMax = { size: 2 * 1024 * 1024 * 1024 * 1024 + 1 };
+        Object.setPrototypeOf(overMax, Blob.prototype);
+        expect((await h.service.send(bob.webId, overMax)).reason).toBe('file_too_large');
+        expect((await h.service.send(bob.webId, file())).reason).toBe('peer_unavailable');
+        expect(h.sent).toHaveLength(0);
+
+        const v1Only = await fixture(alice);
+        expect((await v1Only.service.send(bob.webId, new Blob([new Uint8Array(2 * 1024 * 1024 + 16)], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' })).reason).toBe('stream_unsupported_peer');
+        expect(v1Only.sent).toHaveLength(0);
+    });
+    it('admits >2 MiB files via v4 stream-offer to streamVersion=1 peers without copying file bytes into IndexedDB', async () => {
+        const h = await fixture(alice, {
+            resolvePeer: async peerWebId => ({ version: 1, resumeVersion: 1, availabilityVersion: 1, streamVersion: 1, principal: peerWebId === bob.webId ? bob : alice }),
+        });
+        const largeBlob = new Blob([new Uint8Array(2 * 1024 * 1024 + 4096).fill(0x5a)], { type: 'application/zip' });
+        const result = await h.service.send(bob.webId, largeBlob, { name: 'archive.zip', mime: 'application/zip' });
+        expect(result.ok).toBe(true);
+        expect((await h.service.usage(bob.webId)).count).toBe(0); // Zero IndexedDB copy of file bytes!
+        const item = h.service.list(bob.webId)[0];
+        expect(item.offer).toMatchObject({ v: 4, kind: 'stream-offer' });
+        expect(item.offer.file).toMatchObject({ name: 'archive.zip', size: largeBlob.size, blockCount: 3 });
+        expect((await h.service.readSource(result.transferId))?.blob).toBe(largeBlob);
     });
 });

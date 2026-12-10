@@ -306,15 +306,29 @@ export async function verifyFriendIntent(snapshot) {
 // Room voice control records have their own domain. Sort object keys at every
 // level so serialization order cannot change the signed meaning. The proof is
 // excluded only at the outermost level; nested signal fields are all covered.
-function roomVoiceBytes(record) {
+function _orderedJson(record) {
     const ordered = value => Array.isArray(value) ? value.map(ordered)
         : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])])) : value;
     const { proof: _proof, ...payload } = record;
-    return _canonical(['domain', 'payload'], { domain: 'proxion-room-voice-v1', payload: JSON.stringify(ordered(payload)) });
+    return JSON.stringify(ordered(payload));
+}
+function roomVoiceBytes(record) {
+    return _canonical(['domain', 'payload'], { domain: 'proxion-room-voice-v1', payload: _orderedJson(record) });
 }
 export const signRoomVoice = (record, key, did) => _signProof(roomVoiceBytes(record), key, did);
 export async function verifyRoomVoice(record) {
     try { return await _verifyProof(roomVoiceBytes(record), record.proof); }
+    catch { return null; }
+}
+
+// Room direct-file peer control drops use a distinct domain from room voice so a
+// signed voice signal can never be replayed as a file-transfer control envelope.
+function roomDirectControlBytes(record) {
+    return _canonical(['domain', 'payload'], { domain: 'proxion-room-direct-file-v1', payload: _orderedJson(record) });
+}
+export const signRoomDirectControl = (record, key, did) => _signProof(roomDirectControlBytes(record), key, did);
+export async function verifyRoomDirectControl(record) {
+    try { return await _verifyProof(roomDirectControlBytes(record), record?.proof); }
     catch { return null; }
 }
 

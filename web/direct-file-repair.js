@@ -8,7 +8,7 @@ import { createDirectFileSession } from './direct-file-session.js';
 import { verifyDirectFile, directFileDigest } from './direct-file-frames.js';
 
 export function createDirectFileRepair({ offer, self, epoch, store, sendProtected, resolvePeer, loadSource, captureHistory, historyCurrent,
-    commitFile, current: ownerCurrent = () => true, onChange = () => {}, PC, rtcConfiguration, now = Date.now, uuid = () => crypto.randomUUID(), sessionFactory = createDirectFileSession }) {
+    commitFile, current: ownerCurrent = () => true, onChange = () => {}, PC, rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(), sessionFactory = createDirectFileSession }) {
     const requester = sameFilePrincipal(self, offer.from), peer = requester ? offer.to : offer.from, scope = directFileScope(self, peer);
     const supported = typeof captureHistory === 'function' && typeof historyCurrent === 'function' && typeof commitFile === 'function';
     let disposed = false, generation = 0, row = null, request = null, response = null, session = null, pair = null, witness = null;
@@ -58,8 +58,19 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
                     row = data.rows.sort((a, b) => decodeDirectFileControl(a.requestText, { allowExpired: true }).attempt - decodeDirectFileControl(b.requestText, { allowExpired: true }).attempt).at(-1) || null;
                     request = row ? decodeDirectFileControl(row.requestText, { allowExpired: true }) : null;
                     response = row?.responseText ? decodeDirectFileControl(row.responseText, { allowExpired: true }) : null;
-                    if (row) phase = row.closed ? response?.kind === 'repair-refuse' ? 'declined' : 'cancelled'
-                        : request.expiresAt <= now() || row.used ? 'interrupted' : response ? 'permission' : requester ? 'requested' : 'consent';
+                    if (row) {
+                        const completedByControl = !row.cancelText && [...data.outgoing, ...data.incoming].some(item => {
+                            const parsed = decodeDirectFileControl(item.text, { allowExpired: true });
+                            return parsed?.kind === 'repair-complete' && repairBinding(request, parsed)
+                                && parsed.digest === offer.file.digest && parsed.size === offer.file.size
+                                && (requester ? item.state === 'submitted' : ['ready', 'applied'].includes(item.state));
+                        });
+                        phase = row.closed
+                            ? response?.kind === 'repair-refuse' ? 'declined'
+                                : (row.outcome === 'restored' || row.outcome === 'served') ? row.outcome
+                                : completedByControl ? (requester ? 'restored' : 'served') : 'cancelled'
+                            : request.expiresAt <= now() || row.used ? 'interrupted' : response ? 'permission' : requester ? 'requested' : 'consent';
+                    }
                     pending = data.outgoing.flatMap(item => {
                         const value = decodeDirectFileControl(item.text);
                         return value?.v === 3 && value.originalTransferId === offer.transferId && value.transferId === request?.transferId && item.state === 'pending'
@@ -85,7 +96,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         const token = generation, granted = () => owner() && token === generation && liveGrant() && historyCurrent(witness) && (!saveCurrent || saveCurrent());
         const originalRequest = request, originalGrant = response, mapping = pair;
         const args = { offer, self, request: originalRequest, grant: originalGrant };
-        session = sessionFactory({ offer: mapping.offer, self, authenticatedFrom: mapping.offer.from, current: granted, now, PC, rtcConfiguration,
+        session = sessionFactory({ offer: mapping.offer, self, authenticatedFrom: mapping.offer.from, current: granted, now, PC, rtcConfiguration, allowRelay,
             resume: { request: mapping.request, ack: mapping.ack, ...(requester ? { prefix: (await store.repairs.load({ offer, self, current: granted }))?.blob || new Blob([]) } : {}) },
             publish: async control => {
                 const wire = sessionToRepair(originalRequest, originalGrant, control);
@@ -107,7 +118,8 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
                     : state.phase === 'failed' ? 'interrupted' : state.phase;
                 if (state.checkpointPresent) checkpoint = { ...(checkpoint || {}), bytes: state.checkpointBytes, ended: state.checkpointComplete };
                 if ((state.received && !state.receiptPending || state.delivered) && !row?.closed) {
-                    store.repairs.close({ offer, self, request: originalRequest, current: owner }).then(saved => { if (token === generation) { row = saved; notify(); } }).catch(() => {});
+                    const outcome = state.received ? 'restored' : 'served';
+                    store.repairs.close({ offer, self, request: originalRequest, outcome, current: owner }).then(saved => { if (token === generation) { row = saved; notify(); } }).catch(() => {});
                 }
                 notify();
             },
@@ -192,7 +204,7 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         const expected = await captureHistory({ current: active });
         if (!expected || !await commitFile(saved.blob, expected, active)) return { ok: false, reason: 'storage_failed' };
         await store.repairs.drop({ offer, self, current: active }); checkpoint = null; phase = 'restored';
-        if (request) row = await store.repairs.close({ offer, self, request, current: active }); notify(); return { ok: true };
+        if (request) row = await store.repairs.close({ offer, self, request, outcome: 'restored', current: active }); notify(); return { ok: true };
     }
     async function receive(value, from) {
         if (!owner() || value.v !== 3 || !sameFilePrincipal(from, peer) || value.originalTransferId !== offer.transferId) return false;
@@ -230,7 +242,8 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
             recoveryCheckpointPresent: !!checkpoint, recoveryCheckpointBytes: data?.checkpointBytes ?? checkpoint?.bytes ?? 0,
             recoveryCheckpointComplete: data?.checkpointComplete === true || checkpoint?.ended === true,
             recoveryCheckpointDamaged: damaged, recoveryAttempts: Math.max(info?.attempt || 0, request?.attempt || 0), recoveryBytes: data?.bytes || 0,
-            recoveryRequestId: request?.transferId || null, recoveryIssue: response?.kind === 'repair-refuse' ? response.reason : null };
+            recoveryRequestId: request?.transferId || null, recoveryIssue: response?.kind === 'repair-refuse' ? response.reason : null,
+            recoveryRoute: running ? (data?.route || 'unknown') : 'unknown' };
     }
     async function action(name, { current: callerCurrent = () => true, requestId } = {}) {
         if (!owner() || !callerCurrent() || busy && name !== 'repair-stop') return { ok: false, reason: 'unavailable' };

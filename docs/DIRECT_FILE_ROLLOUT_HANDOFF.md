@@ -1,6 +1,6 @@
 # Direct-file default rollout handoff
 
-Updated: December 3, 2026. Start here when resuming.
+Updated: December 10, 2026. Start here when resuming.
 
 ## Objective, branch and publication
 
@@ -24,16 +24,29 @@ endpoint devices retain and transfer file bytes.
 
 | Plan | Status | Next action |
 | --- | --- | --- |
-| [547](../PLAN_ROUND_547.md) | Implemented and locally verified | Keep its default/paused contracts and regressions intact. |
-| [548](../PLAN_ROUND_548.md) | Planned, next implementation | Extract file-only network policy and generation-owned selected-route diagnostics. |
-| [549](../PLAN_ROUND_549.md) | Planned, concrete findings below | Verify compatibility, reload readiness, captions and visible attachment restoration. |
-| [550](../PLAN_ROUND_550.md) | Planned, not promoted | Freeze final candidate, run release acceptance, verify CI and publish the exact revision. |
-| [551](../PLAN_ROUND_551.md) | Planned, separate mode migration | Specify membership-bound room controls and native custody mapping. |
+| [551](../PLAN_ROUND_551.md) | Active specification | Room and native direct-transfer migration architecture contract. |
 
 Read [rollout decisions](DIRECT_FILE_ROLLOUT_DECISIONS.md) before implementation.
-547-551 follow the retained round ledger ending at 546. They are tracked despite
-the repository's `PLAN_ROUND_*.md` ignore rule because the user explicitly
-requested numbered documents. Do not discard them as old untracked plans.
+Rounds 547-550 and 552-563 were retired on December 7, 2026, and round 564
+(room stream block-cursor resume) on December 10, 2026, after their code,
+unit tests, build verifier, CI/Pages gates, v4 2 TiB streaming engine, Solid room
+WebRTC direct-transfer stack + browser runtime composition
+(`room-direct-file-runtime.js`), independent Solid room composer mode routing
+(`browserRoomFileMode` in `browser-dm-file-policy.mjs`), direct-GIF local-only
+pod-sync guard (`gifs.js`), zero-pod-upload direct attachment forwarding across
+Solid rooms and WebID DMs (`readSource`, `forwarding-adapters`), pod no-payload
+write audit
+(`pod-no-payload-audit.test.js`), explicit legacy pod-attachment re-share/cleanup
+(`legacy-attachment-reshare.js`), cross-mode DM (`crossmode-direct-file.js`) and
+cross-room (`crossroom-direct-file.js`) desktop adapters, mode-scoped native
+custody policy, and gateway owner-only 64-bit stream sink + source + JS WebSocket
+bridge were completed and verified in-sandbox (4,071 passing frontend tests
+across 259 test files including shuffled seed 93714, 40/40 backend
+stream/gateway/security/static tests, cold-path and ruff gates clean).
+Host/CI
+browser smoke execution (`smoke:ci`, `pod-required`, `pod-acp`, `pod-session`)
+remains a separate pre-promotion gate because local TCP bind requires host/CI
+execution outside a no-network sandbox.
 
 ## Implemented contract
 
@@ -55,8 +68,35 @@ requested numbered documents. Do not discard them as old untracked plans.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- One shell bump: `proxion-shell-v405`. Database stays schema 6. File limit stays
-  2 MiB. No wire versions, quotas, room/native custody or ratchet formats changed.
+- Shell cache is `proxion-shell-v416`. Database stays schema 6. Inline v1-v3
+  tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
+  supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
+  owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
+  `gateway-stream-bridge.js`). Solid room direct-transfer protocol,
+  authorization, fair fanout scheduler, consent-gated `room-source-lease`
+  failover, WebRTC controller, live Solid signaling adapter, UI panel and
+  browser runtime live in `room-direct-file.js`, `room-direct-files.js`,
+  `room-direct-file-io.js`, `room-direct-file-panel.js` and
+  `room-direct-file-runtime.js`. Cross-mode DM, cross-room desktop, explicit
+  legacy pod re-share/cleanup and custody rules live in
+  `crossmode-direct-file.js`, `crossroom-direct-file.js`,
+  `legacy-attachment-reshare.js` and `native-direct-file-policy.js`. Existing DM
+  ratchet formats are unchanged.
+- Room `> 2 MiB` downloads keep a schema-v6 stream cursor under the
+  `proxion-room-direct-file-stream-v1` scope, bound to (self device, room,
+  original offering device), so failover to an alternate source with the same
+  root reuses it. DM v4 cursor keys are byte-identical to before. A request
+  without an explicit `startBlock` resumes from the cursor, clipped to the
+  prefix that re-verifies on disk against the stored block digests
+  (`verifiedStreamPrefix`). Disk sinks commit progress at doubling intervals
+  (64 MiB minimum, about one extra file copy in total) and on transport loss,
+  a declined source, `stop` or replacement. Completion, cancellation,
+  `room-revoke`, room closure and self removal drop the cursor. Browser
+  writables lose uncommitted bytes on a hard reload, so a reload resumes from
+  the last committed checkpoint, not the last verified block; sinks without
+  `committed()` (native/gateway, which write through) trust the cursor. Senders
+  still send the manifest on resume; a resumed recipient accepts it only if it
+  matches the stored digests byte for byte.
 
 ## Verified candidate evidence
 
@@ -126,13 +166,13 @@ irrelevant timeouts.
 
 ## Exact next step
 
-Continue on `feature/browser-dm-direct-default`. Read
-[round 548](../PLAN_ROUND_548.md), then inspect `connectionConfig`,
-`connect`, `stopConnection` and session-generation guards in
-`web/direct-file-session.js`. Write focused network-policy/diagnostic regressions
-before extracting helpers. All initial, resumed and reverse-recovery sessions
-must obey the same explicit file relay policy. Do not inherit call TURN settings
-or label Direct from a requested configuration instead of selected-route evidence.
+Continue on `feature/browser-dm-direct-default`. Round 564 is implemented and
+unit-verified but uncommitted alongside rounds 551-563 in the working tree; a
+host browser smoke of a real OPFS room reload is still needed. Suggested next
+slices: surface room stream resume progress (resumed-from bytes) in
+`room-direct-file-panel.js`; give the DM v4 path the same on-disk prefix check
+and sink checkpoints (it trusts the cursor today, with the same browser-writable
+caveat); then the concrete round 549 findings below.
 
 ## Commands and local tools
 

@@ -32,6 +32,7 @@ from ._gateway_native_media import NativeMediaMixin
 from ._gateway_native_edits import NativeEditGatewayMixin
 from ._gateway_native_refs import NativeReferenceGatewayMixin
 from ._gateway_native_chunks import NativeChunkGatewayMixin
+from ._gateway_stream_sink import StreamSinkGatewayMixin
 from ._gateway_auth import AuthHandlerMixin
 from ._gateway_misc import MiscHandlerMixin
 from ._gateway_podbridge import PodBridgeMixin
@@ -130,7 +131,7 @@ def invite_issuer_did(invite: dict) -> str:
         return ""
 
 
-class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, NativeChunkGatewayMixin, NativeMediaMixin, VoiceHandlerMixin, FileTransferMixin, MailboxMixin, PodSyncMixin, RoomHandlerMixin, DmHandlerMixin, AuthHandlerMixin, MiscHandlerMixin, PodBridgeMixin, OwnerMixin, HttpEndpointsMixin):
+class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, NativeEditGatewayMixin, NativeChunkGatewayMixin, NativeMediaMixin, VoiceHandlerMixin, FileTransferMixin, MailboxMixin, PodSyncMixin, RoomHandlerMixin, DmHandlerMixin, AuthHandlerMixin, MiscHandlerMixin, PodBridgeMixin, OwnerMixin, HttpEndpointsMixin):
     def __init__(
         self,
         agent: AgentState,
@@ -1140,6 +1141,7 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             self._rate_file_counters.pop(websocket, None)
             self._rate_read_counters.pop(websocket, None)
             self._pb_forget_socket(websocket)
+            self._cleanup_stream_sinks(websocket)
             self._display_names.pop(websocket, None)
             self._revoked_sessions.discard(websocket)
             if webid:
@@ -1345,9 +1347,9 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
             if not self._check_signal_rate_limit(websocket):
                 await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited"}))
                 return
-        elif cmd in ("file_chunk", "native_media_part", "native_media_fetch"):
+        elif cmd in ("file_chunk", "native_media_part", "native_media_fetch", "stream_sink_write", "stream_source_read"):
             if not self._check_file_chunk_rate_limit(websocket):
-                if cmd in ("native_media_part", "native_media_fetch"):
+                if cmd in ("native_media_part", "native_media_fetch", "stream_sink_write", "stream_source_read"):
                     await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited",
                         "cmd": cmd, "seq": data.get("seq"), **_mid}))
                 else:
@@ -1714,6 +1716,20 @@ class ProxionGateway(NativeReferenceGatewayMixin, NativeEditGatewayMixin, Native
                 await self._handle_native_media_commit(websocket, data)
             elif cmd == "native_media_recover":
                 await self._handle_native_media_recover(websocket, data)
+            elif cmd == "stream_sink_open":
+                await self._handle_stream_sink_open(websocket, data)
+            elif cmd == "stream_sink_write":
+                await self._handle_stream_sink_write(websocket, data)
+            elif cmd == "stream_sink_finalize":
+                await self._handle_stream_sink_finalize(websocket, data)
+            elif cmd == "stream_sink_abort":
+                await self._handle_stream_sink_abort(websocket, data)
+            elif cmd == "stream_source_open":
+                await self._handle_stream_source_open(websocket, data)
+            elif cmd == "stream_source_read":
+                await self._handle_stream_source_read(websocket, data)
+            elif cmd == "stream_source_close":
+                await self._handle_stream_source_close(websocket, data)
             elif cmd == "dm_receive_commit":
                 await self._handle_dm_receive_commit(websocket, data)
             elif cmd == "dm_receive_recover":

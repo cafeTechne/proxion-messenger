@@ -1,4 +1,5 @@
 import { parseRoomAttachment } from './room-attachments.js';
+import { parseRoomDirectOffer } from './room-direct-file.js';
 // podtransport.js — the gateway-less "socket" for Proxion Web (R102 Phase 1).
 //
 // A PodSocket looks like a WebSocket to main.js (readyState OPEN, send, close,
@@ -104,7 +105,7 @@ export function searchLoadedRooms(query, snapshots, limit = 50) {
     const hits = [];
     for (const { room, message: m } of byId.values()) {
         if (m.deleted || isSealedCopy(m) || typeof m.content !== 'string' || isUndecryptable(m.content)) continue;
-        const display = parseRoomAttachment(m.content)?.name || m.content;
+        const display = (parseRoomAttachment(m.content) || parseRoomDirectOffer(m.content)?.file)?.name || m.content;
         const text = display.toLowerCase();
         if (!words.every((word) => text.includes(word))) continue;
         hits.push({

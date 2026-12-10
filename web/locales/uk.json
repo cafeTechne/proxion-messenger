@@ -1411,5 +1411,17 @@
   "directFiles.recoveryState.waiting-source": "Джерело недоступне",
   "directFiles.recoveryState.failed": "Відновлення перервано",
   "directFiles.recoveryState.expired": "Дозвіл закінчився",
-  "directFiles.sendsPaused": "Надсилання нових файлів призупинено. Наявні передавання та завантаження залишаються доступними."
+  "directFiles.sendsPaused": "Надсилання нових файлів призупинено. Наявні передавання та завантаження залишаються доступними.",
+  "directFiles.routeDirect": "(Пряме)",
+  "directFiles.routeRelayed": "(Через ретранслятор)",
+  "directFiles.connectionFailed": "Не вдалося підключитися до іншого пристрою. Обидва співрозмовники мають бути в мережі та дозволяти прямі з'єднання.",
+  "directFiles.integrityFailed": "Отриманий файл не відповідає очікуваній контрольній сумі й не був збережений.",
+  "directFiles.peerBlocked": "Розблокуйте цей контакт перед надсиланням файлів.",
+  "directFiles.peerUnavailable": "Зараз не вдалося перевірити пристрій цього контакту. Спробуйте ще раз, коли з'єднання відновиться.",
+  "directFiles.streamUnsupportedPeer": "Цьому контакту потрібна оновлена версія Proxion для отримання файлів понад 2 МіБ.",
+  "directFiles.storageQuotaExceeded": "Недостатньо місця у сховищі браузера для збереження цього великого файлу. Звільніть місце або скористайтеся браузером із вибором місця збереження.",
+  "directFiles.roomDeliveredCount": "Завантажено на {count} пристроях учасників",
+  "directFiles.roomServing": "Роздається учасникам кімнати, поки ви в мережі",
+  "directFiles.roomStopServing": "Припинити роздачу",
+  "directFiles.roomStoppedServing": "Роздачу припинено"
 }

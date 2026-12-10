@@ -51,6 +51,68 @@ export const DEFAULT_TURN = [
 
 const _isStun = (u) => typeof u === 'string' && /^stuns?:/i.test(u);
 const _isTurn = (u) => typeof u === 'string' && /^turns?:/i.test(u);
+const _isTurns = (u) => typeof u === 'string' && /^turns:/i.test(u);
+const _directCandidateTypes = new Set(['host', 'srflx', 'prflx']);
+
+/**
+ * Build a file-transfer RTCPeerConnection config. Direct-only by default:
+ * never inherits DEFAULT_TURN call relays unless explicitly authorized.
+ */
+export function buildDirectFileIceConfig(config, { allowRelay = false, now = Date.now() } = {}) {
+    if (config?.iceTransportPolicy === 'relay' && !allowRelay) throw Error('File relay permission required');
+    const source = config?.iceServers ?? buildIceServers({ includeDefaultRelay: false });
+    const iceServers = [];
+    for (const server of source) {
+        if (!server || typeof server !== 'object') continue;
+        if (Number.isFinite(server.expiresAt) && server.expiresAt <= now) continue;
+        const raw = Array.isArray(server.urls) ? server.urls : [server.urls];
+        const urls = raw.filter(url => _isStun(url) || (allowRelay && _isTurn(url)));
+        if (!urls.length) continue;
+        urls.sort((a, b) => Number(_isTurns(b)) - Number(_isTurns(a)));
+        const { expiresAt: _expiresAt, ...clean } = server;
+        iceServers.push({ ...clean, urls });
+    }
+    if (config?.iceTransportPolicy === 'relay' && !iceServers.some(server => server.urls.some(_isTurn))) {
+        throw Error('File relay unavailable');
+    }
+    return { iceServers, iceTransportPolicy: config?.iceTransportPolicy || 'all' };
+}
+
+export function isDirectFileCandidateAllowed(candidate, { allowRelay = false } = {}) {
+    return allowRelay || candidateType(candidate) !== 'relay';
+}
+
+export function isDirectFileSdpAllowed(sdp, { allowRelay = false } = {}) {
+    return typeof sdp === 'string' && (allowRelay || !sdp.split(/\r?\n/).some(line => line.startsWith('a=candidate:') && candidateType(line.slice(2)) === 'relay'));
+}
+
+/**
+ * Inspect bounded WebRTC stats and classify the selected candidate pair into
+ * 'direct', 'relayed', or 'unknown'. Never exposes raw IPs or credentials.
+ */
+export function inspectSelectedRoute(stats) {
+    if (!stats || typeof stats[Symbol.iterator] !== 'function') return 'unknown';
+    const byId = new Map();
+    let selectedPairId = null;
+    const pairs = [];
+    for (const entry of stats) {
+        const stat = Array.isArray(entry) ? entry[1] : entry;
+        if (!stat || typeof stat !== 'object') continue;
+        if (stat.id) byId.set(stat.id, stat);
+        if (stat.type === 'transport' && stat.selectedCandidatePairId) selectedPairId = stat.selectedCandidatePairId;
+        else if (stat.type === 'candidate-pair') pairs.push(stat);
+    }
+    const pair = (selectedPairId && byId.get(selectedPairId))
+        || pairs.find(p => p.selected === true)
+        || pairs.find(p => p.nominated === true && p.state === 'succeeded');
+    if (!pair) return 'unknown';
+    const local = byId.get(pair.localCandidateId), remote = byId.get(pair.remoteCandidateId);
+    const localType = (typeof local?.candidateType === 'string' && local.candidateType.toLowerCase()) || candidateType(local);
+    const remoteType = (typeof remote?.candidateType === 'string' && remote.candidateType.toLowerCase()) || candidateType(remote);
+    if (localType === 'relay' || remoteType === 'relay') return 'relayed';
+    if (_directCandidateTypes.has(localType) && _directCandidateTypes.has(remoteType)) return 'direct';
+    return 'unknown';
+}
 
 /**
  * Normalize any credential shape a user actually has into a valid RTCIceServer[]:
