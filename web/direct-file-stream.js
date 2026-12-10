@@ -5,6 +5,7 @@
 // sinks, and uses 64-bit safe block/offset math throughout.
 import { isBlockedMagic } from './e2e-secondary.js';
 import { directFileTransaction } from './direct-file-db.js';
+import { createOpfsStreamSink, inPlaceStreamSupported } from './opfs-stream-sink.js';
 
 export const DIRECT_STREAM_MAX_BYTES = 2 * 1024 * 1024 * 1024 * 1024; // 2 TiB (< Number.MAX_SAFE_INTEGER)
 export const DIRECT_STREAM_2GIB = 2 * 1024 * 1024 * 1024;
@@ -20,6 +21,11 @@ const NODE_DOMAIN = 0x01;
 const HEX64 = /^[a-f0-9]{64}$/;
 const encoder = new TextEncoder();
 export const DIRECT_STREAM_BUFFER_BYTES = 262144;
+// Largest message the pump sends. Chrome advertises a 256 KiB SCTP
+// maxMessageSize, but a stream of 256 KiB messages stalls after the first
+// one in a real browser; 64 KiB messages flow. Receivers still accept up to
+// DIRECT_STREAM_MAX_PAYLOAD so older senders remain readable.
+export const DIRECT_STREAM_SEND_MESSAGE_BYTES = 65536;
 export const DIRECT_STREAM_CURSOR_SCOPE_LIMIT = 4;
 export const DIRECT_STREAM_CURSOR_OWNER_LIMIT = 16;
 
@@ -211,7 +217,7 @@ export async function checkStreamStorageHeadroom(expectedSize, { storage = globa
  * Create a streaming disk sink from a FileSystemFileHandle (showSaveFilePicker
  * or OPFS) or a native/custom { write(offset, bytes), close(), abort() } sink.
  */
-export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null } = {}) {
+export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null, inPlace = inPlaceStreamSupported() } = {}) {
     if (customSink) {
         if (typeof customSink.write !== 'function' || typeof customSink.close !== 'function') throw Error('Invalid custom stream sink');
         return customSink;
@@ -221,6 +227,11 @@ export async function createDiskStreamSink({ handle = null, opfsRoot = null, fil
     if (!targetHandle) {
         const headroom = await checkStreamStorageHeadroom(Math.max(0, expectedSize - startOffset), { storage });
         if (!headroom.ok) throw Object.assign(Error('Insufficient browser storage'), { code: headroom.reason });
+        // Default OPFS targets write in place through a worker so verified
+        // blocks survive a reload; otherwise use a swap-file writable below.
+        if (!opfsRoot && inPlace && fileName) {
+            try { return await createOpfsStreamSink({ fileName, expectedSize }); } catch { /* Fall back to a writable. */ }
+        }
         const dir = opfsRoot || (storage && typeof storage.getDirectory === 'function' ? await storage.getDirectory() : null);
         if (!dir || typeof dir.getFileHandle !== 'function' || !fileName) {
             throw Object.assign(Error('Disk streaming unavailable'), { code: 'stream_sink_unavailable' });
@@ -274,6 +285,48 @@ export async function verifiedStreamPrefix({ source, file, blockDigests, upTo = 
         if (bytes.byteLength !== length || await hashStreamBlock(bytes) !== blockDigests[verified]) break;
     }
     return current() ? verified : 0;
+}
+
+/**
+ * First block a resumed download may request: the cursor's block, clipped to
+ * the prefix that verifies on the sink's committed file. Sinks without
+ * `committed()` (native write-through) are trusted to hold the cursor's prefix.
+ */
+export async function resumeStreamStart({ sink, cursor, file, current = () => true }) {
+    const target = Number.isSafeInteger(cursor?.nextBlock) ? cursor.nextBlock : 0;
+    if (target === 0 || typeof sink?.committed !== 'function') return target;
+    if (!Array.isArray(cursor.blockDigests)) return 0;
+    let stored = null;
+    try { stored = await sink.committed(); } catch { return 0; }
+    if (!stored) return 0;
+    return verifiedStreamPrefix({ source: stored, file, blockDigests: cursor.blockDigests, upTo: target, current }).catch(() => 0);
+}
+
+// Committed-prefix checkpoints double in spacing, bounding the extra copy work
+// of browser writables to about one file length while capping reload loss.
+export const DIRECT_STREAM_CHECKPOINT_MIN_BYTES = 64 * 1024 * 1024;
+
+/** Returns an `afterBlock` hook that commits sink progress at doubling intervals. */
+export function createStreamCheckpointer({ sink, file, startBlock = 0, minBytes = DIRECT_STREAM_CHECKPOINT_MIN_BYTES }) {
+    let committed = Math.min(file.size, startBlock * file.blockSize);
+    return async ({ bytes }) => {
+        if (typeof sink?.checkpoint !== 'function' || bytes >= file.size) return false;
+        const pending = bytes - committed;
+        if (pending < minBytes || pending < committed) return false;
+        await sink.checkpoint();
+        committed = bytes;
+        return true;
+    };
+}
+
+/** Ends an unfinished sink: commit its blocks for a later resume, or discard them. */
+export async function settleStreamSink(sink, { keep = false } = {}) {
+    if (!sink) return 'none';
+    if (keep && typeof sink.suspend === 'function') {
+        try { await sink.suspend(); return 'kept'; } catch { /* Discard below. */ }
+    }
+    if (typeof sink.abort === 'function') await sink.abort().catch(() => {});
+    return 'discarded';
 }
 
 /**
@@ -447,7 +500,7 @@ export async function pumpDirectStream({
     padFinalFrame = false, current = () => true, onProgress = () => {},
 }) {
     const reader = source instanceof Blob ? createFileStreamSource(source) : source;
-    const payloadCap = directStreamFramePayloadSize(maxMessageSize);
+    const payloadCap = directStreamFramePayloadSize(Math.min(maxMessageSize, DIRECT_STREAM_SEND_MESSAGE_BYTES));
     const { size, blockSize, blockCount, rootDigest, blockDigests } = manifest;
     if (!reader || reader.size !== size || blockCount !== directStreamBlockCount(size, blockSize)
         || !Array.isArray(blockDigests) || blockDigests.length !== blockCount) {
@@ -604,6 +657,8 @@ export function createDirectStreamConsumer({
         push,
         cursor: () => receiver ? receiver.cursor() : { nextBlock: startBlock, blockCount: file.blockCount, bytes: Math.min(file.size, startBlock * file.blockSize) },
         abort: async () => { failed = true; if (receiver) await receiver.abort(); else if (typeof sink.abort === 'function') await sink.abort(); },
+        // Stops consuming frames and leaves the sink to the caller.
+        detach: () => { failed = true; },
     };
 }
 

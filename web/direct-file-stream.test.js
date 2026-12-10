@@ -8,6 +8,7 @@ import {
     encodeStreamFrame, decodeStreamFrame, encodeStreamManifestFrame, packBlockDigests,
     pumpDirectStream, createDirectStreamConsumer, createDirectStreamCursors,
     checkStreamStorageHeadroom, createDiskStreamSink, createStreamReceiver, verifiedStreamPrefix,
+    resumeStreamStart, createStreamCheckpointer, settleStreamSink, DIRECT_STREAM_SEND_MESSAGE_BYTES,
 } from './direct-file-stream.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { DIRECT_FILE_DATABASE } from './direct-file-db.js';
@@ -380,5 +381,67 @@ describe('R564 room stream cursors and verified resume', () => {
         const bad = await run(forged);
         expect(bad.error).toBe('invalid_frame');
         expect(bad.done).toBeNull();
+    });
+});
+
+describe('R565 shared stream resume helpers', () => {
+    const blockSize = 4096;
+    async function fixture() {
+        const data = new Uint8Array(blockSize * 4 + 9);
+        for (let i = 0; i < data.length; i++) data[i] = (i * 7 + 3) & 0xff;
+        const manifest = await hashFileStream(new Blob([data]), { blockSize });
+        return { data, file: { size: data.length, blockSize, blockCount: manifest.blockCount, rootDigest: manifest.rootDigest }, digests: manifest.blockDigests };
+    }
+
+    it('clips a cursor to the committed prefix and trusts write-through sinks', async () => {
+        const { data, file, digests } = await fixture();
+        const cursor = { nextBlock: 3, blockDigests: digests };
+        const damaged = data.slice(); damaged[blockSize * 2 + 1] ^= 1;
+        expect(await resumeStreamStart({ sink: { committed: async () => new Blob([data]) }, cursor, file })).toBe(3);
+        expect(await resumeStreamStart({ sink: { committed: async () => new Blob([damaged]) }, cursor, file })).toBe(2);
+        expect(await resumeStreamStart({ sink: { committed: async () => null }, cursor, file })).toBe(0);
+        expect(await resumeStreamStart({ sink: { committed: async () => { throw Error('gone'); } }, cursor, file })).toBe(0);
+        expect(await resumeStreamStart({ sink: { committed: async () => new Blob([data]) }, cursor: { nextBlock: 3 }, file })).toBe(0);
+        expect(await resumeStreamStart({ sink: { write() {} }, cursor, file })).toBe(3);
+        expect(await resumeStreamStart({ sink: { committed: async () => new Blob([data]) }, cursor: null, file })).toBe(0);
+    });
+
+    it('checkpoints at doubling intervals above a minimum and never at the end', async () => {
+        const checkpoint = vi.fn(async () => {});
+        const file = { size: 1000, blockSize: 10 };
+        const after = createStreamCheckpointer({ sink: { checkpoint }, file, minBytes: 100 });
+        const at = [];
+        for (let bytes = 10; bytes <= 1000; bytes += 10) if (await after({ bytes })) at.push(bytes);
+        expect(at).toEqual([100, 200, 400, 800]);
+        const resumed = createStreamCheckpointer({ sink: { checkpoint }, file, startBlock: 30, minBytes: 100 });
+        expect(await resumed({ bytes: 400 })).toBe(false);
+        expect(await resumed({ bytes: 600 })).toBe(true);
+        expect(await createStreamCheckpointer({ sink: {}, file, minBytes: 1 })({ bytes: 500 })).toBe(false);
+    });
+
+    it('keeps a suspendable sink and otherwise discards it', async () => {
+        const sink = () => ({ suspend: vi.fn(async () => {}), abort: vi.fn(async () => {}) });
+        const kept = sink();
+        expect(await settleStreamSink(kept, { keep: true })).toBe('kept');
+        expect(kept.abort).not.toHaveBeenCalled();
+        const dropped = sink();
+        expect(await settleStreamSink(dropped, { keep: false })).toBe('discarded');
+        expect(dropped.suspend).not.toHaveBeenCalled();
+        const broken = { suspend: vi.fn(async () => { throw Error('io'); }), abort: vi.fn(async () => {}) };
+        expect(await settleStreamSink(broken, { keep: true })).toBe('discarded');
+        expect(broken.abort).toHaveBeenCalledTimes(1);
+        expect(await settleStreamSink({ abort: vi.fn(async () => {}) }, { keep: true })).toBe('discarded');
+        expect(await settleStreamSink(null)).toBe('none');
+    });
+});
+
+describe('stream pump message size', () => {
+    it('never sends messages above 64 KiB even when the peer advertises 256 KiB', async () => {
+        const data = new Uint8Array(1024 * 1024 + 5).fill(7);
+        const manifest = await hashFileStream(new Blob([data]));
+        const channel = { readyState: 'open', bufferedAmount: 0, sent: [], send(f) { this.sent.push(f); }, addEventListener() {} };
+        expect(await pumpDirectStream({ source: new Blob([data]), manifest, transferId: uuid(601), sessionId: uuid(602), channel, maxMessageSize: 262144 })).toBe(true);
+        const sizes = channel.sent.map(f => typeof f === 'string' ? f.length : f.byteLength);
+        expect(Math.max(...sizes)).toBe(DIRECT_STREAM_SEND_MESSAGE_BYTES);
     });
 });

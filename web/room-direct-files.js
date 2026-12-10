@@ -12,7 +12,8 @@ import {
 } from './direct-file-frames.js';
 import {
     DIRECT_STREAM_MAX_BYTES, DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD,
-    hashFileStream, pumpDirectStream, createDirectStreamConsumer, createDiskStreamSink, verifiedStreamPrefix,
+    hashFileStream, pumpDirectStream, createDirectStreamConsumer, createDiskStreamSink,
+    resumeStreamStart, createStreamCheckpointer, settleStreamSink,
 } from './direct-file-stream.js';
 import {
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
@@ -27,9 +28,6 @@ const CHANNEL_PROTOCOL_STREAM = 'proxion-room-stream-v1';
 const INLINE_BUFFER_BYTES = 65536;
 const CANDIDATE_LIMIT = 32;
 const encoder = new TextEncoder();
-// Committed-prefix checkpoints double in spacing, bounding the extra copy work
-// of browser writables to about one file length while capping reload loss.
-const STREAM_CHECKPOINT_MIN_BYTES = 64 * 1024 * 1024;
 // Abort reasons that keep a resumable partial file and cursor. Cancellation,
 // room closure and self removal discard both.
 const RESUMABLE_ENDINGS = new Set(['interrupted', 'stopped', 'replaced']);
@@ -463,12 +461,7 @@ export function createRoomDirectFiles({
         } catch (err) {
             return { ok: false, reason: err?.code || 'storage_failed' };
         }
-        let startBlock = target;
-        if (!explicit && target > 0 && typeof sink?.committed === 'function') {
-            let stored = null;
-            try { stored = await sink.committed(); } catch { stored = null; }
-            startBlock = stored ? await verifiedStreamPrefix({ source: stored, file: offer.file, blockDigests: cursor.blockDigests, upTo: target }).catch(() => 0) : 0;
-        }
+        const startBlock = explicit ? target : await resumeStreamStart({ sink, cursor, file: offer.file });
         let tracked = false;
         if (streamCursors) {
             try {
@@ -512,7 +505,7 @@ export function createRoomDirectFiles({
         let closed = false, finished = false, pc = null, channel = null, remoteDescSet = false, route = 'unknown', bytes = 0, phase = 'requesting';
         const earlyCandidates = [], pendingLocalCandidates = [];
         let descSent = false, streamSink = null, startBlock = Number.isSafeInteger(requestedBlock) ? requestedBlock : 0;
-        let initialDigests = null, cursorTracked = false, committedBytes = 0, sinkSettled = null;
+        let initialDigests = null, cursorTracked = false, sinkSettled = null;
         const live = () => !stopped && !closed && !finished
             && checkAuth({ offer, downloader: self }).allowed
             && checkAuth({ offer, downloader: self, provider }).allowed;
@@ -521,19 +514,15 @@ export function createRoomDirectFiles({
             const prepared = await prepareStreamResume(offer, self, sessionId, requestedBlock);
             if (!prepared.ok) return prepared;
             ({ sink: streamSink, startBlock, initialDigests, tracked: cursorTracked } = prepared);
-            committedBytes = startBlock * offer.file.blockSize;
+            bytes = startBlock * offer.file.blockSize;
         }
 
         // Keep (suspend) or discard (abort) the partial file and its cursor.
         const settleSink = keep => {
             if (!streamSink || sinkSettled) return sinkSettled;
-            const canKeep = keep && cursorTracked && typeof streamSink.suspend === 'function';
             sinkSettled = (async () => {
-                if (canKeep) {
-                    try { await streamSink.suspend(); return; } catch { /* Fall through to discard. */ }
-                }
-                if (streamSink.abort) await streamSink.abort().catch(() => {});
-                if (cursorTracked) await streamCursors.drop({ offer, self }).catch(() => {});
+                const result = await settleStreamSink(streamSink, { keep: keep && cursorTracked });
+                if (result === 'discarded' && cursorTracked) await streamCursors.drop({ offer, self }).catch(() => {});
             })();
             return sinkSettled;
         };
@@ -573,13 +562,7 @@ export function createRoomDirectFiles({
                     const consumer = createDirectStreamConsumer({
                         offer, sessionId, sink: streamSink, startBlock, current: live,
                         cursorStore: cursorTracked ? streamCursors : null, self, initialDigests,
-                        afterBlock: async ({ bytes: written }) => {
-                            if (!cursorTracked || typeof streamSink.checkpoint !== 'function' || written >= offer.file.size) return;
-                            const pending = written - committedBytes;
-                            if (pending < STREAM_CHECKPOINT_MIN_BYTES || pending < committedBytes) return;
-                            await streamSink.checkpoint();
-                            committedBytes = written;
-                        },
+                        afterBlock: cursorTracked ? createStreamCheckpointer({ sink: streamSink, file: offer.file, startBlock }) : null,
                         onProgress: info => { phase = 'transferring'; bytes = info.bytes; notify(); },
                         onComplete: async () => {
                             if (!live()) return;

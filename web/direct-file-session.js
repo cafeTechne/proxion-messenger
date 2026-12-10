@@ -4,7 +4,8 @@
 import { directFileControl, directFilePrincipal, directFileConversation, sameFilePrincipal, encodeDirectFileControl, directFileResumePair } from './direct-file-protocol.js';
 import { createDirectFileState, createDirectFileResumeState, observeDirectFileControl, observeDirectFileLocal } from './direct-file-state.js';
 import { DIRECT_FRAME_BYTES, DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd, createDirectFileAssembler, verifyDirectFile, directFileDigest } from './direct-file-frames.js';
-import { DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD, pumpDirectStream, createDirectStreamConsumer } from './direct-file-stream.js';
+import { DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD, pumpDirectStream, createDirectStreamConsumer,
+    resumeStreamStart, createStreamCheckpointer, settleStreamSink } from './direct-file-stream.js';
 import { buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute } from './connectivity.js';
 
 export const DIRECT_BUFFER_BYTES = 65536;
@@ -52,8 +53,20 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         if (channel) { channel.onopen = channel.onmessage = channel.onclose = channel.onerror = null; try { channel.close(); } catch { /* Closed. */ } }
         if (pc) { pc.onicecandidate = pc.ondatachannel = pc.onconnectionstatechange = pc.oniceconnectionstatechange = null; try { pc.close(); } catch { /* Closed. */ } }
         channel = null; pc = null; receiver?.clear(); receiver = null;
-        if (streamConsumer && !finished.has(state.phase) && state.phase !== 'verifying') streamConsumer.abort().catch(() => {});
+        // An unfinished download keeps its verified blocks for resume, unless
+        // the transfer was cancelled or declined.
+        if (streamSink && !['saved', 'delivered', 'verifying'].includes(state.phase)) {
+            streamConsumer?.detach();
+            settleStreamSink(streamSink, { keep: !!streamCursors && !['cancelled', 'declined'].includes(state.phase) }).catch(() => {});
+        }
         streamConsumer = null; streamSink = null;
+    }
+    // A stream session renegotiates from scratch on accept/resume. A failed
+    // connection has already dropped `pc`, but its description and candidate
+    // state must not leak into the next connection.
+    function restartNegotiation() {
+        if (pc) { operation++; stopConnection(); }
+        remoteDescription = null; descriptionSubmitted = false; seenCandidates.clear(); localCandidateCount = 0; pumping = false;
     }
     function fail(reason) {
         if (disposed || finished.has(state.phase) || state.phase === 'failed') return;
@@ -217,6 +230,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                 streamConsumer = createDirectStreamConsumer({
                     offer, sessionId: state.sessionId, sink: streamSink, cursorStore: streamCursors,
                     self: state.self, initialDigests: streamInitialDigests, startBlock: state.startBlock || 0,
+                    afterBlock: streamCursors ? createStreamCheckpointer({ sink: streamSink, file: offer.file, startBlock: state.startBlock || 0 }) : null,
                     current: () => active(),
                     onProgress: ({ bytes }) => {
                         if (state.phase === 'connecting') local('channel-open');
@@ -380,7 +394,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                 return active() && describe('offer');
             }
             if (['stream-accept', 'stream-resume'].includes(control.kind) && (!previousSession || control.kind === 'stream-resume')) {
-                if (pc) { operation++; stopConnection(); remoteDescription = null; descriptionSubmitted = false; seenCandidates.clear(); localCandidateCount = 0; pumping = false; }
+                restartNegotiation();
                 if (!connect()) return false;
                 attach(pc.createDataChannel(channelLabel(), { ordered: true, protocol: 'proxion-direct-file-v4' }));
                 return active() && describe('offer');
@@ -413,7 +427,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         return serialized(async () => {
             if (state.role !== 'recipient' || !await bound() || !active()) return false;
             if (isStream) {
-                if (pc) { operation++; stopConnection(); remoteDescription = null; descriptionSubmitted = false; seenCandidates.clear(); localCandidateCount = 0; }
+                restartNegotiation();
                 let existing = null;
                 if (streamCursors) {
                     try { existing = await streamCursors.load({ offer, self: state.self, current: active }); }
@@ -421,11 +435,21 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                     if (!active()) return false;
                 }
                 const sessionId = existing?.sessionId || state.sessionId || uuid();
-                const startBlock = existing?.nextBlock || 0;
+                let startBlock = existing?.nextBlock || 0;
                 const isResume = !!existing?.sessionId;
                 try {
                     streamSink = await openStreamSink?.({ offer, sessionId, startBlock, startOffset: startBlock * offer.file.blockSize, cursor: existing, current: active });
                     if (!active() || !streamSink) { checkpointIssue = 'storage_failed'; notify(); return false; }
+                    if (existing && !existing.completed && startBlock > 0) {
+                        // Trust the cursor only as far as its blocks verify on disk.
+                        const verified = await resumeStreamStart({ sink: streamSink, cursor: existing, file: offer.file, current: active });
+                        if (!active()) return false;
+                        if (verified < startBlock) {
+                            await streamCursors.resume({ offer, self: state.self, sessionId, nextBlock: verified, current: active });
+                            if (!active()) return false;
+                            startBlock = verified;
+                        }
+                    }
                     if (streamCursors && !existing) {
                         await streamCursors.begin({ offer, self: state.self, sessionId, sinkMode: streamSink.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name, current: active });
                         if (!active()) return false;

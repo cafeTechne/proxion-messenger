@@ -187,6 +187,7 @@ try {
     console.log('PASS smoke_room_direct_files: multi-member fanout, 4 MiB v4 stream resume, and live revocation');
 } finally {
     await Promise.allSettled(browsers.map(b => b.close()));
-    await served?.close?.();
-    if (served?.dir) rmSync(served.dir, { recursive: true, force: true });
+    served?.server?.closeAllConnections?.();
+    served?.server?.close();
+    for (const dir of [served?.buildDir, served?.certDir]) if (dir) rmSync(dir, { recursive: true, force: true });
 }

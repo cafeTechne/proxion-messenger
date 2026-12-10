@@ -27,8 +27,9 @@ endpoint devices retain and transfer file bytes.
 | [551](../PLAN_ROUND_551.md) | Active specification | Room and native direct-transfer migration architecture contract. |
 
 Read [rollout decisions](DIRECT_FILE_ROLLOUT_DECISIONS.md) before implementation.
-Rounds 547-550 and 552-563 were retired on December 7, 2026, and round 564
-(room stream block-cursor resume) on December 10, 2026, after their code,
+Rounds 547-550 and 552-563 were retired on December 7, 2026, and rounds 564
+(room stream block-cursor resume), 565 (verified DM stream resume) and 566
+(in-place OPFS sink, real reload smoke) on December 10, 2026, after their code,
 unit tests, build verifier, CI/Pages gates, v4 2 TiB streaming engine, Solid room
 WebRTC direct-transfer stack + browser runtime composition
 (`room-direct-file-runtime.js`), independent Solid room composer mode routing
@@ -68,7 +69,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v416`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v418`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -97,6 +98,36 @@ execution outside a no-network sandbox.
   `committed()` (native/gateway, which write through) trust the cursor. Senders
   still send the manifest on resume; a resumed recipient accepts it only if it
   matches the stored digests byte for byte.
+- DM v4 resume uses the same shared helpers (`resumeStreamStart`,
+  `createStreamCheckpointer`, `settleStreamSink` in `direct-file-stream.js`).
+  Before round 565 an interrupted DM download aborted its writable, losing every
+  block written in that session, while the cursor kept `nextBlock`; the resumed
+  session then closed the file and sent `stream-complete` for a file whose
+  prefix was zeros. A regression test reproduces that on the old code. Now
+  interruption commits verified blocks, cancel/decline discards them, and
+  `accept()` lowers both `startBlock` and the stored cursor to the verified
+  on-disk prefix. A first session written to a save-picker handle resumes into
+  the OPFS name and therefore restarts from block 0.
+- The stream pump sends messages of at most 64 KiB
+  (`DIRECT_STREAM_SEND_MESSAGE_BYTES`) whatever `maxMessageSize` the peer
+  advertises. In real Chromium a stream of 256 KiB messages stalled after the
+  first message, so no v4 stream had completed in a browser. Receivers still
+  accept frames up to 256 KiB.
+- Default OPFS stream targets write in place (`opfs-stream-sink.js`,
+  `opfs-stream-worker.js`): a module worker holds one
+  `FileSystemSyncAccessHandle` per partial file and flushes each verified block
+  before the cursor advances, so a hard reload keeps every verified block and
+  checkpoints are no-ops. Sync handles exist only in workers; if the worker
+  cannot open the file, the writable path (with the commit-on-checkpoint caveat
+  above) is used. Abort removes the partial file. Save-picker handles keep the
+  writable path.
+- A DM stream sender whose connection failed kept its old remote description,
+  so it rejected the resumed session's answer as `unsupported`. Accept and
+  resume now reset negotiation state even when no connection object remains.
+- `smoke_stream_reload.mjs` (in the `ui` group) reloads a real Chromium
+  recipient after 8 of 24 blocks, for a DM session and a room download. Both
+  resume at block 8, the sender sends no lower block, and the OPFS file hashes
+  to the offer root.
 
 ## Verified candidate evidence
 
@@ -166,13 +197,12 @@ irrelevant timeouts.
 
 ## Exact next step
 
-Continue on `feature/browser-dm-direct-default`. Round 564 is implemented and
-unit-verified but uncommitted alongside rounds 551-563 in the working tree; a
-host browser smoke of a real OPFS room reload is still needed. Suggested next
-slices: surface room stream resume progress (resumed-from bytes) in
-`room-direct-file-panel.js`; give the DM v4 path the same on-disk prefix check
-and sink checkpoints (it trusts the cursor today, with the same browser-writable
-caveat); then the concrete round 549 findings below.
+Continue on `feature/browser-dm-direct-default` with
+[round 567](../PLAN_ROUND_567.md): reproduce and fix or close the three round 549
+recipient-recovery findings below. Browser smokes run in this workspace with
+the local Chromium (see commands below); `smoke:ci` passed 30/30 on December 10.
+Later candidates: persisting a save-picker handle so a DM stream written to a
+user-chosen file can resume in place.
 
 ## Commands and local tools
 

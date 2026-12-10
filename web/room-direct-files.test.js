@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { createRoomDirectFiles } from './room-direct-files.js';
 import { createDirectFileStore } from './direct-file-store.js';
+import { makeCommitDisk, sameBytes } from './scripts/stream-disk-fixture.mjs';
 import { decodeRoomDirectFileControl, roomDirectFileControl } from './room-direct-file.js';
 import { ed25519PubToDid } from './callsec.js';
 import { alice, bob, now, uuid, sdp } from './scripts/direct-file-fixtures.mjs';
@@ -165,44 +166,6 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(bobInlineSaved).toEqual(['hello solid room']);
     });
 
-    // A disk whose writes persist only when committed, like an OPFS writable.
-    function makeDisk(size) {
-        let disk = new Uint8Array(0);
-        const writes = [];
-        let gate = null;
-        return {
-            writes,
-            get bytes() { return disk; },
-            corrupt(offset) { disk[offset] ^= 0xff; },
-            holdAt(offset) {
-                let release, reached;
-                const hit = new Promise(r => { reached = r; });
-                gate = { offset, wait: new Promise(r => { release = r; }), reached };
-                return { hit, release: () => release() };
-            },
-            open() {
-                const pending = new Uint8Array(size);
-                pending.set(disk);
-                let high = disk.length, open = true;
-                const commit = () => { if (open) disk = pending.slice(0, Math.max(high, disk.length)); };
-                return {
-                    isOpfs: true,
-                    async write(offset, bytes) {
-                        if (gate && offset === gate.offset) { const g = gate; gate = null; g.reached(); await g.wait; }
-                        if (!open) return;
-                        writes.push(offset);
-                        pending.set(bytes, offset); high = Math.max(high, offset + bytes.byteLength);
-                    },
-                    async checkpoint() { commit(); },
-                    async suspend() { commit(); open = false; },
-                    async close() { commit(); open = false; },
-                    async abort() { open = false; },
-                    async committed() { return new Blob([disk]); },
-                };
-            },
-        };
-    }
-
     function roomWorld() {
         const makePC = createLinkedRtcWorld();
         const members = [alice.webId, carol.webId];
@@ -260,7 +223,7 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
     it('resumes an interrupted >2 MiB room download from its stored block cursor after a reload', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const bytes = bigFile();
-        const disk = makeDisk(bytes.length);
+        const disk = makeCommitDisk(bytes.length);
         const world = roomWorld();
         const { offer } = await interruptAfterTwoBlocks(world, store, disk, bytes);
         expect(disk.writes).toEqual([0, MiB]);
@@ -269,18 +232,21 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         // Reloaded page: a fresh controller sharing only IndexedDB and the disk.
         const reloaded = world.spawn(carol, { openStreamSink: async () => disk.open(), streamCursors: store.streams });
         expect(await reloaded.receiveControl(world.offerText(), alice)).toBe(true);
+        const hold = disk.holdAt(2 * MiB);
         expect((await reloaded.requestDownload(offer)).ok).toBe(true);
+        expect(reloaded.downloadStatus(offer.transferId)?.bytes).toBe(2 * MiB); // resumed offset, not 0
+        await hold.hit; hold.release();
         await vi.waitFor(() => expect(reloaded.downloadStatus(offer.transferId)?.phase).toBe('saved'), { timeout: 4000 });
         expect(world.requests).toEqual([0, 2]);
         expect(disk.writes).toEqual([0, MiB, 2 * MiB, 3 * MiB]); // verified prefix never re-sent
-        expect(disk.bytes).toEqual(bytes);
+        expect(sameBytes(disk.bytes, bytes)).toBe(true);
         expect(await store.streams.load({ offer, self: carol })).toBeNull();
     });
 
     it('clips a stored cursor to the prefix that verifies on disk', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const bytes = bigFile();
-        const disk = makeDisk(bytes.length);
+        const disk = makeCommitDisk(bytes.length);
         const world = roomWorld();
         const { offer } = await interruptAfterTwoBlocks(world, store, disk, bytes);
         disk.corrupt(MiB + 17); // block 1 damaged after the cursor recorded it
@@ -290,21 +256,21 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect((await reloaded.requestDownload(offer)).ok).toBe(true);
         await vi.waitFor(() => expect(reloaded.downloadStatus(offer.transferId)?.phase).toBe('saved'), { timeout: 4000 });
         expect(world.requests).toEqual([0, 1]);
-        expect(disk.bytes).toEqual(bytes);
+        expect(sameBytes(disk.bytes, bytes)).toBe(true);
     });
 
     it('drops a stored room cursor on revocation and room closure', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const bytes = bigFile();
         const world = roomWorld();
-        const { offer } = await interruptAfterTwoBlocks(world, store, makeDisk(bytes.length), bytes);
+        const { offer } = await interruptAfterTwoBlocks(world, store, makeCommitDisk(bytes.length), bytes);
         const reloaded = world.spawn(carol, { streamCursors: store.streams });
         await reloaded.receiveControl(world.offerText(), alice);
         reloaded.closeRoom('room-r');
         await vi.waitFor(async () => expect(await store.streams.load({ offer, self: carol })).toBeNull());
 
         const secondWorld = roomWorld();
-        const second = await interruptAfterTwoBlocks(secondWorld, store, makeDisk(bytes.length), bytes);
+        const second = await interruptAfterTwoBlocks(secondWorld, store, makeCommitDisk(bytes.length), bytes);
         const again = secondWorld.spawn(carol, { streamCursors: store.streams });
         await again.receiveControl(secondWorld.offerText(), alice);
         expect(await store.streams.load({ offer: second.offer, self: carol })).not.toBeNull();

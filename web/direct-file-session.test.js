@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDirectFileSession, DIRECT_BUFFER_BYTES, DIRECT_CANDIDATE_LIMIT, DIRECT_SESSION_QUEUE_LIMIT } from './direct-file-session.js';
 import { DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
 import { directFileControl, directFileConversation, directStreamManifest } from './direct-file-protocol.js';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { hashFileStream } from './direct-file-stream.js';
+import { createDirectFileStore } from './direct-file-store.js';
+import { makeCommitDisk, sameBytes } from './scripts/stream-disk-fixture.mjs';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
 import { resumeFixture } from './scripts/direct-file-resume-fixtures.mjs';
 
@@ -519,5 +522,107 @@ describe('direct file session controller', () => {
         const completeCtrl = recipientSide.publish.mock.calls.find(([c]) => c.kind === 'stream-complete')[0];
         expect(await senderSide.session.receive(completeCtrl, bob)).toBe(true);
         expect(senderSide.session.snapshot()).toMatchObject({ phase: 'delivered', delivered: true, bytes: payload.length });
+    });
+
+    describe('R565 verified v4 stream resume', () => {
+        const MiB = 1024 * 1024;
+        async function streamWorld() {
+            const payload = new Uint8Array(2 * MiB + 777);
+            for (let i = 0; i < payload.length; i++) payload[i] = (i * 41 + 9) & 0xff;
+            const blob = new Blob([payload], { type: 'application/zip' });
+            const hashed = await hashFileStream(blob);
+            const streamOffer = directFileControl({
+                v: 4, kind: 'stream-offer', eventId: uuid(180), transferId: uuid(181),
+                conversationId: await directFileConversation(alice, bob), from: alice, to: bob, createdAt: now, expiresAt: now + 3600000,
+                file: directStreamManifest({ name: 'set.zip', mime: 'application/zip', size: payload.length,
+                    blockSize: hashed.blockSize, blockCount: hashed.blockCount, rootDigest: hashed.rootDigest, kind: 'file', spoiler: false }),
+            }, { now });
+            const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+            const disk = makeCommitDisk(payload.length);
+            const sender = await setup({ self: alice, offer: streamOffer, loadStreamSource: async () => ({ source: blob, manifest: hashed }) });
+            expect(await sender.session.announce()).toBe(true);
+            let ids = 1000;
+            const recipient = () => {
+                let next = (ids += 1000);
+                return setup({ self: bob, offer: streamOffer, streamCursors: store.streams, openStreamSink: async () => disk.open(), uuid: () => uuid(next++) });
+            };
+            return { payload, streamOffer, store, disk, sender, recipient };
+        }
+        const latest = (side, kinds) => side.publish.mock.calls.map(([c]) => c).filter(c => kinds.includes(c.kind)).at(-1);
+        async function link(sender, recipient) {
+            expect(await sender.session.receive(latest(recipient, ['stream-accept', 'stream-resume']), bob)).toBe(true);
+            expect(await recipient.session.receive(latest(sender, ['stream-signal']), alice)).toBe(true);
+            expect(await sender.session.receive(latest(recipient, ['stream-signal']), bob)).toBe(true);
+            const out = sender.pcs.at(-1).channel;
+            const into = new Channel(out.label, { protocol: 'proxion-direct-file-v4' });
+            recipient.pcs.at(-1).ondatachannel({ channel: into });
+            into.open();
+            out.send = data => { out.sent.push(data); into.fire('message', data); };
+            out.open();
+        }
+        async function interrupted(w) {
+            const first = await w.recipient();
+            expect(await first.session.accept()).toBe(true);
+            const hold = w.disk.holdAt(2 * MiB);
+            await link(w.sender, first);
+            await hold.hit;
+            await vi.waitFor(async () => expect((await w.store.streams.load({ offer: w.streamOffer, self: bob }))?.nextBlock).toBe(2), { timeout: 2000, interval: 5 });
+            first.pcs[0].iceConnectionState = 'failed'; first.pcs[0].oniceconnectionstatechange();
+            hold.release();
+            expect(first.session.snapshot().phase).toBe('failed');
+            first.session.dispose();
+        }
+
+        it('keeps verified blocks through an interruption and re-sends only missing ones', async () => {
+            const w = await streamWorld();
+            await interrupted(w);
+            expect(w.disk.bytes.length).toBe(2 * MiB);
+            const second = await w.recipient();
+            expect(await second.session.accept()).toBe(true);
+            expect(latest(second, ['stream-resume'])).toMatchObject({ startBlock: 2 });
+            await link(w.sender, second);
+            await wait(() => second.session.snapshot().phase === 'saved');
+            expect(sameBytes(w.disk.bytes, w.payload)).toBe(true);
+            expect(w.disk.writes).toEqual([0, MiB, 2 * MiB]);
+        });
+
+        it('lowers the resume block and cursor to the prefix that verifies on disk', async () => {
+            const w = await streamWorld();
+            await interrupted(w);
+            w.disk.corrupt(MiB + 5);
+            const second = await w.recipient();
+            expect(await second.session.accept()).toBe(true);
+            expect(latest(second, ['stream-resume'])).toMatchObject({ startBlock: 1 });
+            expect((await w.store.streams.load({ offer: w.streamOffer, self: bob })).nextBlock).toBe(1);
+            await link(w.sender, second);
+            await wait(() => second.session.snapshot().phase === 'saved');
+            expect(sameBytes(w.disk.bytes, w.payload)).toBe(true);
+        });
+
+        it('lets a sender whose connection failed accept a resumed session', async () => {
+            const w = await streamWorld();
+            await interrupted(w);
+            const senderPc = w.sender.pcs.at(-1);
+            senderPc.iceConnectionState = 'failed'; senderPc.oniceconnectionstatechange();
+            expect(w.sender.session.snapshot().phase).toBe('failed');
+            const second = await w.recipient();
+            expect(await second.session.accept()).toBe(true);
+            await link(w.sender, second);
+            await wait(() => second.session.snapshot().phase === 'saved');
+            expect(sameBytes(w.disk.bytes, w.payload)).toBe(true);
+        });
+
+        it('discards uncommitted blocks when the recipient cancels', async () => {
+            const w = await streamWorld();
+            const first = await w.recipient();
+            expect(await first.session.accept()).toBe(true);
+            const hold = w.disk.holdAt(2 * MiB);
+            await link(w.sender, first);
+            await hold.hit;
+            expect(await first.session.cancel()).toBe(true);
+            hold.release();
+            expect(first.session.snapshot().phase).toBe('cancelled');
+            expect(w.disk.bytes.length).toBe(0);
+        });
     });
 });

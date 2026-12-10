@@ -11,7 +11,9 @@ deployed baseline and unsupported modes retain their existing attachment routes.
 The browser-DM default candidate, hardening slices, v4 streaming tier, direct-GIF
 local-only pod-sync guard, independent Solid room composer mode routing, and
 zero-pod-upload room/DM direct attachment forwarding were completed in rounds
-552-563, and post-reload Solid room stream block-cursor resume in round 564,
+552-563, post-reload Solid room stream block-cursor resume in round 564, and
+verified DM stream resume plus real-browser stream message sizing in round 565,
+and in-place OPFS stream writes with a real-browser reload smoke in round 566,
 under the [round 551](../PLAN_ROUND_551.md) contract; release/deployment state and follow-up gates
 are tracked in the [rollout handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md).
 
