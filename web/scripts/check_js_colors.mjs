@@ -18,7 +18,7 @@ const ALLOW = {
   'pairing.js': 'QR code module colors: fixed dark-on-white for scanner contrast',
   'meme.js': 'canvas drawing: white text with black outline baked into the image',
 };
-const SKIP = new Set(['solid-authn.bundle.js']);
+const SKIP = new Set(['solid-authn.bundle.js', 'pq.bundle.js']);
 
 // Hex not followed by a word char or "-" (so "#feed-notice" selectors pass).
 const HEX = /#[0-9a-fA-F]{3,8}(?![\w-])/g;

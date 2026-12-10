@@ -75,6 +75,29 @@ def _make_tls_context():
     return ctx
 
 
+def hybrid_tls_available() -> bool:
+    """Whether this Python's OpenSSL offers the hybrid X25519MLKEM768 TLS group.
+
+    OpenSSL 3.5 and later include it in the default group list, so TLS 1.3
+    clients that support it (current browsers) agree a post-quantum hybrid key.
+    """
+    import ssl
+    return ssl.OPENSSL_VERSION_INFO >= (3, 5, 0, 0, 0)
+
+
+def make_server_tls_context(certfile: str, keyfile: str):
+    """Server SSLContext for the gateway: TLS 1.2+ and OpenSSL's default groups.
+
+    The group list is deliberately not narrowed: with OpenSSL 3.5+ the default
+    puts X25519MLKEM768 first, and pinning curves would remove it.
+    """
+    import ssl
+    ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+    ctx.load_cert_chain(certfile, keyfile)
+    return ctx
+
+
 def _resolve_safe_ip(url: str) -> Optional[str]:
     """Resolve *url*'s hostname and verify it is not a private/reserved address.
 

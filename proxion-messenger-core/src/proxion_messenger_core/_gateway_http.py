@@ -1554,8 +1554,8 @@ class HttpEndpointsMixin:
 
         ssl_ctx_http = None
         if self.config.ssl_certfile and self.config.ssl_keyfile:
-            ssl_ctx_http = _ssl.SSLContext(_ssl.PROTOCOL_TLS_SERVER)
-            ssl_ctx_http.load_cert_chain(self.config.ssl_certfile, self.config.ssl_keyfile)
+            from .network import make_server_tls_context
+            ssl_ctx_http = make_server_tls_context(self.config.ssl_certfile, self.config.ssl_keyfile)
 
         _SEC_HDR = (
             b"X-Content-Type-Options: nosniff\r\n"

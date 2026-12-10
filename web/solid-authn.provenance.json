@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "esbuild": "0.28.2",
-  "lock_sha256": "2c83fc23074a855b00a9c8238d64624ebdbfd8d7006c00261ff3da13a021a72f",
+  "lock_sha256": "3a6dc98a8bd3796f33666630de0452e02e4056c3d273f9cbfc75697076e448c3",
   "entry_sha256": "c98da9a5be9753a351c8a090b9ade7e0f40d5523867158b11a7438fd8227b1f6",
   "bundle_sha256": "fe20584ba39166e3c27f9cbcbe93ff68287ba6e1f9d852dcc6eafbb772e4ef7a",
   "inputs": {

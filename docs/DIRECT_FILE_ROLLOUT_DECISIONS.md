@@ -23,6 +23,7 @@ decisions; earlier acceptance records remain historical evidence.
 | D14 | Keep implementation on `feature/browser-dm-direct-default` until release acceptance. | Main deploys automatically after successful CI. A feature-branch push preserves reviewable progress without publishing an unfinished default; CI/deployment state remains separate. |
 | D15 | Reuse `connectivity.js` as the single ICE/route source of truth; keep direct-only default without third-party relays. | Avoids duplicating STUN/TURN rules, isolates file transfers from `DEFAULT_TURN`, and reports selected-route evidence (`direct`, `relayed`, `unknown`) strictly from generation-fenced `getStats()`. |
 | D16 | Add a separately negotiated v4 streaming tier (`direct_file_stream_v: 1`) for files above `DIRECT_FILE_BYTES` up to 2 TiB. | Inline v1-v3 attachments keep D07's 2 MiB IndexedDB contract, while large files stream disk-to-disk (`File.slice` to File System Access, OPFS or native 64-bit sinks) verified per 1-4 MiB block via a SHA-256 Merkle root with O(blockSize) RAM. |
+| D17 | Hybrid post-quantum key agreement is X-Wing (ML-KEM-768 + X25519, draft-connolly-cfrg-xwing-kem); signatures move to ML-DSA-65 alongside Ed25519 later. | Recorded traffic must not become readable once large quantum computers exist. X-Wing stays safe if either component holds, has a fixed IETF construction with published vectors, and needs no protocol-specific combiner. Browser: `@noble/post-quantum` 0.8.0 pinned and bundled with provenance (`pq.bundle.js`, `check:authn`). Gateway: ML-KEM from `cryptography` 48+ (OpenSSL 3.5). Both pass the NIST ACVP and IETF vectors in `web/test-vectors/pq-kem.json` and agree with each other in a live test. |
 
 ## Mode contract
 
@@ -118,3 +119,19 @@ minutes.
 Recovered DM files are recognised from the restored file itself after a reload,
 because the file commit (DM history) and the control outbox live in different
 databases and cannot share a transaction.
+
+## Implementation decisions, December 10, 2026 (post-quantum)
+
+D17 adopts X-Wing rather than a project-specific combination of ML-KEM and
+X25519, so both implementations can be checked byte for byte against the IETF
+draft's vectors (three cases) and the ML-KEM component against NIST ACVP
+(key generation, encapsulation and ten decapsulation cases, five of them
+modified ciphertexts that must hit implicit rejection). WebCrypto has no ML-KEM
+in the supported browsers yet, so the browser uses the vendored bundle; the
+bundle is rebuilt and compared in CI like the Solid authentication bundle.
+
+Gateway TLS keeps OpenSSL's default groups, which from OpenSSL 3.5 put
+X25519MLKEM768 first; current browsers then agree a hybrid TLS key. A gateway
+whose Python links an older OpenSSL logs that its key exchange is classical
+only. Direct file transfers do not rely on this: they get their own X-Wing
+layer above WebRTC DTLS in the next round.

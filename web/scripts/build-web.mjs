@@ -15,7 +15,7 @@ import { cp, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { verifyAuthBundleFiles } from './build-authn.mjs';
+import { verifyAuthBundleFiles, verifyPqBundleFiles } from './build-authn.mjs';
 import { browserDmFileBuildMode, browserRoomFileBuildMode, BROWSER_DM_FILE_POLICY_VERSION } from '../browser-dm-file-policy.mjs';
 
 // Frame-busting guard. The CSP below sets frame-ancestors 'none', but browsers
@@ -84,7 +84,7 @@ export function injectWebHead(html, { csp = WEB_CSP, directFiles = true, roomDir
 const DENY = new Set([
     'node_modules', 'scripts', 'visual-baseline', 'vendor-src',
     'package.json', 'package-lock.json', 'eslint.config.mjs', 'vitest.config.js', 'vitest.config.mjs',
-    'README.md', 'solid-authn.provenance.json',
+    'README.md', 'solid-authn.provenance.json', 'pq.provenance.json', 'test-vectors',
 ]);
 function _skip(src) {
     const base = src.replace(/\\/g, '/').split('/').pop();
@@ -103,6 +103,7 @@ async function main() {
     const fileMode = browserDmFileBuildMode(process.env.PROXION_DIRECT_FILES);
     const roomFileMode = browserRoomFileBuildMode(process.env.PROXION_ROOM_DIRECT_FILES);
     if (existsSync(join(srcDir, 'solid-authn.bundle.js'))) await verifyAuthBundleFiles(srcDir);
+    if (existsSync(join(srcDir, 'pq.bundle.js'))) await verifyPqBundleFiles(srcDir);
     await mkdir(outDir, { recursive: true });
     await cp(srcDir, outDir, { recursive: true, filter: (s) => !_skip(s) });
     if (existsSync(join(srcDir, 'clientid.jsonld'))) {
@@ -119,7 +120,7 @@ async function main() {
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
     const assets = {};
-    for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'clientid.jsonld']) {
+    for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'pq.bundle.js', 'clientid.jsonld']) {
         if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
     }
     const features = { browserDmAttachments: { policyVersion: BROWSER_DM_FILE_POLICY_VERSION, mode: fileMode } };

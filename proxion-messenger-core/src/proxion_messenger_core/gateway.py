@@ -2858,9 +2858,10 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         """Build and return an SSLContext from config, or None if no certs configured."""
         if self.config.ssl_certfile and self.config.ssl_keyfile:
             import ssl
-            ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-            ctx.load_cert_chain(self.config.ssl_certfile, self.config.ssl_keyfile)
-            return ctx
+            from .network import hybrid_tls_available, make_server_tls_context
+            if not hybrid_tls_available():
+                logger.warning("TLS key exchange is classical only: %s predates OpenSSL 3.5", ssl.OPENSSL_VERSION)
+            return make_server_tls_context(self.config.ssl_certfile, self.config.ssl_keyfile)
         return None
 
     def _ws_public_url(self) -> str:

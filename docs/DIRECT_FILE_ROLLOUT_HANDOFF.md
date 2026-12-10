@@ -296,11 +296,22 @@ ten are done. One line per finished round:
   `smoke:ci` (32) and `pod-session` (7) pass. Record:
   [streams acceptance](acceptance/direct-file-streams-2026-12-10.json).
 
+## Post-quantum and safety rounds (578 onward)
+
+- 578, post-quantum foundation: X-Wing hybrid KEM (ML-KEM-768 + X25519) in the
+  browser (`pq-kem.js` over the pinned, provenance-checked `pq.bundle.js` from
+  `@noble/post-quantum` 0.8.0) and the gateway (`pq_kem.py` on `cryptography`
+  48+). Both reproduce the IETF X-Wing vectors and NIST ACVP ML-KEM-768 vectors
+  (`web/test-vectors/pq-kem.json`) and agree with each other in a live test.
+  Gateway TLS keeps OpenSSL's default groups (X25519MLKEM768 first from 3.5) via
+  one `make_server_tls_context`; a real OpenSSL client limited to that group
+  completes TLS 1.3. Older OpenSSL builds log that key exchange is classical.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 578.
+each round rather than replaced. Next: round 579 (post-quantum encryption of direct file sessions).
 
 ## Commands and local tools
 

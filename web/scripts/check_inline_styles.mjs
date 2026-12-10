@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SKIP = new Set(['solid-authn.bundle.js']);
+const SKIP = new Set(['solid-authn.bundle.js', 'pq.bundle.js']);
 const bad = [];
 
 const html = readFileSync(join(WEB, 'index.html'), 'utf8');
