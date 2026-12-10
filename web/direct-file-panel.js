@@ -56,6 +56,8 @@ const DIRECT_FILE_REASON_KEYS = {
     storage_quota_exceeded: 'directFiles.storageQuotaExceeded',
     stream_sink_unavailable: 'directFiles.storageFailed',
     stream_in_use: 'directFiles.streamInUse',
+    find_source_wait: 'directFiles.findSourceWait',
+    room_closed: 'directFiles.roomClosed',
     storage_failed: 'directFiles.storageFailed',
     context_changed: 'media.conversationChanged',
     interrupted: 'directFiles.interrupted',
@@ -89,16 +91,16 @@ export function directFileReasonKey(reason, fallback = 'directFiles.metadataPend
 }
 
 // Reconcile keyed rows so progress updates do not replace focused controls.
-export function createDirectFilePanel({ service, getPeer, onError = () => {}, onCompacted = () => {}, openHistory = () => {}, confirmRelease = async () => false, confirmCheckpointDiscard = async () => false, confirmRecovery = async () => false, confirmRecoveryDiscard = async () => false, confirmCompact = async () => false, doc = document }) {
+export function createDirectFilePanel({ service, getPeer, onError = () => {}, onCompacted = () => {}, openHistory = () => {}, confirmRelease = async () => false, confirmCheckpointDiscard = async () => false, confirmRecovery = async () => false, confirmRecoveryDiscard = async () => false, confirmCompact = async () => false, onForward = null, doc = document }) {
     const root = doc.getElementById('direct-file-transfers'), rows = new Map();
     const hint = doc.getElementById('direct-file-hint');
     const storage = doc.getElementById('direct-file-storage'), confirming = new Set();
     const compact = doc.getElementById('direct-file-compact'); let compacting = false;
     let peer = null, version = 0, scheduled = false, destroyed = false, pendingRestorePeer = null;
     let usageKey = null;
-    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint', 'resume', 'availability', 'retry-availability', 'recover', 'repair-allow', 'repair-decline', 'repair-stop', 'repair-retry', 'repair-save', 'repair-discard'];
+    const buttons = ['accept', 'decline', 'cancel', 'retry', 'history', 'resend', 'download', 'release', 'reselect', 'checkpoint', 'discard-checkpoint', 'resume', 'availability', 'retry-availability', 'recover', 'repair-allow', 'repair-decline', 'repair-stop', 'repair-retry', 'repair-save', 'repair-discard', 'forward'];
     const labels = { accept: 'directFiles.accept', decline: 'btn.decline', cancel: 'btn.cancel', retry: 'btn.retry',
-        history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download',
+        history: 'directFiles.finishHistory', resend: 'directFiles.sendAgain', download: 'directFiles.download', forward: 'msg.forward',
         release: 'directFiles.release', reselect: 'directFiles.reselect', checkpoint: 'directFiles.checkpointFinish', 'discard-checkpoint': 'directFiles.checkpointDiscard', resume: 'directFiles.resume',
         availability: 'directFiles.updateAvailability', 'retry-availability': 'directFiles.retryAvailability',
         recover: 'directFiles.recover', 'repair-allow': 'directFiles.recoveryAllow', 'repair-decline': 'btn.decline', 'repair-stop': 'directFiles.recoveryStop',
@@ -208,6 +210,8 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
                 history: item.role === 'sender' && item.delivered && !item.historySaved && item.sourceAvailable !== false,
                 resend: !item.newOffersPaused && item.role === 'sender' && item.sourceAvailable && ['failed', 'interrupted', 'expired', 'cancelled', 'declined'].includes(item.phase),
                 download: item.sourceAvailable,
+                // Large files never become chat messages, so they are forwarded from here.
+                forward: Boolean(onForward) && item.stream === true && item.sourceAvailable === true && !item.archived,
                 release: canReleaseDirectSource(item),
                 reselect: canReselectDirectSource(item),
                 checkpoint: item.checkpointComplete && !item.checkpointDamaged && !item.historySaved
@@ -289,6 +293,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
                 const result = await service.action(id, action, { current, requestId: item.recoveryRequestId });
                 if (!result.ok && current()) onError(result.reason); return;
             }
+            if (action === 'forward') { onForward(id); return; }
             if (action === 'reselect') {
                 const card = rows.get(id); if (!card) return;
                 card.selection = { current }; card.input.value = ''; card.input.click(); return;

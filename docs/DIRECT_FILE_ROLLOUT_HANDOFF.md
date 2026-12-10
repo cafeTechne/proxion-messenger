@@ -45,10 +45,9 @@ custody policy, and gateway owner-only 64-bit stream sink + source + JS WebSocke
 bridge were completed and verified in-sandbox (4,071 passing frontend tests
 across 259 test files including shuffled seed 93714, 40/40 backend
 stream/gateway/security/static tests, cold-path and ruff gates clean).
-Host/CI
-browser smoke execution (`smoke:ci`, `pod-required`, `pod-acp`, `pod-session`)
-remains a separate pre-promotion gate because local TCP bind requires host/CI
-execution outside a no-network sandbox.
+Browser smokes (`smoke:ci`, `pod-required`, `pod-acp`, `pod-session`) run in
+this workspace with local Chromium and CSS (see Commands below); since round
+566 they are part of each round's gates.
 
 ## Implemented contract
 
@@ -70,7 +69,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v427`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v428`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -277,11 +276,22 @@ ten are done. One line per finished round:
   reload is recognised from the restored file itself, the row closes as
   restored and the completion is sent while the grant is still live.
 
+- 576, room copies and large-file forwarding: a member can share a saved
+  room file ("Share my copy", off by default, per file, 30 minutes, ended by
+  Stop sharing, leaving or room closure) after a confirmation that names what
+  it reveals; nothing is announced. A stuck download can "Ask other members":
+  one private `room-source-query` per member (at most every two minutes,
+  never to blocked members), answered only by members sharing that exact
+  offer with a lease addressed to the asker, after which the download moves
+  to that member and keeps its verified prefix. Large DM and room files get a
+  Forward button on their transfer row (they never become chat messages);
+  forwarding re-offers the saved file under a new transfer.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 576.
+each round rather than replaced. Next: round 577.
 
 ## Commands and local tools
 

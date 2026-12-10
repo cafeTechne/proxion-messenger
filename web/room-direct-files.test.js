@@ -412,3 +412,106 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(opened).toHaveLength(1);
     });
 });
+
+describe('room copies shared by members', () => {
+    const dan = { webId: 'https://pod.example/dan/profile/card#me', deviceId: ed25519PubToDid(new Uint8Array(32).fill(4)) };
+    function sharingWorld() {
+        const makePC = createLinkedRtcWorld();
+        const members = [alice.webId, bob.webId, carol.webId, dan.webId];
+        const signers = new Map([alice, bob, carol, dan].map(p => [p.webId, p.deviceId]));
+        const nodes = new Map(), sent = [], offline = new Set(), blocked = new Map();
+        let idSeq = 900, clock = now;
+        const spawn = (principal, extra = {}) => {
+            const ctrl = createRoomDirectFiles({
+                getSelf: () => principal,
+                getRoom: roomId => ({ roomId, verified: true, closed: false, owner: alice.webId, members }),
+                getLiveSigners: webId => signers.get(webId),
+                isBlocked: webId => blocked.get(principal.webId)?.has(webId) === true,
+                PC: makePC(), now: () => clock, uuid: () => uuid(idSeq++),
+                publishRoomOffer: async (_roomId, text) => {
+                    for (const [webId, peer] of nodes) if (webId !== principal.webId) await peer.receiveControl(text, principal);
+                    return true;
+                },
+                sendPeerControl: async (to, text) => {
+                    const decoded = decodeRoomDirectFileControl(text, { now: clock });
+                    sent.push({ from: principal.webId, to: to.webId, kind: decoded?.kind });
+                    if (offline.has(to.webId)) return;
+                    const target = nodes.get(to.webId);
+                    if (target) queueMicrotask(() => target.receiveControl(text, principal));
+                },
+                commitInlineFile: async () => true,
+                ...extra,
+            });
+            controllers.push(ctrl);
+            nodes.set(principal.webId, ctrl);
+            return ctrl;
+        };
+        return { spawn, sent, offline, blocked, advance: ms => { clock += ms; } };
+    }
+    const kinds = (sent, kind) => sent.filter(item => item.kind === kind);
+
+    it('finds a member who shares a copy when the sender is offline, and only that member answers', async () => {
+        const w = sharingWorld();
+        const aliceNode = w.spawn(alice), bobNode = w.spawn(bob), carolNode = w.spawn(carol), danNode = w.spawn(dan);
+        const blob = new Blob(['shared room bytes'], { type: 'text/plain' });
+        const { offer } = await aliceNode.offerFile('room-s', blob, { name: 'notes.txt', mime: 'text/plain' });
+        expect((await bobNode.requestDownload(offer)).ok).toBe(true);
+        await vi.waitFor(() => expect(bobNode.downloadStatus(offer.transferId)?.phase).toBe('saved'));
+        expect(await bobNode.shareCopy(offer.transferId, new Blob(['not the same bytes']))).toMatchObject({ ok: false, reason: 'source_changed' });
+        expect(await bobNode.shareCopy(offer.transferId, blob)).toMatchObject({ ok: true });
+        expect(bobNode.list('room-s')[0]).toMatchObject({ sharing: true });
+        expect(kinds(w.sent, 'room-source-lease')).toEqual([]); // sharing announces nothing
+
+        w.offline.add(alice.webId);
+        expect((await carolNode.requestDownload(offer)).ok).toBe(true);
+        expect(carolNode.list('room-s')[0].phase).toBe('requesting');
+        expect(await carolNode.findSources(offer.transferId)).toEqual({ ok: true, asked: 2 });
+        expect(kinds(w.sent, 'room-source-query').map(item => item.to).sort()).toEqual([bob.webId, dan.webId].sort());
+        await vi.waitFor(() => expect(carolNode.downloadStatus(offer.transferId)?.phase).toBe('saved'));
+        expect(kinds(w.sent, 'room-source-lease')).toEqual([{ from: bob.webId, to: carol.webId, kind: 'room-source-lease' }]);
+        expect(kinds(w.sent, 'room-request').at(-1)).toMatchObject({ from: carol.webId, to: bob.webId });
+        expect(await carolNode.findSources(offer.transferId)).toMatchObject({ ok: false, reason: 'unavailable' }); // already saved
+        expect(danNode.list('room-s')[0].sharing).toBe(false);
+    });
+
+    it('keeps blocked members and expired or stopped shares silent, and limits how often a member asks', async () => {
+        const w = sharingWorld();
+        const aliceNode = w.spawn(alice), bobNode = w.spawn(bob), carolNode = w.spawn(carol);
+        w.spawn(dan);
+        const blob = new Blob(['quiet copy'], { type: 'text/plain' });
+        const { offer } = await aliceNode.offerFile('room-q', blob, { name: 'q.txt', mime: 'text/plain' });
+        await bobNode.requestDownload(offer);
+        await vi.waitFor(() => expect(bobNode.downloadStatus(offer.transferId)?.phase).toBe('saved'));
+        await bobNode.shareCopy(offer.transferId, blob);
+        w.offline.add(alice.webId);
+
+        w.blocked.set(bob.webId, new Set([carol.webId]));
+        await carolNode.findSources(offer.transferId);
+        expect(await carolNode.findSources(offer.transferId)).toEqual({ ok: false, reason: 'find_source_wait' });
+        await new Promise(r => setTimeout(r, 20));
+        expect(kinds(w.sent, 'room-source-lease')).toEqual([]);
+
+        // Carol blocks Dan: Dan is never asked.
+        w.blocked.set(bob.webId, new Set());
+        w.blocked.set(carol.webId, new Set([dan.webId]));
+        w.advance(121000);
+        await bobNode.stopSharing(offer.transferId);
+        expect(await carolNode.findSources(offer.transferId)).toEqual({ ok: true, asked: 1 });
+        await new Promise(r => setTimeout(r, 20));
+        expect(kinds(w.sent, 'room-source-lease')).toEqual([]); // stopped sharing stays silent
+
+        await bobNode.shareCopy(offer.transferId, blob);
+        w.advance(31 * 60000); // the 30-minute share has lapsed
+        expect(bobNode.list('room-q')[0].sharing).toBe(false);
+        await carolNode.findSources(offer.transferId);
+        await new Promise(r => setTimeout(r, 20));
+        expect(kinds(w.sent, 'room-source-lease')).toEqual([]);
+
+        // Leaving the room ends sharing.
+        w.advance(121000);
+        await bobNode.shareCopy(offer.transferId, blob);
+        bobNode.revokeMember('room-q', bob.webId);
+        await new Promise(r => setTimeout(r, 0));
+        expect(bobNode.list('room-q')[0].sharing).toBe(false);
+    });
+});

@@ -62,6 +62,9 @@ export function createRoomDirectFiles({
     openStoredFile = defaultOpenStoredFile,
     removeStoredFile = defaultRemoveStoredFile,
     checkStoredFile = defaultCheckStoredFile,
+    // Called once when a member answers this device's source query.
+    onSourceAvailable = null,
+    shareMinutes = 30,
     onChange = () => {},
     PC = globalThis.RTCPeerConnection,
     rtcConfiguration,
@@ -74,6 +77,9 @@ export function createRoomDirectFiles({
     const downloaderPeers = new Map(); // transferId -> downloaderSession
     const alternateSources = new Map(); // transferId -> Map<principalTag, { principal, leaseUntil }>
     const revokedOffers = new Set(); // transferId
+    const sourceQueries = new Map(); // transferId -> { until, answered }
+    const shareTimers = new Map(); // transferId -> timeout
+    const QUERY_INTERVAL = 120000;
     let stopped = false;
 
     const principalTag = p => `${p.webId}#${p.deviceId}`;
@@ -96,7 +102,7 @@ export function createRoomDirectFiles({
         if (!self) throw Error('Room direct-file identity unavailable');
         const stamp = now();
         const ttl = kind === 'room-source-lease' ? 60000
-            : ['room-request', 'room-grant', 'room-refuse', 'room-signal'].includes(kind) ? 120000 : 7 * 86400000;
+            : ['room-request', 'room-grant', 'room-refuse', 'room-signal', 'room-source-query'].includes(kind) ? 120000 : 7 * 86400000;
         const ctrl = roomDirectFileControl({
             v: 1, kind, eventId: uuid(), createdAt: stamp, expiresAt: stamp + ttl, from: self, ...data,
         }, { now: stamp });
@@ -773,6 +779,17 @@ export function createRoomDirectFiles({
                 map.set(tag, { principal: ctrl.from, leaseUntil: ctrl.leaseUntil });
             }
             alternateSources.set(ctrl.transferId, map);
+            const query = sourceQueries.get(ctrl.transferId);
+            if (ctrl.available && ctrl.leaseUntil > now() && query && query.until > now() && !query.answered
+                && ctrl.from.webId !== self.webId && !offers.get(ctrl.transferId)?.stored?.completed) {
+                query.answered = true;
+                const dl = downloaderPeers.get(ctrl.transferId);
+                if (!dl || dl.finished || sameFilePrincipal(dl.provider, known.from)) {
+                    Promise.resolve(onSourceAvailable
+                        ? onSourceAvailable(known, ctrl.from)
+                        : requestDownload(known, { sourcePrincipal: ctrl.from })).catch(() => {});
+                }
+            }
             notify();
             return true;
         }
@@ -790,6 +807,21 @@ export function createRoomDirectFiles({
             return true;
         }
         if (!sameFilePrincipal(ctrl.to, self)) return false;
+
+        if (ctrl.kind === 'room-source-query') {
+            const held = offers.get(ctrl.transferId);
+            // Silence unless this device chose to share this exact offer and the
+            // asker may download it from us.
+            if (!held?.offer || held.offer.eventId !== ctrl.offerEventId || held.offer.roomId !== ctrl.roomId || !sharingCopy(held)) return true;
+            if (isBlocked(ctrl.from.webId) || !checkAuth({ offer: held.offer, downloader: ctrl.from, provider: self }).allowed) return true;
+            const stamp = now();
+            const lease = makeControl('room-source-lease', {
+                roomId: held.offer.roomId, transferId: ctrl.transferId, offerEventId: held.offer.eventId,
+                available: true, leaseUntil: Math.min(stamp + 60000, held.shareUntil),
+            });
+            await Promise.resolve(sendPeerControl(ctrl.from, encodeRoomDirectFileControl(lease, { now: stamp }))).catch(() => {});
+            return true;
+        }
 
         if (ctrl.kind === 'room-request') {
             const held = offers.get(ctrl.transferId);
@@ -831,6 +863,7 @@ export function createRoomDirectFiles({
         }
         const self = getSelf?.();
         if (self?.webId === webId) {
+            stopSharingInRoom(roomId);
             for (const dl of downloaderPeers.values()) {
                 if (dl.offer.roomId === roomId && !dl.finished) dl.abort('removed');
             }
@@ -843,6 +876,7 @@ export function createRoomDirectFiles({
     }
 
     function closeRoom(roomId) {
+        stopSharingInRoom(roomId);
         scheduler.closeRoom(roomId);
         for (const [transferId, held] of offers) {
             if (held.offer.roomId === roomId) alternateSources.delete(transferId);
@@ -854,6 +888,8 @@ export function createRoomDirectFiles({
     }
 
     function stop() {
+        for (const timer of shareTimers.values()) clearTimeout(timer);
+        shareTimers.clear(); sourceQueries.clear();
         stopped = true;
         for (const peer of [...senderPeers.values()]) peer.abort();
         for (const dl of [...downloaderPeers.values()]) if (!dl.finished) dl.abort('stopped');
@@ -918,6 +954,68 @@ export function createRoomDirectFiles({
         return res;
     }
 
+    const sharingCopy = held => Boolean(held?.serving && held.shareUntil > now());
+
+    // A member who downloaded a file offers to serve it to other members for a
+    // limited time. Nothing is announced: the copy is only revealed in answer
+    // to a member's source query.
+    async function shareCopy(transferId, source) {
+        const held = offers.get(transferId);
+        const self = directFilePrincipal(getSelf?.());
+        if (!held?.offer || !self || sameFilePrincipal(held.offer.from, self) || held.offer.from.webId === self.webId) return { ok: false, reason: 'unavailable' };
+        const res = await enableSourceServing(transferId, source);
+        if (!res.ok) return { ok: false, reason: res.reason };
+        held.shareUntil = now() + shareMinutes * 60000;
+        clearTimeout(shareTimers.get(transferId));
+        shareTimers.set(transferId, setTimeout(() => { stopSharing(transferId); }, shareMinutes * 60000));
+        notify();
+        return { ok: true, until: held.shareUntil };
+    }
+
+    async function stopSharing(transferId) {
+        const held = offers.get(transferId);
+        clearTimeout(shareTimers.get(transferId));
+        shareTimers.delete(transferId);
+        if (!held?.offer) return { ok: false, reason: 'unavailable' };
+        held.shareUntil = 0;
+        const self = directFilePrincipal(getSelf?.());
+        if (self && sameFilePrincipal(held.offer.from, self)) { notify(); return { ok: true }; }
+        await disableSourceServing(transferId);
+        return { ok: true };
+    }
+
+    function stopSharingInRoom(roomId) {
+        for (const [transferId, held] of offers) if (held.offer.roomId === roomId && held.shareUntil) stopSharing(transferId);
+    }
+
+    // Ask the other members, privately and once per two minutes, whether one
+    // of them shares a copy. Blocked members are never asked.
+    async function findSources(transferId) {
+        const held = offers.get(transferId);
+        const self = directFilePrincipal(getSelf?.());
+        if (stopped || !held?.offer || !self || held.offer.from.webId === self.webId || revokedOffers.has(transferId)) return { ok: false, reason: 'unavailable' };
+        if (held.stored?.completed || downloaderPeers.get(transferId)?.snapshot().phase === 'saved') return { ok: false, reason: 'unavailable' };
+        const base = checkAuth({ offer: held.offer, downloader: self });
+        if (!base.allowed && base.reason !== 'not_member') return { ok: false, reason: base.reason };
+        const room = getRoom?.(held.offer.roomId);
+        if (!room?.verified || room.closed) return { ok: false, reason: 'room_closed' };
+        const previous = sourceQueries.get(transferId);
+        if (previous && previous.until > now()) return { ok: false, reason: 'find_source_wait' };
+        const members = [...new Set([room.owner, ...(room.members || [])].filter(Boolean))]
+            .filter(webId => webId !== self.webId && webId !== held.offer.from.webId && !isBlocked(webId));
+        sourceQueries.set(transferId, { until: now() + QUERY_INTERVAL, answered: false });
+        let asked = 0;
+        for (const webId of members) {
+            const deviceId = getLiveSigners?.(webId);
+            const to = directFilePrincipal({ webId, deviceId });
+            if (!to) continue;
+            const query = makeControl('room-source-query', { roomId: held.offer.roomId, transferId, offerEventId: held.offer.eventId, to });
+            try { await sendPeerControl(to, encodeRoomDirectFileControl(query, { now: now() })); asked++; } catch { /* Unreachable member. */ }
+        }
+        notify();
+        return { ok: true, asked };
+    }
+
     function list(roomId) {
         const self = directFilePrincipal(getSelf?.());
         const items = [];
@@ -959,6 +1057,10 @@ export function createRoomDirectFiles({
                 deliveredCount,
                 activeUploads: activePeers.length,
                 revoked,
+                sharing: !isSender && sharingCopy(held),
+                findingSource: (sourceQueries.get(transferId)?.until || 0) > now() && !sourceQueries.get(transferId)?.answered,
+                viaMember: !isSender && Boolean(downloaderPeers.get(transferId) && !downloaderPeers.get(transferId).finished
+                    && !sameFilePrincipal(downloaderPeers.get(transferId).provider, held.offer.from)),
             });
         }
         return items.sort((a, b) => a.offer.createdAt - b.offer.createdAt);
@@ -970,6 +1072,9 @@ export function createRoomDirectFiles({
         receiveControl,
         enableSourceServing,
         disableSourceServing,
+        shareCopy,
+        stopSharing,
+        findSources,
         hasSource: transferId => {
             const held = offers.get(transferId);
             return Boolean(!stopped && held?.offer && held.source && !revokedOffers.has(transferId));

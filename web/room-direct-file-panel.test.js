@@ -292,3 +292,42 @@ describe('room large-file storage warning', () => {
         await requestStreamStoragePersistence({ storage: {}, reset: true });
     });
 });
+
+describe('room copy sharing actions', () => {
+    it('offers Share my copy on saved rows and Ask other members on stuck downloads', async () => {
+        const { doc, root } = makePanelDoc();
+        const offer = { ...makeOffer(), mode: 'stream' };
+        const stuck = { ...offer, transferId: uuid('f5'), eventId: uuid('f6') };
+        const items = [
+            { offer, role: 'recipient', phase: 'saved', bytes: 1, savedOnDevice: true, route: 'unknown', liveSession: false, revoked: false, sharing: false },
+            { offer: stuck, role: 'recipient', phase: 'requesting', bytes: 0, savedOnDevice: false, route: 'unknown', liveSession: true, revoked: false },
+        ];
+        const service = { list: () => items, findSources: vi.fn(async () => ({ ok: true, asked: 2 })), stopSharing: vi.fn(async () => ({ ok: true })) };
+        const onShare = vi.fn(async () => ({ ok: true })), onForward = vi.fn();
+        const panel = createRoomDirectFilePanel({ service, getRoomId: () => 'room-design', doc, onShare, onForward });
+        panel.changed();
+        const button = (row, action) => row.children[3].children.find(b => b.dataset.roomDirectAction === action);
+        const [saved, waiting] = root.children;
+        expect(button(saved, 'share').hidden).toBe(false);
+        expect(button(saved, 'stop-sharing').hidden).toBe(true);
+        expect(button(waiting, 'find-source').hidden).toBe(false);
+        expect(button(saved, 'forward').hidden).toBe(false);
+        expect(button(waiting, 'forward').hidden).toBe(true);
+        await root.dispatchClick(button(saved, 'forward'));
+        expect(onForward).toHaveBeenCalledWith(offer.transferId);
+        await root.dispatchClick(button(saved, 'share'));
+        expect(onShare).toHaveBeenCalledWith(items[0]);
+        await root.dispatchClick(button(waiting, 'find-source'));
+        expect(service.findSources).toHaveBeenCalledWith(stuck.transferId);
+        items[0] = { ...items[0], sharing: true };
+        items[1] = { ...items[1], findingSource: true };
+        panel.refresh(); await Promise.resolve();
+        expect(button(saved, 'share').hidden).toBe(true);
+        expect(button(saved, 'stop-sharing').hidden).toBe(false);
+        expect(button(waiting, 'find-source').hidden).toBe(true);
+        expect(saved.children[2].textContent).toContain('directFiles.roomSharingCopy');
+        await root.dispatchClick(button(saved, 'stop-sharing'));
+        expect(service.stopSharing).toHaveBeenCalledWith(offer.transferId);
+        panel.destroy();
+    });
+});

@@ -1411,5 +1411,14 @@
   "directFiles.roomDeliveredCount": "⟦Ðóŵñĺóáðéð ḅý {count} ɱéɱḅéŕ ðéṽíçé(š) áéíóúáéíóúáé⟧",
   "directFiles.roomServing": "⟦Šéŕṽíñǧ ţó ŕóóɱ ɱéɱḅéŕš ŵĥíĺé óñĺíñé áéíóúáéíóúáéíó⟧",
   "directFiles.roomStopServing": "⟦Šţóρ šéŕṽíñǧ áéíóú⟧",
+  "directFiles.roomFindSource": "⟦Ášķ óţĥéŕ ɱéɱḅéŕš áéíóúáé⟧",
+  "directFiles.roomShareCopy": "⟦Šĥáŕé ɱý çóρý áéíóú⟧",
+  "directFiles.roomStopSharing": "⟦Šţóρ šĥáŕíñǧ áéíóú⟧",
+  "directFiles.roomSharingCopy": "⟦Šĥáŕíñǧ ýóúŕ çóρý ŵíţĥ ɱéɱḅéŕš ŵĥó ášķ. áéíóúáéíóúáéíóúá⟧",
+  "directFiles.roomFindingSource": "⟦Ášķíñǧ óţĥéŕ ɱéɱḅéŕš ƒóŕ á çóρý… áéíóúáéíóúáéí⟧",
+  "directFiles.roomFromMember": "⟦Ƒŕóɱ áñóţĥéŕ ɱéɱḅéŕ'š çóρý. áéíóúáéíóúá⟧",
+  "directFiles.roomShareConfirm": "⟦Šĥáŕé ýóúŕ çóρý óƒ {name} ŵíţĥ ţĥíš ŕóóɱ ƒóŕ 30 ɱíñúţéš? Ṁéɱḅéŕš ŵĥó ášķ ƒóŕ íţ ŵíĺĺ ĺéáŕñ ţĥáţ ýóú ĥáṽé íţ, áñð áñýóñé ŵĥó ðóŵñĺóáðš ƒŕóɱ ýóú çóññéçţš ţó ýóúŕ ðéṽíçé áñð çáñ šéé ýóúŕ ÍΡ áððŕéšš. áéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúáéíóúá⟧",
+  "directFiles.findSourceWait": "⟦Ýóú ášķéð ŕéçéñţĺý. Ţŕý áǧáíñ íñ á çóúρĺé óƒ ɱíñúţéš. áéíóúáéíóúáéíóúáéíóúá⟧",
+  "directFiles.roomClosed": "⟦Ţĥíš ŕóóɱ íš çĺóšéð. áéíóúáéí⟧",
   "directFiles.roomStoppedServing": "⟦Šţóρρéð šéŕṽíñǧ áéíóúá⟧"
 }

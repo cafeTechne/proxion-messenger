@@ -1427,5 +1427,14 @@
   "directFiles.roomDeliveredCount": "Завантажено на {count} пристроях учасників",
   "directFiles.roomServing": "Роздається учасникам кімнати, поки ви в мережі",
   "directFiles.roomStopServing": "Припинити роздачу",
+  "directFiles.roomFindSource": "Запитати інших учасників",
+  "directFiles.roomShareCopy": "Поділитися моєю копією",
+  "directFiles.roomStopSharing": "Припинити ділитися",
+  "directFiles.roomSharingCopy": "Ваша копія доступна учасникам, які її запитують.",
+  "directFiles.roomFindingSource": "Запитуємо копію в інших учасників…",
+  "directFiles.roomFromMember": "З копії іншого учасника.",
+  "directFiles.roomShareConfirm": "Поділитися вашою копією {name} з цією кімнатою на 30 хвилин? Учасники, які її запитають, дізнаються, що вона у вас є, а кожен, хто завантажує її з вас, підключається до вашого пристрою і може бачити вашу IP-адресу.",
+  "directFiles.findSourceWait": "Ви нещодавно вже запитували. Спробуйте за кілька хвилин.",
+  "directFiles.roomClosed": "Цю кімнату закрито.",
   "directFiles.roomStoppedServing": "Роздачу припинено"
 }

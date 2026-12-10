@@ -888,7 +888,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 openSearchResult: (threadId, msgId, reference) => _openSearchResult(threadId, msgId, reference),
                 localSearch: (query, current) => _searchWithLocalDms({ query, results: [], local_scope: true }, current),
                 getScope: () => _referenceScope(),
-                canForward: id => _canForwardMessage(messageMap[id]),
+                canForward: id => typeof id === 'string' && id.startsWith('stream:') ? !!_forwardSource(id, activeView) : _canForwardMessage(messageMap[id]),
                 prepareForward: id => _forwarding.begin(id),
                 getMediaForwardTargets: () => Object.entries(localDmPeers)
                     .filter(([id, peer]) => isDmPeerWebId(peer.peer_webid) && !blocks.isBlocked(peer.peer_webid) && !hiddenDms.has(id))
@@ -1852,7 +1852,26 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             });
             return !!_forwardSource(message.message_id, activeView);
         }
+        // Large files live only in the transfer panels; their rows forward with a
+        // `stream:<transferId>` selection instead of a message id.
+        function _forwardStreamSource(id, view) {
+            const transferId = id.slice('stream:'.length);
+            if (!view || !_directFileProtocolEnabled || transport.mode !== 'web') return null;
+            const base = { messageId: id, threadId: view.id, viewType: view.type, peerWebId: view.peerWebid || view.peerDid || '', text: '' };
+            if (_isPodDmView(view) && _browserDirectFiles) {
+                const item = _browserDirectFiles.list(base.peerWebId || view.id).find(row => row.offer.transferId === transferId);
+                return item?.stream && item.sourceAvailable && !item.archived
+                    ? { ...base, kind: 'direct-stream', transferId, digest: item.offer.file.rootDigest } : null;
+            }
+            if (_isPodRoomView(view) && typeof _browserRoomDirect !== 'undefined' && _browserRoomDirect) {
+                const item = _browserRoomDirect.controller.list(view.id).find(row => row.offer.transferId === transferId);
+                return item?.offer.mode === 'stream' && (item.savedOnDevice || item.role === 'sender' && item.sourceAvailable)
+                    ? { ...base, kind: 'room-stream', transferId, digest: item.offer.file.rootDigest } : null;
+            }
+            return null;
+        }
         function _forwardSource(id, view) {
+            if (typeof id === 'string' && id.startsWith('stream:')) return _forwardStreamSource(id, view);
             const message = messageMap[id];
             if (!view || !message || message.message_id !== id || message.thread_id !== view.id || message.deleted
                 || isSealedCopy(message) || isUndecryptable(message.content)) return null;
@@ -1886,7 +1905,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const roomDirectAllowed = typeof transport !== 'undefined' && transport.mode === 'web'
                 && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode === 'direct'
                 && typeof _browserRoomDirect !== 'undefined' && !!_browserRoomDirect;
-            const isDirectCopy = source.kind === 'direct-file' || source.kind === 'room-direct-file';
+            const isDirectCopy = ['direct-file', 'room-direct-file', 'direct-stream', 'room-stream'].includes(source.kind);
             for (const row of document.querySelectorAll('#room-list li, #dm-list li')) {
                 const id = row.id?.startsWith('nav-') ? row.id.slice(4) : null;
                 const target = id && _referenceConversation({ thread_id: id });
@@ -1914,6 +1933,21 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 const copy = await _browserDirectFiles?.readSource(source.messageId);
                 return copy && current() && copy.current() && copy.file.digest === source.digest ? { blob: copy.blob, metadata: copy.file } : null;
             }
+            if (source.kind === 'direct-stream' || source.kind === 'room-stream') {
+                // Re-offered from the saved file; the new offer hashes it again.
+                let blob = null, file = null;
+                if (source.kind === 'direct-stream') {
+                    const copy = await _browserDirectFiles?.readSource(source.transferId);
+                    if (copy && copy.current()) ({ blob, file } = copy);
+                } else {
+                    const controller = _browserRoomDirect?.controller;
+                    const held = controller?.getOffer?.(source.transferId);
+                    blob = held && (await controller.readReceived(source.transferId) || (await controller.readSource(source.transferId, current))?.blob);
+                    file = held?.file || null;
+                }
+                return blob && file && current() && file.rootDigest === source.digest && blob.size === file.size
+                    ? { blob, metadata: { name: file.name, mime: file.mime, spoiler: file.spoiler === true } } : null;
+            }
             if (source.kind === 'room-direct-file') {
                 const copy = await _browserRoomDirect?.readSource(source.transferId, source.messageId, current);
                 return copy && current() && copy.current() && copy.digest === source.digest ? { blob: copy.blob, metadata: copy.file } : null;
@@ -1932,7 +1966,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const view = { ...activeView };
             if (view.id !== target.id || view.type !== target.type
                 || target.peerWebId && (view.peerWebid || view.peerDid) !== target.peerWebId) return;
-            if (source.kind === 'direct-file' || source.kind === 'room-direct-file') {
+            if (['direct-file', 'room-direct-file', 'direct-stream', 'room-stream'].includes(source.kind)) {
                 if (['dm', 'local_dm'].includes(target.type)) {
                     if (!_directFileProtocolEnabled || (typeof _browserDmFileMode !== 'undefined' && _browserDmFileMode !== 'direct')
                         || !_browserDirectFiles || !isDmPeerWebId(target.peerWebId)) return;
@@ -10102,6 +10136,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             confirmRecovery: item => new Promise(resolve => showConfirm(t('directFiles.recoveryConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmRecoveryDiscard: item => new Promise(resolve => showConfirm(t('directFiles.recoveryDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmCompact: () => new Promise(resolve => showConfirm(t('directFiles.compactConfirm'), () => resolve(true), () => resolve(false))),
+                            onForward: id => openForwardModal('stream:' + id),
                             onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
                             openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
                         });
@@ -10158,6 +10193,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         onError: _directFileError,
                         streamCursors: directStore.streams,
                         confirmRemove: item => new Promise(resolve => showConfirm(t('directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                        confirmShare: item => new Promise(resolve => showConfirm(t('directFiles.roomShareConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false),
+                            { title: t('directFiles.roomShareCopy'), confirmLabel: t('directFiles.roomShareCopy') })),
+                        onForward: id => openForwardModal('stream:' + id),
                     });
                     window.proxionRoomDirectFiles = _browserRoomDirect;
                     _browserRoomVoice?.stop();

@@ -6,7 +6,7 @@ import { formatFileSize } from './util.js';
 import { directFileReasonKey, saveFileCopy } from './direct-file-panel.js';
 import { streamStoragePersisted } from './direct-file-stream.js';
 
-const ACTIONS = ['download', 'retry', 'save', 'remove', 'reselect', 'cancel', 'stop-serving'];
+const ACTIONS = ['download', 'retry', 'find-source', 'save', 'share', 'stop-sharing', 'forward', 'remove', 'reselect', 'cancel', 'stop-serving'];
 const ACTION_LABELS = {
     remove: 'directFiles.release',
     reselect: 'directFiles.reselect',
@@ -15,6 +15,10 @@ const ACTION_LABELS = {
     retry: 'btn.retry',
     cancel: 'btn.cancel',
     'stop-serving': 'directFiles.roomStopServing',
+    'find-source': 'directFiles.roomFindSource',
+    share: 'directFiles.roomShareCopy',
+    forward: 'msg.forward',
+    'stop-sharing': 'directFiles.roomStopSharing',
 };
 
 export function roomDirectStatusText(item) {
@@ -53,10 +57,14 @@ export function roomDirectStatusText(item) {
     const route = item.liveSession && (item.route === 'direct' || item.route === 'relayed')
         ? ' ' + t(item.route === 'direct' ? 'directFiles.routeDirect' : 'directFiles.routeRelayed')
         : '';
+    const extra = item.role === 'sender' ? ''
+        : item.sharing ? ' ' + t('directFiles.roomSharingCopy')
+            : item.findingSource ? ' ' + t('directFiles.roomFindingSource')
+                : item.viaMember && item.liveSession ? ' ' + t('directFiles.roomFromMember') : '';
     const atRisk = item.role !== 'sender' && item.offer.mode === 'stream' && item.phase === 'saved' && streamStoragePersisted() === false
         ? ' ' + t('directFiles.storageMayBeCleared')
         : '';
-    return base + route + atRisk;
+    return base + route + extra + atRisk;
 }
 
 export function createRoomDirectFilePanel({
@@ -65,6 +73,8 @@ export function createRoomDirectFilePanel({
     onDownload,
     onStopServing,
     confirmRemove = async () => false,
+    onShare = null,
+    onForward = null,
     onError = () => {},
     doc = document,
     elementId = 'room-direct-file-transfers',
@@ -160,6 +170,11 @@ export function createRoomDirectFilePanel({
                 cancel: item.role === 'recipient' && (['requesting', 'connecting', 'transferring'].includes(item.phase) || stored),
                 reselect: item.role === 'sender' && item.phase === 'source-missing' && !item.revoked,
                 'stop-serving': item.role === 'sender' && !item.revoked && item.sourceAvailable && item.phase !== 'expired',
+                'find-source': item.role === 'recipient' && !item.revoked && !item.findingSource && !item.viaMember
+                    && ['requesting', 'failed', 'interrupted', 'declined'].includes(item.phase),
+                share: Boolean(onShare) && item.role === 'recipient' && item.phase === 'saved' && !item.sharing && !item.revoked,
+                'stop-sharing': item.role === 'recipient' && item.sharing === true,
+                forward: Boolean(onForward) && item.offer.mode === 'stream' && (item.role === 'recipient' ? item.savedOnDevice === true : item.sourceAvailable === true),
             };
             const retryLabel = t(stored ? 'directFiles.resume' : ACTION_LABELS.retry);
             if (row.buttons.retry.textContent !== retryLabel) row.buttons.retry.textContent = retryLabel;
@@ -206,6 +221,16 @@ export function createRoomDirectFilePanel({
                 const file = await service.readReceived(id);
                 if (!file) { onError('source_missing'); return; }
                 await saveFileCopy(file, row.item.offer.file.name, { doc, onProgress: progress => { row.message.textContent = t('directFiles.savingCopy', { progress }); } });
+            } else if (action === 'find-source') {
+                const res = await service.findSources(id);
+                if (res && res.ok === false) onError(res.reason || 'unavailable');
+            } else if (action === 'share') {
+                const res = await onShare(row.item);
+                if (res && res.ok === false) onError(res.reason || 'unavailable');
+            } else if (action === 'forward') {
+                onForward(id);
+            } else if (action === 'stop-sharing') {
+                await service.stopSharing(id);
             } else if (action === 'remove') {
                 const res = await service.removeReceived(id);
                 if (res && res.ok === false) onError(res.reason || 'storage_failed');

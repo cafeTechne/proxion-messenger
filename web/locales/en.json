@@ -1410,5 +1410,14 @@
   "directFiles.roomDeliveredCount": "Downloaded by {count} member device(s)",
   "directFiles.roomServing": "Serving to room members while online",
   "directFiles.roomStopServing": "Stop serving",
+  "directFiles.roomFindSource": "Ask other members",
+  "directFiles.roomShareCopy": "Share my copy",
+  "directFiles.roomStopSharing": "Stop sharing",
+  "directFiles.roomSharingCopy": "Sharing your copy with members who ask.",
+  "directFiles.roomFindingSource": "Asking other members for a copy…",
+  "directFiles.roomFromMember": "From another member's copy.",
+  "directFiles.roomShareConfirm": "Share your copy of {name} with this room for 30 minutes? Members who ask for it will learn that you have it, and anyone who downloads from you connects to your device and can see your IP address.",
+  "directFiles.findSourceWait": "You asked recently. Try again in a couple of minutes.",
+  "directFiles.roomClosed": "This room is closed.",
   "directFiles.roomStoppedServing": "Stopped serving"
 }

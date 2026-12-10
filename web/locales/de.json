@@ -1411,5 +1411,14 @@
   "directFiles.roomDeliveredCount": "Von {count} Mitgliedsgeraet(en) heruntergeladen",
   "directFiles.roomServing": "Wird online fuer Raummitglieder bereitgestellt",
   "directFiles.roomStopServing": "Bereitstellung beenden",
+  "directFiles.roomFindSource": "Andere Mitglieder fragen",
+  "directFiles.roomShareCopy": "Meine Kopie teilen",
+  "directFiles.roomStopSharing": "Teilen beenden",
+  "directFiles.roomSharingCopy": "Deine Kopie wird mit Mitgliedern geteilt, die danach fragen.",
+  "directFiles.roomFindingSource": "Andere Mitglieder werden nach einer Kopie gefragt…",
+  "directFiles.roomFromMember": "Von der Kopie eines anderen Mitglieds.",
+  "directFiles.roomShareConfirm": "Deine Kopie von {name} 30 Minuten lang mit diesem Raum teilen? Mitglieder, die danach fragen, erfahren, dass du sie hast, und wer von dir herunterlädt, verbindet sich mit deinem Gerät und kann deine IP-Adresse sehen.",
+  "directFiles.findSourceWait": "Du hast gerade erst gefragt. Versuche es in ein paar Minuten erneut.",
+  "directFiles.roomClosed": "Dieser Raum ist geschlossen.",
   "directFiles.roomStoppedServing": "Bereitstellung beendet"
 }

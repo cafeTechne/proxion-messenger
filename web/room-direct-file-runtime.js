@@ -29,6 +29,8 @@ export function createBrowserRoomDirectRuntime({
     openStreamSink,
     streamCursors = null,
     confirmRemove,
+    confirmShare = async () => false,
+    onForward = null,
     now = Date.now,
     uuid,
 }) {
@@ -82,6 +84,11 @@ export function createBrowserRoomDirectRuntime({
         openStreamSink,
         streamCursors,
         onChange: () => panel.refresh(),
+        // A member answered this device's source query: download from them.
+        onSourceAvailable: async (offer, sourcePrincipal) => {
+            const prep = await io.prepareDownload(offer, { sourcePrincipal });
+            return prep.ok ? controller.requestDownload(offer, { sourcePrincipal }) : prep;
+        },
         PC,
         rtcConfiguration,
         allowRelay,
@@ -100,6 +107,8 @@ export function createBrowserRoomDirectRuntime({
         },
         onError,
         ...(confirmRemove ? { confirmRemove } : {}),
+        onShare: shareCopy,
+        ...(onForward ? { onForward } : {}),
         doc,
     });
 
@@ -222,6 +231,17 @@ export function createBrowserRoomDirectRuntime({
             file: { ...msgOffer.file },
             current: () => isCurrent(),
         };
+    }
+
+    // Share this device's saved copy after the member agrees to what it reveals.
+    async function shareCopy(item) {
+        const id = item.offer.transferId;
+        if (!await confirmShare(item)) return { ok: true };
+        const source = item.offer.mode === 'stream'
+            ? await controller.readReceived(id)
+            : (await readSource(id, [...(offerMessageIds.get(id) || [])][0] || null))?.blob;
+        if (!source) return { ok: false, reason: 'source_missing' };
+        return controller.shareCopy(id, source);
     }
 
     function onRemoved(roomId) {

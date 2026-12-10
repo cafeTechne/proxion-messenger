@@ -1411,5 +1411,14 @@
   "directFiles.roomDeliveredCount": "Telecharge par {count} appareil(s) de membres",
   "directFiles.roomServing": "Partage avec les membres du salon tant que vous etes en ligne",
   "directFiles.roomStopServing": "Arreter le partage",
+  "directFiles.roomFindSource": "Demander aux autres membres",
+  "directFiles.roomShareCopy": "Partager ma copie",
+  "directFiles.roomStopSharing": "Arrêter le partage",
+  "directFiles.roomSharingCopy": "Votre copie est partagée avec les membres qui la demandent.",
+  "directFiles.roomFindingSource": "Demande d’une copie aux autres membres…",
+  "directFiles.roomFromMember": "Depuis la copie d’un autre membre.",
+  "directFiles.roomShareConfirm": "Partager votre copie de {name} avec ce salon pendant 30 minutes ? Les membres qui la demandent sauront que vous l’avez, et toute personne qui la télécharge depuis vous se connecte à votre appareil et peut voir votre adresse IP.",
+  "directFiles.findSourceWait": "Vous avez demandé récemment. Réessayez dans quelques minutes.",
+  "directFiles.roomClosed": "Ce salon est fermé.",
   "directFiles.roomStoppedServing": "Partage arrete"
 }

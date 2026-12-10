@@ -27,6 +27,8 @@ const fields = {
     'room-complete': ['to', 'offerEventId', 'sessionId', 'size', 'integrityDigest'],
     'room-revoke': ['offerEventId', 'reason'],
     'room-source-lease': ['offerEventId', 'available', 'leaseUntil'],
+    // Asks one member whether it shares a copy; members who do not share stay silent.
+    'room-source-query': ['to', 'offerEventId'],
 };
 const allFields = [...new Set([...common, ...Object.values(fields).flat()])];
 
@@ -75,7 +77,7 @@ export function roomDirectFileControl(value, { now = Date.now(), allowExpired = 
             || value.createdAt < 0 || value.expiresAt <= value.createdAt || value.createdAt > now + 30000
             || (!allowExpired && value.expiresAt <= now)) return null;
         const ttl = value.kind === 'room-source-lease' ? 60000
-            : ['room-request', 'room-grant', 'room-refuse', 'room-signal'].includes(value.kind) ? 120000 : 7 * 86400000;
+            : ['room-request', 'room-grant', 'room-refuse', 'room-signal', 'room-source-query'].includes(value.kind) ? 120000 : 7 * 86400000;
         if (value.expiresAt - value.createdAt > ttl) return null;
         if (value.kind !== 'room-offer' && !directFileId(value.offerEventId)) return null;
         if (Object.hasOwn(value, 'to') && (!directFilePrincipal(value.to) || value.to.webId === value.from.webId)) return null;

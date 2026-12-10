@@ -3,7 +3,7 @@ import { createDirectFilePanel } from './direct-file-panel.js';
 vi.mock('./i18n.js', () => ({ t: (key, values) => key + (values ? JSON.stringify(values) : '') }));
 afterEach(() => vi.unstubAllGlobals());
 
-function fixture() {
+function fixture(extra = {}) {
     const frames = [], nodes = {}, doc = { activeElement: null, getElementById: id => nodes[id], createElement: () => node() };
     function node() {
         const attrs = {}, value = { children: [], dataset: {}, hidden: false, disabled: false, textContent: '', parent: null,
@@ -26,7 +26,7 @@ function fixture() {
     vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
     const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), confirmCheckpointDiscard = vi.fn(async () => true), confirmCompact = vi.fn(async () => true), onCompacted = vi.fn(),
         confirmRecovery = vi.fn(async () => true), confirmRecoveryDiscard = vi.fn(async () => true),
-        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted, confirmRecovery, confirmRecoveryDiscard });
+        panel = createDirectFilePanel({ service, getPeer: () => peer, doc, onError, openHistory, confirmRelease, confirmCheckpointDiscard, confirmCompact, onCompacted, confirmRecovery, confirmRecoveryDiscard, ...extra });
     const root = nodes['direct-file-transfers'], flush = () => frames.splice(0).forEach(fn => fn());
     const item = (id = 'one') => ({ offer: { transferId: id, file: { name: '<plain>.txt', size: 1000 } },
         role: 'recipient', phase: 'waiting-peer', bytes: 0, received: false, sourceAvailable: false });
@@ -248,5 +248,27 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         h.panel.refresh(); h.flush();
         expect(h.root.children[0].children[2].textContent).not.toContain('directFiles.routeDirect');
         expect(h.root.children[0].children[2].textContent).not.toContain('directFiles.routeRelayed');
+    });
+});
+
+describe('forwarding large files from their card', () => {
+    it('offers Forward only for large files whose bytes are on this device', async () => {
+        const onForward = vi.fn();
+        const h = fixture({ onForward });
+        h.data.bob = [{ ...h.item(), role: 'recipient', phase: 'saved', received: true, stream: true, sourceAvailable: true }];
+        await h.panel.changed(); h.flush();
+        expect(h.button('forward').hidden).toBe(false);
+        await h.root.click({ target: h.button('forward') });
+        expect(onForward).toHaveBeenCalledWith('one');
+        h.data.bob = [{ ...h.item(), role: 'recipient', phase: 'saved', received: true, stream: true, sourceAvailable: false }];
+        await h.panel.changed(); h.flush();
+        expect(h.button('forward').hidden).toBe(true);
+        h.data.bob = [{ ...h.item(), role: 'recipient', phase: 'saved', received: true, stream: false, sourceAvailable: true }];
+        await h.panel.changed(); h.flush();
+        expect(h.button('forward').hidden).toBe(true); // inline files forward from their message
+        const plain = fixture();
+        plain.data.bob = [{ ...plain.item(), stream: true, sourceAvailable: true }];
+        await plain.panel.changed(); plain.flush();
+        expect(plain.button('forward').hidden).toBe(true);
     });
 });
