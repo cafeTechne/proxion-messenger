@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { createDirectFiles } from './direct-files.js';
 import { createDirectFileStore } from './direct-file-store.js';
-import { encodeDirectFileControl, decodeDirectFileControl, directFileScope } from './direct-file-protocol.js';
+import { encodeDirectFileControl, decodeDirectFileControl, directFileScope, directFileControl, directFileConversation, directStreamManifest } from './direct-file-protocol.js';
+import { canReleaseDirectSource } from './direct-file-sources.js';
 import { encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
 import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fixtures.mjs';
 
@@ -568,6 +569,39 @@ describe('application direct-file ownership', () => {
         expect((await v1Only.service.send(bob.webId, new Blob([new Uint8Array(2 * 1024 * 1024 + 16)], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' })).reason).toBe('stream_unsupported_peer');
         expect(v1Only.sent).toHaveLength(0);
     });
+    it('removes a received large file from this device on request', async () => {
+        const h = await fixture(bob, { PC: class {} });
+        const size = 2 * 1024 * 1024 + 10;
+        const value = directFileControl({
+            v: 4, kind: 'stream-offer', eventId: uuid(1501), transferId: uuid(1502),
+            conversationId: await directFileConversation(alice, bob), from: alice, to: bob, createdAt: now, expiresAt: now + 3600000,
+            file: directStreamManifest({ name: 'big.zip', mime: 'application/zip', size, blockSize: 1024 * 1024, blockCount: 3, rootDigest: 'c'.repeat(64), kind: 'file', spoiler: false }),
+        }, { now });
+        const files = new Map([[`${value.transferId}-big.zip`, new Blob([new Uint8Array(size)])]]);
+        const dir = {
+            async getFileHandle(name) { if (!files.has(name)) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); return { getFile: async () => files.get(name) }; },
+            async removeEntry(name) { if (!files.delete(name)) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); },
+        };
+        vi.stubGlobal('navigator', { storage: { getDirectory: async () => dir } });
+        try {
+            await h.incoming(value);
+            expect((await h.service.action(value.transferId, 'accept')).ok).toBe(true);
+            await h.store.streams.begin({ offer: value, self: bob, sessionId: uuid(1503) });
+            await h.store.streams.complete({ offer: value, self: bob, sessionId: uuid(1503) });
+            h.sessions.at(-1).emit({ phase: 'saved', received: true });
+            const before = h.service.list(alice.webId).find(item => item.offer.transferId === value.transferId);
+            expect(before).toMatchObject({ phase: 'saved', sourceAvailable: true, stream: true, role: 'recipient' });
+            expect(canReleaseDirectSource(before)).toBe(true);
+            expect(await h.service.releaseSource(value.transferId)).toEqual({ ok: true });
+            expect(files.size).toBe(0);
+            expect(await h.store.streams.load({ offer: value, self: bob })).toBeNull();
+            const after = h.service.list(alice.webId).find(item => item.offer.transferId === value.transferId);
+            expect(after).toMatchObject({ phase: 'saved', sourceAvailable: false });
+            expect(canReleaseDirectSource(after)).toBe(false);
+            expect(await h.service.readSource(value.transferId)).toBeNull();
+        } finally { vi.unstubAllGlobals(); }
+    });
+
     it('admits >2 MiB files via v4 stream-offer to streamVersion=1 peers without copying file bytes into IndexedDB', async () => {
         const h = await fixture(alice, {
             resolvePeer: async peerWebId => ({ version: 1, resumeVersion: 1, availabilityVersion: 1, streamVersion: 1, principal: peerWebId === bob.webId ? bob : alice }),

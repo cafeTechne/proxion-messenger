@@ -15,6 +15,10 @@ export async function directHistorySource(message, offer, self, current = () => 
 }
 const ended = new Set(['saved', 'delivered', 'failed', 'interrupted', 'cancelled', 'declined', 'expired']);
 export function canReleaseDirectSource(item) {
+    // A received large file lives only in this device's stream storage.
+    if (item?.stream && item.role === 'recipient') {
+        return item.phase === 'saved' && item.sourceAvailable === true && !item.busy && !item.receiptPending && !item.endPending;
+    }
     return !!item?.retainedSource && ended.has(item.phase) && !item.busy && !item.savingHistory && !item.receiptPending && !item.endPending
         && (!['saved', 'delivered'].includes(item.phase) || item.historySaved === true);
 }

@@ -10091,7 +10091,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         _browserDirectPanel = createDirectFilePanel({ service: _browserDirectFiles,
                             getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : null,
                             onError: _directFileError,
-                            confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                            confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved && !item.stream ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmRecovery: item => new Promise(resolve => showConfirm(t('directFiles.recoveryConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                             confirmRecoveryDiscard: item => new Promise(resolve => showConfirm(t('directFiles.recoveryDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
@@ -10151,6 +10151,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         refreshMessage: id => rendering.refreshMessage(id),
                         onError: _directFileError,
                         streamCursors: directStore.streams,
+                        confirmRemove: item => new Promise(resolve => showConfirm(t('directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
                     });
                     window.proxionRoomDirectFiles = _browserRoomDirect;
                     _browserRoomVoice?.stop();

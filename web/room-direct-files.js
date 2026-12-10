@@ -33,6 +33,12 @@ const encoder = new TextEncoder();
 const RESUMABLE_ENDINGS = new Set(['interrupted', 'stopped', 'replaced']);
 
 // Default streams land in OPFS under `<transferId>-<name>` (createDiskStreamSink).
+async function defaultRemoveStoredFile(offer) {
+    const dir = await globalThis.navigator?.storage?.getDirectory?.();
+    if (!dir) return;
+    try { await dir.removeEntry(`${offer.transferId}-${offer.file.name}`); } catch (error) { if (error?.name !== 'NotFoundError') throw error; }
+}
+
 async function defaultOpenStoredFile(offer) {
     const dir = await globalThis.navigator?.storage?.getDirectory?.();
     if (!dir) return null;
@@ -50,6 +56,7 @@ export function createRoomDirectFiles({
     openStreamSink,
     streamCursors = null,
     openStoredFile = defaultOpenStoredFile,
+    removeStoredFile = defaultRemoveStoredFile,
     onChange = () => {},
     PC = globalThis.RTCPeerConnection,
     rtcConfiguration,
@@ -858,6 +865,20 @@ export function createRoomDirectFiles({
         } catch { return null; }
     }
 
+    // Delete this device's saved copy of a completed stream and its marker.
+    async function removeReceived(transferId) {
+        const held = offers.get(transferId);
+        const self = directFilePrincipal(getSelf?.());
+        if (!held?.offer || !self || held.offer.mode !== 'stream' || !held.stored?.completed) return { ok: false, reason: 'unavailable' };
+        try {
+            await removeStoredFile(held.offer);
+            if (streamCursors) await streamCursors.drop({ offer: held.offer, self });
+        } catch { return { ok: false, reason: 'storage_failed' }; }
+        held.stored = null;
+        notify();
+        return { ok: true };
+    }
+
     function cancelOffer(transferId) {
         revokedOffers.add(transferId);
         const res = scheduler.revokeTransfer(transferId);
@@ -929,6 +950,7 @@ export function createRoomDirectFiles({
         cancelOffer,
         cancelDownload,
         readReceived,
+        removeReceived,
         reattachSource,
         list,
         deliveredDevices: transferId => scheduler.deliveredDevices(transferId),

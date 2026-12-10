@@ -261,8 +261,17 @@ try {
         return { phase: item?.phase, saved: item?.savedOnDevice, size: file?.size };
     }, { text: roomOffer.text, id: roomOffer.offer.transferId });
     assert.deepEqual(savedView, { phase: 'saved', saved: true, size: roomOffer.offer.file.size });
+    step = 'room remove saved copy';
+    const removal = await pages[1].evaluate(async offer => {
+        const res = await window.roomProbe.controller.removeReceived(offer.transferId);
+        const dir = await navigator.storage.getDirectory();
+        let present = true;
+        try { await dir.getFileHandle(`${offer.transferId}-${offer.file.name}`); } catch { present = false; }
+        return { ok: res.ok, present, phase: window.roomProbe.controller.list('room-reload')[0]?.phase };
+    }, roomOffer.offer);
+    assert.deepEqual(removal, { ok: true, present: false, phase: 'offered' });
     assert.deepEqual(writes, []); assert.deepEqual(errors, []);
-    console.log(`✓ ${BLOCKS} MiB room stream survives a member reload after ${HOLD_AFTER} blocks and resumes automatically from the stored cursor, and stays saved and readable after another reload`);
+    console.log(`✓ ${BLOCKS} MiB room stream survives a member reload after ${HOLD_AFTER} blocks and resumes automatically from the stored cursor, stays saved and readable after another reload, and can be removed from OPFS`);
 } catch (error) { console.error(`✗ ${step}:`, error); process.exitCode = 1; }
 finally {
     for (const browser of browsers) await browser.close();

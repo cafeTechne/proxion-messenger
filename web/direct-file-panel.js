@@ -108,6 +108,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
             + (item.recoveryCheckpointPresent && !item.recoveryBusy ? ' ' + t(item.recoveryCheckpointDamaged ? 'directFiles.checkpointDamaged' : item.recoveryCheckpointComplete ? 'directFiles.checkpointComplete' : 'directFiles.checkpointProgress', { size: formatFileSize(item.recoveryCheckpointBytes) }) : '')
             + (item.canReportAvailability && item.availabilityLimited && !item.availabilityPending ? ' ' + t('directFiles.availabilityLimit') : '')
             + (item.role === 'sender' && item.sourceAvailable === false ? ' ' + t('directFiles.sourceMissing') : '')
+            + (item.stream && item.role === 'recipient' && item.phase === 'saved' && item.sourceAvailable === false ? ' ' + t('file.unavailable') : '')
             + (item.reconnectIssue === 'source_missing' ? ' ' + t('directFiles.resumeSourceMissing') : '')
             + (item.reconnectIssue === 'prefix_changed' ? ' ' + t('directFiles.resumeChanged') : '')
             + (item.receiptPending || item.endPending ? ' ' + t('directFiles.confirmationPending') : '');

@@ -507,6 +507,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
                     return { blob: diskFile, file: entry.offer.file, current };
                 }
             } catch { /* File was written to user-selected handle or OPFS unavailable. */ }
+            if (current() && sameFilePrincipal(entry.ctx.self, entry.offer.to) && entry.sourceAvailable) { entry.sourceAvailable = false; notify(); }
             return null;
         }
         try {
@@ -517,7 +518,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
             return copies.blob ? { blob: copies.blob, file: entry.offer.file, current } : null;
         } catch { return null; }
     }
-    function model(entry) { return { ...entry.state, metadataSubmitted: submittedOffer(entry), historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
+    function model(entry) { return { ...entry.state, stream: entry.stream === true, metadataSubmitted: submittedOffer(entry), historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
         newOffersPaused: getContext()?.sendEnabled === false,
         retainedSource: entry.retainedSource, archived: !!entry.archived, journalBusy: maintenance.has(entry.peer.webId), busy: entry.busy || maintenance.has(entry.peer.webId) || entry.repair.snapshot().recoveryBusy, savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
         checkpointPresent: entry.session ? entry.state.checkpointPresent === true : !!entry.checkpoint,
@@ -556,6 +557,18 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!current() || maintenance.has(entry.peer.webId) || !canReleaseDirectSource(model(entry))) return { ok: false, reason: 'unavailable' };
         entry.busy = true; entry.removingSource = true; entry.jobs = (entry.jobs || 0) + 1; notify();
         try {
+            if (entry.offer.kind === 'stream-offer') {
+                detachSession(entry);
+                // The OPFS file is the only copy; remove it and its saved marker.
+                try {
+                    const dir = await globalThis.navigator?.storage?.getDirectory?.();
+                    await dir?.removeEntry?.(id + '-' + entry.offer.file.name);
+                } catch (error) { if (error?.name !== 'NotFoundError') throw error; }
+                await store.streams?.drop({ offer: entry.offer, self: entry.ctx.self, current });
+                if (!current()) return { ok: false, reason: 'context_changed' };
+                entry.sourceAvailable = false;
+                return { ok: true };
+            }
             if (entry.historySaved) {
                 const copies = await localCopies(entry.offer, entry.ctx.self, entry.scope, current);
                 if (!current()) return { ok: false, reason: 'context_changed' };

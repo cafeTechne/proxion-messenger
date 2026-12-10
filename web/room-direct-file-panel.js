@@ -5,8 +5,9 @@ import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { directFileReasonKey } from './direct-file-panel.js';
 
-const ACTIONS = ['download', 'retry', 'save', 'reselect', 'cancel', 'stop-serving'];
+const ACTIONS = ['download', 'retry', 'save', 'remove', 'reselect', 'cancel', 'stop-serving'];
 const ACTION_LABELS = {
+    remove: 'directFiles.release',
     reselect: 'directFiles.reselect',
     download: 'directFiles.download',
     save: 'file.download',
@@ -59,6 +60,7 @@ export function createRoomDirectFilePanel({
     getRoomId,
     onDownload,
     onStopServing,
+    confirmRemove = async () => false,
     onError = () => {},
     doc = document,
     elementId = 'room-direct-file-transfers',
@@ -150,6 +152,7 @@ export function createRoomDirectFilePanel({
                 download: item.role === 'recipient' && item.phase === 'offered',
                 retry: item.role === 'recipient' && ['failed', 'interrupted'].includes(item.phase) && !item.revoked,
                 save: item.role === 'recipient' && item.savedOnDevice === true && item.offer.mode === 'stream',
+                remove: item.role === 'recipient' && item.savedOnDevice === true && item.offer.mode === 'stream',
                 cancel: item.role === 'recipient' && (['requesting', 'connecting', 'transferring'].includes(item.phase) || stored),
                 reselect: item.role === 'sender' && item.phase === 'source-missing' && !item.revoked,
                 'stop-serving': item.role === 'sender' && !item.revoked && item.sourceAvailable && item.phase !== 'expired',
@@ -183,6 +186,7 @@ export function createRoomDirectFilePanel({
         if (!btn || !row || busyIds.has(id)) return;
         const action = btn.dataset.roomDirectAction;
         if (action === 'reselect') { row.input?.click?.(); return; }
+        if (action === 'remove' && !await confirmRemove(row.item)) return;
         busyIds.add(id);
         update();
         try {
@@ -201,6 +205,9 @@ export function createRoomDirectFilePanel({
                 link.href = url; link.download = row.item.offer.file.name;
                 doc.body.append(link); link.click(); link.remove();
                 setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } else if (action === 'remove') {
+                const res = await service.removeReceived(id);
+                if (res && res.ok === false) onError(res.reason || 'storage_failed');
             } else if (action === 'cancel') {
                 const res = await service.cancelDownload(id);
                 if (res && res.ok === false) onError(res.reason || 'unavailable');

@@ -28,6 +28,7 @@ export function createBrowserRoomDirectRuntime({
     allowRelay = false,
     openStreamSink,
     streamCursors = null,
+    confirmRemove,
     now = Date.now,
     uuid,
 }) {
@@ -98,6 +99,7 @@ export function createBrowserRoomDirectRuntime({
             return controller.requestDownload(offer);
         },
         onError,
+        ...(confirmRemove ? { confirmRemove } : {}),
         doc,
     });
 

@@ -127,13 +127,15 @@ describe('room-direct-file-panel and rendering presentation', () => {
             { offer: other, role: 'recipient', phase: 'interrupted', bytes: 4096, savedOnDevice: false, route: 'unknown', liveSession: false, revoked: false },
         ];
         const file = new Blob(['saved bytes']);
-        const service = { list: () => items, readReceived: vi.fn(async () => file), cancelDownload: vi.fn(async () => ({ ok: true })), revokeMember: vi.fn() };
+        const service = { list: () => items, readReceived: vi.fn(async () => file), cancelDownload: vi.fn(async () => ({ ok: true })), revokeMember: vi.fn(), removeReceived: vi.fn(async () => ({ ok: true })) };
         const clicks = [];
         const create = doc.createElement;
         doc.createElement = () => Object.assign(create(), { click() { clicks.push(this.download); } });
         doc.body = { append() {} };
         vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:saved'), revokeObjectURL: vi.fn() });
-        const panel = createRoomDirectFilePanel({ service, getRoomId: () => 'room-design', doc });
+        let allowRemove = false;
+        const confirmRemove = vi.fn(async () => allowRemove);
+        const panel = createRoomDirectFilePanel({ service, getRoomId: () => 'room-design', doc, confirmRemove });
         panel.changed();
         const button = (row, action) => row.children[3].children.find(b => b.dataset.roomDirectAction === action);
         const [saved, partial] = root.children;
@@ -147,6 +149,15 @@ describe('room-direct-file-panel and rendering presentation', () => {
         await root.dispatchClick(button(saved, 'save'));
         expect(service.readReceived).toHaveBeenCalledWith(offer.transferId);
         expect(clicks).toEqual(['architecture.pdf']);
+
+        expect(button(saved, 'remove').hidden).toBe(false);
+        expect(button(partial, 'remove').hidden).toBe(true);
+        await root.dispatchClick(button(saved, 'remove'));
+        expect(confirmRemove).toHaveBeenCalledTimes(1);
+        expect(service.removeReceived).not.toHaveBeenCalled();
+        allowRemove = true;
+        await root.dispatchClick(button(saved, 'remove'));
+        expect(service.removeReceived).toHaveBeenCalledWith(offer.transferId);
 
         await root.dispatchClick(button(partial, 'cancel'));
         expect(service.cancelDownload).toHaveBeenCalledWith(other.transferId);

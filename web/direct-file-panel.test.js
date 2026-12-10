@@ -211,6 +211,15 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         expect(h.service.restorePeer).toHaveBeenCalledWith('bob');
         expect(h.onError).not.toHaveBeenCalled();
     });
+    it('marks a removed large file as not available on this device', async () => {
+        const h = fixture();
+        h.data.bob = [{ ...h.item(), role: 'recipient', stream: true, phase: 'saved', received: true, sourceAvailable: true }];
+        await h.panel.changed(); h.flush();
+        expect(h.root.children[0].children[2].textContent).not.toContain('file.unavailable');
+        h.data.bob = [{ ...h.item(), role: 'recipient', stream: true, phase: 'saved', received: true, sourceAvailable: false }];
+        h.panel.refresh(); h.flush();
+        expect(h.root.children[0].children[2].textContent).toContain('file.unavailable');
+    });
     it('shows specific failure reasons and displays verified route labels only while active', async () => {
         const h = fixture();
         h.data.bob = [{ ...h.item(), phase: 'failed', reason: 'connection_failed', liveSession: false, route: 'unknown' }];

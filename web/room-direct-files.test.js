@@ -258,6 +258,17 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         await missing.receiveControl(world.offerText(), alice);
         await vi.waitFor(() => expect(missing.list('room-r')[0]?.savedOnDevice).toBe(true));
         expect(await missing.readReceived(offer.transferId)).toBeNull(); // truncated copy is refused
+
+        // Removing the saved copy deletes the file and marker; the offer can be fetched again.
+        const removed = [];
+        const remover = world.spawn(carol, { streamCursors: store.streams, openStoredFile, removeStoredFile: async value => { removed.push(value.transferId); } });
+        await remover.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(remover.list('room-r')[0]?.savedOnDevice).toBe(true));
+        expect(await remover.removeReceived(offer.transferId)).toEqual({ ok: true });
+        expect(removed).toEqual([offer.transferId]);
+        expect(await store.streams.load({ offer, self: carol })).toBeNull();
+        expect(remover.list('room-r')[0]).toMatchObject({ phase: 'offered', savedOnDevice: false });
+        expect(await remover.removeReceived(offer.transferId)).toEqual({ ok: false, reason: 'unavailable' });
     });
 
     it('cancels one room download without touching other stored progress', async () => {

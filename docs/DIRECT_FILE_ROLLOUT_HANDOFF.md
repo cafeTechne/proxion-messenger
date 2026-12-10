@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v421`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v422`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -228,12 +228,18 @@ ten are done. One line per finished round:
   served again from the verified bytes already in its local message (they were
   refused as source_missing after any reload); large offers show "Locate
   original file", and only the original sender's exact bytes re-attach.
+- 570, removing saved large files: received DM and room stream files (OPFS
+  only, up to 2 TiB each) had no removal path at all. "Remove transfer copy"
+  now deletes the OPFS file and its saved marker after the only-copy
+  confirmation (the generic text wrongly promised a chat-history copy); the DM
+  card then says the file is not on this device, and a room offer can be
+  fetched again.
 
 ## Exact next step
 
 Continue the batch on `feature/browser-dm-direct-default` with the next
-`PLAN_ROUND_*.md`. Known candidates: OPFS storage hygiene for stream files
-(orphaned partials, usage accounting, explicit removal); DM stream senders
+`PLAN_ROUND_*.md`. Known candidates: OPFS usage accounting and orphaned
+partial files; DM stream senders
 losing their in-memory source on reload (`streamSources`);
 persisting a save-picker handle for in-place DM resume; making the recovery
 completion durable with the file commit; native/gateway sink resume checks.
