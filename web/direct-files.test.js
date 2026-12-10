@@ -9,7 +9,7 @@ import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fix
 
 const live = [];
 afterEach(() => live.splice(0).forEach(service => service.stop()));
-async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer, onChange } = {}) {
+async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer, onChange, createStreamSink } = {}) {
     const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), sessions = [], records = new Map(), callbacks = [], queue = [];
     let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now, sends = true;
     const sent = [], transport = {
@@ -50,7 +50,7 @@ async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true
     }
     const onMessage = vi.fn(), onOffer = vi.fn();
     const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled, sendEnabled: sends }),
-        store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer, isPeerAllowed, ...(onChange ? { onChange } : {}),
+        store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer, isPeerAllowed, ...(onChange ? { onChange } : {}), ...(createStreamSink ? { createStreamSink } : {}),
         resolvePeer: resolvePeer || (async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice })) });
     live.push(service);
     async function incoming(control) {
@@ -569,6 +569,49 @@ describe('application direct-file ownership', () => {
         expect((await v1Only.service.send(bob.webId, new Blob([new Uint8Array(2 * 1024 * 1024 + 16)], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' })).reason).toBe('stream_unsupported_peer');
         expect(v1Only.sent).toHaveLength(0);
     });
+    it('lets a reloaded sender locate its original large file and serve it again', async () => {
+        const h = await fixture(alice, {
+            resolvePeer: async peerWebId => ({ version: 1, resumeVersion: 1, availabilityVersion: 1, streamVersion: 1, principal: peerWebId === bob.webId ? bob : alice }),
+        });
+        const bytes = new Uint8Array(2 * 1024 * 1024 + 4096); for (let i = 0; i < bytes.length; i++) bytes[i] = i % 251;
+        const sent = await h.service.send(bob.webId, new Blob([bytes], { type: 'application/zip' }), { name: 'archive.zip', mime: 'application/zip' });
+        expect(sent.ok).toBe(true);
+        h.service.stop(); expect(await h.service.restorePeer(bob.webId)).toBe(true);
+        const restored = h.service.list(bob.webId).find(item => item.offer.transferId === sent.transferId);
+        expect(restored).toMatchObject({ role: 'sender', sourceAvailable: false });
+        expect(await h.service.readSource(sent.transferId)).toBeNull();
+        const changed = bytes.slice(); changed[100] ^= 1;
+        expect(await h.service.reselect(sent.transferId, new Blob([changed]))).toEqual({ ok: false, reason: 'source_changed' });
+        expect(await h.service.reselect(sent.transferId, new Blob([bytes]))).toEqual({ ok: true });
+        expect(h.service.list(bob.webId).find(item => item.offer.transferId === sent.transferId).sourceAvailable).toBe(true);
+        const source = await h.service.readSource(sent.transferId);
+        expect(new Uint8Array(await source.blob.arrayBuffer())).toEqual(bytes);
+    });
+
+    it('opens every DM stream download at its OPFS name without a save picker', async () => {
+        const opened = [];
+        const h = await fixture(bob, { PC: class {}, createStreamSink: async options => { opened.push(options); return { write() {}, close() {} }; } });
+        const picker = vi.fn();
+        vi.stubGlobal('showSaveFilePicker', picker);
+        try {
+            const value = directFileControl({
+                v: 4, kind: 'stream-offer', eventId: uuid(1601), transferId: uuid(1602),
+                conversationId: await directFileConversation(alice, bob), from: alice, to: bob, createdAt: now, expiresAt: now + 3600000,
+                file: directStreamManifest({ name: 'big.zip', mime: 'application/zip', size: 3 * 1024 * 1024, blockSize: 1024 * 1024, blockCount: 3, rootDigest: 'd'.repeat(64), kind: 'file', spoiler: false }),
+            }, { now });
+            await h.incoming(value);
+            expect((await h.service.action(value.transferId, 'accept')).ok).toBe(true);
+            const open = h.sessions.at(-1).options.openStreamSink;
+            await open({ offer: value, startOffset: 0 });
+            await open({ offer: value, startOffset: 2 * 1024 * 1024 });
+            expect(picker).not.toHaveBeenCalled();
+            expect(opened).toEqual([
+                { fileName: `${value.transferId}-big.zip`, startOffset: 0, expectedSize: 3 * 1024 * 1024 },
+                { fileName: `${value.transferId}-big.zip`, startOffset: 2 * 1024 * 1024, expectedSize: 3 * 1024 * 1024 },
+            ]);
+        } finally { vi.unstubAllGlobals(); }
+    });
+
     it('removes a received large file from this device on request', async () => {
         const h = await fixture(bob, { PC: class {} });
         const size = 2 * 1024 * 1024 + 10;

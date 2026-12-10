@@ -20,7 +20,7 @@ const isStreamSource = value => value instanceof Blob
 const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, restore() {}, authorizes: () => false, verifySource: async () => false, refresh: async () => true, action: async () => ({ ok: false, reason: 'unavailable' }), receive: async () => false };
 export function createDirectFiles({ getContext, store, transport, resolvePeer, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
-    openStreamSink = null, streamStorage = null, sessionFactory = createDirectFileSession }) {
+    openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession }) {
     const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
     let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
@@ -105,16 +105,11 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer, h
         if (!await writeHistory(entry, blob, current)) throw Error('Direct file history not committed');
         return { committed: true, transferId: offer.transferId, offerEventId: offer.eventId, sessionId, digest: offer.file.digest, size: offer.file.size };
     }
-    async function defaultOpenStreamSink({ offer, startOffset }) {
-        if (startOffset === 0 && typeof globalThis.showSaveFilePicker === 'function') {
-            try {
-                const handle = await globalThis.showSaveFilePicker({ suggestedName: offer.file.name });
-                return await createDiskStreamSink({ handle, startOffset, expectedSize: offer.file.size });
-            } catch (err) {
-                if (err?.name === 'AbortError') throw Object.assign(Error('Save cancelled'), { code: 'storage_failed' });
-            }
-        }
-        return createDiskStreamSink({ fileName: offer.transferId + '-' + offer.file.name, startOffset, expectedSize: offer.file.size });
+    // Every DM stream lands in OPFS under one name, written in place where
+    // possible, so resume, Download, removal and the orphan sweep all find it.
+    // A save-location picker would split the file across two places.
+    function defaultOpenStreamSink({ offer, startOffset }) {
+        return createStreamSink({ fileName: offer.transferId + '-' + offer.file.name, startOffset, expectedSize: offer.file.size });
     }
     function installSession(entry, resume = null, active = () => true) {
         const current = () => validEntry(entry) && getContext()?.historyEnabled === true && active();

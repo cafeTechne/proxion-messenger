@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v423`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v424`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -242,13 +242,19 @@ ten are done. One line per finished round:
   after taking an exclusive handle, so files any tab is writing survive; the DM
   storage line reports large files on this device. Room completions from the
   unreleased rounds 564-567 had no marker and will be swept.
+- 572, one storage path for DM large downloads: DM streams no longer open a
+  save picker; they write in place to the OPFS name like rooms and the user
+  saves a copy with Download. With the picker, a reload restarted at block 0,
+  the resumed file landed in OPFS instead of the picked location, and
+  Download/removal could not find it. A reloaded DM sender relocating its
+  original large file is now covered by a test (it already worked).
 
 ## Exact next step
 
 Continue the batch on `feature/browser-dm-direct-default` with the next
 `PLAN_ROUND_*.md`. Known candidates: DM stream senders
 losing their in-memory source on reload (`streamSources`);
-persisting a save-picker handle for in-place DM resume; making the recovery
+ making the recovery
 completion durable with the file commit; native/gateway sink resume checks.
 
 ## Commands and local tools

@@ -244,17 +244,20 @@ data channel (`web/direct-file-stream.js`) over the shared session controller
   `0x01 || left || right` internal nodes) into `rootDigest`.
 - Wire frames: `PXFM` (`0x5058464d`) transmits packed 32-byte block digests
   verified against `rootDigest` before any data frame is accepted; `PXFS`
-  (`0x50584653`) transmits `(blockIndex, offsetInBlock, payloadLength)` slices
-  up to negotiated SCTP `maxMessageSize` (16 KiB to 256 KiB) with optional
-  final-frame padding (`padToBytes`) on the direct path; `stream-end` JSON
-  confirms completion.
+  (`0x50584653`) transmits `(blockIndex, offsetInBlock, payloadLength)` slices.
+  Senders send messages of at most 64 KiB whatever SCTP `maxMessageSize` the
+  peer advertises (Chromium stalls on a stream of 256 KiB messages); receivers
+  accept frames up to 256 KiB. Optional final-frame padding (`padToBytes`)
+  applies on the direct path; `stream-end` JSON confirms completion.
 - Custody: sender streams directly from `File.slice` or `NativeStreamSource`
-  (`stream_source_*`) without copying file bytes into IndexedDB; recipient writes
-  verified blocks directly to a user-chosen `FileSystemFileHandle`, an OPFS file
-  after upfront `navigator.storage.estimate()` headroom validation, or an
-  owner-gated 64-bit native disk sink (`stream_sink_*` via
+  (`stream_source_*`) without copying file bytes into IndexedDB. Browser
+  recipients write verified blocks to the OPFS file `<transferId>-<name>` after
+  an upfront `navigator.storage.estimate()` headroom check: in place through a
+  worker-held `FileSystemSyncAccessHandle` where available, otherwise through a
+  writable. The user saves a copy with Download. Native recipients use the
+  owner-gated 64-bit disk sink (`stream_sink_*` via
   `web/gateway-stream-bridge.js`). IndexedDB schema v6 retains only compact
-  block cursors (`store.streams`).
+  block cursors and completion markers (`store.streams`).
 
 ## Solid room direct-transfer extension (`[proxion-room-direct-file:v1]`)
 
