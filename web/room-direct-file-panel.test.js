@@ -118,6 +118,50 @@ describe('room-direct-file-panel and rendering presentation', () => {
         panel.destroy();
     });
 
+    it('saves a completed stream, resumes stored progress and cancels only that transfer', async () => {
+        const { doc, root } = makePanelDoc();
+        const offer = { ...makeOffer(), mode: 'stream' };
+        const other = { ...offer, transferId: uuid('f3'), eventId: uuid('f4') };
+        const items = [
+            { offer, role: 'recipient', phase: 'saved', bytes: 16384, savedOnDevice: true, route: 'unknown', liveSession: false, revoked: false },
+            { offer: other, role: 'recipient', phase: 'interrupted', bytes: 4096, savedOnDevice: false, route: 'unknown', liveSession: false, revoked: false },
+        ];
+        const file = new Blob(['saved bytes']);
+        const service = { list: () => items, readReceived: vi.fn(async () => file), cancelDownload: vi.fn(async () => ({ ok: true })), revokeMember: vi.fn() };
+        const clicks = [];
+        const create = doc.createElement;
+        doc.createElement = () => Object.assign(create(), { click() { clicks.push(this.download); } });
+        doc.body = { append() {} };
+        vi.stubGlobal('URL', { createObjectURL: vi.fn(() => 'blob:saved'), revokeObjectURL: vi.fn() });
+        const panel = createRoomDirectFilePanel({ service, getRoomId: () => 'room-design', doc });
+        panel.changed();
+        const button = (row, action) => row.children[3].children.find(b => b.dataset.roomDirectAction === action);
+        const [saved, partial] = root.children;
+        expect(button(saved, 'save').hidden).toBe(false);
+        expect(button(saved, 'download').hidden).toBe(true);
+        expect(button(saved, 'cancel').hidden).toBe(true);
+        expect(button(partial, 'save').hidden).toBe(true);
+        expect(button(partial, 'retry').textContent).toBe('directFiles.resume');
+        expect(button(partial, 'cancel').hidden).toBe(false);
+
+        await root.dispatchClick(button(saved, 'save'));
+        expect(service.readReceived).toHaveBeenCalledWith(offer.transferId);
+        expect(clicks).toEqual(['architecture.pdf']);
+
+        await root.dispatchClick(button(partial, 'cancel'));
+        expect(service.cancelDownload).toHaveBeenCalledWith(other.transferId);
+        expect(service.revokeMember).not.toHaveBeenCalled();
+
+        service.readReceived.mockResolvedValueOnce(null);
+        const onError = vi.fn();
+        panel.destroy();
+        const again = createRoomDirectFilePanel({ service, getRoomId: () => 'room-design', doc, onError });
+        again.changed();
+        await root.dispatchClick(button(root.children[0], 'save'));
+        expect(onError).toHaveBeenCalledWith('source_missing');
+        again.destroy();
+    });
+
     it('renders [proxion-room-direct-file:v1] Long Chat messages as attachment cards and clean snippets', () => {
         const offer = makeOffer();
         const encoded = encodeRoomDirectFileControl(offer, { now });

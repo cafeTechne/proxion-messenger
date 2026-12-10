@@ -28,6 +28,8 @@ export const DIRECT_STREAM_BUFFER_BYTES = 262144;
 export const DIRECT_STREAM_SEND_MESSAGE_BYTES = 65536;
 export const DIRECT_STREAM_CURSOR_SCOPE_LIMIT = 4;
 export const DIRECT_STREAM_CURSOR_OWNER_LIMIT = 16;
+// Completed rows are small "saved on this device" markers kept per device.
+export const DIRECT_STREAM_COMPLETED_LIMIT = 64;
 
 function toHex(buffer) {
     return [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -705,7 +707,9 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
                 try {
                     const existing = scopeReq.result.find(r => r.key === b.key);
                     if (!existing) {
-                        if (scopeReq.result.length >= DIRECT_STREAM_CURSOR_SCOPE_LIMIT || ownerReq.result.length >= DIRECT_STREAM_CURSOR_OWNER_LIMIT) {
+                        // Only unfinished downloads count; completion markers do not.
+                        const active = rows => rows.filter(r => !r.completed).length;
+                        if (active(scopeReq.result) >= DIRECT_STREAM_CURSOR_SCOPE_LIMIT || active(ownerReq.result) >= DIRECT_STREAM_CURSOR_OWNER_LIMIT) {
                             throw Object.assign(Error('Stream cursor limit reached'), { code: 'checkpoint_full' });
                         }
                     }
@@ -780,8 +784,16 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
             req.onsuccess = () => {
                 const row = req.result;
                 if (!row || row.sessionId !== sessionId) { fail(Error('Stream cursor missing')); return; }
-                const updated = { ...row, nextBlock: b.file.blockCount, completed: true };
-                store.put(updated); done(updated);
+                // The marker no longer needs the block digests.
+                const updated = { ...row, nextBlock: b.file.blockCount, completed: true, completedAt: Date.now(), packedDigests: null };
+                store.put(updated);
+                const ownerReq = store.index('owner').getAll(b.owner);
+                ownerReq.onsuccess = () => {
+                    const markers = ownerReq.result.filter(r => r.completed && r.key !== b.key)
+                        .sort((x, y) => (x.completedAt || 0) - (y.completedAt || 0));
+                    for (const old of markers.slice(0, Math.max(0, markers.length + 1 - DIRECT_STREAM_COMPLETED_LIMIT))) store.delete(old.key);
+                    done(updated);
+                };
             };
         }, current);
     }

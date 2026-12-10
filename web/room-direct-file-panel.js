@@ -5,9 +5,10 @@ import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { directFileReasonKey } from './direct-file-panel.js';
 
-const ACTIONS = ['download', 'retry', 'cancel', 'stop-serving'];
+const ACTIONS = ['download', 'retry', 'save', 'cancel', 'stop-serving'];
 const ACTION_LABELS = {
     download: 'directFiles.download',
+    save: 'file.download',
     retry: 'btn.retry',
     cancel: 'btn.cancel',
     'stop-serving': 'directFiles.roomStopServing',
@@ -129,12 +130,16 @@ export function createRoomDirectFilePanel({
             const nextStatus = roomDirectStatusText(item);
             if (row.message.textContent !== nextStatus) row.message.textContent = nextStatus;
 
+            const stored = item.role === 'recipient' && item.phase === 'interrupted' && item.bytes > 0;
             const visible = {
                 download: item.role === 'recipient' && item.phase === 'offered',
                 retry: item.role === 'recipient' && ['failed', 'interrupted'].includes(item.phase) && !item.revoked,
-                cancel: item.role === 'recipient' && ['requesting', 'connecting', 'transferring'].includes(item.phase),
+                save: item.role === 'recipient' && item.savedOnDevice === true && item.offer.mode === 'stream',
+                cancel: item.role === 'recipient' && (['requesting', 'connecting', 'transferring'].includes(item.phase) || stored),
                 'stop-serving': item.role === 'sender' && !item.revoked && item.sourceAvailable && item.phase !== 'expired',
             };
+            const retryLabel = t(stored ? 'directFiles.resume' : ACTION_LABELS.retry);
+            if (row.buttons.retry.textContent !== retryLabel) row.buttons.retry.textContent = retryLabel;
             const busy = busyIds.has(id);
             for (const action of ACTIONS) {
                 const btn = row.buttons[action];
@@ -172,8 +177,16 @@ export function createRoomDirectFilePanel({
             } else if (action === 'stop-serving') {
                 if (onStopServing) await onStopServing(row.item.offer);
                 else service.cancelOffer(id);
+            } else if (action === 'save') {
+                const file = await service.readReceived(id);
+                if (!file) { onError('source_missing'); return; }
+                const url = URL.createObjectURL(file), link = doc.createElement('a');
+                link.href = url; link.download = row.item.offer.file.name;
+                doc.body.append(link); link.click(); link.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
             } else if (action === 'cancel') {
-                service.revokeMember?.(row.item.offer.roomId, service.getSelf?.()?.webId);
+                const res = await service.cancelDownload(id);
+                if (res && res.ok === false) onError(res.reason || 'unavailable');
             }
         } catch {
             onError('storage_failed');

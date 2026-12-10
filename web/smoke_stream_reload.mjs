@@ -248,9 +248,21 @@ try {
     }, roomOffer.offer);
     assert.equal(roomResult.size, roomOffer.offer.file.size);
     assert.equal(roomResult.root, roomOffer.offer.file.rootDigest, 'Reloaded room download must hash to the offer root');
-    assert.equal(roomResult.cursor, null, 'Completed room download drops its cursor');
+    assert.equal(roomResult.cursor?.completed, true, 'Completed room download keeps its saved marker');
+
+    step = 'room saved after reload';
+    await pages[1].reload({ waitUntil: 'networkidle2' });
+    await pages[1].evaluate(setupRoomSide, { offer, sender: false, holdAfter: null });
+    const savedView = await pages[1].evaluate(async ({ text, id }) => {
+        await window.roomProbe.controller.receiveControl(text, window.roomProbe.peer);
+        for (let i = 0; i < 100 && !window.roomProbe.controller.list('room-reload')[0]?.savedOnDevice; i++) await new Promise(r => setTimeout(r, 20));
+        const item = window.roomProbe.controller.list('room-reload')[0];
+        const file = await window.roomProbe.controller.readReceived(id);
+        return { phase: item?.phase, saved: item?.savedOnDevice, size: file?.size };
+    }, { text: roomOffer.text, id: roomOffer.offer.transferId });
+    assert.deepEqual(savedView, { phase: 'saved', saved: true, size: roomOffer.offer.file.size });
     assert.deepEqual(writes, []); assert.deepEqual(errors, []);
-    console.log(`✓ ${BLOCKS} MiB room stream survives a member reload after ${HOLD_AFTER} blocks and resumes automatically from the stored cursor`);
+    console.log(`✓ ${BLOCKS} MiB room stream survives a member reload after ${HOLD_AFTER} blocks and resumes automatically from the stored cursor, and stays saved and readable after another reload`);
 } catch (error) { console.error(`✗ ${step}:`, error); process.exitCode = 1; }
 finally {
     for (const browser of browsers) await browser.close();

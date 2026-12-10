@@ -70,7 +70,7 @@ execution outside a no-network sandbox.
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v419`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v420`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -212,15 +212,27 @@ irrelevant timeouts.
   idle and for panel transitions to finish before each axe check; 3 of 3 runs
   pass.
 
+## Ten-round batch (568-577)
+
+The user asked for ten more rounds, committed locally and not pushed until all
+ten are done. One line per finished round:
+
+- 568, usable room stream downloads: a saved large room file can be downloaded
+  from the room panel (it was stranded in OPFS); room Cancel stops only that
+  transfer (it used to revoke the user from the whole room's downloads);
+  completion markers survive reloads, so finished files show as saved and
+  partial ones offer Resume; completed DM stream cursors no longer count toward
+  the 16-cursor limit (a device that had received 16 large DM files could not
+  start a 17th) and drop their block digests, with at most 64 markers kept.
+
 ## Exact next step
 
-Continue on `feature/browser-dm-direct-default`; rounds 551-567 are committed.
-Candidates, most useful first: persist a save-picker handle so a Chromium
-desktop DM stream written to a user-chosen file can resume in place (today it
-resumes into the OPFS name and restarts from block 0); make the recovery
-completion control durable in the same step that commits the restored file;
-physical-device, separate-network and live solidcommunity.net acceptance
-(cannot run in this workspace).
+Continue the batch on `feature/browser-dm-direct-default` with the next
+`PLAN_ROUND_*.md`. Known candidates: OPFS storage hygiene for stream files
+(orphaned partials, usage accounting, explicit removal); stream senders losing
+their in-memory source on reload (DM `streamSources`, room offers map);
+persisting a save-picker handle for in-place DM resume; making the recovery
+completion durable with the file commit; native/gateway sink resume checks.
 
 ## Commands and local tools
 

@@ -230,8 +230,10 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(disk.bytes.length).toBe(2 * MiB);
 
         // Reloaded page: a fresh controller sharing only IndexedDB and the disk.
-        const reloaded = world.spawn(carol, { openStreamSink: async () => disk.open(), streamCursors: store.streams });
+        const openStoredFile = async () => new Blob([disk.bytes]);
+        const reloaded = world.spawn(carol, { openStreamSink: async () => disk.open(), streamCursors: store.streams, openStoredFile });
         expect(await reloaded.receiveControl(world.offerText(), alice)).toBe(true);
+        await vi.waitFor(() => expect(reloaded.list('room-r')[0]).toMatchObject({ phase: 'interrupted', bytes: 2 * MiB, savedOnDevice: false }));
         const hold = disk.holdAt(2 * MiB);
         expect((await reloaded.requestDownload(offer)).ok).toBe(true);
         expect(reloaded.downloadStatus(offer.transferId)?.bytes).toBe(2 * MiB); // resumed offset, not 0
@@ -240,7 +242,38 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         expect(world.requests).toEqual([0, 2]);
         expect(disk.writes).toEqual([0, MiB, 2 * MiB, 3 * MiB]); // verified prefix never re-sent
         expect(sameBytes(disk.bytes, bytes)).toBe(true);
+        expect(await store.streams.load({ offer, self: carol })).toMatchObject({ completed: true });
+        expect(reloaded.list('room-r')[0]).toMatchObject({ phase: 'saved', savedOnDevice: true });
+
+        // A second reload still knows the file is saved and can hand it over.
+        const again = world.spawn(carol, { streamCursors: store.streams, openStoredFile });
+        await again.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(again.list('room-r')[0]).toMatchObject({ phase: 'saved', savedOnDevice: true, bytes: bytes.length }));
+        const saved = await again.readReceived(offer.transferId);
+        expect(sameBytes(new Uint8Array(await saved.arrayBuffer()), bytes)).toBe(true);
+        again.closeRoom('room-r'); // leaving keeps the saved marker
+        await new Promise(r => setTimeout(r, 20));
+        expect(await store.streams.load({ offer, self: carol })).toMatchObject({ completed: true });
+        const missing = world.spawn(carol, { streamCursors: store.streams, openStoredFile: async () => new Blob([bytes.subarray(0, 10)]) });
+        await missing.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(missing.list('room-r')[0]?.savedOnDevice).toBe(true));
+        expect(await missing.readReceived(offer.transferId)).toBeNull(); // truncated copy is refused
+    });
+
+    it('cancels one room download without touching other stored progress', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const bytes = bigFile();
+        const world = roomWorld();
+        const { offer } = await interruptAfterTwoBlocks(world, store, makeCommitDisk(bytes.length), bytes);
+        const other = { ...offer, transferId: uuid(4242), eventId: uuid(4243) };
+        await store.streams.begin({ offer: other, self: carol, sessionId: uuid(4244) });
+        const reloaded = world.spawn(carol, { streamCursors: store.streams });
+        await reloaded.receiveControl(world.offerText(), alice);
+        await vi.waitFor(() => expect(reloaded.list('room-r')[0]?.phase).toBe('interrupted'));
+        expect(await reloaded.cancelDownload(offer.transferId)).toEqual({ ok: true });
         expect(await store.streams.load({ offer, self: carol })).toBeNull();
+        expect(await store.streams.load({ offer: other, self: carol })).not.toBeNull();
+        expect(reloaded.list('room-r')[0].phase).toBe('offered');
     });
 
     it('clips a stored cursor to the prefix that verifies on disk', async () => {

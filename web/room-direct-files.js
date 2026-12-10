@@ -32,6 +32,13 @@ const encoder = new TextEncoder();
 // room closure and self removal discard both.
 const RESUMABLE_ENDINGS = new Set(['interrupted', 'stopped', 'replaced']);
 
+// Default streams land in OPFS under `<transferId>-<name>` (createDiskStreamSink).
+async function defaultOpenStoredFile(offer) {
+    const dir = await globalThis.navigator?.storage?.getDirectory?.();
+    if (!dir) return null;
+    return (await dir.getFileHandle(`${offer.transferId}-${offer.file.name}`)).getFile();
+}
+
 export function createRoomDirectFiles({
     getSelf,
     getRoom,
@@ -42,6 +49,7 @@ export function createRoomDirectFiles({
     commitInlineFile,
     openStreamSink,
     streamCursors = null,
+    openStoredFile = defaultOpenStoredFile,
     onChange = () => {},
     PC = globalThis.RTCPeerConnection,
     rtcConfiguration,
@@ -437,10 +445,33 @@ export function createRoomDirectFiles({
     }
 
     // Forget stored stream progress for an offer this device downloads.
-    function dropCursor(offer) {
+    // Completed cursors are this device's "saved" markers and survive
+    // revocation or leaving the room; unfinished ones are dropped.
+    function dropCursor(offer, { keepCompleted = true } = {}) {
         const self = directFilePrincipal(getSelf?.());
         if (!streamCursors || !self || offer?.mode !== 'stream' || sameFilePrincipal(offer.from, self)) return Promise.resolve();
-        return Promise.resolve().then(() => streamCursors.drop({ offer, self })).catch(() => {});
+        return Promise.resolve().then(async () => {
+            if (keepCompleted) {
+                const row = await streamCursors.load({ offer, self }).catch(() => null);
+                if (row?.completed) return;
+            }
+            await streamCursors.drop({ offer, self });
+            const held = offers.get(offer.transferId);
+            if (held && (!keepCompleted || !held.stored?.completed)) { held.stored = null; notify(); }
+        }).catch(() => {});
+    }
+
+    // Reflect a stored cursor (saved or partially downloaded) on a known offer.
+    async function syncStored(held) {
+        const self = directFilePrincipal(getSelf?.());
+        const offer = held?.offer;
+        if (!streamCursors || !self || offer?.mode !== 'stream' || sameFilePrincipal(offer.from, self)) return;
+        let row = null;
+        try { row = await streamCursors.load({ offer, self }); } catch { row = null; }
+        if (offers.get(offer.transferId) !== held) return;
+        held.stored = row?.completed ? { completed: true, bytes: offer.file.size }
+            : row?.nextBlock > 0 ? { completed: false, bytes: row.bytes } : null;
+        notify();
     }
 
     // Resolve where a stream download starts: an explicit block, or the stored
@@ -449,7 +480,13 @@ export function createRoomDirectFiles({
         let cursor = null;
         if (streamCursors) {
             try { cursor = await streamCursors.load({ offer, self }); } catch { cursor = null; }
-            if (cursor?.completed || (cursor && cursor.nextBlock > 0 && !cursor.blockDigests)) cursor = null;
+            // A fresh download replaces a completion marker or an unusable cursor.
+            if (cursor?.completed || (cursor && cursor.nextBlock > 0 && !cursor.blockDigests)) {
+                await streamCursors.drop({ offer, self }).catch(() => {});
+                cursor = null;
+                const held = offers.get(offer.transferId);
+                if (held) held.stored = null;
+            }
         }
         const explicit = Number.isSafeInteger(requested);
         const target = explicit ? requested : (cursor?.nextBlock || 0);
@@ -523,6 +560,8 @@ export function createRoomDirectFiles({
             sinkSettled = (async () => {
                 const result = await settleStreamSink(streamSink, { keep: keep && cursorTracked });
                 if (result === 'discarded' && cursorTracked) await streamCursors.drop({ offer, self }).catch(() => {});
+                const held = offers.get(offer.transferId);
+                if (held) held.stored = result === 'kept' && bytes > 0 ? { completed: false, bytes } : null;
             })();
             return sinkSettled;
         };
@@ -567,7 +606,8 @@ export function createRoomDirectFiles({
                         onComplete: async () => {
                             if (!live()) return;
                             finished = true; bytes = offer.file.size; phase = 'saved';
-                            if (cursorTracked) await streamCursors.drop({ offer, self }).catch(() => {});
+                            const held = offers.get(offer.transferId);
+                            if (held) held.stored = { completed: true, bytes: offer.file.size };
                             await teardown(false);
                             const receipt = makeControl('room-complete', {
                                 roomId: offer.roomId, transferId: offer.transferId, offerEventId: offer.eventId,
@@ -679,7 +719,11 @@ export function createRoomDirectFiles({
         if (ctrl.kind === 'room-offer') {
             const verdict = checkAuth({ offer: ctrl, downloader: self });
             if (!verdict.allowed && ctrl.from.webId !== self.webId) return false;
-            if (!offers.has(ctrl.transferId)) offers.set(ctrl.transferId, { offer: ctrl, source: null, streamManifest: null, serving: false });
+            if (!offers.has(ctrl.transferId)) {
+                const held = { offer: ctrl, source: null, streamManifest: null, serving: false, stored: null };
+                offers.set(ctrl.transferId, held);
+                syncStored(held);
+            }
             notify();
             return true;
         }
@@ -783,6 +827,27 @@ export function createRoomDirectFiles({
         senderPeers.clear(); downloaderPeers.clear(); offers.clear(); alternateSources.clear(); revokedOffers.clear();
     }
 
+    // Stop one download and forget its progress; other downloads are untouched.
+    async function cancelDownload(transferId) {
+        const held = offers.get(transferId);
+        if (!held?.offer) return { ok: false, reason: 'unavailable' };
+        const dl = downloaderPeers.get(transferId);
+        if (dl && !dl.finished) await dl.abort('cancelled');
+        else await dropCursor(held.offer);
+        notify();
+        return { ok: true };
+    }
+
+    // The saved copy of a completed stream download, checked against the offer size.
+    async function readReceived(transferId) {
+        const held = offers.get(transferId);
+        if (!held?.offer || held.offer.mode !== 'stream' || !held.stored?.completed) return null;
+        try {
+            const file = await openStoredFile(held.offer);
+            return file && file.size === held.offer.file.size ? file : null;
+        } catch { return null; }
+    }
+
     function cancelOffer(transferId) {
         revokedOffers.add(transferId);
         const res = scheduler.revokeTransfer(transferId);
@@ -810,16 +875,21 @@ export function createRoomDirectFiles({
                             : expired ? 'expired' : 'serving';
             } else if (dl) {
                 phase = dl.phase;
+            } else if (held.stored?.completed) {
+                phase = 'saved';
             } else if (revoked) {
                 phase = 'cancelled';
             } else if (expired) {
                 phase = 'expired';
+            } else if (held.stored?.bytes > 0) {
+                phase = 'interrupted';
             }
             items.push({
                 offer: held.offer,
                 role: isSender ? 'sender' : 'recipient',
                 phase,
-                bytes: dl ? dl.bytes : 0,
+                bytes: dl ? dl.bytes : held.stored?.bytes || 0,
+                savedOnDevice: !isSender && held.stored?.completed === true,
                 route: isSender ? activeRoute : (dl?.route || 'unknown'),
                 liveSession: isSender ? activePeers.length > 0 : Boolean(dl && ['requesting', 'connecting', 'transferring'].includes(dl.phase)),
                 sourceAvailable: Boolean(held.source),
@@ -847,6 +917,8 @@ export function createRoomDirectFiles({
         revokeMember,
         closeRoom,
         cancelOffer,
+        cancelDownload,
+        readReceived,
         list,
         deliveredDevices: transferId => scheduler.deliveredDevices(transferId),
         downloadStatus: transferId => downloaderPeers.get(transferId)?.snapshot() || null,

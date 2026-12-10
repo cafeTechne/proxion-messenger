@@ -300,6 +300,41 @@ describe('R564 room stream cursors and verified resume', () => {
         expect((await store.streams.load({ offer: dmOffer, self: bob })).sessionId).toBe(uuid(502));
     });
 
+    it('does not let completed downloads use up the active cursor limit', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const { file, manifest } = await fixture();
+        const packed = packBlockDigests(manifest.blockDigests);
+        const offerN = n => ({ v: 4, kind: 'stream-offer', transferId: uuid(700 + n), from: alice, to: bob, file });
+        for (let n = 0; n < 16; n++) {
+            const sessionId = uuid(800 + n);
+            await store.streams.begin({ offer: offerN(n), self: bob, sessionId });
+            await store.streams.setManifest({ offer: offerN(n), self: bob, sessionId, packedDigests: packed });
+            await store.streams.complete({ offer: offerN(n), self: bob, sessionId });
+        }
+        await store.streams.begin({ offer: offerN(16), self: bob, sessionId: uuid(816) });
+        const done = await store.streams.load({ offer: offerN(0), self: bob });
+        expect(done).toMatchObject({ completed: true, nextBlock: file.blockCount, packedDigests: null });
+        expect(done.completedAt).toEqual(expect.any(Number));
+    });
+
+    it('keeps at most 64 completion markers per device, evicting the oldest', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const { file } = await fixture();
+        const offerN = n => ({ v: 1, kind: 'room-offer', mode: 'stream', roomId: 'room-cap', transferId: uuid(900 + n), from: alice, file });
+        let clock = 1000;
+        const spy = vi.spyOn(Date, 'now').mockImplementation(() => ++clock);
+        try {
+            for (let n = 0; n < 66; n++) {
+                await store.streams.begin({ offer: offerN(n), self: bob, sessionId: uuid(1000 + n) });
+                await store.streams.complete({ offer: offerN(n), self: bob, sessionId: uuid(1000 + n) });
+            }
+        } finally { spy.mockRestore(); }
+        expect(await store.streams.load({ offer: offerN(0), self: bob })).toBeNull();
+        expect(await store.streams.load({ offer: offerN(1), self: bob })).toBeNull();
+        expect((await store.streams.load({ offer: offerN(2), self: bob })).completed).toBe(true);
+        expect((await store.streams.load({ offer: offerN(65), self: bob })).completed).toBe(true);
+    });
+
     it('rebinds a cursor to a new session only at or below its verified block', async () => {
         const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
         const { file, manifest } = await fixture();
