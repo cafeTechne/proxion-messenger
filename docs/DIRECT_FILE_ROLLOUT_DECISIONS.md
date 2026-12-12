@@ -181,3 +181,20 @@ with fresh keys again protects later messages against a quantum attacker. A
 receiver's first reply chain is derived when the session starts, so the first
 step happens one direction change later. Gateway, native and per-device fanout
 DMs still do not carry these fields.
+
+## Hybrid signatures, December 12, 2026
+
+Pod DM envelopes now carry an ML-DSA-65 signature (`pq_sig`, context
+`proxion-dm-envelope-v1`) next to the Ed25519 one, over the same canonical bytes.
+Each device keeps an ML-DSA seed sealed under its state key, like the X-Wing
+seed, and publishes the public key as `pq_signer` in its signer document. Once a
+signer has published one, every later envelope from it must carry a valid
+`pq_sig`; that record is sticky per account, so a suppressed or stale identity
+fetch cannot downgrade it. Classical-only signers (older clients) still verify.
+The browser (`pq-sign.js` over the pinned bundle) and the gateway
+(`cryptography`) both pass the NIST ML-DSA-65 key generation and signature
+verification vectors in `web/test-vectors/pq-dsa.json` and verify each other's
+signatures.
+
+Not yet covered: room control signatures, device delegation certificates, read
+receipts, and gateway-relayed DMs still use Ed25519 only.

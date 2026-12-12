@@ -39,6 +39,16 @@ function abytes(value, length, title = "") {
     throw new TypeError(message);
   throw new RangeError(message);
 }
+function ahash(h) {
+  if (typeof h !== "function" || typeof h.create !== "function")
+    throw new TypeError("expected hash wrapped by utils.createHasher");
+  if (Object.prototype.hasOwnProperty.call(h, "tupleMode") && h.tupleMode)
+    throw new TypeError("expected a byte-stream hash");
+  anumber(h.outputLen);
+  anumber(h.blockLen);
+  if (h.outputLen < 1 || h.blockLen < 1)
+    throw new Error("hash blockLen / outputLen must be >= 1");
+}
 var aobject = (value, label) => {
   if (value === null || typeof value !== "object" || Array.isArray(value) || Object.prototype.toString.call(value) !== "[object Object]")
     throw new TypeError(atitle(label === "object" ? "" : label) + "expected object, got type=" + typeof value);
@@ -1153,6 +1163,66 @@ function equalBytes(a, b) {
 function copyBytes(bytes) {
   return new Uint8Array(abytes(bytes));
 }
+function validateOpts(opts) {
+  if (isBytes(opts))
+    throw new TypeError('"opts" expected object, got Uint8Array');
+  if (ArrayBuffer.isView(opts))
+    throw new TypeError('"opts" expected object, got ArrayBuffer view');
+  aobject2(opts, "opts");
+}
+var hasOwn2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+function getOwnOption(opts, key) {
+  if (hasOwn2(opts, key))
+    return opts[key];
+  if (!(key in opts))
+    return void 0;
+  for (let p = Object.getPrototypeOf(opts); p !== null; p = Object.getPrototypeOf(p)) {
+    if (!hasOwn2(p, key))
+      continue;
+    if (p === Object.prototype)
+      return void 0;
+    throw new TypeError(`"${key}" option must be an own property`);
+  }
+  return void 0;
+}
+var VER_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+  "context"
+]);
+var SIG_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+  "context",
+  "extraEntropy"
+]);
+function checkOptKeys(opts, allowed) {
+  validateOpts(opts);
+  for (const k of Object.keys(opts)) {
+    if (allowed.includes(k))
+      continue;
+    if (opts[k] === void 0)
+      continue;
+    throw new TypeError('unexpected option "' + String(k) + '"; expected one of: ' + allowed.join(", "));
+  }
+  const normalized = /* @__PURE__ */ Object.create(null);
+  for (const k of allowed) {
+    const v = getOwnOption(opts, k);
+    if (v !== void 0)
+      normalized[k] = v;
+  }
+  return Object.freeze(normalized);
+}
+function validateVerOpts(opts, allowed = VER_OPT_KEYS) {
+  const normalized = checkOptKeys(opts, allowed);
+  if (normalized.context !== void 0)
+    abytes(normalized.context, void 0, "opts.context");
+  return normalized;
+}
+function validateSigOpts(opts, allowed = SIG_OPT_KEYS) {
+  const normalized = checkOptKeys(opts, allowed);
+  if (normalized.context !== void 0)
+    abytes(normalized.context, void 0, "opts.context");
+  if (normalized.extraEntropy !== false && normalized.extraEntropy !== void 0)
+    abytes(normalized.extraEntropy, void 0, "opts.extraEntropy");
+  return normalized;
+}
 function splitCoder(label, ...lengths) {
   const getLength = (c) => typeof c === "number" ? c : c.bytesLen;
   for (let i = 0; i < lengths.length; i++)
@@ -1195,6 +1265,49 @@ function cleanBytes(...list) {
     else
       t.fill(0);
   }
+}
+var EMPTY = /* @__PURE__ */ Uint8Array.of();
+function getMessage(msg, ctx = EMPTY) {
+  abytes(msg, void 0, "msg");
+  abytes(ctx, void 0, "ctx");
+  if (ctx.length > 255)
+    throw new RangeError("context should be 255 bytes or less");
+  return concatBytes(new Uint8Array([0, ctx.length]), ctx, msg);
+}
+var oidNistP = /* @__PURE__ */ Uint8Array.from([6, 9, 96, 134, 72, 1, 101, 3, 4, 2]);
+var XOF_OID_OUTPUT_LEN = /* @__PURE__ */ (() => ({
+  "060960864801650304020b": 32,
+  // id-shake128, SHAKE128(M, 256)
+  "060960864801650304020c": 64
+  // id-shake256, SHAKE256(M, 512)
+}))();
+function checkHash(hash, requiredStrength = 0) {
+  if (typeof hash !== "function" || typeof hash.create !== "function")
+    throw new TypeError('"hash" expected hash function, got type=' + typeof hash);
+  ahash(hash);
+  anumber(requiredStrength, "requiredStrength");
+  const oid = hash.oid;
+  abytes(oid, void 0, "hash.oid");
+  if (!equalBytes(oid.subarray(0, 10), oidNistP))
+    throw new Error('"hash.oid" is invalid: expected NIST hash');
+  const xofLen = XOF_OID_OUTPUT_LEN[bytesToHex(oid)];
+  if (xofLen !== void 0 && hash.outputLen !== xofLen) {
+    throw new Error("Pre-hash XOF output length must be " + xofLen + " bytes for this OID, got: " + hash.outputLen);
+  }
+  const collisionResistance = hash.outputLen * 8 / 2;
+  if (requiredStrength > collisionResistance) {
+    throw new Error("Pre-hash security strength too low: " + collisionResistance + ", required: " + requiredStrength);
+  }
+}
+function getMessagePrehash(hash, msg, ctx = EMPTY) {
+  checkHash(hash);
+  abytes(msg, void 0, "msg");
+  abytes(ctx, void 0, "ctx");
+  if (ctx.length > 255)
+    throw new RangeError("context should be 255 bytes or less");
+  const { outputLen, oid } = hash;
+  const hashed = abytes(hash(msg), outputLen, "hash(msg)");
+  return concatBytes(new Uint8Array([1, ctx.length]), ctx, oid, hashed);
 }
 
 // node_modules/@noble/post-quantum/ml-kem.js
@@ -1937,15 +2050,15 @@ function aobject3(value, title = "object") {
     throw new TypeError(title === "object" ? "expected valid options object" : `"${title}" expected object, got type=${typeof value}`);
   return value;
 }
-var hasOwn2 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+var hasOwn3 = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 function _getOwnOption(options, key) {
   const o = options;
-  if (hasOwn2(o, key))
+  if (hasOwn3(o, key))
     return options[key];
   if (!(key in o))
     return void 0;
   for (let p = Object.getPrototypeOf(o); p !== null; p = Object.getPrototypeOf(p)) {
-    if (!hasOwn2(p, key))
+    if (!hasOwn3(p, key))
       continue;
     if (p === Object.prototype)
       return void 0;
@@ -2172,8 +2285,8 @@ function invert(number, modulo) {
   return mod(x, modulo);
 }
 function assertIsSquare(Fp, root, n) {
-  const F2 = Fp;
-  if (!F2.eql(F2.sqr(root), n))
+  const F3 = Fp;
+  if (!F3.eql(F3.sqr(root), n))
     throw new Error("Cannot find square root");
 }
 function aoddModulus(order, fnName) {
@@ -2181,21 +2294,21 @@ function aoddModulus(order, fnName) {
     throw new Error(fnName + ": expected odd modulus, got " + order);
 }
 function sqrt3mod4(Fp, n) {
-  const F2 = Fp;
-  const p1div4 = (F2.ORDER + _1n2) / _4n;
-  const root = F2.pow(n, p1div4);
-  assertIsSquare(F2, root, n);
+  const F3 = Fp;
+  const p1div4 = (F3.ORDER + _1n2) / _4n;
+  const root = F3.pow(n, p1div4);
+  assertIsSquare(F3, root, n);
   return root;
 }
 function sqrt5mod8(Fp, n) {
-  const F2 = Fp;
-  const p5div8 = (F2.ORDER - _5n) / _8n;
-  const n2 = F2.mul(n, _2n);
-  const v = F2.pow(n2, p5div8);
-  const nv = F2.mul(n, v);
-  const i = F2.mul(F2.mul(nv, _2n), v);
-  const root = F2.mul(nv, F2.sub(i, F2.ONE));
-  assertIsSquare(F2, root, n);
+  const F3 = Fp;
+  const p5div8 = (F3.ORDER - _5n) / _8n;
+  const n2 = F3.mul(n, _2n);
+  const v = F3.pow(n2, p5div8);
+  const nv = F3.mul(n, v);
+  const i = F3.mul(F3.mul(nv, _2n), v);
+  const root = F3.mul(nv, F3.sub(i, F3.ONE));
+  assertIsSquare(F3, root, n);
   return root;
 }
 function sqrt9mod16(P) {
@@ -2206,18 +2319,18 @@ function sqrt9mod16(P) {
   const c3 = tn(Fp_, Fp_.neg(c1));
   const c4 = (P + _7n) / _16n;
   return ((Fp, n) => {
-    const F2 = Fp;
-    let tv1 = F2.pow(n, c4);
-    let tv2 = F2.mul(tv1, c1);
-    const tv3 = F2.mul(tv1, c2);
-    const tv4 = F2.mul(tv1, c3);
-    const e1 = F2.eql(F2.sqr(tv2), n);
-    const e2 = F2.eql(F2.sqr(tv3), n);
-    tv1 = F2.cmov(tv1, tv2, e1);
-    tv2 = F2.cmov(tv4, tv3, e2);
-    const e3 = F2.eql(F2.sqr(tv2), n);
-    const root = F2.cmov(tv1, tv2, e3);
-    assertIsSquare(F2, root, n);
+    const F3 = Fp;
+    let tv1 = F3.pow(n, c4);
+    let tv2 = F3.mul(tv1, c1);
+    const tv3 = F3.mul(tv1, c2);
+    const tv4 = F3.mul(tv1, c3);
+    const e1 = F3.eql(F3.sqr(tv2), n);
+    const e2 = F3.eql(F3.sqr(tv3), n);
+    tv1 = F3.cmov(tv1, tv2, e1);
+    tv2 = F3.cmov(tv4, tv3, e2);
+    const e3 = F3.eql(F3.sqr(tv2), n);
+    const root = F3.cmov(tv1, tv2, e3);
+    assertIsSquare(F3, root, n);
     return root;
   });
 }
@@ -2225,10 +2338,10 @@ function tonelliShanks(P) {
   if (P < _3n)
     throw new Error("sqrt is not defined for small field");
   aoddModulus(P, "tonelliShanks");
-  let Q2 = P - _1n2;
+  let Q3 = P - _1n2;
   let S = 0;
-  while (Q2 % _2n === _0n2) {
-    Q2 /= _2n;
+  while (Q3 % _2n === _0n2) {
+    Q3 /= _2n;
     S++;
   }
   let Z = _2n;
@@ -2239,35 +2352,35 @@ function tonelliShanks(P) {
   }
   if (S === 1)
     return sqrt3mod4;
-  let cc = _Fp.pow(Z, Q2);
-  const Q1div2 = (Q2 + _1n2) / _2n;
+  let cc = _Fp.pow(Z, Q3);
+  const Q1div2 = (Q3 + _1n2) / _2n;
   return function tonelliSlow(Fp, n) {
-    const F2 = Fp;
-    if (F2.is0(n))
+    const F3 = Fp;
+    if (F3.is0(n))
       return n;
-    if (FpLegendre(F2, n) !== 1)
+    if (FpLegendre(F3, n) !== 1)
       throw new Error("Cannot find square root");
     let M = S;
-    let c = F2.mul(F2.ONE, cc);
-    let t = F2.pow(n, Q2);
-    let R = F2.pow(n, Q1div2);
-    while (!F2.eql(t, F2.ONE)) {
-      if (F2.is0(t))
+    let c = F3.mul(F3.ONE, cc);
+    let t = F3.pow(n, Q3);
+    let R = F3.pow(n, Q1div2);
+    while (!F3.eql(t, F3.ONE)) {
+      if (F3.is0(t))
         throw new Error("Cannot find square root: probably non-prime P");
       let i = 1;
-      let t_tmp = F2.sqr(t);
-      while (!F2.eql(t_tmp, F2.ONE)) {
+      let t_tmp = F3.sqr(t);
+      while (!F3.eql(t_tmp, F3.ONE)) {
         i++;
-        t_tmp = F2.sqr(t_tmp);
+        t_tmp = F3.sqr(t_tmp);
         if (i === M)
           throw new Error("Cannot find square root");
       }
       const exponent = _1n2 << BigInt(M - i - 1);
-      const b = F2.pow(c, exponent);
+      const b = F3.pow(c, exponent);
       M = i;
-      c = F2.sqr(b);
-      t = F2.mul(t, c);
-      R = F2.mul(R, b);
+      c = F3.sqr(b);
+      t = F3.mul(t, c);
+      R = F3.mul(R, b);
     }
     return R;
   };
@@ -2320,32 +2433,32 @@ function FpInvertBatch(Fp, nums, passZero = false) {
   validateField(Fp);
   aarray(nums, "nums");
   abool2(passZero, "passZero");
-  const F2 = Fp;
-  const inverted = new Array(nums.length).fill(passZero ? F2.ZERO : void 0);
+  const F3 = Fp;
+  const inverted = new Array(nums.length).fill(passZero ? F3.ZERO : void 0);
   const multipliedAcc = nums.reduce((acc, num, i) => {
-    if (F2.is0(num))
+    if (F3.is0(num))
       return acc;
     inverted[i] = acc;
-    return F2.mul(acc, num);
-  }, F2.ONE);
-  const invertedAcc = F2.inv(multipliedAcc);
+    return F3.mul(acc, num);
+  }, F3.ONE);
+  const invertedAcc = F3.inv(multipliedAcc);
   nums.reduceRight((acc, num, i) => {
-    if (F2.is0(num))
+    if (F3.is0(num))
       return acc;
-    inverted[i] = F2.mul(acc, inverted[i]);
-    return F2.mul(acc, num);
+    inverted[i] = F3.mul(acc, inverted[i]);
+    return F3.mul(acc, num);
   }, invertedAcc);
   return inverted;
 }
 function FpLegendre(Fp, n) {
   validateField(Fp);
-  const F2 = Fp;
-  aoddModulus(F2.ORDER, "FpLegendre");
-  const p1mod2 = (F2.ORDER - _1n2) / _2n;
-  const powered = F2.pow(n, p1mod2);
-  const yes = F2.eql(powered, F2.ONE);
-  const zero = F2.eql(powered, F2.ZERO);
-  const no = F2.eql(powered, F2.neg(F2.ONE));
+  const F3 = Fp;
+  aoddModulus(F3.ORDER, "FpLegendre");
+  const p1mod2 = (F3.ORDER - _1n2) / _2n;
+  const powered = F3.pow(n, p1mod2);
+  const yes = F3.eql(powered, F3.ONE);
+  const zero = F3.eql(powered, F3.ZERO);
+  const no = F3.eql(powered, F3.neg(F3.ONE));
   if (!yes && !zero && !no)
     throw new Error("invalid Legendre symbol result");
   return yes ? 1 : zero ? 0 : -1;
@@ -3082,16 +3195,16 @@ function edwards(params, extraOpts = {}) {
       const A = Fp.sqr(X1);
       const B = Fp.sqr(Y1);
       const C = Fp.mul(Fp.sqr(Z1), _2n2);
-      const D = mulA(A);
+      const D2 = mulA(A);
       const x1y1 = Fp.addN(X1, Y1);
       const E = Fp.sub(Fp.subN(Fp.sqr(x1y1), A), B);
-      const G = Fp.addN(D, B);
-      const F2 = Fp.subN(G, C);
-      const H = Fp.subN(D, B);
-      const X3 = Fp.mul(E, F2);
+      const G = Fp.addN(D2, B);
+      const F3 = Fp.subN(G, C);
+      const H = Fp.subN(D2, B);
+      const X3 = Fp.mul(E, F3);
       const Y3 = Fp.mul(G, H);
       const T3 = Fp.mul(E, H);
-      const Z3 = Fp.mul(F2, G);
+      const Z3 = Fp.mul(F3, G);
       return new _Point(X3, Y3, Z3, T3);
     }
     // Fast algo for adding 2 Extended Points.
@@ -3105,15 +3218,15 @@ function edwards(params, extraOpts = {}) {
       const A = Fp.mul(X1, X2);
       const B = Fp.mul(Y1, Y2);
       const C = Fp.mul(Fp.mulN(T1, d), T2);
-      const D = Fp.mul(Z1, Z2);
+      const D2 = Fp.mul(Z1, Z2);
       const E = Fp.sub(Fp.subN(Fp.mulN(Fp.addN(X1, Y1), Fp.addN(X2, Y2)), A), B);
-      const F2 = Fp.subN(D, C);
-      const G = Fp.addN(D, C);
+      const F3 = Fp.subN(D2, C);
+      const G = Fp.addN(D2, C);
       const H = Fp.sub(B, mulA(A));
-      const X3 = Fp.mul(E, F2);
+      const X3 = Fp.mul(E, F3);
       const Y3 = Fp.mul(G, H);
       const T3 = Fp.mul(E, H);
-      const Z3 = Fp.mul(F2, G);
+      const Z3 = Fp.mul(F3, G);
       return new _Point(X3, Y3, Z3, T3);
     }
     subtract(other) {
@@ -3228,7 +3341,7 @@ function cswap(P) {
     return { x_2: a, x_3: sum - a };
   };
 }
-function validateOpts(curve) {
+function validateOpts2(curve) {
   validateObject(curve, {
     P: "bigint",
     type: "string",
@@ -3250,7 +3363,7 @@ function validateOpts(curve) {
   });
 }
 function montgomery(curveDef) {
-  const CURVE = validateOpts(curveDef);
+  const CURVE = validateOpts2(curveDef);
   const { P, type, adjustScalarBytes: adjustScalarBytes2, powPminus2, randomBytes: rand } = CURVE;
   const mulBaseHook = CURVE.scalarMultBase;
   const is25519 = type === "x25519";
@@ -3327,8 +3440,8 @@ function montgomery(curveDef) {
       const BB = modP(B * B);
       const E = AA - BB;
       const C = x_3 + z_3;
-      const D = x_3 - z_3;
-      const DA = modP(D * A);
+      const D2 = x_3 - z_3;
+      const DA = modP(D2 * A);
       const CB = modP(C * B);
       const dacb = DA + CB;
       const da_cb = DA - CB;
@@ -3708,7 +3821,1075 @@ var ml_kem768_x25519 = /* @__PURE__ */ (() => combineKEMS(
   ml_kem768,
   x25519kem
 ))();
+
+// node_modules/@noble/post-quantum/ml-dsa.js
+/*! noble-post-quantum - MIT License (c) 2024 Paul Miller (paulmillr.com) */
+var INTERNAL_SIG_OPT_KEYS = /* @__PURE__ */ Object.freeze([
+  "extraEntropy",
+  "externalMu"
+]);
+var INTERNAL_VER_OPT_KEYS = /* @__PURE__ */ Object.freeze(["externalMu"]);
+function validateInternalOpts(opts, allowed) {
+  const normalized = checkOptKeys(opts, allowed);
+  if (normalized.externalMu !== void 0)
+    abool(normalized.externalMu, "opts.externalMu");
+  return normalized;
+}
+var N2 = 256;
+var Q2 = 8380417;
+var Q_HALF2 = 4190208;
+var ROOT_OF_UNITY2 = 1753;
+var F2 = 8347681;
+var F_S = -32736;
+var D = 13;
+var T0_BIAS = 4096;
+var GAMMA1_17 = 131072;
+var GAMMA1_19 = 524288;
+var GAMMA2_1 = Math.floor((Q2 - 1) / 88) | 0;
+var GAMMA2_2 = Math.floor((Q2 - 1) / 32) | 0;
+var PARAMS2 = /* @__PURE__ */ (() => Object.freeze({
+  2: Object.freeze({
+    K: 4,
+    L: 4,
+    D,
+    GAMMA1: 2 ** 17,
+    GAMMA2: GAMMA2_1,
+    TAU: 39,
+    ETA: 2,
+    OMEGA: 80
+  }),
+  3: Object.freeze({
+    K: 6,
+    L: 5,
+    D,
+    GAMMA1: 2 ** 19,
+    GAMMA2: GAMMA2_2,
+    TAU: 49,
+    ETA: 4,
+    OMEGA: 55
+  }),
+  5: Object.freeze({
+    K: 8,
+    L: 7,
+    D,
+    GAMMA1: 2 ** 19,
+    GAMMA2: GAMMA2_2,
+    TAU: 60,
+    ETA: 2,
+    OMEGA: 75
+  })
+}))();
+var NTT_TABLES2 = /* @__PURE__ */ (() => {
+  const pows = new Int32Array(N2);
+  pows[0] = 1;
+  for (let i = 1; i < N2; i++)
+    pows[i] = pows[i - 1] * ROOT_OF_UNITY2 % Q2;
+  const zetasS = new Int32Array(N2);
+  const zetasF = new Float64Array(N2);
+  for (let i = 0; i < N2; i++) {
+    let brv = 0;
+    for (let b = 0, x = i; b < 8; b++, x >>= 1)
+      brv = brv << 1 | x & 1;
+    const z = pows[brv];
+    const zs = z > Q_HALF2 ? z - Q2 : z;
+    zetasS[i] = zs;
+    zetasF[i] = zs / Q2;
+  }
+  const z1Raw = pows[128];
+  const z1fRaw = z1Raw * F2 % Q2;
+  const z1fS = z1fRaw > Q_HALF2 ? z1fRaw - Q2 : z1fRaw;
+  return { zetasS, zetasF, z1fS, z1fF: z1fS / Q2, invQ: 1 / Q2, fF: F_S / Q2 };
+})();
+function nttForward2(a, off) {
+  const { zetasS, zetasF } = NTT_TABLES2;
+  let k = 0;
+  for (let len = 128; len >= 2; len >>= 2) {
+    const half = len >> 1, step = len << 1;
+    for (let start = 0; start < N2; start += step) {
+      const z0 = zetasS[++k], z0F = zetasF[k], k1 = k << 1;
+      const z1 = zetasS[k1], z1F = zetasF[k1], z2 = zetasS[k1 + 1], z2F = zetasF[k1 + 1];
+      for (let j = off + start, end = off + start + half; j < end; j++) {
+        const j1 = j + half, j2 = j + len, j3 = j2 + half;
+        const x0 = a[j], x1 = a[j1], x2 = a[j2], x3 = a[j3];
+        const t2 = Math.imul(x2, z0) - Math.imul(x2 * z0F | 0, Q2) | 0;
+        const t3 = Math.imul(x3, z0) - Math.imul(x3 * z0F | 0, Q2) | 0;
+        const y0 = x0 + t2 | 0, y2 = x0 - t2 | 0, y1 = x1 + t3 | 0, y3 = x1 - t3 | 0;
+        const u1 = Math.imul(y1, z1) - Math.imul(y1 * z1F | 0, Q2) | 0;
+        const u3 = Math.imul(y3, z2) - Math.imul(y3 * z2F | 0, Q2) | 0;
+        a[j] = y0 + u1 | 0;
+        a[j1] = y0 - u1 | 0;
+        a[j2] = y2 + u3 | 0;
+        a[j3] = y2 - u3 | 0;
+      }
+    }
+    k += N2 / len;
+  }
+}
+function nttInverse2(a, off) {
+  const { zetasS, zetasF, z1fS, z1fF, fF } = NTT_TABLES2;
+  for (let len = 1; len < 64; len <<= 2) {
+    const dbl = len << 1, step = len << 2;
+    for (let start = 0, kp = 128 / len - 1; start < N2; start += step, kp--) {
+      const kR = kp << 1, kL = kR + 1;
+      const zL2 = zetasS[kL], zLF2 = zetasF[kL], zR2 = zetasS[kR], zRF2 = zetasF[kR];
+      const zP = zetasS[kp], zPF = zetasF[kp];
+      for (let j = off + start, end = off + start + len; j < end; j++) {
+        const j1 = j + len, j2 = j + dbl, j3 = j2 + len;
+        const x0 = a[j], x1 = a[j1], x2 = a[j2], x3 = a[j3];
+        const y0 = x0 + x1 | 0, d0 = x1 - x0 | 0;
+        const y1 = Math.imul(d0, zL2) - Math.imul(d0 * zLF2 | 0, Q2) | 0;
+        const y2 = x2 + x3 | 0, d1 = x3 - x2 | 0;
+        const y3 = Math.imul(d1, zR2) - Math.imul(d1 * zRF2 | 0, Q2) | 0;
+        a[j] = y0 + y2 | 0;
+        const d2 = y2 - y0 | 0;
+        a[j2] = Math.imul(d2, zP) - Math.imul(d2 * zPF | 0, Q2) | 0;
+        a[j1] = y1 + y3 | 0;
+        const d3 = y3 - y1 | 0;
+        a[j3] = Math.imul(d3, zP) - Math.imul(d3 * zPF | 0, Q2) | 0;
+      }
+    }
+  }
+  const zL = zetasS[3], zLF = zetasF[3], zR = zetasS[2], zRF = zetasF[2];
+  for (let j = off, end = off + 64; j < end; j++) {
+    const j1 = j + 64, j2 = j + 128, j3 = j + 192;
+    const x0 = a[j], x1 = a[j1], x2 = a[j2], x3 = a[j3];
+    const y0 = x0 + x1 | 0, d0 = x1 - x0 | 0;
+    const y1 = Math.imul(d0, zL) - Math.imul(d0 * zLF | 0, Q2) | 0;
+    const y2 = x2 + x3 | 0, d1 = x3 - x2 | 0;
+    const y3 = Math.imul(d1, zR) - Math.imul(d1 * zRF | 0, Q2) | 0;
+    const s0 = y0 + y2 | 0, d2 = y2 - y0 | 0;
+    a[j] = Math.imul(s0, F_S) - Math.imul(s0 * fF | 0, Q2) | 0;
+    a[j2] = Math.imul(d2, z1fS) - Math.imul(d2 * z1fF | 0, Q2) | 0;
+    const s1 = y1 + y3 | 0, d3 = y3 - y1 | 0;
+    a[j1] = Math.imul(s1, F_S) - Math.imul(s1 * fF | 0, Q2) | 0;
+    a[j3] = Math.imul(d3, z1fS) - Math.imul(d3 * z1fF | 0, Q2) | 0;
+  }
+}
+function mulNTTInto(dst, a, aOff, b) {
+  const { invQ } = NTT_TABLES2;
+  for (let i = 0; i < N2; i++) {
+    const ai = a[aOff + i];
+    const bi = b[i];
+    const q = ai * bi * invQ | 0;
+    dst[i] = Math.imul(ai, bi) - Math.imul(q, Q2) | 0;
+  }
+}
+function polyChknormCentered(p, off, B) {
+  let bad = 0;
+  for (let i = off; i < off + N2; i++) {
+    const v = p[i];
+    const m = v >> 31;
+    const abs = (v ^ m) - m;
+    bad |= B - 1 - abs >> 31;
+  }
+  return bad !== 0;
+}
+function polyCenter(p) {
+  for (let c = 0; c < N2; c++) {
+    let t = p[c];
+    t = t + (t >> 31 & Q2) | 0;
+    p[c] = t - (Q_HALF2 - t >> 31 & Q2) | 0;
+  }
+}
+function power2RoundInto(t1, t0, t, s2, s2Off) {
+  for (let c = 0; c < N2; c++) {
+    let v = t[c] + s2[s2Off + c] | 0;
+    v = v + (v >> 31 & Q2) | 0;
+    v = v + (v >> 31 & Q2) | 0;
+    v = v - (Q2 - 1 - v >> 31 & Q2) | 0;
+    const r1 = v + 4095 >> D;
+    t1[c] = r1;
+    t0[c] = v - (r1 << D);
+  }
+}
+function packT1(out, outOff, p) {
+  for (let i = 0; i < 64; i++) {
+    const j = i << 2, o = outOff + i * 5;
+    const t0 = p[j], t1 = p[j + 1], t2 = p[j + 2], t3 = p[j + 3];
+    out[o] = t0;
+    out[o + 1] = t0 >> 8 | t1 << 2;
+    out[o + 2] = t1 >> 6 | t2 << 4;
+    out[o + 3] = t2 >> 4 | t3 << 6;
+    out[o + 4] = t3 >> 2;
+  }
+}
+function unpackT1(out, src, srcOff) {
+  for (let i = 0; i < 64; i++) {
+    const j = i << 2, o = srcOff + i * 5;
+    const b0 = src[o], b1 = src[o + 1], b2 = src[o + 2], b3 = src[o + 3], b4 = src[o + 4];
+    out[j] = b0 | (b1 & 3) << 8;
+    out[j + 1] = b1 >> 2 | (b2 & 15) << 6;
+    out[j + 2] = b2 >> 4 | (b3 & 63) << 4;
+    out[j + 3] = b3 >> 6 | b4 << 2;
+  }
+}
+function packT0(out, outOff, p) {
+  for (let i = 0; i < 32; i++) {
+    const j = i << 3, o = outOff + i * 13;
+    const t0 = T0_BIAS - p[j], t1 = T0_BIAS - p[j + 1], t2 = T0_BIAS - p[j + 2], t3 = T0_BIAS - p[j + 3], t4 = T0_BIAS - p[j + 4], t5 = T0_BIAS - p[j + 5], t6 = T0_BIAS - p[j + 6], t7 = T0_BIAS - p[j + 7];
+    out[o] = t0;
+    out[o + 1] = t0 >> 8 | t1 << 5;
+    out[o + 2] = t1 >> 3;
+    out[o + 3] = t1 >> 11 | t2 << 2;
+    out[o + 4] = t2 >> 6 | t3 << 7;
+    out[o + 5] = t3 >> 1;
+    out[o + 6] = t3 >> 9 | t4 << 4;
+    out[o + 7] = t4 >> 4;
+    out[o + 8] = t4 >> 12 | t5 << 1;
+    out[o + 9] = t5 >> 7 | t6 << 6;
+    out[o + 10] = t6 >> 2;
+    out[o + 11] = t6 >> 10 | t7 << 3;
+    out[o + 12] = t7 >> 5;
+  }
+}
+function unpackT0(out, outOff, src, srcOff) {
+  for (let i = 0; i < 32; i++) {
+    const j = outOff + (i << 3), o = srcOff + i * 13;
+    const b0 = src[o], b1 = src[o + 1], b2 = src[o + 2], b3 = src[o + 3], b4 = src[o + 4], b5 = src[o + 5], b6 = src[o + 6], b7 = src[o + 7], b8 = src[o + 8], b9 = src[o + 9], b10 = src[o + 10], b11 = src[o + 11], b12 = src[o + 12];
+    out[j] = T0_BIAS - (b0 | (b1 & 31) << 8);
+    out[j + 1] = T0_BIAS - (b1 >> 5 | b2 << 3 | (b3 & 3) << 11);
+    out[j + 2] = T0_BIAS - (b3 >> 2 | (b4 & 127) << 6);
+    out[j + 3] = T0_BIAS - (b4 >> 7 | b5 << 1 | (b6 & 15) << 9);
+    out[j + 4] = T0_BIAS - (b6 >> 4 | b7 << 4 | (b8 & 1) << 12);
+    out[j + 5] = T0_BIAS - (b8 >> 1 | (b9 & 63) << 7);
+    out[j + 6] = T0_BIAS - (b9 >> 6 | b10 << 2 | (b11 & 7) << 10);
+    out[j + 7] = T0_BIAS - (b11 >> 3 | b12 << 5);
+  }
+}
+function packEta2(out, outOff, p, pOff) {
+  for (let i = 0; i < 32; i++) {
+    const j = pOff + (i << 3), o = outOff + i * 3;
+    const t0 = 2 - p[j], t1 = 2 - p[j + 1], t2 = 2 - p[j + 2], t3 = 2 - p[j + 3], t4 = 2 - p[j + 4], t5 = 2 - p[j + 5], t6 = 2 - p[j + 6], t7 = 2 - p[j + 7];
+    out[o] = t0 | t1 << 3 | t2 << 6;
+    out[o + 1] = t2 >> 2 | t3 << 1 | t4 << 4 | t5 << 7;
+    out[o + 2] = t5 >> 1 | t6 << 2 | t7 << 5;
+  }
+}
+function unpackEta2(out, outOff, src, srcOff) {
+  for (let i = 0; i < 32; i++) {
+    const j = outOff + (i << 3), o = srcOff + i * 3;
+    const b0 = src[o], b1 = src[o + 1], b2 = src[o + 2];
+    const t0 = b0 & 7, t1 = b0 >> 3 & 7, t2 = b0 >> 6 | (b1 & 1) << 2, t3 = b1 >> 1 & 7, t4 = b1 >> 4 & 7, t5 = b1 >> 7 | (b2 & 3) << 1, t6 = b2 >> 2 & 7, t7 = b2 >> 5;
+    if ((t0 | t1 | t2 | t3 | t4 | t5 | t6 | t7) > 4 && (t0 > 4 || t1 > 4 || t2 > 4 || t3 > 4 || t4 > 4 || t5 > 4 || t6 > 4 || t7 > 4))
+      throw new Error("malformed key s1/s2 outside of ETA range [-2, 2]");
+    out[j] = 2 - t0;
+    out[j + 1] = 2 - t1;
+    out[j + 2] = 2 - t2;
+    out[j + 3] = 2 - t3;
+    out[j + 4] = 2 - t4;
+    out[j + 5] = 2 - t5;
+    out[j + 6] = 2 - t6;
+    out[j + 7] = 2 - t7;
+  }
+}
+function packEta4(out, outOff, p, pOff) {
+  for (let i = 0; i < 128; i++) {
+    const j = pOff + (i << 1), o = outOff + i;
+    const t0 = 4 - p[j], t1 = 4 - p[j + 1];
+    out[o] = t0 | t1 << 4;
+  }
+}
+function unpackEta4(out, outOff, src, srcOff) {
+  for (let i = 0; i < 128; i++) {
+    const j = outOff + (i << 1), o = srcOff + i;
+    const b0 = src[o];
+    const t0 = b0 & 15, t1 = b0 >> 4;
+    if (t0 > 8 || t1 > 8)
+      throw new Error("malformed key s1/s2 outside of ETA range [-4, 4]");
+    out[j] = 4 - t0;
+    out[j + 1] = 4 - t1;
+  }
+}
+function packZ18(out, outOff, p, pOff) {
+  for (let i = 0; i < 64; i++) {
+    const j = pOff + (i << 2), o = outOff + i * 9;
+    const t0 = GAMMA1_17 - p[j], t1 = GAMMA1_17 - p[j + 1], t2 = GAMMA1_17 - p[j + 2], t3 = GAMMA1_17 - p[j + 3];
+    out[o] = t0;
+    out[o + 1] = t0 >> 8;
+    out[o + 2] = t0 >> 16 | t1 << 2;
+    out[o + 3] = t1 >> 6;
+    out[o + 4] = t1 >> 14 | t2 << 4;
+    out[o + 5] = t2 >> 4;
+    out[o + 6] = t2 >> 12 | t3 << 6;
+    out[o + 7] = t3 >> 2;
+    out[o + 8] = t3 >> 10;
+  }
+}
+function unpackZ18(out, outOff, src, srcOff) {
+  for (let i = 0; i < 64; i++) {
+    const j = outOff + (i << 2), o = srcOff + i * 9;
+    const b0 = src[o], b1 = src[o + 1], b2 = src[o + 2], b3 = src[o + 3], b4 = src[o + 4], b5 = src[o + 5], b6 = src[o + 6], b7 = src[o + 7], b8 = src[o + 8];
+    out[j] = GAMMA1_17 - (b0 | b1 << 8 | (b2 & 3) << 16);
+    out[j + 1] = GAMMA1_17 - (b2 >> 2 | b3 << 6 | (b4 & 15) << 14);
+    out[j + 2] = GAMMA1_17 - (b4 >> 4 | b5 << 4 | (b6 & 63) << 12);
+    out[j + 3] = GAMMA1_17 - (b6 >> 6 | b7 << 2 | b8 << 10);
+  }
+}
+function packZ20(out, outOff, p, pOff) {
+  for (let i = 0; i < 128; i++) {
+    const j = pOff + (i << 1), o = outOff + i * 5;
+    const t0 = GAMMA1_19 - p[j], t1 = GAMMA1_19 - p[j + 1];
+    out[o] = t0;
+    out[o + 1] = t0 >> 8;
+    out[o + 2] = t0 >> 16 | t1 << 4;
+    out[o + 3] = t1 >> 4;
+    out[o + 4] = t1 >> 12;
+  }
+}
+function unpackZ20(out, outOff, src, srcOff) {
+  for (let i = 0; i < 128; i++) {
+    const j = outOff + (i << 1), o = srcOff + i * 5;
+    const b0 = src[o], b1 = src[o + 1], b2 = src[o + 2], b3 = src[o + 3], b4 = src[o + 4];
+    out[j] = GAMMA1_19 - (b0 | b1 << 8 | (b2 & 15) << 16);
+    out[j + 1] = GAMMA1_19 - (b2 >> 4 | b3 << 4 | b4 << 12);
+  }
+}
+function newSponge2() {
+  const buf = new ArrayBuffer(200);
+  return { st: new Uint8Array(buf), st32: new Uint32Array(buf) };
+}
+function permute2(st32) {
+  swap32IfBE(st32);
+  keccakP(st32);
+  swap32IfBE(st32);
+}
+function shake256Absorb(sp, in1, in2, in3) {
+  const { st, st32 } = sp;
+  st32.fill(0);
+  let pos = 0;
+  const absorb = (buf) => {
+    const len = buf.length;
+    let i = 0;
+    if (pos === 0 && (buf.byteOffset & 3) === 0 && len >= 136) {
+      const b32 = new Uint32Array(buf.buffer, buf.byteOffset, len >> 2);
+      let w = 0;
+      while (len - i >= 136) {
+        for (let k = 0; k < 34; k++)
+          st32[k] ^= b32[w + k];
+        permute2(st32);
+        w += 34;
+        i += 136;
+      }
+    }
+    while (i < len) {
+      st[pos++] ^= buf[i++];
+      if (pos === 136) {
+        permute2(st32);
+        pos = 0;
+      }
+    }
+  };
+  absorb(in1);
+  if (in2)
+    absorb(in2);
+  if (in3)
+    absorb(in3);
+  st[pos] ^= 31;
+  st[135] ^= 128;
+  permute2(st32);
+}
+function shake256Fixed(sp, in1, in2, in3, out) {
+  shake256Absorb(sp, in1, in2, in3);
+  const { st, st32 } = sp;
+  let pos = 0;
+  const len = out.length;
+  while (pos < len) {
+    if (pos > 0)
+      permute2(st32);
+    const take = Math.min(136, len - pos);
+    out.set(st.subarray(0, take), pos);
+    pos += take;
+  }
+}
+function expandPolyA(sp, rho, j, i, out, outOff) {
+  const { st, st32 } = sp;
+  st32.fill(0);
+  st.set(rho, 0);
+  st[32] = j;
+  st[33] = i;
+  st[34] = 31;
+  st[167] = 128;
+  let cnt = 0;
+  while (cnt < N2) {
+    permute2(st32);
+    for (let p = 0; p < 168 && cnt < N2; p += 3) {
+      const t = (st[p] | st[p + 1] << 8 | st[p + 2] << 16) & 8388607;
+      if (t < Q2)
+        out[outOff + cnt++] = t;
+    }
+  }
+}
+function expandPolyAMAC(sp, rho, j, i, acc, sHat, sOff) {
+  const { st, st32 } = sp;
+  st32.fill(0);
+  st.set(rho, 0);
+  st[32] = j;
+  st[33] = i;
+  st[34] = 31;
+  st[167] = 128;
+  let cnt = 0;
+  while (cnt < N2) {
+    permute2(st32);
+    for (let p = 0; p < 168 && cnt < N2; p += 3) {
+      const t = (st[p] | st[p + 1] << 8 | st[p + 2] << 16) & 8388607;
+      if (t < Q2) {
+        acc[cnt] += t * sHat[sOff + cnt];
+        cnt++;
+      }
+    }
+  }
+}
+function expandEta(sp, rhoPrime, nonce, eta, out, outOff) {
+  const { st, st32 } = sp;
+  st32.fill(0);
+  st.set(rhoPrime, 0);
+  st[64] = nonce & 255;
+  st[65] = nonce >> 8 & 255;
+  st[66] = 31;
+  st[135] = 128;
+  let cnt = 0;
+  if (eta === 2) {
+    while (cnt < N2) {
+      permute2(st32);
+      for (let p = 0; p < 136 && cnt < N2; p++) {
+        const b = st[p];
+        const t0 = b & 15;
+        const t1 = b >> 4;
+        if (t0 < 15)
+          out[outOff + cnt++] = 2 - (t0 - (205 * t0 >> 10) * 5);
+        if (t1 < 15 && cnt < N2)
+          out[outOff + cnt++] = 2 - (t1 - (205 * t1 >> 10) * 5);
+      }
+    }
+  } else {
+    while (cnt < N2) {
+      permute2(st32);
+      for (let p = 0; p < 136 && cnt < N2; p++) {
+        const b = st[p];
+        const t0 = b & 15;
+        const t1 = b >> 4;
+        if (t0 < 9)
+          out[outOff + cnt++] = 4 - t0;
+        if (t1 < 9 && cnt < N2)
+          out[outOff + cnt++] = 4 - t1;
+      }
+    }
+  }
+}
+function sampleInBall(sp, seed, tau, out) {
+  out.fill(0);
+  shake256Absorb(sp, seed, null, null);
+  const { st, st32 } = sp;
+  let signsLo = (st[0] | st[1] << 8 | st[2] << 16 | st[3] << 24) >>> 0;
+  let signsHi = (st[4] | st[5] << 8 | st[6] << 16 | st[7] << 24) >>> 0;
+  let pos = 8;
+  const start = N2 - tau;
+  for (let i = start; i < N2; i++) {
+    let b;
+    do {
+      if (pos >= 136) {
+        permute2(st32);
+        pos = 0;
+      }
+      b = st[pos++];
+    } while (b > i);
+    out[i] = out[b];
+    const bit = i - start < 32 ? signsLo & 1 : signsHi & 1;
+    if (i - start < 32)
+      signsLo >>>= 1;
+    else
+      signsHi >>>= 1;
+    out[b] = 1 - (bit << 1);
+  }
+}
+function getRounding(GAMMA2) {
+  const isGamma2_2 = GAMMA2 === GAMMA2_2;
+  const ALPHA = 2 * GAMMA2;
+  const highBitsAndPackW1 = (w, wOff, w1, w1Out, w1PackOff) => {
+    if (isGamma2_2) {
+      for (let c = 0; c < N2; c += 2) {
+        let v0 = w[wOff + c];
+        v0 = v0 + (v0 >> 31 & Q2) | 0;
+        v0 = v0 - (Q2 - 1 - v0 >> 31 & Q2) | 0;
+        w[wOff + c] = v0;
+        const h0 = Math.imul(v0 + 127 >> 7, 1025) + (1 << 21) >> 22 & 15;
+        w1[wOff + c] = h0;
+        let v1 = w[wOff + c + 1];
+        v1 = v1 + (v1 >> 31 & Q2) | 0;
+        v1 = v1 - (Q2 - 1 - v1 >> 31 & Q2) | 0;
+        w[wOff + c + 1] = v1;
+        const h1 = Math.imul(v1 + 127 >> 7, 1025) + (1 << 21) >> 22 & 15;
+        w1[wOff + c + 1] = h1;
+        w1Out[w1PackOff++] = h0 | h1 << 4;
+      }
+    } else {
+      for (let c = 0; c < N2; c += 4) {
+        let v0 = w[wOff + c];
+        v0 = v0 + (v0 >> 31 & Q2) | 0;
+        v0 = v0 - (Q2 - 1 - v0 >> 31 & Q2) | 0;
+        w[wOff + c] = v0;
+        let h0 = Math.imul(v0 + 127 >> 7, 11275) + (1 << 23) >> 24;
+        h0 ^= 43 - h0 >> 31 & h0;
+        w1[wOff + c] = h0;
+        let v1 = w[wOff + c + 1];
+        v1 = v1 + (v1 >> 31 & Q2) | 0;
+        v1 = v1 - (Q2 - 1 - v1 >> 31 & Q2) | 0;
+        w[wOff + c + 1] = v1;
+        let h1 = Math.imul(v1 + 127 >> 7, 11275) + (1 << 23) >> 24;
+        h1 ^= 43 - h1 >> 31 & h1;
+        w1[wOff + c + 1] = h1;
+        let v2 = w[wOff + c + 2];
+        v2 = v2 + (v2 >> 31 & Q2) | 0;
+        v2 = v2 - (Q2 - 1 - v2 >> 31 & Q2) | 0;
+        w[wOff + c + 2] = v2;
+        let h2 = Math.imul(v2 + 127 >> 7, 11275) + (1 << 23) >> 24;
+        h2 ^= 43 - h2 >> 31 & h2;
+        w1[wOff + c + 2] = h2;
+        let v3 = w[wOff + c + 3];
+        v3 = v3 + (v3 >> 31 & Q2) | 0;
+        v3 = v3 - (Q2 - 1 - v3 >> 31 & Q2) | 0;
+        w[wOff + c + 3] = v3;
+        let h3 = Math.imul(v3 + 127 >> 7, 11275) + (1 << 23) >> 24;
+        h3 ^= 43 - h3 >> 31 & h3;
+        w1[wOff + c + 3] = h3;
+        w1Out[w1PackOff++] = h0 | h1 << 6;
+        w1Out[w1PackOff++] = h1 >> 2 | h2 << 4;
+        w1Out[w1PackOff++] = h2 >> 4 | h3 << 2;
+      }
+    }
+  };
+  const lowBitsSub = (r0All, rOff, w, cs2) => {
+    if (isGamma2_2) {
+      for (let c = 0; c < N2; c++) {
+        let t = cs2[c];
+        t = t + (t >> 31 & Q2) | 0;
+        t = t - (Q_HALF2 - t >> 31 & Q2) | 0;
+        let v = w[rOff + c] - t | 0;
+        v = v + (v >> 31 & Q2) | 0;
+        v = v - (Q2 - 1 - v >> 31 & Q2) | 0;
+        const a1 = Math.imul(v + 127 >> 7, 1025) + (1 << 21) >> 22 & 15;
+        let a0 = v - Math.imul(a1, ALPHA) | 0;
+        a0 = a0 - (Q_HALF2 - a0 >> 31 & Q2) | 0;
+        r0All[rOff + c] = a0;
+      }
+    } else {
+      for (let c = 0; c < N2; c++) {
+        let t = cs2[c];
+        t = t + (t >> 31 & Q2) | 0;
+        t = t - (Q_HALF2 - t >> 31 & Q2) | 0;
+        let v = w[rOff + c] - t | 0;
+        v = v + (v >> 31 & Q2) | 0;
+        v = v - (Q2 - 1 - v >> 31 & Q2) | 0;
+        let a1 = Math.imul(v + 127 >> 7, 11275) + (1 << 23) >> 24;
+        a1 ^= 43 - a1 >> 31 & a1;
+        let a0 = v - Math.imul(a1, ALPHA) | 0;
+        a0 = a0 - (Q_HALF2 - a0 >> 31 & Q2) | 0;
+        r0All[rOff + c] = a0;
+      }
+    }
+  };
+  const useHintAndPackW1 = (wApprox, hRow, w1Out, w1PackOff) => {
+    if (isGamma2_2) {
+      for (let c = 0; c < N2; c += 2) {
+        let v0 = wApprox[c];
+        v0 = v0 + (v0 >> 31 & Q2) | 0;
+        v0 = v0 - (Q2 - 1 - v0 >> 31 & Q2) | 0;
+        let a10 = Math.imul(v0 + 127 >> 7, 1025) + (1 << 21) >> 22 & 15;
+        if (hRow[c]) {
+          let a00 = v0 - Math.imul(a10, ALPHA) | 0;
+          a00 = a00 - (Q_HALF2 - a00 >> 31 & Q2) | 0;
+          a10 = a00 > 0 ? a10 + 1 & 15 : a10 - 1 & 15;
+        }
+        let v1 = wApprox[c + 1];
+        v1 = v1 + (v1 >> 31 & Q2) | 0;
+        v1 = v1 - (Q2 - 1 - v1 >> 31 & Q2) | 0;
+        let a11 = Math.imul(v1 + 127 >> 7, 1025) + (1 << 21) >> 22 & 15;
+        if (hRow[c + 1]) {
+          let a01 = v1 - Math.imul(a11, ALPHA) | 0;
+          a01 = a01 - (Q_HALF2 - a01 >> 31 & Q2) | 0;
+          a11 = a01 > 0 ? a11 + 1 & 15 : a11 - 1 & 15;
+        }
+        w1Out[w1PackOff++] = a10 | a11 << 4;
+      }
+    } else {
+      const useOne = (idx) => {
+        let v = wApprox[idx];
+        v = v + (v >> 31 & Q2) | 0;
+        v = v - (Q2 - 1 - v >> 31 & Q2) | 0;
+        let a1 = Math.imul(v + 127 >> 7, 11275) + (1 << 23) >> 24;
+        a1 ^= 43 - a1 >> 31 & a1;
+        if (hRow[idx]) {
+          let a0 = v - Math.imul(a1, ALPHA) | 0;
+          a0 = a0 - (Q_HALF2 - a0 >> 31 & Q2) | 0;
+          a1 = a0 > 0 ? a1 === 43 ? 0 : a1 + 1 : a1 === 0 ? 43 : a1 - 1;
+        }
+        return a1;
+      };
+      for (let c = 0; c < N2; c += 4) {
+        const a0 = useOne(c);
+        const a1 = useOne(c + 1);
+        const a2 = useOne(c + 2);
+        const a3 = useOne(c + 3);
+        w1Out[w1PackOff++] = a0 | a1 << 6;
+        w1Out[w1PackOff++] = a1 >> 2 | a2 << 4;
+        w1Out[w1PackOff++] = a2 >> 4 | a3 << 2;
+      }
+    }
+  };
+  return { highBitsAndPackW1, lowBitsSub, useHintAndPackW1 };
+}
+function getDilithium(opts_) {
+  const opts = opts_;
+  const { K, L, GAMMA1, GAMMA2, TAU, ETA, OMEGA } = opts;
+  const { CRH_BYTES, TR_BYTES, C_TILDE_BYTES, securityLevel } = opts;
+  if (![2, 4].includes(ETA))
+    throw new Error("Wrong ETA");
+  if (![GAMMA1_17, GAMMA1_19].includes(GAMMA1))
+    throw new Error("Wrong GAMMA1");
+  if (![GAMMA2_1, GAMMA2_2].includes(GAMMA2))
+    throw new Error("Wrong GAMMA2");
+  const BETA = TAU * ETA;
+  const isGamma2_2 = GAMMA2 === GAMMA2_2;
+  const INV_Q = 1 / Q2;
+  const { highBitsAndPackW1, lowBitsSub, useHintAndPackW1 } = getRounding(GAMMA2);
+  const ETA_POLY_BYTES = ETA === 2 ? 96 : 128;
+  const Z_POLY_BYTES = GAMMA1 === GAMMA1_17 ? 576 : 640;
+  const W1_POLY_BYTES = isGamma2_2 ? 128 : 192;
+  const PK_LEN = 32 + K * 320;
+  const SK_LEN = 32 + 32 + TR_BYTES + (L + K) * ETA_POLY_BYTES + K * 416;
+  const SIG_LEN = C_TILDE_BYTES + L * Z_POLY_BYTES + OMEGA + K;
+  const packEta = ETA === 2 ? packEta2 : packEta4;
+  const unpackEta = ETA === 2 ? unpackEta2 : unpackEta4;
+  const packZ = GAMMA1 === GAMMA1_17 ? packZ18 : packZ20;
+  const unpackZ = GAMMA1 === GAMMA1_17 ? unpackZ18 : unpackZ20;
+  const matRowMul = (w, wOff, A, aRow, z) => {
+    const a0 = aRow;
+    const a1 = aRow + 256;
+    const a2 = aRow + 512;
+    const a3 = aRow + 768;
+    if (L === 7) {
+      const a4 = aRow + 1024;
+      const a5 = aRow + 1280;
+      const a6 = aRow + 1536;
+      for (let c = 0; c < N2; c++) {
+        const sum = A[a0 + c] * z[c] + A[a1 + c] * z[256 + c] + A[a2 + c] * z[512 + c] + A[a3 + c] * z[768 + c] + A[a4 + c] * z[1024 + c] + A[a5 + c] * z[1280 + c] + A[a6 + c] * z[1536 + c];
+        w[wOff + c] = sum - (sum * INV_Q | 0) * Q2 | 0;
+      }
+    } else if (L === 5) {
+      const a4 = aRow + 1024;
+      for (let c = 0; c < N2; c++) {
+        const sum = A[a0 + c] * z[c] + A[a1 + c] * z[256 + c] + A[a2 + c] * z[512 + c] + A[a3 + c] * z[768 + c] + A[a4 + c] * z[1024 + c];
+        w[wOff + c] = sum - (sum * INV_Q | 0) * Q2 | 0;
+      }
+    } else {
+      for (let c = 0; c < N2; c++) {
+        const sum = A[a0 + c] * z[c] + A[a1 + c] * z[256 + c] + A[a2 + c] * z[512 + c] + A[a3 + c] * z[768 + c];
+        w[wOff + c] = sum - (sum * INV_Q | 0) * Q2 | 0;
+      }
+    }
+  };
+  const expandMask = (sp, rhoPrime, kappa, maskBuf, out, outOff) => {
+    const { st, st32 } = sp;
+    st32.fill(0);
+    st.set(rhoPrime, 0);
+    st[64] = kappa & 255;
+    st[65] = kappa >> 8 & 255;
+    st[66] = 31;
+    st[135] = 128;
+    let off = 0;
+    for (let b = 0; b < 4; b++) {
+      permute2(st32);
+      maskBuf.set(st.subarray(0, 136), off);
+      off += 136;
+    }
+    permute2(st32);
+    maskBuf.set(st.subarray(0, Z_POLY_BYTES - 544), off);
+    unpackZ(out, outOff, maskBuf, 0);
+  };
+  const signRandBytes = 32;
+  const internal = Object.freeze({
+    info: Object.freeze({ type: "internal-ml-dsa" }),
+    lengths: Object.freeze({
+      secretKey: SK_LEN,
+      publicKey: PK_LEN,
+      seed: 32,
+      signature: SIG_LEN,
+      signRand: signRandBytes
+    }),
+    keygen: (seed) => {
+      const seedDst = new Uint8Array(32 + 2);
+      const randSeed = seed === void 0;
+      if (randSeed)
+        seed = randomBytes2(32);
+      abytesDoc(seed, 32, "seed");
+      seedDst.set(seed);
+      if (randSeed)
+        cleanBytes(seed);
+      seedDst[32] = K;
+      seedDst[33] = L;
+      const sp = newSponge2();
+      const seedExpanded = new Uint8Array(128);
+      const s1 = new Int32Array(L * N2);
+      const s2 = new Int32Array(K * N2);
+      const s1Hat = new Int32Array(L * N2);
+      const acc = new Float64Array(N2);
+      const t = new Int32Array(N2);
+      const t0 = new Int32Array(N2);
+      const t1 = new Int32Array(N2);
+      try {
+        shake256Fixed(sp, seedDst, null, null, seedExpanded);
+        const rho = seedExpanded.subarray(0, 32);
+        const rhoPrime = seedExpanded.subarray(32, 96);
+        const K_ = seedExpanded.subarray(96, 128);
+        for (let i = 0; i < L; i++)
+          expandEta(sp, rhoPrime, i, ETA, s1, i * N2);
+        for (let i = 0; i < K; i++)
+          expandEta(sp, rhoPrime, L + i, ETA, s2, i * N2);
+        s1Hat.set(s1);
+        for (let i = 0; i < L; i++)
+          nttForward2(s1Hat, i * N2);
+        const publicKey = new Uint8Array(PK_LEN);
+        publicKey.set(rho, 0);
+        const secretKey = new Uint8Array(SK_LEN);
+        secretKey.set(rho, 0);
+        secretKey.set(K_, 32);
+        let skOff = 64 + TR_BYTES;
+        for (let i = 0; i < L; i++, skOff += ETA_POLY_BYTES)
+          packEta(secretKey, skOff, s1, i * N2);
+        for (let i = 0; i < K; i++, skOff += ETA_POLY_BYTES)
+          packEta(secretKey, skOff, s2, i * N2);
+        for (let i = 0, pkOff = 32; i < K; i++, pkOff += 320, skOff += 416) {
+          acc.fill(0);
+          for (let j = 0; j < L; j++)
+            expandPolyAMAC(sp, rho, j, i, acc, s1Hat, j * N2);
+          for (let c = 0; c < N2; c++) {
+            const s = acc[c];
+            t[c] = s - (s * INV_Q | 0) * Q2 | 0;
+          }
+          nttInverse2(t, 0);
+          power2RoundInto(t1, t0, t, s2, i * N2);
+          packT1(publicKey, pkOff, t1);
+          packT0(secretKey, skOff, t0);
+        }
+        shake256Fixed(sp, publicKey, null, null, secretKey.subarray(64, 64 + TR_BYTES));
+        return { publicKey, secretKey };
+      } finally {
+        cleanBytes(sp.st, seedDst, seedExpanded, s1, s2, s1Hat, t, t0, t1);
+        acc.fill(0);
+      }
+    },
+    getPublicKey: (secretKey) => {
+      abytesDoc(secretKey, SK_LEN, "secretKey");
+      const rho = secretKey.subarray(0, 32);
+      const sp = newSponge2();
+      const s1Hat = new Int32Array(L * N2);
+      const s2 = new Int32Array(K * N2);
+      const acc = new Float64Array(N2);
+      const tmp = new Int32Array(N2);
+      const t1 = new Int32Array(N2);
+      try {
+        let off = 64 + TR_BYTES;
+        for (let i = 0; i < L; i++, off += ETA_POLY_BYTES) {
+          unpackEta(s1Hat, i * N2, secretKey, off);
+          nttForward2(s1Hat, i * N2);
+        }
+        for (let i = 0; i < K; i++, off += ETA_POLY_BYTES) {
+          unpackEta(s2, i * N2, secretKey, off);
+        }
+        const publicKey = new Uint8Array(PK_LEN);
+        publicKey.set(rho, 0);
+        for (let i = 0, pkOff = 32; i < K; i++, pkOff += 320) {
+          acc.fill(0);
+          for (let j = 0; j < L; j++)
+            expandPolyAMAC(sp, rho, j, i, acc, s1Hat, j * N2);
+          for (let c = 0; c < N2; c++) {
+            const s = acc[c];
+            tmp[c] = s - (s * INV_Q | 0) * Q2 | 0;
+          }
+          nttInverse2(tmp, 0);
+          power2RoundInto(t1, tmp, tmp, s2, i * N2);
+          packT1(publicKey, pkOff, t1);
+        }
+        return publicKey;
+      } finally {
+        cleanBytes(sp.st, s1Hat, s2, tmp, t1);
+        acc.fill(0);
+      }
+    },
+    // NOTE: random is optional.
+    sign: (msg, secretKey, opts2 = {}) => {
+      opts2 = validateSigOpts(opts2, INTERNAL_SIG_OPT_KEYS);
+      opts2 = validateInternalOpts(opts2, INTERNAL_SIG_OPT_KEYS);
+      const { extraEntropy: random, externalMu = false } = opts2;
+      if (externalMu)
+        abytesDoc(msg, CRH_BYTES, "mu");
+      else
+        abytesDoc(msg, void 0, "msg");
+      const ownRnd = random === false || random === void 0;
+      const rnd = random === false ? new Uint8Array(32) : random === void 0 ? randomBytes2(signRandBytes) : random;
+      abytesDoc(rnd, 32, "extraEntropy");
+      const s1Hat = new Int32Array(L * N2);
+      const s2Hat = new Int32Array(K * N2);
+      const t0Hat = new Int32Array(K * N2);
+      try {
+        abytesDoc(secretKey, SK_LEN, "secretKey");
+        let off = 64 + TR_BYTES;
+        for (let i = 0; i < L; i++, off += ETA_POLY_BYTES) {
+          unpackEta(s1Hat, i * N2, secretKey, off);
+          nttForward2(s1Hat, i * N2);
+        }
+        for (let i = 0; i < K; i++, off += ETA_POLY_BYTES) {
+          unpackEta(s2Hat, i * N2, secretKey, off);
+          nttForward2(s2Hat, i * N2);
+        }
+        for (let i = 0; i < K; i++, off += 416) {
+          unpackT0(t0Hat, i * N2, secretKey, off);
+          nttForward2(t0Hat, i * N2);
+        }
+      } catch (error) {
+        cleanBytes(s1Hat, s2Hat, t0Hat);
+        if (ownRnd)
+          cleanBytes(rnd);
+        throw error;
+      }
+      const rho = secretKey.subarray(0, 32);
+      const _K = secretKey.subarray(32, 64);
+      const tr = secretKey.subarray(64, 64 + TR_BYTES);
+      const sp = newSponge2();
+      const A = new Int32Array(K * L * N2);
+      const mu = externalMu ? msg : new Uint8Array(CRH_BYTES);
+      const rhoprime = new Uint8Array(CRH_BYTES);
+      const maskBuf = new Uint8Array(Z_POLY_BYTES);
+      const y = new Int32Array(L * N2);
+      const zNtt = new Int32Array(L * N2);
+      const w = new Int32Array(K * N2);
+      const w1 = new Uint8Array(K * N2);
+      const cTildeIn = new Uint8Array(CRH_BYTES + K * W1_POLY_BYTES);
+      const cTilde = new Uint8Array(C_TILDE_BYTES);
+      const cHat = new Int32Array(N2);
+      const zOut = new Int32Array(L * N2);
+      const tmp = new Int32Array(N2);
+      const r0All = new Int32Array(K * N2);
+      const hintBuf = new Uint8Array(OMEGA + K);
+      try {
+        for (let i = 0; i < K; i++) {
+          for (let j = 0; j < L; j++)
+            expandPolyA(sp, rho, j, i, A, (i * L + j) * N2);
+        }
+        if (!externalMu)
+          shake256Fixed(sp, tr, msg, null, mu);
+        shake256Fixed(sp, _K, rnd, mu, rhoprime);
+        if (ownRnd)
+          cleanBytes(rnd);
+        cTildeIn.set(mu, 0);
+        main_loop: for (let kappa = 0; ; ) {
+          for (let i = 0; i < L; i++, kappa++) {
+            expandMask(sp, rhoprime, kappa, maskBuf, y, i * N2);
+          }
+          zNtt.set(y);
+          for (let i = 0; i < L; i++)
+            nttForward2(zNtt, i * N2);
+          for (let i = 0, w1PackOff = CRH_BYTES; i < K; i++, w1PackOff += W1_POLY_BYTES) {
+            const wOff = i * N2;
+            matRowMul(w, wOff, A, i * L * N2, zNtt);
+            nttInverse2(w, wOff);
+            highBitsAndPackW1(w, wOff, w1, cTildeIn, w1PackOff);
+          }
+          shake256Fixed(sp, cTildeIn, null, null, cTilde);
+          sampleInBall(sp, cTilde, TAU, cHat);
+          nttForward2(cHat, 0);
+          for (let i = 0; i < L; i++) {
+            const zOff = i * N2;
+            mulNTTInto(tmp, s1Hat, zOff, cHat);
+            nttInverse2(tmp, 0);
+            polyCenter(tmp);
+            for (let c = 0; c < N2; c++)
+              zOut[zOff + c] = tmp[c] + y[zOff + c] | 0;
+            if (polyChknormCentered(zOut, zOff, GAMMA1 - BETA))
+              continue main_loop;
+          }
+          for (let i = 0; i < K; i++) {
+            const rOff = i * N2;
+            mulNTTInto(tmp, s2Hat, rOff, cHat);
+            nttInverse2(tmp, 0);
+            lowBitsSub(r0All, rOff, w, tmp);
+            if (polyChknormCentered(r0All, rOff, GAMMA2 - BETA))
+              continue main_loop;
+          }
+          let cnt = 0;
+          hintBuf.fill(0);
+          for (let i = 0; i < K; i++) {
+            const hOff = i * N2;
+            mulNTTInto(tmp, t0Hat, hOff, cHat);
+            nttInverse2(tmp, 0);
+            polyCenter(tmp);
+            if (polyChknormCentered(tmp, 0, GAMMA2))
+              continue main_loop;
+            for (let c = 0; c < N2; c++) {
+              const zSigned = r0All[hOff + c] + tmp[c] | 0;
+              if (zSigned > GAMMA2 || zSigned < -GAMMA2 || zSigned === -GAMMA2 && w1[hOff + c] !== 0) {
+                if (cnt >= OMEGA)
+                  continue main_loop;
+                hintBuf[cnt++] = c;
+              }
+            }
+            hintBuf[OMEGA + i] = cnt;
+          }
+          const res = new Uint8Array(SIG_LEN);
+          res.set(cTilde, 0);
+          let sigOff = C_TILDE_BYTES;
+          for (let i = 0; i < L; i++, sigOff += Z_POLY_BYTES)
+            packZ(res, sigOff, zOut, i * N2);
+          res.set(hintBuf, sigOff);
+          return res;
+        }
+      } finally {
+        cleanBytes(sp.st, A, s1Hat, s2Hat, t0Hat, rhoprime, maskBuf, y, zNtt, w, w1, cTildeIn, cTilde, cHat, zOut, tmp, r0All, hintBuf);
+        if (ownRnd)
+          cleanBytes(rnd);
+        if (!externalMu)
+          cleanBytes(mu);
+      }
+    },
+    verify: (sig, msg, publicKey, opts2 = {}) => {
+      opts2 = validateInternalOpts(opts2, INTERNAL_VER_OPT_KEYS);
+      const { externalMu = false } = opts2;
+      if (externalMu)
+        abytesDoc(msg, CRH_BYTES, "mu");
+      else
+        abytesDoc(msg, void 0, "msg");
+      abytesDoc(publicKey, PK_LEN, "publicKey");
+      abytesDoc(sig, SIG_LEN, "signature");
+      const sigCopy = copyBytes(sig);
+      const cTilde = sigCopy.subarray(0, C_TILDE_BYTES);
+      const hintOff = C_TILDE_BYTES + L * Z_POLY_BYTES;
+      let prevK = 0;
+      for (let i = 0; i < K; i++) {
+        const ki = sigCopy[hintOff + OMEGA + i];
+        if (ki < prevK || ki > OMEGA)
+          return false;
+        for (let j = prevK + 1; j < ki; j++) {
+          if (sigCopy[hintOff + j] <= sigCopy[hintOff + j - 1])
+            return false;
+        }
+        prevK = ki;
+      }
+      for (let j = prevK; j < OMEGA; j++)
+        if (sigCopy[hintOff + j] !== 0)
+          return false;
+      const z = new Int32Array(L * N2);
+      for (let i = 0; i < L; i++) {
+        unpackZ(z, i * N2, sigCopy, C_TILDE_BYTES + i * Z_POLY_BYTES);
+        if (polyChknormCentered(z, i * N2, GAMMA1 - BETA))
+          return false;
+        nttForward2(z, i * N2);
+      }
+      const sp = newSponge2();
+      const rho = publicKey.subarray(0, 32);
+      const tr = new Uint8Array(TR_BYTES);
+      shake256Fixed(sp, publicKey, null, null, tr);
+      const mu = externalMu ? msg : new Uint8Array(CRH_BYTES);
+      if (!externalMu)
+        shake256Fixed(sp, tr, msg, null, mu);
+      const cHat = new Int32Array(N2);
+      sampleInBall(sp, cTilde, TAU, cHat);
+      nttForward2(cHat, 0);
+      const c2In = new Uint8Array(CRH_BYTES + K * W1_POLY_BYTES);
+      c2In.set(mu, 0);
+      const acc = new Float64Array(N2);
+      const wApprox = new Int32Array(N2);
+      const t1Poly = new Int32Array(N2);
+      const hRow = new Uint8Array(N2);
+      for (let i = 0, hStart = 0, w1PackOff = CRH_BYTES; i < K; i++, w1PackOff += W1_POLY_BYTES) {
+        unpackT1(t1Poly, publicKey, 32 + i * 320);
+        for (let c = 0; c < N2; c++)
+          t1Poly[c] <<= D;
+        nttForward2(t1Poly, 0);
+        acc.fill(0);
+        for (let j = 0; j < L; j++)
+          expandPolyAMAC(sp, rho, j, i, acc, z, j * N2);
+        for (let c = 0; c < N2; c++) {
+          const ti = t1Poly[c];
+          const ci = cHat[c];
+          const ct = Math.imul(ti, ci) - Math.imul(ti * ci * INV_Q | 0, Q2) | 0;
+          const sum = acc[c] - ct;
+          wApprox[c] = sum - (sum * INV_Q | 0) * Q2 | 0;
+        }
+        nttInverse2(wApprox, 0);
+        const hEnd = sigCopy[hintOff + OMEGA + i];
+        for (let j = hStart; j < hEnd; j++)
+          hRow[sigCopy[hintOff + j]] = 1;
+        useHintAndPackW1(wApprox, hRow, c2In, w1PackOff);
+        for (let j = hStart; j < hEnd; j++)
+          hRow[sigCopy[hintOff + j]] = 0;
+        hStart = hEnd;
+      }
+      const c2 = new Uint8Array(C_TILDE_BYTES);
+      shake256Fixed(sp, c2In, null, null, c2);
+      return equalBytes(cTilde, c2);
+    }
+  });
+  return Object.freeze({
+    info: Object.freeze({ type: "ml-dsa" }),
+    internal,
+    securityLevel,
+    keygen: internal.keygen,
+    lengths: internal.lengths,
+    getPublicKey: internal.getPublicKey,
+    sign: (msg, secretKey, opts2 = {}) => {
+      opts2 = validateSigOpts(opts2);
+      const M = getMessage(msg, opts2.context);
+      const res = internal.sign(M, secretKey, {
+        extraEntropy: opts2.extraEntropy,
+        externalMu: false
+      });
+      cleanBytes(M);
+      return res;
+    },
+    verify: (sig, msg, publicKey, opts2 = {}) => {
+      opts2 = validateVerOpts(opts2);
+      abytesDoc(sig, void 0, "signature");
+      return internal.verify(sig, getMessage(msg, opts2.context), publicKey, { externalMu: false });
+    },
+    prehash: (hash) => {
+      checkHash(hash, securityLevel);
+      const rawHash = hash;
+      return Object.freeze({
+        info: Object.freeze({ type: "hashml-dsa" }),
+        securityLevel,
+        lengths: internal.lengths,
+        keygen: internal.keygen,
+        getPublicKey: internal.getPublicKey,
+        sign: (msg, secretKey, opts2 = {}) => {
+          opts2 = validateSigOpts(opts2);
+          const M = getMessagePrehash(rawHash, msg, opts2.context);
+          const res = internal.sign(M, secretKey, {
+            extraEntropy: opts2.extraEntropy,
+            externalMu: false
+          });
+          cleanBytes(M);
+          return res;
+        },
+        verify: (sig, msg, publicKey, opts2 = {}) => {
+          opts2 = validateVerOpts(opts2);
+          abytesDoc(sig, void 0, "signature");
+          return internal.verify(sig, getMessagePrehash(rawHash, msg, opts2.context), publicKey, {
+            externalMu: false
+          });
+        }
+      });
+    }
+  });
+}
+var ml_dsa65 = /* @__PURE__ */ (() => getDilithium({
+  ...PARAMS2[3],
+  CRH_BYTES: 64,
+  TR_BYTES: 64,
+  C_TILDE_BYTES: 48,
+  securityLevel: 192
+}))();
 export {
+  ml_dsa65,
   ml_kem768,
   ml_kem768_x25519 as xwing
 };

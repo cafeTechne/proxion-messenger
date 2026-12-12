@@ -126,9 +126,31 @@ async function _verify(env, bytes) {
 
 // Sign an envelope; returns { signer, sig } to merge into it, or null if we cannot
 // sign (no key). `privKey` is a non-extractable Ed25519 CryptoKey; `signerDid` is
-// its did:key.
-export function signDm(env, privKey, signerDid) { return _sign(canonicalDmBytes(env), privKey, signerDid); }
-export function signFanout(env, privKey, signerDid) { return _sign(canonicalFanoutBytes(env), privKey, signerDid); }
+// its did:key. `pqSign(bytes)`, when given, adds `pq_sig`: an ML-DSA-65 signature
+// (base64url) over the same canonical bytes, so the envelope stays authentic once
+// Ed25519 can be forged.
+async function _signBoth(bytes, privKey, signerDid, pqSign) {
+    const out = await _sign(bytes, privKey, signerDid);
+    if (!out || typeof pqSign !== 'function') return out;
+    try { const pq = await pqSign(bytes); if (typeof pq === 'string' && pq) out.pq_sig = pq; } catch { /* Ed25519 only. */ }
+    return out;
+}
+export function signDm(env, privKey, signerDid, { pqSign } = {}) { return _signBoth(canonicalDmBytes(env), privKey, signerDid, pqSign); }
+export function signFanout(env, privKey, signerDid, { pqSign } = {}) { return _signBoth(canonicalFanoutBytes(env), privKey, signerDid, pqSign); }
+
+/**
+ * True iff `env.pq_sig` is a valid ML-DSA-65 signature over the envelope's
+ * canonical bytes by `pqSignerB64u`. `verifyPq(pub, bytes, sig)` is injected so
+ * this module stays free of the post-quantum bundle.
+ */
+export async function verifyEnvelopePqSig(env, pqSignerB64u, verifyPq) {
+    try {
+        if (!env || typeof env.pq_sig !== 'string' || typeof pqSignerB64u !== 'string' || typeof verifyPq !== 'function') return false;
+        const bytes = env.kind === 'fanout' ? canonicalFanoutBytes(env) : canonicalDmBytes(env);
+        return await verifyPq(_b64uDec(pqSignerB64u), bytes, _b64uDec(env.pq_sig)) === true;
+    } catch { return false; }
+}
+function _b64uDec(s) { return _b64dec(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); }
 
 // True iff env.sig is a valid signature by env.signer over the canonical bytes.
 // Never throws. Does NOT decide authorization (whether env.signer may speak for

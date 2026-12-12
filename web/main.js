@@ -4,7 +4,7 @@ import { createHistorySettings } from './history-settings.js';
 import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
-    ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
+    ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
     e2eScopedKey,
 } from './e2e.js';
 import { podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
@@ -37,7 +37,8 @@ import { podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetCont
          podSetLongChatSigner, podReadChatDayAt, podRegisterRoomChat,
          podReadJoinedRooms, podWriteJoinedRooms, podReadJoinedRoomsVersion, podWriteJoinedRoomsVersion, podReadRoomMembersAt, podDeleteOwnedRoom,
          podWriteChatMessageAtResult } from './pod.js';
-import { signDm, verifyDmSig, signFanout, verifyFanoutSig } from './dmsig.js';
+import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig } from './dmsig.js';
+import { mldsaVerify } from './pq-sign.js';
 import { verifyDeviceCert } from './device-cert.js';
 import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount } from './podqueue.js';
 import { createPodHealth } from './podhealth.js';
@@ -674,6 +675,17 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
         let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null;
+        // Signers whose identity document published an ML-DSA key; sticky, per account.
+        const _pqSignerRecord = {
+            read() { try { return JSON.parse(localStorage.getItem(e2eScopedKey('proxion_pq_signers_v1')) || '{}') || {}; } catch { return {}; } },
+            get(did) { const value = this.read()[did]; return typeof value === 'string' ? value : null; },
+            set(did, key) {
+                const all = this.read();
+                if (all[did] === key) return;
+                all[did] = key;
+                try { localStorage.setItem(e2eScopedKey('proxion_pq_signers_v1'), JSON.stringify(all)); } catch { /* Memory only. */ }
+            },
+        };
         // File-transfer route (Settings > Calls): direct, direct then own relay, or own relay only.
         const _fileTransferIce = () => {
             let relay = null;
@@ -1744,8 +1756,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 signEnvelope: async (env) => {
                     if (!_identityPrivKey || !clientDid) return null;
                     return env && env.kind === 'fanout'
-                        ? signFanout(env, _identityPrivKey, clientDid)
-                        : signDm(env, _identityPrivKey, clientDid);
+                        ? signFanout(env, _identityPrivKey, clientDid, { pqSign: pqSignBytes })
+                        : signDm(env, _identityPrivKey, clientDid, { pqSign: pqSignBytes });
                 },
                 verifyDmSig, verifyFanoutSig, verifyDeviceCert,
                 e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession },
@@ -10104,8 +10116,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         signEnvelope: async (env) => {
                             if (!_identityPrivKey || !clientDid) return null;
                             const s = env && env.kind === 'fanout'
-                                ? await signFanout(env, _identityPrivKey, clientDid)
-                                : await signDm(env, _identityPrivKey, clientDid);
+                                ? await signFanout(env, _identityPrivKey, clientDid, { pqSign: pqSignBytes })
+                                : await signDm(env, _identityPrivKey, clientDid, { pqSign: pqSignBytes });
                             if (s && _delegationCert) s.cert = _delegationCert;
                             return s;
                         },
@@ -10117,6 +10129,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         verifySender: createSenderVerifier({
                             verifyDmSig, verifyFanoutSig, verifyDeviceCert,
                             fetchSigner: (root) => podFetchPeerSigner(root),
+                            verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsaVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
+                            pqSigners: _pqSignerRecord,
                         }),
                         // A first-contact drop we could not verify: show that it
                         // arrived, without its content, in the claimed sender's thread.
@@ -10356,7 +10370,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // verify our DMs really came from us.
                     _refreshDirectFileCapability = () => {
                         if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFileProtocolEnabled && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
-                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, directFileStreamVersion: 1, directFilePqVersion: 1 }).catch(() => {});
+                            directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, directFileStreamVersion: 1, directFilePqVersion: 1,
+                            pqSigner: myPqSignerPubB64u() }).catch(() => {});
                     };
                     _refreshDirectFileCapability();
                     _podDmEngine = webDm;

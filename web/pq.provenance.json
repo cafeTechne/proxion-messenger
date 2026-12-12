@@ -2,8 +2,8 @@
   "schema": 1,
   "esbuild": "0.28.2",
   "lock_sha256": "3a6dc98a8bd3796f33666630de0452e02e4056c3d273f9cbfc75697076e448c3",
-  "entry_sha256": "4622d54e1eb5b172d546e443646ffaae2412f001c402adc2387add1c7057dd0c",
-  "bundle_sha256": "1d5d8e209673e538590d2eb407b89a48ae74bc6dc545593c7f2421234683875d",
+  "entry_sha256": "05d83fa5f89293f1ba0184b4b10435eadc96aad0ca444caa377df79b62e82041",
+  "bundle_sha256": "a05be0d13b7b7837ebb6b37996d0092f79409d2f111ea84c9b7e6f1c8439984a",
   "inputs": {
     "node_modules/@noble/curves/abstract/curve.js": "5061fc109b9f6a6404640f8b4b4cc825cc8141cdd9c4f8b342e09ecaf2fdfb81",
     "node_modules/@noble/curves/abstract/der.js": "473cc43b469e47e8007edfa9be7b8cb5c60d6c9fd75f18cc9d4bdb762abd9ca1",
@@ -26,8 +26,9 @@
     "node_modules/@noble/hashes/sha3.js": "4fee58dd8212a539ab9693c99b59fe2fe776664d9cfcbfe850742b07937d6877",
     "node_modules/@noble/hashes/utils.js": "5b3845842f4fb7c85cf33eb1071ed1d8db73a7405a72e17223c1d74b6e78f212",
     "node_modules/@noble/post-quantum/hybrid.js": "9715e8648d720a19ccd2b63c8f14acbbf4767d98a8cdab7560f5baf2125e7596",
+    "node_modules/@noble/post-quantum/ml-dsa.js": "90239533002e5603c63e7cc8edbccbc10ee3ae4ac34bd51914ca925875c82c9f",
     "node_modules/@noble/post-quantum/ml-kem.js": "b82401f044fa44e4aaf60e912b105bd9246ab2f65cfd5abe1a0c6242be793760",
     "node_modules/@noble/post-quantum/utils.js": "7a95148b589210a334647d28f34a91326e35f9afe1b40ef772ab88fb6da48935",
-    "vendor-src/pq.js": "4622d54e1eb5b172d546e443646ffaae2412f001c402adc2387add1c7057dd0c"
+    "vendor-src/pq.js": "05d83fa5f89293f1ba0184b4b10435eadc96aad0ca444caa377df79b62e82041"
   }
 }

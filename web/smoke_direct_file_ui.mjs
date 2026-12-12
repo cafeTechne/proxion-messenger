@@ -725,13 +725,14 @@ try {
     // handshake, both sessions began with it, and file frames went through the sealed layer.
     assert.ok(drops.some(write => { const envelope = JSON.parse(write.body); return typeof (envelope.kem ?? envelope.payload?.kem) === 'string'; }), 'No DM envelope carried the post-quantum handshake');
     assert.ok(drops.some(write => { const envelope = JSON.parse(write.body); return typeof (envelope.pq_ct ?? envelope.payload?.pq_ct) === 'string'; }), 'No DM envelope carried a post-quantum ratchet step');
+    assert.ok(drops.every(write => typeof JSON.parse(write.body).pq_sig === 'string'), 'A DM envelope lacked its ML-DSA signature');
     for (const [page, peer] of [[a, bob.webId], [b, alice.webId]]) {
         assert.equal(await page.evaluate(async peer => (await import('./e2e.js')).ratchetSessionQuantumSafe(peer), peer), true, 'DM session did not begin with the post-quantum handshake');
     }
     assert.ok((await a.evaluate(() => window.sealedFrames || 0)) + (await b.evaluate(() => window.sealedFrames || 0)) > 0, 'No sealed file frames since the last reload');
     assert.deepEqual(errors, []);
     console.log(`✓ ${drops.length} bounded signed/encrypted pod controls, no attachment resource writes, no control bubbles and no uncaught page errors`);
-    console.log('✓ DM sessions began with the X-Wing handshake, took post-quantum ratchet steps, and file frames travelled through the sealed post-quantum layer');
+    console.log('✓ DM sessions began with the X-Wing handshake, took post-quantum ratchet steps, every envelope carried an ML-DSA signature, and file frames travelled through the sealed post-quantum layer');
     console.log('DIRECT FILE UI JOURNEY PASSED: unconfigured production-default browser DM route; no legacy media fixture');
 } catch (error) {
     console.error(`✗ ${step}:`, error);

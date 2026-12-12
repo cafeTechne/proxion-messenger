@@ -12,6 +12,7 @@ import { solidSession, podStorageRoot, authContext } from './auth.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { podPublishIdentityAcl } from './pod.js';
 import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
+import { MLDSA65, mldsaKeyPair, mldsaSign } from './pq-sign.js';
 
 export class E2EDecryptError extends Error {
     constructor(msg) { super(msg); this.name = 'E2EDecryptError'; }
@@ -39,7 +40,7 @@ let _myPubB64u   = null;  // base64url-encoded 32-byte X25519 public key
 let _stateEncKey = null;  // CryptoKey AES-256-GCM (for encrypting ratchet state)
 // Post-quantum DM handshake (X-Wing): this device's static key. The seed is kept
 // in IndexedDB encrypted under the state key; null when that store is unusable.
-let _myXwingSeed = null, _myXwingPubB64u = null;
+let _myXwingSeed = null, _myXwingPubB64u = null, _myMldsa = null;
 let _initDone    = false;
 let _initPromise = null;
 const _stateCache = {};   // peerId -> state (in-memory, cleared on reset)
@@ -58,7 +59,7 @@ function _syncRuntime() {
     const context = authContext();
     if (_runtimeOwner !== context.webId) {
         _runtimeOwner = context.webId;
-        _myPrivKey = _myPubB64u = _stateEncKey = null; _myXwingSeed = _myXwingPubB64u = null;
+        _myPrivKey = _myPubB64u = _stateEncKey = null; _myXwingSeed = _myXwingPubB64u = null; _myMldsa = null;
         _initDone = false; e2eSupported = false;
         for (const key in _stateCache) delete _stateCache[key];
     }
@@ -443,10 +444,9 @@ async function _doInit(context) {
     _publishPubToPod(context).catch(() => {});
 }
 
-// The X-Wing seed record is created once per device, atomically like the X25519
-// identity, and stored encrypted under the state key.
-async function _loadXwing(keyId, context) {
-    const recKey = keyId + '::xwing';
+// Post-quantum seeds (X-Wing, ML-DSA) are created once per device, atomically
+// like the X25519 identity, and stored encrypted under the state key.
+async function _loadSealedSeed(recKey, length, context) {
     const sealed = async seed => {
         const iv = crypto.getRandomValues(new Uint8Array(12));
         return { v: 1, iv: b64uEnc(iv), ct: b64uEnc(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, _stateEncKey, seed))) };
@@ -454,7 +454,7 @@ async function _loadXwing(keyId, context) {
     let record = await _idbGetKeys(recKey);
     context.assert();
     if (!record) {
-        const candidate = await sealed(crypto.getRandomValues(new Uint8Array(XWING.seed)));
+        const candidate = await sealed(crypto.getRandomValues(new Uint8Array(length)));
         const db = await _openKeyDb();
         context.assert();
         record = await new Promise((resolve, reject) => {
@@ -469,8 +469,25 @@ async function _loadXwing(keyId, context) {
     }
     const seed = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(record.iv) }, _stateEncKey, b64uDec(record.ct)));
     context.assert();
+    return seed;
+}
+async function _loadXwing(keyId, context) {
+    const seed = await _loadSealedSeed(keyId + '::xwing', XWING.seed, context);
     _myXwingSeed = seed;
     _myXwingPubB64u = b64uEnc(xwingKeyPair(seed).publicKey);
+    try {
+        const { secretKey, publicKey } = mldsaKeyPair(await _loadSealedSeed(keyId + '::mldsa', MLDSA65.seed, context));
+        _myMldsa = { secretKey, pub: b64uEnc(publicKey) };
+    } catch (err) { if (err instanceof E2EContextError) throw err; _myMldsa = null; }
+}
+
+// ML-DSA-65 signatures next to Ed25519 on this device's DM envelopes.
+export const DM_SIGNATURE_CONTEXT = 'proxion-dm-envelope-v1';
+export function myPqSignerPubB64u() { _syncRuntime(); return _myMldsa?.pub || null; }
+/** An ML-DSA-65 signature (base64url) over `bytes`, or null without a key. */
+export function pqSignBytes(bytes) {
+    _syncRuntime();
+    return _myMldsa ? b64uEnc(mldsaSign(_myMldsa.secretKey, bytes, DM_SIGNATURE_CONTEXT)) : null;
 }
 
 async function _publishPubToPod(context) {
@@ -1327,7 +1344,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
 // ── Test utility (not for production use) ────────────────────────────────────
 
 export function _resetForTesting() {
-    _myXwingSeed = _myXwingPubB64u = null;
+    _myXwingSeed = _myXwingPubB64u = null; _myMldsa = null;
     _runtimeOwner = undefined; _runtimeEpoch = null; _runtimeGeneration++;
     _activityCheck = () => true; _wasActive = true;
     _myPrivKey = null;

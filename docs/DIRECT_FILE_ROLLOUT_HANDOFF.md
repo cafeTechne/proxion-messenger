@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v435`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v436`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -382,11 +382,21 @@ ten are done. One line per finished round:
   commit): room lease controls failed validation when the clock ticked between
   computing a lease's end and stamping it (`smoke_room_share` caught it once).
 
+- 587, hybrid signatures: pod DM envelopes carry an ML-DSA-65 `pq_sig` next to
+  Ed25519; devices publish `pq_signer` in their signer document, and a signer
+  that has published one can never be accepted without a valid `pq_sig` again.
+  Both implementations pass the NIST ML-DSA-65 vectors and verify each other.
+  Signing is deterministic (FIPS 204's variant): `smoke_direct_file_dm` caught
+  that randomized ML-DSA broke the exact-envelope retry after a lost
+  acknowledgement; with deterministic signing the retry is byte-identical again.
+  Round 586 (room offer privacy) waits on the room end-to-end encryption
+  decision recorded in the plan.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 586 (room offer privacy and unlinkable digests; decision entries first).
+each round rather than replaced. Next: round 588 (desktop DM direct transfer). Round 586 waits on the user's room end-to-end encryption decision.
 
 ## Commands and local tools
 

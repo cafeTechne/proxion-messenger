@@ -80,13 +80,22 @@ function _verifyStatus(v) {
 // testable without a pod: verifyDmSig/verifyFanoutSig (dmsig.js), fetchSigner
 // (pod.js podFetchPeerSigner, null when unreachable), verifyDeviceCert
 // (device-cert.js).
-export function createSenderVerifier({ verifyDmSig, verifyFanoutSig, fetchSigner, verifyDeviceCert }) {
+// `verifyPqSig(env, pqSignerB64u)` checks the ML-DSA-65 `pq_sig`. Once a signer's
+// identity document has published a post-quantum key (`pq_signer`), every later
+// envelope from that signer must carry a valid `pq_sig`; the record is sticky
+// (`pqSigners`), so a suppressed or stale identity fetch cannot downgrade it.
+export function createSenderVerifier({ verifyDmSig, verifyFanoutSig, fetchSigner, verifyDeviceCert, verifyPqSig = null, pqSigners = null }) {
     return async function verifySender(env) {
         if (!env || !env.from_webid || !env.signer || !env.sig) return 'rejected';
         const sigOk = env.kind === 'fanout' ? await verifyFanoutSig(env) : await verifyDmSig(env);
         if (!sigOk) return 'rejected';
         const iddoc = await fetchSigner(peerPodRootFromWebId(env.from_webid));
         if (!iddoc) return 'unavailable';
+        if (verifyPqSig && env.signer === iddoc.signer) {
+            const pqKey = typeof iddoc.pq_signer === 'string' ? iddoc.pq_signer : pqSigners?.get(env.signer) || null;
+            if (typeof iddoc.pq_signer === 'string') pqSigners?.set(env.signer, iddoc.pq_signer);
+            if (pqKey && !await verifyPqSig(env, pqKey)) return 'rejected';
+        }
         if (env.signer === iddoc.signer) return 'verified';
         if (iddoc.account_did && env.cert && verifyDeviceCert) {
             const acct = await verifyDeviceCert(env.cert, { expectedAccountDid: iddoc.account_did, expectedDeviceDid: env.signer });

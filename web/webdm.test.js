@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { createWebDm, peerPodRootFromWebId, envelopeFromDmPayload, isDmPeerWebId } from './webdm.js';
+import { createWebDm, peerPodRootFromWebId, envelopeFromDmPayload, isDmPeerWebId, createSenderVerifier } from './webdm.js';
 
 describe('peerPodRootFromWebId', () => {
     it('derives the pod root from a CSS-style WebID', () => {
@@ -563,5 +563,29 @@ describe('silent watcher reconciliation', () => {
         const reads = h.pod.podReadDmDrops.mock.calls.length; actor = 'bob'; generation++;
         await ticks[0](); expect(h.pod.podReadDmDrops).toHaveBeenCalledTimes(reads); expect(clearTimer).toHaveBeenCalledWith(123);
         h.dm.stop();
+    });
+});
+
+describe('sender verification with post-quantum signatures', () => {
+    const env = { from_webid: 'https://pod.example/bob/profile/card#me', signer: 'did:key:zBob', sig: 's', pq_sig: 'p' };
+    const base = { verifyDmSig: async () => true, verifyFanoutSig: async () => true };
+    it('requires a valid pq_sig once the identity document publishes a key, and remembers it', async () => {
+        const remembered = new Map();
+        let iddoc = { signer: 'did:key:zBob', pq_signer: 'KEY' };
+        let pqOk = true;
+        const verify = createSenderVerifier({ ...base, fetchSigner: async () => iddoc, verifyPqSig: async (_env, key) => key === 'KEY' && pqOk, pqSigners: remembered });
+        expect(await verify(env)).toBe('verified');
+        pqOk = false;
+        expect(await verify(env)).toBe('rejected');
+        pqOk = true;
+        iddoc = { signer: 'did:key:zBob' }; // a later fetch omits the key: still required
+        expect(await verify(env)).toBe('verified'); // the remembered key is still checked
+        expect(remembered.get('did:key:zBob')).toBe('KEY');
+        const strict = createSenderVerifier({ ...base, fetchSigner: async () => iddoc, verifyPqSig: async (e, key) => !!e.pq_sig && key === 'KEY', pqSigners: remembered });
+        expect(await strict({ ...env, pq_sig: undefined })).toBe('rejected');
+    });
+    it('accepts classical-only signers that never published a key', async () => {
+        const verify = createSenderVerifier({ ...base, fetchSigner: async () => ({ signer: 'did:key:zBob' }), verifyPqSig: async () => false, pqSigners: new Map() });
+        expect(await verify(env)).toBe('verified');
     });
 });
