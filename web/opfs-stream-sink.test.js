@@ -121,3 +121,41 @@ describe('R566 in-place OPFS stream sink', () => {
         expect(await sweepOrphanStreamFiles({ call: empty, knownTransferIds: async () => { throw Error('not needed when OPFS holds no stream files'); } })).toEqual({ removed: [] });
     });
 });
+
+describe('neutral stream file names', () => {
+    const offer = { transferId: '12345678-1234-4234-8234-123456789abc', file: { name: 'tax return 2026.pdf' } };
+    function root(names, { canMove = true } = {}) {
+        const files = new Map(names.map(name => [name, {}]));
+        return {
+            files,
+            async getFileHandle(name) {
+                if (!files.has(name)) throw Object.assign(Error('missing'), { name: 'NotFoundError' });
+                return { kind: 'file', ...(canMove ? { move: async to => { files.set(to, files.get(name)); files.delete(name); } } : {}) };
+            },
+            async removeEntry(name) { if (!files.delete(name)) throw Object.assign(Error('missing'), { name: 'NotFoundError' }); },
+            async *entries() { for (const name of [...files.keys()]) yield [name, { kind: 'file' }]; },
+        };
+    }
+    it('names new files by transfer id and renames old ones in place', async () => {
+        const { resolveStreamFileName, streamFileTransferId } = await import('./opfs-stream-sink.js');
+        const fresh = root([]);
+        expect(await resolveStreamFileName(offer, { getRoot: async () => fresh })).toBe(offer.transferId);
+        const old = root([`${offer.transferId}-tax return 2026.pdf`]);
+        expect(await resolveStreamFileName(offer, { getRoot: async () => old })).toBe(offer.transferId);
+        expect([...old.files.keys()]).toEqual([offer.transferId]);
+        const stuck = root([`${offer.transferId}-tax return 2026.pdf`], { canMove: false });
+        expect(await resolveStreamFileName(offer, { getRoot: async () => stuck })).toBe(`${offer.transferId}-tax return 2026.pdf`);
+        expect(streamFileTransferId(offer.transferId)).toBe(offer.transferId);
+        expect(streamFileTransferId(`${offer.transferId}-x.zip`)).toBe(offer.transferId);
+        expect(streamFileTransferId('notes.txt')).toBeNull();
+    });
+    it('removes either form, and a reset wipes only stream files', async () => {
+        const { removeStreamFile, removeAllStreamFiles } = await import('./opfs-stream-sink.js');
+        const dir = root([offer.transferId, `${offer.transferId}-tax return 2026.pdf`, 'other-app-data.bin']);
+        await removeStreamFile(offer, { getRoot: async () => dir });
+        expect([...dir.files.keys()]).toEqual(['other-app-data.bin']);
+        const many = root(['aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb-holiday.jpg', 'other-app-data.bin']);
+        expect(await removeAllStreamFiles({ getRoot: async () => many })).toBe(true);
+        expect([...many.files.keys()]).toEqual(['other-app-data.bin']);
+    });
+});

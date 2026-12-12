@@ -1,3 +1,5 @@
+import { removeAllStreamFiles } from './opfs-stream-sink.js';
+
 // Reset ownership is deliberately narrower than the origin. Several apps can
 // share a Pages host; their preferences, OIDC sessions and databases survive.
 const LEGACY_KEYS = new Set(['soundEnabled', 'desktopNotifEnabled', 'dmHistoryEnabled', 'notifAskedInContext']);
@@ -62,7 +64,7 @@ function clearDatabase(api, name) {
 // All Proxion accounts on this browser, never all applications on the origin.
 // Capture accountNames before signing out. Without enumeration we can clear
 // known/current names, but cannot certify older account stores were removed.
-export async function resetLocalData({ local, session, databases, accountNames = [] } = {}) {
+export async function resetLocalData({ local, session, databases, accountNames = [], removeStreamFiles = removeAllStreamFiles } = {}) {
     let complete = true;
     try { local ??= globalThis.localStorage; } catch { complete = false; }
     try { session ??= globalThis.sessionStorage; } catch { complete = false; }
@@ -74,5 +76,8 @@ export async function resetLocalData({ local, session, databases, accountNames =
         else names = (await databases.databases()).map(db => db.name).filter(ownsLocalDatabase);
     } catch { complete = false; }
     const results = await Promise.all([...new Set(names)].map(name => clearDatabase(databases, name)));
-    return complete && localCleared && sessionCleared && results.every(Boolean);
+    // Received large files live in the origin private file system, not IndexedDB.
+    let filesCleared = true;
+    try { filesCleared = await removeStreamFiles(); } catch { filesCleared = false; }
+    return complete && localCleared && sessionCleared && filesCleared && results.every(Boolean);
 }

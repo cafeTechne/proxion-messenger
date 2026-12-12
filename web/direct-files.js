@@ -3,6 +3,7 @@
 import { directFilePrincipal, directFileControl, directFileConversation, directFileScope, directFileManifest, directStreamManifest,
     sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
 import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink, checkStoredStreamFile } from './direct-file-stream.js';
+import { resolveStreamFileName, removeStreamFile } from './opfs-stream-sink.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
 import { createDirectFileSession } from './direct-file-session.js';
 import { verifyDirectFile } from './direct-file-frames.js';
@@ -22,8 +23,8 @@ const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, resto
 export function createDirectFiles({ getContext, store, transport, resolvePeer: resolvePeerRaw, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
     openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession,
-    checkStoredStream = offer => checkStoredStreamFile(offer.transferId + '-' + offer.file.name, offer.file.size),
-    removeStoredStream = async offer => { const dir = await globalThis.navigator?.storage?.getDirectory?.(); await dir?.removeEntry?.(offer.transferId + '-' + offer.file.name); },
+    checkStoredStream = async offer => checkStoredStreamFile(await resolveStreamFileName(offer), offer.file.size),
+    removeStoredStream = offer => removeStreamFile(offer),
     pqPeers = defaultPqPeers }) {
     // Every signer lookup records whether that device seals file channels.
     const resolvePeer = async peerWebId => {
@@ -121,7 +122,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     // possible, so resume, Download, removal and the orphan sweep all find it.
     // A save-location picker would split the file across two places.
     function defaultOpenStreamSink({ offer, startOffset }) {
-        return createStreamSink({ fileName: offer.transferId + '-' + offer.file.name, startOffset, expectedSize: offer.file.size });
+        return resolveStreamFileName(offer).then(fileName => createStreamSink({ fileName, startOffset, expectedSize: offer.file.size }));
     }
     function installSession(entry, resume = null, active = () => true) {
         const current = () => validEntry(entry) && getContext()?.historyEnabled === true && active();
@@ -525,7 +526,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             if (mem?.source) return { blob: mem.source, file: entry.offer.file, current };
             try {
                 const dir = await globalThis.navigator?.storage?.getDirectory?.();
-                const handle = dir && await dir.getFileHandle(id + '-' + entry.offer.file.name);
+                const handle = dir && await dir.getFileHandle(await resolveStreamFileName(entry.offer));
                 const diskFile = handle && await handle.getFile();
                 if (diskFile && current() && diskFile.size === entry.offer.file.size) {
                     entry.sourceAvailable = true;
@@ -566,7 +567,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
                 await store.streams?.drop({ offer: entry.offer, self: entry.ctx.self, current });
                 try {
                     const dir = await globalThis.navigator?.storage?.getDirectory?.();
-                    await dir?.removeEntry?.(id + '-' + entry.offer.file.name);
+                    if (dir) await removeStoredStream(entry.offer);
                 } catch { /* Best-effort OPFS partial file cleanup. */ }
             } else {
                 await store.checkpoints.drop({ offer: entry.offer, self: entry.ctx.self, sessionId: entry.state.sessionId, current });
@@ -587,7 +588,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
                 // The OPFS file is the only copy; remove it and its saved marker.
                 try {
                     const dir = await globalThis.navigator?.storage?.getDirectory?.();
-                    await dir?.removeEntry?.(id + '-' + entry.offer.file.name);
+                    if (dir) await removeStoredStream(entry.offer);
                 } catch (error) { if (error?.name !== 'NotFoundError') throw error; }
                 await store.streams?.drop({ offer: entry.offer, self: entry.ctx.self, current });
                 if (!current()) return { ok: false, reason: 'context_changed' };

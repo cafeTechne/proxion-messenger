@@ -5,9 +5,61 @@
 // page reload loses nothing that was verified.
 
 const NAME = /^[^/\\\0]{1,255}$/;
-// Stream files are named `<transferId>-<file name>` (createDiskStreamSink).
-const STREAM_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})-./i;
+// Stream files are named by transfer ID alone, so a listing of this origin's
+// storage does not show what was received. Files from before December 12, 2026
+// are `<transferId>-<file name>`; both forms are recognised, and the old form
+// is renamed in place where the browser can move files.
+const STREAM_FILE = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:-.+)?$/i;
 export const streamFileTransferId = name => STREAM_FILE.exec(name)?.[1]?.toLowerCase() || null;
+export const streamFileName = offer => offer.transferId;
+export const legacyStreamFileName = offer => `${offer.transferId}-${offer.file.name}`;
+const defaultRoot = () => globalThis.navigator?.storage?.getDirectory?.();
+const notFound = error => error?.name === 'NotFoundError' || error?.name === 'TypeError';
+
+/**
+ * The OPFS name to use for an offer's stream file: the neutral name, unless a
+ * file under the old name exists and cannot be renamed, in which case the old
+ * name (so a partial download still resumes).
+ */
+export async function resolveStreamFileName(offer, { getRoot = defaultRoot } = {}) {
+    const neutral = streamFileName(offer), legacy = legacyStreamFileName(offer);
+    const root = await getRoot();
+    if (!root) return neutral;
+    try { await root.getFileHandle(neutral); return neutral; } catch (error) { if (!notFound(error)) return neutral; }
+    let old;
+    try { old = await root.getFileHandle(legacy); } catch { return neutral; }
+    if (typeof old.move === 'function') {
+        try { await old.move(neutral); return neutral; } catch { /* In use or unsupported: keep the old name. */ }
+    }
+    return legacy;
+}
+
+/** Removes an offer's stream file under either name. */
+export async function removeStreamFile(offer, { getRoot = defaultRoot } = {}) {
+    const root = await getRoot();
+    if (!root) return;
+    for (const name of [streamFileName(offer), legacyStreamFileName(offer)]) {
+        try { await root.removeEntry(name); } catch (error) { if (!notFound(error)) throw error; }
+    }
+}
+
+/**
+ * Deletes every Proxion stream file in this origin's private storage (other
+ * names are left alone). Returns false when a file could not be removed, for
+ * instance while another tab is still writing it.
+ */
+export async function removeAllStreamFiles({ getRoot = defaultRoot } = {}) {
+    let root;
+    try { root = await getRoot(); } catch { return false; }
+    if (!root || typeof root.entries !== 'function') return true;
+    const names = [];
+    for await (const [name, entry] of root.entries()) if (entry.kind === 'file' && streamFileTransferId(name)) names.push(name);
+    let complete = true;
+    for (const name of names) {
+        try { await root.removeEntry(name); } catch (error) { if (!notFound(error)) complete = false; }
+    }
+    return complete;
+}
 const MAX_READ = 4 * 1024 * 1024;
 const unavailable = cause => Object.assign(Error('In-place stream storage unavailable'), { code: 'stream_sink_unavailable', cause });
 

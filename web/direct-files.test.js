@@ -606,8 +606,8 @@ describe('application direct-file ownership', () => {
             await open({ offer: value, startOffset: 2 * 1024 * 1024 });
             expect(picker).not.toHaveBeenCalled();
             expect(opened).toEqual([
-                { fileName: `${value.transferId}-big.zip`, startOffset: 0, expectedSize: 3 * 1024 * 1024 },
-                { fileName: `${value.transferId}-big.zip`, startOffset: 2 * 1024 * 1024, expectedSize: 3 * 1024 * 1024 },
+                { fileName: value.transferId, startOffset: 0, expectedSize: 3 * 1024 * 1024 },
+                { fileName: value.transferId, startOffset: 2 * 1024 * 1024, expectedSize: 3 * 1024 * 1024 },
             ]);
         } finally { vi.unstubAllGlobals(); }
     });

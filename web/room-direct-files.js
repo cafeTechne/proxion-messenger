@@ -19,6 +19,7 @@ import {
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
 } from './connectivity.js';
 import { wrapPqChannel, pqProtocol, PQ_PROTOCOL_SUFFIX } from './pq-channel.js';
+import { resolveStreamFileName, removeStreamFile } from './opfs-stream-sink.js';
 import {
     roomDirectFileControl, encodeRoomDirectFileControl, decodeRoomDirectFileControl,
     authorizeRoomDirectTransfer, createRoomFanoutScheduler,
@@ -37,17 +38,17 @@ const RESUMABLE_ENDINGS = new Set(['interrupted', 'stopped', 'replaced']);
 async function defaultRemoveStoredFile(offer) {
     const dir = await globalThis.navigator?.storage?.getDirectory?.();
     if (!dir) return;
-    try { await dir.removeEntry(`${offer.transferId}-${offer.file.name}`); } catch (error) { if (error?.name !== 'NotFoundError') throw error; }
+    await removeStreamFile(offer, { getRoot: async () => dir });
 }
 
 function defaultCheckStoredFile(offer) {
-    return checkStoredStreamFile(`${offer.transferId}-${offer.file.name}`, offer.file.size);
+    return resolveStreamFileName(offer).then(name => checkStoredStreamFile(name, offer.file.size));
 }
 
 async function defaultOpenStoredFile(offer) {
     const dir = await globalThis.navigator?.storage?.getDirectory?.();
     if (!dir) return null;
-    return (await dir.getFileHandle(`${offer.transferId}-${offer.file.name}`)).getFile();
+    return (await dir.getFileHandle(await resolveStreamFileName(offer, { getRoot: async () => dir }))).getFile();
 }
 
 export function createRoomDirectFiles({
@@ -536,7 +537,7 @@ export function createRoomDirectFiles({
         try {
             sink = await (openStreamSink
                 ? openStreamSink({ offer, sessionId, startBlock: target, startOffset: target * offer.file.blockSize, cursor })
-                : createDiskStreamSink({ fileName: `${offer.transferId}-${offer.file.name}`, startOffset: target * offer.file.blockSize, expectedSize: offer.file.size }));
+                : createDiskStreamSink({ fileName: await resolveStreamFileName(offer), startOffset: target * offer.file.blockSize, expectedSize: offer.file.size }));
         } catch (err) {
             return { ok: false, reason: err?.code || 'storage_failed' };
         }

@@ -65,3 +65,15 @@ describe('scoped local reset', () => {
         expect(await resetLocalData({ local: { get length() { throw Error('denied'); } }, session, databases: new IDBFactory() })).toBe(false);
     });
 });
+
+describe('local reset and received large files', () => {
+    it('also wipes stream files from private file storage and reports a failure', async () => {
+        const { resetLocalData } = await import('./local-data.js');
+        const removeStreamFiles = vi.fn(async () => true);
+        const memory = () => { const d = new Map(); return { get length() { return d.size; }, key: i => [...d.keys()][i] ?? null, getItem: k => d.get(k) ?? null, setItem: (k, v) => d.set(k, v), removeItem: k => d.delete(k) }; };
+        const databases = { databases: async () => [], deleteDatabase: () => ({}) };
+        expect(await resetLocalData({ local: memory(), session: memory(), databases, removeStreamFiles })).toBe(true);
+        expect(removeStreamFiles).toHaveBeenCalledTimes(1);
+        expect(await resetLocalData({ local: memory(), session: memory(), databases, removeStreamFiles: async () => false })).toBe(false);
+    });
+});

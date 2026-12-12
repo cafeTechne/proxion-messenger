@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v434`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v435`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -373,11 +373,20 @@ ten are done. One line per finished round:
   HEIC/AVIF are left unchanged. `smoke_photo_metadata.mjs` (ui group) decodes
   stripped canvas-made JPEG, PNG and WebP in Chromium at the original size.
 
+- 585, seized devices: "Reset local data" now also deletes Proxion's stream
+  files from the origin private file system (it cleared IndexedDB and storage
+  only, so every received large file and partial download survived a reset);
+  other OPFS names on the origin are left alone. New stream files are named by
+  transfer ID alone; `<id>-<name>` files are renamed in place where the browser
+  supports `move()` and are still found where it does not. Also fixed (separate
+  commit): room lease controls failed validation when the clock ticked between
+  computing a lease's end and stamping it (`smoke_room_share` caught it once).
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 585 (seized devices: neutral storage names, remove all received files).
+each round rather than replaced. Next: round 586 (room offer privacy and unlinkable digests; decision entries first).
 
 ## Commands and local tools
 
