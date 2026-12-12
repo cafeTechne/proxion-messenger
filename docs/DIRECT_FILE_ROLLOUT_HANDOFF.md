@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v433`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v434`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -365,11 +365,19 @@ ten are done. One line per finished round:
   recovery sessions pick up changes for new connections (`setRoute`). The
   connection-failure text now points to the relay option.
 
+- 584, photo metadata: `photo-metadata.js` removes EXIF, XMP, IPTC-style APP
+  segments and comments from JPEG (keeping ICC colour profiles and writing back
+  a non-default orientation alone), text/EXIF/time chunks from PNG, and EXIF/XMP
+  chunks from WebP, without re-encoding. It runs before every composer send
+  route (direct, room, gateway, native) and is a Privacy setting, on by default.
+  HEIC/AVIF are left unchanged. `smoke_photo_metadata.mjs` (ui group) decodes
+  stripped canvas-made JPEG, PNG and WebP in Chromium at the original size.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 584 (photo metadata stripping).
+each round rather than replaced. Next: round 585 (seized devices: neutral storage names, remove all received files).
 
 ## Commands and local tools
 

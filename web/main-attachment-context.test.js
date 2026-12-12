@@ -18,7 +18,7 @@ function fixture() {
         dmHistoryEnabled: () => true,
         _webRoomSessionId: () => session, _conversationSupports: () => true,
         captureMediaTarget, showToast: vi.fn(), t: key => key,
-        needsDownscale: () => false, downscaleImage: vi.fn(), measureMedia: vi.fn(async () => null),
+        needsDownscale: () => false, downscaleImage: vi.fn(), _preparePhoto: async file => file, measureMedia: vi.fn(async () => null),
         secondary: { mustSeal: () => false, sealFile: vi.fn() }, inlineFileLimit: () => 2 * 1024 * 1024,
         ROOM_FILE_MB: 2, FILE_TAG_BYTES: 16, fileTransfer: { sendFileChunked: vi.fn() },
         WebSocket: { OPEN: 1 }, SEALED_FILE_NAME: 'sealed', SEALED_FILE_MIME: 'application/octet-stream',
@@ -76,6 +76,7 @@ describe('attachment destination across asynchronous preparation', () => {
         const h = fixture(); let measured;
         h.deps.measureMedia.mockImplementation(() => new Promise(resolve => { measured = resolve; }));
         const sending = h.app.sendAttachmentFile(h.file);
+        await vi.waitFor(() => expect(measured).toBeTypeOf('function'));
         h.app.setView({ type: 'local_room', id: 'second' }); measured(null); await sending;
         expect(h.readers).toHaveLength(0); expect(h.deps.sendCmd).not.toHaveBeenCalled();
     });

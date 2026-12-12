@@ -873,6 +873,8 @@
   "settings.privacy.readReceipts": "Надсилати підтвердження прочитання",
   "settings.privacy.linkPreviews": "Створювати попередній перегляд посилань",
   "settings.privacy.linkPreviewsHint": "Надсилає URL шлюзу для завантаження",
+  "settings.privacy.photoMetadata": "Видаляти місцезнаходження та дані камери з фото, які я надсилаю",
+  "settings.privacy.photoMetadataHint": "GPS-координати, модель пристрою та час зйомки видаляються з фото JPEG, PNG і WebP перед надсиланням; саме зображення не змінюється",
   "settings.privacy.dmHistory": "Зберігати історію особистих повідомлень на цьому пристрої",
   "settings.privacy.dmHistoryHint": "Зашифровані повідомлення неможливо перечитати із сервера; локальна копія дозволяє їх завантажувати",
   "settings.privacy.dmArchive": "Архівувати особисті повідомлення до мого поду",

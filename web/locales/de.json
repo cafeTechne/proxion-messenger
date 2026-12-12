@@ -796,6 +796,8 @@
   "settings.privacy.readReceipts": "Lesebestätigungen senden",
   "settings.privacy.linkPreviews": "Linkvorschauen erzeugen",
   "settings.privacy.linkPreviewsHint": "Sendet URLs zum Abrufen an das Gateway",
+  "settings.privacy.photoMetadata": "Standort- und Kameradaten aus Fotos entfernen, die ich sende",
+  "settings.privacy.photoMetadataHint": "GPS-Position, Gerätemodell und Aufnahmezeit werden vor dem Senden aus JPEG-, PNG- und WebP-Fotos entfernt; das Bild selbst bleibt unverändert",
   "settings.privacy.dmHistory": "DM-Verlauf auf diesem Gerät speichern",
   "settings.privacy.dmHistoryHint": "Verschlüsselte DMs können nicht erneut vom Server gelesen werden. Sie werden lokal gespeichert, damit sie wieder geladen werden.",
   "settings.privacy.dmArchive": "DM-Verlauf in meinem Pod archivieren",

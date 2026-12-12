@@ -89,6 +89,7 @@ import { createPodCapacityUi } from './pod-capacity-ui.js';
 import { createPodStorage } from './pod-storage.js';
 import { createForwarding } from './forwarding.js';
 import { loadFileRoute, saveFileRoute, fileTransferIce } from './file-route.js';
+import { stripPhotoMetadata } from './photo-metadata.js';
 import { createModals, canForwardExisting } from './modals.js';
 import { createProfile } from './profile.js';
 import { createEdit } from './edit.js';
@@ -7398,7 +7399,19 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         function _directFileError(reason) {
             showToast(t(directFileReasonKey(reason)), 'error');
         }
+        // Settings > Privacy: photos lose location and camera metadata before any send route.
+        const _photoMetadataStripping = () => { try { return localStorage.getItem('proxion_keep_photo_metadata') !== '1'; } catch { return true; } };
+        async function _preparePhoto(blob) {
+            if (!_photoMetadataStripping()) return blob;
+            try {
+                const { blob: clean, stripped } = await stripPhotoMetadata(blob);
+                if (!stripped) return blob;
+                return typeof File === 'function' && blob instanceof File
+                    ? new File([clean], blob.name, { type: blob.type, lastModified: blob.lastModified }) : clean;
+            } catch { return blob; }
+        }
         async function _sendBrowserRoomAttachment(blob, metadata, target) {
+            blob = await _preparePhoto(blob);
             if (transport.mode !== 'web' || _browserRoomFileMode === 'legacy') return _roomMedia.send(blob, metadata, target);
             if (_browserRoomFileMode !== 'direct') { _directFileError('file_sends_paused'); return { ok: false, reason: 'file_sends_paused' }; }
             const ctx = _roomMediaContext(target);
@@ -7406,6 +7419,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             return _browserRoomDirect.offerFile(ctx.roomId, blob, metadata, { current: ctx.current });
         }
         async function _sendBrowserDmAttachment(blob, metadata, target) {
+            blob = await _preparePhoto(blob);
             if (transport.mode !== 'web' || !_directFileProtocolEnabled) return _dmMedia.send(blob, metadata, target);
             const ctx = _dmMediaContext(target);
             if (!ctx || !_browserDirectFiles) { _directFileError('context_changed'); return { ok: false }; }
@@ -7612,6 +7626,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     showToast(t('file.reduced'));
                 } catch (_) { /* fall through to the existing size toasts */ }
             }
+            file = await _preparePhoto(file);
             if (!current()) return;
             // DM to a keyed peer: the file is encrypted end to end, which adds
             // the AES-GCM tag to what the inline cap has to hold.
@@ -8748,6 +8763,13 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     _applyFileRoute();
                     showToast(t('conn.relay.cleared'));
                 }, null, { title: t('confirm.removeRelay.title'), confirmLabel: t('confirm.removeRelay.verb'), danger: true });
+            });
+            {
+                const photoToggle = document.getElementById('settings-photo-metadata-toggle');
+                if (photoToggle) photoToggle.checked = _photoMetadataStripping();
+            }
+            attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
+                try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
             });
             attachListener('#files-route-select', 'change', (e) => {
                 try { saveFileRoute(e.target.value); } catch { e.target.value = loadFileRoute(); }

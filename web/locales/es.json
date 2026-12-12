@@ -796,6 +796,8 @@
   "settings.privacy.readReceipts": "Enviar confirmaciones de lectura",
   "settings.privacy.linkPreviews": "Generar vistas previas de enlaces",
   "settings.privacy.linkPreviewsHint": "Envía las URL al gateway para obtenerlas",
+  "settings.privacy.photoMetadata": "Quitar la ubicación y los datos de la cámara de las fotos que envío",
+  "settings.privacy.photoMetadataHint": "La posición GPS, el modelo del dispositivo y la hora de captura se eliminan de las fotos JPEG, PNG y WebP antes de enviarlas; la imagen no cambia",
   "settings.privacy.dmHistory": "Guardar el historial de mensajes directos en este dispositivo",
   "settings.privacy.dmHistoryHint": "Los mensajes directos cifrados no se pueden volver a leer desde el servidor; se guardan localmente para que se vuelvan a cargar",
   "settings.privacy.dmArchive": "Archivar el historial de mensajes directos en mi pod",

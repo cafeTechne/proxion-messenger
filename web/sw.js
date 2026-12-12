@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v433";
+const CACHE = "proxion-shell-v434";
 const SHELL = [
   "./",
   "index.html",
@@ -95,6 +95,7 @@ const SHELL = [
   "pq-channel.js",
   "pq-peers.js",
   "file-route.js",
+  "photo-metadata.js",
   "room-direct-file.js",
   "room-direct-files.js",
   "room-direct-file-io.js",

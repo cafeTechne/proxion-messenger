@@ -872,6 +872,8 @@
   "settings.privacy.readReceipts": "Send read receipts",
   "settings.privacy.linkPreviews": "Generate link previews",
   "settings.privacy.linkPreviewsHint": "Sends URLs to gateway for fetching",
+  "settings.privacy.photoMetadata": "Remove location and camera details from photos I send",
+  "settings.privacy.photoMetadataHint": "GPS position, device model and capture time are removed from JPEG, PNG and WebP photos before sending; the picture itself is unchanged",
   "settings.privacy.dmHistory": "Save DM history on this device",
   "settings.privacy.dmHistoryHint": "Encrypted DMs can't be re-read from the server; kept locally so they reload",
   "settings.privacy.dmArchive": "Archive DM history to my pod",

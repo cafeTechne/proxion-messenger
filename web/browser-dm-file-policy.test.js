@@ -121,7 +121,7 @@ describe('independent Solid room direct-transfer composer policy (R562-02)', () 
                 showToast: vi.fn(),
                 t: k => k,
                 needsDownscale: vi.fn(() => true),
-                downscaleImage: vi.fn(async f => f),
+                downscaleImage: vi.fn(async f => f), _preparePhoto: async f => f,
                 measureMedia: vi.fn(async () => null),
                 secondary: { mustSeal: () => false, sealFile: vi.fn() },
                 inlineFileLimit: () => 2 * 1024 * 1024,
