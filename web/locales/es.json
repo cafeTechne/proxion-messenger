@@ -471,6 +471,8 @@
   "tab.useHere": "Usar aquí",
   "tab.switching": "Cambiando…",
   "msg.forward": "Reenviar",
+  "msg.reshareDirect": "Compartir directamente",
+  "msg.resharedDirect": "Compartido directamente. La copia anterior sigue en el pod hasta que la quites en Ajustes > Almacenamiento.",
   "msg.loadingReply": "Cargando contexto de la respuesta…",
   "msg.forwardedFrom": "Reenviado de {name}",
   "msg.identityUnverified": "Identidad no verificada, comprueba el número de seguridad",

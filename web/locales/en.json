@@ -513,6 +513,8 @@
   "tab.useHere": "Use here",
   "tab.switching": "Switching…",
   "msg.forward": "Forward",
+  "msg.reshareDirect": "Share directly instead",
+  "msg.resharedDirect": "Shared directly. The earlier copy stays on the pod until you remove it in Settings > Storage.",
   "msg.loadingReply": "Loading reply context…",
   "msg.forwardedFrom": "Forwarded from {name}",
   "msg.identityUnverified": "Identity not verified, check safety number",

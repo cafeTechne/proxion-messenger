@@ -471,6 +471,8 @@
   "tab.useHere": "Utiliser ici",
   "tab.switching": "Changement…",
   "msg.forward": "Transférer",
+  "msg.reshareDirect": "Partager directement",
+  "msg.resharedDirect": "Partagé directement. L’ancienne copie reste sur le pod jusqu’à ce que vous la supprimiez dans Paramètres > Stockage.",
   "msg.loadingReply": "Chargement du contexte de la réponse…",
   "msg.forwardedFrom": "Transféré de {name}",
   "msg.identityUnverified": "Identité non vérifiée, vérifiez le numéro de sécurité",

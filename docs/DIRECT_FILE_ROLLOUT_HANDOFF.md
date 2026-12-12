@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v438`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v439`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -418,11 +418,19 @@ ten are done. One line per finished round:
   a step where the desktop downloads a browser member's room file, sealed.
   Round 589 (desktop source selection) is covered by the in-page picker.
 
+- 591, legacy re-share: your own older pod-stored attachments (room and DM)
+  get "Share directly instead" in the message menu. It verifies and re-sends the
+  same bytes as a direct transfer through `legacy-attachment-reshare.js`; the
+  signed message is never changed, and the pod copy stays until removed in
+  Settings > Storage. `smoke_legacy_reshare.mjs` (pod groups) uploads a real
+  legacy DM attachment, re-shares it from the menu and checks Bob receives the
+  exact bytes.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 591 (legacy re-share UI; linked devices need a decision). Round 586 waits on the user's room end-to-end encryption decision; the desktop default waits on G47.
+each round rather than replaced. Remaining work waits on decisions recorded in the plan: G44 (third-party STUN), G45 (app lock / at-rest encryption), G46 (room end-to-end encryption), G47 (desktop file default), G15 (linked devices). Engineering still open without a decision: the gateway's Python ratchet carrying the post-quantum handshake (G38), HEIC/AVIF metadata, and the release path (G26). Round 586 waits on the user's room end-to-end encryption decision; the desktop default waits on G47.
 
 ## Commands and local tools
 

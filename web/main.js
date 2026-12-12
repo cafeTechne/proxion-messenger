@@ -94,6 +94,7 @@ import { createAssetInventoryUi } from './asset-inventory-ui.js';
 import { createPodCapacityUi } from './pod-capacity-ui.js';
 import { createPodStorage } from './pod-storage.js';
 import { createForwarding } from './forwarding.js';
+import { createLegacyAttachmentReshare } from './legacy-attachment-reshare.js';
 import { loadFileRoute, saveFileRoute, fileTransferIce } from './file-route.js';
 import { stripPhotoMetadata } from './photo-metadata.js';
 import { createModals, canForwardExisting } from './modals.js';
@@ -8296,6 +8297,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (isOwn) friendButton.hidden = true;
             const isImage = _isImageAttachment(msg);
             document.getElementById('ctx-forward').style.display = _canForwardMessage(msg) ? '' : 'none';
+            document.getElementById('ctx-reshare').style.display = _canReshareLegacy(msg, isOwn) ? '' : 'none';
             document.getElementById("ctx-pin").style.display = (!_isPodRoomView(activeView) || roomCreatorOf.has(activeView.id)) ? "" : "none";
             document.getElementById("ctx-edit").style.display  = isOwn ? "" : "none";
             document.getElementById("ctx-delete").style.display = (isOwn || (_isPodRoomView(activeView) && roomCreatorOf.has(activeView.id))) ? "" : "none";
@@ -8312,6 +8314,34 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const opener = (active && active.closest && active.closest(".message")) || active;
             const target = _ctxTarget;
             openMenu(menu, { x: e.clientX, y: e.clientY, opener, onClose: () => { if (_ctxTarget === target) _ctxTarget = null; } });
+        }
+
+        // Your own attachment stored on a pod (before direct transfers): send the
+        // same verified bytes again as a direct transfer. The signed message is
+        // never changed, and the pod copy stays until removed in Storage.
+        function _canReshareLegacy(msg, isOwn) {
+            if (!isOwn || transport.mode !== 'web' || !activeView || typeof msg?.content !== 'string') return false;
+            if (_isPodRoomView(activeView)) return _browserRoomFileMode === 'direct' && !!_browserRoomDirect && msg.content.startsWith(ROOM_ASSET_PREFIX);
+            if (_isPodDmView(activeView)) return _browserDmFileMode === 'direct' && !!_browserDirectFiles && msg.content.startsWith(DM_ASSET_PREFIX);
+            return false;
+        }
+        async function _reshareLegacy(msgId) {
+            const msg = messageMap[msgId], view = { ...activeView };
+            if (!msg || !_canReshareLegacy(msg, true)) return;
+            const reshare = createLegacyAttachmentReshare({ fetch: (url, options) => solidSession.fetch(url, options), getSelfWebId: () => selfWebId });
+            const current = () => activeView?.id === view.id;
+            let result;
+            if (_isPodRoomView(view)) {
+                const container = _roomMediaContext({ view, current })?.container || null;
+                result = await reshare.reshareRoomAttachment({ roomId: view.id, container, message: { ...msg, sender_verified: true },
+                    offerDirectFile: (roomId, blob, metadata) => _browserRoomDirect.offerFile(roomId, blob, metadata, { current }), current });
+            } else {
+                const peerWebId = view.peerWebid || view.peerDid || view.id;
+                result = await reshare.reshareDmAttachment({ peerWebId, senderWebId: selfWebId, message: msg,
+                    sendDirectFile: (peer, blob, metadata, options) => _browserDirectFiles.send(peer, blob, metadata, options), current });
+            }
+            if (result?.ok) showToast(t('msg.resharedDirect'));
+            else _directFileError(result?.reason || 'unavailable');
         }
 
         function closeCtxMenu() {
@@ -8331,6 +8361,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             });
         });
 
+        document.getElementById('ctx-reshare').onclick = () => {
+            const id = _ctxTarget?.msgId;
+            closeCtxMenu();
+            if (id) _reshareLegacy(id).catch(() => _directFileError('unavailable'));
+        };
         document.getElementById('ctx-add-friend').onclick = () => {
             const webid = _ctxTarget?.fromWebid;
             closeCtxMenu();
