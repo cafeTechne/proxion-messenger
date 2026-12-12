@@ -60,7 +60,8 @@ export function createCrossRoomDirectFiles({
         if (!streamBridge) throw Object.assign(Error('Native stream sink unavailable'), { code: 'stream_sink_unavailable' });
         const customSink = await streamBridge.openSink({
             transferId: offer.transferId,
-            fileName: `${offer.transferId}-${offer.file.name}`,
+            // The gateway saves under this name and never replaces an existing file.
+            fileName: offer.file.name,
             expectedSize: offer.file.size,
         });
         return createDiskStreamSink({ customSink, expectedSize: offer.file.size });

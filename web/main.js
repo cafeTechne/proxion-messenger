@@ -70,6 +70,9 @@ import { inPlaceStreamSupported, streamStorageUsage, sweepOrphanStreamFiles } fr
 import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFiles } from './direct-files.js';
 import { createCrossModeDirectFiles } from './crossmode-direct-file.js';
+import { createCrossRoomDirectFiles } from './crossroom-direct-file.js';
+import { createRoomDirectFilePanel } from './room-direct-file-panel.js';
+import { parseRoomDirectOffer } from './room-direct-file.js';
 import { createGatewayStreamBridge } from './gateway-stream-bridge.js';
 import { browserDmFileMode, browserRoomFileMode } from './browser-dm-file-policy.mjs';
 import { DIRECT_STREAM_MAX_BYTES, streamStoragePersistedNow } from './direct-file-stream.js';
@@ -698,7 +701,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const ice = _fileTransferIce();
             _browserDirectFiles?.setRoute?.(ice);
             _browserRoomDirect?.controller?.setRoute?.(ice);
-            if (_desktopDirect) _desktopDirect.adapter.service.setRoute(ice);
+            if (_desktopDirect) { _desktopDirect.adapter.service.setRoute(ice); _desktopDirect.rooms?.controller.setRoute(ice); }
             const select = document.getElementById('files-route-select'), missing = document.getElementById('files-route-missing');
             if (select) select.value = loadFileRoute();
             if (missing) missing.hidden = !ice.relayMissing;
@@ -1618,11 +1621,27 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') === '1'; } catch { return false; } };
         function _stopDesktopDirect() {
             if (!_desktopDirect) return;
-            const { adapter, panel } = _desktopDirect;
+            const { adapter, panel, rooms, roomPanel } = _desktopDirect;
             _desktopDirect = null;
             try { adapter.stop(); } catch { /* Already stopped. */ }
-            panel?.destroy();
+            try { rooms?.stop(); } catch { /* Already stopped. */ }
+            panel?.destroy(); roomPanel?.destroy();
             if (_browserDirectFiles === adapter.service) { _browserDirectFiles = null; _browserDirectPanel = null; }
+        }
+        // A room file received inline on desktop becomes the offer message's attachment.
+        async function _commitDesktopRoomInline({ offer, blob }) {
+            const b64 = _u8ToB64(new Uint8Array(await blob.arrayBuffer()));
+            let updated = false;
+            for (const [id, msg] of Object.entries(messageMap)) {
+                if (!msg || msg.deleted || typeof msg.content !== 'string') continue;
+                const parsed = parseRoomDirectOffer(msg.content, { now: Date.now() });
+                if (!parsed || parsed.transferId !== offer.transferId) continue;
+                msg.file = { ...(msg.file || {}), data_b64: b64, unavailable: false };
+                if (offer.file.kind === 'voice') { msg.content_type = 'audio'; msg.audio_b64 = b64; msg.duration_ms = offer.file.durationMs; }
+                rendering.refreshMessage(id); updated = true;
+            }
+            if (_desktopDirect?.rooms) _desktopDirect.rooms.lastCommitted = { transferId: offer.transferId, size: blob.size, b64Length: b64.length, updated };
+            return true;
         }
         function _syncDesktopDirect(st = crossMode?.state()) {
             if (transport.mode === 'web') return;
@@ -1655,7 +1674,26 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
                 openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
             });
-            _desktopDirect = { adapter, bridge, panel };
+            // Solid rooms on desktop: offers and downloads device to device too.
+            let rooms = null, roomPanel = null;
+            if (crossRooms) {
+                rooms = createCrossRoomDirectFiles({
+                    crossMode, crossRooms, streamBridge: bridge,
+                    getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
+                    isBlocked: w => blocks.isBlocked(w),
+                    commitInlineFile: _commitDesktopRoomInline,
+                    onChange: () => _desktopDirect?.roomPanel?.refresh(),
+                    rtcConfiguration: ice.rtcConfiguration, allowRelay: ice.allowRelay,
+                });
+                roomPanel = createRoomDirectFilePanel({ service: rooms.controller,
+                    getRoomId: () => (activeView?.type === 'local_room' && crossRooms?.isPodRoom(activeView.id) ? activeView.id : null),
+                    onDownload: offer => rooms.downloadRoomOffer(offer),
+                    onError: _directFileError,
+                    confirmRemove: item => new Promise(resolve => showConfirm(t('directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                });
+                window.proxionDesktopRoomDirect = rooms;   // for smokes
+            }
+            _desktopDirect = { adapter, bridge, panel, rooms, roomPanel };
             _browserDirectFiles = adapter.service; _browserDirectPanel = panel;
             adapter.start().then(() => panel.changed()).catch(() => {});
             window.proxionDesktopDirectFiles = adapter;   // for smokes
@@ -1832,6 +1870,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 getMyPub: () => myX25519PubB64u(),
                 fetchAndCachePeerPub,
                 onStateChange: (st) => { _showCrossModeState(st); crossRooms?.onState(st); _syncDesktopDirect(st); },
+                handleRoomFileControl: signal => _desktopDirect?.rooms?.receivePeerDrop(signal),
                 // Advertises direct-file support in this device's signer document
                 // only while the desktop opt-in is on (Settings > Privacy).
                 signerCapabilities: () => _desktopDirectEnabled() && dmHistoryEnabled() && typeof RTCPeerConnection === 'function'
@@ -1872,7 +1911,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 onRoom: (rec, info) => _showPodRoom(rec, info),
                 onReset: (records) => _clearCrossRoomSession(records),
                 onRemoved: (roomId) => _handleEventAsync({ type: 'kicked_from_room', room_id: roomId }, true),
-                onMessages: (roomId, msgs, info) => _onRoomPodMessages(roomId, msgs, info),
+                onMessages: (roomId, msgs, info) => {
+                    // Room file offers reach the desktop direct-file controller too.
+                    if (_desktopDirect?.rooms) _desktopDirect.rooms.ingestRoomMessages(roomId, msgs).then(() => _desktopDirect?.roomPanel?.refresh()).catch(() => {});
+                    return _onRoomPodMessages(roomId, msgs, info);
+                },
                 onJoinStatus: (rows, retry) => _showRoomApprovalStatus(rows, retry),
                 notify: (kind, d) => {
                     if (kind === 'declined') { _clearJoinPendingBanner(d.roomId); showToast(t('join.declined')); }
@@ -6654,6 +6697,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _dmMedia?.refresh();
             _browserDirectPanel?.changed().catch(() => {});
             _browserRoomDirect?.onViewChange();
+            _desktopDirect?.roomPanel?.changed();
             const inp = document.getElementById("message-input");
             // The draft kept across signing in again goes back into its thread.
             if (_pendingDraft && inp && activeView?.id === _pendingDraft.thread) {
@@ -7481,6 +7525,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         async function _sendBrowserRoomAttachment(blob, metadata, target) {
             blob = await _preparePhoto(blob);
+            if (transport.mode !== 'web' && _desktopDirect?.rooms && _desktopDirectEnabled() && crossRooms?.isPodRoom(target.view.id)) {
+                const result = await _desktopDirect.rooms.offerRoomFile(target.view.id, blob, metadata);
+                if (!result.ok) _directFileError(result.reason);
+                return result;
+            }
             if (transport.mode !== 'web' || _browserRoomFileMode === 'legacy') return _roomMedia.send(blob, metadata, target);
             if (_browserRoomFileMode !== 'direct') { _directFileError('file_sends_paused'); return { ok: false, reason: 'file_sends_paused' }; }
             const ctx = _roomMediaContext(target);
@@ -8851,6 +8900,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             attachListener('#settings-desktop-direct-toggle', 'change', (e) => {
                 try { if (e.target.checked) localStorage.setItem('proxion_desktop_direct_files', '1'); else localStorage.removeItem('proxion_desktop_direct_files'); } catch { /* Session only. */ }
                 _syncDesktopDirect();
+                // Peers read file capabilities from the signer document: publish the change.
+                crossMode?.republishIdentity?.().catch(() => {});
             });
             attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
                 try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }

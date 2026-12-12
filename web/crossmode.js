@@ -38,6 +38,8 @@ export function createCrossMode({
     isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
     getContacts, getMyPub, fetchAndCachePeerPub, onStateChange = () => {}, getSelfId = () => getClientDid(),
     isAllowedCaller = isKnownSender, signerCapabilities = null, getControlHandlers = null,
+    // Room direct-file controls that arrive in this device's signal inbox.
+    handleRoomFileControl = null,
 }) {
     let _dm = null, _presence = null, _calls = null, _callActive = false, _startedFor = null;
     let _generation = 0, _starting = null, _startingFor = null;
@@ -164,6 +166,7 @@ export function createCrossMode({
             isBlocked,
             // Only contacts ring the desktop, as with gateway calls.
             isAllowedCaller: (w) => !!(w && isAllowedCaller(w)),
+            ...(handleRoomFileControl ? { handleRoomFileControl } : {}),
         });
         _calls.setActive(_callActive);
         await _dm.start().catch(() => {});
@@ -227,7 +230,17 @@ export function createCrossMode({
         bridge.requestInfo();
     }
 
+    // Publish this device's identity again (for instance after its advertised
+    // capabilities changed), keeping the current session.
+    async function republishIdentity() {
+        if (!_state.ready || !_state.pod_root) return false;
+        const generation = _generation;
+        try { await _publishIdentity({ webid: _state.webid, pod_root: _state.pod_root }, () => generation === _generation); return true; }
+        catch { return false; }
+    }
+
     return {
+        republishIdentity,
         handleEvent: (ev) => {
             const handled = bridge.handleEvent(ev);
             if ((ev?.type === 'pod_fetch_result' && ev.error === 'not_consumer')

@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v437`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v438`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -406,11 +406,23 @@ ten are done. One line per finished round:
   recipients and direct transfers need both devices online: the default is a
   decision for the user (plan G47).
 
+- 590, desktop rooms (same opt-in): the cross-room adapter
+  (`crossroom-direct-file.js`) starts with the DM adapter; room offers arriving
+  through cross-rooms reach it, room file controls from the signal inbox reach it
+  (`crossmode.js` now passes `handleRoomFileControl`), the room panel and the
+  composer route Solid room files device to device, and turning the opt-in on
+  republishes the desktop signer document so peers see the new capabilities. The
+  gateway pod bridge now lets a desktop read the signed member roster of a room
+  it joined (`<owner>/rooms/<id>/voice.json`, GET/HEAD only); without it every
+  room authority check failed as `not_member`. `smoke_cross_mode_rooms.mjs` adds
+  a step where the desktop downloads a browser member's room file, sealed.
+  Round 589 (desktop source selection) is covered by the in-page picker.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 589 (desktop source selection for large native files). Round 586 waits on the user's room end-to-end encryption decision; the desktop default waits on G47.
+each round rather than replaced. Next: round 591 (legacy re-share UI; linked devices need a decision). Round 586 waits on the user's room end-to-end encryption decision; the desktop default waits on G47.
 
 ## Commands and local tools
 

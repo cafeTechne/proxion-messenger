@@ -162,6 +162,9 @@ class Decision:
         return f"Decision({self.allow}, {self.reason!r}, own={self.own}, kind={self.kind!r})"
 
 
+_ROSTER_MAX_BYTES = 64 * 1024
+
+
 def _deny(reason: str) -> Decision:
     return Decision(False, reason)
 
@@ -212,6 +215,15 @@ def classify(method: str, url: str, pod_root: Optional[str], rooms=None) -> Deci
             return Decision(True, own=True, kind=kind, box=box, max_bytes=cap, url=url, room=room)
         return _deny("path_not_allowed")
     for container, room_id in (rooms or {}).items():
+        # A joined room's signed member roster lives beside the room, at
+        # <owner root>rooms/<id>/voice.json. Room direct-file transfers read it
+        # (with our credentials) to check membership; nothing else there is open.
+        suffix = f"proxion/rooms/{room_id}/"
+        if container.endswith(suffix) and _clean_url(container) is not None:
+            if url == container[: -len(suffix)] + f"rooms/{room_id}/voice.json":
+                if method not in ("GET", "HEAD"):
+                    return _deny("method_not_allowed")
+                return Decision(True, own=False, kind="room_roster", max_bytes=_ROSTER_MAX_BYTES, url=url, auth=True, room=room_id)
         if not url.startswith(container) or _clean_url(container) is None:
             continue
         rel = url[len(container):]
