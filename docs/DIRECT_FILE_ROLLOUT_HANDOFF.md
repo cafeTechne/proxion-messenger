@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v439`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v440`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -425,6 +425,14 @@ ten are done. One line per finished round:
   Settings > Storage. `smoke_legacy_reshare.mjs` (pod groups) uploads a real
   legacy DM attachment, re-shares it from the menu and checks Bob receives the
   exact bytes.
+
+- 592, post-quantum desktop DMs over pods: a desktop DM to a WebID contact
+  through the pod bridge now gets the X-Wing handshake, the post-quantum ratchet
+  step and ML-DSA envelope signatures like browser DMs: the desktop publishes
+  `xwing_pub` and `pq_signer`, its outbox requests the handshake for the
+  cross-mode route, and it verifies `pq_sig` with the same sticky record.
+  `smoke_desktop_direct_dm.mjs` asserts both sides' sessions began post-quantum.
+  Native gateway-to-gateway DMs (Python ratchet, gateway relay) remain classical.
 
 ## Exact next step
 

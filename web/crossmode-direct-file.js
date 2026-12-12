@@ -71,6 +71,8 @@ export function createCrossModeDirectFiles({
         store,
         e2e,
         dropDm: frame => crossMode.dropDm(frame),
+        // Controls travel by pod drop, which carries the post-quantum handshake.
+        pqHandshake: () => true,
         isPeerAllowed,
         resolvePeer,
         now,

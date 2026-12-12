@@ -4,7 +4,7 @@ import { createHistorySettings } from './history-settings.js';
 import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
-    ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
+    ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
     e2eScopedKey,
 } from './e2e.js';
 import { podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
@@ -1242,7 +1242,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         const _dmOutbox = createDmOutbox({
             e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
-            pqHandshake: () => transport.mode === 'web',
+            // Pod-delivered DMs carry the post-quantum fields: every web DM, and a
+            // desktop DM to a WebID contact routed through the pod bridge.
+            pqHandshake: job => transport.mode === 'web'
+                || (job?.route?.cmd === 'local_dm' && isDmPeerWebId(job.route.target_webid) && !!crossMode?.isReady()),
             getScope: _outgoingScope, getGeneration: _outgoingGeneration, isActive: () => !!clientDid && tabLock.isLeader(),
             nativeReferencesReady: job => job?.nativeControl === 'action' ? _nativeRefs.actionsAvailable() : _nativeRefs.available(),
             send: (frame, job) => {
@@ -1872,6 +1875,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 fetchAndCachePeerPub,
                 onStateChange: (st) => { _showCrossModeState(st); crossRooms?.onState(st); _syncDesktopDirect(st); },
                 handleRoomFileControl: signal => _desktopDirect?.rooms?.receivePeerDrop(signal),
+                getMyXwingPub: () => myXwingPubB64u(), getPqSignerPub: () => myPqSignerPubB64u(),
+                verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsaVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
+                pqSigners: _pqSignerRecord,
                 // Advertises direct-file support in this device's signer document
                 // only while the desktop opt-in is on (Settings > Privacy).
                 signerCapabilities: () => _desktopDirectEnabled() && dmHistoryEnabled() && typeof RTCPeerConnection === 'function'

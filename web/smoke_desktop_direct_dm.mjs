@@ -138,6 +138,15 @@ try {
     if (!got || got.length !== bytes.length || got.some((b, i) => b !== bytes[i])) throw Error('received bytes differ');
     ok('Bob received the exact bytes directly from Alice\'s desktop');
 
+    step = 'post-quantum';
+    const keyDoc = await (await fetch(alice.storageRoot + 'proxion/identity/x25519-pub.json', { cache: 'no-store' })).json().catch(() => null);
+    const signerDoc = await (await fetch(alice.storageRoot + 'proxion/identity/signer.json', { cache: 'no-store' })).json().catch(() => null);
+    if (typeof keyDoc?.xwing_pub !== 'string' || typeof signerDoc?.pq_signer !== 'string') throw Error('desktop did not publish its post-quantum keys');
+    const bobPq = await pageB.evaluate(async peer => (await import('./e2e.js')).ratchetSessionQuantumSafe(peer), alice.webId);
+    const alicePq = await pageA.evaluate(async peer => (await import('./e2e.js')).ratchetSessionQuantumSafe(peer), bob.webId);
+    if (!bobPq || !alicePq) throw Error(`DM session not post-quantum: bob=${bobPq} alice=${alicePq}`);
+    ok('the desktop publishes X-Wing and ML-DSA keys and its DM session with the browser began with the post-quantum handshake');
+
     step = 'audit';
     const leaked = podWrites.filter(w => w.body.length > 100000);
     if (leaked.length) throw Error('a pod write carried file-sized content: ' + leaked.map(w => w.url).join(', '));

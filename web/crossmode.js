@@ -40,6 +40,9 @@ export function createCrossMode({
     isAllowedCaller = isKnownSender, signerCapabilities = null, getControlHandlers = null,
     // Room direct-file controls that arrive in this device's signal inbox.
     handleRoomFileControl = null,
+    // Post-quantum identity: this device's X-Wing and ML-DSA public keys, and the
+    // ML-DSA envelope check (sticky per signer) for pod-delivered DMs.
+    getMyXwingPub = () => null, getPqSignerPub = () => null, verifyPqSig = null, pqSigners = null,
 }) {
     let _dm = null, _presence = null, _calls = null, _callActive = false, _startedFor = null;
     let _generation = 0, _starting = null, _startingFor = null;
@@ -79,12 +82,13 @@ export function createCrossMode({
         // No account did: a gateway-issued cert would let any registering socket
         // speak for the account (see docs), so the signer stands on its own.
         const extraCaps = typeof signerCapabilities === 'function' ? (signerCapabilities() || {}) : (signerCapabilities || {});
-        if (!await io.podPublishSigner(getClientDid(), null, { requirePublic: true, ...extraCaps })) throw new Error('signer publication failed');
+        const pqSigner = getPqSignerPub?.() || null;
+        if (!await io.podPublishSigner(getClientDid(), null, { requirePublic: true, ...extraCaps, ...(pqSigner ? { pqSigner } : {}) })) throw new Error('signer publication failed');
         if (!current()) throw new Error('session changed');
         const url = info.pod_root + X25519_PUB_PATH;
         const res = await bridge.fetch(url, {
             method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ version: 1, pub }),
+            body: JSON.stringify({ version: 1, pub, ...(getMyXwingPub?.() ? { xwing_pub: getMyXwingPub() } : {}) }),
         }).catch(() => null);
         if (!current()) throw new Error('session changed');
         if (!res?.ok || !await io.podPublishIdentityAcl(url)) throw new Error('encryption key publication failed');
@@ -145,6 +149,7 @@ export function createCrossMode({
             verifySender: createSenderVerifier({
                 verifyDmSig, verifyFanoutSig, verifyDeviceCert,
                 fetchSigner: (root) => bridge.io.podFetchPeerSigner(root),
+                verifyPqSig, pqSigners,
             }),
             isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
             strictSender: true,
