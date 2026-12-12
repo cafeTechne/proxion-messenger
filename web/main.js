@@ -88,6 +88,7 @@ import { createAssetInventoryUi } from './asset-inventory-ui.js';
 import { createPodCapacityUi } from './pod-capacity-ui.js';
 import { createPodStorage } from './pod-storage.js';
 import { createForwarding } from './forwarding.js';
+import { loadFileRoute, saveFileRoute, fileTransferIce } from './file-route.js';
 import { createModals, canForwardExisting } from './modals.js';
 import { createProfile } from './profile.js';
 import { createEdit } from './edit.js';
@@ -672,6 +673,20 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
         let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null;
+        // File-transfer route (Settings > Calls): direct, direct then own relay, or own relay only.
+        const _fileTransferIce = () => {
+            let relay = null;
+            try { relay = JSON.parse(localStorage.getItem('proxion_user_relay') || 'null'); } catch { relay = null; }
+            return fileTransferIce(loadFileRoute(), relay);
+        };
+        const _applyFileRoute = () => {
+            const ice = _fileTransferIce();
+            _browserDirectFiles?.setRoute?.(ice);
+            _browserRoomDirect?.controller?.setRoute?.(ice);
+            const select = document.getElementById('files-route-select'), missing = document.getElementById('files-route-missing');
+            if (select) select.value = loadFileRoute();
+            if (missing) missing.hidden = !ice.relayMissing;
+        };
         const _browserDmFileMode = browserDmFileMode(document);
         const _browserRoomFileMode = browserRoomFileMode(document);
         const _directFileProtocolEnabled = _browserDmFileMode !== 'legacy';
@@ -8718,6 +8733,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 try {
                     localStorage.setItem('proxion_user_relay', JSON.stringify({ url, username, password }));
                     voice.state._turnIceServer = null;   // re-resolve on next call
+                    _applyFileRoute();
                     showToast(t('conn.relay.saved'));
                 } catch (_) {}
             });
@@ -8729,9 +8745,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     });
                     setFieldError(document.getElementById('calls-relay-url'), '');
                     voice.state._turnIceServer = null;
+                    _applyFileRoute();
                     showToast(t('conn.relay.cleared'));
                 }, null, { title: t('confirm.removeRelay.title'), confirmLabel: t('confirm.removeRelay.verb'), danger: true });
             });
+            attachListener('#files-route-select', 'change', (e) => {
+                try { saveFileRoute(e.target.value); } catch { e.target.value = loadFileRoute(); }
+                _applyFileRoute();
+            });
+            _applyFileRoute();
             attachListener('#calls-default-relay-toggle', 'change', (e) => {
                 try {
                     if (e.target.checked) localStorage.removeItem('proxion_no_default_relay');
@@ -10116,6 +10138,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     if (_directFileProtocolEnabled && document.getElementById('direct-file-transfers')) {
                         _browserDirectFiles?.stop(); _browserDirectPanel?.destroy();
                         _browserDirectFiles = createDirectFiles({ getContext: directContext, store: directStore, transport: _browserDirectControls,
+                            rtcConfiguration: _fileTransferIce().rtcConfiguration, allowRelay: _fileTransferIce().allowRelay,
                             streamStorage: streamFilesReady ? async () => ({ ...await streamStorageUsage(), persisted: await streamStoragePersistedNow() }) : null,
                             resolvePeer: resolveDirectPeer, isPeerAllowed: directPeerAllowed,
                             history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile, snapshot: dmHistoryDirectRestoreSnapshot, current: dmHistoryDirectRestoreCurrent, restoreFile: dmHistoryRestoreDirectFile },
@@ -10168,6 +10191,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     });
                     _browserRoomDirect?.stop();
                     _browserRoomDirect = createBrowserRoomDirectRuntime({
+                        rtcConfiguration: _fileTransferIce().rtcConfiguration, allowRelay: _fileTransferIce().allowRelay,
                         getSession: () => ({ ready: !!solidSession.info.isLoggedIn && !!clientDid && !accountDid && tabLock.isLeader(), id: _webRoomSessionId(), webId: selfWebId, root: podStorageRoot() }),
                         getSigner: () => ({ privKey: _identityPrivKey, signerDid: clientDid }),
                         lookupRoom: roomId => _remoteRooms[roomId] ? { roomId, ..._remoteRooms[roomId] } : roomCreatorOf.has(roomId) ? { roomId, owner: selfWebId, container: chatRootUrl(podStorageRoot(), roomId) } : null,

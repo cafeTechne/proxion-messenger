@@ -9,7 +9,7 @@ import { verifyDirectFile, directFileDigest } from './direct-file-frames.js';
 
 export function createDirectFileRepair({ offer, self, epoch, store, sendProtected, resolvePeer, loadSource, captureHistory, historyCurrent,
     commitFile, current: ownerCurrent = () => true, onChange = () => {}, PC, rtcConfiguration, allowRelay = false, now = Date.now, uuid = () => crypto.randomUUID(), sessionFactory = createDirectFileSession,
-    pqPeer = () => false }) {
+    pqPeer = () => false, route = null }) {
     const requester = sameFilePrincipal(self, offer.from), peer = requester ? offer.to : offer.from, scope = directFileScope(self, peer);
     const supported = typeof captureHistory === 'function' && typeof historyCurrent === 'function' && typeof commitFile === 'function';
     let disposed = false, generation = 0, row = null, request = null, response = null, session = null, pair = null, witness = null;
@@ -131,7 +131,8 @@ export function createDirectFileRepair({ offer, self, epoch, store, sendProtecte
         const token = generation, granted = () => owner() && token === generation && liveGrant() && historyCurrent(witness) && (!saveCurrent || saveCurrent());
         const originalRequest = request, originalGrant = response, mapping = pair;
         const args = { offer, self, request: originalRequest, grant: originalGrant };
-        session = sessionFactory({ offer: mapping.offer, self, authenticatedFrom: mapping.offer.from, current: granted, now, PC, rtcConfiguration, allowRelay, pqPeer,
+        const live = route ? route() : { rtcConfiguration, allowRelay };
+        session = sessionFactory({ offer: mapping.offer, self, authenticatedFrom: mapping.offer.from, current: granted, now, PC, rtcConfiguration: live.rtcConfiguration, allowRelay: live.allowRelay, pqPeer,
             resume: { request: mapping.request, ack: mapping.ack, ...(requester ? { prefix: (await store.repairs.load({ offer, self, current: granted }))?.blob || new Blob([]) } : {}) },
             publish: async control => {
                 const wire = sessionToRepair(originalRequest, originalGrant, control);

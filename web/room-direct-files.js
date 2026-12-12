@@ -563,7 +563,13 @@ export function createRoomDirectFiles({
         };
     }
 
+    // The user's file-transfer route applies to every new connection.
+    function setRoute(next = {}) { rtcConfiguration = next.rtcConfiguration; allowRelay = next.allowRelay === true; }
+
     async function requestDownload(offerInput, { startBlock: requestedBlock, attempt = 1, sourcePrincipal = null } = {}) {
+        try { buildDirectFileIceConfig(rtcConfiguration, { allowRelay, now: now() }); } catch (error) {
+            return { ok: false, reason: error?.message === 'File relay unavailable' ? 'relay_required' : 'unsupported' };
+        }
         const offer = typeof offerInput === 'string' ? decodeRoomDirectFileControl(offerInput, { now: now() }) : roomDirectFileControl(offerInput, { now: now() });
         const self = directFilePrincipal(getSelf?.());
         if (!offer || offer.kind !== 'room-offer' || !self) return { ok: false, reason: 'unsupported' };
@@ -1091,6 +1097,7 @@ export function createRoomDirectFiles({
         shareCopy,
         stopSharing,
         findSources,
+        setRoute,
         hasSource: transferId => {
             const held = offers.get(transferId);
             return Boolean(!stopped && held?.offer && held.source && !revokedOffers.has(transferId));

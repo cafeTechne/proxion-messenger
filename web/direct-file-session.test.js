@@ -676,3 +676,13 @@ describe('post-quantum sealed DM channels', () => {
         expect(plain.pcs[0].channel.protocol).toBe('proxion-direct-file-v1');
     });
 });
+
+describe('file transfer route in sessions', () => {
+    it('reports relay_required when only a relay is allowed and none is configured', async () => {
+        const h = await setup({ rtcConfiguration: { iceServers: [], iceTransportPolicy: 'relay' }, allowRelay: true });
+        await h.session.announce();
+        await h.session.receive(h.inbound('accept'), bob);
+        expect(h.session.snapshot()).toMatchObject({ phase: 'failed', reason: 'relay_required' });
+        expect(h.pcs).toHaveLength(0); // no connection, so no address was revealed
+    });
+});

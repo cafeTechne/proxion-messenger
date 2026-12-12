@@ -539,3 +539,22 @@ describe('room copies shared by members', () => {
         expect(bobNode.list('room-q')[0].sharing).toBe(false);
     });
 });
+
+describe('room file transfer route', () => {
+    it('refuses a download when only a relay is allowed and none is configured, and follows later route changes', async () => {
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const ctrl = createRoomDirectFiles({
+            getSelf: () => carol, getRoom: roomId => ({ roomId, verified: true, closed: false, owner: alice.webId, members: [alice.webId, carol.webId] }),
+            getLiveSigners: webId => (webId === alice.webId ? alice : carol).deviceId, publishRoomOffer: async () => true, sendPeerControl: async () => {},
+            streamCursors: store.streams, now: () => now, uuid: () => uuid(990),
+            rtcConfiguration: { iceServers: [], iceTransportPolicy: 'relay' }, allowRelay: true,
+        });
+        controllers.push(ctrl);
+        const offer = { v: 1, kind: 'room-offer', roomId: 'room-r', eventId: uuid(991), transferId: uuid(992), from: alice, createdAt: now, expiresAt: now + 3600000, mode: 'inline',
+            file: { name: 'a.txt', mime: 'text/plain', size: 4, digest: 'a'.repeat(64), kind: 'file', spoiler: false } };
+        expect(await ctrl.requestDownload(offer)).toEqual({ ok: false, reason: 'relay_required' });
+        ctrl.setRoute({ rtcConfiguration: undefined, allowRelay: false });
+        // Now the route allows a connection, so it gets as far as creating one.
+        await expect(ctrl.requestDownload(offer)).rejects.toThrow(/PC is not a constructor/);
+    });
+});

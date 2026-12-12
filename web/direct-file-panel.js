@@ -56,6 +56,7 @@ const DIRECT_FILE_REASON_KEYS = {
     storage_quota_exceeded: 'directFiles.storageQuotaExceeded',
     stream_sink_unavailable: 'directFiles.storageFailed',
     stream_in_use: 'directFiles.streamInUse',
+    relay_required: 'directFiles.relayRequired',
     find_source_wait: 'directFiles.findSourceWait',
     room_closed: 'directFiles.roomClosed',
     storage_failed: 'directFiles.storageFailed',

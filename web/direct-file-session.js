@@ -321,7 +321,7 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
         if (!active() || typeof PC !== 'function') { fail('unsupported'); return false; }
         let config;
         try { config = buildDirectFileIceConfig(rtcConfiguration, { allowRelay, now: now() }); }
-        catch { fail('unsupported'); return false; }
+        catch (error) { fail(error?.message === 'File relay unavailable' ? 'relay_required' : 'unsupported'); return false; }
         const connection = pc = new PC(config), epoch = operation;
         pc.onicecandidate = event => {
             if (!active() || pc !== connection || !event.candidate) return;

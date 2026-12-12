@@ -902,6 +902,14 @@
                   <button id="calls-relay-save" class="btn btn--accent" data-i18n="conn.relay.save">Save relay</button>
                   <button id="calls-relay-clear" class="btn btn--outline" data-i18n="conn.relay.clear">Remove relay</button>
                 </div>
+                <label for="files-route-select" class="settings-field-label" data-i18n="files.route.label">File transfers</label>
+                <select id="files-route-select" class="settings-input">
+                  <option value="direct" data-i18n="files.route.direct">Direct only</option>
+                  <option value="fallback" data-i18n="files.route.fallback">Direct, then my relay</option>
+                  <option value="relay" data-i18n="files.route.relay">Only my relay (hides my IP address)</option>
+                </select>
+                <p class="settings-hint settings-hint--block" data-i18n="files.route.hint">A direct transfer connects your device to the other person's, so each side sees the other's IP address. Through your own relay, the other person sees only the relay. The public relay above is never used for files.</p>
+                <p id="files-route-missing" class="settings-hint settings-hint--block" role="status" hidden data-i18n="files.route.missing">This needs your own relay. Save one above; until then, file transfers will not connect.</p>
               </section>
 
               <section id="settings-sec-connection" class="settings-section" aria-labelledby="settings-h-connection" tabindex="-1">

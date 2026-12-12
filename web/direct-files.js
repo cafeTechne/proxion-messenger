@@ -186,6 +186,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             publish: (control, options) => entry.publisher.publish(control, options),
             loadSource: async ({ current }) => (await readSource(offer.transferId, { current }))?.blob, onChange: notify });
         entry.repair = isStream ? noopSubcontroller : createDirectFileRepair({ offer, self: ctx.self, epoch: ctx.epoch, store, now, PC, rtcConfiguration, allowRelay, sessionFactory,
+            route: () => ({ rtcConfiguration, allowRelay }),
             pqPeer: () => pqPeers.supports(peer),
             sendProtected: transport.sendProtected, resolvePeer, onChange: notify,
             current: () => validEntry(entry) && getContext()?.historyEnabled === true && !maintenance.has(peer.webId),
@@ -707,7 +708,9 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null; if (readyTimer) clearInterval(readyTimer); readyTimer = null; wasReady = false;
         for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); streamSources.clear(); starting = null; journalRevision++; notify();
     }
-    return { start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
+    // The user's file-transfer route (Settings > Calls) applies to every new connection.
+    function setRoute(next = {}) { rtcConfiguration = next.rtcConfiguration; allowRelay = next.allowRelay === true; }
+    return { setRoute, start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
             .map(model)
             .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),

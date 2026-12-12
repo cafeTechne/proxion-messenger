@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v432`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v433`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -356,11 +356,20 @@ ten are done. One line per finished round:
   file-request inbox, per-sender offer limits and dangerous-file warnings are
   dropped; users of the platform are trusted.
 
+- 583, file transfer route: Settings > Calls > File transfers offers direct
+  only (default), direct then the user's own relay, or only the user's own relay
+  (`file-route.js`). Relay-only uses `iceTransportPolicy: 'relay'` with no STUN,
+  so the other device sees only the relay; the public call relay is never used
+  for files. Without a saved relay, relay-only refuses to connect
+  (`relay_required`) instead of falling back to a direct connection. DM, room and
+  recovery sessions pick up changes for new connections (`setRoute`). The
+  connection-failure text now points to the relay option.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 583 (hide-my-IP relay setting and connection diagnosis).
+each round rather than replaced. Next: round 584 (photo metadata stripping).
 
 ## Commands and local tools
 
