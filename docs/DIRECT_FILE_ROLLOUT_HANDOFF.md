@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v436`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v437`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -392,11 +392,25 @@ ten are done. One line per finished round:
   Round 586 (room offer privacy) waits on the room end-to-end encryption
   decision recorded in the plan.
 
+- 588, desktop direct files (opt-in): Settings > Privacy > "Send files directly
+  between devices" (desktop only, off by default) starts the cross-mode adapter
+  (`crossmode-direct-file.js`) with the gateway stream bridge, the user's file
+  route and the DM transfer panel; WebID DM file sends go device to device over
+  the sealed channel, and the desktop signer document advertises direct and
+  post-quantum file support while the opt-in is on. `smoke_desktop_direct_dm.mjs`
+  (pod groups) sends a file from a real gateway desktop to a signed-in browser.
+  It caught that the adapter never reported the peer's `direct_file_pq_v`, so a
+  desktop opened unsealed channels that capable browsers correctly refused.
+  Native received files land under their real names (the gateway never
+  overwrites). Off by default because gateway delivery reaches offline
+  recipients and direct transfers need both devices online: the default is a
+  decision for the user (plan G47).
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 588 (desktop DM direct transfer). Round 586 waits on the user's room end-to-end encryption decision.
+each round rather than replaced. Next: round 589 (desktop source selection for large native files). Round 586 waits on the user's room end-to-end encryption decision; the desktop default waits on G47.
 
 ## Commands and local tools
 

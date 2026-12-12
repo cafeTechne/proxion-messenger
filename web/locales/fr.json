@@ -796,6 +796,8 @@
   "settings.privacy.readReceipts": "Envoyer des accusés de lecture",
   "settings.privacy.linkPreviews": "Générer des aperçus de liens",
   "settings.privacy.linkPreviewsHint": "Envoie les URL à la passerelle pour les récupérer",
+  "settings.privacy.desktopDirect": "Envoyer les fichiers directement entre appareils",
+  "settings.privacy.desktopDirectHint": "Pour les discussions avec des contacts WebID : les fichiers vont chiffrés directement à l’autre appareil, jamais par votre passerelle ni un pod. Les deux appareils doivent être en ligne en même temps ; si c’est désactivé, votre passerelle garde le fichier jusqu’à ce que l’autre personne soit en ligne.",
   "settings.privacy.photoMetadata": "Retirer la position et les détails de l’appareil des photos que j’envoie",
   "settings.privacy.photoMetadataHint": "La position GPS, le modèle de l’appareil et l’heure de prise de vue sont retirés des photos JPEG, PNG et WebP avant l’envoi ; l’image elle-même ne change pas",
   "settings.privacy.dmHistory": "Enregistrer l'historique des MP sur cet appareil",

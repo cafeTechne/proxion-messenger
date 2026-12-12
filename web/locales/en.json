@@ -872,6 +872,8 @@
   "settings.privacy.readReceipts": "Send read receipts",
   "settings.privacy.linkPreviews": "Generate link previews",
   "settings.privacy.linkPreviewsHint": "Sends URLs to gateway for fetching",
+  "settings.privacy.desktopDirect": "Send files directly between devices",
+  "settings.privacy.desktopDirectHint": "For chats with WebID contacts: files go straight to the other device, encrypted, and never through your gateway or a pod. Both devices must be online at the same time; with this off, your gateway holds the file until the other person is online.",
   "settings.privacy.photoMetadata": "Remove location and camera details from photos I send",
   "settings.privacy.photoMetadataHint": "GPS position, device model and capture time are removed from JPEG, PNG and WebP photos before sending; the picture itself is unchanged",
   "settings.privacy.dmHistory": "Save DM history on this device",

@@ -60,6 +60,7 @@ export function createCrossModeDirectFiles({
             availabilityVersion: signer.direct_file_availability_v,
             recoveryVersion: signer.direct_file_recovery_v,
             streamVersion: signer.direct_file_stream_v,
+            pqVersion: signer.direct_file_pq_v,
             principal: { webId: peerWebId, deviceId: signer.signer },
             pub: cachedPeerPub?.(peerWebId) || null,
         };
@@ -80,7 +81,9 @@ export function createCrossModeDirectFiles({
         if (!streamBridge) throw Object.assign(Error('Native stream sink unavailable'), { code: 'stream_sink_unavailable' });
         const customSink = await streamBridge.openSink({
             transferId: offer.transferId,
-            fileName: `${offer.transferId}-${offer.file.name}`,
+            // The gateway saves under this name in its downloads folder and picks
+            // a free name rather than replacing an existing file.
+            fileName: offer.file.name,
             expectedSize: offer.file.size,
         });
         return createDiskStreamSink({ customSink, expectedSize: offer.file.size });
@@ -111,6 +114,7 @@ export function createCrossModeDirectFiles({
             directFileAvailabilityVersion: 1,
             directFileRecoveryVersion: 1,
             directFileStreamVersion: streamBridge ? 1 : 0,
+            directFilePqVersion: supported ? 1 : 0,
         };
     }
 

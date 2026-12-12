@@ -69,6 +69,8 @@ import { createDirectFileStore } from './direct-file-store.js';
 import { inPlaceStreamSupported, streamStorageUsage, sweepOrphanStreamFiles } from './opfs-stream-sink.js';
 import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFiles } from './direct-files.js';
+import { createCrossModeDirectFiles } from './crossmode-direct-file.js';
+import { createGatewayStreamBridge } from './gateway-stream-bridge.js';
 import { browserDmFileMode, browserRoomFileMode } from './browser-dm-file-policy.mjs';
 import { DIRECT_STREAM_MAX_BYTES, streamStoragePersistedNow } from './direct-file-stream.js';
 import { createDirectFilePanel, directFileReasonKey } from './direct-file-panel.js';
@@ -696,6 +698,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const ice = _fileTransferIce();
             _browserDirectFiles?.setRoute?.(ice);
             _browserRoomDirect?.controller?.setRoute?.(ice);
+            if (_desktopDirect) _desktopDirect.adapter.service.setRoute(ice);
             const select = document.getElementById('files-route-select'), missing = document.getElementById('files-route-missing');
             if (select) select.value = loadFileRoute();
             if (missing) missing.hidden = !ice.relayMissing;
@@ -1608,6 +1611,55 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // Desktop DMs with browser-build (WebID) contacts go through the pod
         // (crossmode.js); everything else goes to the gateway as before.
         let crossMode = null, _boundBridgeWebId = null;
+        // Desktop opt-in: direct device-to-device files for WebID DMs. Off by
+        // default: gateway delivery still reaches a recipient who is offline,
+        // while a direct transfer needs both devices online at the same time.
+        let _desktopDirect = null;
+        const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') === '1'; } catch { return false; } };
+        function _stopDesktopDirect() {
+            if (!_desktopDirect) return;
+            const { adapter, panel } = _desktopDirect;
+            _desktopDirect = null;
+            try { adapter.stop(); } catch { /* Already stopped. */ }
+            panel?.destroy();
+            if (_browserDirectFiles === adapter.service) { _browserDirectFiles = null; _browserDirectPanel = null; }
+        }
+        function _syncDesktopDirect(st = crossMode?.state()) {
+            if (transport.mode === 'web') return;
+            if (!st?.ready || !_desktopDirectEnabled()) { _stopDesktopDirect(); return; }
+            if (_desktopDirect) return;
+            const bridge = createGatewayStreamBridge({
+                send: m => { if (!socket || socket.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify(m)); return true; },
+                isAvailable: () => !!socket && socket.readyState === WebSocket.OPEN,
+            });
+            const ice = _fileTransferIce();
+            const adapter = createCrossModeDirectFiles({
+                crossMode, streamBridge: bridge,
+                getClientDid: () => clientDid, getMyPub: () => myX25519PubB64u(), cachedPeerPub,
+                historyEnabled: () => dmHistoryEnabled(), sendEnabled: () => _desktopDirectEnabled(),
+                isPeerAllowed: peer => !blocks.isBlocked(peer),
+                e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
+                history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile, snapshot: dmHistoryDirectRestoreSnapshot, current: dmHistoryDirectRestoreCurrent, restoreFile: dmHistoryRestoreDirectFile },
+                onChange: () => _desktopDirect?.panel?.refresh(),
+                onMessage: message => _handleEventAsync({ ...message, _persistDm: false, _dmHistoryManaged: true }, true),
+                rtcConfiguration: ice.rtcConfiguration, allowRelay: ice.allowRelay,
+            });
+            const panel = createDirectFilePanel({ service: adapter.service,
+                getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : null,
+                onError: _directFileError,
+                confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved && !item.stream ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmRecovery: item => new Promise(resolve => showConfirm(t('directFiles.recoveryConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmRecoveryDiscard: item => new Promise(resolve => showConfirm(t('directFiles.recoveryDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmCompact: () => new Promise(resolve => showConfirm(t('directFiles.compactConfirm'), () => resolve(true), () => resolve(false))),
+                onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
+                openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
+            });
+            _desktopDirect = { adapter, bridge, panel };
+            _browserDirectFiles = adapter.service; _browserDirectPanel = panel;
+            adapter.start().then(() => panel.changed()).catch(() => {});
+            window.proxionDesktopDirectFiles = adapter;   // for smokes
+        }
         let crossRooms = null;   // desktop pod rooms shared with browser-build users (crossrooms.js)
         function socketSendOrQueue(payload, opts) {
             if (crossMode && crossMode.route(payload)) return;
@@ -1779,7 +1831,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 getContacts: () => Object.keys(localDmPeers || {}),
                 getMyPub: () => myX25519PubB64u(),
                 fetchAndCachePeerPub,
-                onStateChange: (st) => { _showCrossModeState(st); crossRooms?.onState(st); },
+                onStateChange: (st) => { _showCrossModeState(st); crossRooms?.onState(st); _syncDesktopDirect(st); },
+                // Advertises direct-file support in this device's signer document
+                // only while the desktop opt-in is on (Settings > Privacy).
+                signerCapabilities: () => _desktopDirectEnabled() && dmHistoryEnabled() && typeof RTCPeerConnection === 'function'
+                    ? { directFileVersion: 1, directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, directFileStreamVersion: 1, directFilePqVersion: 1 } : {},
             });
             window.proxionCrossMode = crossMode;   // for smokes
             crossRooms = _createCrossRooms(crossMode);
@@ -3161,6 +3217,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // may seed it; a pod-drop key is honoured only once its envelope is verified.
         async function _handleEventAsync(event, fromPod = false) {
             // The pod bridge's own replies (gwpod.js) never reach the app dispatch.
+            if (!fromPod && _desktopDirect?.bridge.handleEvent(event)) return;
             if (!fromPod && crossMode && crossMode.handleEvent(event)) return;
             if (!fromPod && crossRooms && crossRooms.handleEvent(event)) return;
             if (!fromPod) {
@@ -7432,6 +7489,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         async function _sendBrowserDmAttachment(blob, metadata, target) {
             blob = await _preparePhoto(blob);
+            if (transport.mode !== 'web' && _desktopDirect && _desktopDirectEnabled()) {
+                const peerWebId = target.view.peerWebid || target.view.peerDid || target.view.id;
+                const result = await _desktopDirect.adapter.sendAttachment(peerWebId, blob, metadata, { current: target.current });
+                if (!result.ok) _directFileError(result.reason);
+                return result;
+            }
             if (transport.mode !== 'web' || !_directFileProtocolEnabled) return _dmMedia.send(blob, metadata, target);
             const ctx = _dmMediaContext(target);
             if (!ctx || !_browserDirectFiles) { _directFileError('context_changed'); return { ok: false }; }
@@ -8780,6 +8843,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 const photoToggle = document.getElementById('settings-photo-metadata-toggle');
                 if (photoToggle) photoToggle.checked = _photoMetadataStripping();
             }
+            {
+                const row = document.getElementById('settings-desktop-direct-row'), toggle = document.getElementById('settings-desktop-direct-toggle');
+                if (row) row.hidden = transport.mode === 'web';
+                if (toggle) toggle.checked = _desktopDirectEnabled();
+            }
+            attachListener('#settings-desktop-direct-toggle', 'change', (e) => {
+                try { if (e.target.checked) localStorage.setItem('proxion_desktop_direct_files', '1'); else localStorage.removeItem('proxion_desktop_direct_files'); } catch { /* Session only. */ }
+                _syncDesktopDirect();
+            });
             attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
                 try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
             });

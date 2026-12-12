@@ -796,6 +796,8 @@
   "settings.privacy.readReceipts": "Lesebestätigungen senden",
   "settings.privacy.linkPreviews": "Linkvorschauen erzeugen",
   "settings.privacy.linkPreviewsHint": "Sendet URLs zum Abrufen an das Gateway",
+  "settings.privacy.desktopDirect": "Dateien direkt zwischen Geräten senden",
+  "settings.privacy.desktopDirectHint": "Für Chats mit WebID-Kontakten: Dateien gehen verschlüsselt direkt zum anderen Gerät, nie über dein Gateway oder einen Pod. Beide Geräte müssen gleichzeitig online sein; ist dies aus, hält dein Gateway die Datei, bis die andere Person online ist.",
   "settings.privacy.photoMetadata": "Standort- und Kameradaten aus Fotos entfernen, die ich sende",
   "settings.privacy.photoMetadataHint": "GPS-Position, Gerätemodell und Aufnahmezeit werden vor dem Senden aus JPEG-, PNG- und WebP-Fotos entfernt; das Bild selbst bleibt unverändert",
   "settings.privacy.dmHistory": "DM-Verlauf auf diesem Gerät speichern",

@@ -737,6 +737,10 @@
                 <span class="settings-toggle-text"><span data-i18n="settings.privacy.linkPreviews">Generate link previews</span><span class="settings-hint" data-i18n="settings.privacy.linkPreviewsHint">Sends URLs to gateway for fetching</span></span>
                 <input type="checkbox" id="settings-link-previews-toggle">
               </label>
+              <label class="settings-toggle" id="settings-desktop-direct-row" hidden>
+                <span class="settings-toggle-text"><span data-i18n="settings.privacy.desktopDirect">Send files directly between devices</span><span class="settings-hint" data-i18n="settings.privacy.desktopDirectHint">For chats with WebID contacts: files go straight to the other device, encrypted, and never through your gateway or a pod. Both devices must be online at the same time; with this off, your gateway holds the file until the other person is online.</span></span>
+                <input type="checkbox" id="settings-desktop-direct-toggle">
+              </label>
               <label class="settings-toggle">
                 <span class="settings-toggle-text"><span data-i18n="settings.privacy.photoMetadata">Remove location and camera details from photos I send</span><span class="settings-hint" data-i18n="settings.privacy.photoMetadataHint">GPS position, device model and capture time are removed from JPEG, PNG and WebP photos before sending; the picture itself is unchanged</span></span>
                 <input type="checkbox" id="settings-photo-metadata-toggle" checked>
