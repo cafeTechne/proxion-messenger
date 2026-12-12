@@ -2222,7 +2222,7 @@ class RoomHandlerMixin:
             "creator_webid": self._client_webids.get(websocket, ""),
         }
         self._room_codes[code_hash] = room_id   # hash → room_id lookup
-        logger.info(f"Local room created: {room_name!r} ({room_id})")
+        logger.info("Local room created (%s)", room_id)
         creator_webid = self._client_webids.get(websocket, "")
         # Invite expiry and max-use defaults (caller may override within caps)
         _req_hours = data.get("expires_hours")
@@ -2415,7 +2415,7 @@ class RoomHandlerMixin:
                 if isinstance(wid, str) and wid and wid != signer:
                     self._store.add_room_member(room_id, wid)
                     _rehost_added += 1
-        logger.info("Room rehosted from pod descriptor: %r (%s) by %s", name, room_id, signer)
+        logger.info("Room rehosted from pod descriptor (%s) by %s", room_id, signer)
         await websocket.send(json.dumps({
             "type": "room_rehosted", "room_id": room_id, "name": name,
             "code": code_plain, "invite_url": invite_url,

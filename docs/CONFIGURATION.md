@@ -33,6 +33,8 @@ names the file to check when in doubt.
 | `PROXION_LOG_LEVEL` | `INFO` | Python log level | `run_gateway.py` |
 | `PROXION_LOG_FORMAT` | `text` | `json` for structured logs | `run_gateway.py` |
 | `PROXION_AUDIT_RETENTION_DAYS` | `90` | Audit log retention | `gateway.py` |
+| `PROXION_LOG_IDENTIFIERS` | unset | Set to `1` to keep URLs, WebIDs, DIDs and IP addresses in log lines (local debugging). By default each is replaced by a short tag that only matches within one gateway run | `log_privacy.py` |
+| `PROXION_STREAM_PART_MAX_AGE_DAYS` | `14` | Partial direct-file downloads nobody resumed are deleted after this many days | `_gateway_stream_sink.py` |
 | `PROXION_SECURITY_EVENT_RETENTION_DAYS` | `90` | Security event retention | `gateway.py` |
 | `PROXION_DM_SESSION_RETENTION_DAYS` | `90` | Retention for expired DM session records | `gateway.py` |
 | `PROXION_IDEMPOTENCY_RETENTION_HOURS` | `72` | Retention for idempotency keys | `gateway.py` |

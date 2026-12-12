@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
 
+from . import log_privacy
+
 # Per-request ID context variable
 REQUEST_ID: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
 
@@ -21,7 +23,7 @@ def new_request_id() -> str:
     return rid
 
 
-class _JsonFormatter(logging.Formatter):
+class _JsonFormatter(log_privacy.RedactingFormatter):
     def format(self, record: logging.LogRecord) -> str:
         obj: dict = {
             "ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
@@ -35,7 +37,7 @@ class _JsonFormatter(logging.Formatter):
         for key in ("webid", "room_id", "msg_id", "peer", "from", "request_id"):
             val = record.__dict__.get(key)
             if val is not None:
-                obj[key] = val
+                obj[key] = log_privacy.redact_value(val) if log_privacy.enabled() else val
         if record.exc_info:
             obj["exc"] = self.formatException(record.exc_info)
         return json.dumps(obj, ensure_ascii=False)
@@ -46,6 +48,7 @@ def configure_logging(
     log_level: str = "INFO",
     log_dir: Optional[str] = None,
 ) -> None:
+    log_privacy.install()
     level = getattr(logging, log_level.upper(), logging.INFO)
     handlers: list[logging.Handler] = []
 
@@ -55,7 +58,7 @@ def configure_logging(
         console.setFormatter(_JsonFormatter())
     else:
         console.setFormatter(
-            logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s")
+            log_privacy.RedactingFormatter("%(asctime)s %(levelname)s %(name)s %(message)s")
         )
     handlers.append(console)
 

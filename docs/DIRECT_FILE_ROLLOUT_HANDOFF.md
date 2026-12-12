@@ -344,11 +344,23 @@ ten are done. One line per finished round:
   step happened. In the `smoke:ci` run `smoke_media_context` timed out at its
   first step once and passed twice on rerun; pod-session passed 7 of 7.
 
+- 582, log privacy: every gateway log record is rewritten when it is created
+  (`log_privacy.py`, installed by `configure_logging`): URLs including WebIDs,
+  `did:key` identifiers and non-loopback IP addresses become tags from a
+  per-process HMAC key, in messages, exception text and the JSON formatter's
+  structured fields, for our loggers and third-party ones. Room names were
+  removed from two log lines. `PROXION_LOG_IDENTIFIERS=1` keeps identifiers for
+  local debugging. The blocking audit found every DM and room path already
+  enforcing blocks (entries, transport, room controls and authorization, live
+  sessions); no change needed. Plan change (December 12): the stranger
+  file-request inbox, per-sender offer limits and dangerous-file warnings are
+  dropped; users of the platform are trusted.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Next: round 582 (unwanted contact, dangerous files, gateway log audit).
+each round rather than replaced. Next: round 583 (hide-my-IP relay setting and connection diagnosis).
 
 ## Commands and local tools
 
