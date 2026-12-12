@@ -558,3 +558,19 @@ describe('room file transfer route', () => {
         await expect(ctrl.requestDownload(offer)).rejects.toThrow(/PC is not a constructor/);
     });
 });
+
+describe('lease timing', () => {
+    it('builds a lease even when the clock ticks between computing its end and stamping it', async () => {
+        let clock = now;
+        const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+        const ctrl = createRoomDirectFiles({
+            getSelf: () => alice, getRoom: roomId => ({ roomId, verified: true, closed: false, owner: alice.webId, members: [alice.webId, carol.webId] }),
+            getLiveSigners: webId => (webId === alice.webId ? alice : carol).deviceId, publishRoomOffer: async () => true, sendPeerControl: async () => {},
+            streamCursors: store.streams, now: () => clock++, uuid: () => uuid(1990 + Math.floor(Math.random() * 1000)),
+        });
+        controllers.push(ctrl);
+        const { offer } = await ctrl.offerFile('room-t', new Blob(['tick']), { name: 't.txt', mime: 'text/plain' });
+        expect((await ctrl.disableSourceServing(offer.transferId)).ok).toBe(true);
+        expect((await ctrl.enableSourceServing(offer.transferId, new Blob(['tick']))).ok).toBe(true);
+    });
+});

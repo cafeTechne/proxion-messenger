@@ -100,10 +100,11 @@ export function createRoomDirectFiles({
         });
     }
 
-    function makeControl(kind, data) {
+    // `stamp` lets a caller that derived times (a lease's end) use the same clock
+    // reading; a later reading could fall after `leaseUntil` and fail validation.
+    function makeControl(kind, data, stamp = now()) {
         const self = directFilePrincipal(getSelf?.());
         if (!self) throw Error('Room direct-file identity unavailable');
-        const stamp = now();
         const ttl = kind === 'room-source-lease' ? 60000
             : ['room-request', 'room-grant', 'room-refuse', 'room-signal', 'room-source-query'].includes(kind) ? 120000 : 7 * 86400000;
         const ctrl = roomDirectFileControl({
@@ -434,7 +435,7 @@ export function createRoomDirectFiles({
             offerEventId: held.offer.eventId,
             available: true,
             leaseUntil: stamp + 60000,
-        });
+        }, stamp);
         const encoded = encodeRoomDirectFileControl(lease, { now: stamp });
         if (typeof broadcast === 'function') await broadcast(encoded, lease);
         notify();
@@ -460,7 +461,7 @@ export function createRoomDirectFiles({
             offerEventId: held.offer.eventId,
             available: false,
             leaseUntil: stamp,
-        });
+        }, stamp);
         const encoded = encodeRoomDirectFileControl(lease, { now: stamp });
         if (typeof broadcast === 'function') await broadcast(encoded, lease);
         notify();
@@ -840,7 +841,7 @@ export function createRoomDirectFiles({
             const lease = makeControl('room-source-lease', {
                 roomId: held.offer.roomId, transferId: ctrl.transferId, offerEventId: held.offer.eventId,
                 available: true, leaseUntil: Math.min(stamp + 60000, held.shareUntil),
-            });
+            }, stamp);
             await Promise.resolve(sendPeerControl(ctrl.from, encodeRoomDirectFileControl(lease, { now: stamp }))).catch(() => {});
             return true;
         }
