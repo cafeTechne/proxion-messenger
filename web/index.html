@@ -901,6 +901,11 @@
                   <span data-i18n="conn.relay.useDefault">Use a free public relay so calls connect on restrictive networks (recommended)</span>
                 </label>
                 <p class="settings-hint settings-hint--block" data-i18n="conn.relay.defaultHint">Only calls with no direct path use it, and media stays end-to-end encrypted. Turn it off to use no third-party relay, or add your own below.</p>
+                <label class="settings-check">
+                  <input type="checkbox" id="calls-public-stun-toggle">
+                  <span data-i18n="conn.stun.usePublic">Use Google's public STUN servers to help direct connections through home routers</span>
+                </label>
+                <p class="settings-hint settings-hint--block" data-i18n="conn.stun.hint">Off by default. When on, Google learns your IP address and when you connect. Your own gateway or relay answers STUN otherwise.</p>
                 <p class="settings-hint settings-hint--block" data-i18n="conn.relay.hint">On a restrictive network, calls need a relay (TURN) server to connect. Add one from your provider or self-host; it is used for your next call, no restart needed.</p>
                 <input id="calls-relay-url" inputmode="url" autocapitalize="off" autocorrect="off" class="settings-input" type="text" pattern="(turns?|TURNS?):.+" autocomplete="off" spellcheck="false" placeholder="turns:relay.example.com:5349" data-i18n-attr="placeholder:conn.relay.urlPlaceholder">
                 <div class="settings-inline">

@@ -7,7 +7,7 @@ import { extractFingerprint, signFingerprint, classifyPeerSdp } from './callsec.
 import { senderCap, canEnableVideo } from './callquality.js';
 import { capturePreferredMedia } from './device-capture.js';
 import { classifyConnection, deriveStats } from './callstats.js';
-import { buildIceServers, probeIceCandidates, classifyConnectivity } from './connectivity.js';
+import { buildIceServers, currentStun, relayStunUrls, setGatewayStun, probeIceCandidates, classifyConnectivity } from './connectivity.js';
 
 export const CALL_TIMEOUT_MS = 30000;
 
@@ -768,19 +768,25 @@ export function createVoice(deps) {
             // Multiple STUN (so STUN is not a single point of failure), the free default
             // public relay unless the user disabled it, plus any relay the user configured
             // in-app (R91). Gateway-pushed coturn creds are added below.
-            const iceServers = buildIceServers({
-                turn: getUserRelay?.() || null,
-                includeDefaultRelay: getUseDefaultRelay ? getUseDefaultRelay() : true,
-            });
+            // STUN comes from the user's gateway and relays (and Google only when the
+            // user turned public STUN on), so the gateway's answer is read first.
             if (!state._turnIceServer) {
                 try {
                     const _tc = await fetch(gatewayUrl('/turn-credentials')).then(r => r.json());
                     if (!current()) return [];
+                    setGatewayStun(_tc?.stun_urls);
                     if (_tc && _tc.urls && _tc.urls.length > 0) {
                         state._turnIceServer = { urls: _tc.urls, username: _tc.username, credential: _tc.credential };
                     }
                 } catch (_) {}
             }
+            const userRelay = getUserRelay?.() || null;
+            const iceServers = buildIceServers({
+                stun: [...new Set([...currentStun({ turn: userRelay }),
+                    ...(state._turnIceServer ? relayStunUrls({ raw: [state._turnIceServer] }) : [])])],
+                turn: userRelay,
+                includeDefaultRelay: getUseDefaultRelay ? getUseDefaultRelay() : true,
+            });
             if (state._turnIceServer) {
                 iceServers.push(state._turnIceServer);
             } else if (getTurnUrl() && getTurnSecret()) {

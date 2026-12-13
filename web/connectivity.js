@@ -4,11 +4,42 @@
 // I/O is a throwaway RTCPeerConnection in probeIceCandidates (PC class injectable). See
 // PLAN_ROUND_91.
 
-// A short, reputable default STUN set so STUN itself is not a single point of failure.
-export const DEFAULT_STUN = [
+// STUN tells a device which public address its packets come from, so two devices
+// behind routers can connect directly. The server learns that address and when the
+// device connects. No third-party STUN is used by default: the user's own gateway
+// (PROXION_STUN_PORT, advertised as stun_urls) and the user's own relay answer it.
+// Google's public servers are used only when the user turns them on.
+export const PUBLIC_STUN = [
     'stun:stun.l.google.com:19302',
     'stun:stun1.l.google.com:19302',
 ];
+const PUBLIC_STUN_KEY = 'proxion_public_stun';
+let _gatewayStun = [];
+
+/** STUN URLs this gateway answers on (from /turn-credentials `stun_urls`). */
+export function setGatewayStun(urls) {
+    _gatewayStun = (Array.isArray(urls) ? urls : []).filter(u => _isStun(u) && u.length <= 256).slice(0, 4);
+}
+export function loadPublicStun(storage = globalThis.localStorage) {
+    try { return storage?.getItem(PUBLIC_STUN_KEY) === '1'; } catch { return false; }
+}
+export function savePublicStun(on, storage = globalThis.localStorage) {
+    try { if (on) storage?.setItem(PUBLIC_STUN_KEY, '1'); else storage?.removeItem(PUBLIC_STUN_KEY); } catch { /* In-memory only. */ }
+}
+/** A stun: URL for each plain turn: relay URL (TURN servers also answer STUN). */
+export function relayStunUrls(turn) {
+    const raw = turn && Array.isArray(turn.raw) ? turn.raw.flatMap(s => [s?.urls].flat()) : [turn?.url];
+    const out = [];
+    for (const url of raw) {
+        const m = typeof url === 'string' && /^turn:([^?\s]+)/i.exec(url);
+        if (m) out.push('stun:' + m[1]);
+    }
+    return out;
+}
+/** The STUN list: the user's gateway and relay, plus public STUN if turned on. */
+export function currentStun({ turn = null, storage = globalThis.localStorage } = {}) {
+    return [...new Set([..._gatewayStun, ...relayStunUrls(turn), ...(loadPublicStun(storage) ? PUBLIC_STUN : [])])];
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // DEFAULT PUBLIC TURN RELAY  ***READ THIS IF CALLS STOP CONNECTING***
@@ -118,13 +149,13 @@ export function inspectSelectedRoute(stats) {
  * Normalize any credential shape a user actually has into a valid RTCIceServer[]:
  *   - long-term credential: { url: 'turns:host:port', username, password }
  *   - a pasted provider config:  { raw: [ RTCIceServer, ... ] }
- *   - stun[] is a list of stun/stuns URLs (defaults to DEFAULT_STUN)
+ *   - stun[] is a list of stun/stuns URLs (defaults to currentStun())
  * Bad schemes are dropped. coturn shared-secret (HMAC) creds are time-limited and derived
  * at call time, so those stay in the caller (voice.js _getIceServers), not here.
  */
-export function buildIceServers({ stun = DEFAULT_STUN, turn = null, includeDefaultRelay = true } = {}) {
+export function buildIceServers({ stun, turn = null, includeDefaultRelay = true } = {}) {
     const servers = [];
-    for (const u of stun || []) {
+    for (const u of stun ?? currentStun({ turn })) {
         if (_isStun(u)) servers.push({ urls: u });
     }
     // The free public default relay (unless the user disabled it). ICE always prefers a

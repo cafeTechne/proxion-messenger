@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v440`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v442`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -445,6 +445,13 @@ ten are done. One line per finished round:
   decrypts. Proof: `tests/test_pq_dm_fields.py` (live two-gateway relay),
   `e2e-pq.test.js`, `sealed-pq.test.js`, and the `post-quantum-step` assertion
   in `smoke_dm_history.mjs`.
+
+- 595, no third-party STUN by default: Google's servers are an opt-in setting
+  (Settings > Calls, `proxion_public_stun`). STUN comes from the user's gateway
+  (`stun_server.py`, on when `PROXION_STUN_PORT` is set, advertised as
+  `stun_urls` on `/turn-credentials`) and from the host of the user's own relay.
+  `smoke_stun.mjs` (ui group) shows Chromium getting a server-reflexive
+  candidate from the gateway's responder, with a closed-port control.
 
 ## Exact next step
 

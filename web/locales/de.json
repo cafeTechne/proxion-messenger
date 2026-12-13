@@ -1435,5 +1435,7 @@
   "directFiles.roomShareConfirm": "Deine Kopie von {name} 30 Minuten lang mit diesem Raum teilen? Mitglieder, die danach fragen, erfahren, dass du sie hast, und wer von dir herunterlädt, verbindet sich mit deinem Gerät und kann deine IP-Adresse sehen.",
   "directFiles.findSourceWait": "Du hast gerade erst gefragt. Versuche es in ein paar Minuten erneut.",
   "directFiles.roomClosed": "Dieser Raum ist geschlossen.",
-  "directFiles.roomStoppedServing": "Bereitstellung beendet"
+  "directFiles.roomStoppedServing": "Bereitstellung beendet",
+  "conn.stun.usePublic": "Öffentliche STUN-Server von Google nutzen, um direkte Verbindungen durch Heimrouter zu erleichtern",
+  "conn.stun.hint": "Standardmäßig aus. Wenn aktiviert, erfährt Google deine IP-Adresse und wann du dich verbindest. Sonst beantwortet dein eigenes Gateway oder Relay STUN."
 }

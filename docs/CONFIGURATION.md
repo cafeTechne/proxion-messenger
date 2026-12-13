@@ -34,6 +34,9 @@ names the file to check when in doubt.
 | `PROXION_LOG_FORMAT` | `text` | `json` for structured logs | `run_gateway.py` |
 | `PROXION_AUDIT_RETENTION_DAYS` | `90` | Audit log retention | `gateway.py` |
 | `PROXION_LOG_IDENTIFIERS` | unset | Set to `1` to keep URLs, WebIDs, DIDs and IP addresses in log lines (local debugging). By default each is replaced by a short tag that only matches within one gateway run | `log_privacy.py` |
+| `PROXION_STUN_PORT` | unset | UDP port for the gateway's STUN responder (RFC 5389 Binding only, rate limited per address). Set it on a gateway with a reachable UDP port so clients need no third-party STUN; tunnels and UPnP forward only HTTP | `stun_server.py` |
+| `PROXION_STUN_HOST` | `0.0.0.0` | Address the STUN responder binds | `_gateway_pod.py` |
+| `PROXION_STUN_URL` | derived | STUN URL(s) given to this gateway's clients, comma separated. Defaults to `stun:<public host>:<PROXION_STUN_PORT>` when the responder runs and the public host is not loopback | `_gateway_pod.py` |
 | `PROXION_STREAM_PART_MAX_AGE_DAYS` | `14` | Partial direct-file downloads nobody resumed are deleted after this many days | `_gateway_stream_sink.py` |
 | `PROXION_SECURITY_EVENT_RETENTION_DAYS` | `90` | Security event retention | `gateway.py` |
 | `PROXION_DM_SESSION_RETENTION_DAYS` | `90` | Retention for expired DM session records | `gateway.py` |

@@ -52,6 +52,7 @@ import {
 import { createFileTransfer } from './filetransfer.js';
 import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_PQ_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
 import { createVoice, CallState } from './voice.js';
+import { loadPublicStun, savePublicStun, setGatewayStun } from './connectivity.js';
 import { createCallPreview } from './call-preview.js';
 import { createContactEntry } from './contact-entry.js';
 import { createPeerDiscovery } from './peer-discovery.js';
@@ -2809,6 +2810,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (_pw) _pw.value = _r.password || "";
                 const _tog = document.getElementById("calls-default-relay-toggle");
                 if (_tog) _tog.checked = localStorage.getItem("proxion_no_default_relay") !== "1";
+                const _stunTog = document.getElementById("calls-public-stun-toggle");
+                if (_stunTog) _stunTog.checked = loadPublicStun();
                 const _res = document.getElementById("calls-test-result");
                 if (_res) _res.style.display = "none";
             } catch (_) {}
@@ -3784,6 +3787,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "registered":
                     _dmCommitV = event.dm_commit_v === 1 ? 1 : 0;
                     _pqDmFields = event.pq_dm_fields === 1;
+                    // The gateway's own STUN responder, if it runs one (calls and direct files).
+                    fetch(gatewayUrl('/turn-credentials')).then(r => r.json()).then(body => setGatewayStun(body?.stun_urls)).catch(() => {});
                     _nativeMedia.start(event.native_media_v, event.native_chunks_v, event.native_decline_v);
                     queueMicrotask(() => { if (document.getElementById('settings-modal')?.style.display === 'flex') _pendingSendsUi.refresh(); });
                     _nativeEdits.start(event.native_edit_v);
@@ -8962,6 +8967,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 _applyFileRoute();
             });
             _applyFileRoute();
+            attachListener('#calls-public-stun-toggle', 'change', (e) => savePublicStun(e.target.checked));
             attachListener('#calls-default-relay-toggle', 'change', (e) => {
                 try {
                     if (e.target.checked) localStorage.removeItem('proxion_no_default_relay');

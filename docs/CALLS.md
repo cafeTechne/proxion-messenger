@@ -49,15 +49,20 @@ are already encrypted, so the relay sees ciphertext, not your call.
 ## Connecting through restrictive networks
 
 To connect peer to peer, each device has to discover an address the other can reach.
-On ordinary home networks this works with STUN alone (built in, no setup), so most calls
-just connect. Some networks (symmetric NAT, and many corporate or mobile/CGNAT firewalls)
+On ordinary home networks this works with STUN: a server tells each device the public
+address its packets come from. A STUN server learns that address and when the device
+connects, so Proxion uses no third-party STUN by default. Some networks (symmetric NAT, and many corporate or mobile/CGNAT firewalls)
 allow no direct path at all. There the call needs a TURN relay: a server both sides can
 reach that forwards the encrypted packets between them (the media stays end-to-end
 encrypted, so a relay only ever carries ciphertext).
 
 Proxion tries, in order:
-1. **STUN** (a small set of public servers) for a direct path. This is enough for most
-   calls.
+1. **STUN** for a direct path, from the user's own infrastructure: the gateway's STUN
+   responder (`PROXION_STUN_PORT`, see [CONFIGURATION.md](CONFIGURATION.md)) and the
+   host of any relay the user added (TURN servers answer STUN too). Google's public STUN
+   servers are used only when the user turns on Settings > Calls > "Use Google's public
+   STUN servers". Without any STUN, devices on the same network or with a public address
+   still connect directly; others need a relay.
 2. **A free default public TURN relay**, so a call still connects on a restrictive network
    without anyone configuring anything. Proxion does not run this relay; see the runbook
    below. Users can disable it in Settings > Calls (privacy) or it can be turned off.
@@ -72,7 +77,7 @@ restrictive network before (or after) a call fails, and fix it by adding a relay
 ### Maintainer runbook: the default public relay broke
 
 The default public relay in step 2 is a **free, best-effort, third-party service** (like
-the public STUN servers). It will eventually change endpoints, rate-limit, or shut down;
+the optional public STUN servers). It will eventually change endpoints, rate-limit, or shut down;
 when it does, users behind restrictive NAT stop being able to connect calls.
 
 - **Where it lives:** one constant, `DEFAULT_TURN`, in

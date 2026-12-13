@@ -569,14 +569,29 @@ describe('inbound signal binding (pod call-inbox is untrusted)', () => {
 });
 
 describe('_getIceServers records whether a relay is available', () => {
-  it('STUN-only (no /turn-credentials, no client TURN) → _turnConfigured false', async () => {
+  it('no relay configured (no /turn-credentials, no client TURN) → _turnConfigured false', async () => {
     const savedFetch = global.fetch;
     global.fetch = undefined;                       // no relay endpoint reachable
-    const { voice } = makeVoice({ useDefaultRelay: false });   // and no default public relay
-    const servers = await voice._getIceServers();
-    expect(servers.some((s) => String(s.urls).startsWith('stun:'))).toBe(true);
-    expect(voice.state._turnConfigured).toBe(false);
-    global.fetch = savedFetch;
+    try {
+      const { voice } = makeVoice({ useDefaultRelay: false });   // and no default public relay
+      const servers = await voice._getIceServers();
+      // No third-party STUN unless the user turned it on.
+      expect(servers.some((s) => String(s.urls).includes('google'))).toBe(false);
+      expect(voice.state._turnConfigured).toBe(false);
+    } finally { global.fetch = savedFetch; }
+  });
+
+  it('uses the gateway STUN responder and the relay host for STUN', async () => {
+    const savedFetch = global.fetch;
+    global.fetch = () => Promise.resolve({
+      json: () => Promise.resolve({ urls: ['turn:relay.example:3478'], username: 'u', credential: 'c', stun_urls: ['stun:gw.example:3478'] }),
+    });
+    try {
+      const { voice } = makeVoice({ useDefaultRelay: false });
+      const urls = (await voice._getIceServers()).flatMap((s) => [s.urls].flat());
+      expect(urls).toEqual(expect.arrayContaining(['stun:gw.example:3478', 'stun:relay.example:3478', 'turn:relay.example:3478']));
+      expect(urls.some((u) => u.includes('google'))).toBe(false);
+    } finally { global.fetch = savedFetch; }
   });
 
   it('a turn: server from /turn-credentials → _turnConfigured true', async () => {

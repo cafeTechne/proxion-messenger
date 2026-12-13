@@ -2,16 +2,27 @@ import { describe, it, expect, vi } from 'vitest';
 import {
     buildIceServers, candidateType, classifyConnectivity, probeIceCandidates,
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
-    DEFAULT_STUN, DEFAULT_TURN,
+    PUBLIC_STUN, DEFAULT_TURN, currentStun, loadPublicStun, savePublicStun, setGatewayStun, relayStunUrls,
 } from './connectivity.js';
 
 // Most cases isolate the STUN/user-relay logic by disabling the free default relay.
 const NO_DEFAULT = { includeDefaultRelay: false };
 
 describe('buildIceServers', () => {
-    it('defaults to the reputable STUN set (with the default relay disabled)', () => {
-        const s = buildIceServers({ ...NO_DEFAULT });
-        expect(s.map((x) => x.urls)).toEqual(DEFAULT_STUN);
+    it('uses no third-party STUN unless the user turns public STUN on', () => {
+        const store = new Map(), storage = { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: k => store.delete(k) };
+        expect(buildIceServers({ ...NO_DEFAULT })).toEqual([]);
+        expect(currentStun({ storage })).toEqual([]);
+        savePublicStun(true, storage);
+        expect(loadPublicStun(storage)).toBe(true);
+        expect(currentStun({ storage })).toEqual(PUBLIC_STUN);
+        savePublicStun(false, storage);
+        setGatewayStun(['stun:gw.example:3478', 'turn:not-stun.example', 7]);
+        try {
+            expect(currentStun({ storage, turn: { url: 'turn:relay.example:3478?transport=udp' } }))
+                .toEqual(['stun:gw.example:3478', 'stun:relay.example:3478']);
+            expect(relayStunUrls({ raw: [{ urls: ['turns:r.example:443', 'turn:r.example:3478'] }] })).toEqual(['stun:r.example:3478']);
+        } finally { setGatewayStun([]); }
     });
 
     it('includes the free default relay by default, and omits it when disabled', () => {
@@ -167,7 +178,7 @@ describe('direct-file ICE config and selected-route diagnostics', () => {
     it('defaults to STUN-only and never inherits DEFAULT_TURN call relays', () => {
         const cfg = buildDirectFileIceConfig();
         expect(cfg.iceTransportPolicy).toBe('all');
-        expect(cfg.iceServers.flatMap(s => s.urls)).toEqual(DEFAULT_STUN);
+        expect(cfg.iceServers.flatMap(s => s.urls)).toEqual([]); // no third-party STUN by default
         expect(() => buildDirectFileIceConfig({ iceTransportPolicy: 'relay' })).toThrow(/permission/i);
     });
     it('strips TURN URLs when direct-only and prefers turns: while dropping expired relays when allowed', () => {

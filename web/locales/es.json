@@ -1435,5 +1435,7 @@
   "directFiles.roomShareConfirm": "¿Compartir tu copia de {name} con esta sala durante 30 minutos? Los miembros que la pidan sabrán que la tienes, y quien la descargue de ti se conecta a tu dispositivo y puede ver tu dirección IP.",
   "directFiles.findSourceWait": "Lo pediste hace poco. Vuelve a intentarlo en un par de minutos.",
   "directFiles.roomClosed": "Esta sala está cerrada.",
-  "directFiles.roomStoppedServing": "Se dejo de compartir"
+  "directFiles.roomStoppedServing": "Se dejo de compartir",
+  "conn.stun.usePublic": "Usar los servidores STUN públicos de Google para facilitar conexiones directas a través de routers domésticos",
+  "conn.stun.hint": "Desactivado por defecto. Si lo activas, Google conoce tu dirección IP y cuándo te conectas. Si no, tu propia pasarela o relé responde a STUN."
 }

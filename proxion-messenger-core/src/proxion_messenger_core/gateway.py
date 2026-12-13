@@ -4692,6 +4692,7 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                     _exc = _http_task.exception() if not _http_task.cancelled() else None
                     raise _exc or GatewayBindError(self.config.host, self.config.http_port)
             self._owner_claim_code()   # logs the claim link of an unclaimed public gateway
+            await self._start_stun()
             if self.on_listening is not None:
                 self.on_listening()
 
@@ -4793,6 +4794,9 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                             break
             finally:
                 await self._stop_native_media()
+                if getattr(self, "_stun_transport", None) is not None:
+                    self._stun_transport.close()
+                    self._stun_transport = None
                 _stop_task.cancel()
                 _wait_task.cancel()
                 # Drain: notify clients and give them 2 s
@@ -4821,6 +4825,15 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                     self._store.close()
             if _failure is not None:
                 raise _failure
+
+
+def _stun_port_setting() -> int:
+    import os as _os
+    try:
+        port = int(_os.environ.get("PROXION_STUN_PORT", "0") or 0)
+    except ValueError:
+        return 0
+    return port if 0 < port < 65536 else 0
 
 
 async def run_gateway(*args, **kwargs):

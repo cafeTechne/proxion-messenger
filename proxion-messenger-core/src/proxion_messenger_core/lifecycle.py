@@ -125,6 +125,7 @@ NUMERIC_ENV: dict = {
     "PROXION_SECURITY_EVENT_RETENTION_DAYS": ("int", 0, None, False),
     "PROXION_SESSION_IDLE_TIMEOUT_S": ("int", 0, None, False),
     "PROXION_SOLID_CUTOVER_STAGE": ("int", 0, None, False),
+    "PROXION_STUN_PORT": ("int", 0, 65535, True),
 }
 
 

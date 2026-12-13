@@ -61,7 +61,8 @@ def test_turn_credentials_denied_to_anonymous_when_auth_enforced(tmp_path):
     assert status == 200
     data = json.loads(body)
     assert "username" not in data and "credential" not in data
-    assert data == {"urls": []}
+    # No relay credentials; only the public STUN URL list (empty here) remains.
+    assert data == {"urls": [], "stun_urls": []}
 
 
 def test_turn_credentials_served_to_authenticated_ws_actor(tmp_path):

@@ -289,6 +289,44 @@ class PodSyncMixin:
         else:
             self._peer_gateway_urls[did] = gateway_url
 
+    async def _start_stun(self) -> None:
+        """Answer STUN on PROXION_STUN_PORT (UDP) so clients need no public STUN.
+
+        Off unless set: tunnels and UPnP forward only the HTTP port, so only a
+        gateway with a reachable UDP port is useful as a STUN server.
+        """
+        from .gateway import _stun_port_setting
+        port = _stun_port_setting()
+        if not port:
+            return
+        import os
+        from .stun_server import start_stun_server
+        # Peers reach it over the network, not loopback: all interfaces unless set.
+        host = os.environ.get("PROXION_STUN_HOST", "").strip() or "0.0.0.0"
+        self._stun_transport = await start_stun_server(host, port)
+
+    def _stun_urls(self) -> list[str]:
+        """STUN URLs for this gateway's own clients: PROXION_STUN_URL, or the
+        public host with PROXION_STUN_PORT once the responder is running."""
+        import ipaddress
+        import os
+        from urllib.parse import urlparse
+        explicit = [u.strip() for u in os.environ.get("PROXION_STUN_URL", "").split(",") if u.strip()]
+        if explicit:
+            return [u for u in explicit if u.startswith(("stun:", "stuns:"))][:4]
+        if getattr(self, "_stun_transport", None) is None:
+            return []
+        from .gateway import _stun_port_setting
+        host = urlparse(self._gateway_http_url()).hostname or ""
+        try:
+            ip = ipaddress.ip_address(host)
+            if ip.is_loopback or ip.is_unspecified:
+                return []
+        except ValueError:
+            if not host or host == "localhost":
+                return []
+        return [f"stun:{host}:{_stun_port_setting()}"]
+
     def _note_peer_pq_fields(self, did: str) -> None:
         """Remember that *did*'s gateway forwards the post-quantum ratchet fields."""
         known = self.__dict__.setdefault("_peer_pq_relay", {})

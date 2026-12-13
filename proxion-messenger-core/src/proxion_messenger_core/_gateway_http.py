@@ -1889,7 +1889,9 @@ class HttpEndpointsMixin:
                         from .didkey import pub_key_to_did as _p2d_turn
                         _turn_gw_did = _p2d_turn(self.agent.identity_pub_bytes)
                         _turn_creds = self._make_turn_creds(_turn_gw_did)
-                    _turn_body = json.dumps(_turn_creds if _turn_creds else {"urls": []}).encode()
+                    # stun_urls: this gateway's own STUN responder, if any (public info).
+                    _turn_body = json.dumps({**(_turn_creds if _turn_creds else {"urls": []}),
+                                             "stun_urls": self._stun_urls()}).encode()
                     writer.write(
                         b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                         + _gated_acao()

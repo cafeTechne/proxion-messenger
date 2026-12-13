@@ -1434,5 +1434,7 @@
   "directFiles.roomShareConfirm": "Share your copy of {name} with this room for 30 minutes? Members who ask for it will learn that you have it, and anyone who downloads from you connects to your device and can see your IP address.",
   "directFiles.findSourceWait": "You asked recently. Try again in a couple of minutes.",
   "directFiles.roomClosed": "This room is closed.",
-  "directFiles.roomStoppedServing": "Stopped serving"
+  "directFiles.roomStoppedServing": "Stopped serving",
+  "conn.stun.usePublic": "Use Google's public STUN servers to help direct connections through home routers",
+  "conn.stun.hint": "Off by default. When on, Google learns your IP address and when you connect. Your own gateway or relay answers STUN otherwise."
 }
