@@ -5,7 +5,7 @@
 // without a passphrase or the device unlock.
 import {
     isVault, newVault, addPassphraseSlot, addPrfSlot, removeSlot, unlockWithPassphrase, unlockWithPrf,
-    importDataKey, enrollDeviceUnlock, evaluateDeviceUnlock,
+    createRecordSealer, enrollDeviceUnlock, evaluateDeviceUnlock,
 } from './applock-vault.js';
 
 export const APPLOCK_STORAGE_KEY = 'proxion_applock_vault';
@@ -22,7 +22,7 @@ export function createAppLock({
     now = () => Date.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id),
 } = {}) {
-    let raw = null, key = null, idleTimer = null, failures = 0, notBefore = 0;
+    let raw = null, sealer = null, idleTimer = null, failures = 0, notBefore = 0;
     const listeners = new Set();
 
     const readVault = () => {
@@ -39,7 +39,7 @@ export function createAppLock({
         const vault = readVault();
         return {
             enabled: !!vault,
-            unlocked: !!key,
+            unlocked: !!sealer,
             methods: vault ? vault.slots.map(s => ({ id: s.id, kind: s.kind })) : [],
             retryAt: notBefore > now() ? notBefore : 0,
         };
@@ -47,7 +47,7 @@ export function createAppLock({
 
     async function opened(bytes) {
         raw = bytes;
-        key = await importDataKey(bytes);
+        sealer = await createRecordSealer(bytes);
         failures = 0; notBefore = 0;
         touch();
         emit();
@@ -58,15 +58,15 @@ export function createAppLock({
         if (idleTimer != null) clearTimer(idleTimer);
         idleTimer = null;
         const ms = idleMs();
-        if (key && ms > 0) idleTimer = setTimer(() => lock(), ms);
+        if (sealer && ms > 0) idleTimer = setTimer(() => lock(), ms);
     }
 
     function lock() {
         if (idleTimer != null) clearTimer(idleTimer);
         idleTimer = null;
         if (raw) raw.fill(0);
-        const was = !!key;
-        raw = null; key = null;
+        const was = !!sealer;
+        raw = null; sealer = null;
         if (was) emit();
     }
 
@@ -77,8 +77,8 @@ export function createAppLock({
     return {
         state,
         onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
-        /** The data key (a non-extractable AES-GCM CryptoKey) while unlocked, else null. */
-        dataKey: () => key,
+        /** The record sealer (see createRecordSealer) while unlocked, else null. */
+        sealer: () => sealer,
         touch,
         lock,
         setIdleMs(ms) { storage.setItem(APPLOCK_IDLE_KEY, String(Math.max(0, Math.floor(ms)))); touch(); },

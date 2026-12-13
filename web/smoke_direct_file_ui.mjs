@@ -575,7 +575,7 @@ try {
         const history = await import('./dmhistory.js'), { accountDbName } = await import('./auth.js');
         await history.dmHistoryUpdateContent(id, 'Edited caption kept during recovery');
         await new Promise((resolve, reject) => {
-            const request = indexedDB.open(accountDbName('proxion-dm-history'), 3);
+            const request = indexedDB.open(accountDbName('proxion-dm-history'), 4);
             request.onsuccess = () => {
                 const db = request.result, tx = db.transaction('native_files', 'readwrite');
                 tx.objectStore('native_files').delete(id);

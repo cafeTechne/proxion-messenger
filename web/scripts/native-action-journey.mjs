@@ -36,7 +36,7 @@ export async function nativeActionJourney({ sender, receiver, linked, sourceGate
     const snapshot = async (page, id) => page.evaluate(async id => {
         const { accountDbName } = await import('./auth.js');
         return new Promise((resolve, reject) => {
-            const request = indexedDB.open(accountDbName('proxion-dm-history'), 3);
+            const request = indexedDB.open(accountDbName('proxion-dm-history'), 4);
             request.onsuccess = () => {
                 const db = request.result, tx = db.transaction(['messages', 'native_files', 'native_state']);
                 const message = tx.objectStore('messages').get(id), blob = tx.objectStore('native_files').get(id), state = tx.objectStore('native_state').get(id);

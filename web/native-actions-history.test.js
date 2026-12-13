@@ -11,7 +11,7 @@ const file = actor => ({ message_id: `native:${actor}:same`, thread_id: 'thread'
     file: { filename: 'secret.txt', mime_type: 'text/plain', size: 1, data_b64: 'eA==' } });
 const action = (op, clock = 1, mid = 'action', author = 'actor') => ({ mid, ref: { v: 1, kind: 'native_file', id: 'same', author }, op, clock });
 const raw = async store => new Promise((resolve, reject) => {
-    const req = indexedDB.open(`proxion-dm-history:native-actions:${state.account}`, 3);
+    const req = indexedDB.open(`proxion-dm-history:native-actions:${state.account}`, 4);
     req.onsuccess = () => { const db = req.result, get = db.transaction(store).objectStore(store).getAll(); get.onsuccess = () => { db.close(); resolve(get.result); }; };
     req.onerror = () => reject(req.error);
 });

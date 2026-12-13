@@ -10,7 +10,7 @@ const message = (id = 'native:alice:file', size = 19) => ({ message_id: id, thre
     file: { filename: 'private.txt', mime_type: 'text/plain', size } });
 async function raw(store, key) {
     const db = await new Promise((resolve, reject) => {
-        const request = indexedDB.open(name(), 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+        const request = indexedDB.open(name(), 4); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
     });
     try {
         return await new Promise((resolve, reject) => {
@@ -103,7 +103,7 @@ describe('durable native file history', () => {
         const msg = message(); await history.dmHistorySaveFile(msg, new Blob(['private file bytes!']));
         await history.dmHistorySave({ message_id: 'text', thread_id: 'thread', content: 'other readable message' });
         const asset = await raw('native_files', msg.message_id);
-        const db = await new Promise(resolve => { const req = indexedDB.open(name(), 3); req.onsuccess = () => resolve(req.result); });
+        const db = await new Promise(resolve => { const req = indexedDB.open(name(), 4); req.onsuccess = () => resolve(req.result); });
         await new Promise(resolve => {
             const tx = db.transaction('native_files', 'readwrite');
             tx.objectStore('native_files').put({ ...asset, blob: new Blob([new Uint8Array(asset.size).fill(66)]) });
@@ -129,14 +129,20 @@ describe('durable native file history', () => {
         const rows = await history.dmHistoryLoad('thread'); expect(rows).toHaveLength(1); expect(rows[0].content).toBe('original history');
         expect(await history.dmHistorySaveFile(message(), new Blob(['private file bytes!']))).toBe(true);
     });
-    it('does not resurrect a deleted message when its Blob load completes late', async () => {
+    it('runs a deletion after an in-flight Blob load, leaving nothing to resurrect', async () => {
         const blob = new Blob(['private file bytes!']), msg = message(); await history.dmHistorySaveFile(msg, blob);
         const buffer = await blob.arrayBuffer(); let release;
         vi.spyOn(Blob.prototype, 'arrayBuffer').mockImplementation(() => new Promise(resolve => { release = resolve; }));
         const loading = history.dmHistoryGet(msg.message_id);
         await vi.waitFor(() => expect(release).toBeTypeOf('function'));
-        await history.dmHistoryDelete(msg.message_id); release(buffer);
-        expect(await loading).toBeNull(); expect(await raw('native_files')).toEqual([]);
+        let deleted = false;
+        const deleting = history.dmHistoryDelete(msg.message_id).then(() => { deleted = true; });
+        await new Promise(resolve => setTimeout(resolve, 20));
+        expect(deleted).toBe(false);
+        release(buffer); await deleting; vi.restoreAllMocks();
+        expect((await loading).message_id).toBe(msg.message_id);
+        expect(await raw('native_files')).toEqual([]); expect(await raw('messages')).toEqual([]);
+        expect(await history.dmHistoryGet(msg.message_id)).toBeNull();
     });
     it.each(['message', 'thread', 'expiry', 'all'])('removes Blob bytes atomically with %s history deletion', async kind => {
         const msg = message(); await history.dmHistorySaveFile(msg, new Blob(['private file bytes!']));

@@ -1,4 +1,4 @@
-// dmhistory.js — local plaintext persistence of DM messages.
+// dmhistory.js: local persistence of decrypted DM messages, sealed by the app lock when it is on.
 //
 // WHY: DMs are E2E-encrypted with a forward Double Ratchet. Message keys are
 // consumed as messages are decrypted live, so a message CANNOT be re-decrypted
@@ -9,8 +9,9 @@
 // its history: each device persists what it itself decrypts/sends.
 //
 // Scope: DM threads only (rooms use the pod). Keyed by message_id, indexed by
-// thread_id. Best-effort — if IndexedDB is unavailable, history just isn't cached
-// (same as today) and the app still works live.
+// thread_tag (the thread id, or its keyed tag when sealed; see App lock sealing
+// below). Best-effort: if IndexedDB is unavailable, history just isn't cached and
+// the app still works live.
 
 import { accountDbName } from './auth.js';
 import { decodeNativeEdit } from './native-edit-codec.js';
@@ -51,6 +52,8 @@ let _directRestoreEpoch = 0;
 export function dmHistorySetEnabled(v) { if (_enabled !== !!v) _directRestoreEpoch++; _enabled = !!v; }
 export function dmHistoryEnabled() { return _enabled; }
 
+const DB_VERSION = 4;
+
 function _open() {
     // Re-derive the account-bound name every open; if the account changed, drop
     // the cached handle so we never serve one account's DB to another.
@@ -60,14 +63,23 @@ function _open() {
     _dbPromise = new Promise((resolve, reject) => {
         if (typeof indexedDB === 'undefined') { reject(new Error('no-indexeddb')); return; }
         let blocked = false;
-        const req = indexedDB.open(name, 3);
+        const req = indexedDB.open(name, DB_VERSION);
         req.onupgradeneeded = (e) => {
-            const db = e.target.result;
-            if (!db.objectStoreNames.contains(STORE)) {
-                const os = db.createObjectStore(STORE, { keyPath: 'message_id' });
-                os.createIndex('thread_id', 'thread_id', { unique: false });
+            const db = e.target.result, tx = e.target.transaction;
+            for (const store of [STORE, NATIVE_STATE]) {
+                const os = db.objectStoreNames.contains(store) ? tx.objectStore(store) : db.createObjectStore(store, { keyPath: 'message_id' });
+                if (os.indexNames.contains('thread_tag')) continue;
+                os.createIndex('thread_tag', 'thread_tag', { unique: false });
+                if (os.indexNames.contains('thread_id')) os.deleteIndex('thread_id');
+                // Rows from before version 4 are plain, so their tag is the thread id.
+                const cursor = os.openCursor();
+                cursor.onsuccess = () => {
+                    const row = cursor.result;
+                    if (!row) return;
+                    if (row.value.thread_tag === undefined && typeof row.value.thread_id === 'string') row.update({ ...row.value, thread_tag: row.value.thread_id });
+                    row.continue();
+                };
             }
-            if (!db.objectStoreNames.contains(NATIVE_STATE)) db.createObjectStore(NATIVE_STATE, { keyPath: 'message_id' }).createIndex('thread_id', 'thread_id');
             if (!db.objectStoreNames.contains(FILE_STORE)) db.createObjectStore(FILE_STORE, { keyPath: 'message_id' }).createIndex('size', 'size');
         };
         req.onblocked = () => { blocked = true; reject(new Error('history-upgrade-blocked')); };
@@ -80,6 +92,164 @@ function _open() {
         req.onerror = (e) => reject(e.target.error);
     }).catch((err) => { _dbPromise = null; throw err; });
     return _dbPromise;
+}
+
+// ── App lock sealing ─────────────────────────────────────────────────────────
+// With the app lock on, rows are stored sealed by its data key (a sealer from
+// applock-vault.js createRecordSealer). Readable on disk is only what
+// IndexedDB must index or scan: message ids, a keyed tag of the thread id,
+// timestamps, the undelivered flag and file sizes. Locked (required but no
+// sealer): reads come back empty and writes fail; deleting needs no key.
+let _sealer = null, _sealRequired = false;
+export function dmHistorySetSealer(sealer, { required = !!sealer } = {}) {
+    if (_sealer !== (sealer || null)) _directRestoreEpoch++;
+    _sealer = sealer || null;
+    _sealRequired = !!sealer || !!required;
+}
+
+const SEAL_OVERHEAD = 28; // AES-GCM nonce and tag around sealed file bytes
+const _clearFields = { [STORE]: ['timestamp', 'delivery', 'outbox_id'], [NATIVE_STATE]: [] };
+const _purpose = { [STORE]: 'dmhistory', [NATIVE_STATE]: 'dmhistory-state', [FILE_STORE]: 'dmhistory-file' };
+const _settled = tx => new Promise((resolve, reject) => {
+    tx.oncomplete = () => resolve();
+    tx.onabort = tx.onerror = () => reject(tx.error || Error('history-storage'));
+});
+
+// One operation at a time per database. WebCrypto is async and an IndexedDB
+// transaction commits once its callbacks return, so a sealed read-modify-write
+// is a read transaction, the crypto, then one write transaction. Holding this
+// lock (Web Locks, so other tabs wait too) means nothing in this module changes
+// the rows in between.
+const _queues = new Map();
+function _exclusive(name, work) {
+    const locks = globalThis.navigator?.locks;
+    if (locks?.request) return locks.request('proxion-dm-history:' + name, () => work());
+    const run = (_queues.get(name) || Promise.resolve()).then(() => work());
+    const done = run.then(() => {}, () => {});
+    _queues.set(name, done);
+    done.then(() => { if (_queues.get(name) === done) _queues.delete(name); });
+    return run;
+}
+
+async function _session(work, { keyless = false } = {}) {
+    const sealer = _sealer;
+    if (_sealRequired && !sealer && !keyless) throw Error('history-locked');
+    return _exclusive(accountDbName(DB_NAME), async () => work(_io(await _open(), sealer)));
+}
+
+function _io(db, sealer) {
+    const tag = threadId => sealer ? sealer.tag(threadId) : threadId;
+    async function encode(store, value) {
+        if (store === FILE_STORE) {
+            const { message_id, size, from_webid, digest, blob } = value;
+            if (!sealer) return { message_id, from_webid, size, digest, blob };
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+            return { message_id, size, sealed: await sealer.seal({ from_webid, digest }, _purpose[store], message_id),
+                blob: new Blob([await sealer.sealBytes(bytes, _purpose[store], message_id)]) };
+        }
+        if (!sealer) return { ...value, thread_tag: value.thread_id };
+        const row = { message_id: value.message_id, thread_tag: await tag(value.thread_id), sealed: await sealer.seal(value, _purpose[store], value.message_id) };
+        for (const key of _clearFields[store]) if (value[key] !== undefined) row[key] = value[key];
+        return row;
+    }
+    async function decode(store, row, { bytes = true } = {}) {
+        if (!row) return null;
+        const blobOk = row.blob instanceof Blob;
+        if (row.sealed === undefined) {
+            if (store === FILE_STORE) return { ...row, blobSize: blobOk ? row.blob.size : -1 };
+            const { thread_tag: _tag, ...plain } = row;
+            return plain;
+        }
+        if (!sealer) return null;
+        const value = await sealer.open(row.sealed, _purpose[store], row.message_id);
+        if (!value || typeof value !== 'object') return null;
+        if (store !== FILE_STORE) return value.message_id === row.message_id ? value : null;
+        const file = { message_id: row.message_id, size: row.size, from_webid: value.from_webid, digest: value.digest, blobSize: blobOk ? row.blob.size - SEAL_OVERHEAD : -1 };
+        if (bytes && blobOk) {
+            const plain = await sealer.openBytes(new Uint8Array(await row.blob.arrayBuffer()), _purpose[store], row.message_id);
+            if (plain) file.blob = new Blob([plain]);
+        }
+        return file;
+    }
+    async function read(store, start) {
+        const tx = db.transaction(store, 'readonly'), request = start(tx.objectStore(store));
+        await _settled(tx);
+        return request.result;
+    }
+    const decodeAll = async (store, rows) => (await Promise.all(rows.map(row => decode(store, row)))).filter(Boolean);
+    return {
+        encode, decode,
+        get: async (store, id, opts) => decode(store, await read(store, os => os.get(id)), opts),
+        async thread(store, threadId) {
+            const key = await tag(threadId);
+            const rows = await decodeAll(store, await read(store, os => os.index('thread_tag').getAll(IDBKeyRange.only(key))));
+            return rows.filter(row => row.thread_id === threadId);
+        },
+        countThread: async (store, threadId) => { const key = await tag(threadId); return read(store, os => os.index('thread_tag').count(IDBKeyRange.only(key))); },
+        all: async (store, keep = () => true) => decodeAll(store, (await read(store, os => os.getAll())).filter(keep)),
+        count: store => read(store, os => os.count()),
+        /** [message_id, size] of every kept file. */
+        async sizes() {
+            const tx = db.transaction(FILE_STORE, 'readonly'), out = [];
+            const cursor = tx.objectStore(FILE_STORE).index('size').openKeyCursor();
+            cursor.onsuccess = () => { const row = cursor.result; if (row) { out.push([row.primaryKey, row.key]); row.continue(); } };
+            await _settled(tx);
+            return out;
+        },
+        /** Applies [{ store, put } | { store, del } | { store, clear: true }] in one transaction; false when it did not commit. */
+        async write(ops) {
+            if (!ops.length) return true;
+            const rows = await Promise.all(ops.map(op => op.put ? encode(op.store, op.put) : null));
+            let tx = null;
+            try {
+                tx = db.transaction([...new Set(ops.map(op => op.store))], 'readwrite');
+                const settled = _settled(tx);
+                settled.catch(() => {});
+                ops.forEach((op, i) => {
+                    const os = tx.objectStore(op.store);
+                    if (op.put) os.put(rows[i]); else if (op.clear) os.clear(); else os.delete(op.del);
+                });
+                await settled;
+                return true;
+            } catch {
+                // A request that throws leaves the earlier ones queued: abort so none commit.
+                try { tx?.abort(); } catch { /* already finished */ }
+                return false;
+            }
+        },
+    };
+}
+
+function _withinFileCap(sizes, messageId, size) {
+    let total = size, count = 1;
+    for (const [id, bytes] of sizes) if (id !== messageId) { total += bytes; count++; }
+    return total <= MAX_NATIVE_HISTORY_BYTES && count <= MAX_NATIVE_HISTORY_FILES;
+}
+
+const _hex = buffer => [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+
+/**
+ * Rewrites every stored row from one sealing state to another, in one
+ * transaction: plain to sealed when the app lock is turned on, sealed to plain
+ * when it is turned off. Refuses if any row cannot be opened, so nothing is lost.
+ */
+export async function dmHistoryReseal(from, to) {
+    return _exclusive(accountDbName(DB_NAME), async () => {
+        const db = await _open(), source = _io(db, from || null), target = _io(db, to || null);
+        const stores = [STORE, NATIVE_STATE, FILE_STORE], ops = stores.map(store => ({ store, clear: true }));
+        for (const store of stores) {
+            const tx = db.transaction(store, 'readonly'), request = tx.objectStore(store).getAll();
+            await _settled(tx);
+            for (const row of request.result) {
+                const value = await source.decode(store, row);
+                if (!value || store === FILE_STORE && !(value.blob instanceof Blob)) throw Error('history-reseal-unreadable');
+                ops.push({ store, put: value });
+            }
+        }
+        if (!await target.write(ops)) throw Error('history-reseal-storage');
+        _directRestoreEpoch++;
+        return true;
+    });
 }
 
 // A DM file's decrypted bytes are kept here, on this device only: the gateway
@@ -215,39 +385,25 @@ export async function dmHistorySave(msg, opts = {}) {
     const name = accountDbName(DB_NAME);
     const current = () => name === accountDbName(DB_NAME) && (!opts.current || opts.current()) && (!opts.requireFile || _enabled);
     try {
-        const db = await _open();
-        if (!current()) return false;
-        await new Promise((resolve, reject) => {
-            const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE], 'readwrite');
-            const record = _recordForMessage(msg, opts);
-            const write = () => {
-            if (msg.file) {
-                const cached = tx.objectStore(FILE_STORE).get(msg.message_id);
-                cached.onsuccess = () => {
-                    try {
-                        if (!current()) { tx.abort(); return; }
-                        if (cached.result?.from_webid === msg.from_webid && cached.result.size === record.file?.size) {
-                            record.file._nativeAsset = msg.message_id;
-                            delete record.file.data_b64; delete record.file.unavailable;
-                        }
-                        tx.objectStore(STORE).put(record);
-                    } catch { try { tx.abort(); } catch { /* Transaction already settled. */ } }
-                };
-            } else tx.objectStore(STORE).put(record);
-            };
-            const state = tx.objectStore(NATIVE_STATE).get(msg.message_id);
-            state.onsuccess = () => {
-                try {
-                    if (!current() || state.result && (state.result.thread_id !== msg.thread_id || state.result.from_webid !== msg.from_webid)) { tx.abort(); return; }
-                    if (!state.result?.deletedLocal && !state.result?.deletedEveryone) write();
-                } catch { try { tx.abort(); } catch { /* settled */ } }
-            };
-            tx.oncomplete = resolve;
-            tx.onabort = tx.onerror = () => reject(tx.error);
+        return await _session(async io => {
+            if (!current()) return false;
+            const state = await io.get(NATIVE_STATE, msg.message_id);
+            if (!current() || state && (state.thread_id !== msg.thread_id || state.from_webid !== msg.from_webid)) return false;
+            if (!state?.deletedLocal && !state?.deletedEveryone) {
+                const record = _recordForMessage(msg, opts);
+                if (msg.file) {
+                    const cached = await io.get(FILE_STORE, msg.message_id, { bytes: false });
+                    if (cached?.from_webid === msg.from_webid && cached.size === record.file?.size) {
+                        record.file._nativeAsset = msg.message_id;
+                        delete record.file.data_b64; delete record.file.unavailable;
+                    }
+                }
+                if (!current() || !await io.write([{ store: STORE, put: record }])) return false;
+            }
+            await _enforceCap(io, msg.thread_id);
+            if (!current()) return false;
+            return opts.requireFile ? await _retainedFile(io, msg, current) : true;
         });
-        await _enforceCap(db, msg.thread_id);
-        if (!current()) return false;
-        return opts.requireFile ? await _retainedFile(db, msg, current) : true;
     } catch (_) { return false; /* best-effort cache; report failure to callers that care */ }
 }
 
@@ -265,53 +421,30 @@ export async function dmHistorySaveFile(msg, blob, { current = () => true } = {}
     try {
         const bytes = await blob.arrayBuffer();
         if (!current()) return false;
-        const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        const digest = _hex(await crypto.subtle.digest('SHA-256', bytes));
         if (!current()) return false;
-        const db = await _open();
-        if (!current()) return false;
-        const saved = await new Promise(resolve => {
-            const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE], 'readwrite'), files = tx.objectStore(FILE_STORE);
-            let accepted = false;
-            tx.oncomplete = () => resolve(accepted && current());
-            tx.onabort = tx.onerror = () => resolve(false);
-            const safe = work => { try { if (!current()) tx.abort(); else work(); } catch { try { tx.abort(); } catch { /* Transaction already settled. */ } } };
-            const write = () => {
-            const prior = files.get(msg.message_id);
-            prior.onsuccess = () => safe(() => {
-                const existing = prior.result;
-                if (existing && (existing.digest !== digest || existing.from_webid !== msg.from_webid || existing.size !== blob.size)) { tx.abort(); return; }
-                let size = blob.size, count = 1;
-                const cursor = files.index('size').openKeyCursor();
-                cursor.onsuccess = () => safe(() => {
-                    const row = cursor.result;
-                    if (row) {
-                        if (row.primaryKey !== msg.message_id) { size += row.key; count++; }
-                        if (size > MAX_NATIVE_HISTORY_BYTES || count > MAX_NATIVE_HISTORY_FILES) { tx.abort(); return; }
-                        row.continue(); return;
-                    }
-                    const messages = tx.objectStore(STORE), old = messages.get(msg.message_id);
-                    old.onsuccess = () => safe(() => {
-                        if (old.result && old.result.from_webid !== msg.from_webid) { tx.abort(); return; }
-                        if (!existing) files.put({ message_id: msg.message_id, from_webid: msg.from_webid, size: blob.size, digest, blob });
-                        // Retrying a completed file must not overwrite later edits.
-                        if (!existing || old.result?.file?._nativeAsset !== msg.message_id) {
-                            messages.put(_recordForMessage({ ...msg, file: { ...msg.file, _nativeAsset: msg.message_id } }));
-                        }
-                        accepted = true;
-                    });
-                });
-            });
-            };
-            const state = tx.objectStore(NATIVE_STATE).get(msg.message_id);
-            state.onsuccess = () => safe(() => {
-                if (state.result && (state.result.thread_id !== msg.thread_id || state.result.from_webid !== msg.from_webid)) { tx.abort(); return; }
-                if (state.result?.deletedLocal || state.result?.deletedEveryone) accepted = true;
-                else write();
-            });
+        return await _session(async io => {
+            if (!current()) return false;
+            const state = await io.get(NATIVE_STATE, msg.message_id);
+            if (!current() || state && (state.thread_id !== msg.thread_id || state.from_webid !== msg.from_webid)) return false;
+            if (!state?.deletedLocal && !state?.deletedEveryone) {
+                const existing = await io.get(FILE_STORE, msg.message_id, { bytes: false });
+                if (existing && (existing.digest !== digest || existing.from_webid !== msg.from_webid || existing.size !== blob.size)) return false;
+                if (!_withinFileCap(await io.sizes(), msg.message_id, blob.size)) return false;
+                const old = await io.get(STORE, msg.message_id);
+                if (!current() || old && old.from_webid !== msg.from_webid) return false;
+                const ops = [];
+                if (!existing) ops.push({ store: FILE_STORE, put: { message_id: msg.message_id, from_webid: msg.from_webid, size: blob.size, digest, blob } });
+                // Retrying a completed file must not overwrite later edits.
+                if (!existing || old?.file?._nativeAsset !== msg.message_id) {
+                    ops.push({ store: STORE, put: _recordForMessage({ ...msg, file: { ...msg.file, _nativeAsset: msg.message_id } }) });
+                }
+                if (!await io.write(ops)) return false;
+            }
+            if (!current()) return false;
+            await _enforceCap(io, msg.thread_id);
+            return current() && await _retainedFile(io, msg, current, digest);
         });
-        if (!saved || !current()) return false;
-        await _enforceCap(db, msg.thread_id);
-        return current() && await _retainedFile(db, msg, current, digest);
     } catch { return false; }
 }
 
@@ -321,10 +454,8 @@ export async function dmHistoryDirectRestoreSnapshot(messageId, { current = () =
     const name = accountDbName(DB_NAME), epoch = _directRestoreEpoch;
     if (!_enabled || !current()) return null;
     try {
-        const db = await _open(), row = await new Promise((resolve, reject) => {
-            const request = db.transaction(STORE).objectStore(STORE).get(messageId); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-        });
-        return _enabled && current() && name === accountDbName(DB_NAME) && epoch === _directRestoreEpoch ? { name, epoch, exists: !!row } : null;
+        const exists = await _session(async io => !!await io.get(STORE, messageId));
+        return _enabled && current() && name === accountDbName(DB_NAME) && epoch === _directRestoreEpoch ? { name, epoch, exists } : null;
     } catch { return null; }
 }
 export function dmHistoryDirectRestoreCurrent(snapshot) {
@@ -340,85 +471,61 @@ export async function dmHistoryRestoreDirectFile(msg, blob, { expected, current:
     try {
         const bytes = new Uint8Array(await blob.arrayBuffer());
         if (!current() || isBlockedMagic(bytes)) return false;
-        const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(value => value.toString(16).padStart(2, '0')).join('');
+        const digest = _hex(await crypto.subtle.digest('SHA-256', bytes));
         if (!current() || digest !== file._directHash) return false;
-        const db = await _open(); if (!current()) return false;
-        const saved = await new Promise(resolve => {
-            const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE], 'readwrite'), messages = tx.objectStore(STORE), files = tx.objectStore(FILE_STORE);
-            let accepted = false;
-            tx.oncomplete = () => resolve(accepted && current()); tx.onabort = tx.onerror = () => resolve(false);
-            const safe = work => { try { if (!current()) tx.abort(); else work(); } catch { try { tx.abort(); } catch { /* Settled. */ } } };
-            const old = messages.get(msg.message_id), state = tx.objectStore(NATIVE_STATE).get(msg.message_id), asset = files.get(msg.message_id);
-            let left = 3;
-            for (const request of [old, state, asset]) request.onsuccess = () => {
-                if (--left) return;
-                safe(() => {
-                    if (state.result?.deletedLocal || state.result?.deletedEveryone || expected.exists && !old.result
-                        || asset.result && asset.result.from_webid !== msg.from_webid) { tx.abort(); return; }
-                    const previous = old.result, known = previous?.file;
-                    if (previous && (previous.thread_id !== msg.thread_id || previous.from_webid !== msg.from_webid || previous.e2e === true || !known
-                        || ['filename', 'mime_type', 'size', '_directHash', '_directKind', '_directDurationMs'].some(field => known[field] !== file[field]))) { tx.abort(); return; }
-                    let count = 1, size = blob.size;
-                    const cursor = files.index('size').openKeyCursor();
-                    cursor.onsuccess = () => safe(() => {
-                        if (cursor.result) {
-                            if (cursor.result.primaryKey !== msg.message_id) { size += cursor.result.key; count++; }
-                            if (count > MAX_NATIVE_HISTORY_FILES || size > MAX_NATIVE_HISTORY_BYTES) { tx.abort(); return; }
-                            cursor.result.continue(); return;
-                        }
-                        const record = previous || _recordForMessage(msg), replacement = { ...(previous?.file || file), _nativeAsset: msg.message_id };
-                        delete replacement.data_b64; delete replacement.unavailable;
-                        files.put({ message_id: msg.message_id, from_webid: msg.from_webid, size: blob.size, digest, blob });
-                        messages.put({ ...record, file: replacement }); accepted = true;
-                    });
-                });
-            };
+        return await _session(async io => {
+            if (!current()) return false;
+            const previous = await io.get(STORE, msg.message_id), state = await io.get(NATIVE_STATE, msg.message_id);
+            const asset = await io.get(FILE_STORE, msg.message_id, { bytes: false });
+            if (!current() || state?.deletedLocal || state?.deletedEveryone || expected.exists && !previous
+                || asset && asset.from_webid !== msg.from_webid) return false;
+            const known = previous?.file;
+            if (previous && (previous.thread_id !== msg.thread_id || previous.from_webid !== msg.from_webid || previous.e2e === true || !known
+                || ['filename', 'mime_type', 'size', '_directHash', '_directKind', '_directDurationMs'].some(field => known[field] !== file[field]))) return false;
+            if (!_withinFileCap(await io.sizes(), msg.message_id, blob.size) || !current()) return false;
+            const record = previous || _recordForMessage(msg), replacement = { ...(previous?.file || file), _nativeAsset: msg.message_id };
+            delete replacement.data_b64; delete replacement.unavailable;
+            if (!await io.write([
+                { store: FILE_STORE, put: { message_id: msg.message_id, from_webid: msg.from_webid, size: blob.size, digest, blob } },
+                { store: STORE, put: { ...record, file: replacement } },
+            ])) return false;
+            return current() && await _retainedFile(io, msg, current, digest, true);
         });
-        return saved && current() && await _retainedFile(db, msg, current, digest, true);
     } catch { return false; }
 }
 
 // Retention or a concurrent clear can remove a just-written message. A native
 // file ACK requires the bytes/reference still to exist, not merely a prior put.
-async function _retainedFile(db, msg, current, digest = null, requirePresent = false) {
-    return new Promise(resolve => {
-        const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE]), state = tx.objectStore(NATIVE_STATE).get(msg.message_id), record = tx.objectStore(STORE).get(msg.message_id),
-            asset = tx.objectStore(FILE_STORE).get(msg.message_id);
-        tx.onabort = tx.onerror = () => resolve(false);
-        tx.oncomplete = () => {
-            const file = record.result?.file, known = asset.result;
-            if (current() && state.result?.thread_id === msg.thread_id && state.result.from_webid === msg.from_webid
-                && (state.result.deletedLocal || state.result.deletedEveryone)) { resolve(!requirePresent); return; }
-            if (!current() || record.result?.from_webid !== msg.from_webid || !file || file.size !== msg.file?.size) { resolve(false); return; }
-            resolve(digest ? file._nativeAsset === msg.message_id && known?.digest === digest && known.from_webid === msg.from_webid
-                && known.blob instanceof Blob && known.blob.size === msg.file.size
-                : typeof file.data_b64 === 'string' && file.data_b64 === msg.file.data_b64);
-        };
-    });
+async function _retainedFile(io, msg, current, digest = null, requirePresent = false) {
+    try {
+        const state = await io.get(NATIVE_STATE, msg.message_id), record = await io.get(STORE, msg.message_id);
+        const known = await io.get(FILE_STORE, msg.message_id, { bytes: false });
+        const file = record?.file;
+        if (current() && state?.thread_id === msg.thread_id && state.from_webid === msg.from_webid
+            && (state.deletedLocal || state.deletedEveryone)) return !requirePresent;
+        if (!current() || record?.from_webid !== msg.from_webid || !file || file.size !== msg.file?.size) return false;
+        return digest ? file._nativeAsset === msg.message_id && known?.digest === digest && known.from_webid === msg.from_webid
+            && known.blobSize === msg.file.size
+            : typeof file.data_b64 === 'string' && file.data_b64 === msg.file.data_b64;
+    } catch { return false; }
 }
 
-async function _hydrateFile(db, rec, current) {
+async function _hydrateFile(io, rec, current) {
     if (!rec?.file?._nativeAsset) return rec;
     const unavailable = value => ({ ...value, file: { ...value.file, unavailable: true } });
     try {
         if (!current()) return null;
-        const row = await new Promise(resolve => {
-            const request = db.transaction(FILE_STORE, 'readonly').objectStore(FILE_STORE).get(rec.file._nativeAsset);
-            request.onsuccess = () => resolve(request.result); request.onerror = () => resolve(null);
-        });
+        const row = await io.get(FILE_STORE, rec.file._nativeAsset).catch(() => null);
         if (!current()) return null;
         if (!row || !(row.blob instanceof Blob) || row.blob.size !== row.size || row.message_id !== rec.message_id || row.from_webid !== rec.from_webid || row.size !== rec.file.size) {
             return unavailable(rec);
         }
         const bytes = new Uint8Array(await row.blob.arrayBuffer());
         if (!current()) return null;
-        const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
+        const digest = _hex(await crypto.subtle.digest('SHA-256', bytes));
         if (!current()) return null;
         if (digest !== row.digest) return unavailable(rec);
-        const live = await new Promise(resolve => {
-            const request = db.transaction(STORE, 'readonly').objectStore(STORE).get(rec.message_id);
-            request.onsuccess = () => resolve(request.result); request.onerror = () => resolve(null);
-        });
+        const live = await io.get(STORE, rec.message_id).catch(() => null);
         if (!current() || !live) return null;
         if (live.from_webid !== row.from_webid || live.file?._nativeAsset !== row.message_id || live.file.size !== row.size) return unavailable(live);
         const chunks = [];
@@ -439,30 +546,12 @@ export function planEviction(rows, cap = MAX_PER_THREAD) {
 
 // Trim a thread to MAX_PER_THREAD. Uses a cheap index count first so the O(n)
 // scan+delete only runs when actually over the cap.
-async function _enforceCap(db, threadId) {
-    const count = await new Promise((resolve) => {
-        const tx = db.transaction(STORE, 'readonly');
-        const req = tx.objectStore(STORE).index('thread_id').count(IDBKeyRange.only(threadId));
-        req.onsuccess = () => resolve(req.result || 0);
-        req.onerror = () => resolve(0);
-    });
-    if (count <= MAX_PER_THREAD) return;
-    const rows = await new Promise((resolve) => {
-        const out = [];
-        const tx = db.transaction(STORE, 'readonly');
-        const req = tx.objectStore(STORE).index('thread_id').openCursor(IDBKeyRange.only(threadId));
-        req.onsuccess = (e) => { const c = e.target.result; if (c) { out.push(c.value); c.continue(); } else resolve(out); };
-        req.onerror = () => resolve(out);
-    });
-    const doomed = planEviction(rows, MAX_PER_THREAD);
-    if (!doomed.length) return;
-    await new Promise((resolve) => {
-        const tx = db.transaction([STORE, FILE_STORE], 'readwrite');
-        const os = tx.objectStore(STORE);
-        doomed.forEach((id) => { os.delete(id); tx.objectStore(FILE_STORE).delete(id); });
-        tx.oncomplete = resolve;
-        tx.onerror = resolve;
-    });
+async function _enforceCap(io, threadId) {
+    try {
+        if (await io.countThread(STORE, threadId) <= MAX_PER_THREAD) return;
+        const doomed = planEviction(await io.thread(STORE, threadId), MAX_PER_THREAD);
+        await io.write(doomed.flatMap(id => [{ store: STORE, del: id }, { store: FILE_STORE, del: id }]));
+    } catch { /* retried on the next write */ }
 }
 
 // Wipe the entire local DM-history store (Settings → "Clear DM history").
@@ -471,20 +560,8 @@ export async function dmHistoryClearAll() {
     const name = accountDbName(DB_NAME);
     const current = () => name === accountDbName(DB_NAME);
     try {
-        const db = await _open();
-        if (!current()) return false;
-        return await new Promise((resolve) => {
-            const tx = db.transaction([STORE, FILE_STORE], 'readwrite');
-            tx.oncomplete = () => resolve(current());
-            tx.onabort = tx.onerror = () => resolve(false);
-            try {
-                tx.objectStore(STORE).clear();
-                tx.objectStore(FILE_STORE).clear();
-            } catch {
-                try { tx.abort(); } catch { /* already inactive */ }
-                resolve(false);
-            }
-        });
+        return await _session(async io => current() && await io.write([{ store: STORE, clear: true }, { store: FILE_STORE, clear: true }]) && current(),
+            { keyless: true });
     } catch { return false; }
 }
 
@@ -493,23 +570,13 @@ export async function dmHistoryLoad(threadId, limit = 500) {
     if (!threadId) return [];
     const name = accountDbName(DB_NAME), current = () => name === accountDbName(DB_NAME);
     try {
-        const db = await _open();
-        const rows = await new Promise((resolve, reject) => {
-            const out = [];
-            const tx = db.transaction(STORE, 'readonly');
-            const idx = tx.objectStore(STORE).index('thread_id');
-            const req = idx.openCursor(IDBKeyRange.only(threadId));
-            req.onsuccess = (e) => {
-                const cur = e.target.result;
-                if (cur) { out.push(cur.value); cur.continue(); }
-                else resolve(out);
-            };
-            req.onerror = () => reject(req.error);
+        return await _session(async io => {
+            const rows = await io.thread(STORE, threadId);
+            rows.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
+            const selected = limit ? rows.slice(-limit) : rows;
+            const hydrated = await Promise.all(selected.map(row => _hydrateFile(io, row, current)));
+            return current() ? hydrated.filter(Boolean) : [];
         });
-        rows.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
-        const selected = limit ? rows.slice(-limit) : rows;
-        const hydrated = await Promise.all(selected.map(row => _hydrateFile(db, row, current)));
-        return current() ? hydrated.filter(Boolean) : [];
     } catch (_) {
         return [];
     }
@@ -520,13 +587,10 @@ export async function dmHistoryGet(messageId, { hydrate = true } = {}) {
     if (!messageId) return null;
     const name = accountDbName(DB_NAME), current = () => name === accountDbName(DB_NAME);
     try {
-        const db = await _open();
-        const rec = await new Promise((resolve) => {
-            const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(messageId);
-            req.onsuccess = () => resolve(req.result || null);
-            req.onerror = () => resolve(null);
+        return await _session(async io => {
+            const rec = await io.get(STORE, messageId).catch(() => null);
+            return current() ? hydrate ? await _hydrateFile(io, rec, current) : rec : null;
         });
-        return current() ? hydrate ? await _hydrateFile(db, rec, current) : rec : null;
     } catch (_) {
         return null;
     }
@@ -539,19 +603,11 @@ export async function dmHistoryGet(messageId, { hydrate = true } = {}) {
 export async function dmHistorySetDelivery(messageId, delivery) {
     if (!messageId) return;
     try {
-        const db = await _open();
-        return await new Promise((resolve) => {
-            const tx = db.transaction(STORE, 'readwrite');
-            const os = tx.objectStore(STORE);
-            const req = os.get(messageId);
-            req.onsuccess = () => {
-                const rec = req.result;
-                if (!rec || (rec.delivery || null) === (delivery || null)) return;
-                if (delivery) rec.delivery = delivery; else delete rec.delivery;
-                os.put(rec);
-            };
-            tx.oncomplete = () => resolve(true);
-            tx.onerror = tx.onabort = () => resolve(false);
+        return await _session(async io => {
+            const rec = await io.get(STORE, messageId);
+            if (!rec || (rec.delivery || null) === (delivery || null)) return true;
+            if (delivery) rec.delivery = delivery; else delete rec.delivery;
+            return io.write([{ store: STORE, put: rec }]);
         });
     } catch (_) { return false; }
 }
@@ -559,18 +615,7 @@ export async function dmHistorySetDelivery(messageId, delivery) {
 // Cached DMs still flagged undelivered, oldest first.
 export async function dmHistoryUndelivered(limit = 200) {
     try {
-        const db = await _open();
-        const rows = await new Promise((resolve) => {
-            const out = [];
-            const req = db.transaction(STORE, 'readonly').objectStore(STORE).openCursor();
-            req.onsuccess = (e) => {
-                const cur = e.target.result;
-                if (!cur) { resolve(out); return; }
-                if (cur.value && cur.value.delivery) out.push(cur.value);
-                cur.continue();
-            };
-            req.onerror = () => resolve(out);
-        });
+        const rows = (await _session(io => io.all(STORE, row => !!row?.delivery))).filter(row => row.delivery);
         rows.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
         return rows.slice(-limit);
     } catch (_) { return []; }
@@ -590,18 +635,7 @@ export function matchesQuery(text, query) {
 export async function dmHistorySearch(query, limit = 50) {
     if (!String(query || '').trim()) return [];
     try {
-        const db = await _open();
-        const rows = await new Promise((resolve) => {
-            const out = [];
-            const req = db.transaction(STORE, 'readonly').objectStore(STORE).openCursor();
-            req.onsuccess = (e) => {
-                const c = e.target.result;
-                if (!c) { resolve(out); return; }
-                if (matchesQuery(c.value.content, query)) out.push(c.value);
-                c.continue();
-            };
-            req.onerror = () => resolve(out);
-        });
+        const rows = (await _session(io => io.all(STORE))).filter(row => matchesQuery(row.content, query));
         rows.sort((a, b) => (b.timestamp || '').localeCompare(a.timestamp || ''));
         return rows.slice(0, limit).map(stripFileBytes);
     } catch (_) {
@@ -614,14 +648,7 @@ export async function dmHistoryDelete(messageId) {
     if (!messageId) return;
     _directRestoreEpoch++;
     try {
-        const db = await _open();
-        await new Promise((resolve) => {
-            const tx = db.transaction([STORE, FILE_STORE], 'readwrite');
-            tx.objectStore(STORE).delete(messageId);
-            tx.objectStore(FILE_STORE).delete(messageId);
-            tx.oncomplete = resolve;
-            tx.onerror = resolve;
-        });
+        await _session(io => io.write([{ store: STORE, del: messageId }, { store: FILE_STORE, del: messageId }]), { keyless: true });
     } catch (_) { /* ignore */ }
 }
 
@@ -637,20 +664,10 @@ export function isExpired(timestamp, beforeIso, sinceIso = '') {
 export async function dmHistoryDeleteBefore(threadId, beforeIso, sinceIso = '') {
     if (!threadId || !beforeIso) return;
     try {
-        const db = await _open();
-        await new Promise((resolve) => {
-            const tx = db.transaction([STORE, FILE_STORE], 'readwrite');
-            const os = tx.objectStore(STORE);
-            const req = os.index('thread_id').openCursor(IDBKeyRange.only(threadId));
-            req.onsuccess = (e) => {
-                const cur = e.target.result;
-                if (cur) {
-                    if (isExpired(cur.value.timestamp, beforeIso, sinceIso)) { _directRestoreEpoch++; os.delete(cur.primaryKey); tx.objectStore(FILE_STORE).delete(cur.primaryKey); }
-                    cur.continue();
-                }
-            };
-            tx.oncomplete = resolve;
-            tx.onerror = resolve;
+        await _session(async io => {
+            const doomed = (await io.thread(STORE, threadId)).filter(row => isExpired(row.timestamp, beforeIso, sinceIso)).map(row => row.message_id);
+            if (doomed.length) _directRestoreEpoch++;
+            await io.write(doomed.flatMap(id => [{ store: STORE, del: id }, { store: FILE_STORE, del: id }]));
         });
     } catch (_) { /* ignore */ }
 }
@@ -661,17 +678,9 @@ export async function dmHistoryDeleteThread(threadId) {
     if (!threadId) return;
     _directRestoreEpoch++;
     try {
-        const db = await _open();
-        await new Promise((resolve) => {
-            const tx = db.transaction([STORE, FILE_STORE], 'readwrite');
-            const os = tx.objectStore(STORE);
-            const req = os.index('thread_id').openCursor(IDBKeyRange.only(threadId));
-            req.onsuccess = (e) => {
-                const cur = e.target.result;
-                if (cur) { os.delete(cur.primaryKey); tx.objectStore(FILE_STORE).delete(cur.primaryKey); cur.continue(); }
-            };
-            tx.oncomplete = resolve;
-            tx.onerror = resolve;
+        await _session(async io => {
+            const ids = (await io.thread(STORE, threadId)).map(row => row.message_id);
+            await io.write(ids.flatMap(id => [{ store: STORE, del: id }, { store: FILE_STORE, del: id }]));
         });
     } catch (_) { /* ignore */ }
 }
@@ -682,14 +691,7 @@ export async function dmHistoryDeleteThread(threadId) {
 // message. Returns a plain array of records (newest-biased, chronological).
 export async function dmHistoryExportRecent(maxPerThread = 40, maxTotal = 400) {
     try {
-        const db = await _open();
-        const rows = await new Promise((resolve) => {
-            const out = [];
-            const tx = db.transaction(STORE, 'readonly');
-            const req = tx.objectStore(STORE).openCursor();
-            req.onsuccess = (e) => { const c = e.target.result; if (c) { out.push(c.value); c.continue(); } else resolve(out); };
-            req.onerror = () => resolve(out);
-        });
+        const rows = await _session(io => io.all(STORE));
         const byThread = new Map();
         for (const r of rows) {
             const arr = byThread.get(r.thread_id) || [];
@@ -717,43 +719,30 @@ export async function dmHistoryExportTranscript({ current: callerCurrent = () =>
     const name = accountDbName(DB_NAME);
     const current = () => name === accountDbName(DB_NAME) && callerCurrent();
     if (!current()) throw Error('history-transcript-context');
-    const db = await _open();
+    const records = await _session(io => io.all(STORE));
     if (!current()) throw Error('history-transcript-context');
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, 'readonly'), rows = [];
-        const encoder = new TextEncoder();
-        let bytes = 0, failure;
-        const fail = reason => {
-            failure = Error(reason);
-            try { tx.abort(); } catch { reject(failure); }
-        };
-        tx.onabort = tx.onerror = () => reject(failure || tx.error || Error('history-transcript-storage'));
-        tx.oncomplete = () => current() ? resolve(rows) : reject(Error('history-transcript-context'));
-        const request = tx.objectStore(STORE).openCursor();
-        request.onsuccess = () => {
-            if (!current()) { fail('history-transcript-context'); return; }
-            const cursor = request.result;
-            if (!cursor) return;
-            try {
-                const record = cursor.value, row = {};
-                for (const key of ['message_id', 'thread_id', 'from_webid', 'from_display_name', 'content', 'timestamp', 'reply_to_id', 'edited_at']) {
-                    if (typeof record[key] === 'string') row[key] = record[key];
-                }
-                if (record.file && typeof record.file === 'object') {
-                    row.file = { bytes_included: false };
-                    for (const key of ['filename', 'mime_type']) {
-                        if (typeof record.file[key] === 'string') row.file[key] = record.file[key];
-                    }
-                    if (Number.isSafeInteger(record.file.size) && record.file.size >= 0) row.file.size = record.file.size;
-                }
-                if (record.delivery === 'pending') row.delivery = 'pending';
-                bytes += encoder.encode(JSON.stringify(row)).byteLength + 1;
-                if (rows.length >= MAX_TRANSCRIPT_MESSAGES || bytes > MAX_TRANSCRIPT_BYTES) { fail('history-transcript-limit'); return; }
-                rows.push(row);
-                cursor.continue();
-            } catch { fail('history-transcript-storage'); }
-        };
-    });
+    const encoder = new TextEncoder(), rows = [];
+    let bytes = 0;
+    for (const record of records) {
+        if (!current()) throw Error('history-transcript-context');
+        const row = {};
+        for (const key of ['message_id', 'thread_id', 'from_webid', 'from_display_name', 'content', 'timestamp', 'reply_to_id', 'edited_at']) {
+            if (typeof record[key] === 'string') row[key] = record[key];
+        }
+        if (record.file && typeof record.file === 'object') {
+            row.file = { bytes_included: false };
+            for (const key of ['filename', 'mime_type']) {
+                if (typeof record.file[key] === 'string') row.file[key] = record.file[key];
+            }
+            if (Number.isSafeInteger(record.file.size) && record.file.size >= 0) row.file.size = record.file.size;
+        }
+        if (record.delivery === 'pending') row.delivery = 'pending';
+        bytes += encoder.encode(JSON.stringify(row)).byteLength + 1;
+        if (rows.length >= MAX_TRANSCRIPT_MESSAGES || bytes > MAX_TRANSCRIPT_BYTES) throw Error('history-transcript-limit');
+        rows.push(row);
+    }
+    if (!current()) throw Error('history-transcript-context');
+    return rows;
 }
 
 // Import records handed over at pairing time. Honors the enable switch and the
@@ -800,38 +789,26 @@ export async function dmHistoryApplyNativeEdit(plaintext, event, context, { curr
     current = () => _enabled && callerCurrent() && name === accountDbName(DB_NAME);
     const id = `native:${context.actorWebId}:${body.ref.id}`;
     try {
-        const db = await _open();
-        if (!current()) return false;
-        return await new Promise(resolve => {
-            const tx = db.transaction([STORE, NATIVE_STATE], 'readwrite'), store = tx.objectStore(STORE);
-            let accepted = false;
-            tx.oncomplete = () => resolve(accepted && current());
-            tx.onabort = tx.onerror = () => resolve(false);
-            const state = tx.objectStore(NATIVE_STATE).get(id);
-            const get = store.get(id);
-            get.onsuccess = () => {
-                try {
-                    if (!current()) { tx.abort(); return; }
-                    if (state.result?.thread_id === context.threadId && state.result.from_webid === context.actorWebId
-                        && (state.result.deletedLocal || state.result.deletedEveryone)) { accepted = true; return; }
-                    const rec = resolveNativeMessageRef(body.ref, { ...context, messages: [get.result] });
-                    if (!rec) return;
-                    const previous = rec.native_edit_seq ?? 0;
-                    if (previous === body.seq) {
-                        accepted = rec.native_edit_action === body.action_id && rec.native_edit_parent === body.parent && rec.content === body.text;
-                        return;
-                    }
-                    if (!Number.isSafeInteger(previous) || previous < 0 || body.seq !== previous + 1
-                        || (previous > 0 && rec.native_edit_parent !== body.parent)) return;
-                    applyEditToRecord(rec, body.text, { edited_by: context.actorWebId });
-                    rec.native_ref = nativeMessageRef(rec, context);
-                    rec.native_edit_seq = body.seq;
-                    rec.native_edit_action = body.action_id;
-                    rec.native_edit_parent = body.parent;
-                    store.put(rec);
-                    accepted = true;
-                } catch { try { tx.abort(); } catch { /* Already settled. */ } }
-            };
+        return await _session(async io => {
+            if (!current()) return false;
+            const state = await io.get(NATIVE_STATE, id), stored = await io.get(STORE, id);
+            if (!current()) return false;
+            if (state?.thread_id === context.threadId && state.from_webid === context.actorWebId
+                && (state.deletedLocal || state.deletedEveryone)) return true;
+            const rec = resolveNativeMessageRef(body.ref, { ...context, messages: [stored ?? undefined] });
+            if (!rec) return false;
+            const previous = rec.native_edit_seq ?? 0;
+            if (previous === body.seq) {
+                return rec.native_edit_action === body.action_id && rec.native_edit_parent === body.parent && rec.content === body.text && current();
+            }
+            if (!Number.isSafeInteger(previous) || previous < 0 || body.seq !== previous + 1
+                || (previous > 0 && rec.native_edit_parent !== body.parent)) return false;
+            applyEditToRecord(rec, body.text, { edited_by: context.actorWebId });
+            rec.native_ref = nativeMessageRef(rec, context);
+            rec.native_edit_seq = body.seq;
+            rec.native_edit_action = body.action_id;
+            rec.native_edit_parent = body.parent;
+            return await io.write([{ store: STORE, put: rec }]) && current();
         });
     } catch { return false; }
 }
@@ -844,34 +821,22 @@ export async function dmHistoryResolveNativeReply(messageId, context, { current 
     const name = accountDbName(DB_NAME), callerCurrent = current;
     current = () => _enabled && callerCurrent() && name === accountDbName(DB_NAME);
     try {
-        const db = await _open(); if (!current()) return false;
-        return await new Promise(resolve => {
-            const tx = db.transaction(STORE, 'readwrite'), store = tx.objectStore(STORE);
-            let result = false;
-            tx.oncomplete = () => resolve(current() ? result : false);
-            tx.onabort = tx.onerror = () => resolve(false);
-            const request = store.get(messageId);
-            request.onsuccess = () => {
-                try {
-                    if (!current()) { tx.abort(); return; }
-                    const rec = request.result;
-                    if (!rec || rec.thread_id !== context.threadId || rec.from_webid !== context.actorWebId
-                        || rec.native_reply_actor !== context.actorWebId || !validNativeMessageRef(rec.native_reply_ref)) return;
-                    const target = nativeMessageIdForRef(rec.native_reply_ref, context);
-                    if (!target) return;
-                    const original = store.get(target);
-                    original.onsuccess = () => {
-                        try {
-                            if (!current()) { tx.abort(); return; }
-                            const resolved = resolveNativeReply({ mid: rec.message_id, ref: rec.native_reply_ref, text: 'reference' },
-                                { ...context, messages: original.result ? [original.result] : [] });
-                            if (!resolved) return;
-                            result = { reply_to_id: resolved.reply_to_id, native_reply_unavailable: resolved.native_reply_unavailable };
-                            if (rec.reply_to_id !== result.reply_to_id || rec.native_reply_unavailable !== result.native_reply_unavailable) store.put({ ...rec, ...result });
-                        } catch { try { tx.abort(); } catch { /* settled */ } }
-                    };
-                } catch { try { tx.abort(); } catch { /* settled */ } }
-            };
+        return await _session(async io => {
+            if (!current()) return false;
+            const rec = await io.get(STORE, messageId);
+            if (!current() || !rec || rec.thread_id !== context.threadId || rec.from_webid !== context.actorWebId
+                || rec.native_reply_actor !== context.actorWebId || !validNativeMessageRef(rec.native_reply_ref)) return false;
+            const target = nativeMessageIdForRef(rec.native_reply_ref, context);
+            if (!target) return false;
+            const original = await io.get(STORE, target);
+            if (!current()) return false;
+            const resolved = resolveNativeReply({ mid: rec.message_id, ref: rec.native_reply_ref, text: 'reference' },
+                { ...context, messages: original ? [original] : [] });
+            if (!resolved) return false;
+            const result = { reply_to_id: resolved.reply_to_id, native_reply_unavailable: resolved.native_reply_unavailable };
+            if ((rec.reply_to_id !== result.reply_to_id || rec.native_reply_unavailable !== result.native_reply_unavailable)
+                && !await io.write([{ store: STORE, put: { ...rec, ...result } }])) return false;
+            return current() ? result : false;
         });
     } catch { return false; }
 }
@@ -880,13 +845,7 @@ export async function dmHistoryResolveNativeReply(messageId, context, { current 
 export async function dmHistoryGetEdits(messageId) {
     if (!messageId) return [];
     try {
-        const db = await _open();
-        const rec = await new Promise((resolve) => {
-            const tx = db.transaction(STORE, 'readonly');
-            const g = tx.objectStore(STORE).get(messageId);
-            g.onsuccess = () => resolve(g.result || null);
-            g.onerror = () => resolve(null);
-        });
+        const rec = await _session(io => io.get(STORE, messageId));
         return rec && Array.isArray(rec.edits) ? rec.edits : [];
     } catch (_) { return []; }
 }
@@ -895,17 +854,9 @@ export async function dmHistoryGetEdits(messageId) {
 export async function dmHistoryUpdateContent(messageId, newContent, meta = null) {
     if (!messageId) return;
     try {
-        const db = await _open();
-        await new Promise((resolve) => {
-            const tx = db.transaction(STORE, 'readwrite');
-            const os = tx.objectStore(STORE);
-            const g = os.get(messageId);
-            g.onsuccess = () => {
-                const rec = g.result;
-                if (rec) { os.put(applyEditToRecord(rec, newContent, meta)); }
-                resolve();
-            };
-            g.onerror = resolve;
+        await _session(async io => {
+            const rec = await io.get(STORE, messageId);
+            if (rec) await io.write([{ store: STORE, put: applyEditToRecord(rec, newContent, meta) }]);
         });
     } catch (_) { /* ignore */ }
 }
@@ -917,43 +868,31 @@ async function _mutateNativeState(id, author, context, action, local, callerCurr
     const current = () => (!local ? _enabled : true) && callerCurrent() && name === accountDbName(DB_NAME);
     if (!current()) return false;
     try {
-        const db = await _open(); if (!current()) return false;
-        return await new Promise(resolve => {
-            const tx = db.transaction([STORE, FILE_STORE, NATIVE_STATE], 'readwrite'), states = tx.objectStore(NATIVE_STATE), messages = tx.objectStore(STORE);
-            let accepted = false;
-            tx.oncomplete = () => resolve(accepted && current()); tx.onabort = tx.onerror = () => resolve(false);
-            const safe = fn => { try { if (!current()) tx.abort(); else fn(); } catch { try { tx.abort(); } catch { /* settled */ } } };
-            const old = states.get(id), original = messages.get(id);
-            original.onsuccess = () => safe(() => {
-                const previous = old.result, record = original.result;
-                if (previous && (previous.thread_id !== context.threadId || previous.from_webid !== author)
-                    || record && (record.thread_id !== context.threadId || record.from_webid !== author)) return;
-                if (local && !previous?.deletedLocal && !nativeMessageRef(record, context)) return;
-                const mutate = () => {
-                    const state = previous || { message_id: id, thread_id: context.threadId, from_webid: author };
-                    if (local || action.op === 'delete') {
-                        state[local ? 'deletedLocal' : 'deletedEveryone'] = true;
-                        if (!local) state.deleteMid ||= action.mid;
-                        if (state.deletedEveryone && state.pin) state.pin = { ...state.pin, active: false };
-                        states.put(state); messages.delete(id); tx.objectStore(FILE_STORE).delete(id);
-                        accepted = true; return;
-                    }
-                    if (state.deletedEveryone) { accepted = true; return; }
-                    const before = state.pin;
-                    // Lamport clock + opaque action id is stable across each
-                    // gateway/browser actor alias, unlike a WebID tie-breaker.
-                    if (before && (before.clock > action.clock || before.clock === action.clock && before.mid > action.mid)) { accepted = true; return; }
-                    if (before && before.clock === action.clock && before.mid === action.mid) {
-                        accepted = before.active === (action.op === 'pin') && before.actor === context.actorWebId; return;
-                    }
-                    state.pin = { clock: action.clock, mid: action.mid, active: action.op === 'pin', actor: context.actorWebId };
-                    states.put(state); accepted = true;
-                };
-                if (previous) mutate();
-                else {
-                    const count = states.count(); count.onsuccess = () => safe(() => { if (count.result < MAX_NATIVE_STATE) mutate(); });
-                }
-            });
+        return await _session(async io => {
+            if (!current()) return false;
+            const previous = await io.get(NATIVE_STATE, id), record = await io.get(STORE, id);
+            if (!current()) return false;
+            if (previous && (previous.thread_id !== context.threadId || previous.from_webid !== author)
+                || record && (record.thread_id !== context.threadId || record.from_webid !== author)) return false;
+            if (local && !previous?.deletedLocal && !nativeMessageRef(record ?? undefined, context)) return false;
+            if (!previous && await io.count(NATIVE_STATE) >= MAX_NATIVE_STATE) return false;
+            const state = previous || { message_id: id, thread_id: context.threadId, from_webid: author };
+            if (local || action.op === 'delete') {
+                state[local ? 'deletedLocal' : 'deletedEveryone'] = true;
+                if (!local) state.deleteMid ||= action.mid;
+                if (state.deletedEveryone && state.pin) state.pin = { ...state.pin, active: false };
+                return await io.write([{ store: NATIVE_STATE, put: state }, { store: STORE, del: id }, { store: FILE_STORE, del: id }]) && current();
+            }
+            if (state.deletedEveryone) return current();
+            const before = state.pin;
+            // Lamport clock + opaque action id is stable across each
+            // gateway/browser actor alias, unlike a WebID tie-breaker.
+            if (before && (before.clock > action.clock || before.clock === action.clock && before.mid > action.mid)) return current();
+            if (before && before.clock === action.clock && before.mid === action.mid) {
+                return before.active === (action.op === 'pin') && before.actor === context.actorWebId && current();
+            }
+            state.pin = { clock: action.clock, mid: action.mid, active: action.op === 'pin', actor: context.actorWebId };
+            return await io.write([{ store: NATIVE_STATE, put: state }]) && current();
         });
     } catch { return false; }
 }
@@ -982,11 +921,9 @@ export async function dmHistoryNativeState(context, { current: callerCurrent = (
     const name = accountDbName(DB_NAME), current = () => callerCurrent() && name === accountDbName(DB_NAME);
     if (!current()) return false;
     try {
-        const db = await _open(); if (!current()) return false;
-        return await new Promise(resolve => {
-            const tx = db.transaction(NATIVE_STATE), request = tx.objectStore(NATIVE_STATE).index('thread_id').getAll(context.threadId);
-            tx.oncomplete = () => resolve(current() ? request.result.filter(row => [context.selfWebId, context.peerWebId].includes(row.from_webid)) : false);
-            tx.onabort = tx.onerror = () => resolve(false);
+        return await _session(async io => {
+            const rows = await io.thread(NATIVE_STATE, context.threadId);
+            return current() ? rows.filter(row => [context.selfWebId, context.peerWebId].includes(row.from_webid)) : false;
         });
     } catch { return false; }
 }

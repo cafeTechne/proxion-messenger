@@ -140,6 +140,47 @@ export async function openRecord(key, sealed, purpose, recordId = '') {
     } catch { return undefined; }
 }
 
+const BYTES_AAD = 'proxion-applock-bytes-v1';
+
+/**
+ * What stores use while the app is unlocked, built from the raw data key. Record
+ * and tag keys are derived apart (HKDF-SHA-384), so the data key itself is never
+ * used for two purposes.
+ *   seal / open           JSON values, bound to a purpose and record id
+ *   sealBytes / openBytes file bytes, the same binding; output is nonce || ciphertext
+ *   tag                   HMAC-SHA-384 of an identifier, for indexes that must
+ *                         match equal values without revealing them
+ */
+export async function createRecordSealer(raw) {
+    const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+    const derive = (info, algorithm, usages) => crypto.subtle.deriveKey(
+        { name: 'HKDF', hash: 'SHA-384', salt: new Uint8Array(48), info: enc.encode(info) }, base, algorithm, false, usages);
+    const recordKey = await derive('proxion-applock-records-v1', { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']);
+    const tagKey = await derive('proxion-applock-tags-v1', { name: 'HMAC', hash: 'SHA-384', length: 384 }, ['sign']);
+    const bytesAad = (purpose, recordId) => enc.encode(JSON.stringify([BYTES_AAD, purpose, recordId]));
+    return Object.freeze({
+        seal: (value, purpose, recordId = '') => sealRecord(recordKey, value, purpose, recordId),
+        open: (sealed, purpose, recordId = '') => openRecord(recordKey, sealed, purpose, recordId),
+        async tag(text) {
+            return b64u(new Uint8Array(await crypto.subtle.sign('HMAC', tagKey, enc.encode(String(text)))));
+        },
+        async sealBytes(bytes, purpose, recordId = '') {
+            const iv = random(IV_BYTES);
+            const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: bytesAad(purpose, recordId) }, recordKey, bytes));
+            const out = new Uint8Array(IV_BYTES + ct.length);
+            out.set(iv); out.set(ct, IV_BYTES);
+            return out;
+        },
+        async openBytes(data, purpose, recordId = '') {
+            if (!(data instanceof Uint8Array) || data.length < IV_BYTES + 16) return null;
+            try {
+                return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: data.subarray(0, IV_BYTES), additionalData: bytesAad(purpose, recordId) },
+                    recordKey, data.subarray(IV_BYTES)));
+            } catch { return null; }
+        },
+    });
+}
+
 // ── WebAuthn PRF (the device unlock) ─────────────────────────────────────────
 
 export function prfSaltFor(vaultId) {

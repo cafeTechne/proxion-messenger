@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     newVault, addPassphraseSlot, addPrfSlot, removeSlot, unlockWithPassphrase, unlockWithPrf, isVault,
-    importDataKey, sealRecord, openRecord, isSealedRecord, enrollDeviceUnlock, evaluateDeviceUnlock, prfSaltFor, b64u,
+    importDataKey, createRecordSealer, sealRecord, openRecord, isSealedRecord, enrollDeviceUnlock, evaluateDeviceUnlock, prfSaltFor, b64u,
 } from './applock-vault.js';
 
 const FAST = { m: 8 * 1024, t: 1, p: 1 };
@@ -73,5 +73,34 @@ describe('app lock vault', () => {
             credentials: { get: async () => ({ getClientExtensionResults: () => ({}) }) } })).toBeNull();
         // No PRF support: enrollment reports it instead of creating a useless slot.
         expect(await enrollDeviceUnlock({ vaultId: 'v1', credentials: { create: async () => ({ rawId: new Uint8Array(1).buffer, getClientExtensionResults: () => ({}) }) } })).toBeNull();
+    });
+});
+
+describe('record sealer', () => {
+    it('seals values and bytes bound to purpose and id, and tags deterministically per key', async () => {
+        const raw = crypto.getRandomValues(new Uint8Array(32)), sealer = await createRecordSealer(raw);
+        const sealed = await sealer.seal({ text: 'meet at dawn' }, 'dmhistory', 'm1');
+        expect(sealed).not.toContain('dawn');
+        expect(await sealer.open(sealed, 'dmhistory', 'm1')).toEqual({ text: 'meet at dawn' });
+        expect(await sealer.open(sealed, 'dmhistory', 'm2')).toBeUndefined();
+        expect(await sealer.open(sealed, 'dmhistory-state', 'm1')).toBeUndefined();
+        const bytes = new TextEncoder().encode('file bytes');
+        const box = await sealer.sealBytes(bytes, 'dmhistory-file', 'm1');
+        expect(box.length).toBe(bytes.length + 28);
+        expect(await sealer.openBytes(box, 'dmhistory-file', 'm1')).toEqual(bytes);
+        expect(await sealer.openBytes(box, 'dmhistory-file', 'm2')).toBeNull();
+        box[box.length - 1] ^= 1;
+        expect(await sealer.openBytes(box, 'dmhistory-file', 'm1')).toBeNull();
+        const tag = await sealer.tag('thread-1');
+        expect(tag).toMatch(/^[A-Za-z0-9_-]{64}$/);
+        expect(await sealer.tag('thread-1')).toBe(tag);
+        expect(await (await createRecordSealer(raw)).tag('thread-1')).toBe(tag);
+        expect(await (await createRecordSealer(new Uint8Array(32))).tag('thread-1')).not.toBe(tag);
+    });
+
+    it('does not use the data key directly as the record key', async () => {
+        const raw = crypto.getRandomValues(new Uint8Array(32));
+        const sealed = await (await createRecordSealer(raw)).seal('x', 'p', 'i');
+        expect(await openRecord(await importDataKey(raw), sealed, 'p', 'i')).toBeUndefined();
     });
 });

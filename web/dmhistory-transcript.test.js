@@ -12,7 +12,7 @@ afterEach(() => { vi.restoreAllMocks(); dmHistorySetEnabled(true); });
 async function seed(rows, extras = {}) {
     await dmHistoryExportTranscript(); // Create this account's actual schema.
     return new Promise((resolve, reject) => {
-        const open = indexedDB.open(`proxion-dm-history::${account.id}`, 3);
+        const open = indexedDB.open(`proxion-dm-history::${account.id}`, 4);
         open.onerror = () => reject(open.error);
         open.onsuccess = () => {
             const db = open.result, tx = db.transaction(['messages', 'native_files', 'native_state'], 'readwrite');
@@ -48,15 +48,15 @@ it('exports existing history even when saving new messages is disabled', async (
 
 it('distinguishes a genuinely empty store from a failed read', async () => {
     expect(await dmHistoryExportTranscript()).toEqual([]);
-    vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementationOnce(() => { throw Error('storage denied'); });
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementationOnce(() => { throw Error('storage denied'); });
     await expect(dmHistoryExportTranscript()).rejects.toThrow('storage denied');
 });
 
 it('rejects an aborted read instead of downloading its partial rows', async () => {
     await seed([{ message_id: 'a', content: 'partial' }, { message_id: 'b', content: 'remaining' }]);
-    const cursor = IDBObjectStore.prototype.openCursor;
-    vi.spyOn(IDBObjectStore.prototype, 'openCursor').mockImplementationOnce(function (...args) {
-        const request = cursor.apply(this, args);
+    const getAll = IDBObjectStore.prototype.getAll;
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementationOnce(function (...args) {
+        const request = getAll.apply(this, args);
         request.addEventListener('success', () => this.transaction.abort(), { once: true });
         return request;
     });
@@ -79,7 +79,7 @@ it('rejects a scope change before opening storage', async () => {
     expect(open).not.toHaveBeenCalled();
 });
 
-it('rejects an account change during a cursor read', async () => {
+it('rejects an account change during the read', async () => {
     await seed([{ message_id: 'a', content: 'private' }, { message_id: 'b', content: 'private too' }]);
     let calls = 0;
     await expect(dmHistoryExportTranscript({ current: () => {

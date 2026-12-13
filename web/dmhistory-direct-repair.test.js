@@ -10,7 +10,7 @@ async function message() {
         file: { filename: 'note.txt', mime_type: 'text/plain', size: blob().size, _directHash: await directFileDigest(await blob().arrayBuffer()), _directKind: 'file', spoiler: false } };
 }
 async function raw(table, work) {
-    const db = await new Promise((resolve, reject) => { const request = indexedDB.open('proxion-dm-history' + account.id, 3); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
+    const db = await new Promise((resolve, reject) => { const request = indexedDB.open('proxion-dm-history' + account.id, 4); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error); });
     try {
         return await new Promise((resolve, reject) => {
             const tx = db.transaction(table, 'readwrite'), request = work(tx.objectStore(table));

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createAppLock, wipeThisDevice, APPLOCK_STORAGE_KEY } from './applock.js';
-import { addPassphraseSlot, unlockWithPassphrase, sealRecord, openRecord } from './applock-vault.js';
+import { addPassphraseSlot, unlockWithPassphrase } from './applock-vault.js';
 
 const kdf = async (pw, salt) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...pw, ...salt])));
 const FAST = { m: 8 * 1024, t: 1, p: 1 };
@@ -25,15 +25,15 @@ describe('app lock controller', () => {
         const storage = memStorage(), t = timers();
         const lock = createAppLock({ storage, vaultOps, setTimer: t.set, clearTimer: t.clear });
         await lock.enable('north gate');
-        const sealed = await sealRecord(lock.dataKey(), 'secret', 'dm', 'x');
+        const sealed = await lock.sealer().seal('secret', 'dm', 'x');
         lock.lock();
-        expect(lock.dataKey()).toBeNull();
+        expect(lock.sealer()).toBeNull();
         expect(lock.state()).toMatchObject({ enabled: true, unlocked: false });
         // A new page load reads the same vault.
         const again = createAppLock({ storage, vaultOps, setTimer: t.set, clearTimer: t.clear });
         expect(await again.unlockPassphrase('wrong')).toBe(false);
         expect(await again.unlockPassphrase('north gate')).toBe(true);
-        expect(await openRecord(again.dataKey(), sealed, 'dm', 'x')).toBe('secret');
+        expect(await again.sealer().open(sealed, 'dm', 'x')).toBe('secret');
     });
 
     it('relocks when idle, and activity pushes the deadline out', async () => {
@@ -47,7 +47,7 @@ describe('app lock controller', () => {
         lock.touch();
         expect(t.fns.size).toBe(1);
         t.fire();
-        expect(lock.dataKey()).toBeNull();
+        expect(lock.sealer()).toBeNull();
         expect(seen).toEqual([true, false]);
         lock.setIdleMs(0);
         await lock.unlockPassphrase('pw');

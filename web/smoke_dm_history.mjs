@@ -268,7 +268,7 @@ try {
     // Diagnostics: what's in the local DM-history store + the reopened thread id?
     const diag = await bob.evaluate(async () => {
       const openIdb = () => new Promise((res) => {
-        const r = indexedDB.open('proxion-dm-history', 1);
+        const r = indexedDB.open('proxion-dm-history');
         r.onsuccess = (e) => res(e.target.result);
         r.onerror = () => res(null);
       });
