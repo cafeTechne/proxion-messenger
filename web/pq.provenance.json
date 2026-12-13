@@ -2,8 +2,8 @@
   "schema": 1,
   "esbuild": "0.28.2",
   "lock_sha256": "3a6dc98a8bd3796f33666630de0452e02e4056c3d273f9cbfc75697076e448c3",
-  "entry_sha256": "05d83fa5f89293f1ba0184b4b10435eadc96aad0ca444caa377df79b62e82041",
-  "bundle_sha256": "a05be0d13b7b7837ebb6b37996d0092f79409d2f111ea84c9b7e6f1c8439984a",
+  "entry_sha256": "d2de5aeedbeba2fbf5a97e2c73fe048d95b8159d1e0e2b372f56b40a297e69cd",
+  "bundle_sha256": "dded513eb310ba8bb9c97d8442ace58ac1178b635671fbb6081e5400ab3c83b6",
   "inputs": {
     "node_modules/@noble/curves/abstract/curve.js": "5061fc109b9f6a6404640f8b4b4cc825cc8141cdd9c4f8b342e09ecaf2fdfb81",
     "node_modules/@noble/curves/abstract/der.js": "473cc43b469e47e8007edfa9be7b8cb5c60d6c9fd75f18cc9d4bdb762abd9ca1",
@@ -18,8 +18,11 @@
     "node_modules/@noble/curves/ed25519.js": "84f6d0c33c35414024b6dbad137a6d939208ae4df7590c1715eb8cf0a4c3f134",
     "node_modules/@noble/curves/nist.js": "01aebceb378a0b7d390abedd9a0b45b36d9b5378e512f18635d67bf97b25f189",
     "node_modules/@noble/curves/utils.js": "9c980d570f3cd969137bc24432f6e112423178a8c8f36a961f6f9764aacfc0f4",
+    "node_modules/@noble/hashes/_blake.js": "c96a6beb67b88468af0382109bad1bd81e1262a59d2bbbec389043c388d29f46",
     "node_modules/@noble/hashes/_md.js": "42e514786ef8c7f68c07c9c421a3163541106fd1bec17b97ca3237335cce1807",
     "node_modules/@noble/hashes/_u64.js": "7d77cd3ac53dff972d8b1287c179a704c073f1699c9b9ecb701bec6d37d29c04",
+    "node_modules/@noble/hashes/argon2.js": "571efbae4b89c5c5ce644fd5baa68e46e216bd072075febde2e5143fadbe0206",
+    "node_modules/@noble/hashes/blake2.js": "a522dd81e452c1c69c589832fb5d59c15bf5139d6f006c85b92cc26dfee9ef39",
     "node_modules/@noble/hashes/hkdf.js": "de2273ee2b59094eaf00e25b6c24dcb31de1c52b9e1ccf089ef454f1953c397a",
     "node_modules/@noble/hashes/hmac.js": "45426a78e9df007643354b42d3b5be317751816e08123c096f90d91f703013b4",
     "node_modules/@noble/hashes/sha2.js": "795faf0867cf58ba80587d2b0e717228c75522b45fed04859745e0e5dec69ee6",
@@ -29,6 +32,6 @@
     "node_modules/@noble/post-quantum/ml-dsa.js": "90239533002e5603c63e7cc8edbccbc10ee3ae4ac34bd51914ca925875c82c9f",
     "node_modules/@noble/post-quantum/ml-kem.js": "b82401f044fa44e4aaf60e912b105bd9246ab2f65cfd5abe1a0c6242be793760",
     "node_modules/@noble/post-quantum/utils.js": "7a95148b589210a334647d28f34a91326e35f9afe1b40ef772ab88fb6da48935",
-    "vendor-src/pq.js": "05d83fa5f89293f1ba0184b4b10435eadc96aad0ca444caa377df79b62e82041"
+    "vendor-src/pq.js": "d2de5aeedbeba2fbf5a97e2c73fe048d95b8159d1e0e2b372f56b40a297e69cd"
   }
 }

@@ -1,0 +1,184 @@
+// App lock: one random data key encrypts what this app keeps on the device.
+// The data key is stored only wrapped, by one or more unlock slots:
+//
+//   prf         the device's own unlock (fingerprint, face, PIN) through a
+//               WebAuthn credential's PRF output; never leaves the authenticator
+//   passphrase  Argon2id over a passphrase the user chooses
+//
+// Someone holding a seized, powered-off device or a copy of the browser profile
+// gets wrapped blobs; without an unlock the stored data stays sealed.
+//
+// Vault record (stored as is): { v: 1, id, slots: [slot] }
+//   slot = { kind: 'prf', id, cred, salt, iv, ct }
+//        | { kind: 'passphrase', id, salt, m, t, p, iv, ct }
+import { argon2idAsync } from './pq.bundle.js';
+
+export const APPLOCK_VERSION = 1;
+// RFC 9106 second recommendation (64 MiB, 3 passes); slower devices pay about a second.
+export const PASSPHRASE_KDF = Object.freeze({ m: 64 * 1024, t: 3, p: 1 });
+const KEY_BYTES = 32, SALT_BYTES = 16, IV_BYTES = 12;
+const enc = new TextEncoder(), dec = new TextDecoder();
+
+export function b64u(bytes) {
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export function unb64u(value, length = null) {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]*$/.test(value)) return null;
+    try {
+        const bin = atob(value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - value.length % 4) % 4));
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return length == null || out.length === length ? out : null;
+    } catch { return null; }
+}
+const random = n => crypto.getRandomValues(new Uint8Array(n));
+const slotAad = (vaultId, slot) => enc.encode(JSON.stringify(['proxion-applock-v1', vaultId, slot.kind, slot.id]));
+
+async function slotKey(secret, salt, kind, usage) {
+    const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: enc.encode('proxion-applock-slot:' + kind) },
+        base, { name: 'AES-GCM', length: 256 }, false, [usage]);
+}
+
+function passphraseSecret(passphrase, salt, { m, t, p }, kdf) {
+    if (typeof passphrase !== 'string' || !passphrase) throw Error('Empty passphrase');
+    return kdf(enc.encode(passphrase.normalize('NFKC')), salt, { m, t, p, dkLen: 32 });
+}
+
+async function wrapSlot(vault, dataKey, slot, secret) {
+    const iv = random(IV_BYTES), salt = unb64u(slot.salt);
+    const key = await slotKey(secret, salt, slot.kind, 'encrypt');
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: slotAad(vault.id, slot) }, key, dataKey));
+    return { ...slot, iv: b64u(iv), ct: b64u(ct) };
+}
+
+async function unwrapSlot(vault, slot, secret) {
+    try {
+        const iv = unb64u(slot.iv, IV_BYTES), ct = unb64u(slot.ct, KEY_BYTES + 16), salt = unb64u(slot.salt, slot.kind === 'prf' ? 32 : SALT_BYTES);
+        if (!iv || !ct || !salt) return null;
+        const key = await slotKey(secret, salt, slot.kind, 'decrypt');
+        const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: slotAad(vault.id, slot) }, key, ct));
+        return raw.length === KEY_BYTES ? raw : null;
+    } catch { return null; }
+}
+
+export function isVault(vault) {
+    return !!vault && vault.v === APPLOCK_VERSION && typeof vault.id === 'string' && Array.isArray(vault.slots) && vault.slots.length > 0;
+}
+
+/** A new vault and its data key (raw bytes, kept only in memory by the caller). */
+export function newVault() {
+    return { vault: { v: APPLOCK_VERSION, id: b64u(random(16)), slots: [] }, dataKey: random(KEY_BYTES) };
+}
+
+export async function addPassphraseSlot(vault, dataKey, passphrase, { params = PASSPHRASE_KDF, kdf = argon2idAsync } = {}) {
+    const salt = random(SALT_BYTES), { m, t, p } = params;
+    const slot = { kind: 'passphrase', id: b64u(random(8)), salt: b64u(salt), m, t, p };
+    const wrapped = await wrapSlot(vault, dataKey, slot, await passphraseSecret(passphrase, salt, params, kdf));
+    return { ...vault, slots: [...vault.slots.filter(s => s.kind !== 'passphrase'), wrapped] };
+}
+
+/** `prfOutput` is the authenticator's PRF result for `slot.salt` (see prfSaltFor). */
+export async function addPrfSlot(vault, dataKey, { credentialId, salt, prfOutput }) {
+    if (!(prfOutput instanceof Uint8Array) || prfOutput.length < 32) throw Error('No PRF output');
+    const slot = { kind: 'prf', id: b64u(random(8)), cred: credentialId, salt: b64u(salt) };
+    return { ...vault, slots: [...vault.slots.filter(s => !(s.kind === 'prf' && s.cred === credentialId)), await wrapSlot(vault, dataKey, slot, prfOutput)] };
+}
+
+export function removeSlot(vault, slotId) {
+    const slots = vault.slots.filter(s => s.id !== slotId);
+    if (!slots.length) throw Error('The last unlock method cannot be removed');
+    return { ...vault, slots };
+}
+
+export async function unlockWithPassphrase(vault, passphrase, { kdf = argon2idAsync } = {}) {
+    if (!isVault(vault) || typeof passphrase !== 'string' || !passphrase) return null;
+    const slot = vault.slots.find(s => s.kind === 'passphrase');
+    if (!slot || ![slot.m, slot.t, slot.p].every(Number.isInteger) || slot.m < 8 * 1024 || slot.m > 1024 * 1024 || slot.t < 1 || slot.t > 16 || slot.p !== 1) return null;
+    const salt = unb64u(slot.salt, SALT_BYTES);
+    if (!salt) return null;
+    return unwrapSlot(vault, slot, await passphraseSecret(passphrase, salt, slot, kdf));
+}
+
+export async function unlockWithPrf(vault, credentialId, prfOutput) {
+    if (!isVault(vault) || !(prfOutput instanceof Uint8Array)) return null;
+    const slot = vault.slots.find(s => s.kind === 'prf' && s.cred === credentialId);
+    return slot ? unwrapSlot(vault, slot, prfOutput) : null;
+}
+
+// ── Sealing stored records with the data key ─────────────────────────────────
+// Records are bound to a purpose label and record id, so one sealed value
+// cannot be swapped in for another.
+
+export const SEALED_RECORD_PREFIX = 'pxl1.';
+
+export function importDataKey(raw) {
+    return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+}
+
+export async function sealRecord(key, value, purpose, recordId = '') {
+    const iv = random(IV_BYTES);
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(JSON.stringify(['proxion-applock-record-v1', purpose, recordId])) },
+        key, enc.encode(JSON.stringify(value))));
+    return SEALED_RECORD_PREFIX + b64u(iv) + '.' + b64u(ct);
+}
+
+export function isSealedRecord(value) {
+    return typeof value === 'string' && value.startsWith(SEALED_RECORD_PREFIX);
+}
+
+export async function openRecord(key, sealed, purpose, recordId = '') {
+    if (!isSealedRecord(sealed)) return undefined;
+    const [ivText, ctText] = sealed.slice(SEALED_RECORD_PREFIX.length).split('.');
+    const iv = unb64u(ivText, IV_BYTES), ct = unb64u(ctText);
+    if (!iv || !ct) return undefined;
+    try {
+        const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(JSON.stringify(['proxion-applock-record-v1', purpose, recordId])) }, key, ct);
+        return JSON.parse(dec.decode(plain));
+    } catch { return undefined; }
+}
+
+// ── WebAuthn PRF (the device unlock) ─────────────────────────────────────────
+
+export function prfSaltFor(vaultId) {
+    return crypto.subtle.digest('SHA-256', enc.encode('proxion-applock-prf:' + vaultId)).then(d => new Uint8Array(d));
+}
+
+/** Registers a platform credential with PRF. Returns { credentialId, prfOutput } or null when unsupported. */
+export async function enrollDeviceUnlock({ vaultId, rpName = 'Proxion', userName = 'Proxion app lock', credentials = globalThis.navigator?.credentials } = {}) {
+    if (!credentials?.create) return null;
+    const salt = await prfSaltFor(vaultId);
+    const cred = await credentials.create({ publicKey: {
+        rp: { name: rpName },
+        user: { id: random(16), name: userName, displayName: userName },
+        challenge: random(32),
+        pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },
+        timeout: 120000,
+        extensions: { prf: { eval: { first: salt } } },
+    } });
+    if (!cred) return null;
+    const credentialId = b64u(new Uint8Array(cred.rawId));
+    let out = cred.getClientExtensionResults?.()?.prf;
+    if (!out?.enabled && !out?.results) return null;
+    // Some authenticators enable PRF at creation but only evaluate on assertion.
+    const prfOutput = out?.results?.first ? new Uint8Array(out.results.first) : await evaluateDeviceUnlock({ vaultId, credentialId, credentials });
+    return prfOutput ? { credentialId, salt, prfOutput } : null;
+}
+
+/** Asks the device to unlock (fingerprint, face or PIN) and returns the PRF output, or null. */
+export async function evaluateDeviceUnlock({ vaultId, credentialId, credentials = globalThis.navigator?.credentials }) {
+    const id = unb64u(credentialId);
+    if (!credentials?.get || !id) return null;
+    const cred = await credentials.get({ publicKey: {
+        challenge: random(32),
+        allowCredentials: [{ type: 'public-key', id }],
+        userVerification: 'required',
+        timeout: 120000,
+        extensions: { prf: { eval: { first: await prfSaltFor(vaultId) } } },
+    } });
+    const first = cred?.getClientExtensionResults?.()?.prf?.results?.first;
+    return first ? new Uint8Array(first) : null;
+}
