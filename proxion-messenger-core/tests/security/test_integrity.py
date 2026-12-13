@@ -1,6 +1,5 @@
 """Tests for seq_num integrity: gap detection and continuity checking."""
-import pytest
-from proxion_messenger_core.messaging import Message, check_sequence_continuity
+from proxion_messenger_core.messaging import Message
 
 
 def _make_msg(seq: int) -> Message:
@@ -15,49 +14,6 @@ def _make_msg(seq: int) -> Message:
     )
 
 
-class TestCheckSequenceContinuity:
-    def test_no_gaps_returns_empty(self):
-        msgs = [_make_msg(i) for i in range(1, 6)]
-        assert check_sequence_continuity(msgs) == []
-
-    def test_single_gap(self):
-        msgs = [_make_msg(i) for i in [1, 2, 4, 5]]
-        assert check_sequence_continuity(msgs) == [3]
-
-    def test_multiple_gaps(self):
-        msgs = [_make_msg(i) for i in [1, 3, 6]]
-        assert check_sequence_continuity(msgs) == [2, 4, 5]
-
-    def test_legacy_zero_seq_ignored(self):
-        # seq_num=0 means "no seq" — should not be included in gap analysis
-        msgs = [_make_msg(0), _make_msg(0), _make_msg(0)]
-        assert check_sequence_continuity(msgs) == []
-
-    def test_mixed_legacy_and_numbered(self):
-        # Legacy (seq=0) mixed with numbered — numbered gap still detected
-        numbered = [_make_msg(i) for i in [1, 3]]
-        legacy = [_make_msg(0), _make_msg(0)]
-        assert check_sequence_continuity(numbered + legacy) == [2]
-
-    def test_empty_list(self):
-        assert check_sequence_continuity([]) == []
-
-    def test_single_message_no_gap(self):
-        assert check_sequence_continuity([_make_msg(7)]) == []
-
-    def test_out_of_order_still_detected(self):
-        # Gap detection should work regardless of ordering
-        msgs = [_make_msg(i) for i in [5, 1, 3, 2]]
-        assert check_sequence_continuity(msgs) == [4]
-
-    def test_large_jump_reports_all_missing(self):
-        msgs = [_make_msg(1), _make_msg(5)]
-        assert check_sequence_continuity(msgs) == [2, 3, 4]
-
-    def test_contiguous_from_non_one(self):
-        # Starting from an arbitrary seq_num — no gap
-        msgs = [_make_msg(i) for i in range(100, 105)]
-        assert check_sequence_continuity(msgs) == []
 
 
 class TestMessageSeqNumField:

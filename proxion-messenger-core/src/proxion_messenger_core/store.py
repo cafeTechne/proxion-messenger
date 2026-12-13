@@ -34,7 +34,7 @@ from __future__ import annotations
 import secrets
 import threading
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 from .errors import ProxionError
@@ -363,24 +363,3 @@ class MemoryStore:
                     del self._mailboxes[mailbox_id]
 
         return removed
-
-    def mailbox_count(self) -> int:
-        """Total number of non-empty mailboxes (for monitoring)."""
-        with self._lock:
-            return len(self._mailboxes)
-
-    def global_stats(self) -> dict:
-        """Return aggregate statistics for the entire store."""
-        with self._lock:
-            mailbox_count = len(self._mailboxes)
-            total_messages = sum(len(v) for v in self._mailboxes.values())
-            total_bytes = sum(
-                m.envelope.byte_size
-                for v in self._mailboxes.values()
-                for m in v
-            )
-        return {
-            "mailbox_count": mailbox_count,
-            "total_messages": total_messages,
-            "total_bytes": total_bytes,
-        }

@@ -1,9 +1,8 @@
 """Tests for gateway discovery endpoint /.well-known/proxion."""
 
-import asyncio
 import json
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 
@@ -206,7 +205,6 @@ def test_well_known_conditionally_includes_display_name(tmp_path):
 
 
 pytest.importorskip("websockets")
-import websockets
 import socket as _socket
 import httpx as _httpx
 from gwharness import start_gateway as _serve_gw
@@ -219,7 +217,6 @@ def _free_port_disc():
 
 
 def _start_http_gateway(agent, ws_port, http_port):
-    import asyncio as _aio
 
     cfg = GatewayConfig(
         host="127.0.0.1", port=ws_port, http_port=http_port,

@@ -1,6 +1,5 @@
 """Tests for Layer 1 — public deployment config (env vars, SSL config, public_url)."""
 import os
-import pytest
 from unittest.mock import MagicMock, patch
 
 from proxion_messenger_core.gateway import GatewayConfig

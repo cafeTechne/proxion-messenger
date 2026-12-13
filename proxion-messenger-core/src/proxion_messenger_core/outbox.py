@@ -4,16 +4,15 @@ Also includes async retry queue for failed federation deliveries.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
 import uuid
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta, timezone
-from typing import List, Optional, Callable, Awaitable, TYPE_CHECKING
+from typing import List, Optional, TYPE_CHECKING
 
-from .messaging import Message, send
+from .messaging import Message
 
 if TYPE_CHECKING:
     from .stash import StashClient
@@ -228,62 +227,3 @@ async def mark_failed(stash: StashClient, rec: OutboxRecord) -> OutboxRecord:
     await stash.put(key, json.dumps(asdict(rec)).encode())
 
     return rec
-
-
-async def run_retry_loop(
-    stash: StashClient,
-    deliver_fn: Callable[[str, dict], Awaitable[bool]],
-    broadcast_fn: Optional[Callable[[dict], Awaitable[None]]] = None,
-    poll_interval: float = 30.0,
-) -> None:
-    """Run the outbox retry loop indefinitely.
-
-    Periodically checks for due records and attempts delivery. On success,
-    removes the record. On failure, schedules a retry. After MAX_ATTEMPTS,
-    broadcasts a failure event if broadcast_fn is provided.
-
-    Parameters
-    ----------
-    stash : StashClient
-        Stash client for persistence.
-    deliver_fn : Callable[[str, dict], Awaitable[bool]]
-        Async function(target_url, payload) -> bool. True on success, False to retry.
-    broadcast_fn : Optional[Callable[[dict], Awaitable[None]]]
-        Optional async callback(event_dict) for failed messages.
-    poll_interval : float
-        Seconds between retry checks (default 30).
-    """
-    while True:
-        await asyncio.sleep(poll_interval)
-
-        due = await list_due(stash)
-
-        for rec in due:
-            try:
-                ok = await deliver_fn(rec.target_url, rec.payload)
-
-                if ok:
-                    await mark_success(stash, rec.id)
-                else:
-                    updated = await mark_failed(stash, rec)
-                    if updated.attempt >= MAX_ATTEMPTS and broadcast_fn:
-                        await broadcast_fn(
-                            {
-                                "type": "outbox_failed",
-                                "record_id": rec.id,
-                                "target_url": rec.target_url,
-                                "attempts": updated.attempt,
-                            }
-                        )
-            except Exception:
-                # Catch delivery errors and mark failed
-                updated = await mark_failed(stash, rec)
-                if updated.attempt >= MAX_ATTEMPTS and broadcast_fn:
-                    await broadcast_fn(
-                        {
-                            "type": "outbox_failed",
-                            "record_id": rec.id,
-                            "target_url": rec.target_url,
-                            "attempts": updated.attempt,
-                        }
-                    )

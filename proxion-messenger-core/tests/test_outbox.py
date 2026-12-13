@@ -6,7 +6,7 @@ import shutil
 import tempfile
 import pytest
 from proxion_messenger_core.outbox import Outbox
-from proxion_messenger_core.messaging import Message, compose
+from proxion_messenger_core.messaging import compose
 from proxion_messenger_core import AgentState, run_local_handshake
 from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.store import MemoryStore

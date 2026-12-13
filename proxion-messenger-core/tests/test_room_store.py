@@ -1,13 +1,11 @@
 """Unit tests for room_store.py."""
 
-import json
 import pytest
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from unittest.mock import MagicMock
 
-from proxion_messenger_core.room import RoomConfig, RoomMembership
+from proxion_messenger_core.room import RoomConfig
 from proxion_messenger_core.room_store import RoomStore
 
 
@@ -64,19 +62,6 @@ def test_room_store_save_and_load(room_store, sample_room):
     assert loaded.owner_webid == sample_room.owner_webid
 
 
-def test_room_store_save_membership(room_store, sample_room, mock_cert):
-    """Test save and load round-trip for RoomMembership."""
-    membership = RoomMembership(
-        room=sample_room,
-        cert=mock_cert,
-        member_webid="http://localhost:3002/bob/profile/card#me",
-    )
-    
-    room_store.save_membership(membership)
-    loaded = room_store.load_membership(sample_room.room_id)
-    
-    assert loaded.member_webid == membership.member_webid
-    assert loaded.room.room_id == sample_room.room_id
 
 
 def test_room_store_list_rooms(room_store):

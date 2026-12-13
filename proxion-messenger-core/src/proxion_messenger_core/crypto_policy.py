@@ -8,7 +8,6 @@ Default policy: Ed25519 / EdDSA only.
 from __future__ import annotations
 
 import logging
-import os
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -71,13 +70,3 @@ def validate_signature_policy(
             raise CryptoPolicyError(
                 f"unsupported_crypto_policy: alg={alg!r} not allowed in context={context!r}"
             )
-
-
-def get_allowed_algorithms(context: str = "*") -> set[tuple[str, str]]:
-    """Return the set of (alg, crv) tuples allowed for *context*."""
-    return set(_ALLOWED.get(context) or _ALLOWED.get("*", set()))
-
-
-def register_algorithm(context: str, alg: str, crv: str) -> None:
-    """Extend the registry at runtime (test/extension use only)."""
-    _ALLOWED.setdefault(context, set()).add((alg, crv))

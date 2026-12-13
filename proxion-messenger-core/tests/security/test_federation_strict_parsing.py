@@ -1,5 +1,4 @@
 """Tests for strict federation invite/acceptance parsing (Round 6)."""
-import pytest
 
 
 class TestFederationStrictParsing:

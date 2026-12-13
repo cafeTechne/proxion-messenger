@@ -8,7 +8,6 @@ Tests for B2: User Profile Card (Popover)
 
 import pytest
 import json
-from unittest.mock import MagicMock, AsyncMock, patch
 import asyncio
 import os
 

@@ -3,7 +3,7 @@ metrics localhost-only, XSS encoding, relationship scoping, import ownership,
 and forward_message membership."""
 import json
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock, AsyncMock
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -61,7 +61,7 @@ def _signed_receipt(from_priv, from_did, to_did, message_id, timestamp):
 class TestRelayReceiptSignature:
     def _post_receipt(self, gw, payload: dict):
         """Simulate the gateway's relay/receipt handler directly."""
-        import asyncio, json as _json
+        import json as _json
         body = _json.dumps(payload).encode()
         # Inject a real time value so timestamp window passes
         return body
@@ -100,7 +100,6 @@ class TestRelayReceiptSignature:
     async def test_relay_receipt_rejects_revoked_sender(self, tmp_path):
         """Receipt from a revoked sender must be rejected before signature check."""
         from proxion_messenger_core.didkey import pub_key_to_did
-        from proxion_messenger_core.relay import sign_relay_message
         gw = _make_gateway(tmp_path)
         priv = Ed25519PrivateKey.generate()
         pub = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
@@ -342,7 +341,6 @@ class TestListFriendRequestsScoped:
         """Non-owner client gets empty pending list."""
         from proxion_messenger_core import handshake
         from proxion_messenger_core.federation import Capability
-        from proxion_messenger_core.didkey import pub_key_to_did
         gw = _make_gateway(tmp_path)
         invite = handshake.create_invite(
             gw.agent.identity_key,
@@ -500,7 +498,6 @@ class TestForwardMessageMembership:
     @pytest.mark.asyncio
     async def test_forward_message_requires_membership(self, tmp_path):
         """Forwarding to a room the sender doesn't belong to returns an error."""
-        from proxion_messenger_core._gateway_rooms import RoomHandlerMixin
         gw = _make_gateway(tmp_path)
         outsider = _fake_ws(gw, "did:key:zoutsider")
         member_ws = _fake_ws(gw, "did:key:zmember")

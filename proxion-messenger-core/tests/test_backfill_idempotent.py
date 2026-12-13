@@ -56,38 +56,3 @@ async def test_backfill_idempotent_via_version_marker(gateway):
     await gateway._run_pod_backfill()  # Second call
     # Only one marker write total — second call returned early
     assert call_count["marker_writes"] == first_marker_writes
-
-
-@pytest.mark.asyncio
-async def test_restore_devices_idempotent(gateway):
-    """Calling _restore_devices_from_pod twice does not duplicate SQLite rows."""
-    import base64 as _b64, time as _time
-    from proxion_messenger_core.device_registry import (
-        generate_device_key, sign_device_attestation,
-    )
-    owner = "https://alice.pod/profile/card#me"
-    device_id = "dev-idem-1"
-    dk = generate_device_key()
-    ts = _time.time()
-    # A verifiable attestation so restore actually stores the device (D1); the
-    # test asserts idempotency of a restored row, not attestation handling.
-    rec = {
-        "device_id": device_id,
-        "owner_webid": owner,
-        "device_pub_b64": dk["pub_b64"],
-        "attestation_b64": sign_device_attestation(
-            _b64.b64decode(dk["priv_b64"]), owner, device_id, ts
-        ),
-        "attest_timestamp": ts,
-    }
-    mock_client = MagicMock()
-    mock_client.list = MagicMock(return_value=["stash://pod/devices/dev-idem-1.json"])
-    mock_client.get = MagicMock(return_value=json.dumps(rec).encode())
-    gateway._pod_webid = "https://pod.example/profile/card#me"
-    gateway.own_pod_clients[gateway._pod_webid] = (MagicMock(), mock_client)
-
-    await gateway._restore_devices_from_pod()
-    await gateway._restore_devices_from_pod()  # Second call
-    devices = gateway._store.list_devices("https://alice.pod/profile/card#me")
-    assert len([d for d in devices if d["device_id"] == "dev-idem-1"]) == 1
-

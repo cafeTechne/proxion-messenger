@@ -4,12 +4,11 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from typing import Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING
 from pathlib import Path
 
 from .persist import AgentState
 from .federation import RelationshipCertificate, Capability
-from .certtoken import delegate_cert
 
 if TYPE_CHECKING:
     from .persist import AgentState
@@ -64,7 +63,6 @@ def create_device_link(
     """
     import time
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     
     new_pub = Ed25519PublicKey.from_public_bytes(bytes.fromhex(new_device_pub_hex))
     

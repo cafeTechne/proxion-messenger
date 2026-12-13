@@ -1,9 +1,9 @@
 """F1: the legacy PROXION_API_TOKEN must never be embedded in a page that can be
 served over the public tunnel or to a non-loopback peer.
 
-The token is what the R118 recovery gate accepts to run /backup, /restore, /export,
-/import, and /security-snapshot. index.html carried it as an x-api-token meta on
-every GET /, so any tunnel or LAN visitor could scrape it and present it as a Bearer
+The token is what the recovery gate accepts to run /backup, /restore, /export and
+/import. index.html carried it as an x-api-token meta on every GET /, so any LAN
+visitor could scrape it and present it as a Bearer
 token to exfiltrate or overwrite the owner's identity keys. The meta is now injected
 per-request only for a genuine local client: never while the tunnel is live (which
 collapses peer_ip to loopback), and never for an untrusted origin. Genuine loopback
@@ -14,7 +14,6 @@ gate, matching the admin-token path.
 """
 import asyncio
 import time
-import types
 
 import pytest
 

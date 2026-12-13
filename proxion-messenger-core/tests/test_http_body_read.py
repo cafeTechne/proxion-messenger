@@ -5,7 +5,6 @@ data is available, so a multi-segment body was silently cut short.
 """
 from __future__ import annotations
 
-import asyncio
 
 import pytest
 

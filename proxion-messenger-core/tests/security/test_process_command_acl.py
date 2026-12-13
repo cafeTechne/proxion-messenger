@@ -31,13 +31,6 @@ def _registered_ws(gw, webid="did:key:test"):
     return ws
 
 
-@pytest.mark.asyncio
-async def test_owner_only_command_denied_for_non_owner(gateway):
-    """get_audit_logs from non-owner must return E_FORBIDDEN."""
-    ws = _registered_ws(gateway, webid="did:key:zStranger")
-    await gateway.process_command(ws, {"cmd": "get_audit_logs"})
-    sent = json.loads(ws.send.call_args[0][0])
-    assert sent.get("code") == "E_FORBIDDEN"
 
 
 @pytest.mark.asyncio
@@ -70,13 +63,6 @@ async def test_disconnect_pod_forbidden_for_non_owner(gateway):
     assert sent.get("code") == "E_FORBIDDEN"
 
 
-@pytest.mark.asyncio
-async def test_reconnect_pod_forbidden_for_non_owner(gateway):
-    """reconnect_pod from non-owner must return E_FORBIDDEN."""
-    ws = _registered_ws(gateway, webid="did:key:zStranger")
-    await gateway.process_command(ws, {"cmd": "reconnect_pod"})
-    sent = json.loads(ws.send.call_args[0][0])
-    assert sent.get("code") == "E_FORBIDDEN"
 
 
 @pytest.mark.asyncio

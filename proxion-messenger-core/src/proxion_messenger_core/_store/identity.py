@@ -8,10 +8,8 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 import time
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -138,13 +136,6 @@ class IdentityStoreMixin(object):
                 "INSERT OR REPLACE INTO e2e_keys (did, pub_b64u, updated_at) VALUES (?,?,?)",
                 (did, pub_b64u, int(time.time())),
             )
-
-    def get_e2e_key(self, did: str) -> Optional[str]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT pub_b64u FROM e2e_keys WHERE did = ?", (did,)
-            ).fetchone()
-        return row["pub_b64u"] if row else None
 
     # Gateway seal keys (X25519 derived from a gateway's Ed25519 key; sealed relay
     # transport only) live in their own table so they can never be handed to a
@@ -282,19 +273,6 @@ class IdentityStoreMixin(object):
             ).fetchall()
         return [r["owner_webid"] for r in rows if r["owner_webid"]]
 
-    def list_all_device_e2e_keys(self) -> list[dict]:
-        """Every device E2E key regardless of account — the one-gateway-per-user
-        fallback for the /devices roster when a request addresses the GATEWAY
-        identity did (which no account row is keyed under). Mirrors the
-        _sockets_for own-gateway-did fallback semantics."""
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT account_did, device_id, pub_b64u FROM device_e2e_keys "
-                "ORDER BY updated_at ASC",
-            ).fetchall()
-        return [{"account_did": r["account_did"], "device_id": r["device_id"],
-                 "pub_b64u": r["pub_b64u"]} for r in rows]
-
     def get_relationship_owner_by_cert_id(self, certificate_id: str) -> str:
         """The LOCAL account (owner_webid) holding this relationship cert — ''
         when unknown (older rows saved without an owner). Used to scope
@@ -382,22 +360,6 @@ class IdentityStoreMixin(object):
                     _revoked,
                 ),
             )
-    def get_relationship_by_peer(self, peer_pub_hex: str) -> Optional[dict]:
-        """Returns cert_json parsed as dict for the newest non-expired, non-revoked
-        cert, or None. The revoked=0 filter matches get_relationship_by_did so a
-        revoked relationship can never be returned as authorization (FIND-12)."""
-        with self._conn() as conn:
-            row = conn.execute(
-                """
-                SELECT cert_json FROM relationships
-                WHERE peer_pub_hex = ? AND expires_at > ? AND revoked=0
-                ORDER BY created_at DESC LIMIT 1
-                """,
-                (peer_pub_hex, int(time.time())),
-            ).fetchone()
-            if row:
-                return json.loads(row["cert_json"])
-            return None
     def revoke_relationship(self, cert_id: str) -> None:
         """Mark a relationship certificate as revoked."""
         with self._conn() as conn:
@@ -548,13 +510,6 @@ class IdentityStoreMixin(object):
             if row is None:
                 return None
             return bool(row[0])
-    def trust_identity_key(self, identity: str, pubkey_hex: str) -> bool:
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE identity_key_history SET trusted = 1 WHERE identity = ? AND pubkey_hex = ?",
-                (identity, pubkey_hex),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
     def open_identity_rollover_event(
         self,
         id: str,
@@ -572,28 +527,6 @@ class IdentityStoreMixin(object):
                    VALUES (?, ?, ?, ?, ?)""",
                 (id, identity, old_pubkey_hex, new_pubkey_hex, created_at),
             )
-    def resolve_identity_rollover_event(self, id: str, status: str = "approved") -> bool:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE identity_rollover_events SET status = ?, resolved_at = ? "
-                "WHERE id = ? AND status = 'pending'",
-                (status, now, id),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
-    def list_identity_rollover_events(self, status: str = "pending", limit: int = 100) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM identity_rollover_events WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                (status, limit),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def get_identity_rollover_event(self, id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM identity_rollover_events WHERE id = ?", (id,)
-            ).fetchone()
-            return dict(row) if row else None
     def get_pending_rollover_for_identity(self, identity: str) -> Optional[dict]:
         """Return the most recent pending rollover event for the given identity."""
         with self._conn() as conn:
@@ -603,75 +536,6 @@ class IdentityStoreMixin(object):
                 (identity,),
             ).fetchone()
             return dict(row) if row else None
-    def save_pod_capability_profile(
-        self,
-        pod_origin: str,
-        notifications_supported: bool,
-        channel_types: list,
-        auth_requirements: list,
-        verification_source: str = "runtime_probe",
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO pod_capability_profiles
-                   (pod_origin, notifications_supported, channel_types_json,
-                    auth_requirements_json, last_verified_at, verification_source)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (
-                    pod_origin,
-                    int(notifications_supported),
-                    json.dumps(channel_types),
-                    json.dumps(auth_requirements),
-                    time.time(),
-                    verification_source,
-                ),
-            )
-    def get_pod_capability_profile(self, pod_origin: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM pod_capability_profiles WHERE pod_origin = ?",
-                (pod_origin,),
-            ).fetchone()
-            if row is None:
-                return None
-            d = dict(row)
-            d["channel_types"] = json.loads(d.pop("channel_types_json", "[]"))
-            d["auth_requirements"] = json.loads(d.pop("auth_requirements_json", "[]"))
-            return d
-    def save_evidence_verification_record(
-        self,
-        record_id: str,
-        evidence_type: str,
-        evidence_id: str,
-        verifier: str,
-        status: str,
-        detail: Optional[str] = None,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO evidence_verification_records
-                   (id, evidence_type, evidence_id, verifier, status, detail, verified_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (record_id, evidence_type, evidence_id, verifier, status, detail, time.time()),
-            )
-    def list_evidence_verification_records(
-        self, evidence_type: Optional[str] = None, limit: int = 100
-    ) -> list[dict]:
-        with self._conn() as conn:
-            if evidence_type:
-                rows = conn.execute(
-                    """SELECT * FROM evidence_verification_records
-                       WHERE evidence_type = ?
-                       ORDER BY verified_at DESC LIMIT ?""",
-                    (evidence_type, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """SELECT * FROM evidence_verification_records
-                       ORDER BY verified_at DESC LIMIT ?""",
-                    (limit,),
-                ).fetchall()
-            return [dict(r) for r in rows]
     def save_contact_verification(
         self,
         peer_webid: str,
@@ -704,15 +568,6 @@ class IdentityStoreMixin(object):
                 return dict(row) if row else None
             except Exception:
                 return None
-    def list_verified_contacts(self) -> list[dict]:
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    "SELECT * FROM contact_verifications ORDER BY verified_at DESC"
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
     def list_contact_verifications(self, owner_webid: str) -> list[dict]:
         """Return all contact verification records for a given owner (verified_by)."""
         with self._conn() as conn:
@@ -725,42 +580,3 @@ class IdentityStoreMixin(object):
                 return [dict(r) for r in rows]
             except Exception:
                 return []
-    def apply_contact_verification_sync(
-        self, record: dict, owner_webid: Optional[str] = None
-    ) -> None:
-        """Upsert a contact verification; higher verification_version wins.
-
-        When *owner_webid* is given the row is forced into that owner's
-        namespace: ``verified_by`` is overridden so a caller can only ever write
-        verification rows for itself and cannot forge or clobber another
-        account's records by naming a different ``verified_by`` in *record*.
-        """
-        peer_webid = record.get("peer_webid", "")
-        if not peer_webid:
-            return
-        verified_by = owner_webid if owner_webid is not None else record.get("verified_by", "")
-        with self._conn() as conn:
-            try:
-                existing = conn.execute(
-                    "SELECT verification_version FROM contact_verifications "
-                    "WHERE peer_webid=? AND verified_by=?",
-                    (peer_webid, verified_by),
-                ).fetchone()
-                incoming_version = int(record.get("verification_version", 1))
-                if existing is None or incoming_version > existing["verification_version"]:
-                    conn.execute(
-                        """INSERT OR REPLACE INTO contact_verifications
-                           (peer_webid, safety_numbers, verified_at, verified_by,
-                            verified_on_device_id, verification_version)
-                           VALUES (?, ?, ?, ?, ?, ?)""",
-                        (
-                            peer_webid,
-                            record.get("safety_numbers", ""),
-                            record.get("verified_at", time.time()),
-                            verified_by,
-                            record.get("verified_on_device_id", ""),
-                            incoming_version,
-                        ),
-                    )
-            except Exception:
-                pass

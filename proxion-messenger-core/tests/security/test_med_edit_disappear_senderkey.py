@@ -11,11 +11,10 @@ F3 — get_sender_key must require room membership and restrict the caller to it
 from __future__ import annotations
 
 import asyncio
-import json
 from datetime import datetime, timezone, timedelta
 
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, patch
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

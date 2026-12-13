@@ -5,7 +5,6 @@ thread still pushed to your phone when the app was closed.
 """
 from __future__ import annotations
 
-import json
 
 import pytest
 from unittest.mock import AsyncMock
@@ -47,14 +46,6 @@ async def _register(gw, ws, did):
     await gw.process_command(ws, {"cmd": "register", "did": did, "display_name": "D"})
 
 
-def test_store_roundtrip(gateway):
-    s = gateway._store
-    assert s.is_thread_muted("did:alice", "did:bob") is False
-    s.set_thread_mute("did:alice", "did:bob", True)
-    assert s.is_thread_muted("did:alice", "did:bob") is True
-    assert "did:bob" in s.get_muted_keys("did:alice")
-    s.set_thread_mute("did:alice", "did:bob", False)
-    assert s.is_thread_muted("did:alice", "did:bob") is False
 
 
 @pytest.mark.asyncio

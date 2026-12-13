@@ -10,11 +10,7 @@ import json
 import logging
 import sqlite3
 import threading
-import time
 from contextlib import contextmanager
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 
@@ -248,7 +244,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 76
+    _SCHEMA_VERSION = 77
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1742,6 +1738,36 @@ class _StoreBase(object):
                 "DROP TABLE IF EXISTS dm_sessions",
                 "DROP TABLE IF EXISTS dm_prekeys",
                 "DROP TABLE IF EXISTS sender_keys",
+            ],
+            # 77: tables of the removed security-operations console and other
+            # features that no code wrote to any more.
+            [
+                "DROP TABLE IF EXISTS audit_logs",
+                "DROP TABLE IF EXISTS catchup_watermarks",
+                "DROP TABLE IF EXISTS compromise_recovery_sessions",
+                "DROP TABLE IF EXISTS compromise_recovery_steps",
+                "DROP TABLE IF EXISTS credential_anomalies",
+                "DROP TABLE IF EXISTS device_recovery_codes",
+                "DROP TABLE IF EXISTS dm_session_recovery_attempts",
+                "DROP TABLE IF EXISTS dpop_seen_jti",
+                "DROP TABLE IF EXISTS event_stream_cursors",
+                "DROP TABLE IF EXISTS evidence_verification_records",
+                "DROP TABLE IF EXISTS notification_fallback_events",
+                "DROP TABLE IF EXISTS operation_budget_scopes",
+                "DROP TABLE IF EXISTS peer_attestations",
+                "DROP TABLE IF EXISTS peer_trust_disputes",
+                "DROP TABLE IF EXISTS pending_admin_actions",
+                "DROP TABLE IF EXISTS pod_capability_profiles",
+                "DROP TABLE IF EXISTS policy_change_log",
+                "DROP TABLE IF EXISTS policy_tier_transitions",
+                "DROP TABLE IF EXISTS relay_queue",
+                "DROP TABLE IF EXISTS retention_locks",
+                "DROP TABLE IF EXISTS room_seq_counters",
+                "DROP TABLE IF EXISTS security_drill_results",
+                "DROP TABLE IF EXISTS security_slo_snapshots",
+                "DROP TABLE IF EXISTS security_snapshot_chain",
+                "DROP TABLE IF EXISTS thread_participant_bindings",
+                "DROP TABLE IF EXISTS trust_revocation_links",
             ],
         ]
 

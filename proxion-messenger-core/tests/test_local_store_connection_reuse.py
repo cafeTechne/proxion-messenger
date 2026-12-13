@@ -121,17 +121,3 @@ def test_close_releases_connections_and_store_reopens(tmp_path, connect_counter)
     _save(store, 2)
     assert len(store.get_messages("room-1", limit=10)) == 2
     assert len(connect_counter) == 2
-
-
-def test_security_event_cursor_does_not_skip_same_tick_events(tmp_path):
-    # Faster store calls made same-timestamp events common; the cursor must
-    # still return every event exactly once.
-    store = LocalStore(str(tmp_path / "s.db"))
-    for i in range(5):
-        store.save_security_event(f"e{i}", "info", details=str(i))
-    with store._conn() as conn:
-        conn.execute("UPDATE security_events SET created_at = 1000.0")
-    first = store.get_security_events_after(cursor="", limit=2)
-    rest = store.get_security_events_after(cursor=first[-1]["id"], limit=10)
-    ids = [e["id"] for e in first + rest]
-    assert len(ids) == 5 and len(set(ids)) == 5

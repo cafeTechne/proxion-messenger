@@ -1,9 +1,8 @@
 """Tests for apply_edits() author-authorization enforcement."""
-import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core.messaging import Message, compose, apply_edits
+from proxion_messenger_core.messaging import compose, apply_edits
 from proxion_messenger_core.federation import RelationshipCertificate
 
 

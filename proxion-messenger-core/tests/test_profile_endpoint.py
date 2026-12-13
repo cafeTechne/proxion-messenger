@@ -1,6 +1,5 @@
 """Tests: GET /profile/{did} endpoint."""
 from __future__ import annotations
-import json
 import pytest
 from unittest.mock import MagicMock
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
@@ -45,7 +44,6 @@ def test_profile_returns_own_did(gateway):
 
 def test_profile_known_contact_returns_display_name(gateway):
     """Profile for a known DID includes display_name from store."""
-    from proxion_messenger_core.local_store import LocalStore
     store = MagicMock()
     store.get_display_name = MagicMock(return_value="Alice")
     store.get_x25519_pub = MagicMock(return_value=None)

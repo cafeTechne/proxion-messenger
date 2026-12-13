@@ -1,11 +1,8 @@
 """Round 8: real-time abuse signal rollups and owner command tests."""
-import asyncio
-import json
 import time
 import pytest
 
 from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.persist import AgentState
 
 
 @pytest.fixture
@@ -39,56 +36,8 @@ def test_abuse_signal_rollups_count_security_events(store):
     assert rollup["auth_lockouts"] >= 2
 
 
-def test_get_realtime_abuse_signals_owner_only(tmp_path):
-    """Non-owner WebSocket gets E_FORBIDDEN."""
-    agent = AgentState.generate()
-    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-    from proxion_messenger_core.readstate import ReadState
-
-    cfg = GatewayConfig(host="127.0.0.1", port=0, http_port=0,
-                        public_url="ws://127.0.0.1:1", db_path=str(tmp_path / "gw.db"))
-    gw = ProxionGateway(agent, {}, {}, cfg, ReadState())
-
-    sent = []
-
-    class FakeWS:
-        async def send(self, msg): sent.append(json.loads(msg))
-
-    ws = FakeWS()
-    gw._client_webids[ws] = "did:key:not-the-owner"
-
-    async def run():
-        await gw.process_command(ws, {"cmd": "get_realtime_abuse_signals"})
-
-    asyncio.get_event_loop().run_until_complete(run())
-    assert any(m.get("code") == "E_FORBIDDEN" for m in sent), f"Expected E_FORBIDDEN, got: {sent}"
 
 
-def test_get_realtime_abuse_signals_owner_receives_data(tmp_path):
-    agent = AgentState.generate()
-    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-    from proxion_messenger_core.readstate import ReadState
-    from proxion_messenger_core.didkey import pub_key_to_did
-
-    cfg = GatewayConfig(host="127.0.0.1", port=0, http_port=0,
-                        public_url="ws://127.0.0.1:1", db_path=str(tmp_path / "gw.db"))
-    gw = ProxionGateway(agent, {}, {}, cfg, ReadState())
-
-    sent = []
-
-    class FakeWS:
-        async def send(self, msg): sent.append(json.loads(msg))
-
-    ws = FakeWS()
-    owner_did = pub_key_to_did(agent.identity_pub_bytes)
-    gw._client_webids[ws] = owner_did
-    gw._webid_sockets[owner_did] = {ws}
-
-    async def run():
-        await gw.process_command(ws, {"cmd": "get_realtime_abuse_signals"})
-
-    asyncio.get_event_loop().run_until_complete(run())
-    assert any(m.get("type") == "realtime_abuse_signals" for m in sent), f"Expected abuse signals, got: {sent}"
 
 
 def test_severity_score_escalates_at_thresholds(store):

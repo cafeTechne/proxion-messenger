@@ -5,21 +5,11 @@ from __future__ import annotations
 import asyncio
 import json
 from datetime import datetime, timezone, timedelta
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock
 
 import pytest
 
-from proxion_messenger_core.outbox import (
-    OutboxRecord,
-    enqueue,
-    list_due,
-    mark_success,
-    mark_failed,
-    run_retry_loop,
-    BASE_DELAY,
-    MAX_DELAY,
-    MAX_ATTEMPTS,
-)
+from proxion_messenger_core.outbox import OutboxRecord, enqueue, list_due, mark_success, mark_failed, MAX_DELAY, MAX_ATTEMPTS
 
 
 @pytest.fixture

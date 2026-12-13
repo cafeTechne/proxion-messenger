@@ -6,8 +6,7 @@ import json
 import pytest
 from unittest.mock import MagicMock
 
-from proxion_messenger_core.room import list_public_rooms, search_rooms, RoomConfig
-from proxion_messenger_core.solid_client import SolidError
+from proxion_messenger_core.room import list_public_rooms, search_rooms
 
 
 @pytest.fixture

@@ -1,30 +1,10 @@
 """Tests for PROXION_SOLID_NOTIFS_MODE handling in poll_loop."""
-import asyncio
 import os
-import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import patch
 
 from proxion_messenger_core.solid_migration import migration_store
 
 
-class TestAutoModePrefersSdkWhenSupported:
-    def test_auto_mode_is_default(self):
-        """Default notifs mode is 'auto'."""
-        from proxion_messenger_core.solid_migration import current_notifs_mode
-        with patch.dict(os.environ, {}, clear=False):
-            os.environ.pop("PROXION_SOLID_NOTIFS_MODE", None)
-            mode = current_notifs_mode()
-        assert mode == "auto"
-
-    def test_auto_mode_env_read_correctly(self):
-        with patch.dict(os.environ, {"PROXION_SOLID_NOTIFS_MODE": "auto"}):
-            from proxion_messenger_core.solid_migration import current_notifs_mode
-            assert current_notifs_mode() == "auto"
-
-    def test_legacy_mode_env_read_correctly(self):
-        with patch.dict(os.environ, {"PROXION_SOLID_NOTIFS_MODE": "legacy"}):
-            from proxion_messenger_core.solid_migration import current_notifs_mode
-            assert current_notifs_mode() == "legacy"
 
 
 class TestAutoModeFallbackReasonRecorded:

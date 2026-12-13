@@ -4,9 +4,8 @@ import re
 
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
-import httpx
 
-from proxion_messenger_core.profile import WebIdProfile, get_profile, update_profile
+from proxion_messenger_core.profile import get_profile, update_profile
 
 
 @pytest.mark.asyncio

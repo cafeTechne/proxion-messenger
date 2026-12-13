@@ -1,5 +1,4 @@
 """Round 3: Backup/restore/import size and passphrase limits."""
-import json
 import pytest
 from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core.persist import AgentState, PersistError

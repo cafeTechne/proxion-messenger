@@ -1,11 +1,9 @@
 import json
 import pytest
 from unittest.mock import MagicMock
-from datetime import datetime, timezone
-from proxion_messenger_core.voice import join_voice_channel, leave_voice_channel, get_voice_channel_state, VoiceChannelState
+from proxion_messenger_core.voice import join_voice_channel, get_voice_channel_state
 from proxion_messenger_core.messaging import Message
 from proxion_messenger_core.federation import RelationshipCertificate
-from proxion_messenger_core.persist import AgentState
 
 @pytest.fixture
 def mock_cert():

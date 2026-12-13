@@ -43,10 +43,6 @@ class NativeEditStoreMixin:
             return ({'sequence': current + 1, 'parent_header_digest': parent['header_digest'], 'recipient_pub': parent['recipient_pub']}
                     if current < self.MAX_NATIVE_EDITS else None)
 
-    def native_edit_next_sequence(self, sender, file_id, recipient, thread_id, *, incoming=False):
-        context = self.native_edit_context(sender, file_id, recipient, thread_id, incoming=incoming)
-        return context['sequence'] if context else None
-
     def accept_native_edit(self, sender, action_id, recipient, thread_id, media_digest, file_id,
                            sequence, parent_header_digest, header, recipient_pub, display_name='', *, incoming=False):
         """Admit one exact opaque action after checking original ownership.

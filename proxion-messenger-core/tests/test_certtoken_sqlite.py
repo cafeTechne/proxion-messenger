@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from proxion_messenger_core import MemoryStore, RevocationList, run_local_handshake
 from proxion_messenger_core.certtoken import (

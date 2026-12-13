@@ -18,7 +18,7 @@ from proxion_messenger_core import (
     token_revocation_id,
     certificate_revocation_id,
 )
-from proxion_messenger_core.federation import Capability, RelationshipCertificate
+from proxion_messenger_core.federation import RelationshipCertificate
 from proxion_messenger_core.revoke import (
     RevocationNotice,
     broadcast_revocation,

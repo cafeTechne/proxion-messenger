@@ -1,7 +1,5 @@
 import pytest
-from datetime import datetime, timezone
-from proxion_messenger_core.search import search_messages, SearchResult
-from proxion_messenger_core.inbox import InboxEntry
+from proxion_messenger_core.search import search_messages
 
 # Mock Message class for search tests
 class MockMessage:

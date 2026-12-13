@@ -1,5 +1,4 @@
 import json
-import asyncio
 import pytest
 import time
 from unittest.mock import MagicMock, AsyncMock, patch
@@ -8,7 +7,7 @@ import tempfile
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
-from proxion_messenger_core.federation import FederationInvite, Capability
+from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.readstate import ReadState
 from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core import handshake

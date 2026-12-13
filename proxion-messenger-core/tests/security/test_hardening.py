@@ -1,11 +1,8 @@
 import json
 import pytest
-import asyncio
-import time
 from unittest.mock import MagicMock, AsyncMock
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
-from proxion_messenger_core.local_store import LocalStore
 
 @pytest.fixture
 def mock_agent():

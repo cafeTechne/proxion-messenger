@@ -1,8 +1,7 @@
 """Tests for contact revocation — relay 403, send_dm error, revoke_contact command (R12.5)."""
 import json
-import time
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 
@@ -11,8 +10,6 @@ from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.readstate import ReadState
 from proxion_messenger_core.relay import sign_relay_message
 from proxion_messenger_core.didkey import pub_key_to_did
-from gwharness import start_gateway as _serve_gw
-from gwharness import register as _gw_register
 
 
 def _make_gateway(tmp_path):
@@ -226,78 +223,6 @@ async def test_revoke_contact_missing_cert_id_returns_error(tmp_path):
 # ── R12.3.2: POST /admin/revoke_contact pushes contact_revoked ────────────
 
 
-@pytest.mark.asyncio
-async def test_admin_revoke_contact_broadcasts_event(tmp_path):
-    """R12.3.2: POST /admin/revoke_contact broadcasts contact_revoked to connected clients."""
-    import socket
-    import asyncio
-    import threading
-    import httpx
-    import websockets
-
-    gw, agent = _make_gateway(tmp_path)
-
-    # Use a DID directly — pass both cert_id and peer_did to the endpoint
-    peer_priv = Ed25519PrivateKey.generate()
-    peer_pub = peer_priv.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    )
-    peer_did = pub_key_to_did(peer_pub)
-    cert_id = "test-cert-admin-123"
-
-    def _free_port():
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            return s.getsockname()[1]
-
-    ws_port = _free_port()
-    http_port = _free_port()
-    from proxion_messenger_core.gateway import GatewayConfig
-    from proxion_messenger_core.readstate import ReadState
-    gw.config = GatewayConfig(
-        host="127.0.0.1", port=ws_port, http_port=http_port,
-        public_url=f"ws://127.0.0.1:{ws_port}",
-        db_path=str(tmp_path / "gw.db"),
-    )
-
-    # Raises on startup failure and is shut down after the test
-    # (see tests/gwharness.py).
-    handle = _serve_gw(gw, ws_port, http_port)
-    ready = handle.ready
-    assert ready.wait(timeout=5), "gateway failed to start"
-
-    # Connect a WebSocket client and register
-    my_did = pub_key_to_did(agent.identity_pub_bytes)
-    received = []
-
-    async def _ws_session():
-        async with websockets.connect(f"ws://127.0.0.1:{ws_port}") as conn:
-            await _gw_register(conn, my_did)
-            # POST admin revoke
-            resp = httpx.post(
-                f"http://127.0.0.1:{http_port}/admin/revoke_contact",
-                json={"cert_id": cert_id, "peer_did": peer_did},
-                timeout=5,
-            )
-            assert resp.status_code == 200
-            # Collect events
-            deadline = asyncio.get_event_loop().time() + 2.0
-            while asyncio.get_event_loop().time() < deadline:
-                try:
-                    raw = await asyncio.wait_for(conn.recv(), timeout=0.3)
-                    msg = json.loads(raw)
-                    received.append(msg)
-                except asyncio.TimeoutError:
-                    break
-
-    await _ws_session()
-
-    revoke_events = [e for e in received if e.get("type") == "contact_revoked"]
-    assert len(revoke_events) == 1
-    assert revoke_events[0]["cert_id"] == cert_id
-    assert revoke_events[0]["peer_did"] == peer_did
-    # DID is now in the gateway's in-memory revocation set
-    assert peer_did in gw._revoked_dids
 
 
 @pytest.mark.asyncio

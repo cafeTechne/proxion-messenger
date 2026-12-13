@@ -1,5 +1,4 @@
 """Tests for file attachment E2E encryption (Round 19)."""
-import os
 import pytest
 from cryptography.exceptions import InvalidTag
 from proxion_messenger_core.attachment_crypto import (

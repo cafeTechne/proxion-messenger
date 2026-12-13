@@ -2,8 +2,6 @@
 messages, delete-for-everyone, forward, sessions, webhooks, and screenshare
 signaling."""
 
-import asyncio
-import json
 import pytest
 
 from .helpers import connect_and_register

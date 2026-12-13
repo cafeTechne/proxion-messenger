@@ -4,7 +4,7 @@ from __future__ import annotations
 import json
 import time
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -157,7 +157,6 @@ async def test_list_scheduled_scoped_to_caller(tmp_path):
     """R11.3.1: list_scheduled only returns messages for the registered user."""
     from proxion_messenger_core.gateway import GatewayConfig
     from proxion_messenger_core.local_store import LocalStore
-    import datetime
 
     store = LocalStore(str(tmp_path / "test.db"))
     alice_webid = "https://alice.pod/profile/card#me"
@@ -173,7 +172,6 @@ async def test_list_scheduled_scoped_to_caller(tmp_path):
         agent=a, dm_clients={}, room_memberships={},
         config=GatewayConfig(db_path=str(tmp_path / "test.db")), read_state=None,
     )
-    from proxion_messenger_core.readstate import ReadState
     gw._store = store
 
     ws = _mock_ws(alice_webid)

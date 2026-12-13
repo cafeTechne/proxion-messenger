@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import uuid
 import json
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING, Union, List
 
@@ -256,7 +256,7 @@ def join_room(
     RoomMembership
         The membership (with room config and cert).
     """
-    from .federation import FederationInvite, Capability
+    from .federation import FederationInvite
     from .handshake import accept_invite, receive_certificates
 
     invite_data = json.loads(invite_json)

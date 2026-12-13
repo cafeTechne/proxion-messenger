@@ -1,7 +1,5 @@
-import json
 import pytest
-from pathlib import Path
-from proxion_messenger_core.persist import AgentState, PersistError
+from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.room_store import RoomStore
 from proxion_messenger_core.room import RoomConfig
 

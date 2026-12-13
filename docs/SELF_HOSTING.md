@@ -155,7 +155,7 @@ carries forwarding headers (`X-Forwarded-For`, `X-Real-IP`, `Forwarded`,
 `CF-Connecting-IP`) or a non-local `Host` is treated as remote, and once
 `PROXION_PUBLIC_URL` or `PROXION_HTTP_PUBLIC_URL` names a public host, the owner
 endpoints (`/backup`, `/restore`, `/export`, `/import`, `/contacts`,
-`/message-edits`, `/security-snapshot`) refuse every caller without the token.
+`/message-edits`) refuse every caller without the token.
 Set `PROXION_ADMIN_API_TOKEN` to a long random value and send it as
 `Authorization: Bearer <token>`, for example:
 

@@ -3,7 +3,7 @@ import uuid
 import time
 import hashlib
 import secrets
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field
 from typing import List, Dict, Optional, Any
 
 # R86: call-binding capability advertisement. A modern gateway issues per-browser

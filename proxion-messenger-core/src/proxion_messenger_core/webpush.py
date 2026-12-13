@@ -63,7 +63,6 @@ def generate_vapid_keypair() -> tuple[str, str]:
     from cryptography.hazmat.primitives.asymmetric.ec import (
         generate_private_key,
         SECP256R1,
-        EllipticCurvePublicKey,
     )
     from cryptography.hazmat.primitives import serialization
 
@@ -150,19 +149,6 @@ def send_web_push(
         retire(getattr(exc, "response", None))
         logger.warning("WebPush error: %s", exc)
         return False
-
-
-def vapid_public_key_from_pem(private_pem: str) -> str:
-    """Derive the base64url-encoded uncompressed public key from a PEM private key."""
-    from cryptography.hazmat.primitives.serialization import load_pem_private_key
-    from cryptography.hazmat.primitives import serialization
-
-    priv = load_pem_private_key(private_pem.encode(), password=None)
-    pub_bytes = priv.public_key().public_bytes(
-        serialization.Encoding.X962,
-        serialization.PublicFormat.UncompressedPoint,
-    )
-    return base64.urlsafe_b64encode(pub_bytes).rstrip(b"=").decode()
 
 
 def bind_push_recipient(payload: dict, account: str) -> dict:

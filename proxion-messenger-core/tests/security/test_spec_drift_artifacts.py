@@ -1,9 +1,7 @@
 """Tests for spec drift artifact generation (Round 14)."""
 import json
 import subprocess
-import sys
 from pathlib import Path
-import pytest
 
 REPO_ROOT = Path(__file__).parents[3]
 DRIFT_SCRIPT = REPO_ROOT / "scripts" / "spec_drift_watch.mjs"
@@ -50,7 +48,6 @@ class TestSpecDriftReportGeneratedWithRequiredFields:
 class TestDriftSeverityThresholdTriggesFailure:
     def test_drift_severity_threshold_triggers_failure(self):
         """Script exits 1 when severity meets or exceeds threshold."""
-        import os, json as _json
 
         artifacts = REPO_ROOT / "artifacts"
         artifacts.mkdir(exist_ok=True)

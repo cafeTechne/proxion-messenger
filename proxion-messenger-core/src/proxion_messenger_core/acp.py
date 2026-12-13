@@ -43,34 +43,6 @@ _CRITICAL_ACP_NAMESPACE = "http://www.w3.org/ns/solid/acp#"
 _CRITICAL_ACL_NAMESPACE = "http://www.w3.org/ns/auth/acl#"
 
 
-def validate_acp_predicates(policy: dict) -> None:
-    """Validate that *policy* only uses known ACP predicates.
-
-    Raises
-    ------
-    ValueError
-        If any key in *policy* or nested ``policy``/``owner`` dicts is not in
-        the known predicate allowlist.  Only top-level and one level of nesting
-        are checked — deep nesting is an error in itself.
-    """
-    def _check_keys(d: dict, context: str) -> None:
-        for key in d:
-            if key.startswith("@"):
-                continue  # JSON-LD keywords (@context, @type, etc.)
-            local = key.split("#")[-1].split("/")[-1]
-            if local not in _KNOWN_ACP_PREDICATES:
-                raise ValueError(
-                    f"Unknown ACP predicate {key!r} in {context}: "
-                    f"not in allowlist.  Add to _KNOWN_ACP_PREDICATES if intentional."
-                )
-            if isinstance(d[key], dict):
-                _check_keys(d[key], f"{context}.{key}")
-
-    if not isinstance(policy, dict):
-        raise TypeError(f"ACP policy must be a dict, got {type(policy).__name__}")
-    _check_keys(policy, "policy")
-
-
 def _resource_url(pod_client, uri: str) -> str:
     resolver = getattr(pod_client, "_resolve_uri", None)
     resolved = resolver(uri) if callable(resolver) else uri
@@ -245,50 +217,3 @@ def set_acl_multi_auto(
     # WAC path — single document, all subjects
     pod_client.set_acl_multi(stash_uri, owner_webid, subject_webids, subject_modes)
     return stash_uri + ".acl"
-
-
-async def detect_pod_type(pod_url: str) -> str:
-    """Detect the type of Solid server hosting a Pod.
-
-    Makes a HEAD request to the pod URL and inspects Server, X-Powered-By,
-    Link, and WWW-Authenticate headers to reliably distinguish between CSS
-    and ESS.
-
-    Parameters
-    ----------
-    pod_url : str
-        The base URL of the pod (e.g., https://alice.pod.inrupt.com).
-
-    Returns
-    -------
-    str
-        One of ``"css"``, ``"ess"``, or ``"unknown"``.
-    """
-    from .network import async_safe_head
-
-    resp_headers = await async_safe_head(pod_url)
-    if resp_headers is None:
-        return "unknown"
-
-    server = resp_headers.get("server", "").lower()
-    xpb = resp_headers.get("x-powered-by", "").lower()
-    link = resp_headers.get("link", "").lower()
-    www_auth = resp_headers.get("www-authenticate", "").lower()
-
-    # ESS signals: Inrupt branding in server/x-powered-by or WWW-Authenticate
-    if "inrupt" in server or "enterprise-solid-server" in server:
-        return "ess"
-    if "ess" in xpb or "inrupt" in xpb:
-        return "ess"
-    if "inrupt" in www_auth or "ess" in www_auth:
-        return "ess"
-
-    # CSS signals (server header uses spaces: "Community Solid Server/7.x")
-    if "community-solid-server" in server or "community solid server" in server or "css" in xpb:
-        return "css"
-
-    # ACP Link header without a CSS signal — ESS is the primary ACP-v3 server
-    if 'rel="acr"' in link or "rel=acr" in link:
-        return "ess"
-
-    return "unknown"

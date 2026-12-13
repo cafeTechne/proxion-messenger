@@ -1,7 +1,6 @@
 """Round 1: scrypt+AES-256-GCM key envelope tests for AgentState persistence."""
 import json
 import pytest
-from pathlib import Path
 
 from proxion_messenger_core.persist import AgentState, PersistError
 from proxion_messenger_core.key_envelope import (

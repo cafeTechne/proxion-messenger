@@ -3,7 +3,6 @@ import pytest
 
 from proxion_messenger_core.attachment_crypto import (
     encrypt_attachment,
-    decrypt_attachment,
     attachment_key_payload,
     validate_attachment_envelope,
 )

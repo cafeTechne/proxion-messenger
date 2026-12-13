@@ -1,10 +1,8 @@
 """E2E tests for advanced messaging: edit, history, search, pins, scheduling, read receipts."""
 
-import asyncio
 from datetime import datetime, timedelta, timezone
 import pytest
 
-from proxion_messenger_core.persist import AgentState
 from .helpers import connect_and_register
 
 

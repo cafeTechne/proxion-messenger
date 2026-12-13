@@ -18,7 +18,7 @@ pytest.importorskip("websockets")
 import websockets
 
 from gwharness import free_port, start_gateway
-from test_contacts_presence_federation import _client_did, _wait, _drain, _register, _invite, _post
+from test_contacts_presence_federation import _client_did, _wait, _drain, _register, _post
 
 
 @pytest.fixture(autouse=True)

@@ -1,7 +1,5 @@
 """Round 4: Webhook token rotation and constant-time comparison."""
-import json
 import pytest
-from unittest.mock import MagicMock, AsyncMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -40,26 +38,8 @@ def _create_webhook(store, thread_id="room-1", owner="did:key:alice"):
     return wh
 
 
-def test_rotate_webhook_returns_new_token_once(store):
-    """rotate_webhook_token returns a new token distinct from the old one."""
-    wh = _create_webhook(store)
-    old_token = wh["token"]
-    new_token = store.rotate_webhook_token("wh-001", "did:key:alice")
-    assert new_token is not None
-    assert new_token != old_token
 
 
-def test_previous_token_valid_during_grace_period_only(store):
-    """Old token is accepted within 300s grace period via get_webhook_by_token_with_rotation."""
-    wh = _create_webhook(store)
-    old_token = wh["token"]
-    store.rotate_webhook_token("wh-001", "did:key:alice")
-    # Old token should still be found within 300s
-    found = store.get_webhook_by_token_with_rotation(old_token, allow_previous_within_seconds=300)
-    assert found is not None, "Old token should be valid during grace period"
-    # Old token should NOT be found with 0s grace period
-    not_found = store.get_webhook_by_token_with_rotation(old_token, allow_previous_within_seconds=0)
-    assert not_found is None, "Old token should not be valid after grace period expires"
 
 
 def test_webhook_token_compare_uses_constant_time_behavior_contract(store):

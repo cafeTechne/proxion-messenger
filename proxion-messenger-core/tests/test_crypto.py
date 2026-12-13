@@ -107,7 +107,6 @@ def test_fresh_nonce_per_call(cipher):
 # ---------------------------------------------------------------------------
 
 def test_wrong_key_rejected():
-    import base64
     k1, k2 = os.urandom(32), os.urandom(32)
     env = Cipher(k1).encrypt({"secret": "value"})
     with pytest.raises(CipherError, match="wrong key or tampered"):

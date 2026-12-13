@@ -6,12 +6,8 @@ that gateway restarts and browser reloads can fully restore session state.
 """
 from __future__ import annotations
 
-import json
 import logging
-import sqlite3
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 from .messages import purge_message_dependents
@@ -29,7 +25,6 @@ _ROOM_ID_TABLES = (
 _ROOM_THREAD_TABLES = (
     "scheduled_messages", "webhook_delivery_logs", "webhooks",
     "dm_disappear_timers", "disappear_timer_since", "thread_integrity_state",
-    "thread_participant_bindings", "room_seq_counters", "catchup_watermarks",
 )
 
 
@@ -199,27 +194,6 @@ class RoomStoreMixin(object):
                 (row["invite_id"],),
             )
             return row["room_id"]
-    def rotate_webhook_token(self, wh_id: str, owner_webid: str) -> Optional[str]:
-        """Rotate webhook token; returns new token or None if not found/not owner."""
-        import secrets as _secrets
-        new_token = _secrets.token_urlsafe(32)
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT token FROM webhooks WHERE id = ? AND owner_webid = ? AND active = 1",
-                    (wh_id, owner_webid),
-                ).fetchone()
-                if not row:
-                    return None
-                conn.execute(
-                    """UPDATE webhooks
-                       SET previous_token = token, token = ?, rotated_at = ?
-                       WHERE id = ? AND owner_webid = ?""",
-                    (new_token, time.time(), wh_id, owner_webid),
-                )
-                return new_token
-            except Exception:
-                return None
     def get_webhook_by_token_with_rotation(
         self, token: str, allow_previous_within_seconds: int = 300
     ) -> Optional[dict]:
@@ -389,33 +363,6 @@ class RoomStoreMixin(object):
             except Exception:
                 return []
         return [{"receiver_webid": r[0], "read_at": r[1]} for r in rows]
-    def get_room_last_read(self, room_id: str, member_webid: str) -> Optional[dict]:
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT * FROM room_read_receipts WHERE room_id = ? AND member_webid = ?",
-                    (room_id, member_webid),
-                ).fetchone()
-                return dict(row) if row else None
-            except Exception:
-                return None
-    def get_room_unread_count(self, room_id: str, webid: str = "") -> int:
-        with self._conn() as conn:
-            try:
-                if webid:
-                    row = conn.execute(
-                        "SELECT unread FROM room_unread_counts WHERE room_id = ? AND webid = ?",
-                        (room_id, webid),
-                    ).fetchone()
-                    return int(row["unread"]) if row else 0
-                else:
-                    row = conn.execute(
-                        "SELECT COALESCE(SUM(unread), 0) FROM room_unread_counts WHERE room_id = ?",
-                        (room_id,),
-                    ).fetchone()
-                    return int(row[0]) if row else 0
-            except Exception:
-                return 0
     def increment_room_unread(self, room_id: str, member_webids: Optional[list] = None) -> None:
         if not member_webids:
             return
@@ -429,21 +376,6 @@ class RoomStoreMixin(object):
                                ON CONFLICT(room_id, webid) DO UPDATE SET unread = unread + 1""",
                             (room_id, webid),
                         )
-            except Exception:
-                pass
-    def reset_room_unread(self, room_id: str, webid: str = "") -> None:
-        with self._conn() as conn:
-            try:
-                if webid:
-                    conn.execute(
-                        "UPDATE room_unread_counts SET unread = 0 WHERE room_id = ? AND webid = ?",
-                        (room_id, webid),
-                    )
-                else:
-                    conn.execute(
-                        "UPDATE room_unread_counts SET unread = 0 WHERE room_id = ?",
-                        (room_id,),
-                    )
             except Exception:
                 pass
     def set_room_role(self, room_id: str, webid: str, role: str) -> None:
@@ -482,12 +414,6 @@ class RoomStoreMixin(object):
                  wh["token"], wh.get("url", ""), wh.get("bot_name", "Bot"), wh["created_at"]),
             )
         return wh["id"]
-    def get_webhook_by_token(self, token: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM webhooks WHERE token = ?", (token,)
-            ).fetchone()
-        return dict(row) if row else None
     def get_webhooks_for_thread(self, thread_id: str, direction: str) -> list[dict]:
         with self._conn() as conn:
             rows = conn.execute(
@@ -519,15 +445,6 @@ class RoomStoreMixin(object):
                 (_uuid.uuid4().hex, webhook_id, thread_id,
                  status_code, 1 if success else 0, latency_ms, time.time()),
             )
-    def get_webhook_delivery_logs(self, webhook_id: str, limit: int = 100) -> list[dict]:
-        with self._conn() as conn:
-            rows = conn.execute(
-                """SELECT * FROM webhook_delivery_logs
-                   WHERE webhook_id = ?
-                   ORDER BY created_at DESC LIMIT ?""",
-                (webhook_id, limit),
-            ).fetchall()
-            return [dict(r) for r in rows]
     # ------------------------------------------------------------------
     # Custom room emoji (R59G)
     # ------------------------------------------------------------------
@@ -552,8 +469,3 @@ class RoomStoreMixin(object):
                 (room_id,),
             ).fetchall()
             return [dict(r) for r in rows]
-
-    def count_room_emoji(self, room_id: str) -> int:
-        with self._conn() as conn:
-            row = conn.execute("SELECT COUNT(*) AS n FROM room_emoji WHERE room_id=?", (room_id,)).fetchone()
-            return int(row["n"] if row else 0)

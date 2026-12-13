@@ -1,6 +1,5 @@
 """Tests for LocalStore.export_all() and import_data() — R14.4."""
 import pytest
-import time
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -116,11 +115,9 @@ def test_import_data_display_names(store, tmp_path):
 # ── R14.1.3: GET /export uses chunked transfer encoding ────────────────────
 
 pytest.importorskip("websockets")
-import websockets  # noqa: E402
 import socket as _socket
 import asyncio as _asyncio
 import httpx as _httpx
-import json as _json
 from gwharness import start_gateway as _serve_gw
 
 

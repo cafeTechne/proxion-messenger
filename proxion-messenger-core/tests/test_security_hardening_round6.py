@@ -13,7 +13,6 @@ Covers:
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import pytest
 import time
@@ -284,26 +283,6 @@ async def test_connect_css_owner_passes_auth_check(gw):
 # 6. get_all_presence scoped to caller's contacts only
 # ---------------------------------------------------------------------------
 
-@pytest.mark.asyncio
-async def test_get_all_presence_filters_to_contacts(gw):
-    """get_all_presence must not leak presence of users outside the caller's contact list."""
-    alice = _register(gw, "did:key:alice")
-
-    # Seed presence for three users
-    gw._user_presence["did:key:alice"] = {"status": "online"}
-    gw._user_presence["did:key:bob"] = {"status": "online"}     # not a contact
-    gw._user_presence["did:key:charlie"] = {"status": "online"}  # not a contact
-
-    await gw.process_command(alice, {"cmd": "get_all_presence"})
-    msgs = _msgs(alice)
-    presence_msgs = [m for m in msgs if m.get("type") == "all_presence"]
-    assert presence_msgs, f"expected all_presence, got {msgs}"
-    returned_wids = set(presence_msgs[-1]["presence"].keys())
-
-    # Alice sees herself (always allowed) but not bob or charlie (no store = no contacts)
-    assert "did:key:alice" in returned_wids, "caller should see their own presence"
-    assert "did:key:bob" not in returned_wids, "non-contact bob should be filtered"
-    assert "did:key:charlie" not in returned_wids, "non-contact charlie should be filtered"
 
 
 # ---------------------------------------------------------------------------

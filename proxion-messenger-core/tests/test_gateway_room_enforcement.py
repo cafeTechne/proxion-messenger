@@ -1,10 +1,7 @@
 """Tests for _check_room_enforcement — per-user rate limits and read-only access."""
 from __future__ import annotations
 
-import asyncio
-import json
 import pytest
-from dataclasses import dataclass
 from unittest.mock import AsyncMock, MagicMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig

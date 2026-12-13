@@ -1,7 +1,6 @@
 """
 B3: Custom Status Message — Tests for custom status message functionality
 """
-import json
 import pytest
 from unittest.mock import Mock
 from datetime import datetime, timezone

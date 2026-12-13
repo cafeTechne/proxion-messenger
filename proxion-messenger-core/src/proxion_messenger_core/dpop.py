@@ -5,7 +5,7 @@ import json
 import time
 import uuid
 from collections import OrderedDict
-from typing import Optional, Union
+from typing import Optional
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.ec import (
     EllipticCurvePrivateKey, SECP256R1, generate_private_key, ECDSA,
@@ -17,95 +17,6 @@ from cryptography.hazmat.backends import default_backend
 
 # Maximum clock skew tolerated when validating iat (seconds)
 _CLOCK_SKEW_S = 30
-
-
-def validate_dpop_claims(
-    payload: dict,
-    now: Optional[int] = None,
-    header: Optional[dict] = None,
-    expected_htu: Optional[str] = None,
-    expected_htm: Optional[str] = None,
-    access_token: Optional[str] = None,
-) -> None:
-    """Validate DPoP JWT payload claims. Raises ValueError describing the failure.
-
-    Checks performed:
-    - ``iat`` and ``exp`` are present
-    - ``iat`` is not more than *_CLOCK_SKEW_S* seconds in the future
-    - ``exp`` has not passed (with *_CLOCK_SKEW_S* tolerance)
-    - ``jti`` is present (uniqueness tracking is left to callers via DpopReplayCache)
-    - If ``header`` provided: validates alg=EdDSA and crv=Ed25519
-    - If ``expected_htm``/``expected_htu``/``access_token`` provided: requires the
-      proof's ``htm``/``htu``/``ath`` to match, rejecting a missing or mismatched
-      claim (fail-closed request binding, RFC 9449 §4.3)
-
-    The htu/htm/ath binding is OPTIONAL and off by default: the only callers today
-    are tests and the gateway is not a DPoP resource server, so nothing authorizes
-    requests on this proof. Anyone wiring this into real request authorization MUST
-    pass expected_htu and expected_htm (and access_token when the proof is token-
-    bound), or the proof is not bound to the request it accompanies.
-
-    Parameters
-    ----------
-    payload : dict
-        JWT payload claims
-    now : int, optional
-        Unix timestamp to use for validation (defaults to current time)
-    header : dict, optional
-        JWT header; when provided, validates algorithm and curve constraints
-    expected_htu : str, optional
-        Expected request URL; when provided, the proof's ``htu`` must match (the
-        fragment is stripped for comparison, as in proof generation)
-    expected_htm : str, optional
-        Expected HTTP method; when provided, the proof's ``htm`` must match
-        (case-insensitively)
-    access_token : str, optional
-        When provided, the proof's ``ath`` must equal the base64url SHA-256 of the
-        token, binding the proof to that bearer token
-    """
-    _now = now if now is not None else int(time.time())
-    iat = payload.get("iat")
-    exp = payload.get("exp")
-    if iat is None:
-        raise ValueError("DPoP proof missing iat claim")
-    if exp is None:
-        raise ValueError("DPoP proof missing exp claim")
-    if not payload.get("jti"):
-        raise ValueError("DPoP proof missing jti claim")
-    if iat > _now + _CLOCK_SKEW_S:
-        raise ValueError(
-            f"DPoP proof iat is {iat - _now}s in the future (max skew {_CLOCK_SKEW_S}s)"
-        )
-    if exp <= _now - _CLOCK_SKEW_S:
-        raise ValueError(f"DPoP proof expired: exp={exp}, now={_now}")
-
-    # Validate JOSE header algorithm and curve via crypto policy registry (R11)
-    if header is not None:
-        try:
-            from .crypto_policy import validate_signature_policy, CryptoPolicyError
-            validate_signature_policy(
-                alg=header.get("alg", ""),
-                key_meta=header.get("jwk"),
-                context="dpop",
-            )
-        except Exception:
-            raise ValueError("unsupported_dpop_algorithm")
-        jwk = header.get("jwk", {})
-        if jwk.get("kty") != "OKP":
-            raise ValueError("unsupported_dpop_algorithm")
-
-    # Request binding: only enforced when the caller supplies the expected values,
-    # so no-expectation calls keep today's behavior. When supplied, a missing claim
-    # fails closed (payload.get(...) is None, which never matches the expectation).
-    if expected_htm is not None and payload.get("htm") != expected_htm.upper():
-        raise ValueError("DPoP proof htm mismatch")
-    if expected_htu is not None and payload.get("htu") != expected_htu.split("#")[0]:
-        raise ValueError("DPoP proof htu mismatch")
-    if access_token is not None:
-        import hashlib as _hl
-        expected_ath = _b64url(_hl.sha256(access_token.encode("ascii")).digest())
-        if payload.get("ath") != expected_ath:
-            raise ValueError("DPoP proof ath mismatch")
 
 
 class DpopReplayCache:
@@ -129,38 +40,6 @@ class DpopReplayCache:
         self._seen_lookup = seen_lookup
         self._seen_record = seen_record
         self._prune = prune
-
-    def check_and_record(self, jti: str, now: Optional[float] = None) -> None:
-        """Raise ValueError if *jti* has been seen within the TTL window.
-
-        Records the jti on first use; evicts expired entries as a side-effect.
-        Uses durable hooks if provided, otherwise falls back to in-memory cache.
-        """
-        _now = now if now is not None else time.time()
-        # Check durable store first
-        if self._seen_lookup is not None:
-            if self._seen_lookup(jti):
-                raise ValueError(f"DPoP jti replay detected: {jti!r}")
-            if self._seen_record is not None:
-                self._seen_record(jti)
-            if self._prune is not None:
-                self._prune(_now - self._ttl)
-            return
-        # Fallback: in-memory
-        self._evict(_now)
-        if jti in self._seen:
-            raise ValueError(f"DPoP jti replay detected: {jti!r}")
-        self._seen[jti] = _now
-
-    def _evict(self, now: float) -> None:
-        cutoff = now - self._ttl
-        while self._seen:
-            oldest_jti, oldest_ts = next(iter(self._seen.items()))
-            if oldest_ts < cutoff:
-                self._seen.popitem(last=False)
-            else:
-                break
-
 
 def _b64url(data: bytes) -> str:
     """Encode bytes as base64url without padding."""

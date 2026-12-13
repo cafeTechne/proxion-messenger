@@ -4,7 +4,6 @@ Pure validation of the manifest structure the release pipeline must produce.
 No network or build involved — guards against shipping a malformed manifest.
 """
 from __future__ import annotations
-import pytest
 
 
 def validate_updater_manifest(manifest: dict) -> list[str]:

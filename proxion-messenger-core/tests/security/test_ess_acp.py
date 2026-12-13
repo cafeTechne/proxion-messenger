@@ -1,6 +1,6 @@
 """Tests for ACP v3 Turtle generation and ESS-aware set_acl_auto."""
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock
 
 
 # ---------------------------------------------------------------------------
@@ -108,55 +108,6 @@ class TestSetAcpV3Policy:
 # detect_pod_type
 # ---------------------------------------------------------------------------
 
-class TestDetectPodType:
-    @pytest.mark.asyncio
-    async def test_ess_from_inrupt_server_header(self):
-        from proxion_messenger_core.acp import detect_pod_type
-        fake_headers = {"server": "Inrupt ESS 2.1", "x-powered-by": "", "link": "", "www-authenticate": ""}
-        with patch("proxion_messenger_core.network.async_safe_head", AsyncMock(return_value=fake_headers)):
-            result = await detect_pod_type("https://pod.inrupt.com")
-        assert result == "ess"
-
-    @pytest.mark.asyncio
-    async def test_ess_from_www_authenticate_header(self):
-        from proxion_messenger_core.acp import detect_pod_type
-        fake_headers = {
-            "server": "", "x-powered-by": "",
-            "link": "", "www-authenticate": 'Bearer realm="inrupt"',
-        }
-        with patch("proxion_messenger_core.network.async_safe_head", AsyncMock(return_value=fake_headers)):
-            result = await detect_pod_type("https://pod.example")
-        assert result == "ess"
-
-    @pytest.mark.asyncio
-    async def test_css_from_server_header(self):
-        from proxion_messenger_core.acp import detect_pod_type
-        fake_headers = {
-            "server": "Community Solid Server/7.1.0", "x-powered-by": "",
-            "link": "", "www-authenticate": "",
-        }
-        with patch("proxion_messenger_core.network.async_safe_head", AsyncMock(return_value=fake_headers)):
-            result = await detect_pod_type("https://localhost:3001")
-        assert result == "css"
-
-    @pytest.mark.asyncio
-    async def test_ess_from_acr_link_without_css_signal(self):
-        from proxion_messenger_core.acp import detect_pod_type
-        fake_headers = {
-            "server": "nginx", "x-powered-by": "",
-            "link": '<https://pod/res.acr>; rel="acr"',
-            "www-authenticate": "",
-        }
-        with patch("proxion_messenger_core.network.async_safe_head", AsyncMock(return_value=fake_headers)):
-            result = await detect_pod_type("https://pod.example")
-        assert result == "ess"
-
-    @pytest.mark.asyncio
-    async def test_unknown_on_network_error(self):
-        from proxion_messenger_core.acp import detect_pod_type
-        with patch("proxion_messenger_core.network.async_safe_head", AsyncMock(return_value=None)):
-            result = await detect_pod_type("https://unreachable.example")
-        assert result == "unknown"
 
 
 # ---------------------------------------------------------------------------

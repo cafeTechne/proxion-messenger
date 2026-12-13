@@ -59,10 +59,3 @@ def test_default_cap_applied_when_max_rows_not_specified(store):
     _seed_nonces(store, 10)
     removed = store.prune_replay_table_by_cardinality("relay_seen_nonces", "seen_at")
     assert removed == 0
-
-
-def test_prune_dpop_jti_table(store):
-    for i in range(12):
-        store.record_dpop_jti(f"jti_{i:04d}")
-    removed = store.prune_replay_table_by_cardinality("dpop_seen_jti", "seen_at", max_rows=10)
-    assert removed == 2

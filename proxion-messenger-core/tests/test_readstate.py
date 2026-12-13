@@ -1,8 +1,6 @@
 """Unit tests for readstate.py."""
 
 import json
-import pytest
-from pathlib import Path
 
 from proxion_messenger_core.readstate import ReadState
 

@@ -1,5 +1,4 @@
 """Round 8: DB integrity startup guard tests."""
-import sqlite3
 import pytest
 
 from proxion_messenger_core.local_store import LocalStore

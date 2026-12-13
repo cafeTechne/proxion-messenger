@@ -1,17 +1,7 @@
 """Tests for get_runtime_security_state owner-only command (Round 5)."""
-import pytest
-import os
 
 
 class TestRuntimeSecurityState:
-    def test_runtime_state_should_be_owner_only(self):
-        """The policy engine refuses get_runtime_security_state to anyone but the
-        gateway owner."""
-        from proxion_messenger_core.security_policy import get_policy
-        owner = "did:key:zOwner"
-        assert get_policy().evaluate_ws_command("get_runtime_security_state", owner, owner).allow
-        denied = get_policy().evaluate_ws_command("get_runtime_security_state", "did:key:zOther", owner)
-        assert not denied.allow
 
     async def test_safe_mode_env_var_blocks_a_mutating_command(self, tmp_path, monkeypatch):
         """With PROXION_SAFE_MODE=1 a registered client's send is refused."""

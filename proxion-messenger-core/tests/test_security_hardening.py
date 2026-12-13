@@ -1,7 +1,6 @@
 """Tests for Round 9 security hardening — CORS origin checks and auth auto-require."""
 import asyncio
 import json
-import os
 import time
 
 import pytest

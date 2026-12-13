@@ -3,13 +3,9 @@
 Verifies reason code stability, fallback metric increments, and mode
 equivalence guarantees under simulated pod capabilities.
 """
-import pytest
 
 from proxion_messenger_core.solid_migration import (
     MigrationErrorStore,
-    MODE_LEGACY,
-    MODE_BRIDGE,
-    SOLID_NOT_SUPPORTED,
 )
 
 # Canonical notification fallback reason codes (must be stable across releases)

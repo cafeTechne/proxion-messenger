@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import pytest
 from unittest.mock import MagicMock
 
 from proxion_messenger_core.pins import pin_message, unpin_message, get_pinned_messages, PinnedMessage

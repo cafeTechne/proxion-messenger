@@ -24,12 +24,3 @@ class TestRelationshipPolicyPersistence:
         ).fetchone()
         conn.close()
         assert row is not None
-
-    def test_dpop_seen_jti_table_exists(self, store):
-        import sqlite3
-        conn = sqlite3.connect(store.db_path)
-        row = conn.execute(
-            "SELECT name FROM sqlite_master WHERE type='table' AND name='dpop_seen_jti'"
-        ).fetchone()
-        conn.close()
-        assert row is not None

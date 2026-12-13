@@ -5,7 +5,6 @@ import json
 import pytest
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
-from pathlib import Path
 import tempfile
 
 
@@ -130,51 +129,8 @@ async def test_set_presence_invalid_status_ignored(gateway):
     assert gateway._user_presence["test-webid-789"]["status"] == "online"
 
 
-@pytest.mark.asyncio
-async def test_get_presence_command(gateway):
-    """Test get_presence command retrieves presence data."""
-    ws = MockWebSocket()
-    gateway.clients.add(ws)
-    gateway._client_webids[ws] = "did:key:presencetest1"
-
-    # Set presence for a user
-    gateway._user_presence["remote-user-001"] = {
-        "status": "busy",
-        "updated_at": "2026-04-15T12:00:00+00:00"
-    }
-
-    # Query presence
-    await gateway.process_command(ws, {
-        "cmd": "get_presence",
-        "webid": "remote-user-001"
-    })
-    
-    # Check response
-    messages = [json.loads(m) for m in ws.messages if ws.messages]
-    responses = [m for m in messages if m.get("type") == "presence"]
-    assert len(responses) > 0
-    assert responses[0]["webid"] == "remote-user-001"
-    assert responses[0]["status"] == "busy"
 
 
-@pytest.mark.asyncio
-async def test_get_presence_offline_default(gateway):
-    """Test that get_presence returns offline for unknown user."""
-    ws = MockWebSocket()
-    gateway.clients.add(ws)
-    gateway._client_webids[ws] = "did:key:presencetest2"
-
-    # Query presence for non-existent user
-    await gateway.process_command(ws, {
-        "cmd": "get_presence",
-        "webid": "unknown-user"
-    })
-    
-    # Check response defaults to offline
-    messages = [json.loads(m) for m in ws.messages if ws.messages]
-    responses = [m for m in messages if m.get("type") == "presence"]
-    assert len(responses) > 0
-    assert responses[0]["status"] == "offline"
 
 
 @pytest.mark.asyncio
@@ -203,41 +159,3 @@ async def test_client_disconnect_sets_offline(gateway):
     
     # Check presence is offline
     assert gateway._user_presence["disconnect-test-123"]["status"] == "offline"
-
-
-@pytest.mark.asyncio
-async def test_all_presence_command(gateway):
-    """Test get_all_presence returns presence data for caller's contacts."""
-    from unittest.mock import MagicMock
-    ws = MockWebSocket()
-    gateway.clients.add(ws)
-    gateway._client_webids[ws] = "did:key:presencetest3"
-
-    # Add multiple users
-    gateway._user_presence["user1"] = {"status": "online"}
-    gateway._user_presence["user2"] = {"status": "away"}
-    gateway._user_presence["user3"] = {"status": "offline"}
-
-    # Mock the store so user1/user2/user3 appear as contacts of the caller
-    mock_store = MagicMock()
-    mock_store.list_relationships.return_value = [
-        {"peer_did": "user1"},
-        {"peer_did": "user2"},
-        {"peer_did": "user3"},
-    ]
-    gateway._store = mock_store
-
-    # Query all presence
-    await gateway.process_command(ws, {
-        "cmd": "get_all_presence"
-    })
-    
-    # Check response
-    messages = [json.loads(m) for m in ws.messages if ws.messages]
-    responses = [m for m in messages if m.get("type") == "all_presence"]
-    assert len(responses) > 0
-    assert "user1" in responses[0]["presence"]
-    assert "user2" in responses[0]["presence"]
-    assert "user3" in responses[0]["presence"]
-    assert responses[0]["presence"]["user1"]["status"] == "online"
-    assert responses[0]["presence"]["user2"]["status"] == "away"

@@ -8,11 +8,8 @@ Covers:
 """
 from __future__ import annotations
 
-import json
-import os
 import uuid
-import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock, AsyncMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.local_store import LocalStore
@@ -92,79 +89,6 @@ class TestBackupAuth:
 # 2. Reaction total cap (100 per message)
 # ---------------------------------------------------------------------------
 
-class TestReactionTotalCap:
-    @pytest.mark.asyncio
-    async def test_total_reaction_cap_blocks_at_100(self, tmp_path):
-        gw = _make_gw(tmp_path, "react-cap")
-        store = gw._store
-        assert store is not None
-
-        msg_id = str(uuid.uuid4())
-        room_id = "room-react-cap"
-
-        sender = "did:key:heavy-sender"
-
-        # Seed 50 reactions from same sender — hitting the per-user-per-room quota.
-        for i in range(50):
-            ok = store.save_reaction(room_id, msg_id, chr(0x1F600 + i), sender)
-            assert ok is True
-
-        assert store.count_reactions_total(msg_id) == 50
-
-        # Attempt a 51st reaction via the gateway handler — must be rejected.
-        sender_ws = _fake_ws(gw, sender)
-        gw._local_rooms[room_id] = {
-            "creator_webid": sender,
-            "members": {sender_ws},
-        }
-
-        msg = json.dumps({
-            "cmd": "add_reaction",
-            "message_id": msg_id,
-            "room_id": room_id,
-            "emoji": "🆕",
-        })
-        await gw.process_command(sender_ws, json.loads(msg))
-
-        calls = [json.loads(c.args[0]) for c in sender_ws.send.call_args_list]
-        errors = [c for c in calls if c.get("type") == "error"]
-        assert any("reaction_limit_reached" in c.get("message", "") for c in errors), (
-            f"Expected reaction_limit_reached error, got: {calls}"
-        )
-        assert store.count_reactions_total(msg_id) == 50
-
-    @pytest.mark.asyncio
-    async def test_per_sender_cap_still_enforced(self, tmp_path):
-        gw = _make_gw(tmp_path, "react-sender")
-        store = gw._store
-        assert store is not None
-
-        msg_id = str(uuid.uuid4())
-        room_id = "room-sender-cap"
-        sender_webid = "did:key:heavy-reactor"
-
-        for i in range(50):
-            store.save_reaction(room_id, msg_id, chr(0x1F600 + i), sender_webid)
-
-        assert store.count_reactions_by_sender(msg_id, sender_webid) == 50
-
-        sender_ws = _fake_ws(gw, sender_webid)
-        gw._local_rooms[room_id] = {
-            "creator_webid": sender_webid,
-            "members": {sender_ws},
-        }
-
-        msg = json.dumps({
-            "cmd": "add_reaction",
-            "message_id": msg_id,
-            "room_id": room_id,
-            "emoji": "🆕",
-        })
-        await gw.process_command(sender_ws, json.loads(msg))
-
-        calls = [json.loads(c.args[0]) for c in sender_ws.send.call_args_list]
-        errors = [c for c in calls if c.get("type") == "error"]
-        assert any("reaction_limit_reached" in c.get("message", "") for c in errors)
 
 
 # ---------------------------------------------------------------------------

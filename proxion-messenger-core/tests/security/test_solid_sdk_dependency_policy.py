@@ -3,7 +3,6 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-import pytest
 
 REPO_ROOT = Path(__file__).parents[3]  # proxion-messenger/
 WEB_PKG = REPO_ROOT / "web" / "package.json"

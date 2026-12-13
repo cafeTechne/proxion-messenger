@@ -1,13 +1,8 @@
 """R17: OS keychain unlock mode for AgentState.save / load."""
-import os
 import pytest
 from unittest.mock import patch, MagicMock
 
 from proxion_messenger_core.persist import AgentState, PersistError
-from proxion_messenger_core.keychain_store import (
-    store_wrap_key, load_wrap_key, delete_wrap_key, is_keychain_available,
-    SERVICE_NAME,
-)
 
 
 def _make_mock_keyring(store: dict):

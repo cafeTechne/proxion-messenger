@@ -68,7 +68,6 @@ Proxion spec §6.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import secrets
 import time

@@ -1,9 +1,7 @@
 """R12: Policy provenance metadata tests."""
 import hashlib
 import json
-import os
 import pytest
-import tempfile
 
 from proxion_messenger_core.security_policy import SecurityPolicy, PolicyLoadError, _load_policy
 from proxion_messenger_core.local_store import LocalStore
@@ -28,16 +26,6 @@ def test_policy_metadata_included_in_decisions():
     assert "sha256" in pref
 
 
-def test_policy_ref_populated_on_deny():
-    policy = SecurityPolicy()
-    decision = policy.evaluate_ws_command(
-        cmd="get_audit_logs",
-        caller_webid="did:key:non_owner",
-        gateway_owner_did="did:key:owner",
-    )
-    assert not decision.allow
-    assert hasattr(decision, "policy_ref")
-    assert "policy_id" in decision.policy_ref
 
 
 def test_policy_provenance_get_provenance():
@@ -75,19 +63,3 @@ def test_policy_hash_correct_does_not_raise(tmp_path, monkeypatch):
     policy = _load_policy()  # should not raise
     assert policy is not None
     assert policy.get_provenance()["sha256"] == sha
-
-
-def test_policy_change_log_written_on_reload(store):
-    policy = SecurityPolicy()
-    prov = policy.get_provenance()
-    store.append_policy_change_log(
-        policy_id=prov["policy_id"],
-        policy_version=prov["policy_version"],
-        policy_sha256=prov["sha256"],
-        loaded_from=prov.get("loaded_from"),
-        changed_by="test_suite",
-    )
-    log = store.list_policy_change_log()
-    assert len(log) >= 1
-    assert log[0]["policy_id"] == prov["policy_id"]
-    assert log[0]["changed_by"] == "test_suite"

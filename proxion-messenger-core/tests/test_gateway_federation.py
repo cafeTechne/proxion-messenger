@@ -6,7 +6,6 @@ C3: .well-known/proxion emits gateway_http_url; DM send path uses SQLite on fail
 """
 import asyncio
 import json
-import time
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 

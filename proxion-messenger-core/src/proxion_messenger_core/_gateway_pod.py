@@ -2842,7 +2842,7 @@ class PodSyncMixin:
         Envelope-signed (R55): the full payload is bound to this gateway's identity
         key via ``relay_sig_did`` so the receiver can verify it wasn't tampered and
         bind ``from_webid`` to the signing gateway (see _relay_sender_gateway_ok)."""
-        from .relay import sign_relay_envelope, post_relay
+        from .relay import sign_relay_envelope
         import secrets as _sec
         # relay_ts is when this gateway signs, not when the message was written:
         # a host forwarding an older (queued) message must still verify.

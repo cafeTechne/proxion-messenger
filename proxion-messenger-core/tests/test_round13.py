@@ -3,12 +3,8 @@ metrics endpoint, structured logging, POST /restore hardening, and more."""
 from __future__ import annotations
 
 import asyncio
-import json
-import time
-import uuid
 from datetime import datetime, timezone
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -16,7 +12,7 @@ from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core.readstate import ReadState
-from proxion_messenger_core.logging_config import configure_logging, new_request_id, REQUEST_ID
+from proxion_messenger_core.logging_config import configure_logging
 from gwharness import start_gateway as _serve_gw
 
 
@@ -43,7 +39,6 @@ def _make_gateway(tmp_path):
 
 def _start_gateway(tmp_path):
     pytest.importorskip("websockets")
-    import websockets
     gw, ws_port, http_port = _make_gateway(tmp_path)
     # Raises if the gateway fails to start or never accepts a connection, and
     # registers it for shutdown after the test (see tests/gwharness.py).
@@ -90,49 +85,12 @@ def test_update_message_no_editor_no_history(tmp_path):
 
 # ── 13.12 — Room read receipts ────────────────────────────────────────────────
 
-def test_mark_room_read_upserts(tmp_path):
-    """mark_room_read upserts correctly; second call updates last_read_message_id."""
-    store = LocalStore(str(tmp_path / "test.db"))
-    store.save_room("room-1", "Test", "code1", "", "none")
-    ts = datetime.now(timezone.utc).isoformat()
-    store.save_message("msg-a", "room-1", "room", "did:key:alice", "Alice", "hi", ts)
-    store.save_message("msg-b", "room-1", "room", "did:key:alice", "Alice", "bye", ts)
-
-    store.mark_room_read("room-1", "did:key:alice", "msg-a", ts)
-    rec = store.get_room_last_read("room-1", "did:key:alice")
-    assert rec is not None
-    assert rec["last_read_message_id"] == "msg-a"
-
-    store.mark_room_read("room-1", "did:key:alice", "msg-b", ts)
-    rec2 = store.get_room_last_read("room-1", "did:key:alice")
-    assert rec2["last_read_message_id"] == "msg-b"
 
 
-def test_room_unread_count_increments(tmp_path):
-    """increment_room_unread bumps count per user; reset_room_unread zeros it for that user."""
-    store = LocalStore(str(tmp_path / "test.db"))
-    store.save_room("room-uc", "Test", "codex", "", "none")
-    assert store.get_room_unread_count("room-uc", "did:key:alice") == 0
-    store.increment_room_unread("room-uc", ["did:key:alice"])
-    store.increment_room_unread("room-uc", ["did:key:alice"])
-    assert store.get_room_unread_count("room-uc", "did:key:alice") == 2
-    # bob's count is unaffected
-    assert store.get_room_unread_count("room-uc", "did:key:bob") == 0
-    store.reset_room_unread("room-uc", "did:key:alice")
-    assert store.get_room_unread_count("room-uc", "did:key:alice") == 0
 
 
 # ── 13.14 — Contact search ────────────────────────────────────────────────────
 
-def test_search_contacts_case_insensitive(tmp_path):
-    """search_contacts('alice') matches a contact with display_name='Alice'."""
-    store = LocalStore(str(tmp_path / "test.db"))
-    store.upsert_contact("did:key:aaaa", "Alice", source="dm")
-    store.upsert_contact("did:key:bbbb", "Bob", source="dm")
-
-    results = store.search_contacts("alice")
-    assert any(r["display_name"] == "Alice" for r in results)
-    assert not any(r["display_name"] == "Bob" for r in results)
 
 
 def test_contacts_upserted_on_save(tmp_path):
@@ -146,11 +104,6 @@ def test_contacts_upserted_on_save(tmp_path):
     assert match[0]["display_name"] == "New Name"
 
 
-def test_search_contacts_empty_query(tmp_path):
-    """search_contacts with empty query returns empty list."""
-    store = LocalStore(str(tmp_path / "test.db"))
-    store.upsert_contact("did:key:x", "Alice", source="dm")
-    assert store.search_contacts("") == []
 
 
 # ── 13.13 — Multi-device presence aggregation ─────────────────────────────────
@@ -187,22 +140,6 @@ def test_presence_aggregation_offline_when_last(tmp_path):
 
 # ── 13.4 — Prometheus metrics endpoint ───────────────────────────────────────
 
-@pytest.mark.asyncio
-async def test_metrics_endpoint_returns_counters(tmp_path):
-    """GET /metrics returns 200 with proxion_messages_total line."""
-    gw, _, http_port, ready = _start_gateway(tmp_path)
-    assert ready.wait(timeout=5), "gateway failed to start"
-
-    reader, writer = await asyncio.open_connection("127.0.0.1", http_port)
-    writer.write(b"GET /metrics HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
-    await writer.drain()
-    response = await asyncio.wait_for(reader.read(16384), timeout=5.0)
-    writer.close()
-
-    status_line = response.split(b"\r\n")[0].decode()
-    assert "200" in status_line, f"Expected 200, got: {status_line!r}"
-    assert b"proxion_messages_total" in response, "Missing proxion_messages_total"
-    assert b"proxion_uptime_seconds" in response, "Missing proxion_uptime_seconds"
 
 
 @pytest.mark.asyncio
@@ -230,12 +167,6 @@ def test_json_logging_format(tmp_path, caplog):
     configure_logging(json_output=False, log_level="WARNING")
 
 
-def test_request_id_context_var():
-    """new_request_id() sets REQUEST_ID context var and returns an 8-char hex string."""
-    rid = new_request_id()
-    assert len(rid) == 8
-    assert all(c in "0123456789abcdef" for c in rid)
-    assert REQUEST_ID.get("") == rid
 
 
 # ── 13.3 — POST /restore path hardening ──────────────────────────────────────
@@ -277,7 +208,7 @@ async def test_restore_writes_launcher_key_files(tmp_path):
 
 def test_solid_client_delete_retries_on_401():
     """SolidClient.delete retries once on 401 and calls _refresh_auth."""
-    from proxion_messenger_core.solid_client import SolidClient, SolidError
+    from proxion_messenger_core.solid_client import SolidClient
     from proxion_messenger_core.solid import SolidResolver
 
     resolver = MagicMock(spec=SolidResolver)
@@ -311,25 +242,3 @@ def test_solid_client_delete_retries_on_401():
 
 
 # ── 13.9 — Push subscription endpoint ────────────────────────────────────────
-
-@pytest.mark.asyncio
-async def test_contacts_search_endpoint(tmp_path):
-    """GET /contacts/search?q=al returns matching contacts as JSON."""
-    gw, _, http_port, ready = _start_gateway(tmp_path)
-    assert ready.wait(timeout=5), "gateway failed to start"
-
-    # Pre-populate a contact
-    gw._store.upsert_contact("did:key:alice123", "Alice Smith", source="dm")
-
-    reader, writer = await asyncio.open_connection("127.0.0.1", http_port)
-    writer.write(b"GET /contacts/search?q=alice HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
-    await writer.drain()
-    response = await asyncio.wait_for(reader.read(16384), timeout=5.0)
-    writer.close()
-
-    status_line = response.split(b"\r\n")[0].decode()
-    assert "200" in status_line, f"Expected 200, got: {status_line!r}"
-    body_start = response.find(b"\r\n\r\n")
-    body = json.loads(response[body_start + 4:])
-    assert isinstance(body, list)
-    assert any(c["webid"] == "did:key:alice123" for c in body), f"alice not found: {body}"

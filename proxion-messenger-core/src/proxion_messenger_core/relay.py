@@ -163,7 +163,6 @@ def verify_relay_message(
     """
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-        from cryptography.exceptions import InvalidSignature
 
         if from_webid.startswith("did:key:"):
             from .didkey import did_to_pub_key

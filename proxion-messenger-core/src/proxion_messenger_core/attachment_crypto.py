@@ -45,17 +45,6 @@ def encrypt_attachment(file_bytes: bytes, ttl_seconds: int = _DEFAULT_TTL) -> di
     }
 
 
-def is_attachment_key_expired(key_payload: dict) -> bool:
-    """Return True if the attachment key's TTL has elapsed.
-
-    A payload without an ``expires_at`` field is treated as not expired.
-    """
-    expires_at = key_payload.get("expires_at")
-    if expires_at is None:
-        return False
-    return time.time() > float(expires_at)
-
-
 def decrypt_attachment(ciphertext_b64: str, key_b64: str, nonce_b64: str) -> bytes:
     """Decrypt an attachment produced by encrypt_attachment.
 

@@ -1,17 +1,13 @@
 """Round 2: Relay identity consistency and field format validation."""
 import json
-import time
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.relay import sign_relay_message
 from proxion_messenger_core.didkey import pub_key_to_did
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.readstate import ReadState
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives import serialization
 
 
 def _make_gateway(tmp_path):

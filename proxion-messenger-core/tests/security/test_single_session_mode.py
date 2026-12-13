@@ -1,7 +1,6 @@
 """Tests for R7 PROXION_SINGLE_SESSION=1 — single-session enforcement."""
 import asyncio
 import json
-import os
 import pytest
 from unittest.mock import MagicMock, AsyncMock
 

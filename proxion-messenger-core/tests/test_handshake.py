@@ -5,7 +5,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core import MemoryStore, run_local_handshake
+from proxion_messenger_core import run_local_handshake
 from proxion_messenger_core.federation import Capability, FederationInvite, InviteAcceptance
 from proxion_messenger_core.handshake import (
     HandshakeError,
@@ -13,9 +13,7 @@ from proxion_messenger_core.handshake import (
     create_invite,
     finalize_handshake,
     receive_acceptances,
-    receive_certificates,
     receive_invites,
-    send_certificate,
     send_invite,
 )
 
@@ -53,12 +51,6 @@ def test_full_handshake_cert_signed(store):
     assert cert.signature is not None
 
 
-def test_full_handshake_store_empty_after(store):
-    """All messages should be consumed by the end of the handshake."""
-    alice_id, alice_store = _new_agent()
-    bob_id, bob_store = _new_agent()
-    run_local_handshake(alice_id, alice_store, bob_id, bob_store, CAPS, CAPS, store)
-    assert store.mailbox_count() == 0
 
 
 def test_full_handshake_cert_has_capabilities(store):

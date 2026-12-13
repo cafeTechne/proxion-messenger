@@ -160,7 +160,7 @@ def test_to_dict_excludes_expired_entries(rl, token, now):
     d = future_rl.to_dict()  # called now — entry still exists
     assert len(d) <= 1  # entry is present (hasn't expired yet relative to calling now)
     # Manually verify: create rl with past expiry
-    from proxion_messenger_core.revocation import RevocationEntry, _coerce_datetime
+    from proxion_messenger_core.revocation import RevocationEntry
     past_rl = RevocationList()
     past_rl._entries["test_id"] = RevocationEntry(
         revoked_until=now - timedelta(seconds=5)

@@ -1,5 +1,4 @@
 """Round 8: Relay sender binding — sender_webid in canonical payload."""
-import pytest
 from proxion_messenger_core.relay import (
     sign_relay_message,
     verify_relay_message,

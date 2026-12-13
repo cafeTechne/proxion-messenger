@@ -9,12 +9,11 @@ Covers:
 """
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import json
 import uuid
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import patch
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

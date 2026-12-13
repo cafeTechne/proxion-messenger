@@ -1,9 +1,6 @@
 """Tests for cert expiry warning in _poll_handshake_completions."""
-import json
-import asyncio
 import pytest
-import time
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock, patch
 from pathlib import Path
 import tempfile
 

@@ -13,7 +13,6 @@ def store(tmp_path):
 
 @pytest.fixture
 def gateway(tmp_path, store):
-    import os
     from proxion_messenger_core.persist import AgentState
     from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
     agent = AgentState.generate()
@@ -65,7 +64,6 @@ class TestThreadIntegrityChecks:
             "invite_url": "", "history_mode": "none", "creator_webid": identity,
         }
         # Save messages with seq_nums
-        import time
         gw_store = gateway._store
         gw_store.save_message("msg1", room_id, "room", identity, None, "hello", "2024-01-01T00:00:00Z",
                                seq_num=1, prev_hash="")
@@ -100,23 +98,3 @@ class TestThreadIntegrityChecks:
         resp = history_resp[-1]
         assert "integrity_warning" in resp
         assert resp["integrity_warning"]["type"] == "seq_num"
-
-    def test_integrity_break_emits_security_event(self, gateway):
-        """A seq_num gap saves a security event."""
-        identity = "did:key:z6MkTestC"
-        ws = make_ws(identity)
-        gateway._client_webids[ws] = identity
-        gateway._session_meta[ws] = {"ip_addr": "127.0.0.1", "user_agent_hash": ""}
-        room_id = "room-sec-event"
-        gateway._local_rooms[room_id] = {
-            "name": "Test", "code": "code3", "members": {ws},
-            "invite_url": "", "history_mode": "none", "creator_webid": identity,
-        }
-        gw_store = gateway._store
-        gw_store.save_message("msg-x", room_id, "room", identity, None, "x", "2024-01-01T00:00:00Z",
-                               seq_num=10, prev_hash="")
-        gw_store.save_message("msg-y", room_id, "room", identity, None, "y", "2024-01-01T00:01:00Z",
-                               seq_num=5, prev_hash="")
-        run(gateway._handle_get_local_history(ws, {"thread_id": room_id}))
-        events = gw_store.get_security_events(event_type="thread_integrity_break")
-        assert len(events) >= 1

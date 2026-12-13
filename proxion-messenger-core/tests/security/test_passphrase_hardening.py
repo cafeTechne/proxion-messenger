@@ -1,7 +1,6 @@
 """Round 23 security tests: passphrase via X-Proxion-Passphrase header for
 /backup and /restore endpoints."""
 import asyncio
-import json
 import pytest
 
 pytest.importorskip("websockets")

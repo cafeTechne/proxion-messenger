@@ -5,7 +5,6 @@ production deployment. Gateway A sends a DM to Gateway B via HTTP /relay.
 """
 import asyncio
 import json
-import os
 import time
 
 import pytest
@@ -78,7 +77,6 @@ async def test_relay_delivers_dm(tmp_path):
     assert ready_b.wait(timeout=5), "Gateway B failed to start"
     await asyncio.sleep(0.2)  # let event loops settle
 
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     did_a = pub_key_to_did(agent_a.identity_pub_bytes)
     did_b = pub_key_to_did(agent_b.identity_pub_bytes)
 
@@ -230,7 +228,6 @@ async def test_full_invite_accept_dm_flow(tmp_path):
         # ── Step 1: Bob sends a friend request to Alice via her HTTP invite endpoint ──
         # (Normally `send_friend_request` does this; here we do it directly so we
         #  control the endpoint_hints that carry Bob's callback URL back to Alice.)
-        import asyncio as _aio
         from proxion_messenger_core import handshake
         from proxion_messenger_core.federation import Capability
         invite = handshake.create_invite(

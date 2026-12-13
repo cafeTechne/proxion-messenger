@@ -1,5 +1,4 @@
 """Round 4: Session fingerprints and idle timeout."""
-import asyncio
 import json
 import pytest
 from unittest.mock import MagicMock, AsyncMock

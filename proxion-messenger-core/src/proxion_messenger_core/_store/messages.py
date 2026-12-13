@@ -6,13 +6,11 @@ that gateway restarts and browser reloads can fully restore session state.
 """
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
 import time
 import uuid
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -351,21 +349,6 @@ class MessageStoreMixin(object):
                 editor_webid,
                 edited_at or datetime.now(timezone.utc).isoformat(),
             )
-    def search_contacts(self, query: str, limit: int = 20, owner_webid: str = "") -> list:
-        if not query:
-            return []
-        pattern = f"%{query}%"
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    "SELECT * FROM contacts WHERE (display_name LIKE ? OR webid LIKE ?) "
-                    "AND owner_webid = ? "
-                    "ORDER BY last_seen_at DESC LIMIT ?",
-                    (pattern, pattern, owner_webid, limit),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
     def get_messages(
         self,
         thread_id: str,
@@ -447,20 +430,6 @@ class MessageStoreMixin(object):
                 except Exception:
                     out[tid] = 0
         return out
-    def count_reactions_by_sender(self, message_id: str, sender_webid: str) -> int:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT COUNT(DISTINCT emoji) FROM reactions WHERE message_id=? AND sender_webid=?",
-                (message_id, sender_webid),
-            ).fetchone()
-            return row[0] if row else 0
-    def count_reactions_total(self, message_id: str) -> int:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM reactions WHERE message_id=?",
-                (message_id,),
-            ).fetchone()
-            return row[0] if row else 0
     def save_reaction(self, room_id: str, message_id: str, emoji: str, sender_webid: str) -> bool:
         """Insert a reaction. Returns False (without inserting) if the per-user-per-room quota is exceeded."""
         with self._conn() as conn:
@@ -481,21 +450,6 @@ class MessageStoreMixin(object):
                 "DELETE FROM reactions WHERE room_id=? AND message_id=? AND emoji=? AND sender_webid=?",
                 (room_id, message_id, emoji, sender_webid),
             )
-    def save_relay_message(self, msg_id: str, payload_json: str, target_url: str) -> None:
-        """Enqueue an outbound relay message for durable delivery."""
-        with self._conn() as conn:
-            conn.execute(
-                "INSERT OR IGNORE INTO relay_queue (id, payload, target_url, created_at) VALUES (?, ?, ?, ?)",
-                (msg_id, payload_json, target_url, int(time.time())),
-            )
-    def get_pending_relay_messages(self, max_attempts: int = 5) -> list[dict]:
-        """Return queued relay messages that haven't exceeded *max_attempts*."""
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT id, payload, target_url, attempts FROM relay_queue WHERE attempts < ? ORDER BY created_at ASC",
-                (max_attempts,),
-            ).fetchall()
-            return [dict(r) for r in rows]
     def save_pin(self, thread_id: str, message_id: str, pinned_by: str, content: str = "") -> str:
         with self._conn() as conn:
             # The pins table has no UNIQUE(thread_id, message_id) and the pin_id is
@@ -584,12 +538,6 @@ class MessageStoreMixin(object):
                 (sched_id, from_webid)
             )
             return cur.rowcount > 0
-    def mark_scheduled_delivered(self, sched_id: str) -> None:
-        with self._conn() as conn:
-            try:
-                conn.execute("UPDATE scheduled_messages SET cancelled=1 WHERE id=?", (sched_id,))
-            except Exception:
-                pass
     def get_scheduled_messages_for_user(self, from_webid: str) -> list:
         with self._conn() as conn:
             rows = conn.execute(
@@ -766,17 +714,6 @@ class MessageStoreMixin(object):
                 conn.execute("INSERT INTO messages_fts(messages_fts) VALUES ('rebuild')")
             except Exception as exc:
                 logger.warning("rebuild_messages_fts failed: %s", exc)
-    def list_messages_for_thread(self, thread_id: str) -> list[dict]:
-        """Return all messages for a thread_id, oldest first."""
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    "SELECT * FROM messages WHERE thread_id=? ORDER BY timestamp ASC",
-                    (thread_id,),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
     def set_message_delivery_state(
         self, message_id: str, receiver_webid: str, state: str
     ) -> bool:
@@ -807,30 +744,3 @@ class MessageStoreMixin(object):
                 return True
             except Exception:
                 return False
-    def get_message_delivery_state(
-        self, message_id: str, receiver_webid: str
-    ) -> dict | None:
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT * FROM message_receipts WHERE message_id=? AND receiver_webid=?",
-                    (message_id, receiver_webid),
-                ).fetchone()
-                return dict(row) if row else None
-            except Exception:
-                return None
-    def get_messages_since_seq(
-        self, thread_id: str, since_seq: int, limit: int = 100
-    ) -> list[dict]:
-        """Return messages with seq > since_seq, ascending, bounded by limit."""
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    """SELECT * FROM messages
-                       WHERE thread_id=? AND seq IS NOT NULL AND seq > ?
-                       ORDER BY seq ASC LIMIT ?""",
-                    (thread_id, since_seq, limit),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []

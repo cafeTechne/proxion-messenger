@@ -60,34 +60,6 @@ def seal_room_key_for_member(room_key: bytes, member_x25519_pub_bytes: bytes) ->
     return base64.b64encode(blob).decode()
 
 
-def unseal_room_key(sealed_b64: str, member_x25519_priv_bytes: bytes) -> bytes:
-    """Unseal a room key sealed by seal_room_key_for_member.
-
-    Returns the raw 32-byte room key.
-    """
-    from cryptography.hazmat.primitives.asymmetric.x25519 import (
-        X25519PrivateKey, X25519PublicKey,
-    )
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-    from cryptography.hazmat.primitives import hashes
-
-    blob = base64.b64decode(sealed_b64)
-    eph_pub_bytes = blob[:32]
-    nonce = blob[32:44]
-    ciphertext = blob[44:]
-
-    priv = X25519PrivateKey.from_private_bytes(member_x25519_priv_bytes)
-    eph_pub = X25519PublicKey.from_public_bytes(eph_pub_bytes)
-    shared = priv.exchange(eph_pub)
-
-    wrap_key = HKDF(
-        algorithm=hashes.SHA256(), length=32, salt=None, info=b"ProxionRoomRekeyV1"
-    ).derive(shared)
-
-    return AESGCM(wrap_key).decrypt(nonce, ciphertext, b"ProxionRoomKey")
-
-
 def rotate_room_key(
     room_id: str,
     remaining_member_webids: list[str],

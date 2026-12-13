@@ -16,7 +16,6 @@ import base64
 import json
 import os
 import socket
-import sqlite3
 import ssl
 import subprocess
 import sys

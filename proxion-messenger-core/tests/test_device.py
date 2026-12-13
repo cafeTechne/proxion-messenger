@@ -1,8 +1,5 @@
 import json
 import pytest
-from pathlib import Path
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from proxion_messenger_core.device import DeviceLink, create_device_link, accept_device_link
 from proxion_messenger_core.persist import AgentState

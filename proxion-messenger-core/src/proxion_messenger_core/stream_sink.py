@@ -45,25 +45,6 @@ def hash_stream_block(data: bytes) -> str:
     return h.hexdigest()
 
 
-def compute_merkle_root(block_digests: list[str]) -> str:
-    """Domain-separated SHA-256 Merkle root matching web/direct-file-stream.js."""
-    if not block_digests:
-        return hashlib.sha256(_LEAF_DOMAIN).hexdigest()
-    level = [bytes.fromhex(d) for d in block_digests]
-    while len(level) > 1:
-        nxt: list[bytes] = []
-        for i in range(0, len(level), 2):
-            left = level[i]
-            right = level[i + 1] if i + 1 < len(level) else left
-            h = hashlib.sha256()
-            h.update(_NODE_DOMAIN)
-            h.update(left)
-            h.update(right)
-            nxt.append(h.digest())
-        level = nxt
-    return level[0].hex()
-
-
 def sanitize_stream_filename(name: str) -> str:
     """Validate a plain single-component filename without traversal or control chars."""
     if not isinstance(name, str) or not name or len(name.encode("utf-8")) > 255:

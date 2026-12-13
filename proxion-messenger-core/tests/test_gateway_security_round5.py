@@ -231,7 +231,7 @@ def test_challenge_context_prefix_enforced():
     and verify_challenge must require the same prefix."""
     from proxion_messenger_core.handshake import create_invite, accept_invite
     from proxion_messenger_core.store import MemoryStore, StoreConfig
-    from proxion_messenger_core.federation import Capability, InviteAcceptance
+    from proxion_messenger_core.federation import Capability
     from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
     from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 

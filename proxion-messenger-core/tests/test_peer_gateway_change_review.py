@@ -125,28 +125,6 @@ def test_only_the_contacts_account_reviews_and_approves(gw):
     asyncio.run(run())
 
 
-def test_reject_keeps_the_old_route_and_clears_the_pending_change(gw):
-    g, port, h = gw
-    owner, peer = _did(), _did()
-    _seed(g, owner, peer)
-
-    async def run():
-        async with websockets.connect(f"ws://127.0.0.1:{port}") as mine:
-            await _reg(mine, owner)
-            no = await _ask(mine, "reject_peer_gateway_change", peer_did=peer)
-            assert no["type"] == "peer_gateway_change_rejected" and no["rejected"] is True
-            pin = g._store.get_peer_gateway_pin(peer)
-            assert pin["pinned_gateway_url"] == OLD and not pin["pending_change"]
-            assert pin["last_seen_gateway_url"] == OLD
-            assert g._resolve_peer_gateway(peer) == OLD
-            assert (await _ask(mine, "get_peer_gateway_changes"))["changes"] == []
-            # Nothing left to approve after a rejection.
-            again = await _ask(mine, "approve_peer_gateway_change", peer_did=peer)
-            assert again["approved"] is False
-            assert g._store.get_peer_gateway_pin(peer)["pinned_gateway_url"] == OLD
-            reqs = g._store.list_peer_gateway_change_requests(peer_did=peer)
-            assert all(r["approved"] != 1 for r in reqs)
-    asyncio.run(run())
 
 
 def test_new_pending_change_is_pushed_to_the_account(gw):

@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 from proxion_messenger_core import AgentState, run_local_handshake
 from proxion_messenger_core.federation import Capability
-from proxion_messenger_core.messaging import compose, send, Message
+from proxion_messenger_core.messaging import compose
 from proxion_messenger_core.reactions import add_reaction, remove_reaction, get_reactions
 from proxion_messenger_core.store import MemoryStore
 

@@ -1,7 +1,7 @@
 """Unit tests for identity.py."""
 
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 import json
 
 from proxion_messenger_core.identity import publish_identity, fetch_identity, IdentityCard

@@ -6,13 +6,7 @@ that gateway restarts and browser reloads can fully restore session state.
 """
 from __future__ import annotations
 
-import json
 import logging
-import sqlite3
-import time
-from datetime import datetime, timezone
-from pathlib import Path
-from typing import Optional
 
 logger = logging.getLogger(__name__)
 

@@ -1,10 +1,7 @@
 """Tests for R7 X-Proxion-Import-Manifest header verification on /import."""
-import asyncio
 import hashlib
 import json
 import pytest
-import os
-from unittest.mock import MagicMock, AsyncMock, patch
 
 
 @pytest.fixture
@@ -67,36 +64,3 @@ class TestImportManifestVerification:
         monkeypatch.setenv("PROXION_REQUIRE_IMPORT_MANIFEST", "1")
         status, body = _post_import(live_http_port, _BODY)
         assert (status, body) == (400, {"error": "import_manifest_required"})
-
-    def test_import_provenance_saved_after_successful_import(self, gateway):
-        """After a successful import, provenance record is saved."""
-        body = json.dumps({"messages": [], "relationships": []}).encode()
-        store = gateway._store
-        import time, uuid
-        store.save_import_provenance(
-            id=str(uuid.uuid4()),
-            source="test",
-            body_sha256=hashlib.sha256(body).hexdigest(),
-            imported_by="127.0.0.1",
-            imported_at=time.time(),
-            dry_run=False,
-            summary_json='{"messages": 0}',
-        )
-        records = store.list_import_provenance()
-        assert len(records) == 1
-
-    def test_manifest_source_field_stored(self, gateway):
-        """Import provenance stores the manifest source field."""
-        import time, uuid
-        store = gateway._store
-        store.save_import_provenance(
-            id=str(uuid.uuid4()),
-            source="backup-v2",
-            body_sha256=None,
-            imported_by="localhost",
-            imported_at=time.time(),
-            dry_run=False,
-            summary_json='{}',
-        )
-        records = store.list_import_provenance()
-        assert records[0]["source"] == "backup-v2"

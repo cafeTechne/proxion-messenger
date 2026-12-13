@@ -4,17 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Optional
 
 if TYPE_CHECKING:
-    from .persist import AgentState
     from .local_store import LocalStore
-
-
-def is_gateway_owner(agent: "AgentState", webid: str) -> bool:
-    """Return True if *webid* is the gateway's identity DID."""
-    from .didkey import pub_key_to_did
-    try:
-        return pub_key_to_did(agent.identity_pub_bytes) == webid
-    except Exception:
-        return False
 
 
 def is_room_member(

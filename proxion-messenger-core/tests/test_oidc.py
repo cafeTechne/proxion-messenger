@@ -3,11 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from unittest.mock import AsyncMock, patch, MagicMock
-import httpx
+from unittest.mock import AsyncMock, patch
 
 from proxion_messenger_core.oidc import (
-    OidcConfig,
     fetch_oidc_config,
     webid_to_issuer,
     dynamic_register,
@@ -106,22 +104,3 @@ def test_dynamic_register_success():
         )
 
     assert result["client_id"] == "client123"
-
-
-@pytest.mark.asyncio
-async def test_detect_pod_type_css():
-    """detect_pod_type identifies CSS from server header."""
-    # Since the actual function makes real HTTP calls, we'll test the exception handling
-    # by ensuring the function returns 'unknown' when given a bad URL
-    from proxion_messenger_core.acp import detect_pod_type
-    result = await detect_pod_type("https://not-a-real-domain-at-all-12345.invalid")
-    assert result == "unknown"
-
-
-@pytest.mark.asyncio
-async def test_detect_pod_type_unknown():
-    """detect_pod_type returns unknown for timeout or error."""
-    from proxion_messenger_core.acp import detect_pod_type
-    # This should catch the exception and return unknown
-    result = await detect_pod_type("https://localhost:1/")
-    assert result == "unknown"

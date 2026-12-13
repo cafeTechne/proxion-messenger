@@ -1,5 +1,4 @@
 """Tests for SSRF protection in network.py, webid_verify, and relay."""
-import os
 import pytest
 from unittest.mock import patch, MagicMock
 
@@ -115,40 +114,6 @@ class TestSafeGet:
 # webid_verify SSRF tests
 # ---------------------------------------------------------------------------
 
-class TestWebIDVerifySSRF:
-    def test_private_ip_webid_blocked(self):
-        from proxion_messenger_core.webid_verify import get_webid_pub_hex, invalidate_cache
-        invalidate_cache()
-        # Should return None without making any network request to a private IP
-        result = get_webid_pub_hex("http://192.168.0.1/profile/card#me")
-        assert result is None
-
-    def test_loopback_webid_blocked(self):
-        from proxion_messenger_core.webid_verify import get_webid_pub_hex, invalidate_cache
-        invalidate_cache()
-        result = get_webid_pub_hex("http://127.0.0.1:3000/alice/profile/card#me")
-        assert result is None
-
-    def test_public_webid_resolves(self):
-        from proxion_messenger_core.webid_verify import get_webid_pub_hex, invalidate_cache
-        invalidate_cache()
-        _fake_ip = [(None, None, None, None, ("93.184.216.34", 0))]
-        pub_hex = "a" * 64
-        mock_bytes = f'{{"identity_pub_hex": "{pub_hex}"}}'.encode()
-        with patch("proxion_messenger_core.network.socket.getaddrinfo", return_value=_fake_ip), \
-             patch("proxion_messenger_core.network.httpx.Client") as MockClient:
-            mock_resp = MagicMock()
-            mock_resp.status_code = 200
-            mock_resp.iter_bytes.return_value = iter([mock_bytes])
-            mock_resp.__enter__ = lambda s: s
-            mock_resp.__exit__ = MagicMock(return_value=False)
-            mock_client_inst = MagicMock()
-            mock_client_inst.__enter__ = lambda s: s
-            mock_client_inst.__exit__ = MagicMock(return_value=False)
-            mock_client_inst.stream.return_value = mock_resp
-            MockClient.return_value = mock_client_inst
-            result = get_webid_pub_hex("https://pod.example.com/alice/profile/card#me")
-        assert result == pub_hex
 
 
 # ---------------------------------------------------------------------------

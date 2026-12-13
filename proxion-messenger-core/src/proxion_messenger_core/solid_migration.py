@@ -50,11 +50,6 @@ _HTTP_TO_CODE: Dict[int, str] = {
 }
 
 
-def http_status_to_code(status: int) -> str:
-    """Return a normalised code for an HTTP status code."""
-    return _HTTP_TO_CODE.get(status, SOLID_AUTH_FAILED)
-
-
 # ---------------------------------------------------------------------------
 # Migration modes
 # ---------------------------------------------------------------------------
@@ -70,19 +65,11 @@ def current_auth_mode() -> str:
     return os.environ.get("PROXION_SOLID_AUTH_MODE", MODE_LEGACY)
 
 
-def current_notifs_mode() -> str:
-    return os.environ.get("PROXION_SOLID_NOTIFS_MODE", MODE_AUTO)
-
-
 def current_cutover_stage() -> int:
     try:
         return int(os.environ.get("PROXION_SOLID_CUTOVER_STAGE", "0"))
     except (ValueError, TypeError):
         return 0
-
-
-def access_grants_enabled() -> bool:
-    return os.environ.get("PROXION_ENABLE_ACCESS_GRANTS", "0") == "1"
 
 
 # ---------------------------------------------------------------------------

@@ -20,7 +20,7 @@ from collections import deque
 from typing import Optional
 from urllib.parse import urlparse, urljoin
 
-from .network import safe_get, NetworkError
+from .network import safe_get
 
 logger = logging.getLogger(__name__)
 
@@ -46,11 +46,6 @@ def _check_webid_rate_limit(peer_ip: str, now: float) -> bool:
         return False
     window.append(now)
     return True
-
-
-def reset_rate_limits() -> None:
-    """Clear all rate-limit windows (test / admin helper)."""
-    _rate_windows.clear()
 
 
 def _pod_url_from_webid(webid: str) -> Optional[str]:
@@ -166,25 +161,3 @@ def get_webid_pub_hex(
     else:
         logger.warning("webid_verify: could not resolve public key for %s", webid)
     return result
-
-
-def verify_webid_key(webid: str, pub_hex: str, _now: Optional[float] = None) -> bool:
-    """Return True if *pub_hex* is authorized by *webid*'s profile.
-
-    Uses :func:`get_webid_pub_hex` with caching.  The check is case-insensitive.
-    """
-    try:
-        resolved = get_webid_pub_hex(webid, _now=_now)
-        if not resolved:
-            return False
-        return resolved.lower() == pub_hex.lower()
-    except Exception:
-        return False
-
-
-def invalidate_cache(webid: Optional[str] = None) -> None:
-    """Remove *webid* from the cache (or clear the whole cache if None)."""
-    if webid is None:
-        _cache.clear()
-    else:
-        _cache.pop(webid, None)

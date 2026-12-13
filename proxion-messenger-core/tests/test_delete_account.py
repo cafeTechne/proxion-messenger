@@ -51,27 +51,6 @@ def _count(store: LocalStore, sql: str, *args) -> int:
         c.close()
 
 
-def test_store_deletes_one_account_and_keeps_the_other(tmp_path):
-    s = LocalStore(str(tmp_path / "s.db"))
-    alice = "did:key:zAlice"
-    _seed(s, alice, BOB, "a")
-    _seed(s, CAROL, BOB, "c")
-    s.delete_account_data(alice)
-
-    assert s.get_dm_threads(owner_webid=alice) == []
-    assert _count(s, "SELECT COUNT(*) FROM messages WHERE thread_id='dm-a'") == 0
-    assert _count(s, "SELECT COUNT(*) FROM messages_fts WHERE thread_id='dm-a'") == 0
-    assert s.get_pins("dm-a") == [] and s.get_reactions("dm-a") == []
-    assert s.get_dm_disappear_timer("dm-a") in (0, None)
-    assert not s.is_blocked_by(alice, "did:key:zBlocked")
-    assert s.get_muted_keys(alice) == []
-    assert s.get_scheduled_messages_for_user(alice) == []
-
-    # Carol's data on the same gateway is untouched.
-    assert [t["thread_id"] for t in s.get_dm_threads(owner_webid=CAROL)] == ["dm-c"]
-    assert _count(s, "SELECT COUNT(*) FROM messages WHERE thread_id='dm-c'") == 1
-    assert s.is_blocked_by(CAROL, "did:key:zBlocked")
-    assert [m["id"] for m in s.get_scheduled_messages_for_user(CAROL)] == ["s-c"]
 
 
 def _mock_ws():

@@ -1,6 +1,4 @@
 """R9: Table checksum tamper detection tests."""
-import sqlite3
-import time
 import pytest
 
 from proxion_messenger_core.local_store import LocalStore

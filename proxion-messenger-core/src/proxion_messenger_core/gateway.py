@@ -7,24 +7,20 @@ import logging
 import os
 import secrets
 import time
-import httpx
 import inspect
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Optional, Any, Callable, Awaitable
+from typing import Optional, Any
 
 from .persist import AgentState
 from .federation import RelationshipCertificate
-from .solid_client import SolidClient
-from .room import RoomMembership
 from .readstate import ReadState
-from .inbox import InboxEntry, poll_inbox
 from .didkey import pub_key_to_did
 from ._gateway_voice import VoiceHandlerMixin
 from ._gateway_files import FileTransferMixin, WS_MAX_FRAME_BYTES
 from ._gateway_mailbox import MailboxMixin, relay_node_enabled, relay_fallback_url
-from ._gateway_pod import PodSyncMixin, extract_mentions
+from ._gateway_pod import PodSyncMixin
 from ._gateway_rooms import RoomHandlerMixin, _MAX_DISAPPEAR_MS
 from ._gateway_http import HttpEndpointsMixin
 from ._gateway_dm import DmHandlerMixin
@@ -37,7 +33,6 @@ from ._gateway_auth import AuthHandlerMixin
 from ._gateway_misc import MiscHandlerMixin
 from ._gateway_podbridge import PodBridgeMixin
 from ._gateway_owner import OwnerMixin
-from .linkpreview import is_safe_url
 from .relay import _validate_relay_target as _is_safe_gateway_url
 from .command_validation import (contact_request_correlation, validate_command_payload, SchemaError, AUTH_RATE_COMMANDS, HEAVY_COMMANDS,
                                  SNAPSHOT_READ_COMMANDS)
@@ -1595,22 +1590,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             elif cmd == "get_voice_channel_state":
                 await self._handle_get_voice_channel_state(websocket, data)
 
-            elif cmd == "get_presence":
-                await self._handle_get_presence(websocket, data)
-            elif cmd == "get_all_presence":
-                await self._handle_get_all_presence(websocket, data)
             elif cmd == "search":
                 await self._handle_search(websocket, data)
-            elif cmd == "ack_delivered":
-                await self._handle_ack_delivered(websocket, data)
-            elif cmd == "ack_read":
-                await self._handle_ack_read(websocket, data)
-            elif cmd == "verify_contact":
-                await self._handle_verify_contact(websocket, data)
-            elif cmd == "get_contact_verification":
-                await self._handle_get_contact_verification(websocket, data)
-            elif cmd == "list_verified_contacts":
-                await self._handle_list_verified_contacts(websocket, data)
             elif cmd == "subscribe_push":
                 await self._handle_subscribe_push(websocket, data)
             elif cmd == "unsubscribe_push":
@@ -1619,18 +1600,10 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_get_inbox_webhook(websocket, data)
             elif cmd == "get_gateway_webid":
                 await self._handle_get_gateway_webid(websocket, data)
-            elif cmd == "register_device":
-                await self._handle_register_device(websocket, data)
             elif cmd == "list_devices":
                 await self._handle_list_devices(websocket, data)
             elif cmd == "unregister_device":
                 await self._handle_unregister_device(websocket, data)
-            elif cmd == "catch_up":
-                await self._handle_catch_up(websocket, data)
-            elif cmd == "catch_up_ack":
-                await self._handle_catch_up_ack(websocket, data)
-            elif cmd == "get_peer_devices":
-                await self._handle_get_peer_devices(websocket, data)
             elif cmd == "get_peer_device_keys":
                 await self._handle_get_peer_device_keys(websocket, data)
             elif cmd == "native_ref_capability":
@@ -1683,12 +1656,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_dm_receive_recover(websocket, data)
             elif cmd == "send_dm_fanout":
                 await self._handle_send_dm_fanout(websocket, data)
-            elif cmd == "sync_contact_verifications":
-                await self._handle_sync_contact_verifications(websocket, data)
-            elif cmd == "apply_contact_verification_sync":
-                await self._handle_apply_contact_verification_sync(websocket, data)
-            elif cmd == "set_primary_device":
-                await self._handle_set_primary_device(websocket, data)
             elif cmd == "revoke_device_and_rekey":
                 await self._handle_revoke_device_and_rekey(websocket, data)
             elif cmd == "claim_gateway":
@@ -1705,18 +1672,10 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_pair_approve(websocket, data)
             elif cmd == "pair_cancel":
                 await self._handle_pair_cancel(websocket, data)
-            elif cmd == "device_recovery_code_generate":
-                await self._handle_device_recovery_code_generate(websocket, data)
-            elif cmd == "device_recovery_code_use":
-                await self._handle_device_recovery_code_use(websocket, data)
             elif cmd == "join_voice_channel":
                 await self._handle_join_voice_channel(websocket, data)
             elif cmd == "get_identity":
                 await self._handle_get_identity(websocket, data)
-            elif cmd == "get_connect_id":
-                await self._handle_get_connect_id(websocket, data)
-            elif cmd == "resolve_connect_id":
-                await self._handle_resolve_connect_id(websocket, data)
             elif cmd == "typing":
                 await self._handle_typing(websocket, data)
             elif cmd == "add_reaction":
@@ -1755,16 +1714,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_update_last_read(websocket, data)
             elif cmd == "get_message":
                 await self._handle_get_message(websocket, data)
-            elif cmd == "get_receipts":
-                await self._handle_get_receipts(websocket, data)
-            elif cmd == "create_invite":
-                await self._handle_create_invite(websocket, data)
-            elif cmd == "join_by_invite":
-                await self._handle_join_by_invite(websocket, data)
-            elif cmd == "get_notifications":
-                await self._handle_get_notifications(websocket, data)
-            elif cmd == "mark_notification_read":
-                await self._handle_mark_notification_read(websocket, data)
             elif cmd == "set_identity":
                 await self._handle_set_identity(websocket, data)
             elif cmd == "set_receipts_enabled":
@@ -1817,8 +1766,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_connect_css(websocket, data)
             elif cmd == "disconnect_pod":
                 await self._handle_disconnect_pod(websocket, data)
-            elif cmd == "reconnect_pod":
-                await self._handle_reconnect_pod(websocket, data)
             elif cmd == "get_my_address":
                 await self._handle_get_my_address(websocket, data)
             elif cmd == "get_relationships":
@@ -1877,89 +1824,15 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_list_webhooks(websocket, data)
             elif cmd == "delete_webhook":
                 await self._handle_delete_webhook(websocket, data)
-            elif cmd == "rotate_webhook":
-                await self._handle_rotate_webhook(websocket, data)
             elif cmd == "revoke_contact":
                 await self._handle_revoke_contact(websocket, data)
-            elif cmd == "get_audit_logs":
-                await self._handle_get_audit_logs(websocket, data)
-            elif cmd == "get_security_events":
-                await self._handle_get_security_events(websocket, data)
-            elif cmd == "get_runtime_security_state":
-                await self._handle_get_runtime_security_state(websocket, data)
-            elif cmd == "get_security_summary":
-                await self._handle_get_security_summary(websocket, data)
-            elif cmd == "get_degraded_mode_state":
-                await self._handle_get_degraded_mode_state(websocket, data)
-            elif cmd == "get_realtime_abuse_signals":
-                await self._handle_get_realtime_abuse_signals(websocket, data)
             elif cmd == "approve_peer_gateway_change":
                 await self._handle_approve_peer_gateway_change(websocket, data)
             elif cmd == "reject_peer_gateway_change":
                 await self._handle_reject_peer_gateway_change(websocket, data)
             elif cmd == "get_peer_gateway_changes":
                 await self._handle_get_peer_gateway_changes(websocket, data)
-            elif cmd == "prepare_recovery_operation":
-                await self._handle_prepare_recovery_operation(websocket, data)
-            elif cmd == "confirm_recovery_operation":
-                await self._handle_confirm_recovery_operation(websocket, data)
-            elif cmd == "export_security_snapshot":
-                await self._handle_export_security_snapshot(websocket, data)
-            elif cmd == "resolve_peer_trust_dispute":
-                await self._handle_resolve_peer_trust_dispute(websocket, data)
-            elif cmd == "list_quarantine_items":
-                await self._handle_list_quarantine_items(websocket, data)
-            elif cmd == "release_quarantine_item":
-                await self._handle_release_quarantine_item(websocket, data)
-            elif cmd == "drop_quarantine_item":
-                await self._handle_drop_quarantine_item(websocket, data)
-            elif cmd == "ack_checksum_mismatch":
-                await self._handle_ack_checksum_mismatch(websocket, data)
-            elif cmd == "set_security_tier":
-                await self._handle_set_security_tier(websocket, data)
-            elif cmd == "get_security_tier_state":
-                await self._handle_get_security_tier_state(websocket, data)
-            elif cmd == "set_retention_lock":
-                await self._handle_set_retention_lock(websocket, data)
-            elif cmd == "list_retention_locks":
-                await self._handle_list_retention_locks(websocket, data)
-            elif cmd == "clear_retention_lock":
-                await self._handle_clear_retention_lock(websocket, data)
-            elif cmd == "run_security_self_test":
-                await self._handle_run_security_self_test(websocket, data)
             # R11 commands
-            elif cmd == "request_admin_action":
-                await self._handle_request_admin_action(websocket, data)
-            elif cmd == "confirm_admin_action":
-                await self._handle_confirm_admin_action(websocket, data)
-            elif cmd == "simulate_incident_policy":
-                await self._handle_simulate_incident_policy(websocket, data)
-            elif cmd == "create_trust_revocation":
-                await self._handle_create_trust_revocation(websocket, data)
-            elif cmd == "list_trust_revocations":
-                await self._handle_list_trust_revocations(websocket, data)
-            elif cmd == "start_compromise_recovery":
-                await self._handle_start_compromise_recovery(websocket, data)
-            elif cmd == "get_compromise_recovery_status":
-                await self._handle_get_compromise_recovery_status(websocket, data)
-            elif cmd == "resume_compromise_recovery":
-                await self._handle_resume_compromise_recovery(websocket, data)
-            elif cmd == "abort_compromise_recovery":
-                await self._handle_abort_compromise_recovery(websocket, data)
-            elif cmd == "get_security_event_stream":
-                await self._handle_get_security_event_stream(websocket, data)
-            elif cmd == "get_solid_migration_errors":
-                await self._handle_get_solid_migration_errors(websocket, data)
-            elif cmd == "get_access_grants_policy_state":
-                await self._handle_get_access_grants_policy_state(websocket, data)
-            elif cmd == "get_security_exit_gate_status":
-                await self._handle_get_security_exit_gate_status(websocket, data)
-            elif cmd == "list_recovery_drill_templates":
-                await self._handle_list_recovery_drill_templates(websocket, data)
-            elif cmd == "run_recovery_drill":
-                await self._handle_run_recovery_drill(websocket, data)
-            elif cmd == "get_recovery_drill_report":
-                await self._handle_get_recovery_drill_report(websocket, data)
             else:
                 logger.warning(f"Unknown command: {cmd}")
                 await websocket.send(json.dumps({**_contact, "type": "error", "message": f"Unknown command: {cmd}"}))
@@ -2750,7 +2623,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
 
     def _build_discovery_data(self) -> dict:
         """Build the /.well-known/proxion discovery payload."""
-        import pathlib as _pl
         from .didkey import pub_key_to_did as _p2d
         from .pop import fingerprint as _fp
         gw_did = _p2d(self.agent.identity_pub_bytes)
@@ -3062,17 +2934,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         if explicit:
             return explicit + [None]
         return self._local_origins(http_port) + [None]
-
-    @staticmethod
-    def _redact_dict(data: dict, keys: set = None) -> dict:
-        """Return a copy of *data* with sensitive keys replaced by '<redacted>'."""
-        if keys is None:
-            keys = {"passphrase", "token", "secret", "secret_token", "bearer", "authorization",
-                    "password", "key", "private_key", "webhook_token"}
-        return {
-            k: "<redacted>" if k.lower() in keys else v
-            for k, v in data.items()
-        }
 
     # _serve_http: moved to _gateway_http.py (HttpEndpointsMixin).
 
@@ -4024,11 +3885,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
     def _run_retention_purge(self) -> None:
         import os as _os_rp
         try:
-            audit_days = int(_os_rp.environ.get("PROXION_AUDIT_RETENTION_DAYS", "90"))
             sec_days = int(_os_rp.environ.get("PROXION_SECURITY_EVENT_RETENTION_DAYS", "90"))
-            audit_cutoff = time.time() - audit_days * 86400
             sec_cutoff = time.time() - sec_days * 86400
-            audit_purged = self._store.purge_old_audit_logs(audit_cutoff)
             sec_purged = self._store.purge_old_security_events(sec_cutoff)
             idempotency_hours = int(_os_rp.environ.get("PROXION_IDEMPOTENCY_RETENTION_HOURS", "72"))
             idempotency_pruned = self._store.prune_expired_idempotency_ops(retention_hours=idempotency_hours)
@@ -4047,8 +3905,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             # Expiring rows whose prune helpers existed but were never called,
             # plus the append-only event logs (kept as long as security events).
             for _name, _call in (
-                ("dpop jti", lambda: self._store.prune_dpop_jti(_rl_cutoff)),
-                ("peer attestations", self._store.prune_expired_peer_attestations),
                 ("trust revocations", lambda: self._store.expire_trust_revocations(time.time())),
                 ("event logs", lambda: self._store.prune_event_logs(sec_cutoff)),
             ):
@@ -4058,66 +3914,13 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                         logger.info("Retention purge: %s, %d rows", _name, _n)
                 except Exception as _p_exc:
                     logger.warning("Retention purge of %s failed: %s", _name, _p_exc)
-            if audit_purged or sec_purged:
-                logger.info("Retention purge: %d audit logs, %d security events removed",
-                            audit_purged, sec_purged)
+            if sec_purged:
+                logger.info("Retention purge: %d security events removed", sec_purged)
             if idempotency_pruned:
                 logger.info("Retention purge: %d expired idempotency records removed", idempotency_pruned)
-            self._metrics["audit_logs_purged"] = self._metrics.get("audit_logs_purged", 0) + audit_purged
             self._metrics["security_events_purged"] = self._metrics.get("security_events_purged", 0) + sec_purged
         except Exception as exc:
             logger.warning("Retention purge failed: %s", exc)
-
-    async def _handle_catch_up(self, websocket, data: dict) -> None:
-        """Return messages in a thread that the client missed (seq > since_seq).
-
-        Response includes batch_hash = sha256(sorted "msg_id:seq" pairs) for
-        integrity verification, and first_seq/last_seq bounds.
-        """
-        import hashlib as _hl
-        import json as _j
-        if not self._store:
-            await websocket.send(_j.dumps({
-                "type": "catch_up_batch", "messages": [], "thread_id": "",
-                "first_seq": None, "last_seq": None, "batch_hash": "",
-            }))
-            return
-        thread_id = data.get("thread_id", "")
-        since_seq = int(data.get("since_seq", 0))
-        limit = min(int(data.get("limit", 100)), 200)
-        if not thread_id:
-            await websocket.send(_j.dumps({"type": "error", "message": "thread_id required"}))
-            return
-        msgs = self._store.get_messages_since_seq(thread_id, since_seq, limit=limit)
-        first_seq = msgs[0]["seq"] if msgs else None
-        last_seq = msgs[-1]["seq"] if msgs else None
-        hash_input = "|".join(
-            sorted(f"{m.get('message_id', '')}:{m.get('seq', '')}" for m in msgs)
-        ).encode()
-        batch_hash = _hl.sha256(hash_input).hexdigest()
-        self._metrics["catchup_batches_total"] += 1
-        await websocket.send(_j.dumps({
-            "type": "catch_up_batch",
-            "thread_id": thread_id,
-            "since_seq": since_seq,
-            "first_seq": first_seq,
-            "last_seq": last_seq,
-            "batch_hash": batch_hash,
-            "messages": msgs,
-        }))
-
-    async def _handle_catch_up_ack(self, websocket, data: dict) -> None:
-        """Client ACKs a catch-up batch; updates the per-device watermark."""
-        import json as _j
-        thread_id = data.get("thread_id", "")
-        last_seq = data.get("last_seq")
-        owner_device_id = data.get("owner_device_id", "")
-        owner_webid = self._client_webids.get(websocket, "")
-        if not self._store or not thread_id or last_seq is None:
-            await websocket.send(_j.dumps({"type": "catch_up_ack_ok", "ok": False}))
-            return
-        self._store.set_catchup_watermark(owner_webid, owner_device_id, thread_id, int(last_seq))
-        await websocket.send(_j.dumps({"type": "catch_up_ack_ok", "ok": True, "last_seq": last_seq}))
 
     async def _presence_loop(self):
         """Periodically broadcast presence heartbeats and mark idle users as away."""
@@ -4165,44 +3968,11 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 except Exception as exc:
                     logger.debug("Cache eviction error: %s", exc)
 
-    async def _continuous_assurance_loop(self) -> None:
-        """R16: Run scheduled assurance evaluations."""
-        from .continuous_assurance import get_assurance_interval
-        import asyncio as _asyncio
-        interval = get_assurance_interval()
-        await _asyncio.sleep(interval)
-        while True:
-            try:
-                if self._assurance_loop_instance:
-                    result = self._assurance_loop_instance.run_once()
-                    state = result.get("assurance_state", "unknown")
-                    if state == "red":
-                        logger.warning("Continuous assurance state: RED")
-                        if self._store:
-                            self._store.save_security_event(
-                                "assurance_state_red", "critical",
-                                details=f"gates={result.get('gates', {}).get('all_pass')}",
-                            )
-                        try:
-                            from .security_policy import get_policy as _get_pol_ca, TIER_RESTRICTIVE
-                            _pol_ca = _get_pol_ca()
-                            if _pol_ca.get_tier() < TIER_RESTRICTIVE:
-                                _pol_ca.set_tier(TIER_RESTRICTIVE, reason="assurance_loop_critical")
-                        except Exception:
-                            pass
-                    elif state == "amber":
-                        logger.info("Continuous assurance state: AMBER")
-                    else:
-                        logger.debug("Continuous assurance state: green")
-            except Exception as exc:
-                logger.error("Continuous assurance loop error: %s", exc)
-            await _asyncio.sleep(interval)
-
     async def _checksum_maintenance_loop(self) -> None:
         """R9: Periodic checksum verification for critical tables."""
         if not self._store:
             return
-        _CRITICAL_TABLES = ["relationships", "peer_gateway_pins", "audit_logs"]
+        _CRITICAL_TABLES = ["relationships", "peer_gateway_pins"]
         _INTERVAL = int(os.environ.get("PROXION_CHECKSUM_INTERVAL", "300"))  # 5 min default
         # Wait one interval before first check to allow initial snapshot
         await asyncio.sleep(_INTERVAL)
@@ -4237,7 +4007,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 _REPLAY_TABLES = [
                     ("relay_seen_nonces", "seen_at"),
                     ("relay_seen_ids", "seen_at"),
-                    ("dpop_seen_jti", "seen_at"),
                     ("invite_seen_nonces", "seen_at"),
                 ]
                 for _rt, _tc in _REPLAY_TABLES:
@@ -4253,177 +4022,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             except Exception as exc:
                 logger.debug("Checksum loop error: %s", exc)
             await asyncio.sleep(_INTERVAL)
-
-    async def _build_security_snapshot(self) -> dict:
-        """R9/R15: Build a signed security snapshot for export or HTTP endpoint."""
-        snap: dict = {
-            "generated_at": time.time(),
-            "gateway_did": pub_key_to_did(self.agent.identity_pub_bytes),
-            "checksum_mismatch": self._checksum_mismatch,
-            "checksum_mismatch_tables": list(getattr(self, "_checksum_mismatch_tables", [])),
-        }
-        if self._store:
-            snap["security_events"] = self._store.get_security_events(limit=50)
-            snap["trust_disputes"] = self._store.list_peer_trust_disputes(status="open", limit=50)
-            snap["abuse_signals_1h"] = self._store.get_abuse_signal_rollups(hours=1)
-            snap["abuse_signals_24h"] = self._store.get_abuse_signal_rollups(hours=24)
-
-            # R15: peer attestation summary
-            try:
-                snap["peer_attestation_summary"] = {
-                    "active_count": len(self._store.get_open_security_events_by_severity([], limit=0)),
-                }
-            except Exception:
-                snap["peer_attestation_summary"] = {}
-
-            # R15: provenance verification status
-            try:
-                from .provenance_verify import verify_provenance
-                _prov = verify_provenance()
-                snap["provenance_verification"] = {
-                    "ok": _prov["ok"],
-                    "error_code": _prov.get("error_code", ""),
-                }
-            except Exception:
-                snap["provenance_verification"] = {"ok": None}
-
-            # R15: policy transition history slice
-            try:
-                snap["policy_transition_slice"] = self._store.get_recent_policy_tier_transitions(limit=5)
-            except Exception:
-                snap["policy_transition_slice"] = []
-
-            # R15: scoped recovery budget usage (global scope, today)
-            try:
-                from datetime import datetime as _dt, timezone as _tz
-                _day = _dt.now(_tz.utc).strftime("%Y-%m-%d")
-                snap["scoped_recovery_budget"] = {
-                    "day": _day,
-                    "backup_global": self._store.check_scoped_budget("backup", "global", _day, 999),
-                    "restore_global": self._store.check_scoped_budget("restore", "global", _day, 999),
-                }
-            except Exception:
-                snap["scoped_recovery_budget"] = {}
-
-            # R15: event stream continuity status
-            try:
-                _cursor = self._store.get_stream_cursor("siem_primary")
-                snap["stream_continuity"] = {
-                    "consumer_id": "siem_primary",
-                    "last_sequence": _cursor["last_sequence"] if _cursor else None,
-                }
-            except Exception:
-                snap["stream_continuity"] = {}
-
-        snap_bytes = json.dumps(snap, default=str, sort_keys=True).encode()
-        try:
-            sig = self.agent.identity_key.sign(snap_bytes)
-            snap["signature"] = sig.hex()
-            snap["pub_key_hex"] = self.agent.identity_pub_bytes.hex()
-        except Exception:
-            pass
-        return snap
-
-    async def _build_security_self_test_report(self) -> dict:
-        """R10: Build a signed security self-test report with non-destructive checks."""
-        report: dict = {
-            "generated_at": time.time(),
-            "gateway_did": "",
-            "checks": {},
-        }
-        try:
-            report["gateway_did"] = pub_key_to_did(self.agent.identity_pub_bytes)
-        except Exception:
-            pass
-
-        checks = report["checks"]
-
-        # DB integrity
-        checks["db_integrity"] = bool(self._store and getattr(self._store, "_integrity_ok", False))
-
-        # Checksum mismatch flag
-        checks["checksum_ok"] = not self._checksum_mismatch
-
-        # Policy engine sanity
-        try:
-            from .security_policy import get_policy as _get_pol_sst
-            _pol = _get_pol_sst()
-            _test_decision = _pol.evaluate_ws_command("get_audit_logs", "nonexistent", "owner")
-            checks["policy_engine"] = not _test_decision.allow
-        except Exception:
-            checks["policy_engine"] = False
-
-        # Replay cache write/read check (in-memory)
-        try:
-            _test_nonce = secrets.token_hex(16)
-            _replay_ok = False
-            if self._store:
-                self._store.record_relay_nonce(_test_nonce, time.time())
-                _replay_ok = self._store.has_relay_nonce(_test_nonce)
-            checks["replay_cache"] = _replay_ok
-        except Exception:
-            checks["replay_cache"] = False
-
-        # Signed config status
-        checks["signed_config_required"] = os.environ.get("PROXION_REQUIRE_SIGNED_CONFIG") == "1"
-
-        # Runtime integrity
-        checks["runtime_integrity_required"] = os.environ.get("PROXION_REQUIRE_RUNTIME_INTEGRITY") == "1"
-        try:
-            from .supply_chain import verify_runtime_integrity as _vri
-            _ri = _vri(strict=False)
-            checks["runtime_integrity_passed"] = _ri.get("passed", False)
-        except Exception:
-            checks["runtime_integrity_passed"] = False
-
-        # Security tier
-        try:
-            from .security_policy import get_policy as _gp_sst
-            checks["security_tier"] = _gp_sst().get_tier()
-        except Exception:
-            checks["security_tier"] = 0
-
-        report["passed"] = all([
-            checks.get("db_integrity", False),
-            checks.get("checksum_ok", False),
-            checks.get("policy_engine", False),
-        ])
-
-        # Sign report
-        report_bytes = json.dumps({k: v for k, v in report.items() if k != "signature"},
-                                  default=str, sort_keys=True).encode()
-        try:
-            sig = self.agent.identity_key.sign(report_bytes)
-            report["signature"] = sig.hex()
-            report["pub_key_hex"] = self.agent.identity_pub_bytes.hex()
-        except Exception:
-            pass
-
-        # R11: append to security snapshot chain
-        try:
-            import hashlib as _hl_ssc, uuid as _uuid_ssc
-            _snap_id = str(_uuid_ssc.uuid4())
-            _snap_hash = _hl_ssc.sha256(report_bytes).hexdigest()
-            _prev = self._store.get_latest_security_snapshot_chain_entry() if self._store else None
-            _prev_hash = (_prev or {}).get("snapshot_hash", "")
-            _signer_key_id = report.get("pub_key_hex", "")[:16]
-            _sig_str = report.get("signature", "")
-            if self._store:
-                self._store.append_security_snapshot_chain_entry(
-                    snapshot_id=_snap_id,
-                    prev_hash=_prev_hash,
-                    snapshot_hash=_snap_hash,
-                    signature=_sig_str,
-                    signer_key_id=_signer_key_id,
-                )
-            report["snapshot_id"] = _snap_id
-            report["prev_hash"] = _prev_hash
-            report["chain_ok"] = True
-        except Exception:
-            report["chain_ok"] = False
-
-        return report
-
 
     async def run(self):
         """Start the gateway server and poll loop."""
@@ -4467,16 +4065,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             raise
         except Exception as _prov_exc:
             logger.warning("Build provenance guard error (non-fatal): %s", _prov_exc)
-
-        # R16: Continuous assurance loop (optional)
-        self._assurance_loop_instance = None
-        try:
-            from .continuous_assurance import ContinuousAssuranceLoop, is_continuous_assurance_enabled
-            if is_continuous_assurance_enabled():
-                self._assurance_loop_instance = ContinuousAssuranceLoop(store=self._store)
-                logger.info("Continuous assurance loop enabled")
-        except Exception as _ca_exc:
-            logger.warning("Continuous assurance loop init error (non-fatal): %s", _ca_exc)
 
         # Connect to Solid Pod if credentials are configured
         await self._setup_pod_connection()
@@ -4543,10 +4131,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 # Desktop <-> browser-build interop: drop-box watches, setup, push.
                 asyncio.create_task(self._supervised(self._pod_bridge_loop)),
             ]
-
-            # R16: Continuous assurance loop
-            if self._assurance_loop_instance is not None:
-                main_tasks.append(asyncio.create_task(self._supervised(self._continuous_assurance_loop)))
 
             # R78 (L2): outbound inbox poll so chat invitations push even when the
             # gateway is not publicly reachable (behind NAT). Outbound-only; needs the

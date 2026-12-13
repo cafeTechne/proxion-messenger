@@ -9,7 +9,6 @@ Covers:
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import uuid
 import pytest
@@ -163,7 +162,6 @@ async def test_voice_invite_per_caller_cap(tmp_path):
 @pytest.mark.asyncio
 async def test_fetch_link_preview_caps_body_at_512kb():
     """fetch_link_preview must stop reading after 512 KB even if server streams more."""
-    from proxion_messenger_core.linkpreview import fetch_link_preview
 
     # Build a fake response that streams 1 MB of data
     large_body = b"x" * (1024 * 1024)  # 1 MB

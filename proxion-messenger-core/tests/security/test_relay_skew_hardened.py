@@ -1,5 +1,4 @@
 """Tests for strict timestamp validation in verify_relay_message() (R17)."""
-import pytest
 from datetime import datetime, timezone, timedelta
 
 from proxion_messenger_core.relay import verify_relay_message, sign_relay_message

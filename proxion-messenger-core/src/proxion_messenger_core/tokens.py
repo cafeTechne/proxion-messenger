@@ -9,7 +9,7 @@ import hashlib
 import json
 import secrets
 import base64
-from typing import FrozenSet, Iterable, List, Optional, Tuple
+from typing import FrozenSet, Iterable, Optional, Tuple
 
 from .context import Caveat
 from .errors import TokenError

@@ -1,6 +1,5 @@
 """Round 1: HTTP security headers present on all key responses."""
 import asyncio
-import json
 import os
 import pytest
 

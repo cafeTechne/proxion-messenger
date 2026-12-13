@@ -1,12 +1,9 @@
 """E2E tests for multi-device scenarios: same identity on two connections."""
 
-import asyncio
-import json
 import pytest
-import websockets
 
 from proxion_messenger_core.persist import AgentState
-from .helpers import connect_and_register, WsSession
+from .helpers import connect_and_register
 
 
 @pytest.mark.asyncio
@@ -78,20 +75,3 @@ async def test_presence_broadcast_multidevice(live_gateway):
 
     await alice.ws.close()
     await bob.ws.close()
-
-
-@pytest.mark.asyncio
-async def test_get_all_presence(alice_session, bob_session):
-    """get_all_presence returns presence scoped to the caller's own entries.
-
-    Since security hardening (Round 6), get_all_presence only exposes presence
-    for the caller themselves and their stored contacts.  Alice and Bob have no
-    established relationship here, so Alice only sees her own entry.
-    """
-    await alice_session.send(cmd="get_all_presence")
-    result = await alice_session.recv_type("all_presence", timeout=5.0)
-    presence = result.get("presence", {})
-    # Alice always sees her own presence entry
-    assert alice_session.did in presence
-    # Bob is NOT a contact of Alice so his presence must not be leaked
-    assert bob_session.did not in presence

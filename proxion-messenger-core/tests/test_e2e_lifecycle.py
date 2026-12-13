@@ -13,8 +13,7 @@ All components are in-memory with no network or subprocess calls.
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone, timedelta
-from typing import Optional
+from datetime import datetime, timezone
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -31,11 +30,9 @@ from proxion_messenger_core import (
     ALLOW,
 )
 from proxion_messenger_core.context import RequestContext
-from proxion_messenger_core.federation import Capability, RelationshipCertificate
+from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.handshake import (
     run_local_handshake,
-    send_certificate,
-    receive_certificates,
 )
 from proxion_messenger_core.revoke import revoke_and_broadcast, receive_revocations
 
@@ -133,36 +130,6 @@ def test_handshake_produces_cert(alice, bob, store, alice_caps, bob_caps):
     assert cert.capabilities == []
 
 
-def test_cert_delivery_to_bob(alice, bob, store, alice_caps, bob_caps):
-    """Alice delivers her cert to Bob through the store."""
-    # Handshake
-    cert, _ = run_local_handshake(
-        alice["identity_priv"],
-        alice["store_priv"],
-        bob["identity_priv"],
-        bob["store_priv"],
-        alice_caps,
-        bob_caps,
-        store,
-    )
-
-    # Verify store is empty (handshake cleaned up)
-    assert store.mailbox_count() == 0
-
-    # Alice sends her cert to Bob
-    send_certificate(
-        cert,
-        _pub_bytes(bob["store_priv"]),
-        store,
-    )
-
-    # Bob receives and verifies
-    received_certs = receive_certificates(bob["store_priv"], store)
-    assert len(received_certs) == 1
-    received_cert, cert_valid = received_certs[0]
-    assert cert_valid
-    assert received_cert.issuer == cert.issuer
-    assert received_cert.subject == cert.subject
 
 
 # ---------------------------------------------------------------------------

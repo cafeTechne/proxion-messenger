@@ -48,12 +48,11 @@ _TIER3_DB_INTEGRITY = 1
 
 # Commands blocked at Tier 2+
 _TIER2_BLOCKED_COMMANDS: frozenset = frozenset({
-    "prepare_recovery_operation", "confirm_recovery_operation",
 })
 
 # Commands blocked at Tier 3 (containment) — everything in T2 plus these
 _TIER3_BLOCKED_COMMANDS: frozenset = frozenset(_TIER2_BLOCKED_COMMANDS | {
-    "connect_css", "disconnect_pod", "reconnect_pod",
+    "connect_css", "disconnect_pod",
 })
 
 # HTTP paths blocked at Tier 2+
@@ -83,33 +82,7 @@ _ALLOW = Decision(allow=True)
 _DENIED_COMMANDS: dict[str, tuple[str, str, str]] = {}
 
 _OWNER_ONLY_COMMANDS: set[str] = {
-    "get_audit_logs", "get_security_events", "connect_css", "disconnect_pod",
-    "reconnect_pod", "get_runtime_security_state", "get_security_summary",
-    "get_degraded_mode_state", "get_realtime_abuse_signals",
-    "prepare_recovery_operation",
-    "confirm_recovery_operation", "export_security_snapshot",
-    "resolve_peer_trust_dispute", "list_quarantine_items",
-    "release_quarantine_item", "drop_quarantine_item", "ack_checksum_mismatch",
-    # R10
-    "set_security_tier", "get_security_tier_state",
-    "set_retention_lock", "list_retention_locks", "clear_retention_lock",
-    "run_security_self_test",
-    # R11
-    "request_admin_action", "confirm_admin_action",
-    "simulate_incident_policy",
-    "create_trust_revocation", "list_trust_revocations",
-    # R12
-    "start_compromise_recovery", "get_compromise_recovery_status",
-    "resume_compromise_recovery", "abort_compromise_recovery",
-    "get_security_event_stream",
-    # R14
-    "get_access_grants_policy_state",
-    # R15
-    "get_security_exit_gate_status",
-    # R16
-    "run_recovery_drill",
-    "list_recovery_drill_templates",
-    "get_recovery_drill_report",
+    "connect_css", "disconnect_pod",
     # Desktop pod bridge: a fetch over the owner's pod credentials. The loopback
     # desktop owner is admitted through gateway._is_pod_owner_socket.
     # pod_bridge_info is not listed: it answers ready=false to anyone else.
@@ -117,7 +90,7 @@ _OWNER_ONLY_COMMANDS: set[str] = {
 }
 
 _RESTRICTED_HTTP_PATHS: set[str] = {
-    "/restore", "/import", "/export", "/security-snapshot",
+    "/restore", "/import", "/export",
 }
 
 _PUBLIC_HTTP_PATHS: set[str] = {
@@ -197,34 +170,6 @@ class SecurityPolicy:
             self._tier_override_until = 0.0
             self._tier_reasons = []
         return self._tier
-
-    def get_tier_state(self) -> dict:
-        tier = self.get_tier()
-        return {
-            "tier": tier,
-            "tier_name": ["normal", "elevated", "restrictive", "containment"][tier],
-            "override_until": self._tier_override_until if self._tier_override_until > 0 else None,
-            "reasons": list(self._tier_reasons),
-        }
-
-    def apply_drift_escalation(self, drift_severity: str) -> int:
-        """Escalate security tier based on spec drift severity.
-
-        Reads PROXION_DRIFT_ESCALATION_MODE (off|restrictive|containment).
-        High/critical severity triggers escalation to the configured tier.
-        Returns current tier after any escalation.
-        """
-        mode = os.environ.get("PROXION_DRIFT_ESCALATION_MODE", "off")
-        if mode == "off":
-            return self.get_tier()
-
-        if drift_severity in ("high", "critical"):
-            target = TIER_CONTAINMENT if mode == "containment" else TIER_RESTRICTIVE
-            if self.get_tier() < target:
-                self.set_tier(target, reason=f"spec_drift_{drift_severity}")
-                self._drift_protection_active = True
-
-        return self.get_tier()
 
     def is_drift_protection_active(self) -> bool:
         """Return True when tier was escalated due to spec drift."""
@@ -340,14 +285,6 @@ class SecurityPolicy:
 
         return _ALLOW
 
-    def get_rate_multiplier(self) -> float:
-        """Return rate-limit multiplier for current tier. T1+ = 2x tighter (0.5x allowance)."""
-        tier = self.get_tier()
-        if tier >= TIER_ELEVATED:
-            return 0.5  # T1+: allow half as many requests
-        return 1.0
-
-
 _policy: Optional[SecurityPolicy] = None
 
 
@@ -386,9 +323,3 @@ def _load_policy() -> SecurityPolicy:
         loaded_from=loaded_from,
         policy_sha256=policy_sha256,
     )
-
-
-def reload_policy() -> None:
-    """Force reload of policy on next access."""
-    global _policy
-    _policy = None

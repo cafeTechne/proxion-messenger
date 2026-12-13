@@ -3,12 +3,9 @@ from __future__ import annotations
 
 import asyncio
 import json
-import os
 import platform
 import stat
-import time
-from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -17,9 +14,8 @@ import websockets
 
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core.readstate import ReadState
-from proxion_messenger_core.relay import sign_relay_message, verify_relay_message
+from proxion_messenger_core.relay import sign_relay_message
 from gwharness import start_gateway as _serve_gw
 from gwharness import register as _gw_register
 

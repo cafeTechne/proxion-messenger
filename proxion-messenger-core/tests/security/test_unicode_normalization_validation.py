@@ -1,6 +1,5 @@
 """Round 4: Unicode normalization and control character filtering."""
-import pytest
-from proxion_messenger_core.command_validation import normalize_text_field, validate_command_payload, SchemaError
+from proxion_messenger_core.command_validation import normalize_text_field, validate_command_payload
 
 
 def test_display_name_normalized_before_length_check():

@@ -2,8 +2,6 @@
 from __future__ import annotations
 
 import httpx
-import base64
-import json
 import logging
 from dataclasses import dataclass
 from typing import Optional
@@ -12,45 +10,11 @@ from urllib.parse import urlparse
 logger = logging.getLogger(__name__)
 
 
-def _normalize_origin(scheme: str, netloc: str) -> str:
-    """Return a canonical ``scheme://host[:port]`` string for safe comparison.
-
-    Normalises:
-    - hostname to lowercase
-    - trailing dots stripped (``localhost.`` → ``localhost``)
-    - default ports stripped (``http:80``, ``https:443``)
-
-    This prevents bypass via mixed-case hostnames, trailing-dot equivalents,
-    or explicit default ports (all are equivalent under RFC 3986).
-    """
-    host, _, port = netloc.partition(":")
-    host = host.lower().rstrip(".")
-    _default_ports = {"http": "80", "https": "443"}
-    if port and port == _default_ports.get(scheme, ""):
-        port = ""  # strip redundant default port
-    if port:
-        return f"{scheme}://{host}:{port}"
-    return f"{scheme}://{host}"
-
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from .css_auth import CssClientCredentials, DpopSolidClient
 from .solid import SolidResolver
 from .errors import CssAccountExistsError
-
-
-def _parse_jwt_exp(token_str: str) -> float:
-    """Best-effort JWT exp extraction without signature verification."""
-    try:
-        parts = token_str.split(".")
-        if len(parts) != 3:
-            return 0.0
-        payload = parts[1]
-        payload += "=" * (-len(payload) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(payload))
-        return float(claims.get("exp", 0) or 0)
-    except Exception:
-        return 0.0
 
 
 @dataclass

@@ -93,7 +93,6 @@ async def test_relay_read_receipt_e2e(tmp_path):
 
         # ── Step 1: Alice sends a relay DM to Bob ──
         from proxion_messenger_core.relay import sign_relay_message
-        from cryptography.hazmat.primitives import serialization
         from datetime import datetime as _dt, timezone as _tz
         ts = _dt.now(_tz.utc).isoformat()
         msg_id = "e2e-receipt-msg-1"

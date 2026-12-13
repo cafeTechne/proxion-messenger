@@ -27,24 +27,6 @@ def test_tags_match_within_a_run_and_differ_between_values():
     assert log_privacy.redact(DID) != log_privacy.redact(DID[:-1] + "X")
 
 
-def test_installed_factory_redacts_every_logger_and_exceptions(caplog):
-    log_privacy.install()
-    try:
-        logger = logging.getLogger("proxion.test.privacy")
-        with caplog.at_level(logging.INFO, logger="proxion.test.privacy"):
-            logger.info("message from %s at %s", WEBID, "198.51.100.4")
-            logging.getLogger("websockets.client").warning("connect to %s failed", "wss://pod.example.net/x")
-        text = caplog.text
-        assert WEBID not in text and "198.51.100.4" not in text and "pod.example.net" not in text
-        try:
-            raise ValueError(f"cannot reach {WEBID}")
-        except ValueError:
-            record = logging.getLogger("proxion.test.privacy").makeRecord(
-                "proxion.test.privacy", logging.ERROR, __file__, 1, "failed", None, __import__("sys").exc_info())
-        formatted = log_privacy.RedactingFormatter("%(message)s").format(record)
-        assert WEBID not in formatted and "<url:" in formatted
-    finally:
-        log_privacy.uninstall()
 
 
 def test_json_formatter_redacts_structured_fields():

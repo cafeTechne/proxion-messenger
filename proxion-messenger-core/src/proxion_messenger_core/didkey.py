@@ -6,7 +6,6 @@ Format: did:key:z6Mk... where z6Mk is base58btc(0xed01 + 32-byte-pubkey)
 
 from __future__ import annotations
 
-import hashlib
 from typing import TYPE_CHECKING
 
 # First 1024 words of the BIP-39 English wordlist (deterministic safety-number generation)
@@ -94,22 +93,6 @@ _SAFETY_WORDS: list[str] = [
     "grocery","group","grow","grunt","guard","guide","guilt","guitar","gun","gym",
 ]
 
-
-def fingerprint_words(pub_bytes: bytes) -> list[str]:
-    """Return 6 safety words derived from SHA-256 of pub_bytes.
-
-    Splits the 32-byte digest into 6 segments; each is reduced mod 1024 to
-    index _SAFETY_WORDS. Same input always produces same words.
-    """
-    digest = hashlib.sha256(pub_bytes).digest()  # 32 bytes
-    words = []
-    # Use bytes 0-4, 5-9, 10-14, 15-19, 20-24, 25-29 (5 bytes each → 40 bits, mod 1024)
-    _word_count = len(_SAFETY_WORDS)
-    for i in range(6):
-        chunk = digest[i * 5: i * 5 + 5]
-        idx = int.from_bytes(chunk, "big") % _word_count
-        words.append(_SAFETY_WORDS[idx])
-    return words
 
 if TYPE_CHECKING:
     from .persist import AgentState

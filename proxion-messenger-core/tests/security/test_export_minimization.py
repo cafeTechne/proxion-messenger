@@ -1,5 +1,4 @@
 """Round 8: sensitive export minimization tests."""
-import time
 import pytest
 
 from proxion_messenger_core.local_store import LocalStore

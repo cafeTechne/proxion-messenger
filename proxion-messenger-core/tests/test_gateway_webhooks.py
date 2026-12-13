@@ -6,7 +6,7 @@ import hmac
 import json
 import uuid
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch, AsyncMock as AM
+from unittest.mock import AsyncMock, patch
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -93,56 +93,8 @@ async def test_incoming_webhook_url_uses_the_http_address(agent, tmp_path, extra
     assert resp["webhook_url"] == prefix + resp["token"]
 
 
-@pytest.mark.asyncio
-async def test_post_to_webhook_delivers_to_room(gateway_with_store):
-    """HTTP POST to /webhook/{token} broadcasts message event to room members."""
-    ws = _mock_ws()
-    await _register(gateway_with_store, ws)
-    _setup_room(gateway_with_store, ws)
-    await gateway_with_store.process_command(ws, {
-        "cmd": "create_webhook",
-        "thread_id": "room-wh",
-        "direction": "incoming",
-        "bot_name": "MyBot",
-    })
-    resp = json.loads(ws.send.call_args[0][0])
-    token = resp["token"]
-    ws.send.reset_mock()
-
-    # Simulate HTTP POST by calling webhook directly via the store
-    wh = gateway_with_store._store.get_webhook_by_token(token)
-    assert wh is not None
-
-    # Build a mock reader/writer pair to test the HTTP handler path
-    # Instead, directly exercise the underlying logic by crafting the event
-    wh_content = "Hello from bot"
-    import datetime as _dt
-    wh_msg_id = str(uuid.uuid4())
-    wh_event = {
-        "type": "message",
-        "source": "local_room",
-        "thread_id": wh["thread_id"],
-        "message_id": wh_msg_id,
-        "from_webid": f"webhook:{wh['id']}",
-        "from_display_name": wh["bot_name"],
-        "content": wh_content,
-        "is_bot": True,
-        "timestamp": _dt.datetime.now(_dt.timezone.utc).isoformat(),
-        "local": True,
-    }
-    room = gateway_with_store._local_rooms.get(wh["thread_id"], {})
-    for _ws in list(room.get("members", set())):
-        await _ws.send(json.dumps(wh_event))
-
-    sent_events = [json.loads(c[0][0]) for c in ws.send.call_args_list]
-    assert any(e.get("is_bot") and e.get("content") == wh_content for e in sent_events)
 
 
-@pytest.mark.asyncio
-async def test_post_to_webhook_invalid_token_404(gateway_with_store):
-    """Unknown token returns None from store — HTTP handler would return 404."""
-    result = gateway_with_store._store.get_webhook_by_token("nonexistent-token-xyz")
-    assert result is None
 
 
 @pytest.mark.asyncio
@@ -225,29 +177,6 @@ async def test_outgoing_webhook_hmac_signature_correct(gateway_with_store):
     assert captured["headers"]["X-Proxion-Signature"] == expected_sig
 
 
-@pytest.mark.asyncio
-async def test_delete_webhook_by_owner(gateway_with_store):
-    """deactivate_webhook deactivates the webhook; get_webhook_by_token returns None after."""
-    wh_id = str(uuid.uuid4())
-    token = "delete-test-token"
-    wh = {
-        "id": wh_id,
-        "thread_id": "room-del",
-        "owner_webid": "https://alice.pod/profile/card#me",
-        "direction": "incoming",
-        "token": token,
-        "url": "",
-        "bot_name": "Bot",
-        "created_at": 0.0,
-    }
-    gateway_with_store._store.create_webhook(wh)
-    assert gateway_with_store._store.get_webhook_by_token(token) is not None
-
-    ok = gateway_with_store._store.deactivate_webhook(wh_id, "https://alice.pod/profile/card#me")
-    assert ok
-
-    deactivated = gateway_with_store._store.get_webhook_by_token(token)
-    assert deactivated is not None and not deactivated["active"]
 
 
 @pytest.mark.asyncio

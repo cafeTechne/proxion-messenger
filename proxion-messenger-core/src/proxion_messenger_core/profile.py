@@ -65,7 +65,7 @@ async def get_profile(webid: str) -> WebIdProfile:
     profile = WebIdProfile(webid=webid)
     
     try:
-        from .network import async_safe_get, NetworkError
+        from .network import async_safe_get
         raw = await async_safe_get(webid, headers={"Accept": "text/turtle"}, timeout=5.0)
         body = raw.decode("utf-8", errors="replace")
 

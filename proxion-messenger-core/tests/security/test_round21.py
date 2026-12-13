@@ -164,7 +164,6 @@ class TestDMReactionAuthorization:
     @pytest.mark.asyncio
     async def test_dm_reaction_unauthorized_attacker_blocked(self, tmp_path, monkeypatch):
         """Attacker who is not a DM participant cannot add reactions (auth enforced)."""
-        from proxion_messenger_core.didkey import pub_key_to_did
         monkeypatch.setenv("PROXION_REQUIRE_AUTH", "1")
         gw = _make_gateway(tmp_path)
         cert_id, peer_did = self._make_cert_and_rel(gw)
@@ -218,7 +217,6 @@ class TestDMReactionAuthorization:
     @pytest.mark.asyncio
     async def test_dm_reaction_authorized_peer_allowed(self, tmp_path):
         """The DM peer (other participant) can add reactions."""
-        from proxion_messenger_core.didkey import pub_key_to_did
         gw = _make_gateway(tmp_path)
         cert_id, peer_did = self._make_cert_and_rel(gw)
 

@@ -1,8 +1,7 @@
 """Tests for Layer 3 — Solid Pod federation at the gateway level."""
 import pytest
-import asyncio
 import json
-from unittest.mock import MagicMock, AsyncMock, patch, call
+from unittest.mock import MagicMock, AsyncMock, patch
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

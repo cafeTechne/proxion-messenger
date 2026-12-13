@@ -1,5 +1,4 @@
 """Tests for strict key-type validation in verify_relay_message (Round 6)."""
-import pytest
 from datetime import datetime, timezone
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat

@@ -2,7 +2,6 @@
 import json
 import os
 import time
-import tempfile
 import pytest
 from unittest.mock import MagicMock, patch
 

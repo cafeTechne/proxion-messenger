@@ -1,7 +1,6 @@
 """Tests: GET /room-history/{room_id} REST endpoint."""
 from __future__ import annotations
 import asyncio
-import json
 import socket
 import pytest
 from datetime import datetime, timezone

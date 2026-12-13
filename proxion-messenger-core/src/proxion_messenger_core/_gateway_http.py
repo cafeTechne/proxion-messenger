@@ -260,7 +260,7 @@ class HttpEndpointsMixin:
 
     def _recovery_endpoint_allowed(self, headers_raw: dict) -> bool:
         """Whether an identity recovery/backup endpoint (/backup, /restore, /export,
-        /import, /security-snapshot) may run for this request.
+        /import) may run for this request.
 
         These endpoints export or replace the owner's Ed25519 identity and X25519
         store keys. Their fallback gate is loopback/trusted-origin, which is
@@ -763,7 +763,6 @@ class HttpEndpointsMixin:
 
         pod_client = self._pod_client()
         if pod_client:
-            from .federation import RelationshipCertificate as RC
             self.dm_clients[cert.certificate_id] = (cert, pod_client)
 
         # Scope contact_added to the INVITER (the local user whose invite was
@@ -1554,7 +1553,6 @@ class HttpEndpointsMixin:
         """Serve the web UI as static HTTP(S), injecting the WS gateway URL.
         Also handles POST /relay for cross-gateway message delivery.
         """
-        import ssl as _ssl
         from pathlib import Path
         web_path = Path(web_dir) if web_dir is not None else None
 
@@ -1565,9 +1563,8 @@ class HttpEndpointsMixin:
             _meta_parts.append(f'<meta name="x-css-default-url" content="{self.config.css_default_url}">')
         inject = "".join(_meta_parts).encode()
         # The x-api-token meta is the legacy PROXION_API_TOKEN, and that token is what
-        # the R118 recovery gate accepts to run /backup, /restore, /export, /import,
-        # and /security-snapshot. Embedding it in index.html for every GET / would hand
-        # it to any tunnel or LAN visitor. It is injected per-request instead, only for
+        # the recovery gate accepts to run /backup, /restore, /export and /import.
+        # Embedding it in index.html for every GET / would hand it to any LAN visitor. It is injected per-request instead, only for
         # a genuine local client (see the index-serving branch below).
         _token_meta = (f'<meta name="x-api-token" content="{_api_token}">'.encode()
                        if _api_token else b"")
@@ -2455,87 +2452,6 @@ class HttpEndpointsMixin:
                     await writer.drain()
                     return
 
-                # ── GET /security-events/stream — R12: signed event stream for SIEM ──
-                if method == "GET" and path.startswith("/security-events/stream"):
-                    _peer_ses = writer.get_extra_info("peername")
-                    if _peer_ses and _trust_peer not in ("127.0.0.1", "::1"):
-                        await _write_json(writer, 403, {"error": "forbidden"})
-                        await writer.drain()
-                        return
-                    if not self._store:
-                        await _write_json(writer, 503, {"error": "no store"})
-                        await writer.drain()
-                        return
-                    try:
-                        from .event_stream import get_events_after as _get_ev
-                        _qs = path.split("?", 1)[1] if "?" in path else ""
-                        _params = dict(p.split("=", 1) for p in _qs.split("&") if "=" in p)
-                        _ev_cursor = _params.get("cursor", "")
-                        _ev_limit = min(int(_params.get("limit", "100")), 1000)
-                        _ev_result = _get_ev(
-                            self._store, _ev_cursor, _ev_limit,
-                            self.agent.identity_key, self.agent.identity_pub_bytes,
-                        )
-                        _ev_bytes = json.dumps(_ev_result, default=str).encode()
-                        writer.write(
-                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                            b"Content-Length: " + str(len(_ev_bytes)).encode() + b"\r\n\r\n" + _ev_bytes
-                        )
-                    except Exception as exc:
-                        await _write_json(writer, 500, {"error": str(exc)})
-                    await writer.drain()
-                    return
-
-                # ── GET /security-snapshot — R9: signed security telemetry export ──
-                if method == "GET" and path == "/security-snapshot":
-                    _peer_ss = writer.get_extra_info("peername")
-                    if _peer_ss and _trust_peer not in ("127.0.0.1", "::1"):
-                        await _write_json(writer, 403, {"error": "forbidden"})
-                        await writer.drain()
-                        return
-                    # A live tunnel forwards from 127.0.0.1, so the loopback peer
-                    # check above no longer proves a local caller — require a token
-                    # for the signed telemetry export while the tunnel is up.
-                    if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
-                        await writer.drain()
-                        return
-                    if not self._store:
-                        await _write_json(writer, 503, {"error": "no store"})
-                        await writer.drain()
-                        return
-                    try:
-                        _snap = await self._build_security_snapshot()
-                        _snap_bytes = json.dumps(_snap, default=str).encode()
-                        writer.write(
-                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                            b"Content-Disposition: attachment; filename=security-snapshot.json\r\n"
-                            b"Content-Length: " + str(len(_snap_bytes)).encode() + b"\r\n\r\n" + _snap_bytes
-                        )
-                    except Exception as exc:
-                        await _write_json(writer, 500, {"error": str(exc)})
-                    await writer.drain()
-                    return
-
-                # ── GET /security-self-test — R10: loopback-only self-test endpoint ──
-                if method == "GET" and path == "/security-self-test":
-                    _peer_sst = writer.get_extra_info("peername")
-                    if _peer_sst and _trust_peer not in ("127.0.0.1", "::1"):
-                        await _write_json(writer, 403, {"error": "forbidden"})
-                        await writer.drain()
-                        return
-                    try:
-                        _sst_report = await self._build_security_self_test_report()
-                        _sst_bytes = json.dumps(_sst_report, default=str).encode()
-                        writer.write(
-                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                            b"Content-Length: " + str(len(_sst_bytes)).encode() + b"\r\n\r\n" + _sst_bytes
-                        )
-                    except Exception as exc:
-                        await _write_json(writer, 500, {"error": str(exc)})
-                    await writer.drain()
-                    return
-
                 # ── GET /setup/pod — R16.2.3: current pod connection status ──
                 if method == "GET" and path == "/setup/pod":
                     _connected = bool(self._pod_available and self._pod_url)
@@ -2635,67 +2551,6 @@ class HttpEndpointsMixin:
                             b"Access-Control-Allow-Methods: GET, POST, OPTIONS\r\n"
                             b"Access-Control-Allow-Headers: Content-Type\r\n\r\n"
                         )
-                    await writer.drain()
-                    return
-
-                # ── POST /admin/revoke_contact — R12.3.2: CLI/pod-sync pushes revocation ──
-                if method == "POST" and path == "/admin/revoke_contact":
-                    _peer = writer.get_extra_info("peername")
-                    if _peer and _trust_peer not in ("127.0.0.1", "::1"):
-                        _err = b'{"error":"forbidden"}'
-                        writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: " +
-                                     str(len(_err)).encode() + b"\r\n\r\n" + _err)
-                        await writer.drain()
-                        return
-                    # Loopback alone is meaningless behind cloudflared (peer_ip is
-                    # always 127.0.0.1 over the tunnel), and this writes a DURABLE pod
-                    # revocation tombstone. Require the token when the tunnel is live.
-                    if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
-                        await writer.drain()
-                        return
-                    body = b""
-                    if content_length > 0:
-                        body = await _read_http_body(reader, min(content_length, 4096), 5.0)
-                    try:
-                        req = json.loads(body) if body else {}
-                    except Exception:
-                        req = {}
-                    cert_id = req.get("cert_id", "")
-                    peer_did = req.get("peer_did", "")
-                    if not self._store or not (cert_id or peer_did):
-                        err = b'{"error":"cert_id or peer_did required"}'
-                        writer.write(b"HTTP/1.1 400 Bad Request\r\nContent-Length: " +
-                                     str(len(err)).encode() + b"\r\n\r\n" + err)
-                        await writer.drain()
-                        return
-                    if cert_id and not peer_did:
-                        row = self._store.get_relationship_by_cert_id(cert_id)
-                        peer_did = row.get("peer_did", "") if row else ""
-                    if peer_did:
-                        self._store.cancel_pending_invites_for_peer(peer_did)
-                    if peer_did not in self._revoked_dids:
-                        self._store.mark_revoked(cert_id or "", peer_did)
-                        self._revoked_dids.add(peer_did)
-                        # Set the relationships.revoked column too (mark_revoked
-                        # only writes the revocations table), so the cert-lookup
-                        # helpers stop returning a UI-revoked cert as valid.
-                        if cert_id:
-                            self._store.revoke_relationship(cert_id)
-                        if peer_did:
-                            self._store.revoke_relationships_for_peer(peer_did)
-                        # Durable pod tombstone: survives cold start / DID rotation.
-                        asyncio.create_task(
-                            self._sync_revocation_to_pod(cert_id or "", peer_did)
-                        )
-                        await self._broadcast_to_owner({
-                            "type": "contact_revoked",
-                            "cert_id": cert_id,
-                            "peer_did": peer_did,
-                        })
-                    ok = json.dumps({"status": "ok", "peer_did": peer_did}).encode()
-                    writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                                 b"Content-Length: " + str(len(ok)).encode() + b"\r\n\r\n" + ok)
                     await writer.drain()
                     return
 
@@ -3256,58 +3111,6 @@ class HttpEndpointsMixin:
                     await writer.drain()
                     return
 
-                # ── GET /metrics — OpenMetrics text format (R13.4, R17) ──
-                if method == "GET" and path == "/metrics":
-                    # Operational counters (connection/queue/tier gauges) are for the
-                    # local operator or a trusted scraper, not an anonymous remote
-                    # caller. Withhold the series when auth is enforced and the caller
-                    # is neither a trusted origin nor an authenticated WS actor.
-                    if self._auth_enforced() and not self._http_actor_ok(origin_header, http_port, peer_ip, trust_ip=_trust_peer):
-                        writer.write(
-                            b"HTTP/1.1 403 Forbidden\r\nContent-Type: text/plain; charset=utf-8\r\n"
-                            + _NO_STORE_HDR
-                            + b"Content-Length: 0\r\n\r\n"
-                        )
-                        await writer.drain()
-                        return
-                    _uptime = time.time() - self._start_time
-                    from .security_policy import get_policy
-                    _tier = get_policy().get_tier()
-                    _relay_depth = 0
-                    if self._store:
-                        try:
-                            _relay_depth = len(self._store.get_pending_relay_messages(max_attempts=99))
-                        except Exception:
-                            pass
-                    lines = [
-                        "# HELP proxion_uptime_seconds Seconds since gateway started",
-                        "# TYPE proxion_uptime_seconds gauge",
-                        f"proxion_uptime_seconds {_uptime:.3f}",
-                        "# HELP proxion_security_tier Current adaptive security tier (0-3)",
-                        "# TYPE proxion_security_tier gauge",
-                        f"proxion_security_tier {_tier}",
-                        "# HELP proxion_relay_queue_depth Pending relay messages awaiting delivery",
-                        "# TYPE proxion_relay_queue_depth gauge",
-                        f"proxion_relay_queue_depth {_relay_depth}",
-                        "# HELP proxion_ws_connections_current Active WebSocket connections",
-                        "# TYPE proxion_ws_connections_current gauge",
-                        f"proxion_ws_connections_current {len(self._client_webids)}",
-                    ]
-                    for _k, _v in self._metrics.items():
-                        _typ = "gauge" if _k.endswith("_current") else "counter"
-                        _help = _k.replace("_", " ")
-                        lines.append(f"# HELP proxion_{_k} {_help}")
-                        lines.append(f"# TYPE proxion_{_k} {_typ}")
-                        lines.append(f"proxion_{_k} {_v}")
-                    _mtext = ("\n".join(lines) + "\n").encode("utf-8")
-                    writer.write(
-                        b"HTTP/1.1 200 OK\r\nContent-Type: text/plain; version=0.0.4; charset=utf-8\r\n"
-                        + _NO_STORE_HDR
-                        + b"Content-Length: " + str(len(_mtext)).encode() + b"\r\n\r\n" + _mtext
-                    )
-                    await writer.drain()
-                    return
-
                 # ── GET /vapid-public-key — VAPID public key for WebPush registration ──
                 if method == "GET" and path == "/vapid-public-key":
                     _vpub = getattr(self, "_vapid_public_b64", "")
@@ -3443,39 +3246,6 @@ class HttpEndpointsMixin:
                     writer.write(
                         b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                         b"Content-Length: " + str(len(_cb)).encode() + b"\r\n\r\n" + _cb
-                    )
-                    await writer.drain()
-                    return
-
-                # ── GET /contacts/search — contact typeahead (R13.14) ──
-                if method == "GET" and path.startswith("/contacts/search"):
-                    if _check_http_rate(peer_ip, "contacts"):
-                        await _write_429(writer)
-                        await writer.drain()
-                        return
-                    if not self._is_trusted_origin(origin_header, http_port, _trust_peer):
-                        writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
-                        await writer.drain()
-                        return
-                    # See GET /contacts: also require the token over the tunnel.
-                    if not self._recovery_endpoint_allowed(headers_raw):
-                        writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n")
-                        await writer.drain()
-                        return
-                    import urllib.parse as _up_cs
-                    _qs_cs = parts[1].split("?", 1)[1] if (len(parts) > 1 and "?" in parts[1]) else ""
-                    _q = ""
-                    for _kv in _qs_cs.split("&"):
-                        if _kv.startswith("q="):
-                            _q = _up_cs.unquote_plus(_kv[2:])
-                    if self._store and _q:
-                        _results = self._store.search_contacts(_q)
-                    else:
-                        _results = []
-                    _sb = json.dumps(_results).encode()
-                    writer.write(
-                        b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                        b"Content-Length: " + str(len(_sb)).encode() + b"\r\n\r\n" + _sb
                     )
                     await writer.drain()
                     return

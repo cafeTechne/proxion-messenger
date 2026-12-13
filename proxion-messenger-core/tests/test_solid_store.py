@@ -1,6 +1,6 @@
 """Tests for proxion_messenger_core.solid_store — Solid Pod backed store implementation."""
 
-from unittest.mock import MagicMock, call
+from unittest.mock import MagicMock
 import json
 import pytest
 

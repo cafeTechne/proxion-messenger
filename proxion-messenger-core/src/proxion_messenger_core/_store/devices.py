@@ -10,8 +10,6 @@ import json
 import logging
 import sqlite3
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -33,110 +31,6 @@ MAX_DEVICES_PER_OWNER = 8
 
 
 class DeviceStoreMixin(object):
-    def get_catchup_watermark(
-        self, owner_webid: str, owner_device_id: str, thread_id: str
-    ) -> int:
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    """SELECT last_seq FROM catchup_watermarks
-                       WHERE owner_webid=? AND owner_device_id=? AND thread_id=?""",
-                    (owner_webid, owner_device_id, thread_id),
-                ).fetchone()
-                return row["last_seq"] if row else 0
-            except Exception:
-                return 0
-    def set_catchup_watermark(
-        self,
-        owner_webid: str,
-        owner_device_id: str,
-        thread_id: str,
-        last_seq: int,
-    ) -> None:
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """INSERT INTO catchup_watermarks
-                       (owner_webid, owner_device_id, thread_id, last_seq, updated_at)
-                       VALUES (?, ?, ?, ?, ?)
-                       ON CONFLICT(owner_webid, owner_device_id, thread_id)
-                       DO UPDATE SET last_seq=excluded.last_seq, updated_at=excluded.updated_at""",
-                    (owner_webid, owner_device_id, thread_id, last_seq, time.time()),
-                )
-            except Exception:
-                pass
-    def set_device_primary(self, device_id: str, owner_webid: str) -> None:
-        """Mark device_id as primary; clear is_primary on all other devices for owner."""
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    "UPDATE device_registrations SET is_primary=0 WHERE owner_webid=?",
-                    (owner_webid,),
-                )
-                conn.execute(
-                    "UPDATE device_registrations SET is_primary=1 WHERE device_id=? AND owner_webid=?",
-                    (device_id, owner_webid),
-                )
-            except Exception:
-                pass
-    def save_device_recovery_code(
-        self, code_id: str, owner_webid: str, code_hash: str
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """INSERT OR IGNORE INTO device_recovery_codes
-                       (code_id, owner_webid, code_hash, created_at, expires_at)
-                       VALUES (?, ?, ?, ?, ?)""",
-                    (code_id, owner_webid, code_hash, now,
-                     now + DEVICE_RECOVERY_CODE_TTL_SECONDS),
-                )
-            except Exception:
-                pass
-    def use_device_recovery_code(self, code_id: str) -> bool:
-        """Mark recovery code as used. Returns False if not found, already used,
-        or past its expiry (a NULL expires_at is a legacy non-expiring code)."""
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT used_at, expires_at FROM device_recovery_codes WHERE code_id=?",
-                    (code_id,),
-                ).fetchone()
-                if row is None or row["used_at"] is not None:
-                    return False
-                expires_at = row["expires_at"]
-                if expires_at is not None and time.time() > expires_at:
-                    return False
-                conn.execute(
-                    "UPDATE device_recovery_codes SET used_at=? WHERE code_id=?",
-                    (time.time(), code_id),
-                )
-                return True
-            except Exception:
-                return False
-    def prune_expired_device_recovery_codes(self) -> int:
-        """Delete unused recovery codes past their expiry. Returns rows removed."""
-        with self._conn() as conn:
-            try:
-                cur = conn.execute(
-                    """DELETE FROM device_recovery_codes
-                       WHERE used_at IS NULL AND expires_at IS NOT NULL
-                         AND expires_at <= ?""",
-                    (time.time(),),
-                )
-                return cur.rowcount
-            except Exception:
-                return 0
-    def get_device_recovery_code(self, code_id: str) -> dict | None:
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT * FROM device_recovery_codes WHERE code_id=?", (code_id,)
-                ).fetchone()
-                return dict(row) if row else None
-            except Exception:
-                return None
     def save_pod_push_receiver(self, pod_webid, pod_root, consumer, identity) -> None:
         with self._conn() as conn:
             conn.execute("INSERT OR REPLACE INTO pod_push_receivers VALUES (?,?,?,?)",
@@ -363,16 +257,6 @@ class DeviceStoreMixin(object):
                 )
             except Exception:
                 pass
-    def touch_device(self, device_id: str) -> None:
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    "UPDATE device_registrations SET last_seen_at=? WHERE device_id=?",
-                    (time.time(), device_id),
-                )
-            except Exception:
-                pass
-
     def _owner_device_rows(self, conn) -> list:
         """(rowid, did, via, added_at) for every readable owner row. With a wrap
         key configured a raw (unwrapped) row is ignored: only this store can

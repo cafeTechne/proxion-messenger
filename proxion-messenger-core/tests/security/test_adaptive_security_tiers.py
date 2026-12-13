@@ -1,18 +1,9 @@
 """R10: Adaptive security tier tests."""
 import time
-import pytest
 
-from proxion_messenger_core.security_policy import (
-    SecurityPolicy, TIER_NORMAL, TIER_ELEVATED, TIER_RESTRICTIVE, TIER_CONTAINMENT,
-    reload_policy,
-)
+from proxion_messenger_core.security_policy import SecurityPolicy, TIER_NORMAL, TIER_ELEVATED, TIER_RESTRICTIVE, TIER_CONTAINMENT
 
 
-@pytest.fixture(autouse=True)
-def reset_policy():
-    reload_policy()
-    yield
-    reload_policy()
 
 
 def _make_policy():
@@ -31,29 +22,8 @@ def test_escalation_to_tier1_on_abuse_threshold():
     assert new_tier >= TIER_ELEVATED
 
 
-def test_tier2_blocks_high_risk_mutations():
-    policy = _make_policy()
-    policy.set_tier(TIER_RESTRICTIVE, reason="test")
-    decision = policy.evaluate_ws_command(
-        cmd="prepare_recovery_operation",
-        caller_webid="did:key:owner",
-        gateway_owner_did="did:key:owner",
-    )
-    assert not decision.allow
-    assert decision.deny_code == "E_RESTRICTED"
 
 
-def test_tier3_blocks_additional_commands():
-    policy = _make_policy()
-    policy.set_tier(TIER_CONTAINMENT, reason="test")
-    for cmd in ("connect_css", "prepare_recovery_operation"):
-        decision = policy.evaluate_ws_command(
-            cmd=cmd,
-            caller_webid="did:key:owner",
-            gateway_owner_did="did:key:owner",
-        )
-        assert not decision.allow
-        assert decision.deny_code == "E_CONTAINMENT"
 
 
 def test_manual_tier_override_with_ttl_expires_correctly():
@@ -64,15 +34,8 @@ def test_manual_tier_override_with_ttl_expires_correctly():
     assert policy.get_tier() == TIER_NORMAL
 
 
-def test_tier1_returns_rate_multiplier_half():
-    policy = _make_policy()
-    policy.set_tier(TIER_ELEVATED)
-    assert policy.get_rate_multiplier() == 0.5
 
 
-def test_tier0_returns_rate_multiplier_one():
-    policy = _make_policy()
-    assert policy.get_rate_multiplier() == 1.0
 
 
 def test_tier3_containment_on_db_integrity():
@@ -89,15 +52,6 @@ def test_tier2_on_high_replay_rejects():
     assert new_tier >= TIER_RESTRICTIVE
 
 
-def test_get_tier_state_returns_all_fields():
-    policy = _make_policy()
-    policy.set_tier(TIER_ELEVATED, reason="probe")
-    state = policy.get_tier_state()
-    assert "tier" in state
-    assert "tier_name" in state
-    assert "reasons" in state
-    assert state["tier"] == TIER_ELEVATED
-    assert state["tier_name"] == "elevated"
 
 
 def test_tier_does_not_downgrade_automatically():

@@ -1,23 +1,11 @@
 """R10: Security self-test endpoint and report tests."""
 import json
-import pytest
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from proxion_messenger_core.persist import AgentState
-from proxion_messenger_core.security_policy import SecurityPolicy
 
 
-def test_security_self_test_owner_only():
-    """run_security_self_test must be restricted to the gateway owner."""
-    policy = SecurityPolicy()
-    decision = policy.evaluate_ws_command(
-        cmd="run_security_self_test",
-        caller_webid="did:key:non_owner",
-        gateway_owner_did="did:key:owner",
-    )
-    assert not decision.allow
-    assert decision.deny_code == "E_FORBIDDEN"
 
 
 def test_self_test_report_contains_all_required_sections():

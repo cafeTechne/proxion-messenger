@@ -1,5 +1,4 @@
 """Tests for relay message spoofing via HTTPS WebIDs."""
-import pytest
 from datetime import datetime, timezone, timedelta
 from unittest.mock import patch
 

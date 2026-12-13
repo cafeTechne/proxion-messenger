@@ -2,7 +2,6 @@ import json
 import asyncio
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
-from datetime import datetime, timezone
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.inbox import InboxEntry
@@ -10,7 +9,6 @@ from proxion_messenger_core.messaging import Message
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.federation import RelationshipCertificate
 from proxion_messenger_core.readstate import ReadState
-from proxion_messenger_core.solid_client import SolidClient
 
 @pytest.fixture
 def mock_agent():

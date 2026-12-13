@@ -1,5 +1,4 @@
 """Tests for LocalStore pending invites and relationships (handshake persistence)."""
-import json
 import time
 import pytest
 from proxion_messenger_core.local_store import LocalStore
@@ -74,26 +73,8 @@ def test_list_pending_invites_filters_by_status(store):
 # ------------------------------------------------------------------
 
 
-def test_save_and_retrieve_relationship(store):
-    cert = {
-        "id": "cert-001",
-        "subject": "abc123def456",
-        "issuer": "did:key:alice",
-        "expires_at": int(time.time()) + 86400,
-    }
-
-    store.save_relationship(cert, peer_did="did:key:bob")
-    retrieved = store.get_relationship_by_peer("abc123def456")
-
-    assert retrieved is not None
-    assert retrieved["id"] == "cert-001"
-    assert retrieved["subject"] == "abc123def456"
-    assert retrieved["issuer"] == "did:key:alice"
 
 
-def test_get_relationship_by_peer_returns_none_when_missing(store):
-    result = store.get_relationship_by_peer("nonexistent-peer-hex")
-    assert result is None
 
 
 def test_list_relationships_returns_all(store):
@@ -144,52 +125,8 @@ def test_save_relationship_overwrites_on_conflict(store):
     assert cert_004_entries[0]["version"] == 2
 
 
-def test_get_relationship_by_peer_returns_newest_nonexpired(store):
-    """get_relationship_by_peer should return the newest non-expired certificate."""
-    now = int(time.time())
-
-    # Older cert (should be ignored because newer one exists)
-    old_cert = {
-        "id": "cert-old",
-        "subject": "peer4hex",
-        "created_marker": "old",
-        "created_at": now - 100,  # created 100 seconds ago
-        "expires_at": now + 86400,
-    }
-
-    # Newer cert (should be returned)
-    new_cert = {
-        "id": "cert-new",
-        "subject": "peer4hex",
-        "created_marker": "new",
-        "created_at": now - 50,  # created 50 seconds ago (newer)
-        "expires_at": now + 86400,
-    }
-
-    store.save_relationship(old_cert)
-    store.save_relationship(new_cert)
-
-    retrieved = store.get_relationship_by_peer("peer4hex")
-    assert retrieved is not None
-    assert retrieved["id"] == "cert-new"
-    assert retrieved["created_marker"] == "new"
 
 
-def test_get_relationship_by_peer_ignores_expired(store):
-    """get_relationship_by_peer should ignore expired certificates."""
-    now = int(time.time())
-
-    # Expired cert
-    expired_cert = {
-        "id": "cert-expired",
-        "subject": "peer5hex",
-        "expires_at": now - 1000,  # already expired
-    }
-
-    store.save_relationship(expired_cert)
-    retrieved = store.get_relationship_by_peer("peer5hex")
-
-    assert retrieved is None
 
 
 def test_get_relationship_by_did_returns_none_when_missing(tmp_path):

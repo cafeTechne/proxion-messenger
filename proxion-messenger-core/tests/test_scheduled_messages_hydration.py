@@ -49,16 +49,3 @@ def test_future_scheduled_messages_not_due(gateway):
     })
     due = gateway._store.get_due_scheduled_messages(time.time())
     assert not any(m.get("id") == "sched-future" for m in due)
-
-
-def test_mark_scheduled_delivered_removes_from_due(gateway):
-    """After marking delivered, message no longer appears in due list."""
-    webid = "https://alice.pod/profile/card#me"
-    past_time = time.time() - 60
-    gateway._store.save_scheduled_message({
-        "id": "sched-del", "thread_id": "thread-1", "from_webid": webid,
-        "content": "Will be delivered", "send_at": past_time, "created_at": past_time,
-    })
-    gateway._store.mark_scheduled_delivered("sched-del")
-    due = gateway._store.get_due_scheduled_messages(time.time())
-    assert not any(m.get("id") == "sched-del" for m in due)

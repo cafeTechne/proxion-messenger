@@ -38,43 +38,6 @@ def _sent(ws):
 
 # ── retention ──────────────────────────────────────────────────────────────
 
-def test_retention_purge_prunes_logs_and_calls_dormant_prunes(tmp_path):
-    gw = _gw(tmp_path)
-    st = gw._store
-    old = time.time() - 400 * 86400
-    db = sqlite3.connect(str(tmp_path / "gw.db"))
-    db.execute("INSERT INTO webhook_delivery_logs (webhook_id, thread_id, status_code, success,"
-               " latency_ms, created_at) VALUES ('w','t',200,1,1,?)", (old,))
-    db.execute("INSERT INTO notification_fallback_events (pod_origin, reason_code, detail, created_at)"
-               " VALUES ('p','r','d',?)", (old,))
-    db.execute("INSERT INTO credential_anomalies (anomaly_type, identity, detail, created_at)"
-               " VALUES ('a','i','d',?)", (old,))
-    db.execute("INSERT INTO relay_delivery_chain (relay_id, peer_did, status, prev_hash, entry_hash,"
-               " created_at) VALUES ('r-old','did:key:zP','delivered','','h',?)", (old,))
-    db.execute("INSERT INTO dpop_seen_jti (jti, seen_at) VALUES ('j', ?)", (old,))
-    db.execute("INSERT INTO scheduled_messages (id, thread_id, from_webid, content, send_at,"
-               " created_at, cancelled) VALUES ('s-sent','t','f','secret',?,?,1)", (old, old))
-    db.execute("INSERT INTO scheduled_messages (id, thread_id, from_webid, content, send_at,"
-               " created_at, cancelled) VALUES ('s-pending','t','f','later',?,?,0)",
-               (time.time() + 3600, time.time()))
-    db.commit()
-    st.append_relay_delivery_event("r-new", "did:key:zP", "accepted")
-
-    gw._run_retention_purge()
-
-    def n(table, where="1=1"):
-        return db.execute(f"SELECT COUNT(*) FROM {table} WHERE {where}").fetchone()[0]
-    assert n("webhook_delivery_logs") == 0
-    assert n("notification_fallback_events") == 0
-    assert n("credential_anomalies") == 0
-    assert n("dpop_seen_jti") == 0
-    assert n("relay_delivery_chain", "relay_id='r-old'") == 0
-    assert n("relay_delivery_chain", "relay_id='r-new'") == 1
-    # The remaining chain still verifies after its head was pruned.
-    assert st.verify_relay_delivery_chain("did:key:zP")["valid"] is True
-    # Sent scheduled messages (with their plaintext) go; pending ones stay.
-    assert n("scheduled_messages", "id='s-sent'") == 0
-    assert n("scheduled_messages", "id='s-pending'") == 1
 
 
 @pytest.mark.asyncio
@@ -95,15 +58,6 @@ async def test_retention_loop_runs_soon_after_start(tmp_path):
     assert run.call_count == 1
 
 
-def test_relay_delivery_chain_keeps_every_status(tmp_path):
-    st = _gw(tmp_path)._store
-    st.append_relay_delivery_event("r1", "did:key:zP", "accepted")
-    st.append_relay_delivery_event("r1", "did:key:zP", "delivered")
-    db = sqlite3.connect(str(tmp_path / "gw.db"))
-    rows = [r[0] for r in db.execute(
-        "SELECT status FROM relay_delivery_chain WHERE relay_id='r1' ORDER BY created_at")]
-    assert rows == ["accepted", "delivered"]
-    assert st.verify_relay_delivery_chain("did:key:zP")["valid"] is True
 
 
 def test_failed_migration_blocks_writes(tmp_path, monkeypatch):

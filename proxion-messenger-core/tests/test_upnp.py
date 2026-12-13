@@ -1,6 +1,5 @@
 """Tests: UPnP module graceful degradation."""
 from __future__ import annotations
-import pytest
 from unittest.mock import patch, MagicMock
 from proxion_messenger_core.upnp import try_upnp_map, remove_upnp_map
 

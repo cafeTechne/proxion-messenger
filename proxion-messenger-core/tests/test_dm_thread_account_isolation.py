@@ -6,7 +6,6 @@ the second account's messages landed in the first account's conversation, each
 could read the other's history, and dm_threads (keyed by thread_id only) kept
 just the first account's row.
 """
-import asyncio
 import json
 import re
 import socket

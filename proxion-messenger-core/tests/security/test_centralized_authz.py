@@ -2,14 +2,8 @@
 import pytest
 from unittest.mock import MagicMock
 
-from proxion_messenger_core.authz import (
-    is_gateway_owner,
-    is_room_member,
-    is_room_owner,
-    is_dm_participant,
-)
+from proxion_messenger_core.authz import is_room_member, is_room_owner, is_dm_participant
 from proxion_messenger_core.persist import AgentState
-from proxion_messenger_core.didkey import pub_key_to_did
 
 
 @pytest.fixture
@@ -17,15 +11,8 @@ def agent():
     return AgentState.generate()
 
 
-def test_is_gateway_owner_matches_own_did(agent):
-    """is_gateway_owner returns True for the agent's own DID."""
-    own_did = pub_key_to_did(agent.identity_pub_bytes)
-    assert is_gateway_owner(agent, own_did)
 
 
-def test_is_gateway_owner_rejects_other_did(agent):
-    """is_gateway_owner returns False for a different DID."""
-    assert not is_gateway_owner(agent, "did:key:someoneelse")
 
 
 def test_room_member_cmd_rejected_for_non_member():

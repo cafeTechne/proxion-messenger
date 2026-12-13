@@ -3,7 +3,6 @@
 import pytest
 import respx
 import httpx
-from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 

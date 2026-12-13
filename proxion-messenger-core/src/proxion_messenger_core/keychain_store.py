@@ -136,36 +136,6 @@ def load_wrap_key(identity_id: str) -> bytes | None:
     return _b64dec(value)
 
 
-def delete_wrap_key(identity_id: str) -> None:
-    """Remove the wrap key for *identity_id* from the keychain.
-
-    No-op if the entry does not exist.
-
-    Raises
-    ------
-    KeychainError
-        If the keyring package is unavailable or a backend error occurs.
-    """
-    try:
-        kr = _import_keyring()
-    except ImportError as exc:
-        raise KeychainError(
-            "keyring package not installed — install it with: pip install keyring"
-        ) from exc
-
-    try:
-        kr.delete_password(SERVICE_NAME, identity_id)
-    except Exception as exc:
-        # Treat "not found" as a no-op; distinguish by message heuristic since
-        # keyring raises different exception types per backend.
-        exc_str = str(exc).lower()
-        if any(phrase in exc_str for phrase in ("not found", "no item", "does not exist", "no such")):
-            return
-        raise KeychainError(
-            f"Failed to delete wrap key for {identity_id!r}: {exc}"
-        ) from exc
-
-
 def generate_and_store_wrap_key(identity_id: str) -> bytes:
     """Generate a cryptographically random 32-byte wrap key, store it, and return it.
 

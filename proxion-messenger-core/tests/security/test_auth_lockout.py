@@ -1,9 +1,8 @@
 """Round 3: Auth challenge lockout after repeated failures."""
 import asyncio
 import base64
-import json
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock, AsyncMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

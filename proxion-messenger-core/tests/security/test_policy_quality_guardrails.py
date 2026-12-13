@@ -38,17 +38,3 @@ def test_guard_freezes_auto_escalation(monitor):
 
     # Frozen monitor blocks escalation — tier stays at NORMAL
     assert new_tier == TIER_NORMAL
-
-
-def test_guard_emits_security_event(tmp_path):
-    from proxion_messenger_core.local_store import LocalStore
-    store = LocalStore(str(tmp_path / "test.db"))
-
-    monitor = PolicyQualityMonitor()
-    for _ in range(10):
-        monitor.record_transition(0, 1)
-    monitor.evaluate_quality(store=store)
-
-    events = store.get_security_events(limit=10)
-    types = [e["event_type"] for e in events]
-    assert "policy_quality_guard_triggered" in types

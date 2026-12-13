@@ -1,13 +1,11 @@
 """Tests: GET /turn-credentials endpoint."""
 from __future__ import annotations
-import json
 import time
 import pytest
 from unittest.mock import MagicMock
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.readstate import ReadState
-from proxion_messenger_core.local_store import LocalStore
 
 @pytest.fixture
 def gateway_no_turn(tmp_path):

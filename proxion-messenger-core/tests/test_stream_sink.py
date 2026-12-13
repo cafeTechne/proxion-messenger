@@ -2,38 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from proxion_messenger_core.stream_sink import (
-    DIRECT_STREAM_MAX_BYTES,
-    NativeStreamSink,
-    NativeStreamSource,
-    compute_merkle_root,
-    hash_stream_block,
-)
+from proxion_messenger_core.stream_sink import DIRECT_STREAM_MAX_BYTES, NativeStreamSink, NativeStreamSource, hash_stream_block
 
 
-def test_stream_sink_writes_verifies_and_atomically_finalizes(tmp_path):
-    block0 = b"A" * 4096
-    block1 = b"B" * 1024
-    d0 = hash_stream_block(block0)
-    d1 = hash_stream_block(block1)
-    root = compute_merkle_root([d0, d1])
-    assert len(root) == 64
-
-    sink = NativeStreamSink(tmp_path, "archive.zip", "11111111-2222-4333-8444-555555555555", 5120)
-    assert not sink.target_path.exists()
-    assert sink.part_path.exists()
-
-    sink.write(0, block0, expected_block_digest=d0)
-    sink.write(4096, block1, expected_block_digest=d1)
-    final_path = sink.finalize()
-
-    assert final_path == tmp_path / "archive.zip"
-    assert not sink.part_path.exists()
-    assert final_path.read_bytes() == block0 + block1
-
-    source = NativeStreamSource(tmp_path, "archive.zip")
-    assert source.size == 5120
-    assert source.read_slice(4090, 10) == b"A" * 6 + b"B" * 4
 
 
 def test_sparse_2tib_boundary_64bit_offsets_without_overflow(tmp_path):

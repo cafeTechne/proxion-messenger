@@ -1,5 +1,4 @@
 """Round 1: gateway_url validation in _handle_register (anti-poisoning tests)."""
-import json
 import pytest
 from unittest.mock import MagicMock, AsyncMock
 

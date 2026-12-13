@@ -57,7 +57,6 @@ and reply without any out-of-band PKI.
 
 from __future__ import annotations
 
-import json
 import time
 from typing import List, Optional, Tuple
 

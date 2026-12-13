@@ -84,7 +84,7 @@ from cryptography.hazmat.primitives.serialization import (
 import time
 
 from .errors import ProxionError
-from .federation import Capability, FederationInvite, RelationshipCertificate
+from .federation import FederationInvite, RelationshipCertificate
 from .revocation import RevocationList
 
 
@@ -305,28 +305,6 @@ class AgentState:
     # Invite TTL
     # ------------------------------------------------------------------
 
-    def purge_expired_invites(self, now: Optional[float] = None) -> List["PendingInvite"]:
-        """Remove and return pending invites whose ``expires_at`` has passed.
-
-        Parameters
-        ----------
-        now:
-            Unix timestamp to use as "current time".  Defaults to
-            ``time.time()``.  Pass an explicit value in tests.
-
-        Returns
-        -------
-        List[PendingInvite]
-            The removed (expired) invites — callers may log them.
-        """
-        if now is None:
-            now = time.time()
-        active, expired = [], []
-        for pi in self.pending_invites:
-            (expired if pi.invite.expires_at < now else active).append(pi)
-        self.pending_invites = active
-        return expired
-
     # ------------------------------------------------------------------
     # Key rotation
     # ------------------------------------------------------------------
@@ -362,30 +340,6 @@ class AgentState:
         self.store_key_rotated_at = time.time()
         old_key = self.store_key
         self.store_key = X25519PrivateKey.generate()
-        return old_key
-
-    def rotate_identity_key(self) -> Ed25519PrivateKey:
-        """Replace the Ed25519 identity key with a freshly generated one.
-
-        Returns the **old** private key.  Existing certificates issued against
-        the old public key remain valid — their ``issuer``/``subject`` fields
-        reference the old pubkey hex, which is fine; certificates are not
-        automatically re-issued.
-
-        Peers will need to be notified of the new identity key via a fresh
-        federation handshake if they need to verify future signatures.
-
-        After calling this method, call :meth:`save` to persist the new key.
-
-        Returns
-        -------
-        Ed25519PrivateKey
-            The previous identity key.
-        """
-        self.identity_key_version += 1
-        self.identity_key_rotated_at = time.time()
-        old_key = self.identity_key
-        self.identity_key = Ed25519PrivateKey.generate()
         return old_key
 
     # ------------------------------------------------------------------
@@ -564,7 +518,6 @@ class AgentState:
         from cryptography.hazmat.primitives.ciphers.aead import AESGCM
         from cryptography.hazmat.primitives.hashes import SHA256
         from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-        from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
         try:
             ephemeral_pub_bytes = bytes.fromhex(obj["ephemeral_pub_hex"])

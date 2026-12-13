@@ -1,5 +1,4 @@
 """Tests for cross-channel message-ID collision guard (Round 6)."""
-import pytest
 
 
 class TestMessageIdConflictGuard:

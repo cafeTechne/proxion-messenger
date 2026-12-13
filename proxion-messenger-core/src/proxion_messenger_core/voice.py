@@ -7,7 +7,6 @@ Future rounds will add real WebRTC using STUN/TURN over the WireGuard relay.
 
 from __future__ import annotations
 
-import uuid
 import json
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -283,28 +282,6 @@ def signal_ice_candidate(
     )
     send(msg, pod_client)
 
-def receive_voice_answers(
-    cert: RelationshipCertificate,
-    pod_client: SolidClient,
-    holder_state: AgentState,
-    signing_key: bytes,
-) -> list[VoiceAnswer]:
-    """Receive voice call answers from a peer."""
-    from .messaging import receive
-    messages = receive(cert, pod_client, holder_state, signing_key)
-    answers = []
-    for msg in messages:
-        try:
-            payload = json.loads(msg.content)
-            if payload.get("type") == "voice_answer":
-                answers.append(VoiceAnswer(
-                    session_id=payload["session_id"],
-                    sdp_answer=payload["sdp_answer"],
-                ))
-        except (json.JSONDecodeError, KeyError, TypeError):
-            pass
-    return answers
-
 def signal_voice_hangup(
     cert: "RelationshipCertificate",
     pod_client: "SolidClient",
@@ -323,33 +300,3 @@ def signal_voice_hangup(
         content=json.dumps(payload),
     )
     send(msg, pod_client)
-
-
-def receive_ice_candidates(
-    cert: RelationshipCertificate,
-    pod_client: SolidClient,
-    holder_state: AgentState,
-    signing_key: bytes,
-    session_id: Optional[str] = None,
-) -> list[IceCandidate]:
-    """Receive ICE candidates from a peer, optionally filtered by session_id."""
-    from .messaging import receive
-    messages = receive(cert, pod_client, holder_state, signing_key)
-    candidates = []
-    for msg in messages:
-        try:
-            payload = json.loads(msg.content)
-            if payload.get("type") == "ice_candidate":
-                sid = payload.get("session_id")
-                if session_id and sid != session_id:
-                    continue
-                candidates.append(IceCandidate(
-                    session_id=sid,
-                    candidate=payload["candidate"],
-                    sdp_mid=payload.get("sdp_mid"),
-                    sdp_mline_index=payload.get("sdp_mline_index"),
-                ))
-        except (json.JSONDecodeError, KeyError, TypeError):
-            pass
-    return candidates
-

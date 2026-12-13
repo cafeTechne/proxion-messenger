@@ -9,7 +9,6 @@ import hashlib
 import importlib.util
 from pathlib import Path
 
-import pytest
 
 _HARNESS = (Path(__file__).resolve().parents[2] / "scripts" / "check_reproducible.py")
 

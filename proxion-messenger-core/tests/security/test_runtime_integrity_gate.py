@@ -1,6 +1,5 @@
 """R10: Runtime integrity gate tests."""
 import json
-import os
 import pytest
 
 from proxion_messenger_core.supply_chain import (
@@ -25,7 +24,7 @@ def test_startup_aborts_when_runtime_integrity_required_and_fails(tmp_path, monk
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
     priv = Ed25519PrivateKey.generate()
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     pub_bytes = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     sig = priv.sign(manifest_bytes)
     sig_path = tmp_path / "manifest.json.sig"
@@ -50,7 +49,7 @@ def test_runtime_integrity_failure_emits_security_event(tmp_path, monkeypatch):
     manifest_path.write_bytes(manifest_bytes)
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     priv = Ed25519PrivateKey.generate()
     pub_bytes = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     sig = priv.sign(manifest_bytes)
@@ -85,7 +84,7 @@ def test_verify_runtime_integrity_strict_raises_on_failure(tmp_path, monkeypatch
     manifest_path.write_bytes(manifest_bytes)
 
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     priv = Ed25519PrivateKey.generate()
     pub_bytes = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
     sig = priv.sign(manifest_bytes)

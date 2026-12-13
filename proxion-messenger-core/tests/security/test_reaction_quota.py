@@ -1,6 +1,4 @@
 """Tests for per-user-per-room reaction quota enforcement."""
-import os
-import tempfile
 import pytest
 
 from proxion_messenger_core.local_store import LocalStore
@@ -55,13 +53,6 @@ class TestReactionQuota:
         ok = store.save_reaction(ROOM, "msg-extra", "👎", ALICE)
         assert ok is True
 
-    def test_duplicate_reaction_counts_once(self, store):
-        # UNIQUE constraint: same (room, msg, emoji, sender) is idempotent
-        for _ in range(5):
-            store.save_reaction(ROOM, "msg-0", "👍", ALICE)
-        # Should only count as 1
-        row_count = store.count_reactions_by_sender("msg-0", ALICE)
-        assert row_count == 1
 
     def test_zero_quota_means_no_reactions_allowed(self, store):
         original_quota = LocalStore._REACTION_QUOTA

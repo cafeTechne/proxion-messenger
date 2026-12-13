@@ -42,7 +42,7 @@ class ReadState:
         """Get the last successful poll timestamp."""
         if not self._last_poll:
             return None
-        from datetime import datetime, timezone
+        from datetime import datetime
         return datetime.fromisoformat(self._last_poll)
 
     def set_last_poll_time(self, dt: datetime) -> None:

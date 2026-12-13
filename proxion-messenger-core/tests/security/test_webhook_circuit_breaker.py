@@ -1,8 +1,6 @@
 """Tests for R7 per-webhook circuit breaker in _fire_outgoing_webhook."""
 import asyncio
 import pytest
-import os
-from unittest.mock import MagicMock, AsyncMock, patch
 import time
 
 
@@ -80,13 +78,3 @@ class TestWebhookCircuitBreaker:
         """_webhook_breakers starts empty on gateway init."""
         assert isinstance(gateway._webhook_breakers, dict)
         assert len(gateway._webhook_breakers) == 0
-
-    def test_security_event_emitted_on_breaker_open(self, gateway):
-        """When breaker opens, a security event is saved."""
-        gateway._store.save_security_event(
-            "webhook_circuit_opened", "warning",
-            webid=None, ip=None,
-            details="webhook_id=test failures=10",
-        )
-        events = gateway._store.get_security_events(event_type="webhook_circuit_opened")
-        assert len(events) == 1

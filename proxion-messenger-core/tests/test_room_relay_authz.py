@@ -7,11 +7,9 @@ LOCAL edit/delete paths already check the author; the relay paths didn't.
 """
 from __future__ import annotations
 
-import json
 
 import pytest
 from unittest.mock import AsyncMock
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

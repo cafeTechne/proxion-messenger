@@ -6,9 +6,6 @@ from unittest.mock import MagicMock, AsyncMock
 from proxion_messenger_core.command_validation import (
     validate_command_payload,
     SchemaError,
-    MUTATING_COMMANDS,
-    AUTH_RATE_COMMANDS,
-    HEAVY_COMMANDS,
 )
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

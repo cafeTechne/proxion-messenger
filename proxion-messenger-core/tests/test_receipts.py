@@ -6,7 +6,7 @@ import json
 import pytest
 from unittest.mock import MagicMock
 
-from proxion_messenger_core.receipts import ReadReceipt, mark_message_read, get_read_receipts, has_been_read
+from proxion_messenger_core.receipts import mark_message_read, get_read_receipts, has_been_read
 
 
 @pytest.fixture

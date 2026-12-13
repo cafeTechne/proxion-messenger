@@ -7,7 +7,7 @@ import json
 import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
@@ -53,7 +53,6 @@ def _start_gateway(tmp_path):
 
 def test_identity_backup_roundtrip():
     """R12.8.1: export_backup → import_backup preserves both private keys."""
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
     agent = AgentState.generate()
     passphrase = b"test-passphrase-123"
 

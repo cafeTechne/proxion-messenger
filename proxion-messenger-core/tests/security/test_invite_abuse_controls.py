@@ -26,22 +26,6 @@ def test_invite_pair_limit_enforced(store):
     assert counts[11] == 12
 
 
-def test_invite_pair_counter_resets_after_window(store):
-    from_did = "did:key:reset-sender"
-    to_did = "did:key:reset-target"
-    now = time.time()
-
-    # Fill up the window
-    for _ in range(10):
-        store.increment_invite_pair_counter(from_did, to_did, now)
-
-    # Check count is 10
-    assert store.check_invite_pair_counter(from_did, to_did, now) == 10
-
-    # Simulate time passing beyond 24h window
-    future = now + 86401
-    store.prune_invite_counters(future)
-    assert store.check_invite_pair_counter(from_did, to_did, future) == 0
 
 
 def test_invite_accept_source_ip_limit_enforced(store):
@@ -70,14 +54,3 @@ def test_invite_counters_pruned_after_window(store):
     # After prune, counter should start fresh
     count = store.increment_invite_source_counter(source_ip, future)
     assert count == 1
-
-
-def test_different_did_pairs_are_independent(store):
-    now = time.time()
-    for _ in range(5):
-        store.increment_invite_pair_counter("did:key:a", "did:key:target", now)
-
-    count_ab = store.check_invite_pair_counter("did:key:a", "did:key:target", now)
-    count_cb = store.check_invite_pair_counter("did:key:c", "did:key:target", now)
-    assert count_ab == 5
-    assert count_cb == 0

@@ -140,7 +140,6 @@ class NssBearerCredentials:
             If any step fails.
         """
         import httpx
-        import json
 
         base = self.nss_base_url.rstrip("/")
 

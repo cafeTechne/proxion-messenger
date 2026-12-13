@@ -22,7 +22,6 @@ Security
 from __future__ import annotations
 
 from typing import Optional
-from urllib.parse import urljoin
 
 from .errors import ProxionError
 from .solid import SolidResolver, SolidResolverError

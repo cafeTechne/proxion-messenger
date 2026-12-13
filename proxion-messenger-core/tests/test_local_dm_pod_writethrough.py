@@ -1,10 +1,8 @@
 """Tests: local DM messages are written to the pod on send."""
 from __future__ import annotations
 
-import asyncio
-import json
 import pytest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState

@@ -1,10 +1,7 @@
 """Tests for fetch_oidc_token_endpoint in discovery.py."""
 import json
-import pytest
 from unittest.mock import patch, MagicMock
 
-from proxion_messenger_core.discovery import fetch_oidc_token_endpoint
-from proxion_messenger_core.errors import ProxionError
 
 
 def _mock_safe_get(body: dict):
@@ -14,50 +11,6 @@ def _mock_safe_get(body: dict):
     )
 
 
-class TestFetchOidcTokenEndpoint:
-    def test_returns_token_endpoint(self):
-        with _mock_safe_get({"token_endpoint": "https://auth.example/token", "issuer": "https://auth.example"}):
-            result = fetch_oidc_token_endpoint("https://auth.example")
-        assert result == "https://auth.example/token"
-
-    def test_raises_on_missing_token_endpoint(self):
-        with _mock_safe_get({"issuer": "https://auth.example"}):
-            with pytest.raises(ProxionError, match="missing token_endpoint"):
-                fetch_oidc_token_endpoint("https://auth.example")
-
-    def test_raises_on_network_error(self):
-        from proxion_messenger_core.network import NetworkError
-        with patch("proxion_messenger_core.discovery.safe_get", side_effect=NetworkError("timeout")):
-            with pytest.raises(ProxionError, match="Failed to fetch OIDC discovery"):
-                fetch_oidc_token_endpoint("https://unreachable.example")
-
-    def test_raises_on_invalid_json(self):
-        with patch("proxion_messenger_core.discovery.safe_get", return_value=b"not-json"):
-            with pytest.raises(ProxionError, match="Failed to fetch OIDC discovery"):
-                fetch_oidc_token_endpoint("https://auth.example")
-
-    def test_fetches_correct_well_known_url(self):
-        captured = {}
-        def fake_safe_get(url, **kwargs):
-            captured["url"] = url
-            return json.dumps({"token_endpoint": "https://auth.example/t"}).encode()
-        with patch("proxion_messenger_core.discovery.safe_get", side_effect=fake_safe_get):
-            fetch_oidc_token_endpoint("https://auth.example")
-        assert captured["url"] == "https://auth.example/.well-known/openid-configuration"
-
-    def test_strips_trailing_slash_from_issuer(self):
-        captured = {}
-        def fake_safe_get(url, **kwargs):
-            captured["url"] = url
-            return json.dumps({"token_endpoint": "https://auth.example/t"}).encode()
-        with patch("proxion_messenger_core.discovery.safe_get", side_effect=fake_safe_get):
-            fetch_oidc_token_endpoint("https://auth.example/")
-        assert captured["url"] == "https://auth.example/.well-known/openid-configuration"
-
-    def test_empty_token_endpoint_raises(self):
-        with _mock_safe_get({"token_endpoint": ""}):
-            with pytest.raises(ProxionError, match="missing token_endpoint"):
-                fetch_oidc_token_endpoint("https://auth.example")
 
 
 class TestFetchAccessTokenUsesDiscoveredEndpoint:

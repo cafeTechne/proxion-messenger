@@ -8,7 +8,6 @@ from __future__ import annotations
 import os
 import tempfile
 from datetime import datetime, timezone
-import pytest
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -47,4 +46,4 @@ def test_schema_version_intact():
     import sqlite3
     s = _store()
     v = sqlite3.connect(s.db_path).execute("SELECT version FROM schema_version").fetchone()[0]
-    assert v == LocalStore._SCHEMA_VERSION == 76  # 76 = gateway ratchet, prekey and sender-key tables dropped
+    assert v == LocalStore._SCHEMA_VERSION == 77  # 77 = security-ops console and unwritten tables dropped

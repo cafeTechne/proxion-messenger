@@ -5,7 +5,7 @@ import pytest
 import respx
 from httpx import Response
 from unittest.mock import patch
-from proxion_messenger_core.linkpreview import is_safe_url, fetch_link_preview, extract_urls
+from proxion_messenger_core.linkpreview import fetch_link_preview, extract_urls
 
 _FAKE_ADDRINFO = [(None, None, None, None, ("93.184.216.34", 0))]
 
@@ -14,16 +14,6 @@ def test_extract_urls():
     urls = extract_urls(text)
     assert urls == ["https://example.com/foo", "http://test.org"]
 
-def test_is_safe_url():
-    # Public IP literal — no DNS needed; resolves to a non-private address
-    assert is_safe_url("https://1.1.1.1/") is True
-    assert is_safe_url("http://127.0.0.1/admin") is False
-    assert is_safe_url("https://localhost:8080") is False
-    assert is_safe_url("http://192.168.1.1") is False
-    # Credential bypass: urlparse strips userinfo before resolution
-    assert is_safe_url("http://user@127.0.0.1/") is False
-    # Link-local / cloud metadata endpoint
-    assert is_safe_url("http://169.254.169.254/") is False
 
 @pytest.mark.asyncio
 @respx.mock

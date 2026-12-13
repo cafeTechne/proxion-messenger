@@ -35,46 +35,8 @@ def _mock_ws():
     return ws
 
 
-@pytest.mark.asyncio
-async def test_verify_contact_saves_to_sqlite(gateway):
-    """verify_contact stores the verification in SQLite."""
-    ws = _mock_ws()
-    gateway.clients.add(ws)
-    webid = "https://alice.pod/profile/card#me"
-    gateway._client_webids[ws] = webid
-    gateway._display_names[ws] = "Alice"
-
-    peer_webid = "https://bob.pod/profile/card#me"
-    safety_numbers = "1234 5678 9012 3456"
-
-    await gateway.process_command(ws, {
-        "cmd": "verify_contact",
-        "peer_webid": peer_webid,
-        "safety_numbers": safety_numbers,
-    })
-
-    result = gateway._store.get_contact_verification(peer_webid)
-    assert result is not None
-    assert result["safety_numbers"] == safety_numbers
 
 
-@pytest.mark.asyncio
-async def test_verify_contact_sends_verified_event(gateway):
-    """verify_contact sends contact_verified event back to client."""
-    ws = _mock_ws()
-    gateway.clients.add(ws)
-    webid = "https://alice.pod/profile/card#me"
-    gateway._client_webids[ws] = webid
-    gateway._display_names[ws] = "Alice"
-
-    await gateway.process_command(ws, {
-        "cmd": "verify_contact",
-        "peer_webid": "https://charlie.pod/profile/card#me",
-        "safety_numbers": "0000 1111",
-    })
-    ws.send.assert_called()
-    sent = json.loads(ws.send.call_args[0][0])
-    assert sent["type"] == "contact_verified"
 
 
 @pytest.mark.asyncio

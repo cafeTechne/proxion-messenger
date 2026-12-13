@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .stash import StashClient
+    pass
 
 
 def _did_key(did: str) -> str:

@@ -11,9 +11,8 @@ from __future__ import annotations
 
 import base64
 import json
-import uuid
 import pytest
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
@@ -100,7 +99,6 @@ class TestPodUrlValidation:
 class TestRoomContainerAcl:
     def test_acl_called_when_owner_provided(self):
         from proxion_messenger_core.pod_room_store import PodRoomStore
-        from proxion_messenger_core.solid_client import SolidError
 
         client = MagicMock()
         client._resolver = MagicMock()
@@ -194,7 +192,6 @@ class TestCredentialEncryption:
         assert "supersecret" not in token
 
     def test_wrong_key_cannot_decrypt(self):
-        from cryptography.fernet import InvalidToken
         key1 = _key()
         key2 = _key()
         plaintext = b"top secret"

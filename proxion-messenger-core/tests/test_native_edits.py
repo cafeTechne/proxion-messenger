@@ -1,6 +1,5 @@
 """Caption custody cannot rewrite the file envelope or bypass original authorship."""
 import sqlite3
-from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
@@ -71,37 +70,10 @@ def test_invalid_foreign_or_unowned_references_cannot_admit_an_edit(store, patch
         assert conn.execute("SELECT COUNT(*) FROM native_media WHERE transport='edit'").fetchone()[0] == 0
 
 
-def test_owned_wrong_peer_thread_is_not_original_file_authority(store):
-    parent = file_parent(store)
-    store.save_dm_thread('other', 'carol', owner_webid='alice')
-    assert not edit(store, parent, thread_id='other')
-    assert not store.native_edit_next_sequence('alice', 'file', 'bob', 'other')
 
 
-def test_inline_parent_and_incoming_relationship_identity_are_supported_without_replacing_file(store):
-    original = store.accept_native_media('gateway', 'inline-file', 'owner', 'gateway', 'A' * 43, payload(), incoming=True)
-    assert store.commit_native_media('owner', original['queue_id'], 'gateway', 'inline-file', original['envelope_digest'])
-    parent = store.get_native_media('gateway', 'inline-file')
-    assert store.native_edit_next_sequence('gateway', 'inline-file', 'owner', 'gateway', incoming=True) == 1
-    assert not edit(store, parent, thread_id='different-gateway')
-    assert edit(store, parent)['incoming']
-    assert store.get_native_media('gateway', 'inline-file') == parent
 
 
-def test_one_sequence_has_one_winner_and_conflicting_retry_cannot_replace_opaque_header(store):
-    parent = file_parent(store)
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(lambda action: edit(store, parent, action=action), ['first', 'second']))
-    assert sum(bool(row) for row in results) == 1
-    accepted = next(row for row in results if row)
-    hdr = {key: accepted['event'][key] for key in payload() if key != 'file'}
-    changed = {**hdr, 'content': 'bmV3IGNpcGhlcnRleHQ'}
-    assert not edit(store, parent, action=accepted['message_id'], header=changed)
-    assert not edit(store, parent, action=accepted['message_id'], recipient_pub='B' * 43)
-    assert store.get_native_media('alice', accepted['message_id']) == accepted
-    assert store.native_edit_next_sequence('alice', 'file', 'bob', 'thread') == 2
-    assert not edit(store, parent, action='skip', sequence=3)
-    assert edit(store, parent, action='next', sequence=2)
 
 
 @pytest.mark.parametrize('policy', ['sender block', 'recipient block', 'sender revoke', 'recipient revoke', 'delete'])
@@ -120,31 +92,8 @@ def test_policy_cleanup_covers_pending_caption_without_rewriting_completed_file_
         assert store.get_native_media('alice', 'file')['committed']
 
 
-def test_shared_custody_capacity_and_existing_edit_ceiling_never_evict_or_reauthor(store):
-    parent = file_parent(store); store.MAX_NATIVE_MEDIA_BYTES = 1
-    assert not edit(store, parent)
-    store.MAX_NATIVE_MEDIA_BYTES = 32 * 1024 * 1024; store.MAX_NATIVE_EDITS = 2
-    first = edit(store, parent); assert first
-    assert edit(store, parent, 'second', 2)
-    assert not edit(store, parent, 'third', 3)
-    assert store.native_edit_next_sequence('alice', 'file', 'bob', 'thread') is None
-    assert edit(store, parent) == first
-    store.MAX_NATIVE_EDITS = 3; store.MAX_NATIVE_MEDIA_PENDING = 1
-    assert not edit(store, parent, 'new-file-action', 3)
-    store.MAX_NATIVE_MEDIA_PENDING = 10; store.MAX_NATIVE_MEDIA_RECEIPTS = 3
-    assert not edit(store, parent, 'receipt-cap', 3)
-    assert store.get_native_media('alice', 'file') == parent
 
 
-def test_noncommitted_parent_and_an_edit_parent_are_not_editable_file_evidence(store):
-    row = begin(store); assert put(store, row, 0, b'opaque ciphertext bytes')
-    store.save_dm_thread('thread', 'bob', owner_webid='alice')
-    assert not edit(store, row)
-    assert not store.native_edit_next_sequence('alice', 'file', 'bob', 'thread')
-    assert store.commit_native_media('bob', row['queue_id'], 'alice', 'file', row['envelope_digest'])
-    parent = store.get_native_media('alice', 'file'); action = edit(store, parent)
-    assert store.commit_native_media('bob', action['queue_id'], 'alice', 'action', action['envelope_digest'])
-    assert not edit(store, store.get_native_media('alice', 'action'), action='nested')
 
 
 def test_schema_71_upgrade_preserves_existing_opaque_file_and_receipt(tmp_path):

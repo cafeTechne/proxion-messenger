@@ -5,14 +5,9 @@ import logging
 import re
 from typing import Optional, Dict
 
-from .network import _resolve_safe_ip, async_safe_get
+from .network import async_safe_get
 
 logger = logging.getLogger(__name__)
-
-
-def is_safe_url(url: str) -> bool:
-    """Return True only if *url* is safe to fetch (SSRF protection)."""
-    return _resolve_safe_ip(url) is not None
 
 
 async def fetch_link_preview(url: str) -> Optional[Dict[str, str]]:

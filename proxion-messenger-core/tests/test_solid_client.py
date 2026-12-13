@@ -1,6 +1,6 @@
 """Tests for proxion_messenger_core.solid_client — HTTP client for Solid LDP resources."""
 
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 import pytest
 
 from proxion_messenger_core.solid import SolidResolver

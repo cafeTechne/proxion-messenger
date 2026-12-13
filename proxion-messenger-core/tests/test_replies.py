@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import pytest
-from proxion_messenger_core.messaging import Message, compose
+from proxion_messenger_core.messaging import compose
 from proxion_messenger_core.replies import get_replies, build_thread_view
 from proxion_messenger_core import AgentState, run_local_handshake
 from proxion_messenger_core.federation import Capability

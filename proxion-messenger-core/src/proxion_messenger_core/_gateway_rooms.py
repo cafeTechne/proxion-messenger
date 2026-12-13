@@ -1234,9 +1234,6 @@ class RoomHandlerMixin:
         _parties = self._store.dm_thread_parties(thread_id)
         if _parties and actor in _parties:
             return True
-        # explicit participant binding (thread_participant_bindings)
-        if self._store.is_thread_participant_binding(thread_id, actor):
-            return True
         # cert-DM: the relationship for this cert_id belongs to the actor, or
         # the actor holds a relationship with this peer identity.
         if self._store.get_relationship_owner_by_cert_id(thread_id) == actor:
@@ -3900,29 +3897,6 @@ class RoomHandlerMixin:
             "type": "webhook_deleted" if ok else "error",
             "id": wh_id,
             "message": "" if ok else "Not found or not yours",
-        }))
-
-    async def _handle_rotate_webhook(self, websocket, data: dict) -> None:
-        """Rotate a webhook's secret token (owner-only)."""
-        wh_id = data.get("id", "")
-        actor = self._client_webids.get(websocket)
-        if not actor or not self._store:
-            await websocket.send(json.dumps({"type": "error", "message": "Cannot rotate: not authenticated"}))
-            return
-        new_token = self._store.rotate_webhook_token(wh_id, actor)
-        if new_token is None:
-            await websocket.send(json.dumps({"type": "error", "message": "Webhook not found or not owner"}))
-            return
-        if self._store:
-            self._store.save_security_event(
-                "webhook_rotated", "info",
-                webid=actor, ip=None,
-                details=f"webhook {wh_id} token rotated",
-            )
-        await websocket.send(json.dumps({
-            "type": "webhook_rotated",
-            "id": wh_id,
-            "token": new_token,
         }))
 
     # ------------------------------------------------------------------

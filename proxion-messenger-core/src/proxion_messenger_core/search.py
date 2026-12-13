@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 import json
 from dataclasses import dataclass
-from typing import List, Optional, TYPE_CHECKING
+from typing import List, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .inbox import InboxEntry

@@ -6,7 +6,6 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from proxion_messenger_core import (
@@ -232,7 +231,6 @@ def test_check_lifetime_violation(cert, sk, now):
         signing_key=sk,
         now=now,
     )
-    import time as _time
     short_cert = RelationshipCertificate = certificate.__class__(
         issuer=certificate.issuer,
         subject=certificate.subject,
@@ -703,8 +701,6 @@ def test_check_within_cert_delegation_valid(cert, sk, now):
 def test_check_within_cert_delegation_scope_exceeded(cert, sk, now):
     certificate, alice_id, bob_id = cert
     from proxion_messenger_core.certtoken import check_token_within_cert, issue_from_certificate
-    from proxion_messenger_core.tokens import issue_token
-    from proxion_messenger_core.pop import fingerprint_from_key
     from proxion_messenger_core.federation import RelationshipCertificate, Capability
     # Create a delegation cert with narrower caps
     narrow_cert = RelationshipCertificate(

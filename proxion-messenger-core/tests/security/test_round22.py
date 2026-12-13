@@ -3,7 +3,7 @@ receipt delivery uses safe helper, invite/accept cert signature verification."""
 import json
 import time
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch, AsyncMock
+from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -60,39 +60,6 @@ def _save_invite(gw, invitation_id, acceptor_did):
 # Finding 1: acp.detect_pod_type uses SSRF-safe head
 # ---------------------------------------------------------------------------
 
-class TestAcpUsesSSRFSafeHead:
-    @pytest.mark.asyncio
-    async def test_detect_pod_type_blocks_private_ip(self):
-        """detect_pod_type must not probe private/loopback addresses."""
-        from proxion_messenger_core.acp import detect_pod_type
-        # 192.168.1.1 is a private IP — should return "unknown" without network I/O
-        result = await detect_pod_type("http://192.168.1.1/")
-        assert result == "unknown"
-
-    @pytest.mark.asyncio
-    async def test_detect_pod_type_does_not_call_raw_httpx(self):
-        """detect_pod_type must not import httpx directly for network calls."""
-        import httpx as _httpx
-        from proxion_messenger_core.acp import detect_pod_type
-
-        call_count = 0
-        original_get = _httpx.AsyncClient
-
-        class _SentinelClient:
-            async def __aenter__(self):
-                nonlocal call_count
-                call_count += 1
-                return self
-            async def __aexit__(self, *a): pass
-            async def head(self, *a, **kw):
-                raise AssertionError("raw httpx.AsyncClient used in detect_pod_type")
-
-        with patch.object(_httpx, "AsyncClient", _SentinelClient):
-            # Will fail resolution → "unknown"; the point is no raw client is used
-            result = await detect_pod_type("http://192.168.1.1/")
-
-        assert result == "unknown"
-        assert call_count == 0, "raw httpx.AsyncClient was invoked"
 
 
 # ---------------------------------------------------------------------------

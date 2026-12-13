@@ -4,8 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import time
-from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -17,7 +15,6 @@ from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core.readstate import ReadState
-from proxion_messenger_core.didkey import fingerprint_words, did_to_pub_key
 from gwharness import start_gateway as _serve_gw
 
 
@@ -116,22 +113,6 @@ async def test_expire_loop_deletes_and_broadcasts(tmp_path):
 
 # ── 11.6.2 — fingerprint_words determinism ───────────────────────────────────
 
-def test_fingerprint_words_determinism():
-    """R11.6.2: fingerprint_words is deterministic and returns 6 words from the word list."""
-    from proxion_messenger_core.didkey import _SAFETY_WORDS
-
-    pub_bytes = b"\x00" * 32
-    words1 = fingerprint_words(pub_bytes)
-    words2 = fingerprint_words(pub_bytes)
-
-    assert len(words1) == 6, f"Expected 6 words, got {len(words1)}: {words1}"
-    assert words1 == words2, "fingerprint_words is not deterministic"
-    for w in words1:
-        assert w in _SAFETY_WORDS, f"Word {w!r} not in safety word list"
-
-    # Different input → different words (probabilistically certain)
-    other_words = fingerprint_words(b"\xff" * 32)
-    assert words1 != other_words, "Different keys produced same fingerprint words"
 
 
 # ── 11.6.4 — logout_all_devices closes other sessions ───────────────────────

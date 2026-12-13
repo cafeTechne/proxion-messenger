@@ -10,8 +10,6 @@ import json
 import logging
 import sqlite3
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -86,11 +84,6 @@ class SecurityStoreMixin(object):
     _EVENT_LOG_TABLES = (
         ("relay_delivery_chain", "created_at"),
         ("webhook_delivery_logs", "created_at"),
-        ("notification_fallback_events", "created_at"),
-        ("credential_anomalies", "created_at"),
-        ("dm_session_recovery_attempts", "updated_at"),
-        ("security_slo_snapshots", "evaluated_at"),
-        ("security_drill_results", "executed_at"),
         ("peer_gateway_change_requests", "observed_at"),
     )
 
@@ -311,126 +304,6 @@ class SecurityStoreMixin(object):
                 )
             except Exception:
                 pass
-    def save_audit_log(
-        self,
-        event_type: str,
-        severity: str = "info",
-        webid: Optional[str] = None,
-        ip: Optional[str] = None,
-        metadata: Optional[dict] = None,
-    ) -> None:
-        """Persist a security event to the audit_logs table."""
-        import secrets as _secrets
-        with self._conn() as conn:
-            conn.execute(
-                """
-                INSERT INTO audit_logs (id, event_type, severity, webid, ip, metadata, timestamp)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    _secrets.token_hex(8),
-                    event_type,
-                    severity,
-                    webid,
-                    ip,
-                    json.dumps(metadata) if metadata is not None else None,
-                    time.time(),
-                ),
-            )
-    def get_audit_logs(
-        self,
-        event_type: Optional[str] = None,
-        limit: int = 100,
-    ) -> list[dict]:
-        """Return recent audit log entries, newest first."""
-        with self._conn() as conn:
-            if event_type:
-                rows = conn.execute(
-                    "SELECT * FROM audit_logs WHERE event_type=? ORDER BY timestamp DESC LIMIT ?",
-                    (event_type, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM audit_logs ORDER BY timestamp DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
-            result = []
-            for row in rows:
-                d = dict(row)
-                if d.get("metadata"):
-                    try:
-                        d["metadata"] = json.loads(d["metadata"])
-                    except Exception:
-                        pass
-                result.append(d)
-            return result
-    def get_last_audit_hash(self) -> str:
-        """Return the entry_hash of the most recent audit log entry, or empty string."""
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT entry_hash FROM audit_logs ORDER BY timestamp DESC LIMIT 1"
-                ).fetchone()
-                return row["entry_hash"] if row else ""
-            except Exception:
-                return ""
-    def save_audit_log_chained(
-        self,
-        event_type: str,
-        severity: str = "info",
-        webid: Optional[str] = None,
-        ip: Optional[str] = None,
-        metadata: Optional[dict] = None,
-    ) -> None:
-        """Persist a tamper-evident chained audit entry."""
-        import hashlib as _hl
-        import secrets as _secrets
-        entry_id = _secrets.token_hex(8)
-        ts = time.time()
-        prev_hash = self.get_last_audit_hash()
-        meta_str = json.dumps(metadata) if metadata is not None else ""
-        raw = f"{prev_hash}|{event_type}|{severity}|{webid or ''}|{ip or ''}|{meta_str}|{ts}"
-        entry_hash = _hl.sha256(raw.encode()).hexdigest()
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """
-                    INSERT INTO audit_logs
-                        (id, event_type, severity, webid, ip, metadata, timestamp, prev_hash, entry_hash)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (entry_id, event_type, severity, webid, ip,
-                     meta_str if meta_str else None, ts, prev_hash, entry_hash),
-                )
-            except Exception:
-                pass
-    def verify_audit_chain(self, limit: int = 5000) -> dict:
-        """Verify that audit log entries form an unbroken hash chain.
-
-        Returns dict with keys: ok (bool), break_at (int|None), error (str|None).
-        """
-        import hashlib as _hl
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    "SELECT * FROM audit_logs ORDER BY timestamp ASC LIMIT ?",
-                    (limit,),
-                ).fetchall()
-            except Exception as exc:
-                return {"ok": False, "break_at": None, "error": str(exc)}
-        prev_hash = ""
-        for i, row in enumerate(rows):
-            r = dict(row)
-            stored_prev = r.get("prev_hash", "")
-            if stored_prev != prev_hash:
-                return {"ok": False, "break_at": i, "error": "prev_hash mismatch"}
-            meta_str = r.get("metadata") or ""
-            raw = f"{prev_hash}|{r['event_type']}|{r['severity']}|{r.get('webid') or ''}|{r.get('ip') or ''}|{meta_str}|{r['timestamp']}"
-            expected_hash = _hl.sha256(raw.encode()).hexdigest()
-            if r.get("entry_hash", "") != expected_hash:
-                return {"ok": False, "break_at": i, "error": "entry_hash mismatch"}
-            prev_hash = r["entry_hash"]
-        return {"ok": True, "break_at": None, "error": None}
     def save_security_event(
         self,
         event_type: str,
@@ -452,85 +325,15 @@ class SecurityStoreMixin(object):
                 )
             except Exception:
                 pass
-    def get_security_events(
-        self,
-        event_type: Optional[str] = None,
-        limit: int = 200,
-    ) -> list:
-        """Return recent security events, newest first."""
-        with self._conn() as conn:
-            try:
-                if event_type:
-                    rows = conn.execute(
-                        "SELECT * FROM security_events WHERE event_type=? ORDER BY created_at DESC LIMIT ?",
-                        (event_type, limit),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT * FROM security_events ORDER BY created_at DESC LIMIT ?",
-                        (limit,),
-                    ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
-    def purge_old_audit_logs(self, cutoff_ts: float) -> int:
-        """Delete audit log entries older than cutoff_ts; returns count deleted.
-        Respects active retention locks — will not delete entries newer than locked_until."""
-        effective_cutoff = self._effective_purge_cutoff(cutoff_ts, "audit_logs")
-        with self._conn() as conn:
-            try:
-                conn.execute("DELETE FROM audit_logs WHERE timestamp < ?", (effective_cutoff,))
-                return conn.execute("SELECT changes()").fetchone()[0]
-            except Exception:
-                return 0
     def purge_old_security_events(self, cutoff_ts: float) -> int:
         """Delete security event entries older than cutoff_ts; returns count deleted.
-        Respects active retention locks — will not delete entries newer than locked_until."""
-        effective_cutoff = self._effective_purge_cutoff(cutoff_ts, "security_events")
+        """
         with self._conn() as conn:
             try:
-                conn.execute("DELETE FROM security_events WHERE created_at < ?", (effective_cutoff,))
+                conn.execute("DELETE FROM security_events WHERE created_at < ?", (cutoff_ts,))
                 return conn.execute("SELECT changes()").fetchone()[0]
             except Exception:
                 return 0
-    def _effective_purge_cutoff(self, requested_cutoff: float, table_name: str) -> float:
-        """Return the most conservative (smallest) cutoff, honoring any active retention lock."""
-        try:
-            with self._conn() as conn:
-                now = time.time()
-                lock_row = conn.execute(
-                    "SELECT locked_until FROM retention_locks WHERE lock_name = ? AND locked_until > ?",
-                    (table_name, now),
-                ).fetchone()
-                if lock_row:
-                    return min(requested_cutoff, lock_row[0])
-                # Also check the wildcard lock "all"
-                lock_row = conn.execute(
-                    "SELECT locked_until FROM retention_locks WHERE lock_name = 'all' AND locked_until > ?",
-                    (now,),
-                ).fetchone()
-                if lock_row:
-                    return min(requested_cutoff, lock_row[0])
-        except Exception:
-            pass
-        return requested_cutoff
-    def record_dpop_jti(self, jti: str) -> None:
-        """Record *jti* with the current timestamp (insert or replace)."""
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    "INSERT OR REPLACE INTO dpop_seen_jti (jti, seen_at) VALUES (?, ?)",
-                    (jti, time.time()),
-                )
-            except Exception:
-                pass
-    def prune_dpop_jti(self, cutoff_ts: float) -> None:
-        """Delete JTI entries older than *cutoff_ts* (Unix timestamp)."""
-        with self._conn() as conn:
-            try:
-                conn.execute("DELETE FROM dpop_seen_jti WHERE seen_at <= ?", (cutoff_ts,))
-            except Exception:
-                pass
     def save_background_health_event(self, loop_name: str, failure_count: int, detail: str = "") -> None:
         """Save a degraded background loop event to security_events."""
         self.save_security_event(
@@ -573,52 +376,6 @@ class SecurityStoreMixin(object):
             for row in conn.execute("SELECT webid, channel_id, last_read_ts FROM last_read"):
                 out.setdefault(row["webid"], {})[row["channel_id"]] = row["last_read_ts"]
         return out
-    def get_security_summary(self, hours: int = 24) -> dict:
-        """Return 24h (or custom hours) rollups of high-signal security metrics."""
-        hours = max(1, min(hours, 168))
-        cutoff = time.time() - hours * 3600
-        with self._conn() as conn:
-            def _count(table: str, event_type: str, ts_col: str) -> int:
-                try:
-                    row = conn.execute(
-                        f"SELECT COUNT(*) FROM {table} WHERE event_type = ? AND {ts_col} >= ?",
-                        (event_type, cutoff),
-                    ).fetchone()
-                    return row[0] if row else 0
-                except Exception:
-                    return 0
-
-            def _count_any(table: str, ts_col: str) -> int:
-                try:
-                    row = conn.execute(
-                        f"SELECT COUNT(*) FROM {table} WHERE {ts_col} >= ?",
-                        (cutoff,),
-                    ).fetchone()
-                    return row[0] if row else 0
-                except Exception:
-                    return 0
-
-            rate_limits = _count("audit_logs", "rate_limit_exceeded", "timestamp")
-            schema_rejects = _count("security_events", "schema_reject", "created_at")
-            relay_replay_rejects = _count("audit_logs", "relay_replay_rejected", "timestamp")
-            auth_lockouts = _count("security_events", "auth_lockout", "created_at")
-            try:
-                wh_fail_row = conn.execute(
-                    "SELECT COUNT(*) FROM webhook_delivery_logs WHERE success = 0 AND created_at >= ?",
-                    (cutoff,),
-                ).fetchone()
-                webhook_failures = wh_fail_row[0] if wh_fail_row else 0
-            except Exception:
-                webhook_failures = 0
-
-        return {
-            "hours": hours,
-            "rate_limits_triggered": rate_limits,
-            "schema_rejects": schema_rejects,
-            "relay_replay_rejects": relay_replay_rejects,
-            "auth_lockouts": auth_lockouts,
-            "webhook_failures": webhook_failures,
-        }
     def save_import_provenance(
         self,
         id: str,
@@ -636,39 +393,6 @@ class SecurityStoreMixin(object):
                    VALUES (?, ?, ?, ?, ?, ?, ?)""",
                 (id, source, body_sha256, imported_by, imported_at, 1 if dry_run else 0, summary_json),
             )
-    def list_import_provenance(self, limit: int = 100) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM import_provenance ORDER BY imported_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def create_recovery_operation(
-        self,
-        op_id: str,
-        op_type: str,
-        requested_by: str,
-        requested_at: float,
-        expires_at: float,
-        requester_fingerprint: Optional[str] = None,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO recovery_operations
-                   (op_id, op_type, requested_by, requested_at, expires_at, requester_fingerprint)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (op_id, op_type, requested_by, requested_at, expires_at, requester_fingerprint),
-            )
-    def confirm_recovery_operation(self, op_id: str, confirmed_at: float) -> bool:
-        """Mark a pending recovery operation as confirmed. Returns True if found and updated."""
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE recovery_operations SET confirmed = 1, confirmed_at = ? "
-                "WHERE op_id = ? AND confirmed = 0 AND used = 0 AND expires_at > ?",
-                (confirmed_at, op_id, confirmed_at),
-            )
-            changed = conn.execute("SELECT changes()").fetchone()[0]
-            return changed > 0
     def get_recovery_operation(self, op_id: str) -> Optional[dict]:
         with self._conn() as conn:
             row = conn.execute(
@@ -686,55 +410,6 @@ class SecurityStoreMixin(object):
             )
             changed = conn.execute("SELECT changes()").fetchone()[0]
             return changed > 0
-    def prune_recovery_operations(self, now: float) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                "DELETE FROM recovery_operations WHERE expires_at < ?", (now - 3600,)
-            )
-    def open_peer_trust_dispute(
-        self,
-        id: str,
-        peer_did: str,
-        dispute_type: str,
-        observed_value: str,
-        expected_value: str,
-        created_at: float,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO peer_trust_disputes
-                   (id, peer_did, dispute_type, observed_value, expected_value, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (id, peer_did, dispute_type, observed_value, expected_value, created_at),
-            )
-    def resolve_peer_trust_dispute(self, id: str, resolved_at: float) -> bool:
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE peer_trust_disputes SET status = 'resolved', resolved_at = ? WHERE id = ? AND status = 'open'",
-                (resolved_at, id),
-            )
-            changed = conn.execute("SELECT changes()").fetchone()[0]
-            return changed > 0
-    def resolve_peer_trust_disputes_for_did(self, peer_did: str, resolved_at: float) -> int:
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE peer_trust_disputes SET status = 'resolved', resolved_at = ? WHERE peer_did = ? AND status = 'open'",
-                (resolved_at, peer_did),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0]
-    def list_peer_trust_disputes(self, status: str = "open", limit: int = 200) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM peer_trust_disputes WHERE status = ? ORDER BY created_at DESC LIMIT ?",
-                (status, limit),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def get_peer_trust_dispute(self, id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM peer_trust_disputes WHERE id = ?", (id,)
-            ).fetchone()
-            return dict(row) if row else None
     def compute_table_checksum(self, table_name: str) -> dict:
         """Compute a SHA-256 checksum over all rows of a table."""
         import hashlib as _hl
@@ -852,7 +527,6 @@ class SecurityStoreMixin(object):
         ("blocks", "owner_webid"), ("thread_mutes", "owner_webid"),
         ("scheduled_messages", "from_webid"), ("webhooks", "owner_webid"),
         ("push_subscriptions", "owner_webid"), ("device_registrations", "owner_webid"),
-        ("device_recovery_codes", "owner_webid"), ("catchup_watermarks", "owner_webid"),
         ("device_e2e_keys", "account_did"),
         ("x25519_pubs", "did"), ("display_names", "webid"), ("last_read", "webid"),
         ("room_unread_counts", "webid"), ("pending_relays", "to_webid"),
@@ -1607,73 +1281,6 @@ class SecurityStoreMixin(object):
             if tid in new_threads and _num(ms) and ms > 0:
                 conn.execute("INSERT OR IGNORE INTO dm_disappear_timers (thread_id, ms) VALUES (?,?)",
                              (tid, int(ms)))
-    def save_credential_anomaly(
-        self,
-        id: str,
-        anomaly_type: str,
-        identity: Optional[str] = None,
-        detail: Optional[str] = None,
-        created_at: Optional[float] = None,
-    ) -> None:
-        if created_at is None:
-            created_at = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO credential_anomalies
-                   (id, anomaly_type, identity, detail, created_at)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (id, anomaly_type, identity, detail, created_at),
-            )
-    def list_credential_anomalies(self, limit: int = 200) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM credential_anomalies ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def set_retention_lock(self, lock_name: str, locked_until: float) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO retention_locks (lock_name, locked_until, created_at)
-                   VALUES (?, ?, ?)""",
-                (lock_name, locked_until, now),
-            )
-    def get_retention_lock(self, lock_name: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM retention_locks WHERE lock_name = ?", (lock_name,)
-            ).fetchone()
-            return dict(row) if row else None
-    def list_retention_locks(self) -> list:
-        now = time.time()
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM retention_locks WHERE locked_until > ? ORDER BY created_at DESC",
-                (now,),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def clear_retention_lock(self, lock_name: str) -> bool:
-        with self._conn() as conn:
-            conn.execute("DELETE FROM retention_locks WHERE lock_name = ?", (lock_name,))
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
-    def create_trust_revocation(
-        self,
-        id: str,
-        subject_type: str,
-        subject_id: str,
-        reason: str,
-        revoked_by: str,
-        revoked_at: float,
-        expires_at: Optional[float] = None,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO trust_revocations
-                   (id, subject_type, subject_id, reason, revoked_by, revoked_at, expires_at, active)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, 1)""",
-                (id, subject_type, subject_id, reason, revoked_by, revoked_at, expires_at),
-            )
     def is_subject_revoked(self, subject_type: str, subject_id: str, now_ts: Optional[float] = None) -> bool:
         now = now_ts if now_ts is not None else time.time()
         with self._conn() as conn:
@@ -1685,16 +1292,6 @@ class SecurityStoreMixin(object):
                 (subject_type, subject_id, now),
             ).fetchone()
             return row is not None
-    def list_active_trust_revocations(self, limit: int = 500) -> list:
-        now = time.time()
-        with self._conn() as conn:
-            rows = conn.execute(
-                """SELECT * FROM trust_revocations
-                   WHERE active = 1 AND (expires_at IS NULL OR expires_at > ?)
-                   ORDER BY revoked_at DESC LIMIT ?""",
-                (now, limit),
-            ).fetchall()
-            return [dict(r) for r in rows]
     def expire_trust_revocations(self, cutoff_ts: float) -> int:
         with self._conn() as conn:
             conn.execute(
@@ -1702,87 +1299,6 @@ class SecurityStoreMixin(object):
                 (cutoff_ts,),
             )
             return conn.execute("SELECT changes()").fetchone()[0]
-    def create_pending_admin_action(
-        self,
-        action_id: str,
-        action_type: str,
-        payload_json: str,
-        requested_by: str,
-        expires_at: float,
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO pending_admin_actions
-                   (action_id, action_type, payload_json, requested_by, requested_at, expires_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (action_id, action_type, payload_json, requested_by, now, expires_at),
-            )
-    def get_pending_admin_action(self, action_id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM pending_admin_actions WHERE action_id = ?", (action_id,)
-            ).fetchone()
-            return dict(row) if row else None
-    def confirm_admin_action(self, action_id: str, confirmed_by: str, now_ts: Optional[float] = None) -> bool:
-        now = now_ts if now_ts is not None else time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """UPDATE pending_admin_actions
-                   SET confirmed = 1, confirmed_by = ?, confirmed_at = ?
-                   WHERE action_id = ? AND confirmed = 0 AND consumed = 0 AND expires_at > ?""",
-                (confirmed_by, now, action_id, now),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
-    def consume_admin_action(self, action_id: str) -> bool:
-        with self._conn() as conn:
-            conn.execute(
-                """UPDATE pending_admin_actions SET consumed = 1
-                   WHERE action_id = ? AND confirmed = 1 AND consumed = 0""",
-                (action_id,),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
-    def append_security_snapshot_chain_entry(
-        self,
-        snapshot_id: str,
-        prev_hash: str,
-        snapshot_hash: str,
-        signature: str,
-        signer_key_id: str,
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO security_snapshot_chain
-                   (snapshot_id, prev_hash, snapshot_hash, signature, signer_key_id, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (snapshot_id, prev_hash, snapshot_hash, signature, signer_key_id, now),
-            )
-    def get_latest_security_snapshot_chain_entry(self) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM security_snapshot_chain ORDER BY created_at DESC LIMIT 1"
-            ).fetchone()
-            return dict(row) if row else None
-    def verify_security_snapshot_chain(self, limit: int = 5000) -> dict:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM security_snapshot_chain ORDER BY created_at ASC LIMIT ?", (limit,)
-            ).fetchall()
-        entries = [dict(r) for r in rows]
-        if not entries:
-            return {"ok": True, "entries_checked": 0, "errors": []}
-        errors = []
-        for i in range(1, len(entries)):
-            expected_prev = entries[i - 1]["snapshot_hash"]
-            if entries[i]["prev_hash"] != expected_prev:
-                errors.append({
-                    "index": i,
-                    "snapshot_id": entries[i]["snapshot_id"],
-                    "expected_prev_hash": expected_prev,
-                    "actual_prev_hash": entries[i]["prev_hash"],
-                })
-        return {"ok": len(errors) == 0, "entries_checked": len(entries), "errors": errors}
     @staticmethod
     def _utc_day_key() -> str:
         from datetime import datetime, timezone as _tz
@@ -1810,112 +1326,6 @@ class SecurityStoreMixin(object):
     def check_operation_budget(self, op_type: str, limit: int, day_key: Optional[str] = None) -> bool:
         """Return True if the operation is within budget (current count < limit)."""
         return self.get_operation_budget_count(op_type, day_key) < limit
-    def update_compromise_recovery_step(
-        self, session_id: str, step_name: str, step_status: str, detail: Optional[str] = None
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO compromise_recovery_steps
-                   (session_id, step_name, step_status, detail, updated_at)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (session_id, step_name, step_status, detail, now),
-            )
-            conn.execute(
-                "UPDATE compromise_recovery_sessions SET updated_at = ? WHERE session_id = ?",
-                (now, session_id),
-            )
-    def set_compromise_recovery_status(self, session_id: str, status: str) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE compromise_recovery_sessions SET status = ?, updated_at = ? WHERE session_id = ?",
-                (status, now, session_id),
-            )
-    def append_policy_change_log(
-        self,
-        policy_id: str,
-        policy_version: str,
-        policy_sha256: str,
-        loaded_from: Optional[str] = None,
-        changed_by: Optional[str] = None,
-    ) -> None:
-        import secrets as _sec_pcl
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO policy_change_log
-                   (id, policy_id, policy_version, policy_sha256, loaded_from, changed_by, changed_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (_sec_pcl.token_hex(8), policy_id, policy_version, policy_sha256, loaded_from, changed_by, now),
-            )
-    def list_policy_change_log(self, limit: int = 100) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM policy_change_log ORDER BY changed_at DESC LIMIT ?", (limit,)
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def get_security_events_after(self, cursor: str = "", limit: int = 100) -> list:
-        """Return security events after the given cursor (event id), oldest first."""
-        limit = min(limit, 1000)
-        with self._conn() as conn:
-            if cursor:
-                row = conn.execute(
-                    "SELECT created_at, rowid FROM security_events WHERE id = ?", (cursor,)
-                ).fetchone()
-                if row:
-                    # Events written in the same clock tick share created_at;
-                    # page on (created_at, rowid) so none are skipped.
-                    rows = conn.execute(
-                        "SELECT * FROM security_events WHERE created_at > ? "
-                        "OR (created_at = ? AND rowid > ?) "
-                        "ORDER BY created_at ASC, rowid ASC LIMIT ?",
-                        (row[0], row[0], row[1], limit),
-                    ).fetchall()
-                else:
-                    rows = conn.execute(
-                        "SELECT * FROM security_events ORDER BY created_at ASC, rowid ASC LIMIT ?", (limit,)
-                    ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM security_events ORDER BY created_at ASC, rowid ASC LIMIT ?", (limit,)
-                ).fetchall()
-            return [dict(r) for r in rows]
-    def record_notification_fallback(
-        self,
-        pod_origin: str,
-        reason_code: str,
-        detail: Optional[str] = None,
-        event_id: Optional[str] = None,
-    ) -> str:
-        import uuid as _uuid
-        eid = event_id or str(_uuid.uuid4())
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO notification_fallback_events
-                   (id, pod_origin, reason_code, detail, created_at)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (eid, pod_origin, reason_code, detail, time.time()),
-            )
-        return eid
-    def get_notification_fallback_events(
-        self, pod_origin: Optional[str] = None, limit: int = 100
-    ) -> list[dict]:
-        with self._conn() as conn:
-            if pod_origin:
-                rows = conn.execute(
-                    """SELECT * FROM notification_fallback_events
-                       WHERE pod_origin = ?
-                       ORDER BY created_at DESC LIMIT ?""",
-                    (pod_origin, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    """SELECT * FROM notification_fallback_events
-                       ORDER BY created_at DESC LIMIT ?""",
-                    (limit,),
-                ).fetchall()
-            return [dict(r) for r in rows]
     def prune_replay_table_by_cardinality(
         self, table: str, ts_column: str, max_rows: Optional[int] = None
     ) -> int:
@@ -1932,151 +1342,6 @@ class SecurityStoreMixin(object):
                 (excess,),
             )
             return conn.execute("SELECT changes()").fetchone()[0]
-    def check_scoped_budget(self, op_type: str, scope_key: str, day_key: str, limit: int) -> bool:
-        """Return True if the scoped budget has not been exceeded."""
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT count FROM operation_budget_scopes WHERE op_type=? AND scope_key=? AND day_key=?",
-                    (op_type, scope_key, day_key),
-                ).fetchone()
-                return (row[0] if row else 0) < limit
-            except Exception:
-                return True
-    def increment_scoped_budget(self, op_type: str, scope_key: str, day_key: str) -> int:
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """INSERT INTO operation_budget_scopes (op_type, scope_key, day_key, count)
-                       VALUES (?, ?, ?, 1)
-                       ON CONFLICT(op_type, scope_key, day_key)
-                       DO UPDATE SET count = count + 1""",
-                    (op_type, scope_key, day_key),
-                )
-                row = conn.execute(
-                    "SELECT count FROM operation_budget_scopes WHERE op_type=? AND scope_key=? AND day_key=?",
-                    (op_type, scope_key, day_key),
-                ).fetchone()
-                return row[0] if row else 1
-            except Exception:
-                return 1
-    def save_policy_tier_transition(
-        self,
-        transition_id: str,
-        from_tier: str,
-        to_tier: str,
-        trigger_type: str,
-        trigger_detail: str = "",
-        actor_webid: str = "",
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO policy_tier_transitions
-                   (id, from_tier, to_tier, trigger_type, trigger_detail, actor_webid, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (transition_id, from_tier, to_tier, trigger_type,
-                 trigger_detail or None, actor_webid or None, time.time()),
-            )
-    def get_recent_policy_tier_transitions(self, limit: int = 20) -> list[dict]:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM policy_tier_transitions ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def upsert_stream_cursor(self, consumer_id: str, last_sequence: int) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO event_stream_cursors (consumer_id, last_sequence, updated_at)
-                   VALUES (?, ?, ?)
-                   ON CONFLICT(consumer_id) DO UPDATE SET last_sequence=excluded.last_sequence, updated_at=excluded.updated_at""",
-                (consumer_id, last_sequence, time.time()),
-            )
-    def get_stream_cursor(self, consumer_id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM event_stream_cursors WHERE consumer_id = ?", (consumer_id,)
-            ).fetchone()
-            return dict(row) if row else None
-    def save_slo_snapshot(
-        self,
-        snapshot_id: str,
-        window_start: float,
-        window_end: float,
-        metrics: dict,
-        evaluated_at: Optional[float] = None,
-    ) -> None:
-        import json as _json
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO security_slo_snapshots
-                   (id, window_start, window_end, metrics_json, evaluated_at)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (snapshot_id, window_start, window_end,
-                 _json.dumps(metrics), evaluated_at if evaluated_at is not None else window_end),
-            )
-    def get_slo_snapshots_in_window(
-        self, window_start: float, window_end: float
-    ) -> list[dict]:
-        with self._conn() as conn:
-            rows = conn.execute(
-                """SELECT * FROM security_slo_snapshots
-                   WHERE evaluated_at >= ? AND evaluated_at <= ?
-                   ORDER BY evaluated_at ASC""",
-                (window_start, window_end),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def save_drill_result(
-        self,
-        drill_id: str,
-        drill_type: str,
-        status: str,
-        findings: dict,
-        duration_seconds: Optional[int] = None,
-    ) -> None:
-        import json as _json
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO security_drill_results
-                   (drill_id, drill_type, status, duration_seconds, findings_json, executed_at)
-                   VALUES (?, ?, ?, ?, ?, ?)""",
-                (drill_id, drill_type, status, duration_seconds,
-                 _json.dumps(findings), time.time()),
-            )
-    def get_drill_results_in_window(
-        self, window_start: float, window_end: float
-    ) -> list[dict]:
-        with self._conn() as conn:
-            rows = conn.execute(
-                """SELECT * FROM security_drill_results
-                   WHERE executed_at >= ? AND executed_at <= ?
-                   ORDER BY executed_at ASC""",
-                (window_start, window_end),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def get_open_security_events_by_severity(
-        self, severities: list, limit: int = 10
-    ) -> list[dict]:
-        placeholders = ",".join("?" * len(severities))
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    f"SELECT * FROM security_events WHERE severity IN ({placeholders}) ORDER BY created_at DESC LIMIT ?",
-                    (*severities, limit),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
-    def count_security_events_since(self, event_type: str, since: float) -> int:
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT COUNT(*) FROM security_events WHERE event_type=? AND created_at >= ?",
-                    (event_type, since),
-                ).fetchone()
-                return row[0] if row else 0
-            except Exception:
-                return 0
     def rate_limit_check_and_increment(
         self,
         bucket_key: str,
@@ -2132,32 +1397,6 @@ class SecurityStoreMixin(object):
                 return conn.execute("SELECT changes()").fetchone()[0]
             except Exception:
                 return 0
-    def save_receipt(
-        self,
-        message_id: str,
-        receiver_webid: str,
-        delivered_at: str | None = None,
-        read_at: str | None = None,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO message_receipts (message_id, receiver_webid, delivered_at, read_at)
-                   VALUES (?, ?, ?, ?)
-                   ON CONFLICT(message_id, receiver_webid) DO UPDATE SET
-                     delivered_at = COALESCE(excluded.delivered_at, message_receipts.delivered_at),
-                     read_at = COALESCE(excluded.read_at, message_receipts.read_at)""",
-                (message_id, receiver_webid, delivered_at, read_at),
-            )
-    def get_receipts(self, message_id: str) -> list[dict]:
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    "SELECT * FROM message_receipts WHERE message_id=?",
-                    (message_id,),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
     def record_operation_result(
         self,
         op_id: str,
@@ -2185,57 +1424,6 @@ class SecurityStoreMixin(object):
                 return dict(row) if row else None
             except Exception:
                 return None
-    def record_recovery_attempt(
-        self,
-        thread_id: str,
-        session_id: str | None,
-        actor_webid: str,
-        attempt_no: int,
-        status: str = "pending",
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """INSERT OR IGNORE INTO dm_session_recovery_attempts
-                       (thread_id, session_id, actor_webid, attempt_no, status,
-                        created_at, updated_at)
-                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                    (thread_id, session_id, actor_webid, attempt_no, status, now, now),
-                )
-            except Exception:
-                pass
-    def update_recovery_attempt(
-        self,
-        thread_id: str,
-        actor_webid: str,
-        attempt_no: int,
-        status: str,
-    ) -> None:
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """UPDATE dm_session_recovery_attempts
-                       SET status=?, updated_at=?
-                       WHERE thread_id=? AND actor_webid=? AND attempt_no=?""",
-                    (status, time.time(), thread_id, actor_webid, attempt_no),
-                )
-            except Exception:
-                pass
-    def get_recovery_attempts(
-        self, thread_id: str, actor_webid: str
-    ) -> list[dict]:
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    """SELECT * FROM dm_session_recovery_attempts
-                       WHERE thread_id=? AND actor_webid=?
-                       ORDER BY attempt_no ASC""",
-                    (thread_id, actor_webid),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []
     def prune_expired_idempotency_ops(self, retention_hours: int = 72) -> int:
         """Delete idempotency_ops records older than retention_hours. Returns count."""
         cutoff = time.time() - retention_hours * 3600
@@ -2247,17 +1435,3 @@ class SecurityStoreMixin(object):
                 return conn.execute("SELECT changes()").fetchone()[0]
             except Exception:
                 return 0
-    def get_next_seq(self, thread_id: str) -> int:
-        """Atomically increment and return the next sequence number for a thread."""
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO room_seq_counters (thread_id, next_seq)
-                   VALUES (?, 1)
-                   ON CONFLICT(thread_id) DO UPDATE SET next_seq = next_seq + 1""",
-                (thread_id,),
-            )
-            row = conn.execute(
-                "SELECT next_seq FROM room_seq_counters WHERE thread_id=?",
-                (thread_id,),
-            ).fetchone()
-            return row["next_seq"] if row else 1

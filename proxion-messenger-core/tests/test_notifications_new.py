@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from proxion_messenger_core.notifications import (
-    NotificationRecord, notify, get_notifications, mark_notification_read, clear_notifications
+    notify, get_notifications, mark_notification_read, clear_notifications
 )
 
 

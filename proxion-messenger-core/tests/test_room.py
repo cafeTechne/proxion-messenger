@@ -4,7 +4,7 @@ import pytest
 import json
 import uuid
 from datetime import datetime, timezone
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 from proxion_messenger_core.room import (
     RoomConfig, RoomMembership,

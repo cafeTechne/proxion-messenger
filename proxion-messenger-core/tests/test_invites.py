@@ -8,7 +8,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from proxion_messenger_core.invites import (
-    InviteRecord, create_invite, get_invite, use_invite, revoke_invite, list_invites
+    create_invite, get_invite, use_invite, revoke_invite, list_invites
 )
 
 

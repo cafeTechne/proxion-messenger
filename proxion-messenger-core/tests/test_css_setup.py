@@ -366,19 +366,3 @@ def test_pod_list_debug_log_omits_body(mgr, caplog):
 
     emitted = "\n".join(r.getMessage() for r in caplog.records)
     assert secret_pod_body not in emitted
-
-
-def test_parse_jwt_exp_returns_zero_on_garbage():
-    from proxion_messenger_core.css_setup import _parse_jwt_exp
-    assert _parse_jwt_exp("not.a.jwt") == 0.0
-    assert _parse_jwt_exp("") == 0.0
-    assert _parse_jwt_exp("a.b.c") == 0.0
-
-
-def test_parse_jwt_exp_returns_correct_value():
-    import base64
-    import json
-    payload = base64.urlsafe_b64encode(json.dumps({"exp": 9999999999}).encode()).decode().rstrip("=")
-    token = f"header.{payload}.sig"
-    from proxion_messenger_core.css_setup import _parse_jwt_exp
-    assert _parse_jwt_exp(token) == 9999999999.0

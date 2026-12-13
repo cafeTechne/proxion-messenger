@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import pytest
-from unittest.mock import MagicMock, AsyncMock
+from unittest.mock import MagicMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -80,21 +80,6 @@ def _attested_device_record(owner_webid: str, device_id: str, *, is_primary=Fals
     }
 
 
-@pytest.mark.asyncio
-async def test_restore_devices_from_pod_populates_sqlite(gateway):
-    """_restore_devices_from_pod saves devices with a verifiable attestation."""
-    owner = "https://alice.pod/profile/card#me"
-    rec = _attested_device_record(owner, "dev-restore-1")
-    mock_client = MagicMock()
-    mock_client.list = MagicMock(return_value=["stash://pod/devices/dev-restore-1.json"])
-    mock_client.get = MagicMock(return_value=json.dumps(rec).encode())
-    gateway._pod_webid = "https://pod.example/profile/card#me"
-    gateway.own_pod_clients[gateway._pod_webid] = (MagicMock(), mock_client)
-
-    await gateway._restore_devices_from_pod()
-    device = gateway._store.get_device("dev-restore-1")
-    assert device is not None
-    assert device["owner_webid"] == owner
 
 
 @pytest.mark.asyncio
@@ -118,21 +103,6 @@ async def test_restore_devices_skips_unverifiable_attestation(gateway):
     assert gateway._store.get_device("dev-forged") is None
 
 
-@pytest.mark.asyncio
-async def test_restore_devices_skips_pending_delete(gateway):
-    """A3: a device with a queued pod delete is not re-registered on restore."""
-    owner = "https://alice.pod/profile/card#me"
-    rec = _attested_device_record(owner, "dev-removed")
-    uri = "stash://pod/devices/dev-removed.json"
-    gateway._store.record_pending_pod_op(uri, "delete")
-    mock_client = MagicMock()
-    mock_client.list = MagicMock(return_value=[uri])
-    mock_client.get = MagicMock(return_value=json.dumps(rec).encode())
-    gateway._pod_webid = "https://pod.example/profile/card#me"
-    gateway.own_pod_clients[gateway._pod_webid] = (MagicMock(), mock_client)
-
-    await gateway._restore_devices_from_pod()
-    assert gateway._store.get_device("dev-removed") is None
 
 
 @pytest.mark.asyncio

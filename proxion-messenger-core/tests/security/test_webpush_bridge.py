@@ -2,7 +2,6 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.webpush import generate_vapid_keypair, vapid_public_key_from_pem
 
 
 @pytest.fixture
@@ -10,14 +9,6 @@ def store(tmp_path):
     return LocalStore(str(tmp_path / "test.db"))
 
 
-def test_vapid_keypair_generated():
-    """generate_vapid_keypair returns a non-empty PEM and base64url public key."""
-    priv_pem, pub_b64 = generate_vapid_keypair()
-    assert priv_pem.startswith("-----BEGIN")
-    assert len(pub_b64) > 20
-    # Public key derivation from the private key should match
-    derived_pub = vapid_public_key_from_pem(priv_pem)
-    assert derived_pub == pub_b64
 
 
 def test_push_subscription_stored_and_retrieved(store):

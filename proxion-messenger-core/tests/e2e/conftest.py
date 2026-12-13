@@ -5,7 +5,7 @@ import pytest
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.readstate import ReadState
-from .helpers import WsSession, connect_and_register
+from .helpers import connect_and_register
 
 
 @pytest.fixture(scope="session")

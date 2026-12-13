@@ -1,7 +1,6 @@
 """Tests for R7 HTTPS enforcement on federation endpoints."""
 import asyncio
 import json
-import os
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
 

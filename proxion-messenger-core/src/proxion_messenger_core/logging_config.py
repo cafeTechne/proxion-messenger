@@ -5,8 +5,6 @@ import contextvars
 import json
 import logging
 import logging.handlers
-import os
-import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Optional
@@ -15,12 +13,6 @@ from . import log_privacy
 
 # Per-request ID context variable
 REQUEST_ID: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="")
-
-
-def new_request_id() -> str:
-    rid = uuid.uuid4().hex[:8]
-    REQUEST_ID.set(rid)
-    return rid
 
 
 class _JsonFormatter(log_privacy.RedactingFormatter):

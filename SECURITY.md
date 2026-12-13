@@ -27,6 +27,7 @@ security backports.
 
 ## Design documentation
 
-The threat model and security baseline live in
-[`docs/security/`](docs/security/); start with
-`definition_of_secure_enough.md` and `control_baseline_v1.md`.
+The security model is in [`docs/SECURITY-MODEL.md`](docs/SECURITY-MODEL.md), the
+end-to-end encryption design and threat model in
+[`docs/E2E_ENCRYPTION.md`](docs/E2E_ENCRYPTION.md), and every cryptographic
+primitive in [`docs/CRYPTO_INVENTORY.md`](docs/CRYPTO_INVENTORY.md).

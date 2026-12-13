@@ -3,7 +3,7 @@ import json
 import logging
 from typing import Callable, Awaitable, Optional
 
-from .solid_client import SolidClient, SolidError
+from .solid_client import SolidClient
 
 logger = logging.getLogger(__name__)
 
@@ -89,7 +89,7 @@ from typing import TYPE_CHECKING
 import uuid
 
 if TYPE_CHECKING:
-    from .stash import StashClient
+    pass
 
 
 @dataclass

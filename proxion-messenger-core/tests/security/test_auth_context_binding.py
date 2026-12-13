@@ -2,13 +2,12 @@
 import asyncio
 import json
 import pytest
-from unittest.mock import MagicMock, AsyncMock, patch
+from unittest.mock import MagicMock, AsyncMock
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
 @pytest.fixture
 def gateway(tmp_path):
-    import os
     from proxion_messenger_core.persist import AgentState
     from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
     agent = AgentState.generate()
@@ -35,7 +34,6 @@ def run(coro):
 
 class TestAuthContextBinding:
     def test_auth_challenge_stores_ctx(self, monkeypatch, gateway):
-        import os
         monkeypatch.setenv("PROXION_REQUIRE_AUTH", "1")
         ws = make_ws()
         gateway._session_meta[ws] = {"ip_addr": "1.2.3.4", "user_agent_hash": "abc"}
@@ -54,7 +52,7 @@ class TestAuthContextBinding:
 
     def test_auth_response_accepted_on_matching_context(self, gateway):
         """Auth succeeds when IP/UA hash matches stored context."""
-        import os, time, base64, hashlib
+        import time, base64, hashlib
         key = Ed25519PrivateKey.generate()
         pub = key.public_key()
         pub_bytes = pub.public_bytes_raw()
@@ -82,7 +80,7 @@ class TestAuthContextBinding:
 
     def test_auth_response_rejected_on_context_mismatch(self, gateway):
         """Auth fails with context_mismatch when IP differs."""
-        import os, time, base64, hashlib
+        import time, hashlib
         ip_at_challenge = "1.2.3.4"
         ip_at_response = "9.9.9.9"  # different
         nonce = "testnonce123"

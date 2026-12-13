@@ -48,12 +48,6 @@ def set_audit_fn(fn) -> None:
     _audit_fn = fn
 
 
-def clear_audit_fn() -> None:
-    """Remove the registered audit callback."""
-    global _audit_fn
-    _audit_fn = None
-
-
 class NetworkError(Exception):
     """Raised when a safe network request is blocked or fails."""
 
@@ -324,39 +318,6 @@ async def async_safe_get(
         raise
     except Exception as exc:
         raise NetworkError(f"GET {url} failed: {exc}") from exc
-
-
-async def async_safe_head(
-    url: str,
-    *,
-    timeout: float = _DEFAULT_TIMEOUT,
-    headers: Optional[dict] = None,
-) -> Optional[dict]:
-    """Async HEAD with SSRF protection.
-
-    Returns the response headers dict on success, ``None`` if blocked or failed.
-    """
-    if not _HTTPX_AVAILABLE:
-        return None
-
-    resolved_ip = await _async_resolve_safe_ip(url, timeout)
-    if resolved_ip is None:
-        if _audit_fn:
-            try:
-                _audit_fn("ssrf_blocked", "warning", url)
-            except Exception:
-                pass
-        return None
-
-    pinned_url, extra_headers = _pin_url(url, resolved_ip)
-    req_headers = _request_headers(headers, extra_headers)
-
-    try:
-        async with httpx.AsyncClient(timeout=timeout, verify=_make_tls_context(), trust_env=False) as client:
-            resp = await client.head(pinned_url, headers=req_headers, extensions=_tls_extensions(url))
-            return dict(resp.headers)
-    except Exception:
-        return None
 
 
 def safe_post(

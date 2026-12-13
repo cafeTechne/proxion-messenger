@@ -8,7 +8,6 @@ _relay_room_emoji → signed envelope → HTTP POST /relay → member gateway (B
 verifies and applies it.
 """
 import asyncio
-import json
 import time
 
 import pytest
@@ -22,8 +21,6 @@ from gwharness import free_port as _free_port
 
 
 def _start_gateway(agent, ws_port: int, http_port: int, db_path: str):
-    import asyncio as _asyncio
-    import websockets as _ws
     from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
     from proxion_messenger_core.readstate import ReadState
 

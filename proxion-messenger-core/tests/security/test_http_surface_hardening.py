@@ -10,7 +10,6 @@ from __future__ import annotations
 import http.client
 import json
 
-import pytest
 
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
@@ -131,23 +130,8 @@ def test_profile_social_fields_served_on_loopback_dev(tmp_path):
 
 # ── F10: /metrics, /health, /connectivity ─────────────────────────────────────
 
-def test_metrics_denied_to_anonymous_when_auth_enforced(tmp_path):
-    ws_port, http_port = free_port(), free_port()
-    gw = _make_gateway(tmp_path, ws_port, http_port)
-    gw._force_auth = True
-    start_gateway(gw, ws_port, http_port)
-    status, body = _get(http_port, "/metrics", origin=_UNTRUSTED_ORIGIN)
-    assert status == 403
-    assert b"proxion_" not in body
 
 
-def test_metrics_served_on_loopback_dev(tmp_path):
-    ws_port, http_port = free_port(), free_port()
-    gw = _make_gateway(tmp_path, ws_port, http_port)
-    start_gateway(gw, ws_port, http_port)
-    status, body = _get(http_port, "/metrics", origin=_UNTRUSTED_ORIGIN)
-    assert status == 200
-    assert b"proxion_ws_connections_current" in body
 
 
 def test_health_minimal_for_anonymous_full_on_loopback(tmp_path):

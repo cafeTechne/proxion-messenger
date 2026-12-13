@@ -43,7 +43,6 @@ from cryptography.hazmat.primitives.serialization import (
     PublicFormat,
 )
 
-from .errors import CipherError
 from .tokens import Token
 
 

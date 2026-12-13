@@ -83,7 +83,7 @@ async def test_pod_health_check_returns_true_on_2xx():
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
-    with patch("proxion_messenger_core.gateway.httpx.AsyncClient", return_value=mock_client):
+    with patch("proxion_messenger_core._gateway_pod.httpx.AsyncClient", return_value=mock_client):
         result = await gw._pod_health_check()
 
     assert result is True
@@ -101,7 +101,7 @@ async def test_pod_health_check_returns_false_on_5xx():
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
-    with patch("proxion_messenger_core.gateway.httpx.AsyncClient", return_value=mock_client):
+    with patch("proxion_messenger_core._gateway_pod.httpx.AsyncClient", return_value=mock_client):
         result = await gw._pod_health_check()
 
     assert result is False
@@ -118,7 +118,7 @@ async def test_pod_health_check_returns_false_on_connect_error():
     mock_client.__aenter__ = AsyncMock(return_value=mock_client)
     mock_client.__aexit__ = AsyncMock(return_value=False)
 
-    with patch("proxion_messenger_core.gateway.httpx.AsyncClient", return_value=mock_client):
+    with patch("proxion_messenger_core._gateway_pod.httpx.AsyncClient", return_value=mock_client):
         result = await gw._pod_health_check()
 
     assert result is False

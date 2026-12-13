@@ -4,7 +4,6 @@ import json
 import pytest
 from unittest.mock import MagicMock, patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from proxion_messenger_core.dpop import make_dpop_proof, _extract_dpop_nonce
 

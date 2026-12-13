@@ -8,7 +8,6 @@ import sqlite3
 import pytest
 
 from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.attachment_crypto import encrypt_attachment, attachment_key_payload
 
 
 @pytest.fixture
@@ -38,20 +37,3 @@ def test_onboarding_and_contact_bootstrap_flow(store):
     store.upsert_contact("did:web:bob.example", "Bob", source="invite")
     contacts = store.get_all_contacts()
     assert any(c["webid"] == "did:web:bob.example" for c in contacts)
-
-
-def test_dm_online_offline_catchup_flow(store):
-    """DM catchup: messages saved during offline period are retrievable by seq."""
-    thread_id = "thread-alice-bob"
-    _insert_message_with_seq(store, thread_id, "msg-1", "hello", seq=1)
-    _insert_message_with_seq(store, thread_id, "msg-2", "world", seq=2)
-    _insert_message_with_seq(store, thread_id, "msg-3", "catch up", seq=3)
-
-    missed = store.get_messages_since_seq(thread_id, since_seq=1, limit=10)
-    assert len(missed) == 2
-    assert all(m["seq"] > 1 for m in missed)
-
-    store.set_catchup_watermark("did:web:bob.example", "device-bob", thread_id, last_seq=3)
-    wm = store.get_catchup_watermark("did:web:bob.example", "device-bob", thread_id)
-    assert wm == 3
-

@@ -109,14 +109,13 @@ export const UNPACED_CMDS = new Set([
     'ice_candidate', 'voice_invite', 'voice_answer', 'voice_hangup',
     // command_validation.SNAPSHOT_READ_COMMANDS
     'get_rooms', 'get_dms', 'get_local_history', 'get_room_members', 'get_message',
-    'get_pins', 'get_receipts', 'get_message_readers', 'get_room_bans',
+    'get_pins', 'get_message_readers', 'get_room_bans',
     'get_room_roles', 'list_room_emoji', 'get_disappear_timer', 'list_scheduled',
-    'get_notifications', 'get_identity', 'get_connect_id', 'get_my_address',
+    'get_identity', 'get_my_address',
     'get_gateway_webid', 'get_inbox_webhook', 'get_relationships',
-    'list_friend_requests', 'list_blocks', 'get_contact_verification',
-    'list_verified_contacts', 'get_presence', 'get_all_presence',
+    'list_friend_requests', 'list_blocks',
     'get_voice_channel_state', 'pod_status', 'list_sessions', 'get_account_sync',
-    'list_webhooks', 'list_devices', 'get_peer_devices', 'get_peer_device_keys',
+    'list_webhooks', 'list_devices', 'get_peer_device_keys',
     'update_last_read',
 ]);
 // Paced frames allowed in any 10 s window: under the gateway's 60, with room

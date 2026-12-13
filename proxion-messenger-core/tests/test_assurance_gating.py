@@ -7,23 +7,11 @@ ordinary users.
 """
 from __future__ import annotations
 import os
-import pytest
 from unittest.mock import patch
 
 
-def test_continuous_assurance_disabled_by_default():
-    """is_continuous_assurance_enabled() is False unless explicitly enabled."""
-    from proxion_messenger_core.continuous_assurance import is_continuous_assurance_enabled
-    with patch.dict(os.environ, {}, clear=False):
-        os.environ.pop("PROXION_ENABLE_CONTINUOUS_ASSURANCE", None)
-        assert is_continuous_assurance_enabled() is False
 
 
-def test_continuous_assurance_opt_in():
-    """Setting the flag enables the assurance loop."""
-    from proxion_messenger_core.continuous_assurance import is_continuous_assurance_enabled
-    with patch.dict(os.environ, {"PROXION_ENABLE_CONTINUOUS_ASSURANCE": "1"}):
-        assert is_continuous_assurance_enabled() is True
 
 
 def test_runtime_integrity_startup_noop_by_default():

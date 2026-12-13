@@ -187,15 +187,6 @@ def test_expire_no_ttl_removes_nothing(pub_bytes):
 # mailbox_count
 # ---------------------------------------------------------------------------
 
-def test_mailbox_count(pub_bytes):
-    s = MemoryStore()
-    k2 = X25519PrivateKey.generate().public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-    assert s.mailbox_count() == 0
-    s.put(mailbox_id_for(pub_bytes), seal(b"a", pub_bytes))
-    s.put(mailbox_id_for(k2), seal(b"b", k2))
-    assert s.mailbox_count() == 2
-    s.take_all(mailbox_id_for(pub_bytes))
-    assert s.mailbox_count() == 1
 
 
 def test_max_mailboxes_quota():

@@ -9,7 +9,6 @@ consent before writing one:
 - C3: /invite/accept must reject an acceptor whose DID is not the invited target.
 """
 import json
-import asyncio
 import time
 import pytest
 from unittest.mock import AsyncMock, patch

@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from .stash import StashClient
+    pass
 
 
 # Serializes the read-check-increment-write cycle in use_invite so two

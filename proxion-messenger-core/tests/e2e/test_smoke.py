@@ -222,7 +222,6 @@ async def test_multiple_messages_in_thread(alice_session, bob_session):
 @pytest.mark.asyncio
 async def test_resolve_did(alice_session):
     """Resolve a DID and get the corresponding webid."""
-    from proxion_messenger_core.didkey import agent_did
 
     alice_did = alice_session.did
 

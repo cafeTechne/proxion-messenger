@@ -1,5 +1,4 @@
 """Tests for dry-run mode on /restore and /import (Round 6)."""
-import pytest
 import json
 
 

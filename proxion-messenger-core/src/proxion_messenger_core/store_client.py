@@ -29,7 +29,6 @@ through to the underlying ``httpx.Client``.
 
 from __future__ import annotations
 
-import time
 from typing import List, Optional, Set
 
 from .sealed import SealedEnvelope

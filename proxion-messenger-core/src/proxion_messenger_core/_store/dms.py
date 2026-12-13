@@ -9,10 +9,7 @@ from __future__ import annotations
 import json
 import hashlib
 import logging
-import sqlite3
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -249,13 +246,6 @@ class DmStoreMixin(object):
             ).fetchone()
         return row is not None
 
-    def get_muted_keys(self, owner_webid: str) -> list[str]:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT mute_key FROM thread_mutes WHERE owner_webid = ?", (owner_webid,)
-            ).fetchall()
-        return [r[0] for r in rows]
-
     # ── Per-owner blocklist (send-path isolation) ──
     def set_block(self, owner_webid: str, blocked_webid: str, blocked: bool) -> None:
         """Record/clear that owner_webid blocks blocked_webid."""
@@ -363,89 +353,6 @@ class DmStoreMixin(object):
                    VALUES (?, ?, ?, ?)""",
                 (thread_id, last_seq_num, last_prev_hash, checked_at),
             )
-    def create_compromise_recovery_session(
-        self,
-        session_id: str,
-        reason: str,
-        initiated_by: str,
-        steps: list,
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO compromise_recovery_sessions
-                   (session_id, status, reason, initiated_by, created_at, updated_at)
-                   VALUES (?, 'active', ?, ?, ?, ?)""",
-                (session_id, reason, initiated_by, now, now),
-            )
-            for step in steps:
-                conn.execute(
-                    """INSERT OR IGNORE INTO compromise_recovery_steps
-                       (session_id, step_name, step_status, updated_at)
-                       VALUES (?, ?, 'pending', ?)""",
-                    (session_id, step, now),
-                )
-    def get_compromise_recovery_session(self, session_id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM compromise_recovery_sessions WHERE session_id = ?", (session_id,)
-            ).fetchone()
-            if row is None:
-                return None
-            session = dict(row)
-            steps = conn.execute(
-                "SELECT * FROM compromise_recovery_steps WHERE session_id = ? ORDER BY rowid",
-                (session_id,),
-            ).fetchall()
-            session["steps"] = [dict(s) for s in steps]
-            return session
-    def list_compromise_recovery_sessions(self, status: Optional[str] = None, limit: int = 50) -> list:
-        with self._conn() as conn:
-            if status:
-                rows = conn.execute(
-                    "SELECT * FROM compromise_recovery_sessions WHERE status = ? ORDER BY updated_at DESC LIMIT ?",
-                    (status, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM compromise_recovery_sessions ORDER BY updated_at DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
-            return [dict(r) for r in rows]
-    def upsert_thread_participant_binding(self, thread_id: str, webid: str, binding_source: str) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO thread_participant_bindings
-                   (thread_id, webid, binding_source, updated_at)
-                   VALUES (?, ?, ?, ?)""",
-                (thread_id, webid, binding_source, now),
-            )
-    def get_thread_participants(self, thread_id: str) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT webid FROM thread_participant_bindings WHERE thread_id = ?", (thread_id,)
-            ).fetchall()
-            return [r[0] for r in rows]
-    def is_thread_participant_binding(self, thread_id: str, webid: str) -> bool:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT 1 FROM thread_participant_bindings WHERE thread_id = ? AND webid = ? LIMIT 1",
-                (thread_id, webid),
-            ).fetchone()
-            return row is not None
-    def list_dm_thread_ids(self, owner_webid: str) -> list[str]:
-        """Return distinct DM thread_ids for messages owned by owner_webid."""
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    """SELECT DISTINCT thread_id FROM messages
-                       WHERE thread_type='dm' AND from_webid=?""",
-                    (owner_webid,),
-                ).fetchall()
-                return [r["thread_id"] for r in rows]
-            except Exception:
-                return []
     def record_dm_delivery(
         self, message_id: str, to_webid: str, to_device_id: str
     ) -> None:
@@ -486,13 +393,3 @@ class DmStoreMixin(object):
                     )
             except Exception:
                 pass
-    def get_dm_deliveries(self, message_id: str) -> list[dict]:
-        with self._conn() as conn:
-            try:
-                rows = conn.execute(
-                    "SELECT * FROM dm_device_deliveries WHERE message_id=?",
-                    (message_id,),
-                ).fetchall()
-                return [dict(r) for r in rows]
-            except Exception:
-                return []

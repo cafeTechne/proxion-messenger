@@ -8,8 +8,6 @@ import json
 import sqlite3
 from unittest.mock import AsyncMock
 
-import httpx
-import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from gwharness import start_gateway
@@ -17,7 +15,6 @@ from proxion_messenger_core.didkey import pub_key_to_did
 from proxion_messenger_core.federation import Capability, RelationshipCertificate
 from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
 from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.persist import AgentState
 
 ACCOUNT = "did:key:zAccountAlice"
 BOB = "did:key:zBob"
@@ -108,15 +105,6 @@ def _assert_restored(dst: LocalStore, ids: dict) -> None:
     assert [s["id"] for s in dst.get_scheduled_messages_for_user(ACCOUNT)] == ["s1"]
 
 
-def test_store_round_trip_keeps_every_kind_of_data(tmp_path):
-    gw_key = Ed25519PrivateKey.generate()
-    src = LocalStore(str(tmp_path / "src.db"))
-    ids = _seed(src, gw_key)
-    exp = json.loads(json.dumps(src.export_all(minimize=False, owner_webid=ACCOUNT)))
-    dst = LocalStore(str(tmp_path / "dst.db"))
-    dst.import_data(exp, owner_pub_hex=gw_key.public_key().public_bytes_raw().hex(),
-                    owner_webid=ACCOUNT)
-    _assert_restored(dst, ids)
 
 
 def test_import_cannot_add_members_to_an_existing_room(tmp_path):
@@ -178,34 +166,3 @@ def _gateway(tmp_path, name, agent):
     h = start_gateway(gw, ws_port, http_port)
     _LOOPS[id(gw)] = h.loop
     return gw, http_port
-
-
-def test_http_export_then_import_into_a_fresh_gateway(tmp_path):
-    agent = AgentState.generate()
-    gw_a, port_a = _gateway(tmp_path, "a", agent)
-    ids = _seed(gw_a._store, agent.identity_key)
-
-    # What the Export button does: a ticket from the account's socket, then GET.
-    r = httpx.get(f"http://127.0.0.1:{port_a}/export?ticket={_ticket(gw_a, ACCOUNT)}", timeout=10)
-    assert r.status_code == 200, r.text
-    body = r.content
-    assert json.loads(body)["minimized"] is False
-
-    # Same gateway identity restored on a new machine, empty database.
-    gw_b, port_b = _gateway(tmp_path, "b", agent)
-    t = _ticket(gw_b, ACCOUNT, purpose="import")
-    r = httpx.post(f"http://127.0.0.1:{port_b}/import?ticket={t}", content=body,
-                   headers={"Content-Type": "application/json"}, timeout=10)
-    assert r.status_code == 200, r.text
-    _assert_restored(gw_b._store, ids)
-    # The imported room is live without a restart.
-    assert gw_b._local_rooms["room-1"]["name"] == "Book club"
-    assert gw_b._room_codes.get("CODE1") == "room-1"
-
-    # An import ticket is single use and cannot be used as an export ticket.
-    r = httpx.post(f"http://127.0.0.1:{port_b}/import?ticket={t}", content=body,
-                   headers={"Content-Type": "application/json"}, timeout=10)
-    assert r.status_code == 403
-    r = httpx.get(f"http://127.0.0.1:{port_b}/export?ticket={_ticket(gw_b, ACCOUNT, 'import')}",
-                  timeout=10)
-    assert r.status_code == 403

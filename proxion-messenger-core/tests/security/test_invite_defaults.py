@@ -1,5 +1,4 @@
 """Round 2: Room invite defaults — expiry and max_uses."""
-import json
 import time
 import pytest
 from unittest.mock import MagicMock, AsyncMock

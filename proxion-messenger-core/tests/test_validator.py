@@ -4,7 +4,6 @@ import os
 from datetime import datetime, timedelta, timezone
 from dataclasses import replace
 
-import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -193,7 +192,7 @@ def test_custom_proof_verifier_deny():
 def _make_delegation_env():
     """Build alice → root cert → delegation cert → token setup."""
     from proxion_messenger_core.certtoken import delegate_cert, issue_from_certificate
-    from proxion_messenger_core.federation import Capability, RelationshipCertificate
+    from proxion_messenger_core.federation import Capability
     from proxion_messenger_core import run_local_handshake, MemoryStore
 
     alice_id = Ed25519PrivateKey.generate()
@@ -270,7 +269,7 @@ def test_validate_delegation_cert_subject_mismatch_denied():
 
 def test_validate_delegation_cert_scope_exceeded_denied():
     from proxion_messenger_core.pop import sign_challenge
-    from proxion_messenger_core.certtoken import delegate_cert, issue_from_certificate
+    from proxion_messenger_core.certtoken import issue_from_certificate
     from proxion_messenger_core.federation import Capability, RelationshipCertificate
     from proxion_messenger_core import run_local_handshake, MemoryStore
 

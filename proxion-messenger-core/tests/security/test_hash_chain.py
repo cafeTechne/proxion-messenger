@@ -1,10 +1,9 @@
 """Tests for Merkle hash chain integrity in messaging.py."""
 import hashlib
-import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core.messaging import Message, compose, check_hash_chain
+from proxion_messenger_core.messaging import Message, compose
 from proxion_messenger_core.federation import RelationshipCertificate
 
 
@@ -32,65 +31,6 @@ def _chained(cert, priv, prev: Message) -> Message:
 # check_hash_chain unit tests
 # ---------------------------------------------------------------------------
 
-class TestCheckHashChain:
-    def test_empty_list_no_breaks(self):
-        assert check_hash_chain([]) == []
-
-    def test_single_genesis_no_breaks(self):
-        cert, priv = _make_cert()
-        msgs = [_genesis(cert, priv)]
-        assert check_hash_chain(msgs) == []
-
-    def test_valid_chain_no_breaks(self):
-        cert, priv = _make_cert()
-        m0 = _genesis(cert, priv)
-        m1 = _chained(cert, priv, m0)
-        m2 = _chained(cert, priv, m1)
-        assert check_hash_chain([m0, m1, m2]) == []
-
-    def test_tampered_prev_hash_detected(self):
-        cert, priv = _make_cert()
-        m0 = _genesis(cert, priv)
-        m1 = _chained(cert, priv, m0)
-        # Manually corrupt m1's prev_hash
-        import dataclasses
-        m1_bad = dataclasses.replace(m1, prev_hash="deadbeef" * 8)
-        breaks = check_hash_chain([m0, m1_bad])
-        assert 1 in breaks
-
-    def test_missing_middle_message_detected(self):
-        cert, priv = _make_cert()
-        m0 = _genesis(cert, priv)
-        m1 = _chained(cert, priv, m0)
-        m2 = _chained(cert, priv, m1)
-        # Skip m1 — m2 now chains to m1 which is absent
-        breaks = check_hash_chain([m0, m2])
-        assert 1 in breaks
-
-    def test_all_genesis_no_breaks(self):
-        # Multiple messages with prev_hash="" treated as independent genesis blocks
-        cert, priv = _make_cert()
-        msgs = [_genesis(cert, priv) for _ in range(5)]
-        assert check_hash_chain(msgs) == []
-
-    def test_chain_after_legacy_genesis_valid(self):
-        cert, priv = _make_cert()
-        legacy = _genesis(cert, priv)  # prev_hash=""
-        chained = _chained(cert, priv, legacy)
-        assert check_hash_chain([legacy, chained]) == []
-
-    def test_multiple_breaks_reported(self):
-        cert, priv = _make_cert()
-        m0 = _genesis(cert, priv)
-        m1 = _chained(cert, priv, m0)
-        m2 = _chained(cert, priv, m1)
-        m3 = _chained(cert, priv, m2)
-        import dataclasses
-        m1_bad = dataclasses.replace(m1, prev_hash="aaa" * 21 + "a")
-        m3_bad = dataclasses.replace(m3, prev_hash="bbb" * 21 + "b")
-        breaks = check_hash_chain([m0, m1_bad, m2, m3_bad])
-        assert 1 in breaks
-        assert 3 in breaks
 
 
 # ---------------------------------------------------------------------------
@@ -156,7 +96,7 @@ class TestLegacySignatureVerification:
         cert, priv = _make_cert()
         pub_bytes = priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         # Simulate a pre-Round-14 message: canonical_bytes WITHOUT prev_hash
-        import json, secrets, dataclasses
+        import json, secrets
         raw_payload = {
             "message_id": secrets.token_urlsafe(16),
             "cert_id": cert.certificate_id,

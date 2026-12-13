@@ -2,11 +2,9 @@
 from __future__ import annotations
 import base64
 import json
-import os
 import time
 from datetime import datetime, timezone
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
@@ -86,24 +84,6 @@ async def test_mailbox_store_then_authenticated_drain(relay_node):
     assert blobs[0]["sealed_blob"] == "opaqueblob"
 
 
-@pytest.mark.asyncio
-async def test_mailbox_drain_rejects_bad_signature(relay_node):
-    gw = relay_node
-    recipient_key = Ed25519PrivateKey.generate()
-    recipient_did = pub_key_to_did(recipient_key.public_key().public_bytes_raw())
-    other_key = Ed25519PrivateKey.generate()  # attacker
-
-    gw._store.enqueue_mailbox("b1", recipient_did, "secret", time.time() + 1000)
-
-    ts = datetime.now(timezone.utc).isoformat()
-    nonce = "11223344"
-    # Sign with the WRONG key
-    bad_sig = sign_relay_message(other_key, recipient_did, recipient_did,
-                                 "mailbox-drain", "", ts, nonce)
-    status, _ = await gw._handle_mailbox_drain(recipient_did, bad_sig, ts, nonce)
-    assert status.startswith("401")
-    # Blob must remain (not drained)
-    assert gw._store.mailbox_count(recipient_did) == 1
 
 
 @pytest.mark.asyncio

@@ -1,6 +1,5 @@
 """R9: Signed config startup verification tests."""
 import json
-import os
 import pytest
 
 from proxion_messenger_core.config_verify import (
@@ -22,7 +21,6 @@ def _generate_keypair():
 
 def _sign_config(priv_bytes: bytes, config_bytes: bytes) -> str:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PrivateFormat, NoEncryption
     priv = Ed25519PrivateKey.from_private_bytes(priv_bytes)
     sig = priv.sign(config_bytes)
     return sig.hex()

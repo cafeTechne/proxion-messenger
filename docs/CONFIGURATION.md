@@ -32,7 +32,6 @@ names the file to check when in doubt.
 | `PROXION_WEB_DIR` | bundled `web/` | Directory served as the web UI | `run_gateway.py` |
 | `PROXION_LOG_LEVEL` | `INFO` | Python log level | `run_gateway.py` |
 | `PROXION_LOG_FORMAT` | `text` | `json` for structured logs | `run_gateway.py` |
-| `PROXION_AUDIT_RETENTION_DAYS` | `90` | Audit log retention | `gateway.py` |
 | `PROXION_LOG_IDENTIFIERS` | unset | Set to `1` to keep URLs, WebIDs, DIDs and IP addresses in log lines (local debugging). By default each is replaced by a short tag that only matches within one gateway run | `log_privacy.py` |
 | `PROXION_STUN_PORT` | unset | UDP port for the gateway's STUN responder (RFC 5389 Binding only, rate limited per address). Set it on a gateway with a reachable UDP port so clients need no third-party STUN; tunnels and UPnP forward only HTTP | `stun_server.py` |
 | `PROXION_STUN_HOST` | `0.0.0.0` | Address the STUN responder binds | `_gateway_pod.py` |
@@ -56,7 +55,7 @@ names the file to check when in doubt.
 | Variable | Default | Meaning | Read in |
 |---|---|---|---|
 | `PROXION_REQUIRE_AUTH` | auto | `1` requires proof of key ownership on every WebSocket; `0` disables it. Unset: required unless bound to loopback, and always required while the app's tunnel is open | `gateway.py`, `_gateway_auth.py` |
-| `PROXION_ADMIN_API_TOKEN` | unset | Bearer token for `/backup`, `/restore`, `/export`, `/import`, `/contacts`, `/message-edits`, `/security-snapshot`. Required behind a reverse proxy ([SELF_HOSTING.md](SELF_HOSTING.md)) | `_gateway_http.py` |
+| `PROXION_ADMIN_API_TOKEN` | unset | Bearer token for `/backup`, `/restore`, `/export`, `/import`, `/contacts`, `/message-edits`. Required behind a reverse proxy ([SELF_HOSTING.md](SELF_HOSTING.md)) | `_gateway_http.py` |
 | `PROXION_API_TOKEN` | unset | Older name for the same token, used when `PROXION_ADMIN_API_TOKEN` is unset | `_gateway_http.py` |
 | `PROXION_AUTH_TIMEOUT_SECONDS` | `30` | Time a new socket has to complete registration | `gateway.py` |
 | `PROXION_SESSION_IDLE_TIMEOUT_S` | `86400` | Close sessions idle this long | `gateway.py` |
@@ -100,8 +99,6 @@ These back the controls described in [security/](security/).
 | `PROXION_REQUIRE_BUILD_PROVENANCE` | Require build provenance | `provenance_verify.py` |
 | `PROXION_POLICY_FILE`, `PROXION_REQUIRE_POLICY_HASH` | Load a security policy file, optionally pinned by hash | `security_policy.py` |
 | `PROXION_DRIFT_ESCALATION_MODE` | `off` (default), `restrictive` or `containment` on high spec drift | `security_policy.py` |
-| `PROXION_ENABLE_CONTINUOUS_ASSURANCE`, `PROXION_ASSURANCE_INTERVAL_S` | Periodic self-checks (default interval 300 s) | `continuous_assurance.py` |
-| `PROXION_ENABLE_INTEGRITY_CONSENSUS` | Cross-check integrity with peer gateways | `integrity_consensus.py` |
 | `PROXION_ALLOW_WEAK_PASSPHRASE` | Accept passphrases shorter than 12 characters | `persist.py` |
 
 ## Solid SDK migration (advanced)

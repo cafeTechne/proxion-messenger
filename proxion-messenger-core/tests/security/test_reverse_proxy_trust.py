@@ -64,7 +64,6 @@ _SENSITIVE = [
     b"POST /import HTTP/1.0\r\nContent-Type: application/json\r\nContent-Length: 0\r\n",
     b"GET /message-edits?message_id=m1 HTTP/1.0\r\n",
     b"GET /contacts HTTP/1.0\r\n",
-    b"GET /security-snapshot HTTP/1.0\r\n",
 ]
 
 
@@ -220,4 +219,3 @@ def test_async_header_adapter_is_not_called_by_synchronous_handshake_check():
     ws = types.SimpleNamespace(request=types.SimpleNamespace(headers=types.SimpleNamespace(get=getter)))
     assert _bare_gw()._ws_is_proxied(ws) is True
     getter.assert_not_called()
-

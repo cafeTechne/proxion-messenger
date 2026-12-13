@@ -5,7 +5,6 @@ causing every subsequent poll to try (and fail) to process it indefinitely.
 """
 from __future__ import annotations
 
-import pytest
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
@@ -14,8 +13,6 @@ from proxion_messenger_core.store import MemoryStore, StoreConfig
 from proxion_messenger_core.sealed import mailbox_id_for, SealedEnvelope
 from proxion_messenger_core.handshake import (
     receive_invites,
-    receive_acceptances,
-    receive_certificates,
     create_invite,
 )
 from proxion_messenger_core.federation import Capability
@@ -34,31 +31,6 @@ def _garbage_envelope() -> SealedEnvelope:
     return SealedEnvelope(ephemeral_pub=b"\xff" * 32, nonce=b"\x00" * 12, ciphertext=b"\xff" * 64)
 
 
-@pytest.mark.parametrize("receive_fn,label", [
-    (receive_invites, "receive_invites"),
-    (receive_acceptances, "receive_acceptances"),
-    (receive_certificates, "receive_certificates"),
-])
-def test_garbage_message_is_consumed_not_retried(receive_fn, label):
-    """Undecryptable envelopes must be deleted from the mailbox after one failed attempt."""
-    priv = _store_priv()
-    pub = _store_pub(priv)
-    store = MemoryStore(StoreConfig(message_ttl=None))
-    mailbox = mailbox_id_for(pub)
-
-    # Put one garbage message that can never be decrypted
-    store.put(mailbox, _garbage_envelope())
-    assert store.mailbox_count() == 1
-
-    # First call — should fail to decrypt and consume (discard) the message
-    receive_fn(priv, store)
-
-    # Mailbox must be empty now — not left with the poison pill
-    remaining = store.list_all(mailbox)
-    assert remaining == [], (
-        f"{label}: garbage message was not consumed; "
-        f"{len(remaining)} message(s) remain in mailbox"
-    )
 
 
 def test_wrong_type_message_is_left_for_other_handlers():

@@ -1,6 +1,5 @@
 """Round 8: Rate limiting tests — global, auth, and heavy command buckets."""
 import json
-import asyncio
 import pytest
 from unittest.mock import MagicMock, AsyncMock
 
@@ -66,7 +65,6 @@ def test_global_rate_limit_blocks_at_61():
 
 def test_global_rate_limit_resets_after_window():
     """After the 10s window expires, the counter resets."""
-    import time as _t
     agent = AgentState.generate()
     gw = ProxionGateway(
         agent=agent, dm_clients=[], room_memberships=[],

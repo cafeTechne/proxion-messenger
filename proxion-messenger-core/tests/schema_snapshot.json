@@ -1,19 +1,11 @@
 {
- "db_version": 76,
+ "db_version": 77,
  "indexes": {
-  "idx_audit_logs_event": "audit_logs(event_type, timestamp)",
-  "idx_audit_logs_ts": "audit_logs(timestamp)",
-  "idx_compromise_sessions_status": "compromise_recovery_sessions(status, updated_at)",
   "idx_contacts_owner": "contacts(owner_webid)",
-  "idx_credential_anomalies_created": "credential_anomalies(created_at)",
-  "idx_device_recovery_codes_owner": "device_recovery_codes(owner_webid, created_at)",
   "idx_device_registrations_owner": "device_registrations(owner_webid)",
   "idx_dm_device_deliveries_to": "dm_device_deliveries(to_webid, to_device_id, delivered_at)",
-  "idx_dm_session_recovery_attempts_thread": "dm_session_recovery_attempts(thread_id, updated_at)",
   "idx_dm_threads_owner_created": "dm_threads(owner_webid, created_at)",
   "idx_dm_threads_thread": "dm_threads(thread_id)",
-  "idx_dpop_seen_jti_seen_at": "dpop_seen_jti(seen_at)",
-  "idx_evidence_verification_records_time": "evidence_verification_records(verified_at)",
   "idx_federation_quarantine_created": "federation_quarantine(created_at)",
   "idx_idempotency_ops_actor": "idempotency_ops(actor_webid, actor_device_id, created_at)",
   "idx_identity_rollover_events_identity": "identity_rollover_events(identity, created_at)",
@@ -26,16 +18,9 @@
   "idx_messages_id_from_thread": "messages(message_id, from_webid, thread_id)",
   "idx_messages_thread_seq": "messages(thread_id, seq)",
   "idx_msg_thread_ts_recv": "messages(thread_id, timestamp, received_at)",
-  "idx_notification_fallback_events_origin": "notification_fallback_events(pod_origin, created_at)",
-  "idx_operation_budget_scopes_day": "operation_budget_scopes(day_key, op_type)",
-  "idx_peer_attestations_expires": "peer_attestations(expires_at)",
   "idx_peer_gateway_change_requests_peer": "peer_gateway_change_requests(peer_did, observed_at)",
-  "idx_peer_trust_disputes_peer": "peer_trust_disputes(peer_did, created_at)",
-  "idx_pending_admin_actions_exp": "pending_admin_actions(expires_at, confirmed, consumed)",
   "idx_pending_relays_status": "pending_relays(status, last_attempt_at)",
   "idx_pins_thread": "pins(thread_id)",
-  "idx_policy_change_log_time": "policy_change_log(changed_at)",
-  "idx_policy_tier_transitions_time": "policy_tier_transitions(created_at)",
   "idx_push_subscriptions_owner": "push_subscriptions(owner_webid)",
   "idx_rate_limit_buckets_updated": "rate_limit_buckets(updated_at)",
   "idx_reactions_room": "reactions(room_id)",
@@ -51,11 +36,8 @@
   "idx_room_join_attempts_v2_ip_ts": "room_join_attempts_v2(ip, attempted_at)",
   "idx_room_join_attempts_v2_room": "room_join_attempts_v2(room_hint, attempted_at)",
   "idx_room_members_webid": "room_members(webid)",
-  "idx_security_drill_results_time": "security_drill_results(executed_at)",
   "idx_security_events_created": "security_events(created_at)",
-  "idx_security_snapshot_chain_created": "security_snapshot_chain(created_at)",
   "idx_thread_integrity_checked_at": "thread_integrity_state(checked_at)",
-  "idx_thread_participant_bindings_webid": "thread_participant_bindings(webid, updated_at)",
   "idx_trust_revocations_subject": "trust_revocations(subject_type, subject_id, active, revoked_at)",
   "idx_webhook_delivery_logs_wh": "webhook_delivery_logs(webhook_id, created_at)",
   "idx_webhooks_thread_dir": "webhooks(thread_id, direction)",
@@ -64,7 +46,7 @@
   "native_media_sender_pending": "native_media(from_webid, queue_id)",
   "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
  },
- "schema_version": 76,
+ "schema_version": 77,
  "tables": {
   "account_sync": [
    "owner_webid TEXT NOT NULL PK",
@@ -72,28 +54,10 @@
    "value TEXT NOT NULL",
    "updated_at REAL NOT NULL"
   ],
-  "audit_logs": [
-   "id TEXT PK",
-   "event_type TEXT NOT NULL",
-   "severity TEXT NOT NULL",
-   "webid TEXT",
-   "ip TEXT",
-   "metadata TEXT",
-   "timestamp REAL NOT NULL",
-   "prev_hash TEXT NOT NULL",
-   "entry_hash TEXT NOT NULL"
-  ],
   "blocks": [
    "owner_webid TEXT NOT NULL PK",
    "blocked_webid TEXT NOT NULL PK",
    "created_at INTEGER NOT NULL"
-  ],
-  "catchup_watermarks": [
-   "owner_webid TEXT NOT NULL PK",
-   "owner_device_id TEXT NOT NULL PK",
-   "thread_id TEXT NOT NULL PK",
-   "last_seq INTEGER NOT NULL",
-   "updated_at REAL NOT NULL"
   ],
   "committed_device_fanout": [
    "from_webid TEXT NOT NULL PK",
@@ -103,21 +67,6 @@
    "envelope_digest TEXT NOT NULL",
    "queue_id INTEGER NOT NULL",
    "committed_at REAL NOT NULL"
-  ],
-  "compromise_recovery_sessions": [
-   "session_id TEXT PK",
-   "status TEXT NOT NULL",
-   "reason TEXT NOT NULL",
-   "initiated_by TEXT NOT NULL",
-   "created_at REAL NOT NULL",
-   "updated_at REAL NOT NULL"
-  ],
-  "compromise_recovery_steps": [
-   "session_id TEXT NOT NULL PK",
-   "step_name TEXT NOT NULL PK",
-   "step_status TEXT NOT NULL",
-   "detail TEXT",
-   "updated_at REAL NOT NULL"
   ],
   "contact_verifications": [
    "peer_webid TEXT NOT NULL PK",
@@ -135,13 +84,6 @@
    "source TEXT NOT NULL",
    "last_seen_at TEXT NOT NULL"
   ],
-  "credential_anomalies": [
-   "id TEXT PK",
-   "anomaly_type TEXT NOT NULL",
-   "identity TEXT",
-   "detail TEXT",
-   "created_at REAL NOT NULL"
-  ],
   "device_e2e_keys": [
    "account_did TEXT NOT NULL PK",
    "device_id TEXT NOT NULL PK",
@@ -150,14 +92,6 @@
    "xwing_pub TEXT NOT NULL",
    "xwing_sig TEXT NOT NULL",
    "device_cert TEXT NOT NULL"
-  ],
-  "device_recovery_codes": [
-   "code_id TEXT PK",
-   "owner_webid TEXT NOT NULL",
-   "code_hash TEXT NOT NULL",
-   "created_at REAL NOT NULL",
-   "used_at REAL",
-   "expires_at REAL"
   ],
   "device_registrations": [
    "device_id TEXT PK",
@@ -188,15 +122,6 @@
    "thread_id TEXT PK",
    "ms INTEGER NOT NULL"
   ],
-  "dm_session_recovery_attempts": [
-   "thread_id TEXT NOT NULL PK",
-   "session_id TEXT",
-   "actor_webid TEXT NOT NULL PK",
-   "attempt_no INTEGER NOT NULL PK",
-   "status TEXT NOT NULL",
-   "created_at REAL NOT NULL",
-   "updated_at REAL NOT NULL"
-  ],
   "dm_threads": [
    "thread_id TEXT NOT NULL PK",
    "peer_webid TEXT NOT NULL",
@@ -204,28 +129,10 @@
    "owner_webid TEXT NOT NULL PK",
    "created_at REAL NOT NULL"
   ],
-  "dpop_seen_jti": [
-   "jti TEXT PK",
-   "seen_at REAL NOT NULL"
-  ],
   "e2e_keys": [
    "did TEXT PK",
    "pub_b64u TEXT NOT NULL",
    "updated_at INTEGER NOT NULL"
-  ],
-  "event_stream_cursors": [
-   "consumer_id TEXT PK",
-   "last_sequence INTEGER NOT NULL",
-   "updated_at REAL NOT NULL"
-  ],
-  "evidence_verification_records": [
-   "id TEXT PK",
-   "evidence_type TEXT NOT NULL",
-   "evidence_id TEXT NOT NULL",
-   "verifier TEXT NOT NULL",
-   "status TEXT NOT NULL",
-   "detail TEXT",
-   "verified_at REAL NOT NULL"
   ],
   "expired_push_subscriptions": [
    "fingerprint TEXT PK"
@@ -413,19 +320,6 @@
    "data BLOB NOT NULL",
    "digest TEXT NOT NULL"
   ],
-  "notification_fallback_events": [
-   "id TEXT PK",
-   "pod_origin TEXT NOT NULL",
-   "reason_code TEXT NOT NULL",
-   "detail TEXT",
-   "created_at REAL NOT NULL"
-  ],
-  "operation_budget_scopes": [
-   "op_type TEXT NOT NULL PK",
-   "scope_key TEXT NOT NULL PK",
-   "day_key TEXT NOT NULL PK",
-   "count INTEGER NOT NULL"
-  ],
   "operation_budgets": [
    "op_type TEXT NOT NULL PK",
    "day_key TEXT NOT NULL PK",
@@ -436,15 +330,6 @@
    "did_wrapped TEXT NOT NULL",
    "via TEXT NOT NULL",
    "added_at REAL NOT NULL"
-  ],
-  "peer_attestations": [
-   "peer_did TEXT PK",
-   "attestation_json TEXT NOT NULL",
-   "attestation_hash TEXT NOT NULL",
-   "verified INTEGER NOT NULL",
-   "verified_at REAL",
-   "expires_at REAL NOT NULL",
-   "created_at REAL NOT NULL"
   ],
   "peer_gateway_change_requests": [
    "id TEXT PK",
@@ -475,28 +360,6 @@
    "did TEXT PK",
    "gateway_url TEXT NOT NULL",
    "updated_at REAL NOT NULL"
-  ],
-  "peer_trust_disputes": [
-   "id TEXT PK",
-   "peer_did TEXT NOT NULL",
-   "dispute_type TEXT NOT NULL",
-   "observed_value TEXT NOT NULL",
-   "expected_value TEXT NOT NULL",
-   "status TEXT NOT NULL",
-   "created_at REAL NOT NULL",
-   "resolved_at REAL"
-  ],
-  "pending_admin_actions": [
-   "action_id TEXT PK",
-   "action_type TEXT NOT NULL",
-   "payload_json TEXT NOT NULL",
-   "requested_by TEXT NOT NULL",
-   "requested_at REAL NOT NULL",
-   "confirmed INTEGER NOT NULL",
-   "confirmed_by TEXT",
-   "confirmed_at REAL",
-   "expires_at REAL NOT NULL",
-   "consumed INTEGER NOT NULL"
   ],
   "pending_device_fanout": [
    "queue_id INTEGER PK",
@@ -535,14 +398,6 @@
    "pinned_at REAL NOT NULL",
    "content TEXT"
   ],
-  "pod_capability_profiles": [
-   "pod_origin TEXT PK",
-   "notifications_supported INTEGER NOT NULL",
-   "channel_types_json TEXT NOT NULL",
-   "auth_requirements_json TEXT NOT NULL",
-   "last_verified_at REAL NOT NULL",
-   "verification_source TEXT NOT NULL"
-  ],
   "pod_push_receivers": [
    "pod_webid TEXT NOT NULL PK",
    "pod_root TEXT NOT NULL PK",
@@ -556,24 +411,6 @@
    "identity TEXT NOT NULL PK",
    "box_url TEXT NOT NULL PK",
    "seen_json TEXT NOT NULL"
-  ],
-  "policy_change_log": [
-   "id TEXT PK",
-   "policy_id TEXT NOT NULL",
-   "policy_version TEXT NOT NULL",
-   "policy_sha256 TEXT NOT NULL",
-   "loaded_from TEXT",
-   "changed_by TEXT",
-   "changed_at REAL NOT NULL"
-  ],
-  "policy_tier_transitions": [
-   "id TEXT PK",
-   "from_tier TEXT NOT NULL",
-   "to_tier TEXT NOT NULL",
-   "trigger_type TEXT NOT NULL",
-   "trigger_detail TEXT",
-   "actor_webid TEXT",
-   "created_at REAL NOT NULL"
   ],
   "push_subscriptions": [
    "subscription_id TEXT PK",
@@ -637,14 +474,6 @@
    "received_at REAL NOT NULL",
    "expires_at REAL NOT NULL"
   ],
-  "relay_queue": [
-   "id TEXT PK",
-   "payload TEXT NOT NULL",
-   "target_url TEXT NOT NULL",
-   "created_at INTEGER NOT NULL",
-   "attempts INTEGER NOT NULL",
-   "last_attempt INTEGER"
-  ],
   "relay_seen_ids": [
    "dedup_key TEXT PK",
    "seen_at REAL NOT NULL"
@@ -652,11 +481,6 @@
   "relay_seen_nonces": [
    "nonce_key TEXT PK",
    "seen_at REAL NOT NULL"
-  ],
-  "retention_locks": [
-   "lock_name TEXT PK",
-   "locked_until REAL NOT NULL",
-   "created_at REAL NOT NULL"
   ],
   "revocations": [
    "cert_id TEXT PK",
@@ -726,10 +550,6 @@
    "webid TEXT NOT NULL PK",
    "role TEXT NOT NULL"
   ],
-  "room_seq_counters": [
-   "thread_id TEXT PK",
-   "next_seq INTEGER NOT NULL"
-  ],
   "room_unread_counts": [
    "room_id TEXT NOT NULL PK",
    "webid TEXT NOT NULL PK",
@@ -760,14 +580,6 @@
   "schema_version": [
    "version INTEGER NOT NULL"
   ],
-  "security_drill_results": [
-   "drill_id TEXT PK",
-   "drill_type TEXT NOT NULL",
-   "status TEXT NOT NULL",
-   "duration_seconds INTEGER",
-   "findings_json TEXT NOT NULL",
-   "executed_at REAL NOT NULL"
-  ],
   "security_events": [
    "id TEXT PK",
    "event_type TEXT NOT NULL",
@@ -775,21 +587,6 @@
    "webid TEXT",
    "ip TEXT",
    "details TEXT",
-   "created_at REAL NOT NULL"
-  ],
-  "security_slo_snapshots": [
-   "id TEXT PK",
-   "window_start REAL NOT NULL",
-   "window_end REAL NOT NULL",
-   "metrics_json TEXT NOT NULL",
-   "evaluated_at REAL NOT NULL"
-  ],
-  "security_snapshot_chain": [
-   "snapshot_id TEXT PK",
-   "prev_hash TEXT NOT NULL",
-   "snapshot_hash TEXT NOT NULL",
-   "signature TEXT NOT NULL",
-   "signer_key_id TEXT NOT NULL",
    "created_at REAL NOT NULL"
   ],
   "table_checksums": [
@@ -808,17 +605,6 @@
    "owner_webid TEXT NOT NULL PK",
    "mute_key TEXT NOT NULL PK",
    "updated_at INTEGER NOT NULL"
-  ],
-  "thread_participant_bindings": [
-   "thread_id TEXT NOT NULL PK",
-   "webid TEXT NOT NULL PK",
-   "binding_source TEXT NOT NULL",
-   "updated_at REAL NOT NULL"
-  ],
-  "trust_revocation_links": [
-   "revocation_id TEXT NOT NULL PK",
-   "related_subject_type TEXT NOT NULL PK",
-   "related_subject_id TEXT NOT NULL PK"
   ],
   "trust_revocations": [
    "id TEXT PK",

@@ -45,9 +45,6 @@ class PolicyQualityMonitor:
         self._prune_old_transitions(time.time())
         return len(self._transition_times)
 
-    def is_auto_escalation_frozen(self) -> bool:
-        return self._auto_escalation_frozen
-
     def evaluate_quality(self, store: Optional["LocalStore"] = None) -> dict:
         """Check quality and freeze auto-escalation if churn exceeds threshold.
 

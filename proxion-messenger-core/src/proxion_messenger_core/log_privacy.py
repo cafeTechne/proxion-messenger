@@ -98,11 +98,3 @@ def install() -> None:
 
     logging.setLogRecordFactory(factory)
     _installed = True
-
-
-def uninstall() -> None:
-    """Restore the record factory that ``install`` replaced (tests)."""
-    global _installed, _previous_factory
-    if _installed and _previous_factory is not None:
-        logging.setLogRecordFactory(_previous_factory)
-    _installed, _previous_factory = False, None

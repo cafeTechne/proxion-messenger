@@ -3,8 +3,7 @@
 import asyncio
 import pytest
 
-from proxion_messenger_core.persist import AgentState
-from .helpers import answer_auth_challenge, connect_and_register
+from .helpers import answer_auth_challenge
 
 
 @pytest.fixture

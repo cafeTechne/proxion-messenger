@@ -8,10 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 import time
-from datetime import datetime, timezone
-from pathlib import Path
 from typing import Optional
 
 logger = logging.getLogger(__name__)
@@ -144,11 +141,6 @@ class FederationStoreMixin(object):
                 ids = [r["blob_id"] for r in result]
                 conn.executemany("DELETE FROM relay_mailbox WHERE blob_id=?", [(i,) for i in ids])
         return result
-    def mailbox_count(self, recipient_did: str) -> int:
-        with self._conn() as conn:
-            return conn.execute(
-                "SELECT COUNT(*) FROM relay_mailbox WHERE recipient_did=?", (recipient_did,)
-            ).fetchone()[0]
     def purge_expired_mailbox(self) -> int:
         import time as _t
         with self._conn() as conn:
@@ -316,30 +308,6 @@ class FederationStoreMixin(object):
             )
             if status != 'accepting':
                 conn.execute("DELETE FROM friend_acceptances WHERE invitation_id=?", (invitation_id,))
-    def mark_relay_delivered(self, msg_id: str) -> None:
-        """Remove a successfully delivered message from the queue."""
-        with self._conn() as conn:
-            conn.execute("DELETE FROM relay_queue WHERE id=?", (msg_id,))
-    def increment_relay_attempts(self, msg_id: str) -> None:
-        """Record a failed delivery attempt."""
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE relay_queue SET attempts = attempts + 1, last_attempt = ? WHERE id=?",
-                (int(time.time()), msg_id),
-            )
-    def has_seen_dpop_jti(self, jti: str, ttl_seconds: int = 120) -> bool:
-        """Return True if *jti* was recorded within *ttl_seconds* seconds."""
-        cutoff = time.time() - ttl_seconds
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT seen_at FROM dpop_seen_jti WHERE jti = ?", (jti,)
-                ).fetchone()
-                if row and row["seen_at"] > cutoff:
-                    return True
-                return False
-            except Exception:
-                return False
     def save_peer_gateway(self, did: str, gateway_url: str) -> None:
         with self._conn() as conn:
             conn.execute(
@@ -486,31 +454,6 @@ class FederationStoreMixin(object):
                 (gateway_url, now, str(error)[:200], now),
             )
 
-    def get_peer_gateway_health(self, gateway_url: str) -> dict | None:
-        """Return the health row for *gateway_url*, or None if never recorded."""
-        if not gateway_url:
-            return None
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM peer_gateway_health WHERE gateway_url = ?",
-                (gateway_url,),
-            ).fetchone()
-        return dict(row) if row else None
-
-    def list_unhealthy_peer_gateways(self, min_failures: int = 1) -> list[dict]:
-        """All gateways currently in an outage (>= *min_failures* consecutive
-        failures and no success since), most-failures first."""
-        with self._conn() as conn:
-            rows = conn.execute(
-                """
-                SELECT * FROM peer_gateway_health
-                WHERE consecutive_failures >= ?
-                ORDER BY consecutive_failures DESC
-                """,
-                (min_failures,),
-            ).fetchall()
-        return [dict(r) for r in rows]
-
     def record_peer_gateway_change_request(
         self,
         id: str,
@@ -601,19 +544,6 @@ class FederationStoreMixin(object):
             ).fetchall()
             return [dict(r) for r in rows]
 
-    def list_peer_gateway_change_requests(self, peer_did: Optional[str] = None, limit: int = 100) -> list:
-        with self._conn() as conn:
-            if peer_did:
-                rows = conn.execute(
-                    "SELECT * FROM peer_gateway_change_requests WHERE peer_did = ? ORDER BY observed_at DESC LIMIT ?",
-                    (peer_did, limit),
-                ).fetchall()
-            else:
-                rows = conn.execute(
-                    "SELECT * FROM peer_gateway_change_requests ORDER BY observed_at DESC LIMIT ?",
-                    (limit,),
-                ).fetchall()
-            return [dict(r) for r in rows]
     def append_relay_delivery_event(self, relay_id: str, peer_did: str, status: str) -> None:
         import hashlib as _hl
         with self._conn() as conn:
@@ -635,26 +565,6 @@ class FederationStoreMixin(object):
                 )
             except Exception:
                 pass
-    def verify_relay_delivery_chain(self, peer_did: str, limit: int = 5000) -> dict:
-        import hashlib as _hl
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT relay_id, peer_did, status, prev_hash, entry_hash, created_at "
-                "FROM relay_delivery_chain WHERE peer_did = ? ORDER BY created_at ASC, id ASC LIMIT ?",
-                (peer_did, limit),
-            ).fetchall()
-        if not rows:
-            return {"valid": True, "entries": 0, "broken_at": None}
-        # Retention prunes the oldest entries, so the chain starts at whatever
-        # the first kept entry links to; each later link is still checked.
-        prev_hash = rows[0][3]
-        for i, row in enumerate(rows):
-            raw = f"{row[0]}|{row[1]}|{row[2]}|{row[3]}|{row[5]}"
-            expected = _hl.sha256(raw.encode()).hexdigest()
-            if row[4] != expected or row[3] != prev_hash:
-                return {"valid": False, "entries": len(rows), "broken_at": i}
-            prev_hash = row[4]
-        return {"valid": True, "entries": len(rows), "broken_at": None}
     def _invite_bucket_start(self, now: float, window_seconds: int) -> float:
         return now - (now % window_seconds)
     def increment_invite_pair_counter(self, from_did: str, to_did: str, now: float) -> int:
@@ -667,15 +577,6 @@ class FederationStoreMixin(object):
                 "ON CONFLICT(pair_key, bucket_start) DO UPDATE SET count = count + 1",
                 (pair_key, bucket),
             )
-            row = conn.execute(
-                "SELECT SUM(count) FROM invite_pair_counters WHERE pair_key = ? AND bucket_start >= ?",
-                (pair_key, now - 86400),
-            ).fetchone()
-            return (row[0] or 0) if row else 0
-    def check_invite_pair_counter(self, from_did: str, to_did: str, now: float) -> int:
-        """Return current 24h count for a DID pair (without incrementing)."""
-        pair_key = f"{from_did}:{to_did}"
-        with self._conn() as conn:
             row = conn.execute(
                 "SELECT SUM(count) FROM invite_pair_counters WHERE pair_key = ? AND bucket_start >= ?",
                 (pair_key, now - 86400),
@@ -735,35 +636,6 @@ class FederationStoreMixin(object):
                 (item_type, payload_sha256, cutoff),
             ).fetchone()
             return row is not None
-    def list_quarantine_items(self, limit: int = 200) -> list:
-        with self._conn() as conn:
-            rows = conn.execute(
-                "SELECT * FROM federation_quarantine WHERE released = 0 AND dropped = 0 ORDER BY created_at DESC LIMIT ?",
-                (limit,),
-            ).fetchall()
-            return [dict(r) for r in rows]
-    def get_quarantine_item(self, id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM federation_quarantine WHERE id = ?", (id,)
-            ).fetchone()
-            return dict(row) if row else None
-    def release_quarantine_item(self, id: str) -> bool:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE federation_quarantine SET released = 1, released_at = ? WHERE id = ? AND released = 0 AND dropped = 0",
-                (now, id),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
-    def drop_quarantine_item(self, id: str) -> bool:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE federation_quarantine SET dropped = 1, dropped_at = ? WHERE id = ? AND released = 0 AND dropped = 0",
-                (now, id),
-            )
-            return conn.execute("SELECT changes()").fetchone()[0] > 0
     def increment_relay_attempt(self, relay_id: str) -> None:
         with self._conn() as conn:
             conn.execute(
@@ -774,66 +646,3 @@ class FederationStoreMixin(object):
                 """,
                 (time.time(), relay_id),
             )
-    @staticmethod
-    def _quarantine_status(item: dict) -> str:
-        if item.get("released"):
-            return "released"
-        if item.get("dropped"):
-            return "dropped"
-        return "pending"
-    def transition_quarantine_item(self, id: str, action: str) -> str:
-        """Apply action (release|drop) to a quarantine item.
-
-        Returns the new status string, or raises ValueError on invalid transition.
-        """
-        item = self.get_quarantine_item(id)
-        if item is None:
-            raise ValueError(f"quarantine item {id!r} not found")
-        current = self._quarantine_status(item)
-        allowed = self._VALID_QUARANTINE_TRANSITIONS.get(current, set())
-        target = "released" if action == "release" else "dropped" if action == "drop" else action
-        if target not in allowed:
-            raise ValueError(f"invalid quarantine transition {current!r} → {target!r}")
-        if action == "release":
-            ok = self.release_quarantine_item(id)
-        else:
-            ok = self.drop_quarantine_item(id)
-        if not ok:
-            raise ValueError(f"quarantine_already_processed: item {id!r} was modified concurrently")
-        return target
-    def get_quarantine_item(self, id: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM federation_quarantine WHERE id = ?", (id,)
-            ).fetchone()
-            return dict(row) if row else None
-    def save_peer_attestation(
-        self,
-        peer_did: str,
-        attestation_json: str,
-        attestation_hash: str,
-        expires_at: float,
-        verified: bool = False,
-        verified_at: Optional[float] = None,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO peer_attestations
-                   (peer_did, attestation_json, attestation_hash, verified, verified_at, expires_at, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (peer_did, attestation_json, attestation_hash,
-                 1 if verified else 0, verified_at, expires_at, time.time()),
-            )
-    def get_peer_attestation(self, peer_did: str) -> Optional[dict]:
-        with self._conn() as conn:
-            row = conn.execute(
-                "SELECT * FROM peer_attestations WHERE peer_did = ?", (peer_did,)
-            ).fetchone()
-            return dict(row) if row else None
-    def prune_expired_peer_attestations(self) -> int:
-        cutoff = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                "DELETE FROM peer_attestations WHERE expires_at < ?", (cutoff,)
-            )
-            return conn.execute("SELECT changes()").fetchone()[0]

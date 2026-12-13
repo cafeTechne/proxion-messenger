@@ -1,9 +1,7 @@
 """E2E tests for emoji reactions on DM and room messages."""
 
-import asyncio
 import pytest
 
-from proxion_messenger_core.persist import AgentState
 from .helpers import connect_and_register
 
 

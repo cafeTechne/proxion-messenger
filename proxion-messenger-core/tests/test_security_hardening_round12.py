@@ -14,15 +14,11 @@ import json
 import time
 import uuid
 import pytest
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from proxion_messenger_core.dpop import (
-    make_dpop_proof, validate_dpop_claims, DpopReplayCache,
-)
-from proxion_messenger_core.css_setup import CssAccountManager, _normalize_origin
+from proxion_messenger_core.css_setup import CssAccountManager
 from proxion_messenger_core._gateway_pod import _encrypt_creds, _decrypt_creds
 
 
@@ -46,83 +42,8 @@ def _payload(overrides: dict | None = None) -> dict:
 # 1. DPoP claim validation
 # ---------------------------------------------------------------------------
 
-class TestValidateDpopClaims:
-    def test_valid_proof_passes(self):
-        validate_dpop_claims(_payload())  # must not raise
-
-    def test_missing_iat_raises(self):
-        p = _payload()
-        del p["iat"]
-        with pytest.raises(ValueError, match="iat"):
-            validate_dpop_claims(p)
-
-    def test_missing_exp_raises(self):
-        p = _payload()
-        del p["exp"]
-        with pytest.raises(ValueError, match="exp"):
-            validate_dpop_claims(p)
-
-    def test_missing_jti_raises(self):
-        p = _payload()
-        del p["jti"]
-        with pytest.raises(ValueError, match="jti"):
-            validate_dpop_claims(p)
-
-    def test_iat_far_future_rejected(self):
-        now = int(time.time())
-        p = _payload({"iat": now + 120, "exp": now + 180})
-        with pytest.raises(ValueError, match="future"):
-            validate_dpop_claims(p, now=now)
-
-    def test_iat_within_skew_allowed(self):
-        now = int(time.time())
-        p = _payload({"iat": now + 10, "exp": now + 70})  # 10s ahead, within 30s skew
-        validate_dpop_claims(p, now=now)
-
-    def test_expired_proof_rejected(self):
-        now = int(time.time())
-        p = _payload({"iat": now - 120, "exp": now - 60})
-        with pytest.raises(ValueError, match="expired"):
-            validate_dpop_claims(p, now=now)
-
-    def test_exp_at_boundary_passes(self):
-        now = int(time.time())
-        # exp = now - skew + 1  → still valid
-        p = _payload({"iat": now - 60, "exp": now - 29})
-        validate_dpop_claims(p, now=now)
-
-    def test_live_proof_validates(self):
-        k = _key()
-        proof = make_dpop_proof(k, "GET", "https://pod.example/r")
-        import base64
-        part = proof.split(".")[1]
-        padded = part + "==" * ((4 - len(part) % 4) % 4)
-        payload = json.loads(base64.urlsafe_b64decode(padded))
-        validate_dpop_claims(payload)  # must not raise
 
 
-class TestDpopReplayCache:
-    def test_first_use_accepted(self):
-        cache = DpopReplayCache(ttl=60)
-        cache.check_and_record("jti-1")
-
-    def test_replay_rejected(self):
-        cache = DpopReplayCache(ttl=60)
-        cache.check_and_record("jti-2")
-        with pytest.raises(ValueError, match="replay"):
-            cache.check_and_record("jti-2")
-
-    def test_different_jtis_accepted(self):
-        cache = DpopReplayCache(ttl=60)
-        cache.check_and_record("jti-a")
-        cache.check_and_record("jti-b")
-
-    def test_expired_jti_reaccepted(self):
-        cache = DpopReplayCache(ttl=1)
-        now = time.time()
-        cache.check_and_record("jti-x", now=now)
-        # Simulate TTL expiry
-        cache.check_and_record("jti-x", now=now + 2)
 
 
 # ---------------------------------------------------------------------------
@@ -268,28 +189,6 @@ class TestAclDowngradeProtection:
 # 4. Pod URL anti-phishing — normalization and bypass corpus
 # ---------------------------------------------------------------------------
 
-class TestNormalizeOrigin:
-    def test_lowercase_scheme(self):
-        assert _normalize_origin("http", "localhost:3000") == "http://localhost:3000"
-
-    def test_uppercase_host_normalized(self):
-        assert _normalize_origin("http", "LOCALHOST:3000") == "http://localhost:3000"
-
-    def test_mixed_case_host_normalized(self):
-        assert _normalize_origin("http", "LocalHost:3000") == "http://localhost:3000"
-
-    def test_trailing_dot_stripped(self):
-        assert _normalize_origin("http", "localhost.:3000") == "http://localhost:3000"
-
-    def test_http_default_port_stripped(self):
-        assert _normalize_origin("http", "localhost:80") == "http://localhost"
-
-    def test_https_default_port_stripped(self):
-        assert _normalize_origin("https", "pod.example:443") == "https://pod.example"
-
-    def test_non_default_port_preserved(self):
-        assert _normalize_origin("http", "localhost:3000") == "http://localhost:3000"
-        assert _normalize_origin("https", "pod.example:8443") == "https://pod.example:8443"
 
 
 class TestPodUrlValidationBypass:

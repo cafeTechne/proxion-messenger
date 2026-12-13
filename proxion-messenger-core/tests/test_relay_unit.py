@@ -20,7 +20,7 @@ def key_pair():
 
 
 def test_sign_and_verify(key_pair):
-    from datetime import datetime, timezone, timedelta
+    from datetime import datetime, timezone
     priv, _ = key_pair
     from_did = pub_key_to_did(priv.public_key().public_bytes_raw())
     to_did = "did:key:z6Mktest"
@@ -86,7 +86,6 @@ def test_validate_relay_target_rejects_localhost_without_flag():
 
 
 def test_validate_relay_target_allows_localhost_with_flag(monkeypatch):
-    import os
     monkeypatch.setenv("PROXION_ALLOW_PRIVATE_RELAY", "1")
     assert _validate_relay_target("http://localhost:8080/relay")
     assert _validate_relay_target("http://127.0.0.1:8081/relay")

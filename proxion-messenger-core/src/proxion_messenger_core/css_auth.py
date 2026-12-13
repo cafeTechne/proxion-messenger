@@ -7,7 +7,7 @@ from typing import Optional, Tuple
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from .dpop import make_dpop_proof, _extract_dpop_nonce, generate_ec_dpop_key, make_dpop_proof_es256
+from .dpop import _extract_dpop_nonce, generate_ec_dpop_key, make_dpop_proof_es256
 
 
 class _BridgeTransportError(Exception):
@@ -206,52 +206,6 @@ class CssClientCredentials:
             self._token_expiries[scope] = now + min(expires_in, self.max_cached_token_lifetime_s)
             self._consecutive_401s[scope] = 0  # successful fetch resets streak
         return self._cached_tokens[scope]
-
-    def record_401(self, scope: str = "pod_rw", store=None) -> int:
-        """Record a consecutive 401 for the given scope. Purges cache and emits anomaly on streak >= 3.
-
-        Returns the current consecutive 401 count after incrementing.
-        """
-        import uuid as _uuid_401
-        self._consecutive_401s[scope] = self._consecutive_401s.get(scope, 0) + 1
-        count = self._consecutive_401s[scope]
-        if count >= 3:
-            self.purge_token_cache()
-            self._consecutive_401s.clear()
-            import logging as _log_401
-            _log_401.getLogger(__name__).warning(
-                "CssClientCredentials: 3 consecutive 401s for scope=%s — token cache purged", scope
-            )
-            if store is not None:
-                try:
-                    store.save_credential_anomaly(
-                        id=str(_uuid_401.uuid4()),
-                        anomaly_type="consecutive_401_streak",
-                        identity=self.client_id,
-                        detail=f"scope={scope} streak=3 cache_purged=True",
-                    )
-                    store.save_security_event(
-                        "credential_401_streak", "warning",
-                        details=f"client_id={self.client_id} scope={scope}",
-                    )
-                except Exception:
-                    pass
-        return count
-
-    def purge_token_cache(self) -> None:
-        """Zeroize and clear all cached tokens (call on auth failures or safe-mode transitions)."""
-        for k in list(self._cached_tokens.keys()):
-            v = self._cached_tokens.pop(k, None)
-            if isinstance(v, str):
-                # overwrite memory before GC (best-effort)
-                try:
-                    _ = bytearray(v.encode())
-                    for i in range(len(_)):
-                        _[i] = 0
-                except Exception:
-                    pass
-        self._token_expiries.clear()
-
 
 from .solid_client import SolidClient
 from .solid import SolidResolver

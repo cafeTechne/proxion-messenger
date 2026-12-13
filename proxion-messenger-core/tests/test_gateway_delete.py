@@ -1,8 +1,6 @@
 """Tests for delete_local_message command."""
 import json
 import pytest
-import tempfile
-import os
 from unittest.mock import MagicMock, AsyncMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig

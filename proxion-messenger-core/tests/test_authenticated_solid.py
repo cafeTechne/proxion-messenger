@@ -1,15 +1,13 @@
 """Tests for proxion_messenger_core.solid_auth — capability-token-enforcing Solid client."""
 
 from datetime import datetime, timedelta, timezone
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 import secrets
 
 import pytest
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from proxion_messenger_core.context import RequestContext
-from proxion_messenger_core.pop import fingerprint, make_challenge, sign_challenge
 from proxion_messenger_core.solid_auth import AuthenticatedSolidClient
 from proxion_messenger_core.solid_client import SolidClient, SolidError
 from proxion_messenger_core.solid import SolidResolver

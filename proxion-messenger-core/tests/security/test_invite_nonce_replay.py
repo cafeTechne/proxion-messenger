@@ -1,5 +1,4 @@
 """Round 4: Invite nonce deduplication."""
-import time
 import pytest
 from proxion_messenger_core.local_store import LocalStore
 

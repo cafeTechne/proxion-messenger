@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import json
 import pytest
-from unittest.mock import MagicMock, patch
+from unittest.mock import MagicMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -68,7 +68,6 @@ async def test_backfill_no_op_without_pod(gateway):
 @pytest.mark.asyncio
 async def test_backfill_queues_cert_sync_tasks(gateway):
     """_run_pod_backfill fires cert sync for all existing relationships."""
-    from proxion_messenger_core.federation import RelationshipCertificate
     gateway._store.save_relationship(
         {
             "certificate_id": "cert-backfill-1",

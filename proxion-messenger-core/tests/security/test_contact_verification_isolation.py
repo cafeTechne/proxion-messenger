@@ -43,28 +43,6 @@ def test_list_scoped_to_owner(store):
     assert {r["peer_webid"] for r in bob} == {"p3@example.org"}
 
 
-def test_sync_scoped_by_owner(store):
-    """apply_contact_verification_sync keys on (peer_webid, verified_by)."""
-    store.apply_contact_verification_sync({
-        "peer_webid": "peer@example.org",
-        "safety_numbers": "SN-ALICE",
-        "verified_at": time.time(),
-        "verified_by": "alice@example.org",
-        "verified_on_device_id": "dev-a",
-        "verification_version": 5,
-    })
-    # bob's sync at a lower version must not be ignored: it is a different key.
-    store.apply_contact_verification_sync({
-        "peer_webid": "peer@example.org",
-        "safety_numbers": "SN-BOB",
-        "verified_at": time.time(),
-        "verified_by": "bob@example.org",
-        "verified_on_device_id": "dev-b",
-        "verification_version": 1,
-    })
-
-    assert store.get_contact_verification("peer@example.org", "alice@example.org")["safety_numbers"] == "SN-ALICE"
-    assert store.get_contact_verification("peer@example.org", "bob@example.org")["safety_numbers"] == "SN-BOB"
 
 
 def _cert(cert_id, peer_did, expires_at):

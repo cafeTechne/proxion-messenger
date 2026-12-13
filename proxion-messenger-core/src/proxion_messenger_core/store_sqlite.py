@@ -49,7 +49,6 @@ import threading
 import time
 from typing import List, Optional, Set
 
-from .errors import ProxionError
 from .sealed import SealedEnvelope
 from .store import QuotaExceededError, StoreConfig, StoredMessage
 
@@ -305,40 +304,6 @@ class SqliteStore:
                     )
                     removed += cur.rowcount
                 return removed
-
-    def mailbox_count(self) -> int:
-        """Total number of distinct non-empty mailboxes."""
-        cur = self._conn.execute(
-            "SELECT COUNT(DISTINCT mailbox_id) FROM messages"
-        )
-        return cur.fetchone()[0]
-
-    def global_stats(self) -> dict:
-        """Return aggregate statistics for the entire store."""
-        cur = self._conn.cursor()
-        # Count distinct mailboxes
-        mailbox_count_result = cur.execute(
-            "SELECT COUNT(DISTINCT mailbox_id) FROM messages"
-        ).fetchone()
-        mailbox_count = mailbox_count_result[0] if mailbox_count_result else 0
-
-        # Count total messages
-        total_msgs_result = cur.execute(
-            "SELECT COUNT(*) FROM messages"
-        ).fetchone()
-        total_messages = total_msgs_result[0] if total_msgs_result else 0
-
-        # Sum total bytes
-        total_bytes_result = cur.execute(
-            "SELECT SUM(LENGTH(envelope_json)) FROM messages"
-        ).fetchone()
-        total_bytes = total_bytes_result[0] if total_bytes_result and total_bytes_result[0] else 0
-
-        return {
-            "mailbox_count": mailbox_count,
-            "total_messages": total_messages,
-            "total_bytes": total_bytes,
-        }
 
     # ------------------------------------------------------------------
     # Lifecycle

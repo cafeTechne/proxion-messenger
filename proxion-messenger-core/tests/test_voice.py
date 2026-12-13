@@ -2,7 +2,6 @@
 
 import pytest
 import json
-import uuid
 from unittest.mock import MagicMock, patch
 
 from proxion_messenger_core.voice import (
@@ -284,42 +283,3 @@ def test_signal_ice_candidate_sends_message(mock_cert, mock_pod_client):
         assert payload["candidate"] == "c1"
         assert payload["sdp_mid"] == "mid"
         mock_send.assert_called_once()
-
-def test_receive_voice_answers_filters_type(mock_cert):
-    """Test receive_voice_answers() filters for type='voice_answer'."""
-    # This might fail if the function is not yet implemented
-    from proxion_messenger_core.voice import receive_voice_answers
-    mock_client = MagicMock()
-    mock_agent = MagicMock()
-    
-    with patch("proxion_messenger_core.messaging.receive") as mock_receive:
-        msg = MagicMock()
-        msg.content = json.dumps({
-            "type": "voice_answer",
-            "session_id": "s1",
-            "sdp_answer": "a1"
-        })
-        mock_receive.return_value = [msg]
-        
-        answers = receive_voice_answers(mock_cert, mock_client, mock_agent, b"key")
-        assert len(answers) == 1
-        assert answers[0].session_id == "s1"
-
-def test_receive_ice_candidates_session_filter(mock_cert):
-    """Test receive_ice_candidates() filters by session_id."""
-    # This might fail if the function is not yet implemented
-    from proxion_messenger_core.voice import receive_ice_candidates
-    mock_client = MagicMock()
-    mock_agent = MagicMock()
-    
-    with patch("proxion_messenger_core.messaging.receive") as mock_receive:
-        c1 = MagicMock()
-        c1.content = json.dumps({"type": "ice_candidate", "session_id": "s1", "candidate": "can1"})
-        c2 = MagicMock()
-        c2.content = json.dumps({"type": "ice_candidate", "session_id": "s2", "candidate": "can2"})
-        
-        mock_receive.return_value = [c1, c2]
-        
-        candidates = receive_ice_candidates(mock_cert, mock_client, mock_agent, b"key", session_id="s1")
-        assert len(candidates) == 1
-        assert candidates[0].candidate == "can1"

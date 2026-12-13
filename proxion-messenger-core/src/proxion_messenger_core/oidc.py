@@ -56,7 +56,7 @@ async def fetch_oidc_config(issuer: str) -> OidcConfig:
     httpx.HTTPStatusError
         If the request returns a non-2xx status.
     """
-    from .network import async_safe_get, NetworkError
+    from .network import async_safe_get
     url = f"{issuer}/.well-known/openid-configuration"
     raw = await async_safe_get(url, timeout=10)
     data = json.loads(raw)
@@ -87,7 +87,7 @@ async def webid_to_issuer(webid: str) -> Optional[str]:
         The issuer URL if found, None otherwise.
     """
     try:
-        from .network import async_safe_get, NetworkError
+        from .network import async_safe_get
         raw = await async_safe_get(webid, headers={"Accept": "text/turtle"}, timeout=10)
         body = raw.decode("utf-8", errors="replace")
     except Exception:
@@ -143,6 +143,6 @@ async def dynamic_register(
         "token_endpoint_auth_method": "none",
     }
     
-    from .network import async_safe_post_content, NetworkError
+    from .network import async_safe_post_content
     raw = await async_safe_post_content(registration_endpoint, payload, timeout=10)
     return json.loads(raw)

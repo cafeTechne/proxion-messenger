@@ -4,7 +4,6 @@ Verifies that the normalised error codes, retry semantics, and serialised error
 payloads are stable across the bridge boundary.
 """
 import json
-import pytest
 
 from proxion_messenger_core.solid_migration import (
     SOLID_AUTH_REQUIRED,

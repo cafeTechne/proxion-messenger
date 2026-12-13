@@ -15,7 +15,7 @@ pytest.importorskip("websockets")
 import websockets
 
 from test_contacts_presence_federation import (
-    _gateway, _client_did, _wait, _drain, _register, _invite, _post,
+    _gateway, _client_did, _wait, _drain, _register, _invite,
 )
 
 

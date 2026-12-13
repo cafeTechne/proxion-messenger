@@ -11,7 +11,6 @@ from .messaging import receive, apply_edits
 if TYPE_CHECKING:
     from .federation import RelationshipCertificate
     from .solid_client import SolidClient
-    from .room import RoomMembership
 
 
 def _msg_to_dict(m) -> dict:

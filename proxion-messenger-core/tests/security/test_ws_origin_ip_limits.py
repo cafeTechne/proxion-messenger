@@ -1,7 +1,6 @@
 """Round 1: WebSocket Origin enforcement and per-IP connection limit tests."""
 import asyncio
 import json
-import os
 import pytest
 
 pytest.importorskip("websockets")

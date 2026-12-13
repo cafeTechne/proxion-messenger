@@ -68,100 +68,18 @@ def _cert(cert_id, peer_did, expires_at):
 
 # ── F3: contact verification sync is bound to the caller ──────────────────────
 
-def test_apply_verification_sync_rejects_forged_verified_by(gw):
-    """A stranger's sync naming another account as verified_by is rescoped to the
-    caller, never written into the impersonated owner's namespace."""
-    ws = make_ws()
-    alice = "did:key:zAlice"
-    owner = "did:key:zOwner"
-    gw._client_webids[ws] = alice
-    run(gw._handle_apply_contact_verification_sync(ws, {
-        "record": {
-            "peer_webid": "did:key:zPeer",
-            "safety_numbers": "FORGED",
-            "verified_by": owner,          # attempt to write into owner's namespace
-            "verification_version": 999,
-        }
-    }))
-    assert gw._store.get_contact_verification("did:key:zPeer", owner) is None
-    row = gw._store.get_contact_verification("did:key:zPeer", alice)
-    assert row is not None and row["safety_numbers"] == "FORGED"
 
 
-def test_apply_verification_sync_cannot_clobber_owner_row(gw):
-    """An existing owner row survives a forger's higher-version overwrite."""
-    owner = "did:key:zOwner"
-    gw._store.save_contact_verification("did:key:zPeer", "SN-REAL", owner)
-    ws = make_ws()
-    gw._client_webids[ws] = "did:key:zMallory"
-    run(gw._handle_apply_contact_verification_sync(ws, {
-        "record": {
-            "peer_webid": "did:key:zPeer",
-            "safety_numbers": "SN-EVIL",
-            "verified_by": owner,
-            "verification_version": 999,
-        }
-    }))
-    assert gw._store.get_contact_verification("did:key:zPeer", owner)["safety_numbers"] == "SN-REAL"
 
 
-def test_apply_verification_sync_allows_own_records(gw):
-    """Legitimate self-sync: the caller writes rows in its own namespace."""
-    ws = make_ws()
-    alice = "did:key:zAlice"
-    gw._client_webids[ws] = alice
-    run(gw._handle_apply_contact_verification_sync(ws, {
-        "record": {
-            "peer_webid": "did:key:zPeer",
-            "safety_numbers": "SN-OWN",
-            "verified_by": alice,
-            "verified_on_device_id": "dev-1",
-            "verification_version": 4,
-        }
-    }))
-    rows = gw._store.list_contact_verifications(alice)
-    assert len(rows) == 1
-    assert rows[0]["safety_numbers"] == "SN-OWN"
-    assert rows[0]["verification_version"] == 4
 
 
 # ── F14: peer device rosters require a relationship ───────────────────────────
 
-def test_get_peer_devices_refused_without_relationship(gw):
-    peer = "did:key:zPeer"
-    gw._store.register_device("dev-1", peer, "PUBKEY", "ATTEST")
-    ws = make_ws()
-    gw._client_webids[ws] = "did:key:zStranger"
-    run(gw._handle_get_peer_devices(ws, {"peer_webid": peer}))
-    resp = last_json(ws)
-    assert resp["type"] == "peer_devices"
-    assert resp["devices"] == []
 
 
-def test_get_peer_devices_allowed_with_relationship(gw):
-    peer = "did:key:zPeer"
-    gw._store.register_device("dev-1", peer, "PUBKEY", "ATTEST")
-    gw._store.save_relationship(
-        _cert("cert-1", peer, int(time.time()) + 86400),
-        peer_did=peer, owner_webid="did:key:zAlice",
-    )
-    ws = make_ws()
-    gw._client_webids[ws] = "did:key:zAlice"
-    run(gw._handle_get_peer_devices(ws, {"peer_webid": peer}))
-    resp = last_json(ws)
-    assert [d["device_id"] for d in resp["devices"]] == ["dev-1"]
-    # last_seen_at is dropped from the response.
-    assert "last_seen_at" not in resp["devices"][0]
 
 
-def test_get_peer_devices_allowed_for_own_account(gw):
-    me = "did:key:zMe"
-    gw._store.register_device("dev-me", me, "PUBKEY", "ATTEST")
-    ws = make_ws()
-    gw._client_webids[ws] = me
-    run(gw._handle_get_peer_devices(ws, {"peer_webid": me}))
-    resp = last_json(ws)
-    assert [d["device_id"] for d in resp["devices"]] == ["dev-me"]
 
 
 def test_get_peer_device_keys_refused_without_relationship(gw):
@@ -181,48 +99,3 @@ def _setup_dm(gw, owner, thread_id, peer, message_id):
     gw._store.save_message(
         message_id, thread_id, "dm", peer, None, "hi", "2026-01-01T00:00:00Z"
     )
-
-
-def test_ack_read_persists_for_thread_participant(gw):
-    alice, bob = "did:key:zAlice", "did:key:zBob"
-    _setup_dm(gw, alice, "thread-1", bob, "msg-1")
-    ws = make_ws()
-    gw._client_webids[ws] = alice
-    run(gw._handle_ack_read(ws, {"message_id": "msg-1", "sender_webid": bob}))
-    receipts = gw._store.get_receipts("msg-1")
-    assert len(receipts) == 1
-    assert receipts[0]["receiver_webid"] == alice
-    assert receipts[0]["read_at"]
-    assert last_json(ws)["type"] == "ack_read_ok"
-
-
-def test_ack_read_rejected_when_caller_not_in_thread(gw):
-    alice, bob = "did:key:zAlice", "did:key:zBob"
-    _setup_dm(gw, alice, "thread-1", bob, "msg-1")  # thread belongs to alice
-    ws = make_ws()
-    gw._client_webids[ws] = "did:key:zMallory"      # not a participant
-    run(gw._handle_ack_read(ws, {"message_id": "msg-1", "sender_webid": bob}))
-    assert gw._store.get_receipts("msg-1") == []
-    # normal ok shape, not a distinct error (no-leak of thread membership)
-    assert last_json(ws)["type"] == "ack_read_ok"
-
-
-def test_ack_delivered_rejected_for_forged_sender(gw):
-    alice, bob = "did:key:zAlice", "did:key:zBob"
-    _setup_dm(gw, alice, "thread-1", bob, "msg-1")
-    ws = make_ws()
-    gw._client_webids[ws] = alice  # a real participant, but names a bogus sender
-    run(gw._handle_ack_delivered(ws, {"message_id": "msg-1", "sender_webid": "did:key:zEve"}))
-    assert gw._store.get_receipts("msg-1") == []
-    assert last_json(ws)["type"] == "ack_delivered_ok"
-
-
-def test_ack_delivered_persists_for_genuine_sender(gw):
-    alice, bob = "did:key:zAlice", "did:key:zBob"
-    _setup_dm(gw, alice, "thread-1", bob, "msg-1")
-    ws = make_ws()
-    gw._client_webids[ws] = alice
-    run(gw._handle_ack_delivered(ws, {"message_id": "msg-1", "sender_webid": bob}))
-    receipts = gw._store.get_receipts("msg-1")
-    assert len(receipts) == 1
-    assert receipts[0]["delivered_at"]

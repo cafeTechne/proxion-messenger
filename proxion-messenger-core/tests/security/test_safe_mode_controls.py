@@ -1,6 +1,5 @@
 """Tests for PROXION_SAFE_MODE gating (Round 5)."""
-import pytest
-from proxion_messenger_core.command_validation import MUTATING_COMMANDS, validate_command_payload
+from proxion_messenger_core.command_validation import MUTATING_COMMANDS
 
 
 class TestSafeModeControls:

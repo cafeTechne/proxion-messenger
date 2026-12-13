@@ -8,14 +8,13 @@ import pytest
 import uuid
 
 from proxion_messenger_core import (
-    AgentState, compose, send, receive,
+    compose, send, receive,
     run_bidirectional_handshake,
     MemoryStore,
 )
 from proxion_messenger_core.nss_setup import make_pod_client
 from proxion_messenger_core.solid_auth import set_thread_read_acl
 from proxion_messenger_core.federation import Capability
-from proxion_messenger_core.solid_client import SolidError
 
 
 @pytest.mark.integration

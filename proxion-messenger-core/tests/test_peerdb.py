@@ -9,7 +9,6 @@ from unittest.mock import AsyncMock
 import pytest
 
 from proxion_messenger_core.peerdb import (
-    PeerRecord,
     register_peer,
     get_peer,
     list_peers,

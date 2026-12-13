@@ -2,7 +2,6 @@
 import base64
 import hashlib
 import json
-import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from proxion_messenger_core.dpop import make_dpop_proof, _b64url

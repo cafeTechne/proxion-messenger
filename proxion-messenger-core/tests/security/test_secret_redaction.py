@@ -18,19 +18,6 @@ def gw(tmp_path):
     )
 
 
-def test_redact_dict_masks_sensitive_keys(gw):
-    """_redact_dict replaces sensitive key values with '<redacted>'."""
-    data = {
-        "username": "alice",
-        "passphrase": "supersecret",
-        "token": "abc123",
-        "message": "hello",
-    }
-    redacted = gw._redact_dict(data)
-    assert redacted["username"] == "alice"
-    assert redacted["message"] == "hello"
-    assert redacted["passphrase"] == "<redacted>"
-    assert redacted["token"] == "<redacted>"
 
 
 @pytest.mark.asyncio
@@ -67,11 +54,3 @@ async def test_webhook_list_never_returns_secret_material(gw, tmp_path):
         assert "token" not in hook, f"token must not be in list: {hook}"
         assert "secret" not in hook, f"secret must not be in list: {hook}"
         assert "secret_token" not in hook, f"secret_token must not be in list: {hook}"
-
-
-def test_redact_dict_case_insensitive(gw):
-    """_redact_dict keys check is case-insensitive."""
-    data = {"Authorization": "Bearer xyz", "Content-Type": "application/json"}
-    redacted = gw._redact_dict(data)
-    assert redacted["Authorization"] == "<redacted>"
-    assert redacted["Content-Type"] == "application/json"

@@ -7,7 +7,6 @@ protocol objects (no mocks except the Pod client).
 from __future__ import annotations
 
 import datetime
-import json
 import os
 from unittest.mock import MagicMock
 
@@ -30,7 +29,6 @@ from proxion_messenger_core.messaging import (
     compose_and_send,
     receive,
     send,
-    thread_path,
 )
 from proxion_messenger_core.solid_client import SolidClient, SolidError
 

@@ -148,7 +148,7 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     "add_reaction", "remove_reaction", "pin_message", "unpin_message",
     "set_disappear_timer",
     # rooms
-    "chat_room_create", "rehost_room", "new_room_invite", "join_room", "join_remote_room", "join_by_invite", "create_invite",
+    "chat_room_create", "rehost_room", "new_room_invite", "join_room", "join_remote_room",
     "announce_room_join", "leave_local_room", "delete_room", "update_room",
     "transfer_ownership", "accept_ownership", "decline_ownership",
     "kick_member", "ban_member", "unban_member", "mute_member", "unmute_member",
@@ -156,34 +156,24 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     # contacts and trust
     "send_friend_request", "accept_friend_request", "decline_friend_request",
     "withdraw_friend_request", "restore_contacts",
-    "revoke_contact", "block", "unblock", "verify_contact",
-    "apply_contact_verification_sync", "sync_contact_verifications",
-    "approve_peer_gateway_change", "reject_peer_gateway_change", "resolve_peer_trust_dispute",
+    "revoke_contact", "block", "unblock",
+    "approve_peer_gateway_change", "reject_peer_gateway_change",
     # calls and connectivity
     "voice_invite", "voice_answer", "ice_candidate", "voice_hangup",
     "join_voice_channel", "leave_voice_channel",
     # identity, keys, devices
     "set_identity", "publish_device_xwing",
-    "register_device", "unregister_device", "set_primary_device", "revoke_device_and_rekey",
+    "unregister_device", "revoke_device_and_rekey",
     "pair_start", "pair_submit", "pair_approve", "pair_cancel",
     "claim_gateway", "remove_owner_device",
-    "device_recovery_code_generate", "device_recovery_code_use",
     "revoke_session", "logout_all_devices", "delete_account",
     # pod, push, webhooks, settings
-    "connect_css", "disconnect_pod", "reconnect_pod",
+    "connect_css", "disconnect_pod",
     "pod_fetch", "pod_thread", "pod_room_register", "pod_room_unregister",
     "subscribe_push", "unsubscribe_push",
-    "create_webhook", "delete_webhook", "rotate_webhook",
+    "create_webhook", "delete_webhook",
     "set_thread_mute", "set_receipts_enabled", "set_link_previews_enabled",
     "set_account_pref",
-    # owner security operations
-    "prepare_recovery_operation", "confirm_recovery_operation",
-    "release_quarantine_item", "drop_quarantine_item", "ack_checksum_mismatch",
-    "set_security_tier", "set_retention_lock", "clear_retention_lock",
-    "request_admin_action", "confirm_admin_action",
-    "create_trust_revocation", "start_compromise_recovery",
-    "resume_compromise_recovery", "abort_compromise_recovery",
-    "run_recovery_drill",
 })
 
 # Mutating commands that only reduce exposure (sign out, hang up, leave, block,
@@ -204,31 +194,21 @@ READ_ONLY_COMMANDS: frozenset[str] = frozenset({
     "register", "auth_response", "link_pod", "ping", "list_owner_devices", "dm_receive_recover", "native_media_capability", "native_media_fetch", "native_edit_capability", "native_ref_capability", "stream_source_read", "stream_sink_read",
     "get_rooms", "get_dms", "get_local_history", "get_room_members", "get_message",
     "get_files", "export_ticket",
-    "read_dm", "read_room", "search", "get_receipts", "get_message_readers",
+    "read_dm", "read_room", "search", "get_message_readers",
     "get_pins", "get_room_bans", "get_room_roles", "list_room_emoji",
-    "get_disappear_timer", "list_scheduled", "get_notifications",
-    "resolve_did", "discover_peer", "get_identity", "get_connect_id",
-    "resolve_connect_id", "get_my_address", "get_gateway_webid", "get_inbox_webhook",
+    "get_disappear_timer", "list_scheduled",
+    "resolve_did", "discover_peer", "get_identity",
+    "get_my_address", "get_gateway_webid", "get_inbox_webhook",
     "get_relationships", "list_friend_requests", "list_blocks",
-    "get_peer_gateway_changes", "get_contact_verification", "list_verified_contacts",
-    "get_presence", "get_all_presence", "set_presence", "typing",
+    "get_peer_gateway_changes",
+    "set_presence", "typing",
     "get_voice_channel_state", "screenshare_started", "screenshare_stopped",
     "pod_status", "list_sessions", "list_webhooks",
     "pod_bridge_info", "pod_watch", "pod_unwatch",
-    "list_devices", "get_peer_devices", "get_peer_device_keys",
+    "list_devices", "get_peer_device_keys",
     "get_account_sync",
     # caller-scoped bookkeeping
-    "mark_read", "update_last_read", "ack_delivered", "ack_read",
-    "mark_notification_read", "catch_up", "catch_up_ack",
-    # owner security reads and reports
-    "get_audit_logs", "get_security_events", "get_runtime_security_state",
-    "get_security_summary", "get_degraded_mode_state", "get_realtime_abuse_signals",
-    "export_security_snapshot", "list_quarantine_items", "get_security_tier_state",
-    "list_retention_locks", "run_security_self_test", "simulate_incident_policy",
-    "list_trust_revocations", "get_compromise_recovery_status",
-    "get_security_event_stream", "get_solid_migration_errors",
-    "get_access_grants_policy_state", "get_security_exit_gate_status",
-    "list_recovery_drill_templates", "get_recovery_drill_report",
+    "mark_read", "update_last_read",
 })
 
 # Cheap reads a client sends in bursts: the connect snapshot and the lookups
@@ -240,14 +220,13 @@ READ_ONLY_COMMANDS: frozenset[str] = frozenset({
 # set_presence broadcast, search is heavy, so those stay on the general budget).
 SNAPSHOT_READ_COMMANDS: frozenset[str] = frozenset({
     "get_rooms", "get_dms", "get_local_history", "get_room_members", "get_message",
-    "get_pins", "get_receipts", "get_message_readers", "get_room_bans",
+    "get_pins", "get_message_readers", "get_room_bans",
     "get_room_roles", "list_room_emoji", "get_disappear_timer", "list_scheduled",
-    "get_notifications", "get_identity", "get_connect_id", "get_my_address",
+    "get_identity", "get_my_address",
     "get_gateway_webid", "get_inbox_webhook", "get_relationships",
-    "list_friend_requests", "list_blocks", "get_contact_verification",
-    "list_verified_contacts", "get_presence", "get_all_presence",
+    "list_friend_requests", "list_blocks",
     "get_voice_channel_state", "pod_status", "list_sessions",
-    "list_webhooks", "list_devices", "get_peer_devices", "get_peer_device_keys",
+    "list_webhooks", "list_devices", "get_peer_device_keys",
     "update_last_read", "get_account_sync",
 })
 assert SNAPSHOT_READ_COMMANDS <= READ_ONLY_COMMANDS

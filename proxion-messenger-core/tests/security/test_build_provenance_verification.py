@@ -1,7 +1,5 @@
 """Tests for build provenance verification (R15)."""
 import json
-import os
-import tempfile
 from pathlib import Path
 import pytest
 

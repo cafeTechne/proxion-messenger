@@ -1,5 +1,4 @@
 """Tests for PROXION_ADMIN_API_TOKEN gating on /backup, /restore, /import (Round 6)."""
-import pytest
 
 
 def test_admin_token_can_be_configured(monkeypatch):

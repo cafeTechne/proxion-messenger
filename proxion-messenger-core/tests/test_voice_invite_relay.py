@@ -1,6 +1,5 @@
 """Tests: voice invite attempts relay before pod fallback."""
 from __future__ import annotations
-import asyncio
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig

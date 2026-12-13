@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from proxion_messenger_core.search import SearchResult, search_thread, search_all_threads
+from proxion_messenger_core.search import search_thread, search_all_threads
 
 
 @pytest.fixture

@@ -1,6 +1,5 @@
 """Unit tests for Blocklist."""
 
-import pytest
 from proxion_messenger_core.blocklist import Blocklist
 
 def test_blocklist_block_and_is_blocked(tmp_path):

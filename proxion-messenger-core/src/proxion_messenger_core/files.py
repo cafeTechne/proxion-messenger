@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 import mimetypes
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:

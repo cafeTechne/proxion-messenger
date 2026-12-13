@@ -111,8 +111,6 @@ NUMERIC_ENV: dict = {
     "PROXION_PORT": _PORT,
     "PROXION_BIND_WAIT": ("float", 0, 3600, True),
     "PROXION_EXPIRE_TICK_S": ("float", 0, None, False),
-    "PROXION_ASSURANCE_INTERVAL_S": ("int", 0, None, False),
-    "PROXION_AUDIT_RETENTION_DAYS": ("int", 0, None, False),
     "PROXION_AUTH_TIMEOUT_SECONDS": ("int", 0, None, False),
     "PROXION_CHECKSUM_INTERVAL": ("int", 0, None, False),
     "PROXION_IDEMPOTENCY_RETENTION_HOURS": ("int", 0, None, False),

@@ -2,10 +2,8 @@
 import pytest
 import base64
 import os
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from proxion_messenger_core.key_envelope import (
-    derive_wrap_key_scrypt,
     encrypt_key_bundle,
     decrypt_key_bundle,
 )

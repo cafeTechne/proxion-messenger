@@ -1,17 +1,14 @@
 import pytest
 import uuid
-import time
-from datetime import datetime
 
 from proxion_messenger_core import (
-    AgentState, MemoryStore,
+    MemoryStore,
 )
 from proxion_messenger_core.nss_setup import make_pod_client
 from proxion_messenger_core.room import (
     create_room, invite_to_room, join_room,
     send_to_room, read_room, set_room_acl
 )
-from proxion_messenger_core.federation import Capability
 
 @pytest.mark.integration
 def test_css_room_encryption(css_alice_url, css_bob_url, alice_agent, bob_agent):

@@ -1,25 +1,21 @@
 """Tests for the WebID resolution sliding-window rate limiter."""
 import pytest
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 
-from proxion_messenger_core.webid_verify import (
-    get_webid_pub_hex,
-    invalidate_cache,
-    reset_rate_limits,
-    _check_webid_rate_limit,
-    _RATE_LIMIT_MAX,
-    _RATE_LIMIT_WINDOW,
-)
+from proxion_messenger_core import webid_verify
+from proxion_messenger_core.webid_verify import get_webid_pub_hex, _check_webid_rate_limit, _RATE_LIMIT_MAX, _RATE_LIMIT_WINDOW
 
 
 @pytest.fixture(autouse=True)
 def clean_state():
-    """Reset cache and rate limit windows before each test."""
-    invalidate_cache()
-    reset_rate_limits()
+    """Reset the cache and rate-limit windows around each test."""
+    webid_verify._cache.clear()
+    webid_verify._rate_windows.clear()
     yield
-    invalidate_cache()
-    reset_rate_limits()
+    webid_verify._cache.clear()
+    webid_verify._rate_windows.clear()
+
+
 
 
 class TestCheckWebidRateLimit:

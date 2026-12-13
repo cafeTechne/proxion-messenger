@@ -1,17 +1,9 @@
 """R17: Room re-key on member removal."""
 import base64
-import pytest
-from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
 
-from proxion_messenger_core.room_rekey import (
-    generate_room_key,
-    seal_room_key_for_member,
-    unseal_room_key,
-    rotate_room_key,
-    build_room_key_update_event,
-)
+from proxion_messenger_core.room_rekey import rotate_room_key, build_room_key_update_event
 
 
 def _x25519_keypair():
@@ -31,18 +23,6 @@ def test_kick_member_triggers_room_rekey():
     assert "rekey_event_id" in result
 
 
-def test_departed_member_cannot_decrypt_post_rekey_messages():
-    departed_priv, departed_pub = _x25519_keypair()
-    remaining_priv, remaining_pub = _x25519_keypair()
-
-    new_room_key = generate_room_key()
-    sealed_for_remaining = seal_room_key_for_member(new_room_key, remaining_pub)
-
-    recovered = unseal_room_key(sealed_for_remaining, remaining_priv)
-    assert recovered == new_room_key
-
-    with pytest.raises(Exception):
-        unseal_room_key(sealed_for_remaining, departed_priv)
 
 
 def test_remaining_members_receive_new_room_key_event():

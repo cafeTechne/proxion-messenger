@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import pytest
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock
 
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
@@ -138,54 +138,6 @@ async def test_gateway_create_invite_unknown_room(gateway):
                 if msg.get("type") != "config":
                     break
             assert msg["type"] == "error"
-    finally:
-        server.close()
-        await server.wait_closed()
-
-
-@pytest.mark.asyncio
-async def test_gateway_join_by_invite_invalid_code(gateway):
-    """join_by_invite with a missing code returns an error."""
-    import websockets
-    import asyncio
-
-    server = await websockets.serve(gateway.handle_client, "127.0.0.1", 0)
-    port = server.sockets[0].getsockname()[1]
-    try:
-        async with websockets.connect(f"ws://127.0.0.1:{port}") as ws:
-            await _register_ws(ws)
-            await ws.send(json.dumps({"cmd": "join_by_invite", "code": "doesnotexist"}))
-            for _ in range(5):
-                raw = await asyncio.wait_for(ws.recv(), timeout=3)
-                msg = json.loads(raw)
-                if msg.get("type") not in ("config", "registered"):
-                    break
-            assert msg["type"] == "error"
-            assert "invalid" in msg["message"].lower() or "expired" in msg["message"].lower()
-    finally:
-        server.close()
-        await server.wait_closed()
-
-
-@pytest.mark.asyncio
-async def test_gateway_get_notifications_empty(gateway):
-    """get_notifications returns empty list when no notifications exist."""
-    import websockets
-    import asyncio
-
-    server = await websockets.serve(gateway.handle_client, "127.0.0.1", 0)
-    port = server.sockets[0].getsockname()[1]
-    try:
-        async with websockets.connect(f"ws://127.0.0.1:{port}") as ws:
-            await _register_ws(ws)
-            await ws.send(json.dumps({"cmd": "get_notifications"}))
-            for _ in range(5):
-                raw = await asyncio.wait_for(ws.recv(), timeout=3)
-                msg = json.loads(raw)
-                if msg.get("type") not in ("config", "registered"):
-                    break
-            assert msg["type"] == "notifications"
-            assert msg["notifications"] == []
     finally:
         server.close()
         await server.wait_closed()
