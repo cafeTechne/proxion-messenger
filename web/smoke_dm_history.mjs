@@ -374,6 +374,40 @@ try {
   };
   await dmOutboxJourney({ sender: alice, receiver: bob, openSender: () => reopen(alice), openReceiver: () => reopen(bob), label: 'gateway text outbox' });
 
+  // ── Post-quantum ratchet step across two gateways: both gateways advertise
+  // pq_dm_fields, so each side advertises an X-Wing key and the next chain each
+  // side starts takes the X-Wing step. Delivery proves the receiver mixed the
+  // same secret: a missing or wrong step fails decryption.
+  step = 'post-quantum-step';
+  const exchange = async (from, to, text) => {
+    await reopen(to); await reopen(from);
+    await from.focus('#message-input'); await from.type('#message-input', text); await from.keyboard.press('Enter');
+    // Interval polling: a background tab does not run animation frames.
+    await to.waitForFunction((t) => document.getElementById('message-feed')?.textContent.includes(t), { timeout: 30000, polling: 500 }, text)
+      .catch(() => fail(`post-quantum exchange: "${text}" did not arrive and decrypt`));
+    if (process.exitCode) throw new Error('stop');
+  };
+  const tag = Math.random().toString(36).slice(2, 7);
+  await exchange(bob, alice, 'pq-b1-' + tag);
+  await exchange(alice, bob, 'pq-a1-' + tag);
+  await exchange(bob, alice, 'pq-b2-' + tag);
+  await exchange(alice, bob, 'pq-a2-' + tag);
+  const pqState = (page) => page.evaluate(async () => {
+    const e2e = await import('./e2e.js');
+    const peers = Object.keys(localStorage).filter((k) => k.includes('proxion_e2e_peer_pub_')).map((k) => k.split('proxion_e2e_peer_pub_')[1]);
+    const out = [];
+    for (const peer of peers) {
+      const st = await e2e.loadRatchetState(peer);
+      if (st) out.push({ safe: await e2e.ratchetSessionQuantumSafe(peer), sent: !!st.pqPeerUsed, received: !!st.pqSelfPrev, kem: !!st.pqCt });
+    }
+    return out;
+  });
+  const [aPq, bPq] = [await pqState(alice), await pqState(bob)];
+  const stepped = (rows) => rows.some((r) => r.safe && r.sent && r.received && !r.kem);
+  if (!stepped(aPq) || !stepped(bPq)) fail(`post-quantum: the gateway DM session did not take X-Wing steps both ways: ${JSON.stringify({ aPq, bPq })}`);
+  else console.log('  ✓ cross-gateway DMs take the post-quantum ratchet step in both directions and still decrypt');
+  if (process.exitCode) throw new Error('stop');
+
   step = 'done';
   if (pageErrors.length) fail(`uncaught page errors: ${pageErrors.join(' | ')}`);
   if (!process.exitCode) {

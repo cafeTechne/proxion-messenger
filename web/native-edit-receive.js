@@ -1,5 +1,6 @@
 import { dmEnvelopeFingerprint } from './dm-receipts.js';
 import { decodeNativeEdit } from './native-edit-codec.js';
+import { sealedDecryptOptions, sealedHeaderOf, sealedPqValid } from './e2e-secondary.js';
 
 const ID = /^[A-Za-z0-9_-]{1,128}$/;
 const DID = /^did:key:[A-Za-z0-9_-]{1,2040}$/;
@@ -23,9 +24,9 @@ export async function nativeEditReceiveIdentity(event) {
         || typeof event.nonce !== 'string' || !/^[A-Za-z0-9_-]{16}$/.test(event.nonce)
         || typeof event.ratchet_pub !== 'string' || !PUB.test(event.ratchet_pub)
         || !Number.isSafeInteger(event.msg_num) || event.msg_num < 0
-        || !Number.isSafeInteger(event.pn) || event.pn < 0) throw Error('Invalid native caption envelope');
-    const saved = Object.fromEntries([...HEADER, 'type', 'native_edit_v', 'from_webid', 'message_id', 'file_id',
-        'native_sequence', 'parent_header_digest', 'recipient_pub'].map(key => [key, event[key]]));
+        || !Number.isSafeInteger(event.pn) || event.pn < 0 || !sealedPqValid(event)) throw Error('Invalid native caption envelope');
+    const saved = sealedHeaderOf(event, [...HEADER, 'type', 'native_edit_v', 'from_webid', 'message_id', 'file_id',
+        'native_sequence', 'parent_header_digest', 'recipient_pub']);
     const receiveId = await dmEnvelopeFingerprint({ transport: 'native-edit', ...saved });
     const commit = { cmd: 'native_media_commit', v: 1, native_edit_v: 1, queue_id: token.queue_id,
         from_webid: event.from_webid, message_id: event.message_id, envelope_digest: token.envelope_digest, receive_id: receiveId };
@@ -78,7 +79,8 @@ export function createNativeEditReceiver({ e2e, receipts, getScope, getGeneratio
         if (!current() || !await receipts.hasSpace(ctx.receiptScope) || !current()) return false;
         if (plaintext === undefined) {
             plaintext = await e2e.ratchetDecrypt(event.from_webid, event.content, event.nonce, event.msg_num, event.ratchet_pub, event.pn,
-                { receiveId: identity.receiveId, receiveData: { transport: 'native-edit', scope: ctx.scope, event }, current, allowInit: false });
+                { receiveId: identity.receiveId, receiveData: { transport: 'native-edit', scope: ctx.scope, event }, current, allowInit: false,
+                    ...sealedDecryptOptions(event) });
         }
         if (!current() || !decodeNativeEdit(plaintext, event)) return false;
         if (await send({ ...identity.commit, cmd: 'native_media_header_commit' }, current) === false || !current()) return false;

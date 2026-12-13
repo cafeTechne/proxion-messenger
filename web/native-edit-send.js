@@ -5,7 +5,8 @@ import { nativeMessageRef } from './native-message-ref.js';
 const SHA = /^[a-f0-9]{64}$/;
 const PUB = /^[A-Za-z0-9_-]{43}$/;
 const header = enc => ({ e2e: true, e2e_v: 1, content: enc.ciphertext, nonce: enc.nonce,
-    msg_num: enc.msgNum, pn: enc.pn, ratchet_pub: enc.ratchetPub });
+    msg_num: enc.msgNum, pn: enc.pn, ratchet_pub: enc.ratchetPub,
+    ...(enc.pqCt ? { pq_ct: enc.pqCt, pq_ref: enc.pqRef } : {}) });
 const b64u = hex => btoa(String.fromCharCode(...hex.match(/../g).map(byte => parseInt(byte, 16))))
     .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 

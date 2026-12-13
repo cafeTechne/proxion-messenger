@@ -34,9 +34,11 @@ function validReplyPlan(job) {
 export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActive = () => true, send,
     persistMessage, clearDelivery, canSend = () => true, planStatus = () => 'ready', nativeReferencesReady = () => false, onCancelled = () => {}, onPending = () => {}, onConfirmed = () => {},
     onError = err => console.warn('[dm-outbox] pending:', err), canRelease = async () => true, now = Date.now,
-    // True when this job's transport carries the post-quantum handshake (pod DMs).
+    // What this job's transport carries: true for the full post-quantum handshake
+    // (pod DMs), 'steps' for the ratchet step alone (gateway DMs), false for neither.
     pqHandshake = (_job) => false }) {
     const failures = new Set(), headerWaiting = new Set();
+    const pqOptions = mode => mode === true ? { pq: true } : mode === 'steps' ? { pq: true, pqInit: false } : {};
     const rememberFailure = (id, err) => {
         if (err?.name === 'E2EHeaderPendingError') headerWaiting.add(id);
         else failures.add(id);
@@ -208,7 +210,7 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
                     if (!ctx.current() || job.wireText !== undefined && !nativeReferencesReady(job)) throw Error('Send context changed');
                     if (!validReplyPlan(job)) throw Error('Invalid native reply send plan');
                     encrypted[index] = await e2e.ratchetEncrypt(entry.peerId, job.wireText ?? job.record.content,
-                        { sendId: job.sendId, peerPub: entry.pub, ...(pqHandshake(job) ? { pq: true } : {}), current: () => ctx.current() && (job.wireText === undefined || nativeReferencesReady(job)), ...(job.wireText !== undefined ? { holdForReceive: true } : {}) });
+                        { sendId: job.sendId, peerPub: entry.pub, ...pqOptions(pqHandshake(job)), current: () => ctx.current() && (job.wireText === undefined || nativeReferencesReady(job)), ...(job.wireText !== undefined ? { holdForReceive: true } : {}) });
                 };
                 if (!job.frames) {
                     const peers = job.entries.filter(entry => entry.account === job.peer);

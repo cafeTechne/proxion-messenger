@@ -1,6 +1,7 @@
 import { dmEnvelopeFingerprint } from './dm-receipts.js';
 import { createNativeMediaPreparation, NATIVE_INLINE_BYTES } from './native-media-drafts.js';
 import { NATIVE_CHUNK_BYTES } from './native-media-protocol.js';
+import { sealedHeaderOf } from './e2e-secondary.js';
 
 function b64(bytes) {
     let text = '';
@@ -11,7 +12,7 @@ const hexBytes = hex => Uint8Array.from(hex.match(/../g), value => parseInt(valu
 const headerKeys = ['e2e', 'e2e_v', 'content', 'nonce', 'msg_num', 'pn', 'ratchet_pub'];
 
 export async function nativeMediaSendIdentity(row) {
-    const header = Object.fromEntries(headerKeys.map(key => [key, row.hdr[key]]));
+    const header = sealedHeaderOf(row.hdr, headerKeys);
     const headerDigest = await dmEnvelopeFingerprint(header);
     const ctDigest = b64(new Uint8Array(await crypto.subtle.digest('SHA-256', row.prepared.ct)));
     const digest = await dmEnvelopeFingerprint({ scope: row.scope, id: row.id, peer: row.peer,

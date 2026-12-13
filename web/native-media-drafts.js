@@ -97,7 +97,7 @@ export function createNativeMediaStore(dbApi = globalThis.indexedDB, { maxCipher
                     else if (row.stage === 'prepared' && next === 'sealed' && value?.e2e === true
                             && typeof value.content === 'string' && typeof value.nonce === 'string'
                             && typeof value.ratchet_pub === 'string' && Number.isSafeInteger(value.msg_num)
-                            && value.msg_num >= 0 && JSON.stringify(value).length <= 4096) row.hdr = value;
+                            && value.msg_num >= 0 && JSON.stringify(value).length <= 8192) row.hdr = value;
                     else { abort('Invalid native media stage'); return; }
                     row.stage = next; row.revision++;
                     store.put(row); done(row);

@@ -1,5 +1,5 @@
 import { dmEnvelopeFingerprint } from './dm-receipts.js';
-import { checkFileBody, decodeSealedPlain, KIND_FILE, openFileBytes } from './e2e-secondary.js';
+import { checkFileBody, decodeSealedPlain, KIND_FILE, openFileBytes, sealedDecryptOptions, sealedHeaderOf, sealedPqValid } from './e2e-secondary.js';
 import { NATIVE_INLINE_BYTES } from './native-media-drafts.js';
 import { NATIVE_FILE_BYTES } from './native-media-protocol.js';
 
@@ -23,8 +23,8 @@ export async function nativeMediaIdentity(event, ciphertextDigest) {
         || event.e2e !== true || event.e2e_v !== 1 || typeof event.content !== 'string'
         || event.content.length > 4096 || typeof event.nonce !== 'string'
         || typeof event.ratchet_pub !== 'string' || !Number.isSafeInteger(event.msg_num) || event.msg_num < 0
-        || !Number.isSafeInteger(event.pn) || event.pn < 0) throw Error('Invalid native media envelope');
-    const header = Object.fromEntries(SEALED_KEYS.map(key => [key, event[key]]));
+        || !Number.isSafeInteger(event.pn) || event.pn < 0 || !sealedPqValid(event)) throw Error('Invalid native media envelope');
+    const header = sealedHeaderOf(event, SEALED_KEYS);
     const headerId = await dmEnvelopeFingerprint({ transport: 'native-media-header',
         from_webid: event.from_webid, message_id: event.message_id, header });
     const receiveId = await dmEnvelopeFingerprint({ transport: 'native-media', from_webid: event.from_webid,
@@ -99,7 +99,7 @@ export function createNativeMediaReceiver({ e2e, receipts, getScope, getGenerati
         const data = { transport: 'native-media', scope: ctx.scope, commit };
         if (typeof event.timestamp === 'string' && event.timestamp.length <= 64) data.timestamp = event.timestamp;
         const content = await e2e.ratchetDecrypt(event.from_webid, event.content, event.nonce,
-            event.msg_num, event.ratchet_pub, event.pn, { receiveId: headerId, receiveData: data, current: ctx.current });
+            event.msg_num, event.ratchet_pub, event.pn, { receiveId: headerId, receiveData: data, current: ctx.current, ...sealedDecryptOptions(event) });
         if (!ctx.current()) return false;
         const meta = checkFileBody(decodeSealedPlain(content, KIND_FILE));
         if (await sendCommit(headerCommit(commit)) === false || !ctx.current()) return false;

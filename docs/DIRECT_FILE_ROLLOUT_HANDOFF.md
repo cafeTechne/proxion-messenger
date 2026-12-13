@@ -434,6 +434,18 @@ ten are done. One line per finished round:
   `smoke_desktop_direct_dm.mjs` asserts both sides' sessions began post-quantum.
   Native gateway-to-gateway DMs (Python ratchet, gateway relay) remain classical.
 
+- 593-594, post-quantum gateway DMs: gateways check (`pq_fields`, exact
+  lengths) and forward `kem`/`pq_pub`/`pq_ct`/`pq_ref` on DMs, relays, the
+  offline queue and every sealed header (edits, reactions, file offers, native
+  media, chunks, edits and references), and advertise `pq_dm_fields: 1` in
+  `registered` and `/.well-known/proxion`. `pq_pub` goes to a peer gateway only
+  once it is known to accept it. Browsers on such a gateway take the X-Wing
+  ratchet step on gateway DMs (`pqSteps`, no pod handshake), and every message of
+  a post-quantum chain names its step, so a sealed edit that arrives first still
+  decrypts. Proof: `tests/test_pq_dm_fields.py` (live two-gateway relay),
+  `e2e-pq.test.js`, `sealed-pq.test.js`, and the `post-quantum-step` assertion
+  in `smoke_dm_history.mjs`.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round

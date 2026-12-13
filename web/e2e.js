@@ -940,7 +940,9 @@ const _concat = (a, b) => { const out = new Uint8Array(a.length + b.length); out
 // message of that chain carries the ciphertext (`pq_ct`) and the key it used
 // (`pq_ref`). The receiver mixes the same secret, then rotates its key. Running
 // sessions, including classical ones, gain post-quantum protection and heal
-// after a compromise once both sides have taken a step. Pod transport only.
+// after a compromise once both sides have taken a step. Pod DMs use the step
+// and the handshake (`pqTransport`); gateway DMs use the step only (`pqSteps`),
+// once the user's gateway forwards the fields (`pq_dm_fields`).
 async function _pqId(pubBytes) {
     return b64uEnc(new Uint8Array(await crypto.subtle.digest('SHA-256', pubBytes)).slice(0, 12));
 }
@@ -1179,7 +1181,7 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         if (!peerPubB64u) throw new Error('No E2E pubkey cached for peer: ' + peerId);
         // Only callers whose transport carries `kem` (pod DMs) start a
         // post-quantum session; other transports keep the classical handshake.
-        const peerXwing = opts.pq === true && _myXwingSeed ? (opts.peerXwing || _peerXwing(peerId)) : null;
+        const peerXwing = opts.pq === true && opts.pqInit !== false && _myXwingSeed ? (opts.peerXwing || _peerXwing(peerId)) : null;
         state = await _initSenderState(peerPubB64u, peerXwing);
     } else if (state.pendingDhRatchet) {
         state = await _dhRatchetSend(state, opts.pq === true && !!_myXwingSeed);
@@ -1204,7 +1206,9 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         // Repeated until the peer replies, so whichever message arrives first can start its session.
         ...(state.pqCt && !state.recvChain ? { kem: state.pqCt } : {}),
         ...(opts.pq === true && state.pqSelf ? { pqPub: state.pqSelf.pub } : {}),
-        ...(opts.pq === true && state.pqChain ? { pqCt: state.pqChain.ct, pqRef: state.pqChain.ref } : {}) };
+        // Every message of a post-quantum chain names its step, whichever path
+        // sends it: the first one to arrive must let the receiver take the step.
+        ...(state.pqChain ? { pqCt: state.pqChain.ct, pqRef: state.pqChain.ref } : {}) };
     if (sendId) state.pendingSends = { ...state.pendingSends, [sendId]: result };
     if (opts.holdForReceive) {
         state.sendHolds = { ...state.sendHolds, [sendId]: 'waiting' };
@@ -1286,7 +1290,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             }
             state = await _initReceiverState(ratchetPubB64u, identityKey, opts.pqTransport === true ? opts.kem || null : null);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
-            state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true ? opts : null);
+            state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true || opts.pqSteps === true ? opts : null);
         }
         if (msgNum < state.recvMsgNum) {
             throw new E2EDecryptError('Message already consumed: msgNum=' + msgNum);
@@ -1324,7 +1328,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
     // Remember the peer's advertised ratchet key. Headers are not bound by the
     // message key, so only a message whose sender the caller authenticated
     // (signed envelope) may change it.
-    if (opts.pqTransport === true && opts.allowInit !== false && typeof opts.pqPub === 'string') {
+    if ((opts.pqTransport === true || opts.pqSteps === true) && opts.allowInit !== false && typeof opts.pqPub === 'string') {
         let pub = null;
         try { pub = b64uDec(opts.pqPub); } catch { /* Ignored below. */ }
         if (pub && pub.length === XWING.publicKey) {

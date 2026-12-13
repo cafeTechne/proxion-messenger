@@ -1,6 +1,7 @@
 import { dmEnvelopeFingerprint } from './dm-receipts.js';
 
 import { NATIVE_CHUNK_BYTES, NATIVE_FILE_BYTES, NATIVE_HEADER_KEYS, nativeChunkManifest } from './native-media-protocol.js';
+import { sealedHeaderOf } from './e2e-secondary.js';
 export { NATIVE_CHUNK_BYTES, NATIVE_FILE_BYTES, NATIVE_HEADER_KEYS, nativeChunkManifest } from './native-media-protocol.js';
 const MAX_INCOMING = 8, MAX_BYTES = 32 * 1024 * 1024;
 const digest = bytes => crypto.subtle.digest('SHA-256', bytes).then(result => [...new Uint8Array(result)].map(byte => byte.toString(16).padStart(2, '0')).join(''));
@@ -147,7 +148,7 @@ export function createNativeMediaInbox(dbApi = globalThis.indexedDB) {
                 const get = files.get(keyFor(scope, sender, id)); get.onsuccess = safe(() => done(get.result));
             });
             if (!snapshot) return true;
-            const header = Object.fromEntries(NATIVE_HEADER_KEYS.map(key => [key, snapshot.manifest[key]]));
+            const header = sealedHeaderOf(snapshot.manifest, NATIVE_HEADER_KEYS);
             const expected = await dmEnvelopeFingerprint({ transport: 'native-media', from_webid: sender,
                 message_id: id, header, ciphertext_digest: snapshot.manifest.cipher_digest });
             if (!current() || receiveId !== expected) throw Error('Native full receipt mismatch');

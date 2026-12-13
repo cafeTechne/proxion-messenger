@@ -80,11 +80,32 @@ export async function sealSecondary(encrypt, peerId, kind, body, options) {
     return {
         e2e: true, e2e_v: SEALED_V, content: enc.ciphertext, nonce: enc.nonce,
         msg_num: enc.msgNum, pn: enc.pn, ratchet_pub: enc.ratchetPub,
+        ...(enc.pqCt ? { pq_ct: enc.pqCt, pq_ref: enc.pqRef } : {}),
     };
 }
 
 // The header fields of a sealed event, for copying into an outgoing command.
+// A message of a post-quantum ratchet chain also carries SEALED_PQ_FIELDS.
 export const SEALED_FIELDS = ['e2e', 'e2e_v', 'content', 'nonce', 'msg_num', 'pn', 'ratchet_pub'];
+export const SEALED_PQ_FIELDS = ['pq_ct', 'pq_ref'];
+const PQ_SHAPES = { pq_ct: /^[A-Za-z0-9_-]{1494}$/, pq_ref: /^[A-Za-z0-9_-]{16}$/ };
+
+// True when ev's post-quantum chain fields are absent, or both present and well formed.
+export function sealedPqValid(ev) {
+    const present = SEALED_PQ_FIELDS.filter(key => ev?.[key] !== undefined);
+    if (present.length === 0) return true;
+    return present.length === 2 && present.every(key => typeof ev[key] === 'string' && PQ_SHAPES[key].test(ev[key]));
+}
+
+// The sealed header of ev: `keys` plus the post-quantum chain fields it carries.
+export function sealedHeaderOf(ev, keys = SEALED_FIELDS) {
+    return Object.fromEntries([...keys, ...SEALED_PQ_FIELDS.filter(key => ev?.[key] !== undefined)].map(key => [key, ev?.[key]]));
+}
+
+// ratchetDecrypt options for a sealed event: it may complete a post-quantum step.
+export function sealedDecryptOptions(ev) {
+    return { pqSteps: true, ...(sealedPqValid(ev) && typeof ev?.pq_ct === 'string' ? { pqCt: ev.pq_ct, pqRef: ev.pq_ref } : {}) };
+}
 
 // 'sealed' when ev carries a v1 sealed header, 'legacy' when it carries none
 // (an older client's plaintext event), 'unsupported' when it claims encryption
@@ -98,7 +119,7 @@ export function sealedState(ev, field = 'content') {
     const okStr = (s) => typeof s === 'string' && s.length > 0;
     const okInt = (n) => Number.isInteger(n) && n >= 0;
     if (!okStr(ev[field]) || !okStr(ev.nonce) || !okStr(ev.ratchet_pub)
-        || !okInt(ev.msg_num) || !okInt(ev.pn ?? 0)) return 'unsupported';
+        || !okInt(ev.msg_num) || !okInt(ev.pn ?? 0) || !sealedPqValid(ev)) return 'unsupported';
     return 'sealed';
 }
 
@@ -107,7 +128,7 @@ export function sealedState(ev, field = 'content') {
 // new_content on the event). Throws SealedError on any mismatch.
 export async function openSecondary(decrypt, peerId, ev, kind, field = 'content') {
     const ct = ev[field];
-    const plain = await decrypt(peerId, ct, ev.nonce, ev.msg_num, ev.ratchet_pub, ev.pn ?? 0);
+    const plain = await decrypt(peerId, ct, ev.nonce, ev.msg_num, ev.ratchet_pub, ev.pn ?? 0, sealedDecryptOptions(ev));
     const body = decodeSealedPlain(plain, kind);
     if (!body) throw new SealedError('not a sealed ' + kind);
     return body;

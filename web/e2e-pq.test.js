@@ -194,6 +194,41 @@ describe('post-quantum ratchet step', () => {
         expect((await loadRatchetState('quin')).pqPeer?.pub).not.toBe(forged);
     });
 
+    it('takes the step on a gateway route without the handshake, and a sealed message may arrive first', async () => {
+        const rae = await become('rae');
+        const sol = await become('sol');
+        cachePeerPub('rae', rae.pub); cachePeerXwing('rae', rae.xwing);
+        const gateway = { pq: true, pqInit: false };
+        const steps = (peer, enc) => ratchetDecrypt(peer, enc.ciphertext, enc.nonce, enc.msgNum, enc.ratchetPub, enc.pn,
+            { pqSteps: true, ...(enc.pqPub ? { pqPub: enc.pqPub } : {}), ...(enc.pqCt ? { pqCt: enc.pqCt, pqRef: enc.pqRef } : {}) });
+        const s1 = await ratchetEncrypt('rae', 's1', gateway);
+        expect(s1.kem).toBeUndefined(); // the gateway route never starts with the pod handshake
+        expect(s1.pqPub).toBeTruthy();
+
+        await become('rae');
+        cachePeerPub('sol', sol.pub);
+        expect(await steps('sol', s1)).toBe('s1');
+        const r1 = await ratchetEncrypt('sol', 'r1', gateway);
+        await become('sol');
+        expect(await steps('rae', r1)).toBe('r1');
+        const s2 = await ratchetEncrypt('rae', 's2', gateway); // new chain: encapsulates to Rae's key
+        // An edit or reaction sent without asking still names the chain's step.
+        const sealed = await ratchetEncrypt('rae', 'sealed edit');
+        expect(s2.pqCt).toBeTruthy(); expect(sealed.pqCt).toBe(s2.pqCt); expect(sealed.pqPub).toBeUndefined();
+        expect(await ratchetSessionQuantumSafe('rae')).toBe(true);
+
+        await become('rae');
+        expect(await steps('sol', sealed)).toBe('sealed edit'); // the sealed message arrived first
+        expect(await steps('sol', s2)).toBe('s2');
+        expect(await ratchetSessionQuantumSafe('sol')).toBe(true);
+        // Without the fields the receiver cannot take the step: it fails closed.
+        const r2 = await ratchetEncrypt('sol', 'r2', gateway);
+        expect(r2.pqCt).toBeTruthy();
+        await become('sol');
+        await expect(steps('rae', { ...r2, pqCt: undefined, pqRef: undefined })).rejects.toBeInstanceOf(E2EDecryptError);
+        expect(await steps('rae', r2)).toBe('r2');
+    });
+
     it('maps result fields to envelope fields and back', () => {
         const fields = pqEnvelopeFields({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r' });
         expect(fields).toEqual({ kem: 'k', pq_pub: 'p', pq_ct: 'c', pq_ref: 'r' });

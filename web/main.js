@@ -50,7 +50,7 @@ import {
     gatewayUrl, gatewayHttpBase, readStringListPreference, formatFileSize,
 } from './util.js';
 import { createFileTransfer } from './filetransfer.js';
-import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
+import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_PQ_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
 import { createVoice, CallState } from './voice.js';
 import { createCallPreview } from './call-preview.js';
 import { createContactEntry } from './contact-entry.js';
@@ -352,9 +352,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const CMD_ALLOWED_KEYS = {
             connect_css:      new Set(["cmd","css_url","email","password"]),
             create_webhook:   new Set(["cmd","thread_id","direction","url","bot_name"]),
-            send_file:        new Set(["cmd","cert_id","room_id","filename","mime_type","data_b64","spoiler","width","height","native_media_v","message_id","media_digest", ...SEALED_FIELDS]),
+            send_file:        new Set(["cmd","cert_id","room_id","filename","mime_type","data_b64","spoiler","width","height","native_media_v","message_id","media_digest", ...SEALED_FIELDS, ...SEALED_PQ_FIELDS]),
             schedule_message: new Set(["cmd","thread_id","content","send_at","plaintext_ok","request_id"]),
-            file_offer:       new Set(["cmd","to_webid","file_id","filename","mime_type","size_bytes","total_chunks", ...SEALED_FIELDS]),
+            file_offer:       new Set(["cmd","to_webid","file_id","filename","mime_type","size_bytes","total_chunks", ...SEALED_FIELDS, ...SEALED_PQ_FIELDS]),
             file_accept:      new Set(["cmd","to_webid","file_id"]),
             file_reject:      new Set(["cmd","to_webid","file_id","reason"]),
             file_chunk:       new Set(["cmd","to_webid","file_id","seq","data"]),
@@ -640,6 +640,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // media.state.isSharing; media's getVoiceState is a deferred getter, so the
         // forward reference to `voice` is only resolved at runtime (no TDZ).
         let _dmCommitV = 0;
+        // The user's gateway forwards the post-quantum ratchet fields (registered frame).
+        let _pqDmFields = false;
         const _dmReceipts = createDmReceiptStore();
         const _gatewayReceives = createGatewayDmReceiver({
             e2e: { ratchetDecrypt, finishDmReceive, pendingDmReceives }, receipts: _dmReceipts,
@@ -1242,10 +1244,15 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         });
         const _dmOutbox = createDmOutbox({
             e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
-            // Pod-delivered DMs carry the post-quantum fields: every web DM, and a
-            // desktop DM to a WebID contact routed through the pod bridge.
-            pqHandshake: job => transport.mode === 'web'
-                || (job?.route?.cmd === 'local_dm' && isDmPeerWebId(job.route.target_webid) && !!crossMode?.isReady()),
+            // Pod-delivered DMs carry the full post-quantum fields: every web DM,
+            // and a desktop DM to a WebID contact routed through the pod bridge.
+            // Gateway-routed DMs take the ratchet step once the user's gateway
+            // forwards the fields; native references keep their fixed shape.
+            pqHandshake: job => {
+                if (transport.mode === 'web' || (job?.route?.cmd === 'local_dm'
+                    && isDmPeerWebId(job.route.target_webid) && !!crossMode?.isReady())) return true;
+                return _pqDmFields && job?.wireText === undefined ? 'steps' : false;
+            },
             getScope: _outgoingScope, getGeneration: _outgoingGeneration, isActive: () => !!clientDid && tabLock.isLeader(),
             nativeReferencesReady: job => job?.nativeControl === 'action' ? _nativeRefs.actionsAvailable() : _nativeRefs.available(),
             send: (frame, job) => {
@@ -3314,7 +3321,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         event.content = await ratchetDecrypt(
                             peerId, event.content, event.nonce,
                             event.msg_num ?? 0, event.ratchet_pub ?? null,
-                            event.pn ?? 0);
+                            event.pn ?? 0, { pqSteps: true, ...pqHeaderFromEnvelope(event) });
                         // A sealed edit/reaction/file payload is never message text.
                         if (isSealedPlain(event.content)) throw new E2EDecryptError('sealed payload');
                         event.e2e = false; // mark decrypted
@@ -3368,8 +3375,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         text = await ratchetDecrypt(pid, p.content, p.nonce,
                             p.msg_num ?? 0, p.ratchet_pub ?? null, p.pn ?? 0,
                             { allowInit: !fromPod || event.allow_session_init === true,
-                                // Pod copies carry the post-quantum handshake; gateway copies do not.
-                                ...(fromPod ? { pqTransport: true, ...pqHeaderFromEnvelope(p) } : {}),
+                                // Pod copies carry the post-quantum handshake; gateway copies
+                                // carry only the ratchet step.
+                                ...(fromPod ? { pqTransport: true } : { pqSteps: true }), ...pqHeaderFromEnvelope(p),
                                 ...(fromPod && event._dmReceiveId ? {
                                     receiveId: event._dmReceiveId, current: event._dmCurrent,
                                 } : {}) });
@@ -3775,6 +3783,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     break;
                 case "registered":
                     _dmCommitV = event.dm_commit_v === 1 ? 1 : 0;
+                    _pqDmFields = event.pq_dm_fields === 1;
                     _nativeMedia.start(event.native_media_v, event.native_chunks_v, event.native_decline_v);
                     queueMicrotask(() => { if (document.getElementById('settings-modal')?.style.display === 'flex') _pendingSendsUi.refresh(); });
                     _nativeEdits.start(event.native_edit_v);
@@ -6992,7 +7001,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 try {
                     const enc = await ratchetEncrypt(pid, plaintext);
                     entry = { content: enc.ciphertext, e2e: true, nonce: enc.nonce,
-                              msg_num: enc.msgNum, pn: enc.pn, ratchet_pub: enc.ratchetPub };
+                              msg_num: enc.msgNum, pn: enc.pn, ratchet_pub: enc.ratchetPub,
+                              ...(enc.pqCt ? { pq_ct: enc.pqCt, pq_ref: enc.pqRef } : {}) };
                 } catch (err) {
                     // This device has a published key (required above), so it is
                     // E2E-capable: never write plaintext to the untrusted pod. Skip
