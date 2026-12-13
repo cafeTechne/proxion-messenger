@@ -273,3 +273,41 @@ describe('native action receive proof version', () => {
         expect(h.e2e.ratchetDecrypt).not.toHaveBeenCalled(); expect(h.history.size).toBe(0);
     });
 });
+
+describe('native direct-file controls over the gateway', () => {
+    const control = { type: 'native_direct_control', from_webid: 'did:key:gw-alice', from_device_id: 'did:key:alice', message_id: 'c1',
+        content: 'cipher', nonce: 'nonce', ratchet_pub: 'ratchet', msg_num: 0, e2e: true };
+    const decrypting = h => h.e2e.ratchetDecrypt.mockImplementation(async (peerId, content, nonce, num, pub, pn, opts) => {
+        if (!h.journal.has(opts.receiveId)) h.journal.set(opts.receiveId, { peerId, receiveId: opts.receiveId, content: '[proxion-direct-file:x]', data: opts.receiveData });
+        return h.journal.get(opts.receiveId).content;
+    });
+    it('hands a decrypted control to the transport with the relayed device and never shows it', async () => {
+        const h = harness(); decrypting(h);
+        const persist = vi.fn(async () => true), ready = vi.fn(async () => true);
+        h.options.handleControl = () => ({ persist, ready });
+        expect(isGatewayDmReceive(control, 'bob', 'device')).toBeTruthy();
+        expect(await h.engine().receive(control)).toBe(true);
+        expect(persist).toHaveBeenCalledWith(expect.objectContaining({ text: '[proxion-direct-file:x]', messageId: 'c1',
+            authenticatedFrom: { webId: 'did:key:gw-alice', deviceId: 'did:key:alice' } }));
+        expect(ready).toHaveBeenCalledTimes(1);
+        expect(h.delivered).toEqual([]); expect(h.history.size).toBe(0); expect(h.journal.size).toBe(0);
+        expect(h.e2e.ratchetDecrypt.mock.calls[0][0]).toBe('did:key:gw-alice');
+        // A replay is suppressed by the receipt.
+        expect(await h.engine().receive(control)).toBe(true); expect(persist).toHaveBeenCalledTimes(1);
+    });
+    it('keeps a control whose write failed for retry, and recovers it after a restart', async () => {
+        const h = harness(); decrypting(h);
+        let ok = false; const persist = vi.fn(async () => ok);
+        h.options.handleControl = { persist };
+        expect(await h.engine().receive(control)).toBe(false);
+        expect(h.journal.size).toBe(1);
+        ok = true; await h.engine().recover();
+        expect(persist).toHaveBeenCalledTimes(2); expect(h.journal.size).toBe(0); expect(h.delivered).toEqual([]);
+    });
+    it('consumes a control text that arrived as an ordinary DM without effect', async () => {
+        const h = harness(); decrypting(h);
+        const persist = vi.fn(async () => true); h.options.handleControl = { persist };
+        expect(await h.engine().receive(event)).toBe(true);
+        expect(persist).not.toHaveBeenCalled(); expect(h.delivered).toEqual([]); expect(h.history.size).toBe(0);
+    });
+});

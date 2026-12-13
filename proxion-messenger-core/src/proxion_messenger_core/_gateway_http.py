@@ -1004,6 +1004,8 @@ class HttpEndpointsMixin:
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"media_digest", "payload", "header_digest", "operation", "request_id", "expected_pub"}
         if data.get("content_type") == "native_media_query":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_chunks_v", "native_direct_v"}
+        if data.get("content_type") == "native_direct_control":
+            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_direct_v", "message_id", "to_device_id", "from_device_id", "frame"}
         if data.get("content_type") == "native_ref":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_ref_v", "native_action_v", "file_id", "author", "parent_header_digest", "operation", "expected_pub", "request_id", "payload", "to_device_id"}
         if data.get("content_type") == "native_edit":
@@ -1036,7 +1038,7 @@ class HttpEndpointsMixin:
         #     participate in the channel, else it could inject a fake peer.
         _SELF_SIGNED_TYPES = (
             "dm_reaction", "dm_edit", "dm_delete", "dm_pin", "dm_disappear_timer",
-            "voice_signal", "contact_removed", "native_inline", "native_media_query", "native_media_chunks", "native_edit", "native_ref")
+            "voice_signal", "contact_removed", "native_inline", "native_media_query", "native_media_chunks", "native_edit", "native_ref", "native_direct_control")
         _MEMBER_SIGNED_TYPES = (
             "room_message", "room_reaction", "room_edit", "room_delete", "room_moderation",
             "room_emoji", "room_update",
@@ -1209,6 +1211,8 @@ class HttpEndpointsMixin:
             return await self._handle_native_media_query_relay(data)
         if data.get("content_type") == "native_media_chunks":
             return await self._handle_native_chunks_relay(data)
+        if data.get("content_type") == "native_direct_control":
+            return await self._handle_native_direct_relay(data)
 
         # ── Chunked file transfer relay (cross-gateway) ──
         if data.get("content_type") in (

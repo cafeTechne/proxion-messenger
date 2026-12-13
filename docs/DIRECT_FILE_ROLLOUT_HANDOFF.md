@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v443`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v444`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -462,6 +462,13 @@ ten are done. One line per finished round:
   `smoke_desktop_direct_dm.mjs` runs with no setting changed and checks the file
   name is gone from both devices' stores; `smoke_cross_mode_dm.mjs` opts out to
   keep covering pod delivery.
+
+- 597-598, native contacts go direct: desktop files, voice messages and
+  forwards to a native contact on another gateway use a direct transfer
+  (DIRECT_FILE_DM.md, "Native contacts on other gateways"); gateways only relay
+  sealed controls and keep nothing. Files to a native contact without a key are
+  refused. `smoke_native_forward.mjs` and the native tiers of
+  `smoke_multidevice_dm.mjs` opt out to keep covering gateway custody.
 
 ## Exact next step
 

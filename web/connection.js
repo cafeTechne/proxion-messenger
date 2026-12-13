@@ -503,6 +503,8 @@ export function createConnection({
                 _regPayload.native_media_v = 1;
                 _regPayload.native_chunks_v = 1;
                 _regPayload.native_edit_v = 1;
+                // Desktop direct files with native contacts (on unless the user opted out).
+                if (typeof RTCPeerConnection === 'function' && localStorage.getItem('proxion_desktop_direct_files') !== '0') _regPayload.native_direct_v = 1;
             }
             ws.send(JSON.stringify(_regPayload)); // clientDid always set after generateOrLoadIdentity()
             // All other init commands are deferred to the "registered" event handler so

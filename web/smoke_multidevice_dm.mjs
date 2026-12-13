@@ -139,7 +139,9 @@ async function openClient(ctx, url, label) {
   // Start as an onboarded user. Hiding the onboarding dialog is not enough:
   // the app reopens it on connect, and the page behind an open dialog is inert.
   await page.evaluateOnNewDocument((n) => {
-    try { localStorage.setItem('proxion_display_name', n); localStorage.setItem('proxion_pod_setup_skipped', '1'); } catch { /* storage off */ }
+    // These tiers cover gateway custody of native files, which desktop users reach
+    // only with direct files off (smoke_native_direct_files covers the default).
+    try { localStorage.setItem('proxion_display_name', n); localStorage.setItem('proxion_pod_setup_skipped', '1'); localStorage.setItem('proxion_desktop_direct_files', '0'); } catch { /* storage off */ }
   }, label);
   await page.goto(url, { waitUntil: 'load', timeout: 20000 });
   await page.evaluate(() => { const m = document.getElementById('onboarding-modal'); if (m) m.style.display = 'none'; });

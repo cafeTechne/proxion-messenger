@@ -1,9 +1,12 @@
 import { dmEnvelopeFingerprint } from './dm-receipts.js';
 
+const isDirectFileText = text => typeof text === 'string' && text.startsWith('[proxion-direct-file:');
+
 // Only incoming encrypted text and addressed device fanout enter this reader.
 export function isGatewayDmReceive(event, selfId, deviceId) {
     if (!event?.from_webid || !event.message_id) return false;
     if (event.type === 'dm_fanout') return event.to_device_id === deviceId && !!(event.payload?.e2e && event.payload.nonce);
+    if (event.type === 'native_direct_control') return event.e2e === true && !!event.nonce && typeof event.from_device_id === 'string';
     return event.type === 'message' && !event.room_id && !event.file && event.e2e && !!event.nonce
         && event.from_webid !== selfId && event.from_webid !== deviceId;
 }
@@ -19,6 +22,7 @@ export function gatewayDmEnvelope(event) {
     return {
         type: event.type, from_webid: event.from_webid, message_id: event.message_id,
         to_device_id: event.to_device_id || '',
+        ...(event.type === 'native_direct_control' ? { from_device_id: event.from_device_id } : {}),
         ...(event.type === 'dm_fanout' ? { payload: p } : {
             content: p.content, nonce: p.nonce, msg_num: p.msg_num ?? 0,
             ratchet_pub: p.ratchet_pub ?? null, pn: p.pn ?? 0,
@@ -43,6 +47,10 @@ export function gatewayReceiveCommit(event) {
 export function createGatewayDmReceiver({ e2e, receipts, persistMessage, handleEvent,
     getScope, getGeneration = () => 0, toMessage, isActive = () => true, isSealedPlain = () => false,
     transformMessage = message => message,
+    // Direct-file controls (native contacts): { persist(packet), ready(packet) },
+    // or a function returning them (the adapter can start later).
+    // They never reach chat, history or notifications.
+    handleControl = null,
     sendCommit = () => true, requestReplay = () => {},
     onError = err => console.warn('[gateway-dm] receive pending:', err) }) {
     let generation = 0, timer = null, recovering = null;
@@ -71,6 +79,23 @@ export function createGatewayDmReceiver({ e2e, receipts, persistMessage, handleE
             return true;
         }
         if (!ctx.current()) return false;
+        if (isDirectFileText(row.content)) {
+            const packet = { text: row.content, messageId: row.data.message.message_id, receiveId: row.receiveId,
+                authenticatedFrom: row.data.control || null, current: ctx.current };
+            // Only a relayed control names its device; a control inside an ordinary
+            // DM, or with direct files off, is consumed without effect. A failed
+            // write is kept for retry, like the pod path.
+            const handlers = typeof handleControl === 'function' ? handleControl() : handleControl;
+            const usable = !!handlers?.persist && !!packet.authenticatedFrom;
+            if (usable && (await handlers.persist(packet) !== true || !ctx.current())) return false;
+            if (!await receipts.remember(ctx.scope, row.receiveId, null, null) || !ctx.current()) return false;
+            await receipts.acknowledge(ctx.scope, row.receiveId);
+            if (!ctx.current()) return false;
+            await e2e.finishDmReceive(row.peerId, row.receiveId, ctx.current);
+            presented.delete(key);
+            if (usable) { try { await handlers.ready?.(packet); } catch { /* The durable inbox retries. */ } }
+            return true;
+        }
         const message = await transformMessage({ ...row.data.message, content: row.content, e2e: false,
             _persistDm: true, _dmHistoryManaged: true }, ctx.current);
         if (!message || !ctx.current() || ['message_id', 'thread_id', 'from_webid']
@@ -118,10 +143,12 @@ export function createGatewayDmReceiver({ e2e, receipts, persistMessage, handleE
             }
             if (!ctx.current() || await receipts.hasSpace(ctx.scope) === false) return false;
             if (!presented.has(ctx.scope + receiveId) && presented.size >= 1024) return false;
-            const message = toMessage(event);
+            const control = event.type === 'native_direct_control';
+            const message = control ? { type: 'message', message_id: event.message_id, thread_id: event.from_webid, from_webid: event.from_webid } : toMessage(event);
             if (!message?.message_id || !message.thread_id) return false;
             const rawCommit = gatewayReceiveCommit(event);
-            const data = { transport: 'gateway', scope: ctx.scope, message, commit: rawCommit ? { ...rawCommit, receive_id: receiveId } : null };
+            const data = { transport: 'gateway', scope: ctx.scope, message, commit: rawCommit ? { ...rawCommit, receive_id: receiveId } : null,
+                ...(control ? { control: { webId: event.from_webid, deviceId: event.from_device_id } } : {}) };
             let content;
             try {
                 // The gateway authenticated the sender; its relay carries the

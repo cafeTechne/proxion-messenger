@@ -107,6 +107,31 @@ account/device, refuses new work at capacity and preserves pending records. The
 first incoming offer fixes its transfer identity. Full local reset clears the
 incoming journal with the other owned stores.
 
+## Native contacts on other gateways
+
+Desktop users whose contact is a native account (a `did:key` address on another
+gateway) use the same transfer protocol. The account in each principal is the
+gateway DID the contact knows you by; the device is the client DID.
+
+- The client registers `native_direct_v: 1` (unless direct files are turned
+  off). The gateway answers `native_media_capability` queries that carry
+  `native_direct_v: 1` with the contact's device DID, signed by the contact's
+  gateway. Accounts on one gateway share its DID, so direct transfers need a
+  federated contact and are refused between accounts on the same gateway.
+- Controls are ratchet-encrypted like any DM, but travel as
+  `native_direct_control`: the sending gateway relays the sealed frame to the
+  contact's gateway, which hands it only to the named, opted-in device. Neither
+  gateway stores, syncs or pushes it; an offline device means the sender's
+  outbox retries.
+- The receiving client decrypts it in the gateway DM reader and passes it to the
+  transfer journal (`handleControl`), never to chat, history or notifications.
+- Files to a native contact without a published key are refused
+  (`native_unkeyed`) rather than sent through the gateway unencrypted.
+- Proof: `tests/test_native_direct_capability.py` (capability, relay, refusals,
+  nothing stored), `native-direct-files.test.js`, `routed-direct-files.test.js`,
+  `gateway-dm-receive.test.js`, and `smoke_native_direct_files.mjs` (two
+  gateways, exact bytes, composer path, no custody command or plaintext name).
+
 ## Verification and next integration
 
 `npm run smoke:direct-file-dm` uses the actual application control adapter, two

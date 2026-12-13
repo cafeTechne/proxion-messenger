@@ -1442,5 +1442,6 @@
   "files.retention.hour": "1 hour",
   "files.retention.day": "1 day",
   "files.retention.week": "1 week",
-  "files.retention.hint": "File names, sizes, transfer records and this device's cached copies of files you sent are deleted once a transfer is finished, declined or cancelled and this much time has passed since it was offered. Files saved in a chat are not affected."
+  "files.retention.hint": "File names, sizes, transfer records and this device's cached copies of files you sent are deleted once a transfer is finished, declined or cancelled and this much time has passed since it was offered. Files saved in a chat are not affected.",
+  "directFiles.nativeUnkeyed": "This contact has no encryption key yet, so files can't be sent privately. Exchange a message first, or ask them to update Proxion."
 }

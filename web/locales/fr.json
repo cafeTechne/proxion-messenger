@@ -1443,5 +1443,6 @@
   "files.retention.hour": "1 heure",
   "files.retention.day": "1 jour",
   "files.retention.week": "1 semaine",
-  "files.retention.hint": "Les noms, tailles, traces de transfert et copies en cache des fichiers envoyés sont supprimés de cet appareil une fois un transfert terminé, refusé ou annulé et ce délai écoulé depuis qu’il a été proposé. Les fichiers enregistrés dans une discussion ne sont pas touchés."
+  "files.retention.hint": "Les noms, tailles, traces de transfert et copies en cache des fichiers envoyés sont supprimés de cet appareil une fois un transfert terminé, refusé ou annulé et ce délai écoulé depuis qu’il a été proposé. Les fichiers enregistrés dans une discussion ne sont pas touchés.",
+  "directFiles.nativeUnkeyed": "Ce contact n’a pas encore de clé de chiffrement, les fichiers ne peuvent donc pas être envoyés en privé. Échangez d’abord un message ou demandez-lui de mettre à jour Proxion."
 }

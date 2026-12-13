@@ -322,9 +322,12 @@ class NativeMediaMixin:
             return
         peer, session = thread["peer_webid"], self._session_meta[ws].get("session_id")
         async def respond():
-            supported, pub = False, None
+            supported, pub, device = False, None, None
             if not self._is_blocked_for(peer, owner) and not self._is_blocked_for(owner, peer):
-                if self._sockets_for_exact(peer):
+                if self._sockets_for_exact(peer) and direct:
+                    # Accounts on one gateway share its DID; direct needs a federated peer.
+                    pass
+                elif self._sockets_for_exact(peer):
                     supported, pub = self._native_ready(peer, expected_pub, chunks=chunks, direct=direct)
                 else:
                     target = self._resolve_peer_gateway(peer)
@@ -338,6 +341,10 @@ class NativeMediaMixin:
                             supported = (proof["supported"] and pub == expected_pub
                                          and (not chunks or type(proof.get("native_chunks_v")) is int and proof["native_chunks_v"] == 1)
                                          and (not direct or type(proof.get("native_direct_v")) is int and proof["native_direct_v"] == 1))
+                            if direct and supported:
+                                device = proof.get("peer_device")
+                                if not isinstance(device, str) or not re.fullmatch(r"did:key:z[1-9A-HJ-NP-Za-km-z]{40,60}", device):
+                                    supported, device = False, None
             live = self._session_meta.get(ws) or {}
             current_thread = self._native_dm_thread(owner, data.get("cert_id"))
             if (not self._native_storage_writable() or self._store.is_cert_revoked(f"device:{owner}")
@@ -348,11 +355,94 @@ class NativeMediaMixin:
                 return
             await ws.send(json.dumps({"type": "native_media_capability_result", "v": 1,
                 "request_id": request_id, "peer_webid": peer, "expected_pub": expected_pub,
-                "supported": bool(supported), "peer_pub": pub, **extra}))
+                "supported": bool(supported), "peer_pub": pub, **extra,
+                **({"peer_device": device, "account": self._own_gateway_did()} if direct else {})}))
         if not self._schedule_native_task(("capability", id(ws), request_id), respond):
             await ws.send(json.dumps({"type": "native_media_capability_result", "v": 1,
                 "request_id": request_id, "peer_webid": peer, "expected_pub": expected_pub,
                 "supported": False, "peer_pub": None, **extra}))
+
+    # ---- native direct-file controls ------------------------------------------
+    # A sealed DM frame (end-to-end encrypted by the clients' ratchet) relayed to
+    # one device of a federated contact. Nothing is stored, synced or pushed: the
+    # recipient device must be online, and the sender's outbox retries otherwise.
+    _DIRECT_FRAME_KEYS = ("content", "e2e", "nonce", "msg_num", "key_header", "ratchet_pub", "pn",
+                          "x25519_pub", "kem", "pq_pub", "pq_ct", "pq_ref")
+
+    @classmethod
+    def _native_direct_frame(cls, frame):
+        from .command_validation import pq_fields, PQ_DM_KEYS
+        if (not isinstance(frame, dict) or set(frame) - set(cls._DIRECT_FRAME_KEYS) or frame.get("e2e") is not True
+                or not isinstance(frame.get("content"), str) or not 0 < len(frame["content"]) <= 65536
+                or len(json.dumps(frame)) > 98304):
+            return None
+        for key in ("nonce", "key_header", "ratchet_pub", "x25519_pub"):
+            if key in frame and (not isinstance(frame[key], str) or len(frame[key]) > 4096):
+                return None
+        for key in ("msg_num", "pn"):
+            if key in frame and (type(frame[key]) is not int or not 0 <= frame[key] < 2**31):
+                return None
+        if pq_fields(frame, PQ_DM_KEYS) is None:
+            return None
+        return {key: frame[key] for key in cls._DIRECT_FRAME_KEYS if key in frame}
+
+    @staticmethod
+    def _native_direct_ids(data):
+        message, device = data.get("message_id"), data.get("to_device_id")
+        return (isinstance(message, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,128}", message)
+                and isinstance(device, str) and re.fullmatch(r"did:key:z[1-9A-HJ-NP-Za-km-z]{40,60}", device))
+
+    async def _handle_native_direct_control(self, ws, data):
+        if not self._native_direct_capable(ws):
+            return
+        message = data.get("message_id")
+        async def reply(delivered):
+            await ws.send(json.dumps({"type": "native_direct_control_result", "v": 1,
+                                      "message_id": message, "delivered": bool(delivered)}))
+        frame = self._native_direct_frame(data.get("frame"))
+        owner = self._client_webids.get(ws, "")
+        thread = self._native_dm_thread(owner, data.get("cert_id"))
+        if not self._native_direct_ids(data) or frame is None or not thread or not str(thread["peer_webid"]).startswith("did:key:"):
+            if isinstance(message, str) and len(message) <= 128:
+                await reply(False)
+            return
+        peer, session = thread["peer_webid"], (self._session_meta.get(ws) or {}).get("session_id")
+        async def relay():
+            delivered = False
+            target = None if self._sockets_for_exact(peer) else self._resolve_peer_gateway(peer)
+            if (target and self._is_owner_account(ws, owner) and not self._is_blocked_for(owner, peer)
+                    and not self._is_blocked_for(peer, owner)):
+                proof = await self._native_exchange(target, peer, {"content_type": "native_direct_control", "native_direct_v": 1,
+                    "message_id": message, "to_device_id": data["to_device_id"], "from_device_id": owner, "frame": frame},
+                    "native_direct_control_result")
+                delivered = bool(proof and proof.get("delivered") is True)
+            if (self._session_meta.get(ws) or {}).get("session_id") == session and self._client_webids.get(ws) == owner:
+                await reply(delivered)
+        if not self._schedule_native_task(("direct-control", id(ws), message), relay):
+            await reply(False)
+
+    async def _handle_native_direct_relay(self, data):
+        if data.get("to_webid") != self._own_gateway_did():
+            return "400 Bad Request", '{"error":"invalid_native_direct"}'
+        sender, frame = data.get("from_webid", ""), self._native_direct_frame(data.get("frame"))
+        source = data.get("from_device_id")
+        if (type(data.get("native_direct_v")) is not int or data["native_direct_v"] != 1 or frame is None
+                or not self._native_direct_ids(data) or not isinstance(source, str)
+                or not re.fullmatch(r"did:key:z[1-9A-HJ-NP-Za-km-z]{40,60}", source)):
+            return "400 Bad Request", '{"error":"invalid_native_direct"}'
+        owner = self._store.get_relationship_owner(sender) if self._store else None
+        delivered = False
+        if owner and not self._is_blocked_for(owner, sender) and not self._store.is_revoked(sender):
+            event = json.dumps({"type": "native_direct_control", "v": 1, "from_webid": sender, "from_device_id": source,
+                                "message_id": data["message_id"], **frame})
+            for ws in self._device_sockets(owner, owner):
+                if self._native_direct_capable(ws) and self._client_webids.get(ws) == data["to_device_id"]:
+                    try:
+                        await ws.send(event)
+                        delivered = True
+                    except Exception:
+                        pass
+        return self._native_response(data, "native_direct_control_result", delivered=delivered)
 
     async def _handle_native_media_query_relay(self, data):
         if not self._native_storage_writable() or data.get("to_webid") != self._own_gateway_did():
@@ -372,7 +462,8 @@ class NativeMediaMixin:
             if direct and (chunks or type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1):
                 return "400 Bad Request", '{"error":"invalid_native_query"}'
             ready, pub = self._native_ready(owner, expected_pub, chunks=chunks, direct=direct)
-            return self._native_response(data, "native_media_query_result", header_commit_supported=True, supported=ready, peer_pub=pub)
+            device = {"peer_device": owner} if direct and ready else {}
+            return self._native_response(data, "native_media_query_result", header_commit_supported=True, supported=ready, peer_pub=pub, **device)
         if data.get("operation") == "receipt":
             message, digest, header = data.get("message_id"), data.get("media_digest"), data.get("header_digest")
             if not all(isinstance(value, str) for value in (sender, message, digest, header)):

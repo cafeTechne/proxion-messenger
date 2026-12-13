@@ -14,6 +14,9 @@ async function client(gateway, label, holdCommit = false) {
     page.on('console', message => page._console.push(message.text()));
     await page.evaluateOnNewDocument(({ label, holdCommit }) => {
         localStorage.setItem('proxion_display_name', label); localStorage.setItem('proxion_pod_setup_skipped', '1');
+        // This smoke covers gateway custody of native files, which desktop users
+        // reach only with direct files turned off (smoke_native_direct_files covers the default).
+        localStorage.setItem('proxion_desktop_direct_files', '0');
         if (holdCommit) {
             const send = WebSocket.prototype.send;
             WebSocket.prototype.send = function (wire) {

@@ -71,6 +71,8 @@ import { inPlaceStreamSupported, streamStorageUsage, sweepOrphanStreamFiles } fr
 import { createDirectFileDmTransport } from './direct-file-dm.js';
 import { createDirectFiles } from './direct-files.js';
 import { createCrossModeDirectFiles } from './crossmode-direct-file.js';
+import { createNativeDirectLink, createNativeDirectFiles } from './native-direct-files.js';
+import { createRoutedDirectFiles } from './routed-direct-files.js';
 import { createCrossRoomDirectFiles } from './crossroom-direct-file.js';
 import { createRoomDirectFilePanel } from './room-direct-file-panel.js';
 import { parseRoomDirectOffer } from './room-direct-file.js';
@@ -651,6 +653,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             isActive: () => !!clientDid && tabLock.isLeader() && transport.mode !== 'web',
             persistMessage: dmHistorySave, handleEvent: message => handleEvent(message), isSealedPlain,
             transformMessage: (message, current) => _nativeRefs.transform(message, current),
+            // Direct-file controls from native contacts go to the transfer, not the chat.
+            handleControl: () => _nativeDirect?.controls || null,
             sendCommit: command => {
                 if (_dmCommitV !== 1 || !socket || socket.readyState !== WebSocket.OPEN) return false;
                 socket.send(JSON.stringify(command)); return true;
@@ -706,6 +710,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _browserDirectFiles?.setRoute?.(ice);
             _browserRoomDirect?.controller?.setRoute?.(ice);
             if (_desktopDirect) { _desktopDirect.adapter.service.setRoute(ice); _desktopDirect.rooms?.controller.setRoute(ice); }
+            _nativeDirect?.service.setRoute(ice);
             const select = document.getElementById('files-route-select'), missing = document.getElementById('files-route-missing');
             if (select) select.value = loadFileRoute();
             if (missing) missing.hidden = !ice.relayMissing;
@@ -728,6 +733,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             sendRecording: (blob, durationMs, target) => {
                 if (_isPodRoomView(target.view)) return _sendBrowserRoomAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
                 if (_isPodDmView(target.view)) return _sendBrowserDmAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
+                if (_nativeDirectTarget(target.view)) return _sendNativeDirectAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
                 if (['dm', 'local_dm'].includes(target.view.type) && secondary.mustSeal(target.view)) {
                     return sendAttachmentFile(new File([blob], 'voice.webm', { type: 'audio/webm' }), { target });
                 }
@@ -1630,6 +1636,87 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // default: gateway delivery still reaches a recipient who is offline,
         // while a direct transfer needs both devices online at the same time.
         let _desktopDirect = null;
+        // Desktop direct files: WebID contacts (pod-signalled, _desktopDirect) and
+        // native did:key contacts on other gateways (gateway-signalled, _nativeDirect).
+        let _nativeDirect = null, _nativeDirectAccount = null, _desktopFilePanel = null;
+        const _desktopRouted = createRoutedDirectFiles({
+            pick: peer => typeof peer === 'string' && peer.startsWith('did:key:') ? _nativeDirect?.service : _desktopDirect?.adapter.service,
+            services: () => [_desktopDirect?.adapter.service, _nativeDirect?.service],
+        });
+        function _nativeDirectPeer(view) {
+            const peer = view && ['dm', 'local_dm'].includes(view.type) ? view.peerWebid || localDmPeers[view.id]?.peer_webid : null;
+            return typeof peer === 'string' && peer.startsWith('did:key:') ? peer : null;
+        }
+        function _nativeThreadFor(peer) {
+            if (typeof peerDidToCertId[peer] === 'string') return peerDidToCertId[peer];
+            for (const [id, row] of Object.entries(localDmPeers)) if (row?.peer_webid === peer && id !== peer) return id;
+            return null;
+        }
+        function _ensureDesktopFilePanel() {
+            if (_desktopFilePanel) return _desktopFilePanel;
+            _desktopFilePanel = createDirectFilePanel({ service: _desktopRouted,
+                // WebID chats and native (did:key) chats share the panel; the routed
+                // service sends each contact's calls to the right transport.
+                getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : _nativeDirectPeer(activeView),
+                onError: _directFileError,
+                confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved && !item.stream ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmRecovery: item => new Promise(resolve => showConfirm(t('directFiles.recoveryConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmRecoveryDiscard: item => new Promise(resolve => showConfirm(t('directFiles.recoveryDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+                confirmCompact: () => new Promise(resolve => showConfirm(t('directFiles.compactConfirm'), () => resolve(true), () => resolve(false))),
+                onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
+                openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
+            });
+            return _desktopFilePanel;
+        }
+        const _desktopFilesChanged = () => {
+            const any = !!(_desktopDirect || _nativeDirect);
+            _browserDirectFiles = any ? _desktopRouted : null; _browserDirectPanel = any ? _desktopFilePanel : null;
+            if (any) window.proxionDirectFiles = _desktopRouted;
+            _desktopFilePanel?.changed().catch(() => {});
+        };
+        const _nativeDirectLink = createNativeDirectLink({
+            send: m => { if (!socket || socket.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify(m)); return true; },
+        });
+        function _syncNativeDirect() {
+            if (transport.mode === 'web') return;
+            const wanted = !!_nativeDirectAccount && _desktopDirectEnabled() && !accountDid && dmHistoryEnabled() && typeof RTCPeerConnection === 'function';
+            if (!wanted) {
+                if (_nativeDirect) { const old = _nativeDirect; _nativeDirect = null; try { old.stop(); } catch { /* Stopped. */ } _desktopFilesChanged(); }
+                return;
+            }
+            if (_nativeDirect) return;
+            const bridge = createGatewayStreamBridge({
+                send: m => { if (!socket || socket.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify(m)); return true; },
+                isAvailable: () => !!socket && socket.readyState === WebSocket.OPEN,
+            });
+            const ice = _fileTransferIce();
+            _nativeDirect = createNativeDirectFiles({ link: _nativeDirectLink, streamBridge: bridge,
+                getAccount: () => _nativeDirectAccount, getClientDid: () => clientDid, getMyPub: () => myX25519PubB64u(),
+                getThreadId: _nativeThreadFor, peerForThread: id => { const p = localDmPeers[id]?.peer_webid; return typeof p === 'string' && p.startsWith('did:key:') ? p : null; },
+                getLocalSelf: () => selfWebId, peerPub: peer => cachedPeerPub(peer),
+                isReady: () => !!socket && socket.readyState === WebSocket.OPEN,
+                historyEnabled: () => dmHistoryEnabled(), sendEnabled: () => _desktopDirectEnabled(),
+                isPeerAllowed: peer => !blocks.isBlocked(peer),
+                e2e: { ratchetEncrypt, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend },
+                history: { get: dmHistoryGet, save: dmHistorySave, saveFile: dmHistorySaveFile, snapshot: dmHistoryDirectRestoreSnapshot, current: dmHistoryDirectRestoreCurrent, restoreFile: dmHistoryRestoreDirectFile },
+                onChange: () => _desktopFilePanel?.refresh(),
+                onOffer: offer => {
+                    const thread = _nativeThreadFor(offer.from.webId);
+                    if (thread && activeView?.id !== thread && !mutedThreads.has(thread)) {
+                        unreadCounts[thread] = (unreadCounts[thread] || 0) + 1; updateSidebarBadge(thread);
+                        showToast(t('directFiles.newOffer', { name: localDmPeers[thread]?.display_name || dmFallbackName(offer.from.webId) }));
+                    }
+                },
+                onMessage: message => _handleEventAsync({ ...message, _persistDm: false, _dmHistoryManaged: true }, true),
+                rtcConfiguration: ice.rtcConfiguration, allowRelay: ice.allowRelay,
+            });
+            _nativeDirect.bridge = bridge;
+            _ensureDesktopFilePanel();
+            _nativeDirect.start().then(() => _desktopFilePanel?.changed()).catch(() => {});
+            window.proxionNativeDirectFiles = _nativeDirect;   // for smokes
+            _desktopFilesChanged();
+        }
         // Desktop files go device to device by default (no copy on a gateway or pod);
         // only an explicit opt-out ('0') uses pod delivery.
         const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') !== '0'; } catch { return true; } };
@@ -1642,8 +1729,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             _desktopDirect = null;
             try { adapter.stop(); } catch { /* Already stopped. */ }
             try { rooms?.stop(); } catch { /* Already stopped. */ }
-            panel?.destroy(); roomPanel?.destroy();
-            if (_browserDirectFiles === adapter.service) { _browserDirectFiles = null; _browserDirectPanel = null; }
+            void panel; roomPanel?.destroy();
+            _desktopFilesChanged();
         }
         // A room file received inline on desktop becomes the offer message's attachment.
         async function _commitDesktopRoomInline({ offer, blob }) {
@@ -1680,17 +1767,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 onMessage: message => _handleEventAsync({ ...message, _persistDm: false, _dmHistoryManaged: true }, true),
                 rtcConfiguration: ice.rtcConfiguration, allowRelay: ice.allowRelay,
             });
-            const panel = createDirectFilePanel({ service: adapter.service,
-                getPeer: () => _isPodDmView(activeView) ? activeView.peerWebid || activeView.peerDid || activeView.id : null,
-                onError: _directFileError,
-                confirmRelease: item => new Promise(resolve => showConfirm(t(item.historySaved && !item.stream ? 'directFiles.releaseConfirm' : 'directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
-                confirmCheckpointDiscard: item => new Promise(resolve => showConfirm(t('directFiles.checkpointDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
-                confirmRecovery: item => new Promise(resolve => showConfirm(t('directFiles.recoveryConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
-                confirmRecoveryDiscard: item => new Promise(resolve => showConfirm(t('directFiles.recoveryDiscardConfirm', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
-                confirmCompact: () => new Promise(resolve => showConfirm(t('directFiles.compactConfirm'), () => resolve(true), () => resolve(false))),
-                onCompacted: result => showToast(t(result.archived ? 'directFiles.compacted' : 'directFiles.compactEmpty', { count: result.archived })),
-                openHistory: () => { document.getElementById('settings-btn')?.click(); _settingsNav.showSection('settings-sec-privacy'); document.getElementById('settings-dm-history-toggle')?.focus(); },
-            });
+            const panel = _ensureDesktopFilePanel();
             // Solid rooms on desktop: offers and downloads device to device too.
             let rooms = null, roomPanel = null;
             if (crossRooms) {
@@ -1711,7 +1788,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 window.proxionDesktopRoomDirect = rooms;   // for smokes
             }
             _desktopDirect = { adapter, bridge, panel, rooms, roomPanel };
-            _browserDirectFiles = adapter.service; _browserDirectPanel = panel;
+            _desktopFilesChanged();
             adapter.start().then(() => panel.changed()).catch(() => {});
             window.proxionDesktopDirectFiles = adapter;   // for smokes
         }
@@ -2114,6 +2191,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const view = { ...activeView };
             if (view.id !== target.id || view.type !== target.type
                 || target.peerWebId && (view.peerWebid || view.peerDid) !== target.peerWebId) return;
+            // Any file forwarded to a native contact goes device to device too.
+            if (payload?.blob && typeof _nativeDirectTarget === 'function' && _nativeDirectTarget(view)) {
+                const result = await _sendNativeDirectAttachment(payload.blob, payload.metadata, { view, current });
+                if (result?.ok) onAdmitted();
+                return { queued: !!result?.ok };
+            }
             if (['direct-file', 'room-direct-file', 'direct-stream', 'room-stream'].includes(source.kind)) {
                 if (['dm', 'local_dm'].includes(target.type)) {
                     if (!_directFileProtocolEnabled || (typeof _browserDmFileMode !== 'undefined' && _browserDmFileMode !== 'direct')
@@ -3283,6 +3366,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         async function _handleEventAsync(event, fromPod = false) {
             // The pod bridge's own replies (gwpod.js) never reach the app dispatch.
             if (!fromPod && _desktopDirect?.bridge.handleEvent(event)) return;
+            if (!fromPod && _nativeDirect?.bridge.handleEvent(event)) return;
+            if (!fromPod && _nativeDirectLink.handle(event)) return;
             if (!fromPod && crossMode && crossMode.handleEvent(event)) return;
             if (!fromPod && crossRooms && crossRooms.handleEvent(event)) return;
             if (!fromPod) {
@@ -3792,6 +3877,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "registered":
                     _dmCommitV = event.dm_commit_v === 1 ? 1 : 0;
                     _pqDmFields = event.pq_dm_fields === 1;
+                    _nativeDirectAccount = event.native_direct_v === 1 && typeof event.native_direct_account === 'string' ? event.native_direct_account : null;
+                    _syncNativeDirect();
                     // The gateway's own STUN responder, if it runs one (calls and direct files).
                     fetch(gatewayUrl('/turn-credentials')).then(r => r.json()).then(body => setGatewayStun(body?.stun_urls)).catch(() => {});
                     _nativeMedia.start(event.native_media_v, event.native_chunks_v, event.native_decline_v);
@@ -7581,6 +7668,22 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             if (!result.ok) _directFileError(result.reason);
             return result;
         }
+        // Native (did:key) chats on desktop: files go device to device or not at all.
+        // A contact without a published key cannot be reached privately, so files
+        // to them are refused rather than sent through the gateway in plaintext.
+        function _nativeDirectTarget(view) {
+            return transport.mode !== 'web' && _desktopDirectEnabled() && !!_nativeDirectPeer(view);
+        }
+        async function _sendNativeDirectAttachment(blob, metadata, target) {
+            const peer = _nativeDirectPeer(target.view);
+            const reason = !secondary.mustSeal(target.view) ? 'native_unkeyed' : !_nativeDirect ? _desktopDirectUnready() : null;
+            if (reason) { _directFileError(reason); return { ok: false, reason }; }
+            blob = await _preparePhoto(blob);
+            if (!target.current()) return { ok: false, reason: 'context_changed' };
+            const result = await _nativeDirect.service.send(peer, blob, metadata, { current: target.current });
+            if (!result.ok) _directFileError(result.reason);
+            return result;
+        }
         _dmMedia = createDmMedia({
             getContext: _dmMediaContext, showToast, store: _dmMediaStore,
             isDelivered: row => _dmOutbox.peerConfirmed(row.id),
@@ -7741,6 +7844,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
             }
+            if (typeof _nativeDirectTarget === 'function' && _nativeDirectTarget(view)) {
+                if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
+                if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
+                return null;
+            }
             if (_isPodRoomView(view) && transport.mode === 'web' && _browserRoomFileMode !== 'legacy') {
                 if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
@@ -7790,6 +7898,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             }
             if (_isPodDmView(view)) {
                 await _sendBrowserDmAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
+                return;
+            }
+            if (typeof _nativeDirectTarget === 'function' && _nativeDirectTarget(view)) {
+                await _sendNativeDirectAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
             const sealFile = secondary.mustSeal(view);

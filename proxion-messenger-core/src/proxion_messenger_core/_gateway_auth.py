@@ -484,9 +484,10 @@ class AuthHandlerMixin:
                     registered_msg["native_edit_v"] = 1
                 if self._native_chunks_capable(websocket):
                     registered_msg["native_chunks_v"] = 1
+                    registered_msg["native_decline_v"] = 1
                 if self._native_direct_capable(websocket):
                     registered_msg["native_direct_v"] = 1
-                    registered_msg["native_decline_v"] = 1
+                    registered_msg["native_direct_account"] = self._own_gateway_did()
             if turn_creds:
                 registered_msg["turn"] = turn_creds
             # R85 Track 1: certify the connecting browser's signing key (its clientDid)

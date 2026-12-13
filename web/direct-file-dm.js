@@ -44,7 +44,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         send: async (frame, job) => {
             const attempt = active.get(job.id);
             if (!attempt?.current() || !validJob(job)) return;
-            if (await dropDm(frame, { requireSigned: true, current: attempt.current }) === true && attempt.current()) attempt.accepted = true;
+            if (await dropDm(frame, { requireSigned: true, current: attempt.current, job }) === true && attempt.current()) attempt.accepted = true;
         },
         canRelease: async (job, current) => {
             if (!validJob(job)) return false;

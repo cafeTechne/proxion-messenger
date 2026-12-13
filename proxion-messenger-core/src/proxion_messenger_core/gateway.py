@@ -1702,6 +1702,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_native_edit_send(websocket, data)
             elif cmd == "native_media_capability":
                 await self._handle_native_media_capability(websocket, data)
+            elif cmd == "native_direct_control":
+                await self._handle_native_direct_control(websocket, data)
             elif cmd == "native_media_begin":
                 await self._handle_native_media_begin(websocket, data)
             elif cmd == "native_media_part":

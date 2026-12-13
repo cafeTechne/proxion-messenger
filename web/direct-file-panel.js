@@ -50,6 +50,7 @@ const DIRECT_FILE_REASON_KEYS = {
     file_sends_paused: 'directFiles.sendsPaused',
     history_disabled: 'directFiles.historyDisabled',
     desktop_not_ready: 'directFiles.desktopNotReady',
+    native_unkeyed: 'directFiles.nativeUnkeyed',
     source_missing: 'directFiles.sourceMissing',
     source_unavailable: 'directFiles.sourceMissing',
     file_invalid: 'directFiles.fileInvalid',
