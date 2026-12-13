@@ -121,6 +121,15 @@ describe('room keyring', () => {
         await expect(carolRing.seal(container, alice, 'm3', 'still here?')).rejects.toThrow('room_key_unavailable');
     });
 
+    it('rotates on sync when someone holding the key is no longer a member', async () => {
+        const { keyring } = await setup(), owner = keyring(alice), carolRing = keyring(carol);
+        await owner.create(container, { members: [bob, carol] });
+        expect(await owner.sync(container, [bob, carol])).toMatchObject({ ok: true, epoch: 0, updated: 0 });
+        expect(await owner.sync(container, [bob])).toEqual({ ok: true, epoch: 1 });
+        const later = await keyring(bob).seal(container, alice, 'm9', 'after carol left');
+        expect(await carolRing.open(container, alice, { content: later, ...message('m9', bob) })).toMatchObject({ locked: true });
+    });
+
     it('gives a new member only the current key, or every earlier key with shared history', async () => {
         for (const history of ['from_join', 'shared']) {
             const { keyring } = await setup(), owner = keyring(alice), bobRing = keyring(bob), carolRing = keyring(carol);

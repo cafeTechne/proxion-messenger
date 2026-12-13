@@ -495,7 +495,8 @@ try {
     const signerA = await (await fetch(alice.storageRoot + 'proxion/identity/signer.json')).json().catch(() => ({}));
     const day = new Date().toISOString().slice(0, 10).replace(/-/g, '/');
     const ttl = await (await bobSession.fetch(`${bob.storageRoot}proxion/rooms/${roomB}/${day}/chat.ttl`, { headers: { Accept: 'text/turtle' } })).text();
-    if (ttl.includes('xr-a-1') && signerA.signer && ttl.includes(signerA.signer + '|') && ttl.includes(new URL(alice.webId).pathname + '#me')) ok("Alice's message in Bob's pod is signed by her device key, maker = her WebID");
+    // Bob's browser room is encrypted (the default), so the pod holds ciphertext only.
+    if (!ttl.includes('xr-a-1') && ttl.includes('proxion-room-e2e:v1') && signerA.signer && ttl.includes(signerA.signer + '|') && ttl.includes(new URL(alice.webId).pathname + '#me')) ok("Alice's message in Bob's pod is sealed, signed by her device key, maker = her WebID");
     else fail("no proof by Alice's signer in Bob's day file: " + ttl.slice(0, 600));
   }
   if (await send(pageB, 'xr-b-1')) ok('Bob replied');

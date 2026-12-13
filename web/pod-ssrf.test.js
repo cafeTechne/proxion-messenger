@@ -161,8 +161,14 @@ describe('peer fetches never follow a cross-origin redirect', () => {
     it('podWriteChatMessageAt sends redirect:error on every write (ensureChatIndexAt + PATCH)', async () => {
         // One call exercises ensureChatIndexAt's HEAD+PUT and the day-file HEAD+PATCH;
         // none of them may follow a redirect off the vetted host.
-        _session = redirectingSession();
+        // The room has no key files (a plain room); every other resource redirects.
+        _session = makeSession(async (url, opts) => {
+            if (String(url).includes('/keys/') && opts.redirect === 'error') return { ok: false, status: 404 };
+            if (opts.redirect === 'error') throw new TypeError('Failed to fetch: redirect');
+            return { ok: true, status: 200, json: async () => ({}) };
+        });
         expect(await podWriteChatMessageAt('https://alice.pod.example/OurChat/', 'm1', { content: 'x' })).toBe(false);
+        expect(_calls.some(c => String(c.url).includes('/keys/current.json'))).toBe(true);
         expect(_calls.length).toBeGreaterThan(0);
         expect(_calls.every(c => c.opts.redirect === 'error')).toBe(true);
         expect(_calls.some(c => c.opts.method === 'PATCH')).toBe(true);

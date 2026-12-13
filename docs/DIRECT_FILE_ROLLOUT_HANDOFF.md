@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v445`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v446`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -469,6 +469,11 @@ ten are done. One line per finished round:
   sealed controls and keep nothing. Files to a native contact without a key are
   refused. `smoke_native_forward.mjs` and the native tiers of
   `smoke_multidevice_dm.mjs` opt out to keep covering gateway custody.
+
+- 599-601, encrypted Solid rooms: rooms kept in a pod are end-to-end
+  encrypted by default (docs/ROOM_E2E.md). Room file offers and attachment
+  details travel inside the sealed message text. Desktop room offers were also
+  fixed (the writer threw before writing).
 
 ## Exact next step
 

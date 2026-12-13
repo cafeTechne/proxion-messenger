@@ -24,7 +24,7 @@ import {
     parseLongChatJsonLd, verifyLongChatMessages,
 } from './longchat.js';
 import { signLongChat, signLongChatChange } from './dmsig.js';
-import { applyMessageChanges, changeOps, isReactionChange, isRoomReaction } from './room-changes.js';
+import { applyMessageChanges, changeOps, isReactionChange, isRoomReaction, MAX_SEALED_EDIT_BYTES } from './room-changes.js';
 import { peerPodRootFromWebId } from './webdm.js';
 import {
     buildEmptyTypeIndex, buildRegisterPatch, buildDeregisterPatch,
@@ -114,7 +114,21 @@ export function patchFormatFor(acceptPatch) {
     return (acceptPatch && /text\/n3/i.test(acceptPatch)) ? 'n3' : 'sparql';
 }
 
-export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSigner = () => null, fetchPeerSigner }) {
+// Marker for a room message this device cannot open; rendering.js shows a
+// localized notice in its place (the same marker DMs use, see e2e-secondary.js).
+export const ROOM_UNDECRYPTABLE = '[could not decrypt]';
+
+export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSigner = () => null, fetchPeerSigner, roomCrypto = null }) {
+    // The owner of a room container: the caller's when given, ours for a room in our pod.
+    const roomOwner = (containerUrl, owner) => owner || (_root() && String(containerUrl).startsWith(_root()) ? webId() : null);
+    async function sealRoomText(containerUrl, owner, messageId, text) {
+        return roomCrypto ? roomCrypto.seal(containerUrl, roomOwner(containerUrl, owner), messageId, text) : text;
+    }
+    async function openRoomText(containerUrl, owner, message) {
+        if (!roomCrypto) return message.content;
+        const opened = await roomCrypto.open(containerUrl, roomOwner(containerUrl, owner), message).catch(() => ({ text: null }));
+        return typeof opened?.text === 'string' ? opened.text : ROOM_UNDECRYPTABLE;
+    }
     const _loggedIn = () => { try { return !!isLoggedIn(); } catch { return false; } };
     const _root = () => storageRoot() || null;
     const _peerRootAllowed = (url) => isPeerPodRootAllowed(url, _root());   // SSRF gate
@@ -514,6 +528,10 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
             replyToIri = messageIriAt(containerUrl, msg.reply_to_id, msg.reply_to_timestamp);
         }
         const messageIri = messageIriAt(containerUrl, messageId, timestamp);
+        // An encrypted room's text is sealed before signing; the signature covers the ciphertext.
+        let content;
+        try { content = await sealRoomText(containerUrl, msg.room_owner, messageId, msg.content || ''); }
+        catch { return { ok: false, status: 0, reason: 'room_key_unavailable' }; }
         // #4: sign the message's core fields (id, created, content, maker) with this
         // device's identity key so a reader can prove the author. Best-effort: with no
         // signer the message writes unsigned, valid Long Chat that simply cannot be
@@ -522,14 +540,14 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         const signer = getSigner();
         if (signer) {
             proof = await signLongChat(
-                { id: messageIri, created: timestamp, content: msg.content || '', maker: msg.from_webid || '', from_display_name: msg.from_display_name || '' },
+                { id: messageIri, created: timestamp, content, maker: msg.from_webid || '', from_display_name: msg.from_display_name || '' },
                 signer.privKey, signer.signerDid,
             );
         }
         const ops = appendOps({
             channelIri: channelIriAt(containerUrl),
             messageIri,
-            content: msg.content || '',
+            content,
             createdIso: timestamp,
             makerIri: msg.from_webid || '',
             // Part B: the display name is emitted into the shared day file and
@@ -587,8 +605,13 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
                 fetchPeerSigner,
                 peerPodRoot: peerPodRootFromWebId,
                 ownerWebId,
+                // Sealed edits are bound to the message and its author, like the message.
+                openEdit: (content, message, actor) => openRoomText(containerUrl, ownerWebId, { content, message_id: message.message_id, from_webid: actor }),
             };
             const messages = await verifyLongChatMessages(parseLongChatJsonLd(json, threadId), trust);
+            // Open after the signatures are checked (they cover the ciphertext) and before
+            // changes apply, so polls and edits work on the readable text.
+            for (const message of messages) message.content = await openRoomText(containerUrl, ownerWebId, message);
             await applyMessageChanges(messages, json, trust);
             return { ok: true, status: res.status, messages };
         } catch (err) {
@@ -655,7 +678,14 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         if (change.kind === 'edit' && poll && !change.allowPollReset
             && poll.options.some(option => message.reactions?.[option.emoji]?.length)) return { ...fail('poll_has_votes'), message };
         const id = `${dayFileAt(containerUrl, timestamp)}#change-${crypto.randomUUID()}`;
-        const operation = { id, target, actor, kind: change.kind, content,
+        let stored = content;
+        if (change.kind === 'edit') {
+            try { stored = await sealRoomText(containerUrl, ownerWebId, message.message_id, content); }
+            catch { return fail('room_key_unavailable'); }
+            if (!current()) return fail('account_changed');
+            if (new TextEncoder().encode(stored).length > MAX_SEALED_EDIT_BYTES) return fail('invalid_change');
+        }
+        const operation = { id, target, actor, kind: change.kind, content: stored,
             created: new Date(Math.max(Date.now(), (Date.parse(vote ? priorVote?.created : reaction ? priorReaction?.created : message.edited_at) || 0) + 1)).toISOString(),
             previous: (vote ? priorVote?.id : reaction ? priorReaction?.id : message.revision_id) || '' };
         if (vote) operation.poll_revision = message.poll_revision;

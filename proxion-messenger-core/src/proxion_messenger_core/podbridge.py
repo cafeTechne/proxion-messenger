@@ -62,6 +62,9 @@ def check_pod_root(webid: Optional[str], pod_url: Optional[str]) -> tuple[bool, 
 # drop-box protocol uses. Everything else is refused before any I/O.
 
 MAX_REQUEST_BODY = 64 * 1024
+# Room key files (web/room-e2e-keys.js) wrap a key per member: up to 200 members.
+MAX_ROOM_KEYS_BODY = 512 * 1024
+_ROOM_KEYS = r"keys/(?:current|[0-9]{1,9})\.json"
 MAX_SMALL_RESPONSE = 64 * 1024
 MAX_LISTING_RESPONSE = 512 * 1024
 
@@ -110,6 +113,7 @@ _OWN_RULES = [
     (rf"proxion/rooms/({_ROOM_ID})/index\.ttl", {"GET", "HEAD", "PUT"}, "room_index", MAX_SMALL_RESPONSE),
     (rf"proxion/rooms/({_ROOM_ID})/{_DAY}/chat\.ttl", {"GET", "HEAD", "PATCH"}, "room_day", MAX_LISTING_RESPONSE),
     (rf"proxion/rooms/({_ROOM_ID})/pins\.json", {"GET", "HEAD", "PUT"}, "room_pins", MAX_SMALL_RESPONSE),
+    (rf"proxion/rooms/({_ROOM_ID})/{_ROOM_KEYS}", {"GET", "HEAD", "PUT"}, "room_keys", MAX_LISTING_RESPONSE),
     (rf"proxion/rooms/({_ROOM_ID})/members\.jsonld", {"GET", "HEAD", "PUT"}, "room_members", MAX_SMALL_RESPONSE),
     (r"settings/publicTypeIndex\.ttl", {"GET", "HEAD", "PUT", "PATCH"}, "typeindex", MAX_LISTING_RESPONSE),
     (rf"settings/publicTypeIndex\.ttl{_ACL_SUFFIX}", {"GET", "HEAD", "PUT"}, "acl", MAX_LISTING_RESPONSE),
@@ -128,6 +132,7 @@ _ROOM_RULES = [
     (re.compile(r"index\.ttl\Z"), {"GET", "HEAD"}, "room_index", MAX_SMALL_RESPONSE),
     (re.compile(rf"{_DAY}/chat\.ttl\Z"), {"GET", "HEAD", "PATCH"}, "room_day", MAX_LISTING_RESPONSE),
     (re.compile(r"pins\.json\Z"), {"GET", "HEAD"}, "room_pins", MAX_SMALL_RESPONSE),
+    (re.compile(_ROOM_KEYS + r"\Z"), {"GET", "HEAD"}, "room_keys", MAX_LISTING_RESPONSE),
     (re.compile(r"members\.jsonld\Z"), {"GET", "HEAD"}, "room_members", MAX_SMALL_RESPONSE),
 ]
 MAX_JOINED_ROOMS = 200

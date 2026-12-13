@@ -56,7 +56,7 @@ export function createCrossRoomDirectFiles({
             const messageId = uuid ? uuid() : crypto.randomUUID(), timestamp = new Date(now()).toISOString();
             const webId = crossMode.state().webid;
             const saved = await crossRooms.io.podWriteChatMessageAtResult(containerUrl, messageId,
-                { content, timestamp, from_webid: webId, from_display_name: getDisplayName() || '' });
+                { content, timestamp, from_webid: webId, from_display_name: getDisplayName() || '', room_owner: ownerWebId });
             const day = await crossRooms.io.podReadChatDayAt(containerUrl, timestamp, roomId || '', ownerWebId).catch(() => []);
             const message = day.find(candidate => candidate.message_id === messageId);
             if (!saved?.ok && !message) return { ok: false };

@@ -23,6 +23,7 @@ import {
     dmInboxUrlFor, callInboxUrlFor, joinInboxUrlFor, presenceUrlFor,
 } from './podio.js';
 import { createPodRoomIo, buildSparqlUpdate, buildN3Patch, patchFormatFor } from './podroomio.js';
+import { createRoomKeyring } from './room-e2e-keys.js';
 
 const SAFE_ID_RE = /^[\w-]{1,128}$/;
 
@@ -143,8 +144,18 @@ export async function podWriteMessage(roomId, msg) {
     );
 }
 
+// An encrypted room (room-e2e-keys.js) keeps its text only in the sealed Long
+// Chat; the plain px: copies are skipped. An unreadable key state counts as encrypted.
+async function _roomEncrypted(roomId) {
+    const root = podStorageRoot();
+    if (!root) return false;
+    const state = await podRoomKeys.status(chatRootUrl(root, roomId), solidSession?.info?.webId).catch(() => ({ ok: false, e2e: true }));
+    return state.e2e !== false;
+}
+
 export async function podWriteMessageWithIndex(roomId, msg) {
     if (!SAFE_ID_RE.test(roomId) || !SAFE_ID_RE.test(msg?.message_id || '')) return;
+    if (await _roomEncrypted(roomId)) return;
     await podWriteMessage(roomId, msg);
     const root = podStorageRoot();
     if (!root || !solidSession.info.isLoggedIn) return;
@@ -366,7 +377,8 @@ export async function podWriteMessageJsonLd(threadId, messageId, msg, isRoom = t
     // Report success (D2 write-through): the send path tracks this and surfaces a
     // retry if the pod write does not land, instead of the old silent swallow.
     let pxOk = false;
-    try {
+    if (isRoom && await _roomEncrypted(threadId)) pxOk = true;
+    else try {
         const res = await solidSession.fetch(uri, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/ld+json' },
@@ -959,6 +971,26 @@ export const podDeleteFriendDrop = url => _io.podDeleteFriendDrop(url);
 // Pod rooms (Long Chat, descriptor, members, type index) live in podroomio.js
 // the same way; the desktop app builds another instance over its gateway
 // (crossrooms.js).
+// Room end-to-end encryption keys (room-e2e-keys.js). e2e.js imports this module,
+// so its key functions load lazily.
+const _e2e = () => import('./e2e.js');
+export const podRoomKeys = createRoomKeyring({
+    fetch: (url, opts) => {
+        if (!isPeerPodRootAllowed(url, podStorageRoot())) return Promise.reject(Error('Pod disallowed'));
+        return solidSession.fetch(url, opts);
+    },
+    getWebId: () => solidSession?.info?.webId,
+    getSigner: () => _longChatSigner,
+    fetchPeerSigner: (root) => _io.podFetchPeerSigner(root),
+    peerPodRoot: peerPodRootFromWebId,
+    peerXwing: async (webId) => {
+        const e2e = await _e2e();
+        await e2e.fetchAndCachePeerPub(webId, peerPodRootFromWebId(webId));
+        return e2e.peerXwingPub(webId);
+    },
+    myXwingPub: async () => (await _e2e()).myXwingPubB64u(),
+    openWrap: async (wrap, binding) => (await _e2e()).openRoomKeyWrap(wrap, binding),
+});
 const _rooms = createPodRoomIo({
     fetch: (url, opts) => solidSession.fetch(url, opts),
     isLoggedIn: () => !!solidSession?.info?.isLoggedIn,
@@ -966,6 +998,7 @@ const _rooms = createPodRoomIo({
     webId: () => solidSession?.info?.webId,
     getSigner: () => _longChatSigner,
     fetchPeerSigner: (root) => _io.podFetchPeerSigner(root),
+    roomCrypto: podRoomKeys,
 });
 
 const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, podStorageRoot());   // SSRF gate

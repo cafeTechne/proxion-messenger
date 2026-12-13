@@ -26,6 +26,7 @@ function makeSession() {
         info: { isLoggedIn: true, webId: ALICE },
         fetch: vi.fn(async (url, opts = {}) => {
             _calls.push({ url, method: opts.method || 'GET', body: opts.body });
+            if (String(url).includes('/keys/')) return { ok: false, status: 404 };   // no room keys: a plain room
             return { ok: true, status: 200, json: async () => ({}), text: async () => '{}' };
         }),
     };
@@ -107,6 +108,7 @@ describe('podWriteMessageJsonLd reports success (D2 write-through)', () => {
     it('returns false when the px: message PUT is rejected', async () => {
         _session.fetch = vi.fn(async (url, opts = {}) => {
             _calls.push({ url, method: opts.method || 'GET', body: opts.body });
+            if (String(url).includes('/keys/')) return { ok: false, status: 404 };   // no room keys: a plain room
             // The canonical per-message PUT is denied (e.g. 403); everything else ok.
             if ((opts.method || 'GET') === 'PUT' && String(url).endsWith('.jsonld')) {
                 return { ok: false, status: 403 };
@@ -120,6 +122,7 @@ describe('podWriteMessageJsonLd reports success (D2 write-through)', () => {
     it('returns false for a room when the Long Chat PATCH is rejected', async () => {
         _session.fetch = vi.fn(async (url, opts = {}) => {
             _calls.push({ url, method: opts.method || 'GET', body: opts.body });
+            if (String(url).includes('/keys/')) return { ok: false, status: 404 };   // no room keys: a plain room
             if ((opts.method || 'GET') === 'PATCH') return { ok: false, status: 409 };
             return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
         });
@@ -194,6 +197,7 @@ describe('Long Chat container layout (Phase B)', () => {
     it('creates the channel index as meeting:LongChat when absent', async () => {
         _session.fetch = vi.fn(async (url, opts = {}) => {
             _calls.push({ url, method: opts.method || 'GET', body: opts.body });
+            if (String(url).includes('/keys/')) return { ok: false, status: 404 };   // no room keys: a plain room
             // Report the index as missing so the writer creates it.
             if ((opts.method || 'GET') === 'HEAD') return { ok: false, status: 404 };
             return { ok: true, status: 200, json: async () => ({}), text: async () => '' };
@@ -244,6 +248,7 @@ describe('reading a Long Chat (Phase C)', () => {
     it('parses a foreign (SolidOS-written) day file into Proxion messages', async () => {
         _session.fetch = vi.fn(async (url, opts = {}) => {
             _calls.push({ url, method: opts.method || 'GET', body: opts.body });
+            if (String(url).includes('/keys/')) return { ok: false, status: 404 };   // no room keys: a plain room
             return { ok: true, status: 200, json: async () => DAY_DOC };
         });
         const msgs = await podReadLongChatDay('general', '2026-07-22T00:00:00Z');

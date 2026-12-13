@@ -17,6 +17,7 @@
 // Dependencies are injected so main.js stays the composition root.
 
 import { createPodRoomIo } from './podroomio.js';
+import { createRoomKeyring } from './room-e2e-keys.js';
 import { createWebJoin, makeInvite, parseInvite } from './webjoin.js';
 import { createRoomSync, createJoinedRoomStore, withJoinedRecord, withoutJoinedRecord } from './webrooms.js';
 import { createRoomAccessMonitor } from './room-access.js';
@@ -61,6 +62,7 @@ export function createCrossRooms({
     timeoutMs = 15000,
     storage = globalThis.localStorage,
     accessPollMs = 15000, setAccessTimer, clearAccessTimer,
+    roomKeyDeps = null,   // { peerXwing, myXwingPub, openWrap } for encrypted rooms (room-e2e-keys.js)
 }) {
     const _rooms = new Map();   // roomId -> { roomId, owner, ownerPodRoot, container, title, owned }
     const _pendingReg = new Map();   // roomId -> resolve
@@ -83,6 +85,14 @@ export function createCrossRooms({
         getSessionId: sessionId,
         storage,
     });
+    const keys = roomKeyDeps ? createRoomKeyring({
+        fetch: (u, o) => isPeerPodRootAllowed(String(u), ownRoot()) ? bridge.fetch(String(u).split('#')[0], o) : Promise.reject(Error('Pod disallowed')),
+        getWebId: me, getSigner,
+        fetchPeerSigner: (root) => bridge.io.podFetchPeerSigner(root),
+        peerPodRoot: peerPodRootFromWebId,
+        storage,
+        ...roomKeyDeps,
+    }) : null;
     const io = createPodRoomIo({
         // A fragment never goes over the wire (and the bridge refuses one), e.g. a WebID.
         fetch: (u, o) => bridge.fetch(String(u).split('#')[0], o),
@@ -91,6 +101,7 @@ export function createCrossRooms({
         webId: me,
         getSigner,
         fetchPeerSigner: (root) => bridge.io.podFetchPeerSigner(root),
+        roomCrypto: keys,
     });
 
     const ownerMembership = createOwnerMembership({
@@ -249,10 +260,14 @@ export function createCrossRooms({
         const container = chatRootUrl(ownRoot(), roomId);
         const granted = await io.podGrantChatParticipants(container, self, members.filter((w) => w !== self), version);
         if (!granted || !isCurrent()) return false;
+        // Room keys follow membership: new members get theirs, a removal rotates.
+        // A failure here does not hold up the access change; the next sync retries.
+        if (keys) await keys.sync(container, members).catch(() => null);
+        if (!isCurrent()) return false;
         return io.podWriteRoomMembers(roomId, members.map((w) => ({ webid: w, role: w === self ? 'admin' : 'member' })));
     }
 
-    async function create(name) {
+    async function create(name, { e2e = false, history = 'from_join' } = {}) {
         const self = me(), root = ownRoot();
         if (!self || !root) return null;
         const roomId = genRoomId();
@@ -262,6 +277,8 @@ export function createCrossRooms({
         const desc = buildRoomDescriptor({ roomId, title, owner: self, members: [{ webid: self, role: 'owner' }], longChat: container });
         if (!(await _writeDescriptor(desc))) return null;
         if (!(await io.podSetContainerAcl(`rooms/${roomId}/`, self, []))) return null;
+        // The host chose encryption: without its keys the room is not created.
+        if (e2e && (!keys || !(await keys.create(container, { history })).ok)) return null;
         if (!(await _applyMembers(roomId, desc))) return null;
         const invite = inviteFor(roomId);
         _add({ roomId, owner: self, ownerPodRoot: root, container, title, owned: true }, { created: true, invite });
@@ -361,6 +378,7 @@ export function createCrossRooms({
             timestamp: new Date().toISOString(),
             reply_to_id: cmd.reply_to_id || null,
             room_name: rec.title,
+            room_owner: rec.owner,
         };
         if (_sync) _sync.markSeen(rec.roomId, cmd.message_id);
         const r = await io.podWriteChatMessageAtResult(rec.container, cmd.message_id, msg);
@@ -417,7 +435,7 @@ export function createCrossRooms({
             return true;
         }
         if (cmd.cmd === 'chat_room_create' && cmd.pod) {
-            create(cmd.name).then((r) => {
+            create(cmd.name, { e2e: cmd.e2e === true, history: cmd.history === 'shared' ? 'shared' : 'from_join' }).then((r) => {
                 if (r) handleEvent({ type: 'room_created', room_id: r.roomId, name: r.title, code: r.roomId, invite_url: r.invite, pod_room: true });
                 else notify('create_failed', {});
             }).catch(() => notify('create_failed', {}));
@@ -596,6 +614,7 @@ export function createCrossRooms({
         changeMessage, readPins, setPin, readPinMessage, watchPins,
         route, handleEvent: handleEvent_, onState,
         isPodRoom: (id) => _rooms.has(id),
+        keys,
         list: () => [..._rooms.values()],
         room: (id) => _rooms.get(id) || null,
         inviteFor, create, kick,

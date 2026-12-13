@@ -229,7 +229,7 @@ export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, han
                     // Production saves the descriptor, access rules and discovery
                     // record before the UI exposes an invite or allows a reload.
                     const saved = rooms?.createOwned
-                        ? await rooms.createOwned(roomId, cmd.name)
+                        ? await rooms.createOwned(roomId, cmd.name, { e2e: cmd.e2e === true, history: cmd.history === 'shared' ? 'shared' : 'from_join' })
                         : await pod.podRegisterRoomChat?.(roomId);
                     if (!saved) { handleEvent({ type: 'room_create_failed' }); break; }
                     handleEvent({

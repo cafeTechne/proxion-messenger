@@ -88,7 +88,7 @@ describe('signed append-only room changes', () => {
     });
 });
 
-async function ioFixture() {
+async function ioFixture({ roomCrypto = null } = {}) {
     const f = await fixture();
     let actor = author, live = true, status = 200, writes = 0, failConfirmation = false, stopAtHead = false;
     const graph = [{ '@id': target, [NS.sioc + 'content']: [{ '@value': 'Original' }],
@@ -107,12 +107,41 @@ async function ioFixture() {
     };
     const io = createPodRoomIo({ fetch, isLoggedIn: () => true, storageRoot: () => root,
         webId: () => actor, getSigner: () => ({ privKey: f.keys.get(actor).priv, signerDid: f.keys.get(actor).did }),
-        fetchPeerSigner: async podRoot => ({ signer: f.keys.get(podRoot + 'profile/card#me')?.did }) });
+        fetchPeerSigner: async podRoot => ({ signer: f.keys.get(podRoot + 'profile/card#me')?.did }), roomCrypto });
     return { io, graph, writes: () => writes, setStatus: v => status = v,
         switchActor: v => actor = v, stop: () => live = false,
         breakConfirmation: v => failConfirmation = v, stopDuringHead: () => stopAtHead = true,
         change: change => io.podChangeMessageAt(container, 'm1', timestamp, change, owner, () => live) };
 }
+
+describe('edits in an encrypted room', () => {
+    // A stand-in for room-e2e-keys.js: reversible, and bound to room, message and sender.
+    const sealed = [];
+    const roomCrypto = {
+        seal: async (room, roomOwner, messageId, text) => { sealed.push([room, roomOwner, messageId]); return 'SEALED:' + JSON.stringify([messageId, text]); },
+        open: async (room, roomOwner, { content, message_id: messageId, from_webid: sender }) => {
+            if (!content.startsWith('SEALED:')) return { text: content };
+            const [boundId, text] = JSON.parse(content.slice(7));
+            return boundId === messageId && sender === author ? { text } : { text: null, locked: true };
+        },
+    };
+    it('stores the edit sealed and reads it back as text', async () => {
+        const h = await ioFixture({ roomCrypto });
+        expect(await h.change({ kind: 'edit', content: 'Secret edit' })).toMatchObject({ ok: true, message: { content: 'Secret edit' } });
+        expect(JSON.stringify(h.graph)).not.toContain('Secret edit"');
+        expect(JSON.stringify(h.graph)).toContain('SEALED:');
+        expect(sealed.at(-1)).toEqual([container, owner, 'm1']);
+        expect((await h.io.podReadChatDayAt(container, timestamp, 'test-room', owner))[0].content).toBe('Secret edit');
+        // A retry of the same edit is recognized from the opened text.
+        expect(await h.change({ kind: 'edit', content: 'Secret edit' })).toMatchObject({ ok: true });
+        expect(h.writes()).toBe(1);
+    });
+    it('refuses to write an edit it cannot seal', async () => {
+        const h = await ioFixture({ roomCrypto: { ...roomCrypto, seal: async () => { throw Error('room_key_unavailable'); } } });
+        expect(await h.change({ kind: 'edit', content: 'Would leak' })).toMatchObject({ ok: false, reason: 'room_key_unavailable' });
+        expect(h.writes()).toBe(0);
+    });
+});
 
 describe('confirmed room changes', () => {
     it('persists an edit, confirms reads, and retries without duplicate writes', async () => {

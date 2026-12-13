@@ -14,7 +14,7 @@ import { createRoomEpochKey, wrapRoomKey, encryptRoomMessage, decryptRoomMessage
     epochsForNewMember, roomE2eSettings, ROOM_E2E_VERSION } from './room-e2e.js';
 import { signRoomKeys, verifyRoomKeys } from './dmsig.js';
 
-const MAX_KEY_FILE = 1024 * 1024, MAX_MEMBERS = 200;
+const MAX_KEY_FILE = 512 * 1024, MAX_MEMBERS = 200;   // the gateway pod bridge allows 512 KiB
 export const ROOM_KEY_ROTATE_MS = 7 * 24 * 3600 * 1000;
 const stickyKey = container => 'proxion_room_e2e:' + container;
 const fail = (reason, status = 0) => ({ ok: false, reason, status });
@@ -117,7 +117,7 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner,
     async function wrapsFor(container, epoch, key, members, existing = {}) {
         const wraps = {};
         for (const member of members) {
-            const pub = member === getWebId() ? myXwingPub() : await peerXwing(member);
+            const pub = member === getWebId() ? await myXwingPub() : await peerXwing(member);
             if (!pub) { if (existing[member]) wraps[member] = existing[member]; continue; }
             const fp = await fingerprint(pub);
             wraps[member] = existing[member]?.fp === fp ? existing[member]
@@ -161,7 +161,8 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner,
         });
     }
 
-    /** Owner: give current members the keys they may read, re-wrapping for changed member keys. Rotates when due. */
+    /** Owner: give current members the keys they may read, re-wrapping for changed member keys.
+     *  Rotates when a key holder is no longer a member, and a week after the last key. */
     function sync(container, members) {
         return serial(container, async () => {
             const owner = getWebId(), current = await read(container, owner, 'current');
@@ -169,6 +170,11 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner,
             const { epoch, history, updated } = current.record;
             if (now() - Date.parse(updated) > ROOM_KEY_ROTATE_MS) return newEpoch(container, epoch + 1, history, members, current.etag);
             const everyone = memberList(members);
+            // Someone holding the current key left or was removed: they get no later key.
+            const latest = await read(container, owner, String(epoch));
+            if (latest.ok && latest.exists && Object.keys(latest.record.wraps || {}).some(member => !everyone.includes(member))) {
+                return newEpoch(container, epoch + 1, history, members, current.etag);
+            }
             let added = 0;
             for (const n of epochsForNewMember(epoch, history).reverse()) {
                 const file = await read(container, owner, String(n));

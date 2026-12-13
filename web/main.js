@@ -5,9 +5,9 @@ import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, d
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
-    e2eScopedKey,
+    e2eScopedKey, peerXwingPub, openRoomKeyWrap,
 } from './e2e.js';
-import { podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
+import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
          podWriteMessageJsonLd, podDeleteMessage, podWriteRoomMembers,
          podWriteReactions, podWriteReadState,
@@ -1995,6 +1995,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 getSelfId: () => selfWebId,
                 getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
                 getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
+                roomKeyDeps: {
+                    peerXwing: async (webId) => { await cm.fetchPeerPub(webId).catch(() => false); return peerXwingPub(webId); },
+                    myXwingPub: () => myXwingPubB64u(),
+                    openWrap: openRoomKeyWrap,
+                },
                 signDescriptor: (d) => signRoomDescriptor(d),
                 askApprove: (req, desc, current = () => true) => _queueJoinPrompt(async () => {
                     if (!current()) return null;
@@ -3115,6 +3120,13 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             setTimeout(() => document.getElementById("join-room-input").focus(), 50);
         };
 
+        // Room encryption applies to rooms kept in a pod: always in the browser
+        // build, on desktop when "Create it in my pod" is ticked.
+        function _syncRoomE2eRow() {
+            const podRow = document.getElementById("room-pod-row");
+            const podRoom = transport.mode === 'web' || (podRow && !podRow.hidden && document.getElementById("room-pod-toggle")?.checked);
+            for (const id of ["room-e2e-row", "room-e2e-hint"]) document.getElementById(id).hidden = !podRoom;
+        }
         document.getElementById("create-room-btn").onclick = () => {
             // Reset modal to form state
             document.getElementById("room-create-form").style.display = "";
@@ -3128,8 +3140,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 const _st = crossMode ? crossMode.state() : null;
                 if (_row) _row.hidden = !(crossRooms && _st && _st.ready && _st.started);
                 const _pt = document.getElementById("room-pod-toggle");
-                if (_pt) _pt.checked = false;
+                if (_pt) { _pt.checked = false; _pt.onchange = _syncRoomE2eRow; }
             }
+            document.getElementById("room-e2e-toggle").checked = true;
+            _syncRoomE2eRow();
             document.getElementById("room-create-modal").style.display = "flex";
             setTimeout(() => document.getElementById("room-name-input").focus(), 50);
         };
@@ -3149,13 +3163,14 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             }
             if (errEl) errEl.textContent = "";
             const historyMode = document.getElementById("room-history-toggle").checked ? "all" : "none";
+            const roomE2e = { e2e: document.getElementById("room-e2e-toggle").checked, history: historyMode === "all" ? "shared" : "from_join" };
             setButtonBusy(submitBtn, t('room.creating'));
             const _podRow = document.getElementById("room-pod-row");
             if (_podRow && !_podRow.hidden && document.getElementById("room-pod-toggle")?.checked) {
-                socketSendOrQueue({cmd: "chat_room_create", name: name, pod: true});
+                socketSendOrQueue({cmd: "chat_room_create", name: name, pod: true, ...roomE2e});
                 return;
             }
-            socketSendOrQueue({cmd: "chat_room_create", name: name, history_mode: historyMode});
+            socketSendOrQueue({cmd: "chat_room_create", name: name, history_mode: historyMode, ...(transport.mode === 'web' ? roomE2e : {})});
         };
 
 
@@ -5752,6 +5767,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const container = chatRootUrl(podStorageRoot(), desc.room_id);
             if (!(await podGrantChatParticipants(container, desc.owner, members.filter(w => w !== desc.owner), version))) return false;
             if (!isCurrent()) return false;
+            // Room keys follow membership: new members get theirs, a removal rotates.
+            // A failure here does not hold up the access change; the next sync retries.
+            await podRoomKeys.sync(container, members).catch(() => null);
+            if (!isCurrent()) return false;
             if (!await _roomVoiceIo.provision(desc, version) || !isCurrent()) return false;
             _voicePreparedRooms.add(desc.room_id);
             return podWriteRoomMembers(desc.room_id, members.map(w => ({ webid: w, role: w === desc.owner ? 'admin' : 'member' })));
@@ -5969,7 +5988,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
 
         // Save the descriptor and access rules before exposing the new invite.
-        async function _webCreateRoom(roomId, name) {
+        async function _webCreateRoom(roomId, name, { e2e = false, history = 'from_join' } = {}) {
             const desc = buildRoomDescriptor({
                 roomId, title: name, owner: selfWebId,
                 members: [{ webid: selfWebId, role: 'owner' }],
@@ -5977,6 +5996,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             const full = { ...desc, name, code: roomId, creator_webid: selfWebId, created_at: desc.created };
             if (!(await podWriteRoomDescriptor(await signRoomDescriptor(full)))) return false;
             if (!(await podSetContainerAcl(`rooms/${roomId}/`, selfWebId, []))) return false;
+            // The host chose encryption: without its keys the room is not created.
+            if (e2e && !(await podRoomKeys.create(chatRootUrl(podStorageRoot(), roomId), { history })).ok) return false;
             if (!(await podWriteRoomMembers(roomId, [{ webid: selfWebId, role: 'admin' }]))) return false;
             if (!await _roomVoiceIo.provision(desc)) return false;
             _voicePreparedRooms.add(roomId);
@@ -7494,6 +7515,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         timestamp: _clientTs,   // same key the optimistic render carries as pod_ts
                         reply_to_id: _sendReply?.id || null,
                         reply_to_timestamp: _sendReply?.ts || null,   // R101.1
+                        // Which owner's room keys seal this message (room-e2e-keys.js).
+                        room_owner: _remoteRooms[_roomId]?.owner || null,
                     };
                     const _remoteRoom = _remoteRooms[_roomId];
                     if (_remoteRoom) {
@@ -7593,7 +7616,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         if (!current() || !descriptor || descriptor.closed) return { ok: false };
                     }
                     const msg = { content: draft.content, timestamp: draft.timestamp, from_webid: ctx.actor,
-                        from_display_name: draft.senderName || '' };
+                        from_display_name: draft.senderName || '', room_owner: ctx.owner };
                     const saved = io ? await io.podWriteChatMessageAtResult(ctx.container, draft.id, msg)
                         : await podWriteChatMessageAtResult(ctx.container, draft.id, msg);
                     if (!current()) return { ok: false };
@@ -10558,7 +10581,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             const msgId = crypto.randomUUID(), timestamp = new Date().toISOString();
                             const senderName = localStorage.getItem('proxion_display_name') || '';
                             const saved = await podWriteChatMessageAtResult(containerUrl, msgId, {
-                                content, timestamp, from_webid: selfWebId, from_display_name: senderName,
+                                content, timestamp, from_webid: selfWebId, from_display_name: senderName, room_owner: ownerWebId,
                             });
                             const message = (await podReadChatDayAt(containerUrl, timestamp, roomId || '', ownerWebId))
                                 .find(candidate => candidate.message_id === msgId);
@@ -10643,7 +10666,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         roomVoice: _browserRoomVoice,
                         join: webJoin,
                         rooms: {
-                            createOwned: (roomId, name) => _webCreateRoom(roomId, name),
+                            createOwned: (roomId, name, options) => _webCreateRoom(roomId, name, options),
                             listJoined: () => _listJoinedRooms(),
                             leave: (roomId) => _webLeaveRoom(roomId),
                             deleteOwned: (roomId) => _webDeleteRoom(roomId),

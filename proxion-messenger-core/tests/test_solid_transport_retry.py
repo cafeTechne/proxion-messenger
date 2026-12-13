@@ -77,3 +77,32 @@ def test_response_size_failure_is_not_retried():
     with pytest.raises(SolidError):
         client(handle).request('GET', URL, max_bytes=1)
     assert handle.call_count == 1
+
+
+INSERT = b'@prefix solid: <http://www.w3.org/ns/solid/terms#>.\n_:p a solid:InsertDeletePatch;\n  solid:inserts { <#m> <#c> "hi" }.'
+
+
+def test_insert_only_n3_patch_is_replayed_once():
+    seen = []
+    def handle(request):
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.RemoteProtocolError('stale connection')
+        return httpx.Response(205)
+    assert client(handle).request('PATCH', URL, INSERT, {'Content-Type': 'text/n3'})[0] == 205
+    assert len(seen) == 2 and seen[0].content == seen[1].content
+
+
+@pytest.mark.parametrize('body,ctype', [
+    (INSERT.replace(b'solid:inserts', b'solid:deletes { <#m> <#c> "x" };\n  solid:inserts'), 'text/n3'),
+    (INSERT.replace(b'solid:inserts', b'solid:where { ?a <#c> ?b };\n  solid:inserts'), 'text/n3'),
+    (INSERT, 'application/sparql-update'),
+])
+def test_patches_that_match_or_delete_are_not_replayed(body, ctype):
+    calls = []
+    def handle(request):
+        calls.append(request)
+        raise httpx.RemoteProtocolError('ambiguous delivery')
+    with pytest.raises(SolidError):
+        client(handle).request('PATCH', URL, body, {'Content-Type': ctype})
+    assert len(calls) == 1

@@ -8,6 +8,8 @@ import { NS, escapeTurtleLiteral, iriRef } from './longchat.js';
 export const CHANGE_TYPE = NS.px + 'MessageChange';
 export const CHANGE_PAYLOAD = NS.px + 'changePayload';
 const MAX_CHANGES = 1000;
+// An edit in an encrypted room is stored sealed (room-e2e.js); 16 KiB of text seals to under this.
+export const MAX_SEALED_EDIT_BYTES = 24576;
 export const isReactionChange = kind => kind === 'react' || kind === 'unreact';
 export function isRoomReaction(value) {
     return typeof value === 'string' && value.length > 0 && value.length <= 64
@@ -38,7 +40,7 @@ export function parseMessageChanges(json) {
                 if (c.id !== node['@id'] || !['edit', 'delete', 'react', 'unreact', 'vote'].includes(c.kind)) continue;
                 if (![c.id, c.target, c.actor, c.created, c.content, c.previous, c.proof].every(v => typeof v === 'string')) continue;
                 if (c.id.length > 4096 || c.target.length > 4096 || c.actor.length > 2048 || c.previous.length > 4096 || c.proof.length > 512) continue;
-                if (new TextEncoder().encode(c.content).length > 16384) continue;
+                if (new TextEncoder().encode(c.content).length > (c.kind === 'edit' ? MAX_SEALED_EDIT_BYTES : 16384)) continue;
                 if (!Number.isFinite(Date.parse(c.created)) || new Date(c.created).toISOString() !== c.created) continue;
                 if (c.kind === 'delete' && c.content !== '') continue;
                 if (isReactionChange(c.kind) && !isRoomReaction(c.content)) continue;
@@ -51,7 +53,7 @@ export function parseMessageChanges(json) {
     return changes;
 }
 
-export async function applyMessageChanges(messages, json, { ownerWebId, fetchPeerSigner, peerPodRoot }) {
+export async function applyMessageChanges(messages, json, { ownerWebId, fetchPeerSigner, peerPodRoot, openEdit = null }) {
     if (typeof fetchPeerSigner !== 'function' || typeof peerPodRoot !== 'function') return messages;
     const byTarget = new Map(messages.map(m => [m.iri, m]));
     const signers = new Map(), valid = new Map();
@@ -112,7 +114,7 @@ export async function applyMessageChanges(messages, json, { ownerWebId, fetchPee
             message.content = '';
             message.reactions = {};
         } else {
-            message.content = latest.content;
+            message.content = openEdit ? await openEdit(latest.content, message, latest.actor) : latest.content;
             message.edited_at = latest.created;
             message.edited_by = latest.actor;
         }

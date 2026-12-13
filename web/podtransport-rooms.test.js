@@ -97,7 +97,16 @@ describe('PodSocket rooms in the browser build', () => {
         finish(true);
         await creating;
         expect(events[0]).toMatchObject({ type: 'room_created', name: 'Saved' });
-        expect(createOwned).toHaveBeenCalledWith(events[0].room_id, 'Saved');
+        expect(createOwned).toHaveBeenCalledWith(events[0].room_id, 'Saved', { e2e: false, history: 'from_join' });
+    });
+
+    it('passes the host\'s encryption and history choice to room creation', async () => {
+        const createOwned = vi.fn(async () => true);
+        const { sock, events } = roomsHarness({ rooms: { createOwned } });
+        await sock._route({ cmd: 'chat_room_create', name: 'Private', e2e: true, history: 'shared' });
+        expect(createOwned).toHaveBeenCalledWith(events[0].room_id, 'Private', { e2e: true, history: 'shared' });
+        await sock._route({ cmd: 'chat_room_create', name: 'Odd', e2e: 'yes', history: 'forever' });
+        expect(createOwned).toHaveBeenLastCalledWith(events[1].room_id, 'Odd', { e2e: false, history: 'from_join' });
     });
 
     it.each([false, 'throw'])('reports creation failure when saving returns %s', async (failure) => {

@@ -433,8 +433,9 @@ class SolidClient:
         gets ``(status, headers, body)`` with *headers* lower-cased and limited to
         RESPONSE_HEADERS. Redirects are not followed. The body is streamed and
         capped at *max_bytes* (SolidError past it). Retries once on 401 after
-        refreshing auth, and once on a transport failure for reads/conditional
-        PUTs. Each attempt regenerates authentication headers. Credentials come from
+        refreshing auth, and once on a transport failure for reads, conditional
+        PUTs and insert-only N3 patches. Each attempt regenerates authentication
+        headers. Credentials come from
         _dynamic_headers, so a DPoP client withholds them off the pod's origin.
         """
         method = (method or "").upper()
@@ -452,7 +453,15 @@ class SolidClient:
             conditions.get("if-none-match") == "*"
             or (isinstance(match, str) and len(match) <= 512
                 and re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]*"', match)))
-        replayable = method in ("GET", "HEAD") or bool(conditional_put)
+        # An insert-only N3 patch adds triples to a set, so a replay of a
+        # committed one changes nothing. Patches that delete or match are not.
+        insert_only_patch = False
+        if method == "PATCH" and isinstance(body, (bytes, bytearray)) and len(body) <= 1_048_576:
+            ctype = str(conditions.get("content-type", "")).split(";")[0].strip().lower()
+            text = bytes(body).decode("utf-8", "replace")
+            insert_only_patch = (ctype == "text/n3" and "solid:inserts" in text
+                                 and "solid:deletes" not in text and "solid:where" not in text)
+        replayable = method in ("GET", "HEAD") or bool(conditional_put) or insert_only_patch
         auth_retried = transport_retried = False
         try:
             for _attempt in range(3):

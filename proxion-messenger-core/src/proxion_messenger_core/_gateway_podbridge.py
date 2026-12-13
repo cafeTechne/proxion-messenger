@@ -294,6 +294,12 @@ class PodBridgeMixin:
                 sender = doc.get("owner_webid")
             if sender != getattr(self, "_pod_webid", None):
                 return "bad_sender"
+        elif decision.kind == "room_keys":
+            # An owner-signed key record for exactly this room (members check the signature).
+            container = decision.url[: decision.url.index("keys/")]
+            if (doc.get("v") != 1 or doc.get("owner") != getattr(self, "_pod_webid", None) or doc.get("room") != container
+                    or type(doc.get("epoch")) is not int or doc["epoch"] < 0 or not isinstance(doc.get("proof"), str)):
+                return "bad_body"
         elif decision.kind == "room_pins":
             if doc.get("owner") != getattr(self, "_pod_webid", None) or doc.get("index") != decision.url or doc.get("v") != 1:
                 return "bad_body"
@@ -343,7 +349,7 @@ class PodBridgeMixin:
             await self._pod_fetch_reply(websocket, req_id, 400, error="bad_body")
             return
         body = (raw_body or "").encode("utf-8")
-        if len(body) > _pbp.MAX_REQUEST_BODY:
+        if len(body) > (_pbp.MAX_ROOM_KEYS_BODY if decision.kind == "room_keys" else _pbp.MAX_REQUEST_BODY):
             await self._pod_fetch_reply(websocket, req_id, 413, error="too_large")
             return
         if method in ("GET", "HEAD", "DELETE"):
@@ -358,6 +364,10 @@ class PodBridgeMixin:
             if not re.fullmatch(r'"[\x21\x23-\x7e\x80-\xff]{0,256}"', headers.get("If-Match", "")):
                 await self._pod_fetch_reply(websocket, req_id, 400, error="asset_version_required")
                 return
+        # Room keys are replaced only by a conditional write, so a lost race is seen.
+        if decision.kind == "room_keys" and method == "PUT" and headers.get("If-None-Match") != "*" and not headers.get("If-Match"):
+            await self._pod_fetch_reply(websocket, req_id, 400, error="version_required")
+            return
         if decision.kind in ("dm_assets", "dm_asset") and method == "PUT" and headers.get("If-None-Match") != "*":
             await self._pod_fetch_reply(websocket, req_id, 400, error="immutable_asset")
             return

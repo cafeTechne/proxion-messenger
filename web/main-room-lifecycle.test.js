@@ -8,7 +8,8 @@ import { createOwnerMembership } from './room-membership.js';
 // injected. Importing main.js itself would boot the entire browser application.
 const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
 function handlers(names, deps) {
-    deps = { _roomVoiceIo: { provision: vi.fn(async () => true) }, _voicePreparedRooms: new Set(), _browserRoomVoice: null, ...deps };
+    deps = { _roomVoiceIo: { provision: vi.fn(async () => true) }, _voicePreparedRooms: new Set(), _browserRoomVoice: null,
+        podRoomKeys: { sync: vi.fn(async () => ({ ok: true, e2e: false })) }, ...deps };
     const declarations = names.map((name) => {
         const match = new RegExp(`(?:async )?function ${name}\\(`).exec(source);
         if (!match) throw new Error(`Missing main.js handler: ${name}`);
@@ -86,6 +87,7 @@ function ownerHarness() {
         podStorageRoot: () => ROOT,
         chatRootUrl: () => CONTAINER,
         podGrantChatParticipants: vi.fn(async () => true),
+        podRoomKeys: { sync: vi.fn(async () => ({ ok: true, e2e: false })) },
         _roomVoiceIo: { provision: vi.fn(async () => true) },
         podWriteRoomMembers: vi.fn(async () => true),
         podDeleteOwnedRoom: vi.fn(async () => true),
@@ -152,6 +154,7 @@ describe('browser room owner approval', () => {
         expect(await h._onWebJoinRequest(req)).toBe(true);
         expect(h.persisted().members.filter((m) => m.webid === JOINER)).toHaveLength(1);
         expect(h.deps.podGrantChatParticipants).toHaveBeenLastCalledWith(CONTAINER, OWNER, [JOINER], expect.objectContaining({ check: expect.any(Function) }));
+        expect(h.deps.podRoomKeys.sync).toHaveBeenLastCalledWith(CONTAINER, [OWNER, JOINER]);
         expect(h.deps.podWriteRoomMembers).toHaveBeenLastCalledWith(ROOM, [
             { webid: OWNER, role: 'admin' }, { webid: JOINER, role: 'member' },
         ]);

@@ -1444,5 +1444,7 @@
   "files.retention.day": "1 día",
   "files.retention.week": "1 semana",
   "files.retention.hint": "Los nombres, tamaños, registros de transferencia y las copias en caché de los archivos que enviaste se borran de este dispositivo cuando una transferencia termina, se rechaza o se cancela y ha pasado este tiempo desde que se ofreció. Los archivos guardados en un chat no se ven afectados.",
-  "directFiles.nativeUnkeyed": "Este contacto aún no tiene clave de cifrado, así que no se pueden enviar archivos de forma privada. Intercambiad un mensaje primero o pídele que actualice Proxion."
+  "directFiles.nativeUnkeyed": "Este contacto aún no tiene clave de cifrado, así que no se pueden enviar archivos de forma privada. Intercambiad un mensaje primero o pídele que actualice Proxion.",
+  "room.e2e": "Cifrar los mensajes de extremo a extremo",
+  "room.e2eHint": "Solo los miembros pueden leer los mensajes. El pod que guarda la sala ve quién está en ella y cuándo escribe, no lo que escribe."
 }
