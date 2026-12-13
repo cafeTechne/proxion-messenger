@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_76 H3 — real-time inbox: a watched inbox delivers a live invite.
+ * Real-time inbox: a watched inbox delivers a live invite.
  *
  * Bob starts watchInbox on the conversation model. Alice drops an invite in Bob's
  * inbox. Bob's callback fires (within a poll interval) without Bob doing anything.

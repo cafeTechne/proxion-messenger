@@ -1,4 +1,4 @@
-// Keyboard-only journey smoke (PLAN_ROUND_56 E2) — drives the core journey with
+// Keyboard-only journey smoke — drives the core journey with
 // ONLY the keyboard (no .click(), no mouse): skip-link → composer, Ctrl+K search,
 // create a room, send a message, arrow through the sidebar (roving tabindex), and
 // open/close the shortcut modal asserting focus is RESTORED to the opener (C2).

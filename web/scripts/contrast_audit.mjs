@@ -1,4 +1,4 @@
-// Contrast audit (PLAN_ROUND_56 D1): a dependency-free WCAG relative-luminance
+// Contrast audit: a dependency-free WCAG relative-luminance
 // check over the palette-token pairs the UI actually paints, plus the generated
 // per-user sender colors (webidColor). Fails (exit 1) on any pair below its
 // threshold: 4.5:1 for normal text, 3:1 for large text / UI components

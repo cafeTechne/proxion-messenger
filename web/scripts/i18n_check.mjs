@@ -1,4 +1,4 @@
-// i18n completeness & safety check (PLAN_ROUND_56 F4) — a dependency-free gate
+// i18n completeness & safety check — a dependency-free gate
 // that keeps translation keys honest. Runs in the web gate next to eslint.
 //
 //   node web/scripts/i18n_check.mjs

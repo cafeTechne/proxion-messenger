@@ -1,4 +1,4 @@
-// interop-security.test.js — PLAN_ROUND_70 Track C: security regression for the
+// interop-security.test.js: security regression for the
 // surfaces R67-R69 added, where data comes from ARBITRARY other Solid apps/users
 // and now (D1) flows into the MAIN room feed, not just the textContent-safe Solid
 // Chat panel. The audit found no vulnerabilities; these tests lock the properties

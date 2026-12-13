@@ -1,4 +1,4 @@
-// reconcile-room.test.js — PLAN_ROUND_69 D1: on room open the pod is the
+// reconcile-room.test.js: on room open the pod is the
 // AUTHORITATIVE base list and local un-acked sends overlay on top. Pure-function
 // tests for reconcileRoomHistory; the live reconstruction (empty local base,
 // edits/deletes) is proven in podcanonical-prototype.test.js.

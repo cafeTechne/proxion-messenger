@@ -167,7 +167,7 @@ export function createSolidChatUI({ model, getMyWebId = () => '', showToast = ()
 
     /**
      * Discover the chats a WebID hosts and render them into `listEl` as joinable
-     * items (PLAN_ROUND_74). Titles/WebIDs are foreign data, rendered textContent
+     * items. Titles/WebIDs are foreign data, rendered textContent
      * only. Clicking a result joins via the existing join() path.
      */
     async function discover(webId, listEl, onJoined) {
@@ -202,7 +202,7 @@ export function createSolidChatUI({ model, getMyWebId = () => '', showToast = ()
 
     /**
      * Fill a <datalist> with the user's contacts so the discover input offers
-     * them by name (PLAN_ROUND_74 F3). value = WebID (what gets inserted), the
+     * them by name. value = WebID (what gets inserted), the
      * label shows the contact's name. Foreign data set via value/label
      * properties, never innerHTML, so a hostile contact name cannot inject.
      */
@@ -221,7 +221,7 @@ export function createSolidChatUI({ model, getMyWebId = () => '', showToast = ()
     }
 
     /**
-     * Render pending inbox invitations into `listEl` (PLAN_ROUND_75). Each row shows
+     * Render pending inbox invitations into `listEl`. Each row shows
      * the sender and chat title (foreign data, textContent only) with Accept and
      * Dismiss. Accept joins and calls onAccepted(conv); both clear the row. The
      * inbox is public-Append, so the `actor` cannot be trusted on its own: unless

@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_69 open question #4 — prototype the authority model against a live
+ * Prototype the authority model against a live
  * pod BEFORE building D1/D2.
  *
  * Claim under test: "the pod is the durable log of message CONTENT." If true, a

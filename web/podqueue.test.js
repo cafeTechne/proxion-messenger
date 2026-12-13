@@ -1,4 +1,4 @@
-// podqueue.test.js — PLAN_ROUND_69 D3: the durable offline queue for room pod
+// podqueue.test.js: the durable offline queue for room pod
 // writes. Enqueue on a failed write, replay in send order on reconnect, dedup by
 // id, and stop at the first failure so a still-offline device keeps its backlog.
 import 'fake-indexeddb/auto';

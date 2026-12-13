@@ -1,4 +1,4 @@
-// i18n.js — internationalization core (PLAN_ROUND_56 F1).
+// i18n.js — internationalization core.
 //
 // Vanilla, dependency-free, factory-free (like a11y.js). Loads a flat dot-key
 // locale JSON from locales/<code>.json resolved RELATIVE to this module, so it

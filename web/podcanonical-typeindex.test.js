@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_70 Track D — Type Index discoverability against a LIVE pod.
+ * Type Index discoverability against a LIVE pod.
  *
  * Unit tests prove the RDF is well-formed. Only a real server tells us the profile
  * link is accepted and that a registration reads back, i.e. that another Solid app

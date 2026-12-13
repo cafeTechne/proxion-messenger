@@ -85,7 +85,7 @@ function createLinkedRtcWorld() {
     };
 }
 
-describe('PLAN_ROUND_551 Solid room direct-transfer acceptance matrix', () => {
+describe('Solid room direct-transfer acceptance matrix', () => {
     it('covers owner/member send, concurrent voice multiplexing, late join, signer rotation, storage refusal, source loss, and >2 MiB stream resume', async () => {
         const alice = await makeActor('alice'); // owner
         const bob = await makeActor('bob');     // member

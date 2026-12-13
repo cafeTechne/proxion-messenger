@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_71 B1 — the canonical room descriptor against a LIVE pod. Verifies it
+ * The canonical room descriptor against a LIVE pod. Verifies it
  * writes to rooms/{id}/room.json and reads back parsed, with the Long Chat pointer
  * filled in and membership updates preserved. This is the durable record B2 will
  * rehydrate a room from.

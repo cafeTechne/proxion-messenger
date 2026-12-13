@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_68 Phase B, against the REAL SolidOS databrowser.
+ * Edits and deletes, against the REAL SolidOS databrowser.
  *
  * The unit + live tests prove our edit/delete PATCHes are well-formed and that
  * CSS accepts them. They do NOT prove the app the Solid ecosystem actually uses

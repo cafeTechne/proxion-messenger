@@ -1,4 +1,4 @@
-// roomdesc.js — the canonical room descriptor (PLAN_ROUND_71 B1).
+// roomdesc.js — the canonical room descriptor.
 //
 // Under the chosen authority model (B), the gateway is authoritative for LIVE
 // governance and the pod holds a durable, host-owned RECORD a gateway can

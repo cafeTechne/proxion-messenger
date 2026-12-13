@@ -1,4 +1,4 @@
-// Pseudo-locale + RTL smoke (PLAN_ROUND_56 PL1 + I3) — boots the app under the
+// Pseudo-locale + RTL smoke — boots the app under the
 // generated pseudo-locale (qps: accented + padded + ⟦⟧-bracketed) and under a
 // real RTL locale (ar), asserting:
 //   PL1  (qps)  no known raw-English sentinel is still visible (catches

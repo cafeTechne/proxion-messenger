@@ -2,7 +2,7 @@
 
 Covers the store isolation + the global-file union bookkeeping. The send-path
 enforcement uses store.is_blocked_by(sender, target); the legacy global file is
-kept as the union for the not-yet-scoped receive path (PLAN_ROUND_51 §E4).
+kept as the union for the not-yet-scoped receive path.
 """
 from __future__ import annotations
 

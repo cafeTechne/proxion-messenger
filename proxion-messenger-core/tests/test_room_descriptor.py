@@ -1,4 +1,4 @@
-"""Unit tests for room-descriptor signing/verification (PLAN_ROUND_71 B3)."""
+"""Unit tests for room-descriptor signing/verification."""
 import base64
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey

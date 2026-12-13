@@ -1,4 +1,4 @@
-// longchat-interop.test.js — PLAN_ROUND_67 Phase A: room messages also carry the
+// longchat-interop.test.js: room messages also carry the
 // standard Solid chat vocabulary (SolidOS Long Chat / POD-CHAT) so other Solid
 // apps can read them. Pure mock (no live CSS): a fake solidSession records the
 // PUT body so we can assert the emitted RDF terms.

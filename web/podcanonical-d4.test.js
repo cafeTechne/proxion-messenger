@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_69 D4 — prototype multi-device ordering BEFORE building it.
+ * Prototype multi-device ordering BEFORE building it.
  *
  * The framing says the gateway owns live ORDER while the pod owns durable
  * CONTENT. When two devices append to one day file, the pod carries only each

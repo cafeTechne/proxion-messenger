@@ -1,4 +1,4 @@
-// notify.test.js — PLAN_ROUND_70 Track A. Two parts: watchResource's
+// notify.test.js: two parts: watchResource's
 // upgrade/fallback state machine (injecting a fake `connect`), and the direct
 // v0.3 discovery + subscribe against a mocked session.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';

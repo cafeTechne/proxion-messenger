@@ -1,5 +1,5 @@
 /**
- * Long Chat interop against a LIVE Solid server (PLAN_ROUND_67, phases A-C).
+ * Long Chat interop against a LIVE Solid server.
  *
  * The unit tests prove we emit what the spec describes. They cannot prove a real
  * server accepts it. These are the post-conditions that actually gate the round:
@@ -263,7 +263,7 @@ describe.skipIf(!LIVE)('C: reading a Long Chat from a live pod', () => {
     }, 60000);
 });
 
-// ── Phase B (PLAN_ROUND_68): edits and deletes round-trip on a live pod ──────
+// ── Phase B: edits and deletes round-trip on a live pod ──────
 //
 // The unit tests prove the PATCH bodies are well-formed. Only a real server
 // tells us whether CSS accepts a DELETE/INSERT/WHERE modify (the edit path) and

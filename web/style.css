@@ -1795,7 +1795,7 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 .contact-search-did { font-size: var(--text-xs); color: var(--text-secondary); font-family: var(--font-mono); }
 } /* components */
 
-/* ── PLAN_ROUND_56 D2/D3: high-contrast & forced-colors support ── */
+/* ── High-contrast & forced-colors support ── */
 
 /* D2 — users who ask for more contrast get promoted secondary text, stronger
    borders, and a thicker focus ring. */

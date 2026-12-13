@@ -15,7 +15,7 @@ from typing import List, Dict, Optional, Any
 #   CALL_BINDING_CAP        — the artifact's issuer/signer (invite issuer, cert issuer) binds calls
 #   CALL_BINDING_PEER_CAP   — the cert's SUBJECT binds calls (set by the issuer from the invite)
 # They ride in the existing signed `capabilities` list, so old peers preserve them in the
-# signed canonical (signatures still verify) and simply ignore them. See PLAN_ROUND_86.
+# signed canonical (signatures still verify) and simply ignore them.
 CALL_BINDING_CAP = "proxion://cap/call-binding"
 CALL_BINDING_PEER_CAP = "proxion://cap/call-binding/peer"
 

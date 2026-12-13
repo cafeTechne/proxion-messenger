@@ -311,7 +311,7 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         }
     }
 
-    // ── Room descriptor (PLAN_ROUND_71 B1) ──
+    // ── Room descriptor ──
 
     /**
      * Write the canonical room descriptor to rooms/{id}/room.json. Fills in the
@@ -480,7 +480,7 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         }
     }
 
-    // ── Long Chat (PLAN_ROUND_67 phases B and C) ──
+    // ── Long Chat ──
 
     /** Create a chat channel resource if it is not there yet. Idempotent. */
     async function ensureChatIndexAt(containerUrl, title) {

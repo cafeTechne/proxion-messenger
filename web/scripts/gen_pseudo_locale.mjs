@@ -1,4 +1,4 @@
-// Pseudo-locale generator (PLAN_ROUND_56 F2/PL1) — builds locales/qps.json from
+// Pseudo-locale generator — builds locales/qps.json from
 // the canonical en.json. The pseudo-locale accents every letter, pads length by
 // ~40% (catches layouts that assume English-width text), and brackets each
 // string with ⟦ ⟧ (catches truncation and un-externalized concatenation). It is

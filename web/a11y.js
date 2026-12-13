@@ -1,4 +1,4 @@
-// a11y.js — keyboard-navigation + live-region helpers (PLAN_ROUND_56 B2/C).
+// a11y.js — keyboard-navigation + live-region helpers.
 //
 // Self-contained factory-free module. Two exports:
 //   makeListNavigable(listEl, opts) — roving-tabindex keyboard nav for a list

@@ -1,4 +1,4 @@
-// longchat-edits.test.js — PLAN_ROUND_68 Phase B: edits and deletes are
+// longchat-edits.test.js: edits and deletes are
 // reflected in the Long Chat view. An edit rewrites sioc:content in place; a
 // delete appends a schema:dateDeleted tombstone. Pure-builder + reader unit
 // tests here; the mocked pod I/O proves the right day file is PATCHed. The live

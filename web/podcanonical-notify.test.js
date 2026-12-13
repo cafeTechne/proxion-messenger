@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_70 Track A — real-time notifications against a LIVE pod, through the
+ * Real-time notifications against a LIVE pod, through the
  * REAL notify.js discovery + subscribe code (the direct v0.3 protocol). Verifies
  * the premise: CSS advertises a WebSocketChannel2023 service, accepts our
  * subscription, and PUSHES a notification when the day file changes, so real-time

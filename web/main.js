@@ -291,7 +291,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // static index.html translations (the English text stays in the markup as
         // per-key fallback, so a fetch failure — or `en` — renders unchanged).
         // Top-level await is safe: main.js is a deferred ES module, so the DOM is
-        // already parsed. (PLAN_ROUND_56 F1/F3)
+        // already parsed.
         await initI18n();
         applyStaticI18n();
         _initLanguagePicker();
@@ -1432,7 +1432,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             getMyWebId: () => (solidSession.info.isLoggedIn && solidSession.info.webId) || '',
         });
         // Assigned by setupSolidChatUI; called from onPodLoggedIn to begin watching
-        // the Solid inbox for live chat invitations (PLAN_ROUND_76).
+        // the Solid inbox for live chat invitations.
         let startSolidInboxWatch = () => {};
         // R77: closed-app push. We point CSS's WebhookChannel2023 at the gateway so an
         // invite raises a notification with no tab open. Set once we know the inbox URL;

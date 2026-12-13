@@ -1,4 +1,4 @@
-// podqueue.js — durable offline queue for room pod writes (PLAN_ROUND_69 D3).
+// podqueue.js — durable offline queue for room pod writes.
 //
 // D2 made a room send write-through: it is not durably done until its pod write
 // lands. But a write can fail because the device is offline or the pod is briefly

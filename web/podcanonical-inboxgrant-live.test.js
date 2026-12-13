@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_78 L2 — inbox read delegation, against a LIVE pod.
+ * Inbox read delegation, against a LIVE pod.
  *
  * Alice grants a second identity (standing in for the gateway) read access to her
  * inbox via podGrantInboxReader. That identity must then be able to LIST her inbox

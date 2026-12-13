@@ -1,5 +1,5 @@
 // notify.js — real-time resource watching via the Solid Notifications Protocol
-// v0.3.0 (PLAN_ROUND_70 Track A), with a polling fallback.
+// v0.3.0, with a polling fallback.
 //
 // We speak the protocol DIRECTLY rather than via @inrupt/solid-client-notifications:
 // verified live, that lib (v3) looks for an old-style negotiation gateway and

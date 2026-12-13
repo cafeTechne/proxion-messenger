@@ -1,4 +1,4 @@
-// typeindex.js — Solid Type Index (PLAN_ROUND_70 Track D). Pure protocol: build
+// typeindex.js — Solid Type Index. Pure protocol: build
 // the registrations that make a Proxion chat DISCOVERABLE by other Solid apps, and
 // parse an index to find chats another app registered.
 //

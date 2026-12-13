@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_75 G3 — Solid inbox (LDN) chat invites against a LIVE pod.
+ * Solid inbox (LDN) chat invites against a LIVE pod.
  *
  * Bob ensures his inbox (creates /inbox/, public-Append ACL, profile link). Alice,
  * a different identity, sends a chat invite to Bob's WebID. Bob reads his inbox and

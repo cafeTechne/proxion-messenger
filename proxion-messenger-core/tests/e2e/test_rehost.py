@@ -1,4 +1,4 @@
-"""E2E: PLAN_ROUND_71 B2/B3 — a gateway with no state for a room reconstructs it
+"""E2E: a gateway with no state for a room reconstructs it
 from the host-owned, SIGNED descriptor (client-driven rehydration). The signature
 is mandatory and bound to the requester's identity: a fabricated, tampered, or
 replayed descriptor is rejected.

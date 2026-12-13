@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_74 F1 — cross-identity chat discovery against a LIVE pod.
+ * Cross-identity chat discovery against a LIVE pod.
  *
  * Alice registers a chat (which ensures her PUBLIC type index, now public-readable,
  * and links it from her profile). Bob, a different identity, discovers Alice's

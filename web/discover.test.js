@@ -1,4 +1,4 @@
-// discover.test.js — PLAN_ROUND_74 F1: discover the chats a WebID hosts, via its
+// discover.test.js: discover the chats a WebID hosts, via its
 // public type index. Mocked session; the live cross-identity path is exercised by
 // the two-identity harness (podcanonical-b4 pattern).
 import { describe, it, expect, vi, beforeEach } from 'vitest';

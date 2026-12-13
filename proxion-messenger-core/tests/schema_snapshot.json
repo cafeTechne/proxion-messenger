@@ -1,0 +1,872 @@
+{
+ "db_version": 76,
+ "indexes": {
+  "idx_audit_logs_event": "audit_logs(event_type, timestamp)",
+  "idx_audit_logs_ts": "audit_logs(timestamp)",
+  "idx_compromise_sessions_status": "compromise_recovery_sessions(status, updated_at)",
+  "idx_contacts_owner": "contacts(owner_webid)",
+  "idx_credential_anomalies_created": "credential_anomalies(created_at)",
+  "idx_device_recovery_codes_owner": "device_recovery_codes(owner_webid, created_at)",
+  "idx_device_registrations_owner": "device_registrations(owner_webid)",
+  "idx_dm_device_deliveries_to": "dm_device_deliveries(to_webid, to_device_id, delivered_at)",
+  "idx_dm_session_recovery_attempts_thread": "dm_session_recovery_attempts(thread_id, updated_at)",
+  "idx_dm_threads_owner_created": "dm_threads(owner_webid, created_at)",
+  "idx_dm_threads_thread": "dm_threads(thread_id)",
+  "idx_dpop_seen_jti_seen_at": "dpop_seen_jti(seen_at)",
+  "idx_evidence_verification_records_time": "evidence_verification_records(verified_at)",
+  "idx_federation_quarantine_created": "federation_quarantine(created_at)",
+  "idx_idempotency_ops_actor": "idempotency_ops(actor_webid, actor_device_id, created_at)",
+  "idx_identity_rollover_events_identity": "identity_rollover_events(identity, created_at)",
+  "idx_import_provenance_at": "import_provenance(imported_at)",
+  "idx_invite_seen_nonces_seen_at": "invite_seen_nonces(seen_at)",
+  "idx_invite_source_counters_ip": "invite_source_counters(source_ip, bucket_start)",
+  "idx_join_attempts_code": "room_join_attempts(code_hash, attempted_at)",
+  "idx_message_files_thread": "message_files(thread_id)",
+  "idx_message_receipts_read_at": "message_receipts(read_at)",
+  "idx_messages_id_from_thread": "messages(message_id, from_webid, thread_id)",
+  "idx_messages_thread_seq": "messages(thread_id, seq)",
+  "idx_msg_thread_ts_recv": "messages(thread_id, timestamp, received_at)",
+  "idx_notification_fallback_events_origin": "notification_fallback_events(pod_origin, created_at)",
+  "idx_operation_budget_scopes_day": "operation_budget_scopes(day_key, op_type)",
+  "idx_peer_attestations_expires": "peer_attestations(expires_at)",
+  "idx_peer_gateway_change_requests_peer": "peer_gateway_change_requests(peer_did, observed_at)",
+  "idx_peer_trust_disputes_peer": "peer_trust_disputes(peer_did, created_at)",
+  "idx_pending_admin_actions_exp": "pending_admin_actions(expires_at, confirmed, consumed)",
+  "idx_pending_relays_status": "pending_relays(status, last_attempt_at)",
+  "idx_pins_thread": "pins(thread_id)",
+  "idx_policy_change_log_time": "policy_change_log(changed_at)",
+  "idx_policy_tier_transitions_time": "policy_tier_transitions(created_at)",
+  "idx_push_subscriptions_owner": "push_subscriptions(owner_webid)",
+  "idx_rate_limit_buckets_updated": "rate_limit_buckets(updated_at)",
+  "idx_reactions_room": "reactions(room_id)",
+  "idx_recovery_operations_expires": "recovery_operations(expires_at)",
+  "idx_rel_owner": "relationships(owner_webid)",
+  "idx_rel_peer": "relationships(peer_pub_hex)",
+  "idx_relationships_policy": "relationships(cert_policy_version, cert_validated_at)",
+  "idx_relay_delivery_chain_peer": "relay_delivery_chain(peer_did, created_at)",
+  "idx_relay_mailbox_recipient": "relay_mailbox(recipient_did)",
+  "idx_relay_seen_ids_seen_at": "relay_seen_ids(seen_at)",
+  "idx_relay_seen_nonces_seen_at": "relay_seen_nonces(seen_at)",
+  "idx_room_invites_code": "room_invites(code_hash)",
+  "idx_room_join_attempts_v2_ip_ts": "room_join_attempts_v2(ip, attempted_at)",
+  "idx_room_join_attempts_v2_room": "room_join_attempts_v2(room_hint, attempted_at)",
+  "idx_room_members_webid": "room_members(webid)",
+  "idx_security_drill_results_time": "security_drill_results(executed_at)",
+  "idx_security_events_created": "security_events(created_at)",
+  "idx_security_snapshot_chain_created": "security_snapshot_chain(created_at)",
+  "idx_thread_integrity_checked_at": "thread_integrity_state(checked_at)",
+  "idx_thread_participant_bindings_webid": "thread_participant_bindings(webid, updated_at)",
+  "idx_trust_revocations_subject": "trust_revocations(subject_type, subject_id, active, revoked_at)",
+  "idx_webhook_delivery_logs_wh": "webhook_delivery_logs(webhook_id, created_at)",
+  "idx_webhooks_thread_dir": "webhooks(thread_id, direction)",
+  "native_edit_order": "native_media(from_webid, native_parent_id, native_sequence)",
+  "native_media_recipient_pending": "native_media(to_webid, queue_id)",
+  "native_media_sender_pending": "native_media(from_webid, queue_id)",
+  "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
+ },
+ "schema_version": 76,
+ "tables": {
+  "account_sync": [
+   "owner_webid TEXT NOT NULL PK",
+   "key TEXT NOT NULL PK",
+   "value TEXT NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "audit_logs": [
+   "id TEXT PK",
+   "event_type TEXT NOT NULL",
+   "severity TEXT NOT NULL",
+   "webid TEXT",
+   "ip TEXT",
+   "metadata TEXT",
+   "timestamp REAL NOT NULL",
+   "prev_hash TEXT NOT NULL",
+   "entry_hash TEXT NOT NULL"
+  ],
+  "blocks": [
+   "owner_webid TEXT NOT NULL PK",
+   "blocked_webid TEXT NOT NULL PK",
+   "created_at INTEGER NOT NULL"
+  ],
+  "catchup_watermarks": [
+   "owner_webid TEXT NOT NULL PK",
+   "owner_device_id TEXT NOT NULL PK",
+   "thread_id TEXT NOT NULL PK",
+   "last_seq INTEGER NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "committed_device_fanout": [
+   "from_webid TEXT NOT NULL PK",
+   "message_id TEXT NOT NULL PK",
+   "to_webid TEXT NOT NULL PK",
+   "to_device_id TEXT NOT NULL PK",
+   "envelope_digest TEXT NOT NULL",
+   "queue_id INTEGER NOT NULL",
+   "committed_at REAL NOT NULL"
+  ],
+  "compromise_recovery_sessions": [
+   "session_id TEXT PK",
+   "status TEXT NOT NULL",
+   "reason TEXT NOT NULL",
+   "initiated_by TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "compromise_recovery_steps": [
+   "session_id TEXT NOT NULL PK",
+   "step_name TEXT NOT NULL PK",
+   "step_status TEXT NOT NULL",
+   "detail TEXT",
+   "updated_at REAL NOT NULL"
+  ],
+  "contact_verifications": [
+   "peer_webid TEXT NOT NULL PK",
+   "safety_numbers TEXT NOT NULL",
+   "verified_at REAL NOT NULL",
+   "verified_by TEXT NOT NULL PK",
+   "verified_on_device_id TEXT NOT NULL",
+   "verification_version INTEGER NOT NULL"
+  ],
+  "contacts": [
+   "webid TEXT NOT NULL PK",
+   "owner_webid TEXT NOT NULL PK",
+   "display_name TEXT NOT NULL",
+   "avatar_url TEXT",
+   "source TEXT NOT NULL",
+   "last_seen_at TEXT NOT NULL"
+  ],
+  "credential_anomalies": [
+   "id TEXT PK",
+   "anomaly_type TEXT NOT NULL",
+   "identity TEXT",
+   "detail TEXT",
+   "created_at REAL NOT NULL"
+  ],
+  "device_e2e_keys": [
+   "account_did TEXT NOT NULL PK",
+   "device_id TEXT NOT NULL PK",
+   "pub_b64u TEXT NOT NULL",
+   "updated_at INTEGER NOT NULL",
+   "xwing_pub TEXT NOT NULL",
+   "xwing_sig TEXT NOT NULL",
+   "device_cert TEXT NOT NULL"
+  ],
+  "device_recovery_codes": [
+   "code_id TEXT PK",
+   "owner_webid TEXT NOT NULL",
+   "code_hash TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "used_at REAL",
+   "expires_at REAL"
+  ],
+  "device_registrations": [
+   "device_id TEXT PK",
+   "owner_webid TEXT NOT NULL",
+   "device_pub_b64 TEXT NOT NULL",
+   "attestation_b64 TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "last_seen_at REAL",
+   "is_primary INTEGER NOT NULL"
+  ],
+  "disappear_timer_since": [
+   "thread_id TEXT PK",
+   "since TEXT NOT NULL"
+  ],
+  "display_names": [
+   "webid TEXT PK",
+   "display_name TEXT NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "dm_device_deliveries": [
+   "message_id TEXT NOT NULL PK",
+   "to_webid TEXT NOT NULL PK",
+   "to_device_id TEXT NOT NULL PK",
+   "delivered_at TEXT",
+   "read_at TEXT"
+  ],
+  "dm_disappear_timers": [
+   "thread_id TEXT PK",
+   "ms INTEGER NOT NULL"
+  ],
+  "dm_session_recovery_attempts": [
+   "thread_id TEXT NOT NULL PK",
+   "session_id TEXT",
+   "actor_webid TEXT NOT NULL PK",
+   "attempt_no INTEGER NOT NULL PK",
+   "status TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "dm_threads": [
+   "thread_id TEXT NOT NULL PK",
+   "peer_webid TEXT NOT NULL",
+   "display_name TEXT",
+   "owner_webid TEXT NOT NULL PK",
+   "created_at REAL NOT NULL"
+  ],
+  "dpop_seen_jti": [
+   "jti TEXT PK",
+   "seen_at REAL NOT NULL"
+  ],
+  "e2e_keys": [
+   "did TEXT PK",
+   "pub_b64u TEXT NOT NULL",
+   "updated_at INTEGER NOT NULL"
+  ],
+  "event_stream_cursors": [
+   "consumer_id TEXT PK",
+   "last_sequence INTEGER NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "evidence_verification_records": [
+   "id TEXT PK",
+   "evidence_type TEXT NOT NULL",
+   "evidence_id TEXT NOT NULL",
+   "verifier TEXT NOT NULL",
+   "status TEXT NOT NULL",
+   "detail TEXT",
+   "verified_at REAL NOT NULL"
+  ],
+  "expired_push_subscriptions": [
+   "fingerprint TEXT PK"
+  ],
+  "federation_quarantine": [
+   "id TEXT PK",
+   "item_type TEXT NOT NULL",
+   "source_identity TEXT",
+   "payload_json TEXT NOT NULL",
+   "reason TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "released INTEGER NOT NULL",
+   "dropped INTEGER NOT NULL",
+   "payload_sha256 TEXT",
+   "source_ip TEXT",
+   "released_at REAL",
+   "dropped_at REAL"
+  ],
+  "friend_acceptances": [
+   "invitation_id TEXT PK",
+   "payload_json TEXT NOT NULL",
+   "next_attempt REAL NOT NULL",
+   "attempts INTEGER NOT NULL"
+  ],
+  "gateway_seal_keys": [
+   "did TEXT PK",
+   "pub_b64u TEXT NOT NULL",
+   "updated_at INTEGER NOT NULL"
+  ],
+  "idempotency_ops": [
+   "op_id TEXT PK",
+   "op_type TEXT NOT NULL",
+   "actor_webid TEXT NOT NULL",
+   "actor_device_id TEXT",
+   "result_code TEXT NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "identity_key_history": [
+   "identity TEXT NOT NULL PK",
+   "pubkey_hex TEXT NOT NULL PK",
+   "first_seen_at REAL NOT NULL",
+   "last_seen_at REAL NOT NULL",
+   "trusted INTEGER NOT NULL"
+  ],
+  "identity_rollover_events": [
+   "id TEXT PK",
+   "identity TEXT NOT NULL",
+   "old_pubkey_hex TEXT",
+   "new_pubkey_hex TEXT NOT NULL",
+   "status TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "resolved_at REAL"
+  ],
+  "import_provenance": [
+   "id TEXT PK",
+   "source TEXT",
+   "body_sha256 TEXT",
+   "imported_by TEXT",
+   "imported_at REAL NOT NULL",
+   "dry_run INTEGER NOT NULL",
+   "summary_json TEXT NOT NULL"
+  ],
+  "invite_accept_receipts": [
+   "invitation_id TEXT PK",
+   "acceptor_certificate TEXT NOT NULL",
+   "relationship_id TEXT NOT NULL"
+  ],
+  "invite_pair_counters": [
+   "pair_key TEXT NOT NULL PK",
+   "bucket_start REAL NOT NULL PK",
+   "count INTEGER NOT NULL"
+  ],
+  "invite_seen_nonces": [
+   "nonce TEXT PK",
+   "seen_at REAL NOT NULL"
+  ],
+  "invite_source_counters": [
+   "source_ip TEXT NOT NULL PK",
+   "bucket_start REAL NOT NULL PK",
+   "count INTEGER NOT NULL"
+  ],
+  "last_read": [
+   "webid TEXT NOT NULL PK",
+   "channel_id TEXT NOT NULL PK",
+   "last_read_ts REAL NOT NULL"
+  ],
+  "message_edits": [
+   "edit_id TEXT PK",
+   "message_id TEXT NOT NULL",
+   "prev_content TEXT NOT NULL",
+   "new_content TEXT NOT NULL",
+   "edited_by TEXT NOT NULL",
+   "edited_at TEXT NOT NULL"
+  ],
+  "message_files": [
+   "message_id TEXT PK",
+   "thread_id TEXT NOT NULL",
+   "filename TEXT NOT NULL",
+   "mime_type TEXT NOT NULL",
+   "size INTEGER NOT NULL",
+   "width INTEGER",
+   "height INTEGER",
+   "spoiler INTEGER NOT NULL",
+   "data BLOB NOT NULL"
+  ],
+  "message_receipts": [
+   "message_id TEXT NOT NULL PK",
+   "receiver_webid TEXT NOT NULL PK",
+   "delivered_at TEXT",
+   "read_at TEXT",
+   "state TEXT"
+  ],
+  "messages": [
+   "message_id TEXT PK",
+   "thread_id TEXT NOT NULL",
+   "thread_type TEXT NOT NULL",
+   "from_webid TEXT NOT NULL",
+   "from_display_name TEXT",
+   "content TEXT NOT NULL",
+   "timestamp TEXT NOT NULL",
+   "edited_at TEXT",
+   "reply_to_id TEXT",
+   "imported INTEGER NOT NULL",
+   "content_type TEXT",
+   "audio_b64 TEXT",
+   "duration_ms INTEGER",
+   "received_at TEXT",
+   "seq_num INTEGER NOT NULL",
+   "prev_hash TEXT NOT NULL",
+   "seq INTEGER"
+  ],
+  "messages_fts": [
+   "message_id",
+   "thread_id",
+   "content",
+   "from_webid",
+   "from_display_name",
+   "timestamp"
+  ],
+  "messages_fts_config": [
+   "k  NOT NULL PK",
+   "v"
+  ],
+  "messages_fts_data": [
+   "id INTEGER PK",
+   "block BLOB"
+  ],
+  "messages_fts_docsize": [
+   "id INTEGER PK",
+   "sz BLOB"
+  ],
+  "messages_fts_idx": [
+   "segid  NOT NULL PK",
+   "term  NOT NULL PK",
+   "pgno"
+  ],
+  "native_media": [
+   "queue_id INTEGER PK",
+   "from_webid TEXT NOT NULL",
+   "message_id TEXT NOT NULL",
+   "to_webid TEXT NOT NULL",
+   "media_digest TEXT NOT NULL",
+   "envelope_digest TEXT NOT NULL",
+   "event_json TEXT",
+   "status TEXT NOT NULL",
+   "incoming INTEGER NOT NULL",
+   "byte_count INTEGER NOT NULL",
+   "created_at REAL NOT NULL",
+   "header_digest TEXT",
+   "header_committed INTEGER NOT NULL",
+   "transport TEXT NOT NULL",
+   "cipher_digest TEXT",
+   "total_bytes INTEGER",
+   "chunk_count INTEGER NOT NULL",
+   "custody_complete INTEGER NOT NULL",
+   "manifest_digest TEXT",
+   "recipient_pub TEXT",
+   "chunk_identity_digest TEXT",
+   "native_parent_id TEXT",
+   "native_sequence INTEGER NOT NULL"
+  ],
+  "native_media_parts": [
+   "queue_id INTEGER NOT NULL PK",
+   "seq INTEGER NOT NULL PK",
+   "data BLOB NOT NULL",
+   "digest TEXT NOT NULL"
+  ],
+  "notification_fallback_events": [
+   "id TEXT PK",
+   "pod_origin TEXT NOT NULL",
+   "reason_code TEXT NOT NULL",
+   "detail TEXT",
+   "created_at REAL NOT NULL"
+  ],
+  "operation_budget_scopes": [
+   "op_type TEXT NOT NULL PK",
+   "scope_key TEXT NOT NULL PK",
+   "day_key TEXT NOT NULL PK",
+   "count INTEGER NOT NULL"
+  ],
+  "operation_budgets": [
+   "op_type TEXT NOT NULL PK",
+   "day_key TEXT NOT NULL PK",
+   "count INTEGER NOT NULL"
+  ],
+  "owner_devices": [
+   "id INTEGER PK",
+   "did_wrapped TEXT NOT NULL",
+   "via TEXT NOT NULL",
+   "added_at REAL NOT NULL"
+  ],
+  "peer_attestations": [
+   "peer_did TEXT PK",
+   "attestation_json TEXT NOT NULL",
+   "attestation_hash TEXT NOT NULL",
+   "verified INTEGER NOT NULL",
+   "verified_at REAL",
+   "expires_at REAL NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "peer_gateway_change_requests": [
+   "id TEXT PK",
+   "peer_did TEXT NOT NULL",
+   "old_gateway_url TEXT NOT NULL",
+   "new_gateway_url TEXT NOT NULL",
+   "observed_at REAL NOT NULL",
+   "approved INTEGER NOT NULL",
+   "approved_at REAL"
+  ],
+  "peer_gateway_health": [
+   "gateway_url TEXT PK",
+   "consecutive_failures INTEGER NOT NULL",
+   "last_success_at REAL",
+   "last_failure_at REAL",
+   "last_error TEXT",
+   "down_since REAL"
+  ],
+  "peer_gateway_pins": [
+   "peer_did TEXT PK",
+   "pinned_gateway_url TEXT NOT NULL",
+   "pinned_at REAL NOT NULL",
+   "last_seen_gateway_url TEXT NOT NULL",
+   "last_seen_at REAL NOT NULL",
+   "pending_change INTEGER NOT NULL"
+  ],
+  "peer_gateways": [
+   "did TEXT PK",
+   "gateway_url TEXT NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "peer_trust_disputes": [
+   "id TEXT PK",
+   "peer_did TEXT NOT NULL",
+   "dispute_type TEXT NOT NULL",
+   "observed_value TEXT NOT NULL",
+   "expected_value TEXT NOT NULL",
+   "status TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "resolved_at REAL"
+  ],
+  "pending_admin_actions": [
+   "action_id TEXT PK",
+   "action_type TEXT NOT NULL",
+   "payload_json TEXT NOT NULL",
+   "requested_by TEXT NOT NULL",
+   "requested_at REAL NOT NULL",
+   "confirmed INTEGER NOT NULL",
+   "confirmed_by TEXT",
+   "confirmed_at REAL",
+   "expires_at REAL NOT NULL",
+   "consumed INTEGER NOT NULL"
+  ],
+  "pending_device_fanout": [
+   "queue_id INTEGER PK",
+   "from_webid TEXT NOT NULL",
+   "message_id TEXT NOT NULL",
+   "to_webid TEXT NOT NULL",
+   "to_device_id TEXT NOT NULL",
+   "payload_json TEXT NOT NULL",
+   "byte_count INTEGER NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "pending_invites": [
+   "invitation_id TEXT PK",
+   "invite_json TEXT NOT NULL",
+   "target_did TEXT NOT NULL",
+   "created_at INTEGER NOT NULL",
+   "status TEXT NOT NULL",
+   "sender_webid TEXT NOT NULL"
+  ],
+  "pending_relays": [
+   "id TEXT PK",
+   "to_webid TEXT NOT NULL",
+   "to_gateway_url TEXT NOT NULL",
+   "payload_json TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "attempt_count INTEGER NOT NULL",
+   "last_attempt_at REAL",
+   "status TEXT NOT NULL",
+   "expires_at REAL NOT NULL"
+  ],
+  "pins": [
+   "pin_id TEXT PK",
+   "thread_id TEXT NOT NULL",
+   "message_id TEXT NOT NULL",
+   "pinned_by TEXT NOT NULL",
+   "pinned_at REAL NOT NULL",
+   "content TEXT"
+  ],
+  "pod_capability_profiles": [
+   "pod_origin TEXT PK",
+   "notifications_supported INTEGER NOT NULL",
+   "channel_types_json TEXT NOT NULL",
+   "auth_requirements_json TEXT NOT NULL",
+   "last_verified_at REAL NOT NULL",
+   "verification_source TEXT NOT NULL"
+  ],
+  "pod_push_receivers": [
+   "pod_webid TEXT NOT NULL PK",
+   "pod_root TEXT NOT NULL PK",
+   "consumer TEXT NOT NULL PK",
+   "identity TEXT NOT NULL"
+  ],
+  "pod_push_scans": [
+   "pod_webid TEXT NOT NULL PK",
+   "pod_root TEXT NOT NULL PK",
+   "consumer TEXT NOT NULL PK",
+   "identity TEXT NOT NULL PK",
+   "box_url TEXT NOT NULL PK",
+   "seen_json TEXT NOT NULL"
+  ],
+  "policy_change_log": [
+   "id TEXT PK",
+   "policy_id TEXT NOT NULL",
+   "policy_version TEXT NOT NULL",
+   "policy_sha256 TEXT NOT NULL",
+   "loaded_from TEXT",
+   "changed_by TEXT",
+   "changed_at REAL NOT NULL"
+  ],
+  "policy_tier_transitions": [
+   "id TEXT PK",
+   "from_tier TEXT NOT NULL",
+   "to_tier TEXT NOT NULL",
+   "trigger_type TEXT NOT NULL",
+   "trigger_detail TEXT",
+   "actor_webid TEXT",
+   "created_at REAL NOT NULL"
+  ],
+  "push_subscriptions": [
+   "subscription_id TEXT PK",
+   "owner_webid TEXT NOT NULL",
+   "endpoint TEXT NOT NULL",
+   "p256dh_b64 TEXT NOT NULL",
+   "auth_b64 TEXT NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "rate_limit_buckets": [
+   "bucket_key TEXT PK",
+   "count INTEGER NOT NULL",
+   "window_start REAL NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "reactions": [
+   "id INTEGER PK",
+   "room_id TEXT NOT NULL",
+   "message_id TEXT NOT NULL",
+   "emoji TEXT NOT NULL",
+   "sender_webid TEXT NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "recovery_operations": [
+   "op_id TEXT PK",
+   "op_type TEXT NOT NULL",
+   "requested_by TEXT NOT NULL",
+   "requested_at REAL NOT NULL",
+   "confirmed INTEGER NOT NULL",
+   "confirmed_at REAL",
+   "expires_at REAL NOT NULL",
+   "used INTEGER NOT NULL",
+   "requester_fingerprint TEXT",
+   "consumed_at REAL"
+  ],
+  "relationships": [
+   "certificate_id TEXT PK",
+   "peer_pub_hex TEXT NOT NULL",
+   "peer_did TEXT",
+   "cert_json TEXT NOT NULL",
+   "created_at INTEGER NOT NULL",
+   "expires_at INTEGER NOT NULL",
+   "owner_webid TEXT NOT NULL",
+   "revoked INTEGER NOT NULL",
+   "cert_policy_version INTEGER NOT NULL",
+   "cert_validated_at REAL"
+  ],
+  "relay_delivery_chain": [
+   "id INTEGER PK",
+   "relay_id TEXT NOT NULL",
+   "peer_did TEXT NOT NULL",
+   "status TEXT NOT NULL",
+   "prev_hash TEXT NOT NULL",
+   "entry_hash TEXT NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "relay_mailbox": [
+   "blob_id TEXT PK",
+   "recipient_did TEXT NOT NULL",
+   "sealed_blob TEXT NOT NULL",
+   "received_at REAL NOT NULL",
+   "expires_at REAL NOT NULL"
+  ],
+  "relay_queue": [
+   "id TEXT PK",
+   "payload TEXT NOT NULL",
+   "target_url TEXT NOT NULL",
+   "created_at INTEGER NOT NULL",
+   "attempts INTEGER NOT NULL",
+   "last_attempt INTEGER"
+  ],
+  "relay_seen_ids": [
+   "dedup_key TEXT PK",
+   "seen_at REAL NOT NULL"
+  ],
+  "relay_seen_nonces": [
+   "nonce_key TEXT PK",
+   "seen_at REAL NOT NULL"
+  ],
+  "retention_locks": [
+   "lock_name TEXT PK",
+   "locked_until REAL NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "revocations": [
+   "cert_id TEXT PK",
+   "peer_did TEXT NOT NULL",
+   "revoked_at REAL NOT NULL"
+  ],
+  "room_bans": [
+   "room_id TEXT NOT NULL PK",
+   "banned_did TEXT NOT NULL PK",
+   "banned_by TEXT NOT NULL",
+   "banned_at REAL NOT NULL",
+   "reason TEXT"
+  ],
+  "room_emoji": [
+   "room_id TEXT NOT NULL PK",
+   "name TEXT NOT NULL PK",
+   "mime TEXT NOT NULL",
+   "data_b64 TEXT NOT NULL",
+   "added_by TEXT NOT NULL",
+   "added_at REAL NOT NULL"
+  ],
+  "room_federated_members": [
+   "room_id TEXT NOT NULL PK",
+   "member_did TEXT NOT NULL PK",
+   "gateway_url TEXT NOT NULL",
+   "joined_at REAL NOT NULL",
+   "departed INTEGER NOT NULL"
+  ],
+  "room_invites": [
+   "invite_id TEXT PK",
+   "room_id TEXT NOT NULL",
+   "code_hash TEXT NOT NULL",
+   "uses_left INTEGER NOT NULL",
+   "created_at REAL NOT NULL",
+   "expires_at REAL"
+  ],
+  "room_join_attempts": [
+   "id TEXT PK",
+   "code_hash TEXT NOT NULL",
+   "ip TEXT NOT NULL",
+   "attempted_at REAL NOT NULL"
+  ],
+  "room_join_attempts_v2": [
+   "ip TEXT NOT NULL",
+   "room_hint TEXT NOT NULL",
+   "attempted_at REAL NOT NULL"
+  ],
+  "room_members": [
+   "room_id TEXT NOT NULL PK",
+   "webid TEXT NOT NULL PK"
+  ],
+  "room_mutes": [
+   "room_id TEXT NOT NULL PK",
+   "muted_did TEXT NOT NULL PK",
+   "muted_by TEXT NOT NULL",
+   "muted_at REAL NOT NULL",
+   "expires_at REAL"
+  ],
+  "room_read_receipts": [
+   "room_id TEXT NOT NULL PK",
+   "member_webid TEXT NOT NULL PK",
+   "last_read_message_id TEXT NOT NULL",
+   "last_read_at TEXT NOT NULL"
+  ],
+  "room_roles": [
+   "room_id TEXT NOT NULL PK",
+   "webid TEXT NOT NULL PK",
+   "role TEXT NOT NULL"
+  ],
+  "room_seq_counters": [
+   "thread_id TEXT PK",
+   "next_seq INTEGER NOT NULL"
+  ],
+  "room_unread_counts": [
+   "room_id TEXT NOT NULL PK",
+   "webid TEXT NOT NULL PK",
+   "unread INTEGER NOT NULL"
+  ],
+  "rooms": [
+   "room_id TEXT PK",
+   "name TEXT NOT NULL",
+   "code TEXT NOT NULL",
+   "invite_url TEXT",
+   "history_mode TEXT NOT NULL",
+   "creator_webid TEXT NOT NULL",
+   "created_at REAL NOT NULL",
+   "disappear_after_ms INTEGER NOT NULL",
+   "unread_count INTEGER NOT NULL",
+   "topic TEXT NOT NULL",
+   "e2e INTEGER NOT NULL"
+  ],
+  "scheduled_messages": [
+   "id TEXT PK",
+   "thread_id TEXT NOT NULL",
+   "from_webid TEXT NOT NULL",
+   "content TEXT NOT NULL",
+   "send_at REAL NOT NULL",
+   "created_at REAL NOT NULL",
+   "cancelled INTEGER"
+  ],
+  "schema_version": [
+   "version INTEGER NOT NULL"
+  ],
+  "security_drill_results": [
+   "drill_id TEXT PK",
+   "drill_type TEXT NOT NULL",
+   "status TEXT NOT NULL",
+   "duration_seconds INTEGER",
+   "findings_json TEXT NOT NULL",
+   "executed_at REAL NOT NULL"
+  ],
+  "security_events": [
+   "id TEXT PK",
+   "event_type TEXT NOT NULL",
+   "severity TEXT NOT NULL",
+   "webid TEXT",
+   "ip TEXT",
+   "details TEXT",
+   "created_at REAL NOT NULL"
+  ],
+  "security_slo_snapshots": [
+   "id TEXT PK",
+   "window_start REAL NOT NULL",
+   "window_end REAL NOT NULL",
+   "metrics_json TEXT NOT NULL",
+   "evaluated_at REAL NOT NULL"
+  ],
+  "security_snapshot_chain": [
+   "snapshot_id TEXT PK",
+   "prev_hash TEXT NOT NULL",
+   "snapshot_hash TEXT NOT NULL",
+   "signature TEXT NOT NULL",
+   "signer_key_id TEXT NOT NULL",
+   "created_at REAL NOT NULL"
+  ],
+  "table_checksums": [
+   "table_name TEXT PK",
+   "checksum TEXT NOT NULL",
+   "row_count INTEGER NOT NULL",
+   "computed_at REAL NOT NULL"
+  ],
+  "thread_integrity_state": [
+   "thread_id TEXT PK",
+   "last_seq_num INTEGER NOT NULL",
+   "last_prev_hash TEXT NOT NULL",
+   "checked_at REAL NOT NULL"
+  ],
+  "thread_mutes": [
+   "owner_webid TEXT NOT NULL PK",
+   "mute_key TEXT NOT NULL PK",
+   "updated_at INTEGER NOT NULL"
+  ],
+  "thread_participant_bindings": [
+   "thread_id TEXT NOT NULL PK",
+   "webid TEXT NOT NULL PK",
+   "binding_source TEXT NOT NULL",
+   "updated_at REAL NOT NULL"
+  ],
+  "trust_revocation_links": [
+   "revocation_id TEXT NOT NULL PK",
+   "related_subject_type TEXT NOT NULL PK",
+   "related_subject_id TEXT NOT NULL PK"
+  ],
+  "trust_revocations": [
+   "id TEXT PK",
+   "subject_type TEXT NOT NULL",
+   "subject_id TEXT NOT NULL",
+   "reason TEXT NOT NULL",
+   "revoked_by TEXT NOT NULL",
+   "revoked_at REAL NOT NULL",
+   "expires_at REAL",
+   "active INTEGER NOT NULL"
+  ],
+  "webhook_delivery_logs": [
+   "id TEXT PK",
+   "webhook_id TEXT NOT NULL",
+   "thread_id TEXT NOT NULL",
+   "status_code INTEGER",
+   "success INTEGER NOT NULL",
+   "latency_ms INTEGER",
+   "created_at REAL NOT NULL",
+   "circuit_open INTEGER NOT NULL",
+   "failure_streak INTEGER NOT NULL"
+  ],
+  "webhooks": [
+   "id TEXT PK",
+   "thread_id TEXT NOT NULL",
+   "owner_webid TEXT NOT NULL",
+   "direction TEXT NOT NULL",
+   "token TEXT NOT NULL",
+   "url TEXT",
+   "bot_name TEXT",
+   "created_at REAL NOT NULL",
+   "active INTEGER",
+   "allowed_ips TEXT",
+   "secret_token TEXT",
+   "rotated_at REAL",
+   "previous_token TEXT"
+  ],
+  "x25519_pubs": [
+   "did TEXT PK",
+   "pub_b64u TEXT NOT NULL",
+   "updated_at INTEGER NOT NULL"
+  ]
+ },
+ "triggers": [
+  "messages_ad",
+  "messages_ai",
+  "messages_au",
+  "native_media_clear_parts",
+  "native_media_delete_parts"
+ ]
+}

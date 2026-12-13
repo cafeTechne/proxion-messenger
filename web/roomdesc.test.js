@@ -1,4 +1,4 @@
-// roomdesc.test.js — PLAN_ROUND_71 B1: the canonical room descriptor. Pure
+// roomdesc.test.js: the canonical room descriptor. Pure
 // build/parse/normalise; the live write+read round trip is in
 // podcanonical-roomdesc.test.js.
 import { describe, it, expect } from 'vitest';

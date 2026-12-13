@@ -1,4 +1,4 @@
-"""Room-descriptor signing/verification (PLAN_ROUND_71 B3).
+"""Room-descriptor signing/verification.
 
 A room's canonical descriptor (written to the host's pod, rooms/{id}/room.json) is
 signed by the host's Ed25519 identity key so a gateway can trust it before

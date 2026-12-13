@@ -1,4 +1,4 @@
-// Accessibility smoke (PLAN_ROUND_56 E1) — runs axe-core (WCAG 2.2 AA rule set)
+// Accessibility smoke — runs axe-core (WCAG 2.2 AA rule set)
 // against the real running app across every major screen, failing on any
 // violation. Self-spawns an isolated gateway (fresh data dir, auth off, pod-less)
 // like the other smokes, and injects axe from node_modules (local file — no CDN,

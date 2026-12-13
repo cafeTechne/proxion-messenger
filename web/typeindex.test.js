@@ -1,4 +1,4 @@
-// typeindex.test.js — PLAN_ROUND_70 Track D: making chats discoverable via the
+// typeindex.test.js: making chats discoverable via the
 // Solid Type Index. Pure builders + parsers; the live round trip is in
 // podcanonical-typeindex.test.js.
 import { describe, it, expect } from 'vitest';

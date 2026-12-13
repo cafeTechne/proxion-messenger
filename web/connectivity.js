@@ -1,8 +1,7 @@
 // connectivity.js — call reachability: build the ICE server list from any credential
 // shape a user has, probe what candidates the network can actually gather, and turn that
 // into a plain verdict. Pure and dependency-injected so it is trivially testable; the only
-// I/O is a throwaway RTCPeerConnection in probeIceCandidates (PC class injectable). See
-// PLAN_ROUND_91.
+// I/O is a throwaway RTCPeerConnection in probeIceCandidates (PC class injectable).
 
 // STUN tells a device which public address its packets come from, so two devices
 // behind routers can connect directly. The server learns that address and when the

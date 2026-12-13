@@ -1,5 +1,5 @@
 // longchat.js — interoperability with the Solid chat ecosystem (SolidOS Long
-// Chat, POD-CHAT). PLAN_ROUND_67 phases B and C.
+// Chat, POD-CHAT).
 //
 // Layout (verified against https://solid.github.io/chat/, not guessed):
 //
@@ -464,7 +464,7 @@ export function mergeLongChatMessages(local = [], fromPod = []) {
 
 /**
  * Reconcile a room's on-open history with the pod being AUTHORITATIVE for content
- * (PLAN_ROUND_69 D1). The opposite of mergeLongChatMessages' local-wins: here the
+ *. The opposite of mergeLongChatMessages' local-wins: here the
  * pod is the durable log, so for a message the pod has, the pod's content, deleted
  * state and timestamp win; local-only richer fields (reactions, reply context,
  * display name) are kept where the pod copy is blank. A local message the pod does

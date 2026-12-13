@@ -1,7 +1,7 @@
 /**
  * Does the real SolidOS databrowser RENDER a Proxion room as a chat?
  *
- * This is the last gate in PLAN_ROUND_67. The live-pod tests prove a Solid
+ * This is the last interop gate. The live-pod tests prove a Solid
  * server stores and returns our Long Chat correctly; they do not prove the app
  * everyone in the Solid ecosystem actually uses will show it as a conversation.
  *

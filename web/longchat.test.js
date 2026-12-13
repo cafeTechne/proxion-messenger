@@ -1,4 +1,4 @@
-// longchat.test.js — PLAN_ROUND_67 phases B/C: the pure Long Chat helpers.
+// longchat.test.js: the pure Long Chat helpers.
 // No pod, no network: serialization, escaping, date partitioning, parsing.
 import { describe, it, expect } from 'vitest';
 import {

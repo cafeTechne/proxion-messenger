@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_77 K4 — CSS WebhookChannel2023 → our sendTo, against a LIVE pod.
+ * CSS WebhookChannel2023 → our sendTo, against a LIVE pod.
  *
  * Subscribe an inbox to the server's webhook channel with sendTo = a local HTTP
  * receiver, then change the inbox (drop an invite). The server must POST our

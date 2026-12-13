@@ -196,7 +196,7 @@ export async function podWriteRoomMeta(roomId, meta) {
 }
 
 /**
- * Write the canonical room descriptor (PLAN_ROUND_71 B1) to rooms/{id}/room.json.
+ * Write the canonical room descriptor to rooms/{id}/room.json.
  * Fills in the Long Chat pointer from the room id when the caller omitted it, so
  * the descriptor points at the same container the type index registers. Returns
  * success (unlike the best-effort podWriteRoomMeta) so callers/tests can react.
@@ -398,7 +398,7 @@ export async function podWriteMessageJsonLd(threadId, messageId, msg, isRoom = t
     return pxOk && lcOk;
 }
 
-// ── Long Chat layout (PLAN_ROUND_67 phases B and C) ──────────────────────────
+// ── Long Chat layout ──────────────────────────
 
 /**
  * Append one message to a chat at an ARBITRARY container URL. This is the
@@ -550,7 +550,7 @@ export function podReadLongChatRecent(roomId, days = 7) {
     return podReadChatRecentAt(chatRootUrl(root, roomId), days, roomId, solidSession?.info?.webId || null);
 }
 
-// ── Pod-as-source-of-truth, first step (PLAN_ROUND_67 Phase D) ───────────────
+// ── Pod-as-source-of-truth, first step ───────────────
 
 export { mergeLongChatMessages, reconcileRoomHistory } from './longchat.js';
 
@@ -562,7 +562,7 @@ export { mergeLongChatMessages, reconcileRoomHistory } from './longchat.js';
  *
  * It deliberately does NOT demote the local store to a cache yet. Doing that
  * means write-through ordering, offline behaviour and conflict resolution, and
- * PLAN_ROUND_67 gates that on the format first being proven against a live pod.
+ * That is gated on the format first being proven against a live pod.
  * So this returns a merged list for a caller to use, and changes nothing on its
  * own.
  */
@@ -678,7 +678,7 @@ export function podDeregisterChat(containerUrl) { return _rooms.podDeregisterCha
 export function podListRegisteredChats() { return _rooms.podListRegisteredChats(); }
 
 /**
- * Discover the chats a given WebID hosts (PLAN_ROUND_74 F1). Reads that WebID's
+ * Discover the chats a given WebID hosts. Reads that WebID's
  * public type index for meeting:LongChat containers, then best-effort reads each
  * chat's index.ttl for a friendly dc:title (falling back to the room id). Read-only
  * and permission-respecting: only what the target pod's ACLs allow is returned.
@@ -1181,7 +1181,7 @@ const XSD_DATETIME = 'http://www.w3.org/2001/XMLSchema#dateTime';
  * read, so DMs stay px:-only and deliberately non-interoperable.
  *
  * Scope note: only the three mandatory per-message terms are emitted here on the
- * initial write. Edits and deletes are mapped separately (PLAN_ROUND_68 Phase B):
+ * initial write. Edits and deletes are mapped separately:
  * an edit rewrites sioc:content in place via podEditChatMessageAt, a delete
  * appends a schema:dateDeleted tombstone via podSoftDeleteChatMessageAt.
  * Replies/threads (sioc:has_reply, sioc:Thread) are still px:-only: Long Chat

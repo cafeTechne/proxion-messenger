@@ -70,7 +70,7 @@ def test_no_unreviewed_per_thread_broadcast():
                 offenders.append(f"{os.path.basename(path)}:{line} type={typ} keys={hits}")
     assert not offenders, (
         "New gateway-wide broadcast of per-thread content — scope it to the "
-        "thread's participants (see PLAN_ROUND_51 §E3) or, if genuinely global, "
+        "thread's participants or, if genuinely global, "
         "add the event type to ALLOWLIST with a reason:\n  " + "\n  ".join(offenders)
     )
 

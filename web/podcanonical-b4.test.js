@@ -1,5 +1,5 @@
 /**
- * PLAN_ROUND_71 B4 — prototype single-pod rooms against a live pod, BEFORE deciding
+ * Prototype single-pod rooms against a live pod, BEFORE deciding
  * whether to adopt them.
  *
  * Today gateway rooms mirror PER USER (each client writes its own sends to its own

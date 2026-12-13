@@ -1,4 +1,4 @@
-// longchat-visible.test.js — PLAN_ROUND_68 Phase A: a Proxion room shows
+// longchat-visible.test.js: a Proxion room shows
 // messages another Solid app (SolidOS / POD-CHAT) wrote into the same pod
 // container. Exercises the read half (`podReadLongChatRecent` over its bounded
 // UTC-day window) against a FOREIGN Long Chat day file, then the known-set dedup

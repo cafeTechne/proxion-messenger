@@ -192,7 +192,7 @@ export function createSolidChat({ showToast = () => {}, onChange = () => {} } = 
     }
 
     /**
-     * Discover the chats a WebID hosts (PLAN_ROUND_74). Reads that WebID's public
+     * Discover the chats a WebID hosts. Reads that WebID's public
      * type index; returns [{ container, title }]. Read-only and permission-
      * respecting; joining a result still goes through joinConversation.
      */
@@ -204,7 +204,7 @@ export function createSolidChat({ showToast = () => {}, onChange = () => {} } = 
 
     /**
      * The user's `foaf:knows` contacts (WebID + resolved name), so the common
-     * discover path is "pick a contact" not "paste a WebID" (PLAN_ROUND_74 F3).
+     * discover path is "pick a contact" not "paste a WebID".
      * Best-effort: returns [] when not connected or the profile has none.
      */
     async function listContacts() {
@@ -214,7 +214,7 @@ export function createSolidChat({ showToast = () => {}, onChange = () => {} } = 
 
     /**
      * Ensure our own inbox exists and is advertised, so others can invite us
-     * (PLAN_ROUND_75). Best-effort, fire-and-forget on pod connect.
+     *. Best-effort, fire-and-forget on pod connect.
      */
     async function ensureInbox() {
         if (!_myWebId()) return null;
@@ -252,7 +252,7 @@ export function createSolidChat({ showToast = () => {}, onChange = () => {} } = 
 
     /**
      * Watch our inbox for new chat invitations and call `onInvites(fresh)` with any
-     * that appear (PLAN_ROUND_76). Real-time via the Solid Notifications channel on
+     * that appear. Real-time via the Solid Notifications channel on
      * the inbox container, with a polling fallback (watchResource owns that choice).
      * Primes once immediately so pending invites surface at login. Returns an
      * unsubscribe; emits each invitation only once (deduped by notification id).

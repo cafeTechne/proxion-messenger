@@ -175,7 +175,7 @@ export function createStatusBanners({ getScope = () => '' } = {}) {
             const triedUpnp = c.upnp_mapped === false;
             let guide;
             if (triedUpnp) {
-                // Vetted t()+static-markup composition (PLAN_ROUND_56 G3): the
+                // Vetted t()+static-markup composition: the
                 // markup skeleton lives HERE, never inside a locale value. Text
                 // fragments come from t(); dynamic server values (port/ip) are
                 // escaped before being wrapped in the styled <code> spans.

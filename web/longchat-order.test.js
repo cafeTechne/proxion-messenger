@@ -1,4 +1,4 @@
-// longchat-order.test.js — PLAN_ROUND_69 D4 (read side): a per-message px:seq
+// longchat-order.test.js: a per-message px:seq
 // order hint, preferred over timestamp so a user's devices agree on order despite
 // client clock skew. Pure-function tests; the live round trip is in
 // podcanonical-d4.test.js.
