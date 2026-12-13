@@ -324,22 +324,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         except Exception:
             self._local_ip = "127.0.0.1"
 
-        # Prometheus-style counters (R13.4)
-        self._metrics: dict = {
-            "messages_total": 0,
-            "relay_posts_total": 0,
-            "relay_posts_rejected_total": 0,
-            "pod_writes_total": 0,
-            "pod_write_errors_total": 0,
-            "ws_connections_current": 0,
-            "ws_connections_total": 0,
-            "identity_cache_evictions_total": 0,
-            # MVP runtime counters (Round 21)
-            "dm_decrypt_errors_total": 0,
-            "session_recovery_attempts_total": 0,
-            "catchup_batches_total": 0,
-            "delivery_state_regressions_total": 0,
-        }
 
         # Per-identity connection count for aggregated presence (R13.13)
         self._presence_by_identity: dict = {}  # webid -> set of ws
@@ -1010,8 +994,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             self._ip_connection_counts[_remote_ip] = _cur_ip
 
         self.clients.add(websocket)
-        self._metrics["ws_connections_current"] += 1
-        self._metrics["ws_connections_total"] += 1
         # Hard timeout for unauthenticated sockets
         _auth_timeout_s = int(os.environ.get("PROXION_AUTH_TIMEOUT_SECONDS", "30"))
         async def _auth_timeout_task():
@@ -1077,7 +1059,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             except (asyncio.CancelledError, Exception):
                 pass
             self.clients.discard(websocket)
-            self._metrics["ws_connections_current"] = max(0, self._metrics["ws_connections_current"] - 1)
             if _remote_ip:
                 self._ip_connection_counts[_remote_ip] = max(
                     0, self._ip_connection_counts.get(_remote_ip, 1) - 1
@@ -3905,7 +3886,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 logger.info("Retention purge: %d security events removed", sec_purged)
             if idempotency_pruned:
                 logger.info("Retention purge: %d expired idempotency records removed", idempotency_pruned)
-            self._metrics["security_events_purged"] = self._metrics.get("security_events_purged", 0) + sec_purged
         except Exception as exc:
             logger.warning("Retention purge failed: %s", exc)
 
@@ -3945,7 +3925,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                     stale = [k for k, v in self.identity_cache.items() if v.get("expiry", 0) < _now]
                     for k in stale:
                         del self.identity_cache[k]
-                    self._metrics["identity_cache_evictions_total"] += len(stale)
                     # Prune relay_rate_limiter entries with no recent activity
                     _cutoff = time.monotonic() - 300
                     stale_ips = [ip for ip, dq in self._relay_rate_limiter.items()

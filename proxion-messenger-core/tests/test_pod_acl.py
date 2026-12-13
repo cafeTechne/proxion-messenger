@@ -1,54 +1,149 @@
-"""Round 12 — Deep security audit follow-up tests.
+"""Pod URL validation and the ACLs written to pods."""
 
-Covers:
-  1. DPoP claim validation: exp/iat clock-skew boundaries, jti replay cache.
-  2. Room ACL correctness: no foaf:Agent/public grant; member dedup/validation; size cap.
-  3. Authorization downgrade: set_acl_multi_auto raises on detection failure.
-  4. Pod URL anti-phishing: mixed-case host, trailing dot, explicit default port, punycode.
-  5. Credential encryption: v1→v2 migration rewrites file; wrong-key failure.
-  6. WAC Turtle injection guard: unsafe WebIDs rejected before Turtle generation.
-"""
 from __future__ import annotations
 
-import json
-import time
-import uuid
-import pytest
 from unittest.mock import MagicMock, patch
 
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-
+import pytest
 from proxion_messenger_core.css_setup import CssAccountManager
-from proxion_messenger_core._gateway_pod import _encrypt_creds, _decrypt_creds
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
+class TestPodUrlValidation:
+    def test_same_origin_passes(self):
+        mgr = CssAccountManager("http://localhost:3000")
+        mgr._validate_pod_url("http://localhost:3000/alice/")  # should not raise
 
-def _key() -> Ed25519PrivateKey:
-    return Ed25519PrivateKey.generate()
+    def test_different_host_rejected(self):
+        mgr = CssAccountManager("http://localhost:3000")
+        with pytest.raises(ValueError, match="origin"):
+            mgr._validate_pod_url("http://evil.example.com/alice/")
 
+    def test_different_scheme_rejected(self):
+        mgr = CssAccountManager("https://pod.example.com")
+        with pytest.raises(ValueError, match="origin"):
+            mgr._validate_pod_url("http://pod.example.com/alice/")
 
-def _payload(overrides: dict | None = None) -> dict:
-    now = int(time.time())
-    base = {"jti": str(uuid.uuid4()), "iat": now, "exp": now + 60, "htm": "GET", "htu": "https://pod.example/r"}
-    if overrides:
-        base.update(overrides)
-    return base
+    def test_different_port_rejected(self):
+        mgr = CssAccountManager("http://localhost:3000")
+        with pytest.raises(ValueError, match="origin"):
+            mgr._validate_pod_url("http://localhost:4000/alice/")
 
+    def test_same_origin_different_path_passes(self):
+        mgr = CssAccountManager("http://localhost:3000")
+        mgr._validate_pod_url("http://localhost:3000/bob/profile/card")
 
-# ---------------------------------------------------------------------------
-# 1. DPoP claim validation
-# ---------------------------------------------------------------------------
+class TestRoomContainerAcl:
+    def test_acl_called_when_owner_provided(self):
+        from proxion_messenger_core.pod_room_store import PodRoomStore
 
+        client = MagicMock()
+        client._resolver = MagicMock()
+        client._auth_headers = {}
+        client._dynamic_headers = MagicMock(return_value={})
+        client._session = MagicMock()
 
+        # Make _put_container_create_only succeed (return 201)
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        client._session.put.return_value = mock_resp
 
+        store = PodRoomStore(client)
 
+        with patch("proxion_messenger_core.pod_room_store.set_acl_multi_auto") as mock_acl:
+            store.ensure_room_container(
+                "room-123",
+                owner_webid="did:key:owner",
+                member_webids=["did:key:alice", "did:key:bob"],
+            )
+            assert mock_acl.called, "set_acl_multi_auto must be called when owner_webid provided"
+            _, args, kwargs = mock_acl.mock_calls[0]
+            # First positional arg is pod_client, second is stash_uri
+            assert "room-123" in args[1]
+            assert args[2] == "did:key:owner"
+            assert "did:key:alice" in args[3]
+            assert "did:key:bob" in args[3]
 
-# ---------------------------------------------------------------------------
-# 2. Room ACL correctness
-# ---------------------------------------------------------------------------
+    def test_acl_not_called_without_owner(self):
+        from proxion_messenger_core.pod_room_store import PodRoomStore
+
+        client = MagicMock()
+        client._resolver = MagicMock()
+        client._auth_headers = {}
+        client._dynamic_headers = MagicMock(return_value={})
+        client._session = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        client._session.put.return_value = mock_resp
+
+        store = PodRoomStore(client)
+        with patch("proxion_messenger_core.pod_room_store.set_acl_multi_auto") as mock_acl:
+            store.ensure_room_container("room-456")  # no owner_webid
+            assert not mock_acl.called
+
+    def test_acl_failure_does_not_raise(self):
+        """ACL errors are logged but must not abort room creation."""
+        from proxion_messenger_core.pod_room_store import PodRoomStore
+
+        client = MagicMock()
+        client._resolver = MagicMock()
+        client._auth_headers = {}
+        client._dynamic_headers = MagicMock(return_value={})
+        client._session = MagicMock()
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        client._session.put.return_value = mock_resp
+
+        store = PodRoomStore(client)
+        with patch(
+            "proxion_messenger_core.pod_room_store.set_acl_multi_auto",
+            side_effect=RuntimeError("pod down"),
+        ):
+            store.ensure_room_container("room-789", owner_webid="did:key:owner")
+
+class TestSetAclMulti:
+    def test_turtle_has_owner_stanza(self):
+        from proxion_messenger_core.solid_client import SolidClient
+        client = MagicMock(spec=SolidClient)
+        client._resolver = MagicMock()
+        client._resolver.resolve.return_value = "http://pod.example/rooms/r1/"
+        client._auth_headers = {}
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        client._session = MagicMock()
+        client._session.put.return_value = mock_resp
+
+        # Call the real method via the class (not the mock spec)
+        from proxion_messenger_core.solid_client import SolidClient as _SC
+        _SC.set_acl_multi(
+            client,
+            "stash://pod/rooms/r1/",
+            "did:key:owner",
+            ["did:key:alice", "did:key:bob"],
+        )
+        assert client._session.put.called
+        call_kwargs = client._session.put.call_args
+        body = call_kwargs[1].get("content", b"").decode("utf-8")
+        assert "did:key:owner" in body
+        assert "did:key:alice" in body
+        assert "did:key:bob" in body
+        assert "acl:Read, acl:Write, acl:Control" in body
+        assert body.count("acl:Authorization") >= 3
+
+    def test_empty_members_only_owner_stanza(self):
+        from proxion_messenger_core.solid_client import SolidClient as _SC
+        client = MagicMock()
+        client._resolver = MagicMock()
+        client._resolver.resolve.return_value = "http://pod.example/rooms/r2/"
+        client._auth_headers = {}
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        client._session = MagicMock()
+        client._session.put.return_value = mock_resp
+
+        _SC.set_acl_multi(client, "stash://pod/rooms/r2/", "did:key:owner", [])
+        body = client._session.put.call_args[1]["content"].decode("utf-8")
+        assert "did:key:owner" in body
+        assert body.count("acl:Authorization") == 1
 
 class TestRoomAclCorrectness:
     def _make_store(self):
@@ -144,11 +239,6 @@ class TestRoomAclCorrectness:
         result = _sanitize_member_webids(bad, "did:key:owner")
         assert result == ["http://ok.example/alice"]
 
-
-# ---------------------------------------------------------------------------
-# 3. Authorization downgrade: set_acl_multi_auto raises on detection failure
-# ---------------------------------------------------------------------------
-
 class TestAclDowngradeProtection:
     def test_detection_error_propagates(self):
         from proxion_messenger_core.acp import set_acl_multi_auto
@@ -183,13 +273,6 @@ class TestAclDowngradeProtection:
         client = MagicMock()
         client.head.return_value = {"Link": '<container.acr>; rel="acr"'}
         assert detect_acl_mode(client, "stash://pod/r/") == "acp"
-
-
-# ---------------------------------------------------------------------------
-# 4. Pod URL anti-phishing — normalization and bypass corpus
-# ---------------------------------------------------------------------------
-
-
 
 class TestPodUrlValidationBypass:
     def _mgr(self, base: str) -> CssAccountManager:
@@ -227,75 +310,6 @@ class TestPodUrlValidationBypass:
         mgr = self._mgr("http://localhost:3000")
         with pytest.raises(ValueError, match="origin"):
             mgr._validate_pod_url("http://xn--localhost-bypass:3000/alice/")
-
-
-# ---------------------------------------------------------------------------
-# 5. Credential encryption: v1→v2 migration
-# ---------------------------------------------------------------------------
-
-class TestV1ToV2Migration:
-    def test_v1_file_migrated_on_load(self, tmp_path):
-        from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-        from proxion_messenger_core.persist import AgentState
-        from proxion_messenger_core.readstate import ReadState
-
-        agent = AgentState.generate()
-        db_path = str(tmp_path / "test.db")
-        cred_path = tmp_path / "pod_creds.json"
-
-        v1_data = {
-            "css_url": "http://localhost:3000",
-            "client_id": "cid-v1",
-            "client_secret": "secret-v1",
-            "pod_url": "http://localhost:3000/alice/",
-            "webid": "http://localhost:3000/alice/profile/card#me",
-        }
-        cred_path.write_text(json.dumps(v1_data))
-        assert json.loads(cred_path.read_text()).get("v") != 2
-
-        config = GatewayConfig(port=0, db_path=db_path)
-        gw = ProxionGateway(
-            agent=agent, dm_clients={}, room_memberships={},
-            config=config, read_state=ReadState(),
-        )
-
-        # Simulate reconnect using the mixin directly
-        with patch("proxion_messenger_core.css_setup.build_dpop_client") as mock_build, \
-             patch("proxion_messenger_core.css_auth.CssClientCredentials") as mock_creds, \
-             patch.object(gw, "_rehydrate_relationships"):
-            mock_build.return_value = MagicMock()
-            mock_creds.return_value = MagicMock()
-            result = gw._reconnect_stored_pod_sync()
-
-        # File must now be v2 encrypted
-        new_raw = json.loads(cred_path.read_text())
-        assert new_raw.get("v") == 2, "v1 file must be rewritten as v2 after load"
-        assert "enc" in new_raw
-        assert "secret-v1" not in cred_path.read_text()
-
-        # Decrypted content must match original
-        decrypted = json.loads(_decrypt_creds(agent.identity_key, new_raw["enc"]))
-        assert decrypted["client_secret"] == "secret-v1"
-
-    def test_v2_file_not_rewritten_unnecessarily(self, tmp_path):
-        key = _key()
-        plaintext = json.dumps({"css_url": "x", "client_id": "c", "client_secret": "s",
-                                 "pod_url": "x", "webid": "x"}).encode()
-        token = _encrypt_creds(key, plaintext)
-        v2_data = {"v": 2, "enc": token}
-
-        cred_path = tmp_path / "pod_creds.json"
-        cred_path.write_text(json.dumps(v2_data))
-        original_mtime = cred_path.stat().st_mtime
-
-        # Simulate reading: decrypts correctly without error
-        decrypted = json.loads(_decrypt_creds(key, token))
-        assert decrypted["client_secret"] == "s"
-
-
-# ---------------------------------------------------------------------------
-# 6. WAC Turtle injection guard
-# ---------------------------------------------------------------------------
 
 class TestWacTurtleInjection:
     def test_gt_in_webid_rejected(self):

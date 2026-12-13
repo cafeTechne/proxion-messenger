@@ -749,8 +749,6 @@ class RoomHandlerMixin:
                 # R13.14: track sender as known contact
                 if sender_webid and sender_name:
                     self._store.upsert_contact(sender_webid, sender_name, source="room", owner_webid=sender_webid)
-                # R13.4: metrics
-                self._metrics["messages_total"] += 1
             asyncio.create_task(self._sync_room_message_to_pod(room_id, event))
             room = self._local_rooms[room_id]
             if room.get("history_mode") == "all" and not self._store:

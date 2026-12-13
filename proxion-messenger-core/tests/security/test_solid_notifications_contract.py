@@ -8,17 +8,6 @@ from proxion_messenger_core.solid_migration import (
     MigrationErrorStore,
 )
 
-# Canonical notification fallback reason codes (must be stable across releases)
-NOTIF_FALLBACK_CODES = {
-    "notifs_capability_absent",
-    "notifs_protocol_unsupported",
-    "notifs_auth_failed",
-    "notifs_transport_failed",
-    "notifs_payload_invalid",
-    "sdk_unavailable",
-    "legacy_forced",
-}
-
 
 class TestSdkModeAndFallbackModeContractEquivalence:
     def test_sdk_mode_and_fallback_mode_contract_equivalence(self):
@@ -33,27 +22,6 @@ class TestSdkModeAndFallbackModeContractEquivalence:
         store = MigrationErrorStore()
         snap = store.snapshot()
         assert snap["notifs_fallback_count"] == 0
-
-
-class TestFallbackReasonCodesAreBackwardCompatible:
-    def test_fallback_reason_codes_are_backward_compatible(self):
-        """All canonical fallback reason codes must be non-empty strings."""
-        for code in NOTIF_FALLBACK_CODES:
-            assert isinstance(code, str) and code, f"Code {code!r} must be a non-empty string"
-
-    def test_legacy_forced_is_a_valid_fallback_reason(self):
-        assert "legacy_forced" in NOTIF_FALLBACK_CODES
-
-    def test_capability_absent_is_a_valid_fallback_reason(self):
-        assert "notifs_capability_absent" in NOTIF_FALLBACK_CODES
-
-    def test_payload_invalid_is_a_valid_fallback_reason(self):
-        assert "notifs_payload_invalid" in NOTIF_FALLBACK_CODES
-
-    def test_all_reason_codes_start_with_known_prefix_or_legacy(self):
-        for code in NOTIF_FALLBACK_CODES:
-            assert code.startswith("notifs_") or code in ("sdk_unavailable", "legacy_forced"), \
-                f"Unexpected prefix for fallback code: {code!r}"
 
 
 class TestNotificationContractMetricsIncrementCorrectly:

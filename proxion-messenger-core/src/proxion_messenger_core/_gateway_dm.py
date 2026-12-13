@@ -698,8 +698,6 @@ class DmHandlerMixin:
                 _tdn = target_dn or (target_webid[-8:] if target_webid else "")
                 if _tdn:
                     self._store.upsert_contact(target_webid, _tdn, source="dm")
-            # R13.4: metrics
-            self._metrics["messages_total"] += 1
 
         # Write-through for gateway-relayed (non-federated) DMs
         asyncio.create_task(self._sync_local_dm_to_pod(thread_id, event))

@@ -158,16 +158,6 @@ protocol is specified in [docs/E2E_ENCRYPTION.md](docs/E2E_ENCRYPTION.md).
 cd web; npm test            # includes e2e.test.js and the other crypto suites
 ```
 
-### Python interop tests
-
-```powershell
-python -m pytest proxion-messenger-core/tests/test_e2e_crypto.py -v
-```
-
-Verifies HKDF-SHA256 salt/info strings, HMAC chain constants, AES-256-GCM wire format,
-`kdfRk` vectors, full ratchet round DH symmetry, and `safetyNumber` format. All must match
-the JS implementation in `web/e2e.js`.
-
 ---
 
 ## Resetting state

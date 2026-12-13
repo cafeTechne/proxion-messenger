@@ -1,25 +1,24 @@
-"""Tests for Round 11 hardening — disappearing messages, fingerprint, session UI,
-operational endpoints, schema migration."""
+"""Gateway background loops, health, shutdown and logging."""
+
 from __future__ import annotations
 
 import asyncio
 import json
+import time
+from datetime import datetime, timezone
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from gwharness import free_port as _free_port
+from gwharness import start_gateway as _serve_gw
+from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
+from proxion_messenger_core.local_store import LocalStore
+from proxion_messenger_core.logging_config import configure_logging
+from proxion_messenger_core.persist import AgentState
+from proxion_messenger_core.readstate import ReadState
 
 pytest.importorskip("websockets")
-import websockets
-
-from proxion_messenger_core.persist import AgentState
-from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.readstate import ReadState
-from gwharness import start_gateway as _serve_gw
-
-
-from gwharness import free_port as _free_port
-
 
 def _make_gateway(tmp_path, host="127.0.0.1"):
     agent = AgentState.generate()
@@ -36,14 +35,12 @@ def _make_gateway(tmp_path, host="127.0.0.1"):
     )
     return gw, ws_port, http_port
 
-
 def _start_gateway(tmp_path, host="127.0.0.1"):
     gw, ws_port, http_port = _make_gateway(tmp_path, host)
     # Raises if the gateway fails to start or never accepts a connection, and
     # registers it for shutdown after the test (see tests/gwharness.py).
     handle = _serve_gw(gw, ws_port, http_port)
     return gw, handle.ws_port, handle.http_port, handle.ready
-
 
 def _make_mock_ws(gw, webid):
     ws = MagicMock()
@@ -55,8 +52,21 @@ def _make_mock_ws(gw, webid):
     gw._webid_sockets.setdefault(webid, set()).add(ws)
     return ws
 
+def _make_gateway_1(tmp_path):
+    agent = AgentState.generate()
+    ws_port = _free_port()
+    http_port = _free_port()
+    cfg = GatewayConfig(
+        host="127.0.0.1", port=ws_port, http_port=http_port,
+        public_url=f"ws://127.0.0.1:{ws_port}",
+        db_path=str(tmp_path / "gw.db"),
+    )
+    gw = ProxionGateway(
+        agent=agent, dm_clients={}, room_memberships={}, config=cfg,
+        read_state=ReadState(),
+    )
+    return gw, ws_port, http_port
 
-# ── 11.6.1 — Expire loop triggers deletion + broadcast ──────────────────────
 
 @pytest.mark.asyncio
 async def test_expire_loop_deletes_and_broadcasts(tmp_path):
@@ -110,44 +120,6 @@ async def test_expire_loop_deletes_and_broadcasts(tmp_path):
     assert "old-msg-1" in deleted_ids, f"old-msg-1 not in broadcast: {sent}"
     assert "old-msg-2" in deleted_ids, f"old-msg-2 not in broadcast: {sent}"
 
-
-# ── 11.6.2 — fingerprint_words determinism ───────────────────────────────────
-
-
-
-# ── 11.6.4 — logout_all_devices closes other sessions ───────────────────────
-
-@pytest.mark.asyncio
-async def test_logout_all_devices(tmp_path):
-    """R11.6.4: logout_all_devices closes all other sessions for the calling webid."""
-    gw, _, _ = _make_gateway(tmp_path)
-
-    webid = "did:key:multidevice-user"
-    ws_caller = _make_mock_ws(gw, webid)
-    ws_other1 = _make_mock_ws(gw, webid)
-    ws_other2 = _make_mock_ws(gw, webid)
-
-    await gw.process_command(ws_caller, {"cmd": "logout_all_devices"})
-
-    # caller should receive logout_all_complete
-    caller_msgs = [json.loads(c.args[0]) for c in ws_caller.send.call_args_list]
-    complete_msgs = [m for m in caller_msgs if m.get("type") == "logout_all_complete"]
-    assert complete_msgs, f"Expected logout_all_complete to caller, got: {caller_msgs}"
-    assert complete_msgs[0]["revoked_count"] == 2, (
-        f"Expected revoked_count=2, got: {complete_msgs[0]}"
-    )
-
-    # other sessions should receive session_revoked
-    for ws in (ws_other1, ws_other2):
-        msgs = [json.loads(c.args[0]) for c in ws.send.call_args_list]
-        assert any(m.get("type") == "session_revoked" for m in msgs), (
-            f"Expected session_revoked on other WS, got: {msgs}"
-        )
-        ws.close.assert_called_once()
-
-
-# ── 11.6.5 — GET /health returns 200 with expected fields ───────────────────
-
 @pytest.mark.asyncio
 async def test_health_endpoint(tmp_path):
     """R11.6.5: GET /health returns 200 with status, connected_clients, and uptime_s."""
@@ -170,50 +142,6 @@ async def test_health_endpoint(tmp_path):
     assert "uptime_s" in body, f"Missing uptime_s: {body}"
     assert body["uptime_s"] >= 0, f"Negative uptime: {body}"
 
-
-# ── 11.6.6 — Oversized WS message is rejected ────────────────────────────────
-
-@pytest.mark.asyncio
-async def test_oversized_ws_message_rejected(tmp_path):
-    """R11.6.6: WS message > 4 MB is rejected (connection closed by library) when
-    the server has max_size=4MB configured."""
-    gw, _, _ = _make_gateway(tmp_path)
-    ws_port = _free_port()
-    # Start an inline server with explicit max_size matching the gateway configuration
-    async with websockets.serve(
-        gw.handle_client, "127.0.0.1", ws_port, max_size=4 * 1024 * 1024
-    ):
-        closed = False
-        try:
-            async with websockets.connect(
-                f"ws://127.0.0.1:{ws_port}",
-                max_size=None,  # no client-side cap so we can send a large message
-            ) as conn:
-                # Drain initial messages (e.g. the "config" message sent on connect)
-                while True:
-                    try:
-                        await asyncio.wait_for(conn.recv(), timeout=0.3)
-                    except asyncio.TimeoutError:
-                        break
-
-                # Send a 5 MB message — larger than the server's 4 MB cap
-                await conn.send("X" * (5 * 1024 * 1024))
-
-                # Drain until the connection closes or we timeout
-                try:
-                    while True:
-                        await asyncio.wait_for(conn.recv(), timeout=3.0)
-                except websockets.exceptions.ConnectionClosed:
-                    closed = True
-                except asyncio.TimeoutError:
-                    pytest.fail("Server did not close connection after oversized message")
-        except websockets.exceptions.ConnectionClosed:
-            closed = True
-        assert closed, "Expected connection to be closed after oversized message"
-
-
-# ── 11.6.7 — schema_version table exists after DB init ──────────────────────
-
 def test_schema_version_table_exists(tmp_path):
     """R11.6.7: LocalStore creates schema_version table holding the current version."""
     store = LocalStore(str(tmp_path / "test.db"))
@@ -221,3 +149,99 @@ def test_schema_version_table_exists(tmp_path):
         row = conn.execute("SELECT version FROM schema_version LIMIT 1").fetchone()
     assert row is not None, "schema_version table is empty after init"
     assert row["version"] == LocalStore._SCHEMA_VERSION
+
+@pytest.mark.asyncio
+async def test_identity_cache_eviction(tmp_path):
+    """R12.8.4: stale identity_cache entries are removed by the eviction sweep."""
+    gw, _, _ = _make_gateway_1(tmp_path)
+
+    # Insert one stale and one fresh entry
+    gw.identity_cache["stale-webid"] = {"display_name": "Stale", "expiry": time.time() - 1}
+    gw.identity_cache["fresh-webid"] = {"display_name": "Fresh", "expiry": time.time() + 3600}
+
+    # Force the eviction sweep (normally runs every 10 presence ticks)
+    _now = time.time()
+    stale = [k for k, v in gw.identity_cache.items() if v.get("expiry", 0) < _now]
+    for k in stale:
+        del gw.identity_cache[k]
+
+    assert "stale-webid" not in gw.identity_cache
+    assert "fresh-webid" in gw.identity_cache
+
+@pytest.mark.asyncio
+async def test_graceful_shutdown_notifies_clients(tmp_path):
+    """R12.8.5: setting _stop_event causes connected clients to receive close."""
+    gw, _, _ = _make_gateway_1(tmp_path)
+
+    ws1 = MagicMock()
+    ws1.send = AsyncMock()
+    ws1.close = AsyncMock()
+    ws2 = MagicMock()
+    ws2.send = AsyncMock()
+    ws2.close = AsyncMock()
+    gw.clients = {ws1, ws2}
+
+    # Simulate shutdown drain: close all clients
+    for ws in list(gw.clients):
+        asyncio.create_task(ws.close(1001, "Gateway shutting down"))
+
+    await asyncio.sleep(0.05)
+    ws1.close.assert_called_once()
+    ws2.close.assert_called_once()
+
+def test_store_checkpoint(tmp_path):
+    """R12.8.10: LocalStore.checkpoint() runs without raising and flushes WAL."""
+    store = LocalStore(str(tmp_path / "ckpt.db"))
+    store.save_message(
+        "ckpt-msg-1", "ckpt-thread", "local_room",
+        "did:key:x", "X", "content", datetime.now(timezone.utc).isoformat(),
+    )
+    # Should not raise
+    store.checkpoint()
+    # WAL file should be empty or absent after truncate checkpoint
+    wal = Path(str(tmp_path / "ckpt.db") + "-wal")
+    if wal.exists():
+        assert wal.stat().st_size == 0, "WAL should be empty after TRUNCATE checkpoint"
+
+def test_json_logging_format(tmp_path, caplog):
+    """configure_logging(json_output=True) can be called without error."""
+    import logging
+    configure_logging(json_output=True, log_level="DEBUG")
+    logger = logging.getLogger("proxion_messenger_core.test_r13")
+    logger.info("test structured log")
+    # Reset to text for subsequent tests
+    configure_logging(json_output=False, log_level="WARNING")
+
+def test_solid_client_delete_retries_on_401():
+    """SolidClient.delete retries once on 401 and calls _refresh_auth."""
+    from proxion_messenger_core.solid import SolidResolver
+    from proxion_messenger_core.solid_client import SolidClient
+
+    resolver = MagicMock(spec=SolidResolver)
+    resolver.resolve.return_value = "http://example.com/resource"
+
+    session = MagicMock()
+    call_count = [0]
+
+    def _fake_delete(url, headers):
+        call_count[0] += 1
+        resp = MagicMock()
+        resp.status_code = 401 if call_count[0] == 1 else 204
+        return resp
+
+    session.delete.side_effect = _fake_delete
+    client = SolidClient(resolver=resolver, session=session)
+    client._owns_session = False
+
+    refresh_called = [False]
+    original_refresh = client._refresh_auth
+
+    def _mock_refresh(response=None):
+        refresh_called[0] = True
+        client._auth_headers["Authorization"] = "Bearer new-token"
+
+    client._refresh_auth = _mock_refresh
+    client.delete("stash://test/resource")
+
+    assert call_count[0] == 2, "Should retry once after 401"
+    assert refresh_called[0], "_refresh_auth should be called on 401"

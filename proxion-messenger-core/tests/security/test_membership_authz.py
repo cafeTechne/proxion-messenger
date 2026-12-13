@@ -1,35 +1,25 @@
-"""Round 21 security tests: scheduler membership bypass, DM reaction injection,
-and room ownership hijacking on creator departure."""
+"""Room membership and role checks on forwarding, scheduling, reactions and ownership hand-off."""
+
 import json
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
-from unittest.mock import MagicMock, AsyncMock
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def _make_gateway(tmp_path):
-    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
+    from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
     from proxion_messenger_core.persist import AgentState
     agent = AgentState.generate()
     config = GatewayConfig(db_path=str(tmp_path / "store.db"))
     return ProxionGateway(agent=agent, dm_clients={}, room_memberships={}, config=config)
-
 
 def _fake_ws(gw, webid: str):
     ws = MagicMock()
     ws.send = AsyncMock()
     gw._client_webids[ws] = webid
     return ws
-
-
-def _owner_ws(gw):
-    from proxion_messenger_core.didkey import pub_key_to_did
-    owner_did = pub_key_to_did(gw.agent.identity_pub_bytes)
-    return _fake_ws(gw, owner_did)
 
 
 def _add_room(gw, room_id: str, members: set, creator_webid: str = ""):
@@ -43,10 +33,52 @@ def _add_room(gw, room_id: str, members: set, creator_webid: str = ""):
         "history_mode": "none",
     }
 
+class TestForwardMessageMembership:
+    @pytest.mark.asyncio
+    async def test_forward_message_requires_membership(self, tmp_path):
+        """Forwarding to a room the sender doesn't belong to returns an error."""
+        gw = _make_gateway(tmp_path)
+        outsider = _fake_ws(gw, "did:key:zoutsider")
+        member_ws = _fake_ws(gw, "did:key:zmember")
+        gw._local_rooms["secret-room"] = {
+            "name": "secret", "members": {member_ws},
+            "pinned_messages": [], "disappear_ms": 0,
+        }
+        # Save a dummy message to forward
+        if gw._store:
+            gw._store.save_message(
+                "msg-abc", "thread-x", "local_room",
+                "did:key:zmember", "Member", "Hello", "2026-01-01T00:00:00Z",
+            )
+        await gw._handle_forward_message(outsider, {
+            "message_id": "msg-abc",
+            "target_thread_id": "secret-room",
+        })
+        resp = json.loads(outsider.send.call_args[0][0])
+        assert resp["type"] == "error"
+        member_ws.send.assert_not_called()
 
-# ---------------------------------------------------------------------------
-# Finding 1: Scheduler membership bypass
-# ---------------------------------------------------------------------------
+    @pytest.mark.asyncio
+    async def test_forward_message_allowed_for_member(self, tmp_path):
+        """A room member can forward a message into the room."""
+        gw = _make_gateway(tmp_path)
+        member_ws = _fake_ws(gw, "did:key:zmember")
+        gw._local_rooms["open-room"] = {
+            "name": "open", "members": {member_ws},
+            "pinned_messages": [], "disappear_ms": 0,
+        }
+        if gw._store:
+            gw._store.save_message(
+                "msg-fwd", "thread-y", "local_room",
+                "did:key:zmember", "Member", "World", "2026-01-01T00:00:00Z",
+            )
+        await gw._handle_forward_message(member_ws, {
+            "message_id": "msg-fwd",
+            "target_thread_id": "open-room",
+        })
+        # Member should receive the forwarded message
+        events = [json.loads(c.args[0]) for c in member_ws.send.call_args_list]
+        assert any(e.get("forwarded") is True for e in events)
 
 class TestSchedulerMembershipBypass:
     @pytest.mark.asyncio
@@ -128,16 +160,14 @@ class TestSchedulerMembershipBypass:
         gw._client_webids.pop(null_ws, None)
         gw._system_ws.discard(null_ws)
 
-
-# ---------------------------------------------------------------------------
-# Finding 2: DM reaction injection & spying
-# ---------------------------------------------------------------------------
-
 class TestDMReactionAuthorization:
     def _make_cert_and_rel(self, gw):
         """Create a relationship cert in the store, return (cert_id, peer_did)."""
-        from proxion_messenger_core.federation import RelationshipCertificate, Capability
         from proxion_messenger_core.didkey import pub_key_to_did
+        from proxion_messenger_core.federation import (
+            Capability,
+            RelationshipCertificate,
+        )
         peer_priv = Ed25519PrivateKey.generate()
         peer_pub = peer_priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
         peer_pub_hex = peer_pub.hex()
@@ -228,11 +258,6 @@ class TestDMReactionAuthorization:
         })
         responses = [json.loads(c.args[0]) for c in peer_ws.send.call_args_list]
         assert not any(r.get("type") == "error" and "participant" in r.get("message", "") for r in responses)
-
-
-# ---------------------------------------------------------------------------
-# Finding 3: Room ownership hijacking on creator departure
-# ---------------------------------------------------------------------------
 
 class TestRoomOwnershipPromotion:
     @pytest.mark.asyncio

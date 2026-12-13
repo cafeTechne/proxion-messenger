@@ -67,7 +67,3 @@ class TestDriftSeverityThresholdTriggesFailure:
         severity = "high"
         assert severity_rank[severity] >= severity_rank[threshold], \
             "High severity should trigger failure at high threshold"
-
-    def test_none_severity_does_not_trigger_failure(self):
-        severity_rank = {"none": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
-        assert severity_rank["none"] < severity_rank["high"]

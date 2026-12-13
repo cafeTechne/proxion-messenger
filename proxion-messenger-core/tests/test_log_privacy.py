@@ -39,8 +39,11 @@ def test_json_formatter_redacts_structured_fields():
 
 def test_opt_out_for_local_debugging(monkeypatch):
     monkeypatch.setenv("PROXION_LOG_IDENTIFIERS", "1")
+    monkeypatch.setattr(log_privacy, "_installed", False)
+    factory = logging.getLogRecordFactory()
     log_privacy.install()
     assert not log_privacy._installed
+    assert logging.getLogRecordFactory() is factory
     assert log_privacy.enabled() is False
 
 

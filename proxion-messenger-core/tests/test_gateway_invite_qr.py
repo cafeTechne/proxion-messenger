@@ -116,19 +116,6 @@ async def test_my_address_includes_short_invite_url(tmp_path):
 # ── R17.5.4: invite URL from= param extraction logic ─────────────────────────
 
 
-def test_from_param_extraction_from_invite_url():
-    """R17.5.4: confirm that an invite URL with from= yields the proxion address."""
-    from urllib.parse import urlparse, parse_qs, quote
-
-    proxion_address = "did:key:zABC123@gateway.example.com"
-    invite_url = f"http://127.0.0.1:8080/invite?from={quote(proxion_address)}"
-
-    parsed = urlparse(invite_url)
-    params = parse_qs(parsed.query)
-    assert "from" in params
-    assert params["from"][0] == proxion_address
-
-
 # ── R18.4.1: /.well-known/proxion includes gateway_version ───────────────────
 
 

@@ -152,25 +152,6 @@ async def test_relay_retry_loop_emits_relay_expired_after_7_days(tmp_path):
 # ── R9.5.4: backoff formula ────────────────────────────────────────────────
 
 
-def test_relay_backoff_formula():
-    """R9.5.4: backoff = min(30 * 2^attempt, 3600)."""
-    expected = [
-        (0, 30),
-        (1, 60),
-        (2, 120),
-        (3, 240),
-        (4, 480),
-        (5, 960),
-        (6, 1920),
-        (7, 3600),   # 30*128=3840 → capped at 3600
-        (8, 3600),
-        (9, 3600),
-    ]
-    for attempt, expected_delay in expected:
-        result = min(30 * (2 ** attempt), 3600)
-        assert result == expected_delay, f"attempt={attempt}: got {result}, want {expected_delay}"
-
-
 # ── R9.5.5: relay_delivered emitted on successful retry ───────────────────
 
 
