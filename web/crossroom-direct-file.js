@@ -62,7 +62,7 @@ export function createCrossRoomDirectFiles({
             if (!saved?.ok && !message) return { ok: false };
             return { ok: Boolean(message?.sender_verified && message.from_webid === webId && message.content === content), message };
         },
-        sendDrop: (peerRoot, signedEnvelope) => crossMode.bridge.io.podDropSignal(peerRoot, signedEnvelope),
+        sendDrop: (peerRoot, signedEnvelope) => (crossMode.callIo || crossMode.bridge.io).podDropSignal(peerRoot, signedEnvelope),
         isBlocked,
         now,
     });

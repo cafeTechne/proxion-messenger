@@ -172,7 +172,16 @@ try {
   const cdp = await pageA.createCDPSession();
   await cdp.send('Network.enable');
   cdp.on('Network.webSocketFrameSent', (e) => {
-    try { const m = JSON.parse(e.response.payloadData); if (/^(voice_|ice_candidate)/.test(m.cmd || '')) aliceVoiceToGateway.push(m.cmd); } catch { /**/ }
+    try {
+      const m = JSON.parse(e.response.payloadData);
+      if (/^(voice_|ice_candidate)/.test(m.cmd || '')) aliceVoiceToGateway.push(m.cmd);
+      if (m.cmd === 'pod_fetch' && m.method === 'POST' && /\/proxion\/call-inbox\/$/.test(m.url || '')) inboxDrops.push(['A', m.body || '']);
+    } catch { /**/ }
+  });
+  // Every write into a call inbox, from either build, must be a sealed drop.
+  const inboxDrops = [];
+  pageB.on('request', (r) => {
+    if (r.method() === 'POST' && /\/proxion\/call-inbox\/$/.test(r.url())) inboxDrops.push(['B', r.postData() || '']);
   });
 
   step = 'alice-open';
@@ -290,6 +299,11 @@ try {
 
   if (errs.length) fail('page errors:\n    ' + errs.slice(0, 6).join('\n    '));
   else ok('no uncaught page errors on either side');
+  step = 'sealed-drops';
+  const unsealed = inboxDrops.filter(([, body]) => { try { const d = JSON.parse(body); return d.type !== 'sealed' || /a=fingerprint|candidate:|IN IP[46]|"sdp_|voice_invite/.test(body); } catch { return true; } });
+  if (inboxDrops.some(([who]) => who === 'A') && inboxDrops.some(([who]) => who === 'B') && !unsealed.length) {
+    ok(`all ${inboxDrops.length} call-inbox drops from both builds were sealed; no SDP or ICE candidates on the pods`);
+  } else fail(`call-inbox drops: ${inboxDrops.length} total, unsealed: ${unsealed.map(([w, b]) => w + ':' + b.slice(0, 80)).join(' | ')}`);
 
   console.log(process.exitCode ? '\nSMOKE FAILED' : '\nSMOKE PASSED');
 } catch (e) {

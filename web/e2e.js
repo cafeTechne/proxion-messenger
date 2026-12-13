@@ -12,6 +12,7 @@ import { solidSession, podStorageRoot, authContext } from './auth.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { podPublishIdentityAcl } from './pod.js';
 import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
+import { openDrop } from './sealed-drop.js';
 import { MLDSA65, mldsaKeyPair, mldsaSign } from './pq-sign.js';
 import { unwrapRoomKey } from './room-e2e.js';
 
@@ -561,6 +562,13 @@ export function peerQuantumSafeCapable(peerId) {
 export function myXwingPubB64u() { _syncRuntime(); return _myXwingPubB64u; }
 /** A peer's published X-Wing key (b64u), as last read from its pod, or null. */
 export function peerXwingPub(peerId) { _syncRuntime(); return peerId ? _peerXwing(peerId) : null; }
+/** Opens a call-inbox drop sealed to this device's X-Wing key (sealed-drop.js). */
+export async function openSealedDrop(env, to) {
+    _syncRuntime();
+    if (!_myXwingSeed) return null;
+    const seed = _myXwingSeed;
+    return openDrop(env, { to, decapsulate: kem => xwingDecapsulate(kem, seed) });
+}
 /** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
 export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
     _syncRuntime();

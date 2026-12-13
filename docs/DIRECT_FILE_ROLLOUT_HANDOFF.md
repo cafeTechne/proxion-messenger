@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v448`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v449`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -483,6 +483,11 @@ ten are done. One line per finished round:
 - 603-604, encrypted native rooms: gateway rooms are end-to-end encrypted by
   default, with keys carried in room messages (docs/ROOM_E2E.md). Files, voice
   messages, scheduling and forwarding are off in those rooms for now.
+
+- 605, sealed call-inbox signals: call signals, room voice signals and room
+  file controls written into a pod call inbox are sealed to the recipient's
+  X-Wing key (docs/CALLS.md, "Signals stored on a pod"). The gateway pod bridge
+  accepts a strictly shaped sealed drop into a call inbox.
 
 ## Exact next step
 

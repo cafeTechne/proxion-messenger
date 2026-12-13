@@ -15,6 +15,7 @@ import { createGwPodBridge } from './gwpod.js';
 import { createWebDm, createSenderVerifier, peerPodRootFromWebId, isDmPeerWebId } from './webdm.js';
 import { createWebPresence } from './webpresence.js';
 import { createWebCalls, createCallSigners, SIGNAL_CMDS } from './webcalls.js';
+import { createSealedDrops } from './sealed-drop.js';
 import { X25519_PUB_PATH } from './podio.js';
 
 const _DM_CMDS = new Set(['local_dm', 'send_dm']);
@@ -43,12 +44,23 @@ export function createCrossMode({
     // Post-quantum identity: this device's X-Wing and ML-DSA public keys, and the
     // ML-DSA envelope check (sticky per signer) for pod-delivered DMs.
     getMyXwingPub = () => null, getPqSignerPub = () => null, verifyPqSig = null, pqSigners = null,
+    // Call signals and room controls are sealed to the contact's X-Wing key (sealed-drop.js).
+    peerXwingPub = null, openSealedDrop = null,
 }) {
     let _dm = null, _presence = null, _calls = null, _callActive = false, _startedFor = null;
     let _generation = 0, _starting = null, _startingFor = null;
     let _state = { ready: false, reason: 'unknown', webid: null, pod_root: null, conflict: false };
 
     const bridge = createGwPodBridge({ send, onInfo: (info) => { _onInfo(info).catch(() => {}); } });
+    const sealedDrops = peerXwingPub && openSealedDrop ? createSealedDrops({
+        peerXwing: async (webId) => {
+            if (!peerXwingPub(webId) && _state.ready && fetchAndCachePeerPub) await fetchAndCachePeerPub(webId, peerPodRootFromWebId(webId), via()).catch(() => false);
+            return peerXwingPub(webId);
+        },
+        getSelfWebId: () => _state.webid,
+        open: openSealedDrop,
+    }) : null;
+    const callIo = sealedDrops ? sealedDrops.wrap(bridge.io) : bridge.io;
     const notify = {
         watchResource: (url, cb, opts) => bridge.watchResource(url, cb, opts),
         setFast: (url, fast) => bridge.setFast(url, fast),
@@ -163,7 +175,7 @@ export function createCrossMode({
             peerPodRoot: (w) => peerPodRootFromWebId(w),
         });
         _calls = createWebCalls({
-            pod: bridge.io, notify,
+            pod: callIo, notify,
             handleEvent: dispatch,
             getSelfWebId: () => info.webid,
             getDisplayName,
@@ -257,6 +269,8 @@ export function createCrossMode({
         },
         route, onReconnect,
         requestInfo: () => bridge.requestInfo(),
+        // Call-inbox I/O with sealing (room direct-file controls drop through it too).
+        callIo,
         state: () => _state,
         generation: () => _generation,
         isReady: () => !!(_state.ready && _dm),

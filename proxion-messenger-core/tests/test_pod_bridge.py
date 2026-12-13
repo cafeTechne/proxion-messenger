@@ -193,6 +193,20 @@ def test_foreign_response_cap_and_upstream_errors(gw):
         assert fetch(gw, ws, "GET", PEER_ROOT + "proxion/presence.json")["error"] == "upstream"
 
 
+def test_sealed_call_drop_names_no_sender_and_is_strictly_shaped(gw):
+    ws, did = make_ws()
+    register(gw, ws, did)
+    sealed = {"v": 1, "type": "sealed", "to": PEER, "at": 1, "kem": "k", "iv": "i", "ct": "c"}
+    ok = AsyncMock(return_value=(201, {}, b""))
+    with patch("proxion_messenger_core.network.async_safe_request", ok):
+        assert fetch(gw, ws, "POST", PEER_ROOT + "proxion/call-inbox/", body=json.dumps(sealed))["status"] == 201
+        for bad in ({**sealed, "from_webid": PEER}, {**sealed, "at": "1"}, {**sealed, "v": 2}, {k: v for k, v in sealed.items() if k != "ct"}):
+            assert fetch(gw, ws, "POST", PEER_ROOT + "proxion/call-inbox/", body=json.dumps(bad))["error"] == "bad_body"
+        # Only the call box takes sealed drops; the others still need our WebID.
+        assert fetch(gw, ws, "POST", PEER_ROOT + "proxion/dm-inbox/", body=json.dumps(sealed))["error"] == "bad_sender"
+    assert ok.await_count == 1
+
+
 def test_drop_into_a_peer_box_must_speak_as_our_webid(gw):
     ws, did = make_ws()
     register(gw, ws, did)

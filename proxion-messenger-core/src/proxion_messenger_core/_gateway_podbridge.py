@@ -287,6 +287,13 @@ class PodBridgeMixin:
             if not isinstance(doc.get("status"), str) or len(doc["status"]) > 32:
                 return "bad_body"
         elif decision.kind == "box":
+            # A call signal sealed to the recipient (web/sealed-drop.js) names no
+            # sender outside; the signed sender inside is checked after opening.
+            if decision.box == "call" and doc.get("type") == "sealed":
+                ok = (set(doc) <= {"v", "type", "to", "at", "kem", "iv", "ct"} and doc.get("v") == 1
+                      and all(isinstance(doc.get(k), str) for k in ("to", "kem", "iv", "ct"))
+                      and type(doc.get("at")) is int)
+                return "" if ok else "bad_body"
             # A drop into any box (a peer's, or our own) speaks as our WebID. A
             # room owner's answer to a join request names itself as owner_webid.
             sender = doc.get("from_webid")

@@ -5,7 +5,7 @@ import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, d
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
-    e2eScopedKey, peerXwingPub, openRoomKeyWrap,
+    e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
@@ -43,6 +43,7 @@ import { verifyDeviceCert } from './device-cert.js';
 import { signedDeviceXwing } from './device-xwing.js';
 import { createNativeRoomKeys } from './native-room-keys.js';
 import { createNativeRoomE2e } from './native-room-e2e.js';
+import { createSealedDrops } from './sealed-drop.js';
 import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount } from './podqueue.js';
 import { createPodHealth } from './podhealth.js';
 import { buildRoomDescriptor, withMembers, descriptorSigningBytes } from './roomdesc.js';
@@ -2007,6 +2008,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 fetchAndCachePeerPub,
                 onStateChange: (st) => { _showCrossModeState(st); crossRooms?.onState(st); _syncDesktopDirect(st); },
                 handleRoomFileControl: signal => _desktopDirect?.rooms?.receivePeerDrop(signal),
+                peerXwingPub, openSealedDrop,
                 getMyXwingPub: () => myXwingPubB64u(), getPqSignerPub: () => myPqSignerPubB64u(),
                 verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsaVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
                 pqSigners: _pqSignerRecord,
@@ -10629,8 +10631,18 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     _webCallSigners = createCallSigners({
                         fetchSigner: (webid) => podFetchPeerSigner(peerPodRootFromWebId(webid)),
                     });
+                    // Every drop into a contact's call inbox is sealed to their X-Wing key.
+                    const _sealedDrops = createSealedDrops({
+                        peerXwing: async (webid) => {
+                            if (!peerXwingPub(webid)) await fetchAndCachePeerPub(webid, peerPodRootFromWebId(webid)).catch(() => false);
+                            return peerXwingPub(webid);
+                        },
+                        getSelfWebId: () => selfWebId,
+                        open: openSealedDrop,
+                    });
+                    const _sealedDrop = _sealedDrops.sendDrop(podDropSignal);
                     const webCalls = createWebCalls({
-                        pod: { podEnsureCallInbox, podDropSignal, podReadSignals, podDeleteSignal },
+                        pod: _sealedDrops.wrap({ podEnsureCallInbox, podDropSignal, podReadSignals, podDeleteSignal }),
                         notify: { watchResource },
                         handleEvent: (ev) => _handleEventAsync(ev, true),
                         getSelfWebId: () => selfWebId,
@@ -10663,7 +10675,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                             }
                             return { ok, message };
                         },
-                        sendDrop: podDropSignal,
+                        sendDrop: _sealedDrop,
                         isBlocked: w => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
                         getActiveRoomId: () => _isPodRoomView(activeView) ? activeView.id : null,
                         getMessage: id => messageMap[id] || null,
@@ -10681,7 +10693,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         io: _roomVoiceIo, getSelfWebId: () => selfWebId, getSessionId: _webRoomSessionId,
                         getRoom: roomId => _remoteRooms[roomId] ? { roomId, ..._remoteRooms[roomId] }
                             : roomCreatorOf.has(roomId) ? { roomId, owner: selfWebId, container: chatRootUrl(podStorageRoot(), roomId) } : null,
-                        sendDrop: podDropSignal,
+                        sendDrop: _sealedDrop,
                         isBlocked: w => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
                         onState: (roomId, peers) => voice.setVoiceChannelState(roomId, peers),
                         onPeerPresent: peer => voice.handleVoicePeerPresent({ peer_webid: peer }),

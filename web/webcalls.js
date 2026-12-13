@@ -45,7 +45,8 @@ export function createWebCalls({ pod, notify, handleEvent, getSelfWebId, getDisp
             display_name: getDisplayName ? getDisplayName() : '',
             ...rest,
         };
-        return pod.podDropSignal(peerPodRoot(target_webid), signal);
+        // The recipient rides along so the drop can be sealed to their key.
+        return pod.podDropSignal(peerPodRoot(target_webid), signal, target_webid);
     }
 
     // Read pending signals, hand each to the app's event dispatch, and delete it
