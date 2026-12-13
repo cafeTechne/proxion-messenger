@@ -19,7 +19,9 @@ async function open(id) {
     await wait(id => document.getElementById('nav-' + id)?.classList.contains('active'), id);
 }
 async function room(name) {
-    await click('#create-room-btn'); await page.type('#room-name-input', name); await click('#room-create-submit');
+    await click('#create-room-btn'); await page.type('#room-name-input', name);
+    await page.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; }); // forwarding and files need a plain room
+    await click('#room-create-submit');
     await wait(() => document.getElementById('room-invite-result')?.style.display !== 'none'); await click('#room-create-done-btn');
     await wait(name => [...document.querySelectorAll('#room-list li')].some(row => row.textContent.includes(name)), name);
     const id = await page.evaluate(name => [...document.querySelectorAll('#room-list li')].find(row => row.textContent.includes(name)).id.slice(4), name);

@@ -1446,5 +1446,7 @@
   "files.retention.hint": "Les noms, tailles, traces de transfert et copies en cache des fichiers envoyés sont supprimés de cet appareil une fois un transfert terminé, refusé ou annulé et ce délai écoulé depuis qu’il a été proposé. Les fichiers enregistrés dans une discussion ne sont pas touchés.",
   "directFiles.nativeUnkeyed": "Ce contact n’a pas encore de clé de chiffrement, les fichiers ne peuvent donc pas être envoyés en privé. Échangez d’abord un message ou demandez-lui de mettre à jour Proxion.",
   "room.e2e": "Chiffrer les messages de bout en bout",
-  "room.e2eHint": "Seuls les membres peuvent lire les messages. Le pod qui stocke le salon voit qui en fait partie et quand ils écrivent, pas ce qu’ils écrivent."
+  "room.e2eHint": "Seuls les membres peuvent lire les messages. Le serveur qui héberge le salon voit qui s'y trouve et quand ils écrivent, pas ce qu'ils écrivent.",
+  "room.keyUnavailable": "Ce salon est chiffré et cet appareil n'a pas encore sa clé. L'appareil du propriétaire l'envoie dès qu'il est en ligne.",
+  "room.e2eNoFiles": "Les fichiers et les messages vocaux ne peuvent pas encore être envoyés dans ce salon chiffré."
 }

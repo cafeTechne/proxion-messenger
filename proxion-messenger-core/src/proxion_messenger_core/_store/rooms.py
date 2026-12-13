@@ -65,6 +65,10 @@ class RoomStoreMixin(object):
                     """,
                     (room_id, name, code, invite_url, history_mode, creator_webid, time.time()),
                 )
+    def set_room_e2e(self, room_id: str) -> None:
+        """Mark a room end-to-end encrypted. There is no way back."""
+        with self._conn() as conn:
+            conn.execute("UPDATE rooms SET e2e = 1 WHERE room_id = ?", (room_id,))
     def get_all_rooms(self) -> list[dict]:
         with self._conn() as conn:
             rows = conn.execute(

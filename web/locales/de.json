@@ -1446,5 +1446,7 @@
   "files.retention.hint": "Dateinamen, Größen, Übertragungsdaten und die zwischengespeicherten Kopien gesendeter Dateien werden von diesem Gerät gelöscht, sobald eine Übertragung abgeschlossen, abgelehnt oder abgebrochen ist und so viel Zeit seit dem Angebot vergangen ist. In einem Chat gespeicherte Dateien bleiben unberührt.",
   "directFiles.nativeUnkeyed": "Dieser Kontakt hat noch keinen Schlüssel, daher können Dateien nicht privat gesendet werden. Tauscht zuerst eine Nachricht aus oder bitte ihn, Proxion zu aktualisieren.",
   "room.e2e": "Nachrichten Ende-zu-Ende verschlüsseln",
-  "room.e2eHint": "Nur Mitglieder können die Nachrichten lesen. Der Pod, der den Raum speichert, sieht, wer darin ist und wann geschrieben wird, aber nicht was."
+  "room.e2eHint": "Nur Mitglieder können die Nachrichten lesen. Der Server, der den Raum betreibt, sieht, wer darin ist und wann geschrieben wird, aber nicht was.",
+  "room.keyUnavailable": "Dieser Raum ist verschlüsselt und dieses Gerät hat noch keinen Schlüssel dafür. Das Gerät des Eigentümers sendet ihn, sobald es online ist.",
+  "room.e2eNoFiles": "In diesem verschlüsselten Raum können noch keine Dateien oder Sprachnachrichten gesendet werden."
 }

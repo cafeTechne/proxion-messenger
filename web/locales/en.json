@@ -1445,5 +1445,7 @@
   "files.retention.hint": "File names, sizes, transfer records and this device's cached copies of files you sent are deleted once a transfer is finished, declined or cancelled and this much time has passed since it was offered. Files saved in a chat are not affected.",
   "directFiles.nativeUnkeyed": "This contact has no encryption key yet, so files can't be sent privately. Exchange a message first, or ask them to update Proxion.",
   "room.e2e": "Encrypt messages end to end",
-  "room.e2eHint": "Only members can read messages. The pod that stores the room sees who is in it and when they write, not what they write."
+  "room.e2eHint": "Only members can read messages. The server that hosts the room sees who is in it and when they write, not what they write.",
+  "room.keyUnavailable": "This room is encrypted and this device has no key for it yet. The owner's device sends one when it is online.",
+  "room.e2eNoFiles": "Files and voice messages cannot be sent in this encrypted room yet."
 }

@@ -41,6 +41,8 @@ import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig }
 import { mldsaVerify } from './pq-sign.js';
 import { verifyDeviceCert } from './device-cert.js';
 import { signedDeviceXwing } from './device-xwing.js';
+import { createNativeRoomKeys } from './native-room-keys.js';
+import { createNativeRoomE2e } from './native-room-e2e.js';
 import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount } from './podqueue.js';
 import { createPodHealth } from './podhealth.js';
 import { buildRoomDescriptor, withMembers, descriptorSigningBytes } from './roomdesc.js';
@@ -933,6 +935,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 openSearchResult: (threadId, msgId, reference) => _openSearchResult(threadId, msgId, reference),
                 localSearch: (query, current) => _searchWithLocalDms({ query, results: [], local_scope: true }, current),
                 getScope: () => _referenceScope(),
+                canForwardInto: id => !_isSealedNativeRoom(id),
                 canForward: id => typeof id === 'string' && id.startsWith('stream:') ? !!_forwardSource(id, activeView) : _canForwardMessage(messageMap[id]),
                 prepareForward: id => _forwarding.begin(id),
                 getMediaForwardTargets: () => Object.entries(localDmPeers)
@@ -1539,6 +1542,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             getClientDid: () => clientDid, getMessageMap: () => messageMap,
             getScope: () => JSON.stringify([_outgoingScope(), _outgoingGeneration(), _referenceViewRevision]),
             sealEdit: (view, mid, text) => secondary.sealEdit(view, mid, text),
+            sealRoomEdit: (view, mid, text) => (transport.mode !== 'web' ? _nativeRoomE2e.seal(view.id, mid, text, { edit: true }) : text),
             onSealFailed: _onSealFailed,
             send: _sendOrQueue,
             canEdit: () => _conversationSupports('edit'),
@@ -1679,7 +1683,27 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const _nativeDirectLink = createNativeDirectLink({
             send: m => { if (!socket || socket.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify(m)); return true; },
         });
-        // Native accounts: put this device's X-Wing key in the gateway roster, signed
+        // Native gateway rooms, end to end (native-room-keys.js, native-room-e2e.js).
+    const _nativeRoomKeys = createNativeRoomKeys({
+        getDevice: () => clientDid,
+        getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
+        getChain: () => {
+            try { const cert = JSON.parse(localStorage.getItem('proxion_delegation_cert') || 'null'); return cert ? [cert] : []; }
+            catch { return []; }
+        },
+        myXwingPub: async () => myXwingPubB64u(),
+        openWrap: openRoomKeyWrap,
+        send: async (roomId, content) => { socketSendOrQueue({ cmd: 'send_room', room_id: roomId, content, message_id: crypto.randomUUID() }); },
+    });
+    const _nativeRoomE2e = createNativeRoomE2e({
+        keys: _nativeRoomKeys,
+        getAccount: () => selfWebId || clientDid,
+        getDevice: () => clientDid,
+        requestMembers: roomId => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cmd: 'get_room_members', room_id: roomId })); },
+        // A key just arrived: re-read the open room so locked messages open.
+        onKeysChanged: roomId => { if (activeView?.id === roomId && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cmd: 'get_local_history', thread_id: roomId, limit: 100 })); },
+    });
+    // Native accounts: put this device's X-Wing key in the gateway roster, signed
     // by this device (and the account's delegation cert on a linked device), so
     // contacts and room owners can wrap keys to it without trusting the gateway.
     async function _publishDeviceXwing(account) {
@@ -2094,6 +2118,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // support signed changes; pod-backed DMs support encrypted media.
         function _canForwardMessage(message) {
             if (!message || isUndecryptable(message.content) || isSealedCopy(message)) return false;
+            // Forwarding copies text through the gateway in plain text.
+            if (_isSealedNativeRoom(message.thread_id) || _isSealedNativeRoom(activeView?.id)) return false;
             if (String(message.content || '').startsWith(DM_ASSET_PREFIX)) return canForwardExisting(message, {
                 view: activeView, podDm: _isPodDmView(activeView), podRoom: _isPodRoomView(activeView),
                 own: message.own === true || (!!selfWebId && message.from_webid === selfWebId) || (!!selfPubHex && message.from_pub_hex === selfPubHex),
@@ -2157,7 +2183,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             for (const row of document.querySelectorAll('#room-list li, #dm-list li')) {
                 const id = row.id?.startsWith('nav-') ? row.id.slice(4) : null;
                 const target = id && _referenceConversation({ thread_id: id });
-                if (!target) continue;
+                if (!target || _isSealedNativeRoom(id)) continue;
                 const peer = localDmPeers[id], dm = ['dm', 'local_dm'].includes(target.type);
                 if (dm) {
                     const peerWebId = peer?.peer_webid || Object.keys(peerDidToCertId).find(actor => peerDidToCertId[actor] === id);
@@ -2273,16 +2299,21 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             await _dmOutbox.send(id);
             return { queued: true };
         }
+        // An end-to-end encrypted native gateway room (native-room-e2e.js).
+        function _isSealedNativeRoom(id) {
+            return transport.mode !== 'web' && !!id && _nativeRoomE2e.encrypted(id);
+        }
         function _conversationSupports(feature) {
             const view = activeView;
             const podRoom = _isPodRoomView(view);
             const crossModeThread = _isPodDmView(view);
-            return supportsConversationFeature(transport, feature, { podRoom, crossMode: crossModeThread });
+            return supportsConversationFeature(transport, feature, { podRoom, crossMode: crossModeThread,
+                sealedRoom: view?.type === 'local_room' && _isSealedNativeRoom(view.id) });
         }
         function _applyCrossModeThreadGating() {
             const view = activeView;
             applyConversationFeatureGating(transport, { podRoom: _isPodRoomView(view),
-                crossMode: _isPodDmView(view) });
+                crossMode: _isPodDmView(view), sealedRoom: view?.type === 'local_room' && _isSealedNativeRoom(view.id) });
         }
         function _showCrossModeState(st) {
             if (st.ready && st.webid) {
@@ -3139,10 +3170,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         // Room encryption applies to rooms kept in a pod: always in the browser
         // build, on desktop when "Create it in my pod" is ticked.
+        // Every kind of room can be end-to-end encrypted: pod rooms with keys in the
+        // room container, native rooms with keys carried in room messages.
+        let _pendingNativeRoomHistory = 'from_join';
         function _syncRoomE2eRow() {
-            const podRow = document.getElementById("room-pod-row");
-            const podRoom = transport.mode === 'web' || (podRow && !podRow.hidden && document.getElementById("room-pod-toggle")?.checked);
-            for (const id of ["room-e2e-row", "room-e2e-hint"]) document.getElementById(id).hidden = !podRoom;
+            for (const id of ["room-e2e-row", "room-e2e-hint"]) document.getElementById(id).hidden = false;
         }
         document.getElementById("create-room-btn").onclick = () => {
             // Reset modal to form state
@@ -3187,7 +3219,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 socketSendOrQueue({cmd: "chat_room_create", name: name, pod: true, ...roomE2e});
                 return;
             }
-            socketSendOrQueue({cmd: "chat_room_create", name: name, history_mode: historyMode, ...(transport.mode === 'web' ? roomE2e : {})});
+            _pendingNativeRoomHistory = roomE2e.history;
+            socketSendOrQueue({cmd: "chat_room_create", name: name, history_mode: historyMode, ...roomE2e});
         };
 
 
@@ -3410,6 +3443,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     if (await _nativeMedia.handleEvent(event)) return;
                 }
                 catch (err) { console.warn('[native-media] recovery pending:', err); return; }
+            }
+            if (!fromPod && transport.mode !== 'web') {
+                event = await _nativeRoomE2e.inbound(event);
+                if (!event) return;
             }
             // Cache peer's X25519 pub key from a gateway-delivered DM event only.
             if (!fromPod && event.x25519_pub && event.from_webid) {
@@ -4042,7 +4079,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                     // Mirror the edit into the room's Long Chat so other Solid apps
                     // see the latest text. Rooms only; DMs are E2E, never mirrored.
-                    if (!event.pod_change && event.thread_id && _editedTs && activeView
+                    if (!event.pod_change && !event.room_sealed && event.thread_id && _editedTs && activeView
                         && activeView.type === "local_room" && activeView.id === event.thread_id) {
                         // A joined room lives on the owner's pod; edit their container
                         // directly (self-pod wrapper would patch the editor's own pod).
@@ -4165,6 +4202,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "room_created":
                     clearButtonBusy(document.getElementById("room-create-submit"));
                     roomCreatorOf.add(event.room_id);
+                    if (event.e2e === true && !event.pod_room && transport.mode !== 'web') {
+                        _nativeRoomE2e.created(event.room_id, { history: _pendingNativeRoomHistory })
+                            .catch(err => { console.warn('[room-e2e] could not create room keys:', err); showToast(t('room.keyUnavailable'), 'error'); });
+                    }
                     _local_rooms[event.room_id] = { memberWebIds: new Set(selfWebId ? [selfWebId] : []) };
                     addRoomToSidebar(event.room_id, event.name, event.invite_url);
                     _trackRoomSync(event.room_id);
@@ -7431,6 +7472,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         if (myPub) payload.x25519_pub = myPub;
                     } else {
                         payload.room_id = _sendView.id;
+                        // An encrypted native room: sealed here, or not sent at all.
+                        if (transport.mode !== 'web' && _nativeRoomE2e.encrypted(_sendView.id)) {
+                            try { payload.content = await _nativeRoomE2e.seal(_sendView.id, clientMsgId, content); }
+                            catch { showToast(t('room.keyUnavailable'), 'error'); return; }
+                        }
                     }
                 }
 
@@ -7527,7 +7573,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 // A pod session that lapsed (boundWebId stays set until sign-out)
                 // still goes through here: the write fails and is queued, so the
                 // message goes out after signing in again instead of vanishing.
-                if (_sendView?.type === 'local_room' && (solidSession.info.isLoggedIn || boundWebId())) {
+                // An encrypted native room is never mirrored here in plain text; its
+                // gateway already keeps the sealed copy.
+                if (_sendView?.type === 'local_room' && !(transport.mode !== 'web' && _nativeRoomE2e.encrypted(_sendView.id))
+                    && (solidSession.info.isLoggedIn || boundWebId())) {
                     const _roomId = _sendView.id;
                     const _podMsg = {
                         content: content,
@@ -7949,6 +7998,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 await _sendNativeDirectAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
+            if (view.type === 'local_room' && _isSealedNativeRoom(view.id)) { showToast(t('room.e2eNoFiles'), 'error'); return; }
             const sealFile = secondary.mustSeal(view);
             const inlineMax = inlineFileLimit(view.type, sealFile ? FILE_TAG_BYTES : 0);
             if (file.size > 25 * 1024 * 1024 - (sealFile ? FILE_TAG_BYTES : 0)) { showToast(t('file.tooLarge')); return; }

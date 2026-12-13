@@ -477,6 +477,7 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 "code": room["code"],
                 "invite_url": room.get("invite_url", ""),
                 "history_mode": room["history_mode"],
+                "e2e": bool(room.get("e2e")),
                 "creator_webid": room.get("creator_webid", ""),
                 "topic": room.get("topic", "") or "",
                 "members": set(),   # repopulated as clients reconnect
@@ -3971,6 +3972,7 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             "new_content": new_content,
             "edited_at": edited_at,
             "has_history": True,
+            "from_webid": from_webid,
         })
         for ws in list(room.get("members", set())):
             try:

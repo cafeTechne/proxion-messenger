@@ -54,7 +54,8 @@ export function searchAction(raw, online) {
 }
 
 export function createModals({ getSocket, getActiveView, sendCmd, showToast, getMessageContent, openSearchResult,
-    getMediaForwardTargets, forwardMedia, canForward = () => true, prepareForward = null, localSearch = null, getScope = () => '' }) {
+    getMediaForwardTargets, forwardMedia, canForward = () => true, prepareForward = null, localSearch = null, getScope = () => '',
+    canForwardInto = () => true }) {
     const state = { forwardingMsgId: null };
     let forwardGeneration = 0;
 
@@ -74,7 +75,7 @@ export function createModals({ getSocket, getActiveView, sendCmd, showToast, get
         const modal = document.getElementById('forward-modal');
         const list = document.getElementById('forward-thread-list');
         if (!modal || !list) return;
-        const threads = selection ? selection.targets : privateMedia ? getMediaForwardTargets() : forwardTargets(document);
+        const threads = selection ? selection.targets : privateMedia ? getMediaForwardTargets() : forwardTargets(document).filter(room => canForwardInto(room.id));
         if (!threads.length) { list.innerHTML = inlineNotice(t(selection ? 'forward.noTargets' : privateMedia ? 'dmMedia.noForwardTargets' : 'modal.noRoomsToForward')); }
         else {
             list.innerHTML = '';

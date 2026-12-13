@@ -15,7 +15,7 @@ import { supportsFieldSizing } from './util.js';
 // sent and onSealFailed() is called.
 // send (optional): queues the command while offline (connection.js
 // socketSendOrQueue) instead of dropping it into a closed socket.
-export function createEdit({ getSocket, getActiveView, getClientDid, getMessageMap, sealEdit, onSealFailed, send = null, saveEdit = null, canEdit = () => true, onEditFailed = () => {}, refreshEditedMessage = null, getScope = () => '' }) {
+export function createEdit({ getSocket, getActiveView, getClientDid, getMessageMap, sealEdit, sealRoomEdit = null, onSealFailed, send = null, saveEdit = null, canEdit = () => true, onEditFailed = () => {}, refreshEditedMessage = null, getScope = () => '' }) {
     const state = { editingMsgId: null };
     let epoch = 0;
     function capture() {
@@ -155,6 +155,10 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
                 catch { if (current()) onSealFailed?.(); return false; }
                 if (!current()) return false;
                 if (sealed) payload = { ...payload, ...sealed };
+            }
+            if (local && view.type !== 'local_dm' && sealRoomEdit) {
+                try { payload = { ...payload, content: await sealRoomEdit(view, msgId, payload.content) }; }
+                catch { if (current()) onSealFailed?.(); return false; }
             }
             if (!current()) return false;
             if (!send && socket.readyState !== 1) { onEditFailed({ reason: 'offline' }); return false; }

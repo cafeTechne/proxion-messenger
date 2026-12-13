@@ -48,7 +48,9 @@ try {
     await page.evaluate(() => { const el = document.getElementById('onboarding-modal'); if (el) el.style.display = 'none'; });
     step = 'fixture';
     step = 'fixture-create';
-    await click('#create-room-btn'); await page.type('#room-name-input', 'recovery-audit'); await click('#room-create-submit');
+    await click('#create-room-btn'); await page.type('#room-name-input', 'recovery-audit');
+    await page.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; }); // voice messages need a plain room
+    await click('#room-create-submit');
     await wait(() => document.getElementById('room-invite-result')?.style.display !== 'none');
     step = 'fixture-open';
     await click('#room-create-done-btn');

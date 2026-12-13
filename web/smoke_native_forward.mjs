@@ -158,6 +158,7 @@ try {
     async function createRoom(name) {
         await a.bringToFront(); await a.click('#create-room-btn');
         await a.waitForSelector('#room-name-input', { visible: true }); await a.type('#room-name-input', name);
+        await a.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; }); // forwarding into encrypted rooms is off
         await a.click('#room-create-submit');
         await wait(a, name => [...document.querySelectorAll('#room-list li')].some(row => row.textContent.includes(name)), name);
         await a.evaluate(() => document.getElementById('room-create-done-btn')?.click());

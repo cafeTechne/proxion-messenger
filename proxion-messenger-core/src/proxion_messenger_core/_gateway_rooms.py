@@ -41,6 +41,9 @@ _MAX_ROOM_MEMBERS = 500
 _MAX_EDITS_PER_MESSAGE = 100
 # In-memory history kept per room when the gateway runs without a store.
 _ROOM_MEMORY_CAP = 1000
+# Room key controls (web/native-room-keys.js) and sealed room messages (room-e2e.js).
+_ROOM_KEY_CONTROL_PREFIXES = ("[proxion-room-keyreq:v1]", "[proxion-room-keys:v1]")
+_ROOM_SEALED_PREFIXES = _ROOM_KEY_CONTROL_PREFIXES + ("[proxion-room-e2e:v1]",)
 
 # Upper bound on a disappearing-message timer, in milliseconds (365 days). The
 # 30s expiry sweep builds datetime.now() - timedelta(milliseconds=ms); an
@@ -647,8 +650,8 @@ class RoomHandlerMixin:
         room_id = data.get("room_id")
         content = data.get("content")
         encrypt = data.get("encrypt", True)
-        # Content guards: reject empty/whitespace-only and oversized payloads
-        if not content or not str(content).strip():
+        # Content guards: reject non-text, empty/whitespace-only and oversized payloads
+        if not isinstance(content, str) or not content.strip():
             await websocket.send(json.dumps({"type": "error", "code": "E_SCHEMA", "message": "empty_content"}))
             return
         if len(str(content).encode("utf-8")) > 16_384:
@@ -727,7 +730,11 @@ class RoomHandlerMixin:
                 "reply_to_id": data.get("reply_to_id"),
                 "local": True,
             }
-            if content and content.startswith("/"):
+            # Sealed rooms: the gateway cannot read content, so no slash
+            # commands or outgoing webhooks run on it.
+            room_e2e = bool(self._local_rooms[room_id].get("e2e"))
+            _sealed = room_e2e or content.startswith(_ROOM_SEALED_PREFIXES)
+            if content.startswith("/") and not room_e2e:
                 event["is_command"] = True
                 event["command"] = content.split()[0][1:]
             if self._store:
@@ -745,7 +752,8 @@ class RoomHandlerMixin:
                     for _ws in self._local_rooms.get(room_id, {}).get("members", set())
                     if _ws is not websocket
                 ]
-                self._store.increment_room_unread(room_id, [w for w in _other_wids if w])
+                if not content.startswith(_ROOM_KEY_CONTROL_PREFIXES):
+                    self._store.increment_room_unread(room_id, [w for w in _other_wids if w])
                 self._store.mark_room_read(room_id, sender_webid, message_id, ts)
                 # R13.14: track sender as known contact
                 if sender_webid and sender_name:
@@ -777,7 +785,7 @@ class RoomHandlerMixin:
                     if _gw not in _relayed_gws:
                         _relayed_gws.add(_gw)
                         asyncio.create_task(self._relay_room_message(_gw, room_id, event))
-            if self._store:
+            if self._store and not _sealed:
                 outgoing_hooks = self._store.get_webhooks_for_thread(room_id, "outgoing")
                 for _wh in outgoing_hooks:
                     asyncio.create_task(self._fire_outgoing_webhook(_wh, event))
@@ -812,6 +820,7 @@ class RoomHandlerMixin:
                 "history_mode": room.get("history_mode", "none"),
                 "creator_webid": room.get("creator_webid", ""),
                 "topic": room.get("topic", ""),
+                "e2e": bool(room.get("e2e")),
                 "local": True,
             })
         if _caller_wid and self._store:
@@ -1165,6 +1174,8 @@ class RoomHandlerMixin:
                 "new_content": new_content,
                 "edited_at": edited_at,
                 "has_history": True,
+                # Readers of a sealed room bind the edit to its author.
+                "from_webid": caller_webid_edit,
             }
             if thread_id in self._local_rooms:
                 for ws in list(self._local_rooms[thread_id]["members"]):
@@ -2220,6 +2231,9 @@ class RoomHandlerMixin:
             "history_mode": history_mode,
             "messages": [],
             "creator_webid": self._client_webids.get(websocket, ""),
+            # The creator's device holds the keys; this flag only tells joiners
+            # and the gateway that content is sealed.
+            "e2e": data.get("e2e") is True,
         }
         self._room_codes[code_hash] = room_id   # hash → room_id lookup
         logger.info("Local room created (%s)", room_id)
@@ -2252,6 +2266,8 @@ class RoomHandlerMixin:
             self._store.save_room(room_id, room_name, code_hash, invite_url, history_mode, creator_webid)
             if creator_webid:
                 self._store.add_room_member(room_id, creator_webid)
+            if data.get("e2e") is True:
+                self._store.set_room_e2e(room_id)
             import uuid as _uuid_inv
             self._store.create_room_invite(
                 str(_uuid_inv.uuid4()), room_id, code_hash,
@@ -2271,6 +2287,7 @@ class RoomHandlerMixin:
             "name": room_name,
             "code": code,          # plaintext code sent to client for sharing
             "invite_url": invite_url,
+            "e2e": data.get("e2e") is True,
         }))
 
     async def _handle_new_room_invite(self, websocket, data: dict) -> None:
@@ -2507,6 +2524,8 @@ class RoomHandlerMixin:
                 "topic": room.get("topic", ""),
                 "code": code,
                 "invite_url": self._room_invite_url(room),
+                "e2e": bool(room.get("e2e")),
+                "creator_webid": room.get("creator_webid", ""),
             })
             for _ws in [websocket] + [s for s in _socks if s is not websocket]:
                 try:
@@ -4369,10 +4388,12 @@ class RoomHandlerMixin:
             self._local_rooms[room_id] = {
                 "name": name, "code": "", "members": set(_socks), "invite_url": raw,
                 "history_mode": history_mode, "messages": [], "creator_webid": creator,
-                "topic": topic,
+                "topic": topic, "e2e": resp.get("e2e") is True,
             }
             if self._store:
                 self._store.save_room(room_id, name, "", raw, history_mode, creator)
+                if resp.get("e2e") is True:
+                    self._store.set_room_e2e(room_id)
         if self._store:
             self._store.add_room_member(room_id, caller)
             # The host gateway's key, so traffic it forwards for members on
@@ -4425,6 +4446,7 @@ class RoomHandlerMixin:
         _joined = json.dumps({
             "type": "room_joined", "room_id": room_id, "name": name, "topic": topic,
             "code": "", "invite_url": raw, "federated": True,
+            "e2e": resp.get("e2e") is True, "creator_webid": creator,
         })
         await websocket.send(_joined)
         for ws in _socks - {websocket}:
@@ -4576,6 +4598,7 @@ class RoomHandlerMixin:
         return "200 OK", json.dumps({
             "ok": True, "room_id": room_id, "name": room.get("name", ""),
             "topic": room.get("topic", ""), "history_mode": room.get("history_mode", "none"),
+            "e2e": bool(room.get("e2e")),
             "creator_webid": creator, "members": members, "messages": messages,
             "owner_left": _owner_left,
         })

@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v447";
+const CACHE = "proxion-shell-v448";
 const SHELL = [
   "./",
   "index.html",
@@ -109,6 +109,8 @@ const SHELL = [
   "room-e2e.js",
   "room-e2e-keys.js",
   "device-xwing.js",
+  "native-room-keys.js",
+  "native-room-e2e.js",
   "crossroom-direct-file.js",
   "legacy-attachment-reshare.js",
   "direct-file-session.js",

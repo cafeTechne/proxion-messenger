@@ -149,7 +149,7 @@ describe('zero-pod-upload room-direct-file and direct-file cross-destination for
             isDmPeerWebId, resolvePeerName: () => 'Carol', dmFallbackName: () => 'Carol',
             _threadNames: { 'room-b': 'Engineering' }, t: (k, v) => `${k}:${v?.name || ''}`,
             transport: { mode: 'web' }, _browserDmFileMode: dmMode, _browserRoomFileMode: roomMode,
-            _browserRoomDirect: {}, _isPodRoomView: target => target.id === 'room-b',
+            _browserRoomDirect: {}, _isPodRoomView: target => target.id === 'room-b', _isSealedNativeRoom: () => false,
         })({ kind: 'room-direct-file' });
 
         expect(targetsFor('direct', 'direct').map(t => t.id)).toEqual(['room-b', 'https://carol.example/profile/card#me']);

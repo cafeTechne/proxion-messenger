@@ -264,6 +264,15 @@ describe('createTransport', () => {
 
 describe('conversation capabilities', () => {
     const gateway = createGatewayTransport({ connection: { socketSendOrQueue() {} } });
+    it('turns off what would leave an encrypted native room in plain text', () => {
+        for (const feature of ['files', 'voice-messages', 'schedule']) {
+            expect(supportsConversationFeature(gateway, feature)).toBe(true);
+            expect(supportsConversationFeature(gateway, feature, { sealedRoom: true })).toBe(false);
+        }
+        for (const feature of ['edit', 'reactions', 'pins', 'polls']) {
+            expect(supportsConversationFeature(gateway, feature, { sealedRoom: true })).toBe(true);
+        }
+    });
     it('keeps scheduling and poll voting in ordinary gateway rooms', () => {
         for (const feature of ['schedule', 'polls', 'reactions']) {
             expect(supportsConversationFeature(gateway, feature)).toBe(true);

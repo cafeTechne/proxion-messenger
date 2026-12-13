@@ -311,17 +311,23 @@ try {
     if (!(await feedHas(alice, fromBob))) fail("Bob's room message never reached Alice's gateway");
     if (process.exitCode) throw new Error('stop');
 
-    // The E2E DM's plaintext must never reach either gateway: not its database,
-    // not anything else in its data dir, not its log (which would show a relay
-    // payload). Room messages are not E2E, so finding one proves the scan reads
-    // the same files the DM would have landed in.
-    step = 'dm-plaintext-not-on-gateways';
+    // Neither the E2E DM's plaintext nor the encrypted room's messages may reach
+    // either gateway: not its database, not anything else in its data dir, not
+    // its log (which would show a relay payload). The room's name is plain
+    // metadata, so finding it proves the scan reads the files they would be in.
+    step = 'plaintext-not-on-gateways';
     await sleep(1500);
-    if (!filesContaining(dirs[0], fromAlice).length) fail("scan control: Alice's room message not found in her gateway's data dir");
+    if (!filesContaining(dirs[0], ROOM).length) fail("scan control: the room name not found in Alice's gateway's data dir");
     for (const [i, dir] of dirs.entries()) {
-      const hits = filesContaining(dir, MSG);
-      if (hits.length) fail(`E2E DM plaintext found on gateway ${i}: ${hits.join(', ')}`);
-      if (procs[i]._log().includes(MSG)) fail(`E2E DM plaintext found in gateway ${i}'s log`);
+      if (!filesContaining(dir, '[proxion-room-e2e:v1]').length) fail(`gateway ${i} holds no sealed room messages`);
+    }
+    if (!process.exitCode) console.log('  ✓ the room crossed gateways sealed: neither gateway holds its text');
+    for (const [i, dir] of dirs.entries()) {
+      for (const [label, text] of [['E2E DM', MSG], ['room message', fromAlice], ['room reply', fromBob]]) {
+        const hits = filesContaining(dir, text);
+        if (hits.length) fail(`${label} plaintext found on gateway ${i}: ${hits.join(', ')}`);
+        if (procs[i]._log().includes(text)) fail(`${label} plaintext found in gateway ${i}'s log`);
+      }
     }
     if (process.exitCode) throw new Error('stop');
     step = 'room-invite-across-gateways';

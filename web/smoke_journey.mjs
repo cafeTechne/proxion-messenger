@@ -134,7 +134,8 @@ try {
     return m && getComputedStyle(m).display !== 'none';
   }, { timeout: 5000 });
   await page.type('#room-name-input', ROOM);
-  await page.evaluate(() => document.getElementById('room-create-submit').click());
+  // This journey covers plain-room features (scheduling, files); encryption is tested elsewhere.
+  await page.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; document.getElementById('room-create-submit').click(); });
   await page.waitForFunction((name) =>
     [...document.querySelectorAll('#room-list li')].some(li => (li.textContent || '').includes(name)),
     { timeout: 10000 }, ROOM).catch(() => fail(`room "${ROOM}" never appeared in #room-list`));

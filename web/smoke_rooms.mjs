@@ -88,6 +88,7 @@ try {
   step = 'create-room';
   await click(alice, '#create-room-btn');
   await alice.type('#room-name-input', ROOM);
+  await alice.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; }); // plain-room features (scheduling) under test
   await click(alice, '#room-create-submit');
   check(await until(alice, () => document.getElementById('room-invite-result')?.style.display !== 'none'), 'invite link never shown');
   const link = await alice.evaluate(() => document.getElementById('room-invite-url').textContent.trim());

@@ -12,7 +12,7 @@ function fixture() {
     const readers = [];
     const deps = {
         activeView: { type: 'local_room', id: 'first' }, socket: { readyState: 1 },
-        _isPodRoomView: () => false, _roomMedia: { send: vi.fn() },
+        _isPodRoomView: () => false, _isSealedNativeRoom: () => false, _roomMedia: { send: vi.fn() },
         _isPodDmView: () => false, _dmMedia: { send: vi.fn() },
         _nativeMedia: { available: () => false },
         dmHistoryEnabled: () => true,
