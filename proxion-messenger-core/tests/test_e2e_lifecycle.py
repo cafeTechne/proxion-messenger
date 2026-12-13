@@ -20,21 +20,16 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core import (
-    MemoryStore,
-    RevocationList,
-    sign_challenge,
-    validate_request,
-    certificate_revocation_id,
-    issue_from_certificate,
-    ALLOW,
-)
+from proxion_messenger_core.store import MemoryStore
+from proxion_messenger_core.revocation import RevocationList
+from proxion_messenger_core.pop import sign_challenge
+from proxion_messenger_core.validator import validate_request, ALLOW
+from proxion_messenger_core.certtoken import issue_from_certificate
 from proxion_messenger_core.context import RequestContext
 from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.handshake import (
     run_local_handshake,
 )
-from proxion_messenger_core.revoke import revoke_and_broadcast, receive_revocations
 
 
 # ---------------------------------------------------------------------------
@@ -262,155 +257,10 @@ def test_token_denied_wrong_action(alice, bob, store, alice_signing_key, now):
 # ---------------------------------------------------------------------------
 
 
-def test_cert_revocation_propagates(
-    alice, bob, store, alice_rl, bob_rl, now
-):
-    """Alice revokes cert; Bob syncs and sees it in his revocation list."""
-    caps = [Capability(with_="stash://alice/shared/", can="read")]
-
-    # Handshake
-    cert, _ = run_local_handshake(
-        alice["identity_priv"],
-        alice["store_priv"],
-        bob["identity_priv"],
-        bob["store_priv"],
-        caps,
-        caps,
-        store,
-    )
-
-    # Alice revokes the cert and broadcasts to Bob
-    revoke_and_broadcast(
-        subject=cert,
-        issuer_priv=alice["identity_priv"],
-        peer_store_pub_keys=[_pub_bytes(bob["store_priv"])],
-        store=store,
-        revocation_list=alice_rl,
-    )
-
-    # Bob receives the revocation
-    received_notices = receive_revocations(
-        bob["store_priv"],
-        store,
-        bob_rl,
-    )
-
-    assert len(received_notices) >= 1
-    # Verify the cert is now in Bob's revocation list
-    cert_rev_id = certificate_revocation_id(cert)
-    assert bob_rl.is_revoked(cert_rev_id, now)
 
 
-def test_token_denied_after_cert_revoked(
-    alice, bob, store, alice_signing_key, alice_rl, bob_rl, now
-):
-    """Verify cert revocation is tracked in both Alice and Bob's lists."""
-    caps = [Capability(with_="stash://alice/shared/", can="read")]
-
-    # Handshake
-    cert, _ = run_local_handshake(
-        alice["identity_priv"],
-        alice["store_priv"],
-        bob["identity_priv"],
-        bob["store_priv"],
-        caps,
-        caps,
-        store,
-    )
-
-    # Alice revokes the cert
-    revoke_and_broadcast(
-        subject=cert,
-        issuer_priv=alice["identity_priv"],
-        peer_store_pub_keys=[_pub_bytes(bob["store_priv"])],
-        store=store,
-        revocation_list=alice_rl,
-    )
-
-    # Verify cert is in Alice's revocation list
-    cert_rev_id = certificate_revocation_id(cert)
-    assert alice_rl.is_revoked(cert_rev_id, now)
-
-    # Bob receives and syncs the revocation
-    receive_revocations(
-        bob["store_priv"],
-        store,
-        bob_rl,
-    )
-
-    # Verify cert is now in Bob's revocation list too
-    assert bob_rl.is_revoked(cert_rev_id, now)
 
 
 # ---------------------------------------------------------------------------
 # Integration test: Full round-trip
 # ---------------------------------------------------------------------------
-
-
-def test_full_round_trip(
-    alice, bob, store, alice_signing_key, alice_rl, bob_rl, now
-):
-    """Complete lifecycle: handshake → issue → validate → revoke → sync."""
-    caps = [Capability(with_="stash://alice/shared/", can="read")]
-
-    # Step 1: Handshake
-    cert, cert_valid = run_local_handshake(
-        alice["identity_priv"],
-        alice["store_priv"],
-        bob["identity_priv"],
-        bob["store_priv"],
-        caps,
-        caps,
-        store,
-    )
-    assert cert_valid
-
-    # Step 2: Issue token
-    token = issue_from_certificate(
-        cert=cert,
-        requested_permissions=[("read", "stash://alice/shared/")],
-        holder_pub_key=bob["identity_priv"].public_key(),
-        signing_key=alice_signing_key,
-        ttl_seconds=3600,
-        now=now,
-    )
-    assert token is not None
-
-    # Step 3: Validate token works initially
-    proof = sign_challenge(bob["identity_priv"], token.token_id, "nonce-123")
-    ctx = RequestContext(
-        action="read",
-        resource="stash://alice/shared/data.json",
-        aud=_pub_bytes(alice["identity_priv"]).hex(),
-        now=now,
-    )
-    decision = validate_request(
-        token=token,
-        ctx=ctx,
-        proof=proof,
-        signing_key=alice_signing_key,
-    )
-    assert decision == ALLOW
-
-    # Step 4: Alice revokes the certificate
-    revoke_and_broadcast(
-        subject=cert,
-        issuer_priv=alice["identity_priv"],
-        peer_store_pub_keys=[_pub_bytes(bob["store_priv"])],
-        store=store,
-        revocation_list=alice_rl,
-    )
-
-    # Verify cert is revoked on Alice's side
-    cert_rev_id = certificate_revocation_id(cert)
-    assert alice_rl.is_revoked(cert_rev_id, now)
-
-    # Step 5: Bob syncs revocations
-    receive_revocations(
-        bob["store_priv"],
-        store,
-        bob_rl,
-    )
-
-    # Step 6: Verify revocation propagated to Bob
-    assert bob_rl.is_revoked(cert_rev_id, now)

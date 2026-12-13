@@ -163,27 +163,3 @@ class SolidResolver:
         ):
             return True
         return False
-
-
-def permission_to_solid_url(permission_resource: str, resolver: SolidResolver) -> str:
-    """Resolve a permission resource string to a Solid URL.
-
-    Handles both ``stash://`` URIs and plain paths (passed through the
-    resolver's base URL).
-
-    Parameters
-    ----------
-    permission_resource:
-        Either a ``stash://`` URI or a plain path (e.g. ``/data/file.txt``).
-    resolver:
-        A :class:`SolidResolver` configured with the owner's Pod base URL.
-
-    Returns
-    -------
-    str
-        The absolute Solid LDP HTTP URL.
-    """
-    if permission_resource.startswith("stash://"):
-        return resolver.resolve(permission_resource)
-    # Plain path — append to pod base
-    return urljoin(resolver.pod_base_url, permission_resource.lstrip("/"))

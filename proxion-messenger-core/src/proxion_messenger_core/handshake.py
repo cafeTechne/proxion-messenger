@@ -698,49 +698,6 @@ def run_local_handshake(
     return received_cert, cert_valid
 
 
-def run_bidirectional_handshake(
-    alice_identity_priv: Ed25519PrivateKey,
-    alice_store_priv: X25519PrivateKey,
-    bob_identity_priv: Ed25519PrivateKey,
-    bob_store_priv: X25519PrivateKey,
-    alice_to_bob_capabilities: List[Capability],
-    bob_to_alice_capabilities: List[Capability],
-    store: MemoryStore,
-    certificate_id_a_to_b: Optional[str] = None,
-    certificate_id_b_to_a: Optional[str] = None,
-) -> Tuple[
-    Tuple[RelationshipCertificate, bool],
-    Tuple[RelationshipCertificate, bool],
-]:
-    """Run two federation handshakes to establish bidirectional messaging.
-
-    Returns two ``(certificate, valid)`` pairs:
-    - cert_a_to_b: Alice is issuer; Bob can read from Alice's Pod.
-    - cert_b_to_a: Bob is issuer; Alice can read from Bob's Pod.
-    """
-    cert_a_to_b = run_local_handshake(
-        alice_identity_priv=alice_identity_priv,
-        alice_store_priv=alice_store_priv,
-        bob_identity_priv=bob_identity_priv,
-        bob_store_priv=bob_store_priv,
-        alice_capabilities=alice_to_bob_capabilities,
-        bob_capabilities=alice_to_bob_capabilities,
-        store=store,
-        certificate_id=certificate_id_a_to_b,
-    )
-    cert_b_to_a = run_local_handshake(
-        alice_identity_priv=bob_identity_priv,
-        alice_store_priv=bob_store_priv,
-        bob_identity_priv=alice_identity_priv,
-        bob_store_priv=alice_store_priv,
-        alice_capabilities=bob_to_alice_capabilities,
-        bob_capabilities=bob_to_alice_capabilities,
-        store=store,
-        certificate_id=certificate_id_b_to_a,
-    )
-    return cert_a_to_b, cert_b_to_a
-
-
 # ---------------------------------------------------------------------------
 # Private: dict → dataclass reconstruction
 # ---------------------------------------------------------------------------

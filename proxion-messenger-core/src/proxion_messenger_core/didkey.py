@@ -95,7 +95,7 @@ _SAFETY_WORDS: list[str] = [
 
 
 if TYPE_CHECKING:
-    from .persist import AgentState
+    pass
 
 
 # base58btc alphabet per W3C spec
@@ -196,30 +196,3 @@ def did_to_pub_key(did: str) -> bytes:
         raise ValueError(f"Invalid base58btc in DID: {e}") from e
     _validate_ed25519_multicodec(multicodec_bytes)
     return multicodec_bytes[2:]
-
-
-def agent_did(agent_state: AgentState) -> str:
-    """Return the did:key DID for an AgentState.
-    
-    Derives the public key from agent_state.identity_key and encodes it.
-    
-    Parameters
-    ----------
-    agent_state : AgentState
-        The agent state containing the identity key.
-    
-    Returns
-    -------
-    str
-        The did:key DID for this agent.
-    """
-    # Extract public key bytes from the Ed25519 private key
-    from cryptography.hazmat.primitives import serialization
-    
-    pub_key = agent_state.identity_key.public_key()
-    pub_bytes = pub_key.public_bytes(
-        encoding=serialization.Encoding.Raw,
-        format=serialization.PublicFormat.Raw,
-    )
-    
-    return pub_key_to_did(pub_bytes)

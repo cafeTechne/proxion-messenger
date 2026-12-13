@@ -139,35 +139,6 @@ def test_set_acl_auto_calls_set_acp_policy_for_acp():
     pod.put.assert_called_once()
 
 
-def test_set_thread_read_acl_uses_set_acl_auto():
-    """Test that set_thread_read_acl calls set_acl_auto instead of set_acl directly."""
-    from proxion_messenger_core.solid_auth import set_thread_read_acl
-    from unittest.mock import patch, MagicMock
-    
-    # Mock the inputs
-    pod_client = _mock_pod_wac()
-    cert = MagicMock()  # RelationshipCertificate
-    cert.certificate_id = "c1"
-    
-    with patch("proxion_messenger_core.acp.set_acl_auto") as mock_set_acl_auto:
-        mock_set_acl_auto.return_value = "stash://messages/thread/c1/.acl"
-        with patch("proxion_messenger_core.messaging.thread_path", return_value="stash://messages/thread/c1/"):
-            result = set_thread_read_acl(
-                pod_client,
-                cert,
-                owner_webid="alice@pod.example",
-                subject_webid="bob@pod.example",
-            )
-            
-            # Verify set_acl_auto was called with correct params
-            mock_set_acl_auto.assert_called_once_with(
-                pod_client,
-                "stash://messages/thread/c1/",
-                "alice@pod.example",
-                "bob@pod.example",
-                subject_modes=["Read"],
-            )
-            assert result == "stash://messages/thread/c1/.acl"
 
 
 def test_set_room_acl_writes_all_acp_members_in_one_policy():

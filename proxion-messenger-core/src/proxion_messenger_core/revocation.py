@@ -24,9 +24,8 @@ Local vs. propagated revocations
 * **Local revocations** are added via :meth:`RevocationList.revoke` (passing a
   :class:`~proxion_messenger_core.tokens.Token` object).  The revocation ID is derived
   from the full token payload.
-* **Propagated revocations** arrive as
-  :class:`~proxion_messenger_core.revoke.RevocationNotice` messages through the
-  Coordination Store.  The notice carries the pre-computed revocation ID, which
+* **Propagated revocations** arrive from a peer as a pre-computed
+  revocation ID.  The notice carries the pre-computed revocation ID, which
   is added directly via :meth:`RevocationList.revoke_until`.  When the
   verifier later encounters a token and calls :meth:`RevocationList.is_revoked`,
   it re-derives the same ID from the token payload — and finds the entry.
@@ -82,7 +81,7 @@ def token_revocation_id(token: Token) -> str:
     """Return the canonical revocation ID for *token*.
 
     This is the key used inside :class:`RevocationList` for token entries.
-    Include it in a :class:`~proxion_messenger_core.revoke.RevocationNotice` so that
+    Send it to peers so that
     peers can add it to their own lists via
     :meth:`RevocationList.revoke_until` without needing the full token object.
 
@@ -137,9 +136,8 @@ class RevocationList:
     def revoke_until(self, revocation_id: str, until: datetime) -> None:
         """Add a pre-computed revocation ID with an explicit expiry time.
 
-        This is the primitive used by the revocation propagation layer.  When a
-        :class:`~proxion_messenger_core.revoke.RevocationNotice` arrives through the
-        Coordination Store, it carries the ``revocation_id`` (already computed
+        This is the primitive for revocations learned from a peer.  Such a
+        notice carries the ``revocation_id`` (already computed
         by the original issuer) and the ``not_after`` timestamp (the token's
         own expiry).  Call this method to register the revocation locally
         without needing the full token object.
@@ -147,8 +145,7 @@ class RevocationList:
         Parameters
         ----------
         revocation_id:
-            The hex revocation ID from a
-            :class:`~proxion_messenger_core.revoke.RevocationNotice` — either
+            The hex revocation ID from a peer's notice, either
             :func:`token_revocation_id` or :func:`certificate_revocation_id`
             output.
         until:

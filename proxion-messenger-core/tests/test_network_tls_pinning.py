@@ -10,7 +10,7 @@ from proxion_messenger_core.tls import ensure_self_signed_cert
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("operation", ["safe_get", "safe_post", "async_safe_get", "async_safe_post_content", "async_safe_post_status", "async_safe_post", "async_safe_request"])
+@pytest.mark.parametrize("operation", ["safe_get", "async_safe_get", "async_safe_post_content", "async_safe_post_status", "async_safe_post", "async_safe_request"])
 async def test_all_outbound_helpers_carry_the_original_tls_name(operation, monkeypatch):
     seen = []
     def respond(request):

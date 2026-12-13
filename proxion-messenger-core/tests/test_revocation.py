@@ -5,7 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from proxion_messenger_core import RevocationList, issue_token, token_revocation_id, certificate_revocation_id
+from proxion_messenger_core.revocation import RevocationList, token_revocation_id, certificate_revocation_id
+from proxion_messenger_core.tokens import issue_token
 from proxion_messenger_core.federation import RelationshipCertificate
 
 

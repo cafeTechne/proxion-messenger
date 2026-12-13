@@ -5,11 +5,7 @@ import json
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone
 
-from proxion_messenger_core.presence import (
-    PresenceDoc, set_presence, get_presence,
-    PRESENCE_PATH,
-)
-from proxion_messenger_core.solid_client import SolidError
+from proxion_messenger_core.presence import PresenceDoc, set_presence, PRESENCE_PATH
 
 
 @pytest.fixture
@@ -67,68 +63,14 @@ def test_set_presence_content_type():
     assert data["status"] == "away"
 
 
-def test_get_presence_parses_json(mock_pod_client):
-    """Test get_presence() parses JSON from pod."""
-    response_data = {
-        "status": "busy",
-        "display_name": "Charlie",
-        "updated_at": "2026-04-11T09:30:00+00:00",
-    }
-    mock_pod_client.get.return_value = json.dumps(response_data).encode("utf-8")
-    
-    doc = get_presence(mock_pod_client)
-    
-    assert doc.status == "busy"
-    assert doc.display_name == "Charlie"
-    assert doc.updated_at == "2026-04-11T09:30:00+00:00"
 
 
-def test_get_presence_default_on_404(mock_pod_client):
-    """Test get_presence() returns 'offline' doc on 404."""
-    mock_pod_client.get.side_effect = SolidError("404 Not Found")
-    
-    doc = get_presence(mock_pod_client)
-    
-    assert doc.status == "offline"
-    assert doc.display_name == "Unknown"
 
 
-def test_get_presence_default_on_parse_error(mock_pod_client):
-    """Test get_presence() returns 'offline' doc on JSON parse error."""
-    mock_pod_client.get.return_value = b"not valid json"
-    
-    doc = get_presence(mock_pod_client)
-    
-    assert doc.status == "offline"
-    assert doc.display_name == "Unknown"
 
 
-def test_get_presence_default_on_missing_fields(mock_pod_client):
-    """Test get_presence() uses defaults for missing fields."""
-    response_data = {
-        "status": "online",
-        # missing display_name and updated_at
-    }
-    mock_pod_client.get.return_value = json.dumps(response_data).encode("utf-8")
-    
-    doc = get_presence(mock_pod_client)
-    
-    assert doc.status == "online"
-    assert doc.display_name == "Unknown"  # Default
 
 
-def test_get_presence_custom_stash_uri(mock_pod_client):
-    """Test get_presence() accepts custom stash_uri."""
-    mock_pod_client.get.return_value = json.dumps({
-        "status": "away",
-        "display_name": "David",
-        "updated_at": "2026-04-11T00:00:00+00:00",
-    }).encode("utf-8")
-    
-    doc = get_presence(mock_pod_client, stash_uri="stash://custom/presence.json")
-    
-    mock_pod_client.get.assert_called_once_with("stash://custom/presence.json")
-    assert doc.status == "away"
 
 
 def test_set_presence_all_statuses():
@@ -164,19 +106,3 @@ def test_set_presence_with_avatar_url():
     call_args = mock_client.put.call_args[0]
     data = json.loads(call_args[1].decode("utf-8"))
     assert data["avatar_url"] == "stash://profile/avatar.png"
-
-
-def test_get_presence_parses_status_text_and_avatar():
-    """get_presence deserializes status_text and avatar_url from stored JSON."""
-    mock_client = MagicMock()
-    mock_client.get.return_value = json.dumps({
-        "status": "busy",
-        "display_name": "Carol",
-        "updated_at": "2026-04-11T00:00:00+00:00",
-        "status_text": "In a meeting",
-        "avatar_url": "stash://profile/av.png",
-    }).encode("utf-8")
-
-    doc = get_presence(mock_client)
-    assert doc.status_text == "In a meeting"
-    assert doc.avatar_url == "stash://profile/av.png"

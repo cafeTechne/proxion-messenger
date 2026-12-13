@@ -5,7 +5,7 @@ import asyncio
 import json
 import pytest
 import websockets
-from proxion_messenger_core import AgentState
+from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 
 

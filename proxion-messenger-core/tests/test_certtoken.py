@@ -5,25 +5,15 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core import (
-    MemoryStore,
-    RevocationList,
-    run_local_handshake,
-    sign_challenge,
-    validate_request,
-)
+from proxion_messenger_core.store import MemoryStore
+from proxion_messenger_core.revocation import RevocationList
+from proxion_messenger_core.handshake import run_local_handshake
+from proxion_messenger_core.pop import sign_challenge
+from proxion_messenger_core.validator import validate_request
 from proxion_messenger_core.revocation import token_revocation_id
-from proxion_messenger_core.certtoken import (
-    CertTokenError,
-    check_token_within_cert,
-    delegate_cert,
-    issue_from_certificate,
-    revoke_tokens_for_certificate,
-    revoke_tokens_via_ledger,
-)
+from proxion_messenger_core.certtoken import CertTokenError, check_token_within_cert, issue_from_certificate, revoke_tokens_for_certificate
 from proxion_messenger_core.context import RequestContext
 from proxion_messenger_core.federation import Capability
 
@@ -242,23 +232,6 @@ def test_check_lifetime_violation(cert, sk, now):
     assert any("expires" in v for v in violations)
 
 
-def test_check_scope_violation(cert, sk, now):
-    from proxion_messenger_core.tokens import issue_token
-    from proxion_messenger_core.pop import fingerprint_from_key
-    certificate, _, bob_id = cert
-    # Issue a token outside cert scope directly (bypass issue_from_certificate)
-    sk2 = os.urandom(32)
-    bad_token = issue_token(
-        permissions=[("delete", "stash://alice/shared/bob/")],
-        exp=now + timedelta(hours=1),
-        aud=certificate.issuer,
-        caveats=[],
-        holder_key_fingerprint=fingerprint_from_key(bob_id.public_key()),
-        signing_key=sk2,
-        now=now,
-    )
-    violations = check_token_within_cert(bad_token, certificate)
-    assert any("not covered" in v for v in violations)
 
 
 # ---------------------------------------------------------------------------
@@ -324,70 +297,12 @@ def test_issue_from_certificate_without_store_writes_no_ledger(cert, sk, now):
     assert token is not None
 
 
-def test_revoke_tokens_via_ledger_revokes_all(cert, sk, now):
-    certificate, _, bob_id = cert
-    store = MemoryStore()
-    rl = RevocationList()
-    t1 = issue_from_certificate(
-        cert=certificate,
-        requested_permissions=[("read", "stash://alice/shared/bob/")],
-        holder_pub_key=bob_id.public_key(),
-        signing_key=sk,
-        now=now,
-        store=store,
-    )
-    t2 = issue_from_certificate(
-        cert=certificate,
-        requested_permissions=[("read", "stash://alice/shared/bob/photos/")],
-        holder_pub_key=bob_id.public_key(),
-        signing_key=sk,
-        now=now,
-        store=store,
-    )
-    count = revoke_tokens_via_ledger(certificate, store, rl)
-    assert count == 2
-    assert rl.is_revoked(t1, now)
-    assert rl.is_revoked(t2, now)
 
 
-def test_revoke_tokens_via_ledger_ignores_malformed_entries(cert, now):
-    from proxion_messenger_core.sealed import SealedEnvelope
-    certificate, _, _ = cert
-    store = MemoryStore()
-    rl = RevocationList()
-    store.put(
-        f"token-ledger/{certificate.certificate_id}",
-        SealedEnvelope(
-            ephemeral_pub=b"\x00" * 32,
-            nonce=b"\x00" * 12,
-            ciphertext=b"not-json",
-        ),
-    )
-    assert revoke_tokens_via_ledger(certificate, store, rl) == 0
 
 
-def test_delegate_cert_reissues_under_same_issuer(cert):
-    certificate, alice_id, _ = cert
-    new_holder = Ed25519PrivateKey.generate()
-    delegated = delegate_cert(
-        cert=certificate,
-        new_holder_pub_key=new_holder.public_key(),
-        issuer_identity_priv=alice_id,
-    )
-    assert delegated.issuer == certificate.issuer
-    assert delegated.subject == new_holder.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw).hex()
 
 
-def test_delegate_cert_rejects_non_issuer_key(cert):
-    certificate, _, _ = cert
-    wrong_issuer = Ed25519PrivateKey.generate()
-    new_holder = Ed25519PrivateKey.generate()
-    with pytest.raises(CertTokenError, match="does not match"):
-        delegate_cert(
-            cert=certificate,
-            new_holder_pub_key=new_holder.public_key(),
-            issuer_identity_priv=wrong_issuer,
-        )
 
 
 # ---------------------------------------------------------------------------
@@ -470,54 +385,8 @@ def test_covers_not_after_child_narrows_only():
     )
 
 
-def test_delegate_cert_rejects_earlier_not_before(cert):
-    from proxion_messenger_core.federation import RelationshipCertificate, Capability
-    certificate, alice_id, _ = cert
-    caveated = RelationshipCertificate(
-        issuer=certificate.issuer,
-        subject=certificate.subject,
-        capabilities=[
-            Capability(with_="stash://alice/shared/bob/", can="read", caveats={"not_before": 2000})
-        ],
-        wireguard={},
-    )
-    caveated.sign(alice_id)
-    new_holder = Ed25519PrivateKey.generate()
-    # A child cert that starts EARLIER widens the validity window -> rejected.
-    with pytest.raises(CertTokenError, match="exceeds parent certificate scope"):
-        delegate_cert(
-            cert=caveated,
-            new_holder_pub_key=new_holder.public_key(),
-            issuer_identity_priv=alice_id,
-            capabilities=[
-                Capability(with_="stash://alice/shared/bob/", can="read", caveats={"not_before": 1000})
-            ],
-        )
 
 
-def test_delegate_cert_allows_later_not_before(cert):
-    from proxion_messenger_core.federation import RelationshipCertificate, Capability
-    certificate, alice_id, _ = cert
-    caveated = RelationshipCertificate(
-        issuer=certificate.issuer,
-        subject=certificate.subject,
-        capabilities=[
-            Capability(with_="stash://alice/shared/bob/", can="read", caveats={"not_before": 1000})
-        ],
-        wireguard={},
-    )
-    caveated.sign(alice_id)
-    new_holder = Ed25519PrivateKey.generate()
-    # A child cert that starts LATER narrows the window -> accepted.
-    delegated = delegate_cert(
-        cert=caveated,
-        new_holder_pub_key=new_holder.public_key(),
-        issuer_identity_priv=alice_id,
-        capabilities=[
-            Capability(with_="stash://alice/shared/bob/", can="read", caveats={"not_before": 2000})
-        ],
-    )
-    assert delegated.capabilities[0].caveats == {"not_before": 2000}
 
 
 # ---------------------------------------------------------------------------
@@ -586,116 +455,26 @@ def test_covering_capability_none_when_no_match():
     assert _covering_capability("read", "/data/x", c) is None
 
 
-def test_delegate_cert_rejects_caveat_widening(cert):
-    from proxion_messenger_core.federation import RelationshipCertificate, Capability
-    certificate, alice_id, _ = cert
-    caveated = RelationshipCertificate(
-        issuer=certificate.issuer,
-        subject=certificate.subject,
-        capabilities=[
-            Capability(with_="stash://alice/shared/bob/", can="read", caveats={"quota_mb": 100})
-        ],
-        wireguard={},
-    )
-    caveated.sign(alice_id)
-    new_holder = Ed25519PrivateKey.generate()
-    with pytest.raises(CertTokenError, match="exceeds parent certificate scope"):
-        delegate_cert(
-            cert=caveated,
-            new_holder_pub_key=new_holder.public_key(),
-            issuer_identity_priv=alice_id,
-            capabilities=[
-                Capability(with_="stash://alice/shared/bob/", can="read", caveats={"quota_mb": 500})
-            ],
-        )
 
 
-def test_delegate_cert_rejects_capability_widening(cert):
-    certificate, alice_id, _ = cert
-    new_holder = Ed25519PrivateKey.generate()
-    with pytest.raises(CertTokenError, match="exceeds parent certificate scope"):
-        delegate_cert(
-            cert=certificate,
-            new_holder_pub_key=new_holder.public_key(),
-            issuer_identity_priv=alice_id,
-            capabilities=[Capability(with_="stash://alice/private/", can="read")],
-        )
 
 
-def test_delegate_cert_tokens_validate_normally(cert, sk, now):
-    certificate, alice_id, _ = cert
-    laptop = Ed25519PrivateKey.generate()
-    delegated = delegate_cert(
-        cert=certificate,
-        new_holder_pub_key=laptop.public_key(),
-        issuer_identity_priv=alice_id,
-    )
-    token = issue_from_certificate(
-        cert=delegated,
-        requested_permissions=[("read", "stash://alice/shared/bob/")],
-        holder_pub_key=laptop.public_key(),
-        signing_key=sk,
-        now=now,
-    )
-    proof = sign_challenge(laptop, token.token_id, "req-delegated")
-    ctx = RequestContext(
-        action="read",
-        resource="stash://alice/shared/bob/file.txt",
-        aud=delegated.issuer,
-        now=now,
-        device_nonce="req-delegated",
-    )
-    decision = validate_request(token, ctx, proof, sk)
-    assert decision.allowed
 
 
 # ---------------------------------------------------------------------------
 # Task 1 — renew_cert
 # ---------------------------------------------------------------------------
 
-def test_renew_cert_produces_new_expiry(cert, now):
-    certificate, alice_id, _ = cert
-    from proxion_messenger_core.certtoken import renew_cert
-    renewed = renew_cert(certificate, alice_id, new_ttl_days=180, now=now)
-    assert renewed.expires_at > certificate.expires_at
 
 
-def test_renew_cert_preserves_issuer_subject_caps(cert, now):
-    certificate, alice_id, _ = cert
-    from proxion_messenger_core.certtoken import renew_cert
-    renewed = renew_cert(certificate, alice_id, new_ttl_days=30, now=now)
-    assert renewed.issuer == certificate.issuer
-    assert renewed.subject == certificate.subject
-    assert len(renewed.capabilities) == len(certificate.capabilities)
-    assert renewed.certificate_id != certificate.certificate_id
 
 
-def test_renew_cert_raises_on_issuer_mismatch(cert, now):
-    certificate, _, _ = cert
-    from proxion_messenger_core.certtoken import renew_cert, CertTokenError
-    wrong_key = Ed25519PrivateKey.generate()
-    with pytest.raises(CertTokenError, match="does not match"):
-        renew_cert(certificate, wrong_key, now=now)
 
 
 # ---------------------------------------------------------------------------
 # Task 4 — check_token_within_cert delegation extension
 # ---------------------------------------------------------------------------
 
-def test_check_within_cert_delegation_valid(cert, sk, now):
-    certificate, alice_id, bob_id = cert
-    from proxion_messenger_core.certtoken import check_token_within_cert, delegate_cert, issue_from_certificate
-    device = Ed25519PrivateKey.generate()
-    dcert = delegate_cert(certificate, device.public_key(), alice_id)
-    token = issue_from_certificate(
-        cert=dcert,
-        requested_permissions=[("read", "stash://alice/shared/bob/")],
-        holder_pub_key=device.public_key(),
-        signing_key=sk,
-        now=now,
-    )
-    violations = check_token_within_cert(token, certificate, delegation_cert=dcert)
-    assert violations == []
 
 
 def test_check_within_cert_delegation_scope_exceeded(cert, sk, now):
@@ -725,39 +504,3 @@ def test_check_within_cert_delegation_scope_exceeded(cert, sk, now):
 # ---------------------------------------------------------------------------
 # Task 5 — revoke_cert_and_tokens
 # ---------------------------------------------------------------------------
-
-def test_revoke_cert_and_tokens_no_store(cert, now):
-    certificate, _, _ = cert
-    from proxion_messenger_core.certtoken import revoke_cert_and_tokens
-    rl = RevocationList()
-    cert_rev_id, tokens_revoked = revoke_cert_and_tokens(certificate, rl)
-    assert tokens_revoked == 0
-    assert rl.is_revoked(cert_rev_id, now)
-
-
-def test_revoke_cert_and_tokens_with_ledger(cert, sk, now):
-    certificate, _, bob_id = cert
-    from proxion_messenger_core.certtoken import revoke_cert_and_tokens, issue_from_certificate
-    store = MemoryStore()
-    t1 = issue_from_certificate(
-        cert=certificate,
-        requested_permissions=[("read", "stash://alice/shared/bob/")],
-        holder_pub_key=bob_id.public_key(),
-        signing_key=sk,
-        now=now,
-        store=store,
-    )
-    t2 = issue_from_certificate(
-        cert=certificate,
-        requested_permissions=[("read", "stash://alice/shared/bob/photos/")],
-        holder_pub_key=bob_id.public_key(),
-        signing_key=sk,
-        now=now,
-        store=store,
-    )
-    rl = RevocationList()
-    cert_rev_id, tokens_revoked = revoke_cert_and_tokens(certificate, rl, store=store)
-    assert tokens_revoked == 2
-    assert rl.is_revoked(t1, now)
-    assert rl.is_revoked(t2, now)
-

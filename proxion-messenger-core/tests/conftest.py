@@ -33,13 +33,11 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core import (
-    MemoryStore,
-    RevocationList,
-    issue_token,
-    fingerprint_from_key,
-    run_local_handshake,
-)
+from proxion_messenger_core.store import MemoryStore
+from proxion_messenger_core.revocation import RevocationList
+from proxion_messenger_core.tokens import issue_token
+from proxion_messenger_core.pop import fingerprint
+from proxion_messenger_core.handshake import run_local_handshake
 from proxion_messenger_core.federation import Capability
 
 
@@ -184,7 +182,7 @@ def bob_rl() -> RevocationList:
 @pytest.fixture
 def bob_holder_fp(bob_identity_pub) -> str:
     """Bob's holder key fingerprint (for embedding in tokens Alice issues him)."""
-    return fingerprint_from_key(bob_identity_pub)
+    return fingerprint(bob_identity_pub.public_bytes(Encoding.Raw, PublicFormat.Raw))
 
 
 @pytest.fixture

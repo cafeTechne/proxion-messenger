@@ -315,30 +315,6 @@ class MemoryStore:
 
         return box
 
-    def peek(self, mailbox_id: str) -> dict:
-        """Return summary metadata without removing messages.
-
-        The store operator can call this for monitoring without touching the
-        sealed content.
-
-        Returns
-        -------
-        dict
-            ``{"count": int, "bytes": int, "oldest_age_s": float | None}``
-        """
-        now = time.time()
-        with self._lock:
-            box = list(self._mailboxes.get(mailbox_id, []))
-
-        if not box:
-            return {"count": 0, "bytes": 0, "oldest_age_s": None}
-
-        return {
-            "count": len(box),
-            "bytes": sum(m.envelope.byte_size for m in box),
-            "oldest_age_s": now - box[0].posted_at,
-        }
-
     # ------------------------------------------------------------------
     # Maintenance
     # ------------------------------------------------------------------

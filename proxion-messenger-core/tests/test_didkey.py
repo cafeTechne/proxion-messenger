@@ -5,8 +5,7 @@ from __future__ import annotations
 import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from proxion_messenger_core.didkey import pub_key_to_did, did_to_pub_key, agent_did, _base58btc_encode, _base58btc_decode
-from proxion_messenger_core.persist import AgentState
+from proxion_messenger_core.didkey import pub_key_to_did, did_to_pub_key, _base58btc_encode, _base58btc_decode
 
 
 def test_pub_key_to_did_returns_did_key_prefix():
@@ -50,14 +49,6 @@ def test_did_invalid_prefix_raises():
         did_to_pub_key("did:web:example.com")
 
 
-def test_agent_did_stable():
-    """Same AgentState produces same DID on repeated calls."""
-    agent = AgentState.generate()
-    
-    did1 = agent_did(agent)
-    did2 = agent_did(agent)
-    
-    assert did1 == did2
 
 
 def test_did_length_is_reasonable():

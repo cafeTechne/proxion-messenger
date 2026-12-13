@@ -16,7 +16,6 @@ from unittest.mock import MagicMock, patch
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from proxion_messenger_core.dpop import make_dpop_proof
 from proxion_messenger_core.css_setup import CssAccountManager
 from proxion_messenger_core._gateway_pod import _encrypt_creds, _decrypt_creds
 
@@ -38,29 +37,6 @@ def _key() -> Ed25519PrivateKey:
 # 1. DPoP exp claim
 # ---------------------------------------------------------------------------
 
-class TestDpopExpClaim:
-    def test_exp_present(self):
-        proof = make_dpop_proof(_key(), "GET", "https://pod.example/r")
-        payload = _decode_jwt_part(proof.split(".")[1])
-        assert "exp" in payload, "DPoP proof must include exp claim"
-
-    def test_exp_equals_iat_plus_60(self):
-        proof = make_dpop_proof(_key(), "GET", "https://pod.example/r", iat=1700000000)
-        payload = _decode_jwt_part(proof.split(".")[1])
-        assert payload["exp"] == 1700000000 + 60
-
-    def test_exp_greater_than_iat(self):
-        proof = make_dpop_proof(_key(), "GET", "https://pod.example/r")
-        payload = _decode_jwt_part(proof.split(".")[1])
-        assert payload["exp"] > payload["iat"]
-
-    def test_existing_fields_unchanged(self):
-        proof = make_dpop_proof(_key(), "PUT", "https://pod.example/r", iat=1700000000)
-        payload = _decode_jwt_part(proof.split(".")[1])
-        assert payload["htm"] == "PUT"
-        assert payload["htu"] == "https://pod.example/r"
-        assert payload["iat"] == 1700000000
-        assert "jti" in payload
 
 
 # ---------------------------------------------------------------------------

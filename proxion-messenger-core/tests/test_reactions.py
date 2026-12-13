@@ -5,7 +5,8 @@ import json
 import pytest
 from unittest.mock import MagicMock
 
-from proxion_messenger_core import AgentState, run_local_handshake
+from proxion_messenger_core.persist import AgentState
+from proxion_messenger_core.handshake import run_local_handshake
 from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.messaging import compose
 from proxion_messenger_core.reactions import add_reaction, remove_reaction, get_reactions

@@ -4,9 +4,7 @@ import pytest
 import json
 from unittest.mock import MagicMock, patch
 
-from proxion_messenger_core.voice import (
-    VoiceInvite, signal_voice_invite, receive_voice_invites,
-)
+from proxion_messenger_core.voice import VoiceInvite, signal_voice_invite
 
 
 @pytest.fixture
@@ -137,103 +135,12 @@ def test_signal_voice_invite_payload_includes_room_id_for_group():
         assert payload.get("room_id") == "room-123"
 
 
-def test_receive_voice_invites_filters_type(mock_cert):
-    """Test receive_voice_invites() filters for type='voice_invite'."""
-    mock_client = MagicMock()
-    mock_agent = MagicMock()
-    
-    with patch("proxion_messenger_core.messaging.receive") as mock_receive:
-        # One voice invite, one other message
-        invite_msg = MagicMock()
-        invite_msg.content = json.dumps({
-            "type": "voice_invite",
-            "session_id": "session-abc",
-            "caller_webid": "http://localhost:3001/alice/profile/card#me",
-            "sdp_offer": "v=0\n...",
-            "created_at": "2026-04-11T10:00:00+00:00",
-        })
-        
-        other_msg = MagicMock()
-        other_msg.content = "Just a text message"
-        
-        mock_receive.return_value = [invite_msg, other_msg]
-        
-        invites = receive_voice_invites(mock_cert, mock_client, mock_agent, b"key")
-        
-        assert len(invites) == 1
-        assert invites[0].session_id == "session-abc"
 
 
-def test_receive_voice_invites_handles_missing_room_id():
-    """Test receive_voice_invites() handles missing room_id (DM calls)."""
-    mock_cert = MagicMock()
-    mock_client = MagicMock()
-    mock_agent = MagicMock()
-    
-    with patch("proxion_messenger_core.messaging.receive") as mock_receive:
-        msg = MagicMock()
-        msg.content = json.dumps({
-            "type": "voice_invite",
-            "session_id": "session-123",
-            "caller_webid": "http://localhost:3001/alice/profile/card#me",
-            "sdp_offer": "v=0",
-            "created_at": "2026-04-11T10:00:00+00:00",
-            # No room_id
-        })
-        
-        mock_receive.return_value = [msg]
-        
-        invites = receive_voice_invites(mock_cert, mock_client, mock_agent, b"key")
-        
-        assert len(invites) == 1
-        assert invites[0].room_id is None
 
 
-def test_receive_voice_invites_skips_malformed():
-    """Test receive_voice_invites() skips malformed messages."""
-    mock_cert = MagicMock()
-    mock_client = MagicMock()
-    mock_agent = MagicMock()
-    
-    with patch("proxion_messenger_core.messaging.receive") as mock_receive:
-        bad_msg = MagicMock()
-        bad_msg.content = "not json"
-        
-        good_msg = MagicMock()
-        good_msg.content = json.dumps({
-            "type": "voice_invite",
-            "session_id": "session-xyz",
-            "caller_webid": "http://localhost:3001/alice/profile/card#me",
-            "sdp_offer": "v=0",
-            "created_at": "2026-04-11T10:00:00+00:00",
-        })
-        
-        mock_receive.return_value = [bad_msg, good_msg]
-        
-        invites = receive_voice_invites(mock_cert, mock_client, mock_agent, b"key")
-        
-        # Should skip bad_msg and only get good_msg
-        assert len(invites) == 1
-        assert invites[0].session_id == "session-xyz"
 
 
-def test_receive_voice_invites_missing_fields_skipped():
-    """Test receive_voice_invites() skips messages with missing required fields."""
-    mock_cert = MagicMock()
-    mock_client = MagicMock()
-    mock_agent = MagicMock()
-    
-    with patch("proxion_messenger_core.messaging.receive") as mock_receive:
-        incomplete_msg = MagicMock()
-        incomplete_msg.content = json.dumps({
-            "type": "voice_invite",
-            "session_id": "session-123",
-            # Missing caller_webid, sdp_offer, created_at
-        })
-        
-        mock_receive.return_value = [incomplete_msg]
-        
-        invites = receive_voice_invites(mock_cert, mock_client, mock_agent, b"key")
         
 
 def test_voice_answer_dataclass_fields():

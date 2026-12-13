@@ -2,7 +2,7 @@
 
 import pytest
 
-from proxion_messenger_core import SolidResolver, SolidResolverError, permission_to_solid_url
+from proxion_messenger_core.solid import SolidResolver, SolidResolverError
 
 
 # ---------------------------------------------------------------------------
@@ -140,38 +140,3 @@ def test_covers_empty_permission_resource():
 # ---------------------------------------------------------------------------
 # permission_to_solid_url helper function
 # ---------------------------------------------------------------------------
-
-
-def test_permission_to_solid_url_stash_uri():
-    """Helper resolves stash:// URIs."""
-    resolver = SolidResolver("https://alice.example/")
-    url = permission_to_solid_url("stash://alice/data/", resolver)
-    assert url == "https://alice.example/data/"
-
-
-def test_permission_to_solid_url_plain_path_leading_slash():
-    """Helper handles plain paths with leading /."""
-    resolver = SolidResolver("https://alice.example/")
-    url = permission_to_solid_url("/data/file.txt", resolver)
-    assert url == "https://alice.example/data/file.txt"
-
-
-def test_permission_to_solid_url_plain_path_no_leading_slash():
-    """Helper strips leading / from plain paths and appends to base."""
-    resolver = SolidResolver("https://alice.example/")
-    url = permission_to_solid_url("data/file.txt", resolver)
-    assert url == "https://alice.example/data/file.txt"
-
-
-def test_permission_to_solid_url_root_path():
-    """Helper handles root path /."""
-    resolver = SolidResolver("https://alice.example/")
-    url = permission_to_solid_url("/", resolver)
-    assert url == "https://alice.example/"
-
-
-def test_permission_to_solid_url_different_pod_base():
-    """Helper works with different pod base URLs."""
-    resolver = SolidResolver("https://bob.solidcommunity.net/profile/bob/")
-    url = permission_to_solid_url("/shared/resources/", resolver)
-    assert url == "https://bob.solidcommunity.net/profile/bob/shared/resources/"

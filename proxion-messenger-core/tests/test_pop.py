@@ -4,13 +4,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core.pop import (
-    fingerprint,
-    fingerprint_from_key,
-    make_challenge,
-    sign_challenge,
-    verify_pop,
-)
+from proxion_messenger_core.pop import fingerprint, make_challenge, sign_challenge, verify_pop
 
 
 @pytest.fixture
@@ -36,8 +30,6 @@ def test_fingerprint_deterministic(pub_bytes):
     assert fingerprint(pub_bytes) == fingerprint(pub_bytes)
 
 
-def test_fingerprint_from_key_matches(pub, pub_bytes):
-    assert fingerprint_from_key(pub) == fingerprint(pub_bytes)
 
 
 def test_different_keys_different_fingerprints():
@@ -80,7 +72,7 @@ def test_make_challenge_encodes_utf8():
 # ---------------------------------------------------------------------------
 
 def test_verify_pop_valid(priv, pub_bytes):
-    from proxion_messenger_core import issue_token
+    from proxion_messenger_core.tokens import issue_token
     import os
     from datetime import datetime, timedelta, timezone
     signing_key = os.urandom(32)
@@ -99,7 +91,7 @@ def test_verify_pop_valid(priv, pub_bytes):
 
 
 def test_verify_pop_fields(priv, pub_bytes):
-    from proxion_messenger_core import issue_token
+    from proxion_messenger_core.tokens import issue_token
     import os
     from datetime import datetime, timedelta, timezone
     now = datetime.now(timezone.utc)
@@ -123,7 +115,7 @@ def test_verify_pop_fields(priv, pub_bytes):
 # ---------------------------------------------------------------------------
 
 def _make_token_for(pub_bytes, signing_key, now):
-    from proxion_messenger_core import issue_token
+    from proxion_messenger_core.tokens import issue_token
     from datetime import timedelta
     return issue_token(
         permissions=[("read", "/data/")],

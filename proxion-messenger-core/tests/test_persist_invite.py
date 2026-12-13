@@ -196,7 +196,7 @@ def test_invite_acceptance_from_dict_round_trip():
 
 def test_full_handshake_with_persistent_invite(tmp_path):
     """Simulate: Alice sends invite → saves state → reloads → finalizes."""
-    from proxion_messenger_core import MemoryStore
+    from proxion_messenger_core.store import MemoryStore
     from proxion_messenger_core.handshake import (
         create_invite, send_invite, receive_invites, accept_invite,
         receive_acceptances, finalize_handshake, send_certificate,

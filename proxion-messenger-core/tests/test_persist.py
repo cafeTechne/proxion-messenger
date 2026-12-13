@@ -137,7 +137,7 @@ def test_round_trip_preserves_signing_key_bytes(state_file):
 # ---------------------------------------------------------------------------
 
 def test_revocation_entries_persisted(tmp_path, state):
-    from proxion_messenger_core import issue_token
+    from proxion_messenger_core.tokens import issue_token
     import os
     sk = os.urandom(32)
     now = datetime.now(timezone.utc)
@@ -154,7 +154,7 @@ def test_empty_revocation_list_persisted(state_file):
     p, _ = state_file
     loaded = AgentState.load(p, PASSPHRASE)
     # No entries — is_revoked should not crash
-    from proxion_messenger_core import issue_token
+    from proxion_messenger_core.tokens import issue_token
     import os
     now = datetime.now(timezone.utc)
     sk = os.urandom(32)
@@ -247,7 +247,9 @@ def test_atomic_write_does_not_leave_tmp(tmp_path, state):
 
 def test_persist_and_reload_cert_for_certtoken(tmp_path):
     """Save a state with a real handshake cert, reload it, mint a token."""
-    from proxion_messenger_core import run_local_handshake, MemoryStore, issue_from_certificate
+    from proxion_messenger_core.handshake import run_local_handshake
+    from proxion_messenger_core.store import MemoryStore
+    from proxion_messenger_core.certtoken import issue_from_certificate
     from proxion_messenger_core.federation import Capability
     import os
 

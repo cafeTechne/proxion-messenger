@@ -5,14 +5,13 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core import run_local_handshake
+from proxion_messenger_core.handshake import run_local_handshake
 from proxion_messenger_core.federation import Capability, FederationInvite, InviteAcceptance
 from proxion_messenger_core.handshake import (
     HandshakeError,
     accept_invite,
     create_invite,
     finalize_handshake,
-    receive_acceptances,
     receive_invites,
     send_invite,
 )
@@ -93,50 +92,8 @@ def test_full_handshake_cert_is_mutually_signed(store):
 # Type filtering — messages of other types left in mailbox
 # ---------------------------------------------------------------------------
 
-def test_receive_invites_ignores_other_types(store):
-    """A RevocationNotice co-existing in the mailbox must survive receive_invites."""
-    from proxion_messenger_core.sealed import mailbox_id_for, seal_json
-    alice_id, alice_store = _new_agent()
-    bob_id, bob_store = _new_agent()
-    bob_store_pub = _pub(bob_store)
-
-    # Post a fake RevocationNotice first
-    store.put(
-        mailbox_id_for(bob_store_pub),
-        seal_json({"@type": "RevocationNotice", "notice_id": "x"}, bob_store_pub),
-    )
-    # Then a real invite
-    invite = create_invite(alice_id, _pub(alice_store), CAPS)
-    send_invite(invite, bob_store_pub, store)
-
-    invites = receive_invites(bob_store, store)
-    assert len(invites) == 1
-    # RevocationNotice should remain
-    from proxion_messenger_core.sealed import mailbox_id_for as mif
-    assert store.peek(mif(bob_store_pub))["count"] == 1
 
 
-def test_receive_acceptances_ignores_other_types(store):
-    alice_id, alice_store = _new_agent()
-    bob_id, bob_store = _new_agent()
-    alice_store_pub = _pub(alice_store)
-    bob_store_pub = _pub(bob_store)
-    from proxion_messenger_core.sealed import mailbox_id_for, seal_json
-
-    # Post a noise message to Alice's mailbox
-    store.put(
-        mailbox_id_for(alice_store_pub),
-        seal_json({"@type": "FederationInvite", "junk": True}, alice_store_pub),
-    )
-    invite = create_invite(alice_id, alice_store_pub, CAPS)
-    send_invite(invite, bob_store_pub, store)
-    invs = receive_invites(bob_store, store)
-    accept_invite(invs[0][0], bob_id, bob_store_pub, CAPS, store)
-
-    acceptances = receive_acceptances(alice_store, store)
-    assert len(acceptances) == 1
-    # Noise message should remain
-    assert store.peek(mailbox_id_for(alice_store_pub))["count"] == 1
 
 
 # ---------------------------------------------------------------------------

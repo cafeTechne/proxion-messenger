@@ -24,7 +24,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from proxion_messenger_core import AgentState, run_bidirectional_handshake, run_local_handshake
+from proxion_messenger_core.persist import AgentState
+from proxion_messenger_core.handshake import run_local_handshake
 from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.messaging import (
     Message,
@@ -391,38 +392,6 @@ def test_round_trip_alice_to_bob(alice, bob, cert, now):
     assert received[0].verify(alice.identity_pub_bytes)
 
 
-def test_round_trip_bidirectional(alice, bob, now):
-    """Bidirectional messaging using run_bidirectional_handshake()."""
-    store = MemoryStore()
-    caps = [Capability(can="read", with_="stash://messages/")]
-
-    (cert_a_to_b, valid_ab), (cert_b_to_a, valid_ba) = run_bidirectional_handshake(
-        alice_identity_priv=alice.identity_key,
-        alice_store_priv=alice.store_key,
-        bob_identity_priv=bob.identity_key,
-        bob_store_priv=bob.store_key,
-        alice_to_bob_capabilities=caps,
-        bob_to_alice_capabilities=caps,
-        store=store,
-    )
-    assert valid_ab and valid_ba
-
-    alice_pod = _mock_pod_client()
-    bob_pod   = _mock_pod_client()
-
-    msg_a = compose(alice.identity_key, cert_a_to_b, "hi bob", now=now)
-    send(msg_a, alice_pod)
-
-    msg_b = compose(bob.identity_key, cert_b_to_a, "hi alice", now=now)
-    send(msg_b, bob_pod)
-
-    from_alice = receive(cert_a_to_b, alice_pod)
-    assert len(from_alice) == 1
-    assert from_alice[0].content == "hi bob"
-
-    from_bob = receive(cert_b_to_a, bob_pod)
-    assert len(from_bob) == 1
-    assert from_bob[0].content == "hi alice"
 
 
 # ---------------------------------------------------------------------------
@@ -754,51 +723,9 @@ def test_edit_message_returns_edit_type(alice, cert):
     assert msg.reply_to_id == "orig-123"
     assert msg.content == "New text"
 
-def test_apply_edits_replaces_original_content(alice, cert):
-    from proxion_messenger_core.messaging import compose, edit_message, apply_edits
-    import datetime
-    now1 = datetime.datetime.now(datetime.timezone.utc)
-    orig = compose(alice.identity_key, cert, "Old text", now=now1)
-    
-    now2 = now1 + datetime.timedelta(seconds=10)
-    edit = edit_message(alice.identity_key, cert, orig.message_id, "New text", now=now2)
-    
-    result = apply_edits([orig, edit])
-    assert len(result) == 1
-    assert result[0].message_id == orig.message_id
-    assert result[0].content == "New text"
 
-def test_apply_edits_multiple_edits_newest_wins(alice, cert):
-    from proxion_messenger_core.messaging import compose, edit_message, apply_edits
-    import datetime
-    now = datetime.datetime.now(datetime.timezone.utc)
-    orig = compose(alice.identity_key, cert, "Old text", now=now)
-    
-    edit1 = edit_message(alice.identity_key, cert, orig.message_id, "Edit 1", now=now + datetime.timedelta(seconds=10))
-    edit2 = edit_message(alice.identity_key, cert, orig.message_id, "Edit 2", now=now + datetime.timedelta(seconds=20))
-    
-    result = apply_edits([orig, edit2, edit1]) # out of order
-    assert len(result) == 1
-    assert result[0].content == "Edit 2"
 
-def test_apply_edits_no_edits_returns_unchanged(alice, cert):
-    from proxion_messenger_core.messaging import compose, apply_edits
-    m1 = compose(alice.identity_key, cert, "Text 1")
-    m2 = compose(alice.identity_key, cert, "Text 2")
-    
-    result = apply_edits([m1, m2])
-    assert len(result) == 2
-    assert result[0].content == "Text 1"
-    assert result[1].content == "Text 2"
 
-def test_apply_edits_referencing_nonexistent_is_dropped(alice, cert):
-    from proxion_messenger_core.messaging import edit_message, compose, apply_edits
-    m1 = compose(alice.identity_key, cert, "Real")
-    edit = edit_message(alice.identity_key, cert, "fake-123", "Ghost edit")
-    
-    result = apply_edits([m1, edit])
-    assert len(result) == 1
-    assert result[0].content == "Real"
     
 def test_edit_message_encrypt_stores_enc1_prefix(alice, cert):
     from proxion_messenger_core.messaging import edit_message

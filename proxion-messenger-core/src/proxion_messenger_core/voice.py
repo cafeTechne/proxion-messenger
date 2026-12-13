@@ -99,55 +99,6 @@ def signal_voice_invite(
     return invite
 
 
-def receive_voice_invites(
-    cert: RelationshipCertificate,
-    pod_client: SolidClient,
-    holder_state: AgentState,
-    signing_key: bytes,
-) -> list[VoiceInvite]:
-    """Receive voice call invitations from a peer.
-    
-    Calls messaging.receive() and filters for messages with type="voice_invite".
-    
-    Parameters
-    ----------
-    cert : RelationshipCertificate
-        The relationship certificate for the peer.
-    pod_client : SolidClient
-        Authenticated client for reading messages.
-    holder_state : AgentState
-        The receiver's agent state (for cert validation).
-    signing_key : bytes
-        The sender's HMAC signing key (for message validation).
-    
-    Returns
-    -------
-    list[VoiceInvite]
-        List of received voice invites.
-    """
-    from .messaging import receive
-    
-    messages = receive(cert, pod_client, holder_state, signing_key)
-    
-    invites = []
-    for msg in messages:
-        try:
-            payload = json.loads(msg.content)
-            if payload.get("type") == "voice_invite":
-                invite = VoiceInvite(
-                    session_id=payload["session_id"],
-                    caller_webid=payload["caller_webid"],
-                    room_id=payload.get("room_id"),  # May be absent for DM calls
-                    sdp_offer=payload["sdp_offer"],
-                    created_at=payload["created_at"],
-                )
-                invites.append(invite)
-        except (json.JSONDecodeError, KeyError, TypeError):
-            # Skip malformed messages
-            pass
-    return invites
-
-
 @dataclass
 class VoiceChannelState:
     channel_id: str

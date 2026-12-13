@@ -320,45 +320,6 @@ async def async_safe_get(
         raise NetworkError(f"GET {url} failed: {exc}") from exc
 
 
-def safe_post(
-    url: str, payload: dict, *, timeout: float = _DEFAULT_TIMEOUT,
-    max_bytes: int = _DEFAULT_MAX_BYTES,
-) -> bytes:
-    """POST JSON and read a bounded response; raise NetworkError on failure."""
-    import time
-    if not _HTTPX_AVAILABLE:
-        raise NetworkError("httpx is required for network operations")
-    deadline = time.monotonic() + timeout
-    resolved_ip = _resolve_safe_ip(url)
-    if resolved_ip is None:
-        _audit_blocked(url)
-        raise NetworkError(f"blocked or unresolvable URL: {url!r}")
-    try:
-        pinned_url, extra_headers = _pin_url(url, resolved_ip)
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            raise NetworkError("POST deadline exceeded")
-        with httpx.Client(timeout=remaining, verify=_make_tls_context(), trust_env=False) as client:
-            with client.stream("POST", pinned_url, content=json.dumps(payload).encode(),
-                    headers={"Content-Type": "application/json", **extra_headers},
-                    extensions=_tls_extensions(url)) as resp:
-                if not 200 <= resp.status_code < 300:
-                    raise NetworkError(f"POST {url}: HTTP {resp.status_code}")
-                chunks, received = [], 0
-                for chunk in resp.iter_bytes():
-                    if time.monotonic() > deadline:
-                        raise NetworkError("POST deadline exceeded")
-                    received += len(chunk)
-                    if received > max_bytes:
-                        raise NetworkError(f"POST {url}: response exceeds {max_bytes} bytes")
-                    chunks.append(chunk)
-                return b"".join(chunks)
-    except NetworkError:
-        raise
-    except Exception as exc:
-        raise NetworkError(f"POST {url} failed: {exc}") from exc
-
-
 def _audit_blocked(url: str) -> None:
     if _audit_fn:
         try:

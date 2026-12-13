@@ -6,13 +6,11 @@ import time
 import uuid
 from collections import OrderedDict
 from typing import Optional
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.ec import (
     EllipticCurvePrivateKey, SECP256R1, generate_private_key, ECDSA,
 )
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
-from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from cryptography.hazmat.backends import default_backend
 
 # Maximum clock skew tolerated when validating iat (seconds)
@@ -54,80 +52,6 @@ def _extract_dpop_nonce(www_authenticate: str) -> Optional[str]:
     import re as _re
     m = _re.search(r'nonce="([^"]+)"', www_authenticate, _re.IGNORECASE)
     return m.group(1) if m else None
-
-
-def make_dpop_proof(
-    identity_key: Ed25519PrivateKey,
-    method: str,
-    url: str,
-    iat: Optional[int] = None,
-    nonce: Optional[str] = None,
-    access_token: Optional[str] = None,
-) -> str:
-    """Return a compact DPoP proof JWT (RFC 9449) signed with identity_key.
-
-    Parameters
-    ----------
-    identity_key : Ed25519PrivateKey — used to sign the JWT
-    method : str — HTTP method (e.g. "GET"), will be uppercased
-    url : str — full request URL; fragment (#...) is stripped
-    iat : int, optional — Unix timestamp; defaults to int(time.time())
-    nonce : str, optional — server-issued nonce (RFC 9449 §8); included as
-        the ``nonce`` claim when provided (required by Inrupt ESS).
-    access_token : str, optional — when provided, include the ``ath`` claim
-        (SHA-256 hash of the access token, base64url-encoded) to bind this
-        proof to the bearer token (RFC 9449 §4.2).
-
-    Returns a compact JWT: base64url(header).base64url(payload).base64url(sig)
-    """
-    # Extract raw 32-byte public key
-    raw_pub = identity_key.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-
-    # Build JWK for header
-    jwk = {
-        "kty": "OKP",
-        "crv": "Ed25519",
-        "x": _b64url(raw_pub),
-    }
-
-    # Build JWT header
-    header = {
-        "typ": "dpop+jwt",
-        "alg": "EdDSA",
-        "jwk": jwk,
-    }
-
-    # Strip fragment from URL
-    url_no_frag = url.split("#")[0]
-
-    # Build JWT payload
-    _iat = iat if iat is not None else int(time.time())
-    payload = {
-        "jti": str(uuid.uuid4()),
-        "htm": method.upper(),
-        "htu": url_no_frag,
-        "iat": _iat,
-        "exp": _iat + 60,
-    }
-    if nonce is not None:
-        payload["nonce"] = nonce
-    if access_token is not None:
-        import hashlib as _hl
-        _ath_digest = _hl.sha256(access_token.encode("ascii")).digest()
-        payload["ath"] = _b64url(_ath_digest)
-
-    # Encode header and payload as compact JSON
-    b64_header = _b64url(json.dumps(header, separators=(",", ":")).encode())
-    b64_payload = _b64url(json.dumps(payload, separators=(",", ":")).encode())
-
-    # Create signing input
-    signing_input = f"{b64_header}.{b64_payload}".encode("ascii")
-
-    # Sign with identity key
-    sig = identity_key.sign(signing_input)
-
-    # Return compact JWT
-    return f"{b64_header}.{b64_payload}.{_b64url(sig)}"
 
 
 def generate_ec_dpop_key() -> EllipticCurvePrivateKey:

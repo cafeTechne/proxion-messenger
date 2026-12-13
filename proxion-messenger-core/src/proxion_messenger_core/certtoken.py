@@ -38,8 +38,7 @@ certificate before looking up the certificate in a trust store.
 
 Revocation interaction
 ----------------------
-Revoking the certificate (via :func:`~proxion_messenger_core.revoke.revoke_and_broadcast`)
-does **not** automatically revoke tokens minted by :func:`issue_from_certificate`
+Revoking the certificate does **not** automatically revoke tokens minted by :func:`issue_from_certificate`
 in this EI0 implementation.  When an issuer revokes a certificate they SHOULD
 also revoke all outstanding tokens minted under it.  Call
 :func:`revoke_tokens_for_certificate` to do this in one step.
@@ -69,20 +68,18 @@ Example
 from __future__ import annotations
 
 import json
-import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Iterable, List, Optional, Sequence, Tuple
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey,
     Ed25519PublicKey,
 )
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from .errors import ProxionError
-from .federation import Capability, RelationshipCertificate
+from .federation import RelationshipCertificate
 from .pop import fingerprint
-from .revocation import RevocationList, certificate_revocation_id, token_revocation_id
+from .revocation import RevocationList, token_revocation_id
 from .sealed import SealedEnvelope
 from .store import MemoryStore
 from .tokens import Token, issue_token
@@ -462,123 +459,9 @@ def issue_from_certificate(
     return token
 
 
-def revoke_tokens_via_ledger(
-    cert: RelationshipCertificate,
-    store: MemoryStore,
-    revocation_list: RevocationList,
-) -> int:
-    """Revoke all token IDs recorded in the certificate's token ledger mailbox."""
-    mailbox = f"token-ledger/{cert.certificate_id}"
-    entries = store.take_all(mailbox)
-    cert_exp = _cert_not_after(cert)
-    count = 0
-    for sm in entries:
-        try:
-            payload = json.loads(sm.envelope.ciphertext.decode("utf-8"))
-            rev_id = str(payload["token_rev_id"])
-            exp_ts = int(payload["token_exp_ts"])
-            tok_exp = datetime.fromtimestamp(exp_ts, tz=timezone.utc)
-        except Exception:
-            continue
-        revocation_list.revoke_until(rev_id, min(tok_exp, cert_exp))
-        count += 1
-    return count
-
-
-def delegate_cert(
-    cert: RelationshipCertificate,
-    new_holder_pub_key: Ed25519PublicKey,
-    issuer_identity_priv: Ed25519PrivateKey,
-    capabilities: Optional[Sequence[Capability]] = None,
-    expires_at: Optional[int] = None,
-) -> RelationshipCertificate:
-    """Issue a sub-certificate for a second holder under the same issuer.
-
-    This is issuer-mediated delegation: only the original issuer can create
-    delegated certs. Subject-side unilateral delegation is not supported.
-    """
-    issuer_pub_hex = issuer_identity_priv.public_key().public_bytes(
-        Encoding.Raw, PublicFormat.Raw
-    ).hex()
-    if issuer_pub_hex != cert.issuer:
-        raise CertTokenError("issuer_identity_priv does not match certificate issuer")
-
-    delegated_caps = list(capabilities) if capabilities is not None else list(cert.capabilities)
-    for dcap in delegated_caps:
-        if not any(
-            _covers(p.can, p.with_, dcap.can, dcap.with_, p.caveats, dcap.caveats)
-            for p in cert.capabilities
-        ):
-            raise CertTokenError(
-                f"delegated capability {(dcap.can, dcap.with_)!r} exceeds parent certificate scope"
-            )
-
-    delegated_expires_at = cert.expires_at if expires_at is None else min(expires_at, cert.expires_at)
-    delegated = RelationshipCertificate(
-        issuer=cert.issuer,
-        subject=new_holder_pub_key.public_bytes(Encoding.Raw, PublicFormat.Raw).hex(),
-        capabilities=delegated_caps,
-        wireguard=dict(cert.wireguard or {}),
-        expires_at=delegated_expires_at,
-    )
-    delegated.sign(issuer_identity_priv)
-    return delegated
-
-
 # ---------------------------------------------------------------------------
 # Certificate renewal
 # ---------------------------------------------------------------------------
-
-def renew_cert(
-    cert: RelationshipCertificate,
-    issuer_identity_priv: Ed25519PrivateKey,
-    new_ttl_days: int = 90,
-    now: Optional[datetime] = None,
-) -> RelationshipCertificate:
-    """Re-issue a RelationshipCertificate with a fresh expiry.
-
-    Parameters
-    ----------
-    cert:
-        The certificate to renew.
-    issuer_identity_priv:
-        The issuer's Ed25519 private key — must match ``cert.issuer``.
-    new_ttl_days:
-        Lifetime of the renewed certificate in days (default: 90).
-    now:
-        Override "current time" for testing.  Defaults to ``datetime.now(UTC)``.
-
-    Returns
-    -------
-    RelationshipCertificate
-        A freshly signed certificate with a new ID and updated expiry,
-        preserving ``issuer``, ``subject``, ``capabilities``, and ``wireguard``.
-
-    Raises
-    ------
-    CertTokenError
-        If ``issuer_identity_priv`` does not match ``cert.issuer``.
-    """
-    issuer_pub_hex = issuer_identity_priv.public_key().public_bytes(
-        Encoding.Raw, PublicFormat.Raw
-    ).hex()
-    if issuer_pub_hex != cert.issuer:
-        raise CertTokenError("issuer_identity_priv does not match certificate issuer")
-
-    now_dt = (now or _now_utc()).astimezone(timezone.utc)
-    new_expires_at = int((now_dt + timedelta(days=new_ttl_days)).timestamp())
-
-    renewed = RelationshipCertificate(
-        issuer=cert.issuer,
-        subject=cert.subject,
-        capabilities=list(cert.capabilities),
-        wireguard=dict(cert.wireguard or {}),
-        expires_at=new_expires_at,
-        certificate_id=str(uuid.uuid4()),
-    )
-    renewed.sign(issuer_identity_priv)
-    return renewed
-
 
 # ---------------------------------------------------------------------------
 # Certificate-scoped bulk revocation
@@ -587,28 +470,6 @@ def renew_cert(
 # ---------------------------------------------------------------------------
 # Cascade revocation convenience
 # ---------------------------------------------------------------------------
-
-def revoke_cert_and_tokens(
-    cert: RelationshipCertificate,
-    revocation_list: RevocationList,
-    store: Optional[MemoryStore] = None,
-) -> Tuple[str, int]:
-    """Revoke the certificate and all tokens in the ledger in one call.
-
-    Returns
-    -------
-    (cert_rev_id, tokens_revoked)
-        ``cert_rev_id`` is the revocation ID added to ``revocation_list``.
-        ``tokens_revoked`` is 0 if no store was provided.
-    """
-    cert_exp = _cert_not_after(cert)
-    cert_rev_id = certificate_revocation_id(cert)
-    revocation_list.revoke_until(cert_rev_id, cert_exp)
-    tokens_revoked = 0
-    if store is not None:
-        tokens_revoked = revoke_tokens_via_ledger(cert, store, revocation_list)
-    return cert_rev_id, tokens_revoked
-
 
 def revoke_tokens_for_certificate(
     cert: RelationshipCertificate,
@@ -621,11 +482,6 @@ def revoke_tokens_for_certificate(
     call this function with every token minted by
     :func:`issue_from_certificate` for that certificate to ensure they are
     all denied immediately on the local resource server.
-
-    For propagation to peers, call
-    :func:`~proxion_messenger_core.revoke.revoke_and_broadcast` for each token
-    individually (or batch them with
-    :func:`~proxion_messenger_core.revoke.broadcast_revocation`).
 
     Parameters
     ----------

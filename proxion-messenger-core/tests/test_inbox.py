@@ -1,14 +1,10 @@
 """Unit tests for inbox.py — unified message inbox."""
 
 import pytest
-import threading
-import time
 from unittest.mock import MagicMock, patch
 from datetime import datetime, timezone
 
-from proxion_messenger_core.inbox import (
-    InboxEntry, poll_inbox, watch_inbox,
-)
+from proxion_messenger_core.inbox import InboxEntry, poll_inbox
 
 
 @pytest.fixture
@@ -153,85 +149,3 @@ def test_poll_inbox_sorts_by_timestamp(mock_agent, mock_cert, mock_pod_client):
         assert entries[0].message == msg1
         assert entries[1].message == msg2
         assert entries[2].message == msg3
-
-
-def test_watch_inbox_calls_callback(mock_agent, mock_cert, mock_pod_client):
-    """Test watch_inbox() starts daemon thread and calls callback."""
-    callback = MagicMock()
-
-    with patch("proxion_messenger_core.inbox.poll_inbox") as mock_poll:
-        msg = MagicMock()
-        msg.timestamp = 1000
-        msg.message_id = "msg-123"
-        
-        entry = InboxEntry(source="dm", cert=mock_cert, message=msg)
-        
-        # First call returns message, second returns empty to stop
-        mock_poll.side_effect = [[entry], []]
-        
-        thread = watch_inbox(
-            agent=mock_agent,
-            dm_clients=[(mock_cert, mock_pod_client)],
-            room_memberships=[],
-            callback=callback,
-            interval=0.05,  # Short interval for testing
-        )
-        
-        assert isinstance(thread, threading.Thread)
-        assert thread.daemon is True
-        
-        # Wait for thread to process one message
-        time.sleep(0.5)
-        
-        # Callback should have been called for the entry
-        assert callback.call_count >= 1
-
-
-def test_watch_inbox_deduplicates_messages(mock_agent, mock_cert, mock_pod_client):
-    """Test watch_inbox() doesn't call callback twice for same message."""
-    callback = MagicMock()
-
-    with patch("proxion_messenger_core.inbox.poll_inbox") as mock_poll:
-        msg = MagicMock()
-        msg.timestamp = 1000
-        msg.message_id = "msg-123"
-        
-        entry = InboxEntry(source="dm", cert=mock_cert, message=msg)
-        
-        # Return same entry multiple times to test deduplication
-        mock_poll.side_effect = [[entry], [entry], []]
-        
-        thread = watch_inbox(
-            agent=mock_agent,
-            dm_clients=[(mock_cert, mock_pod_client)],
-            room_memberships=[],
-            callback=callback,
-            interval=0.05,
-        )
-        
-        # Wait for thread to poll multiple times
-        time.sleep(0.3)
-        
-        # Callback should only be called once (deduplicated)
-        assert callback.call_count == 1
-
-
-def test_watch_inbox_daemon_thread():
-    """Test watch_inbox() returns daemon thread."""
-    callback = MagicMock()
-    
-    with patch("proxion_messenger_core.inbox.poll_inbox"):
-        mock_agent = MagicMock()
-        mock_cert = MagicMock()
-        mock_client = MagicMock()
-        
-        thread = watch_inbox(
-            agent=mock_agent,
-            dm_clients=[(mock_cert, mock_client)],
-            room_memberships=[],
-            callback=callback,
-            interval=1.0,
-        )
-        
-        # Thread should be daemon so it doesn't block program exit
-        assert thread.daemon is True

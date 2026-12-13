@@ -8,7 +8,9 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
-from proxion_messenger_core import fingerprint, issue_token, sign_challenge, validate_request
+from proxion_messenger_core.pop import fingerprint, sign_challenge
+from proxion_messenger_core.tokens import issue_token
+from proxion_messenger_core.validator import validate_request
 from proxion_messenger_core.context import RequestContext
 from proxion_messenger_core.federation import Capability, RelationshipCertificate
 
@@ -126,7 +128,7 @@ def test_expired_cert_reason_is_cert_expired():
 
 def test_cert_expiry_checked_before_revocation():
     """cert_expired should be returned even when a revocation list is also present."""
-    from proxion_messenger_core import RevocationList
+    from proxion_messenger_core.revocation import RevocationList
     now = datetime.now(timezone.utc)
     cert = _make_cert(expires_offset_s=-1)
     token, sk, ctx, proof = _make_token_env(now)

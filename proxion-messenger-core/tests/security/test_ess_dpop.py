@@ -5,7 +5,7 @@ import pytest
 from unittest.mock import MagicMock, patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-from proxion_messenger_core.dpop import make_dpop_proof, _extract_dpop_nonce
+from proxion_messenger_core.dpop import _extract_dpop_nonce
 
 
 def _decode_payload(jwt_str: str) -> dict:
@@ -22,33 +22,6 @@ def _make_key():
 # make_dpop_proof — nonce claim
 # ---------------------------------------------------------------------------
 
-class TestMakeDpopProofNonce:
-    def test_without_nonce_has_no_nonce_claim(self):
-        key = _make_key()
-        proof = make_dpop_proof(key, "GET", "https://pod.example/resource")
-        payload = _decode_payload(proof)
-        assert "nonce" not in payload
-
-    def test_with_nonce_includes_claim(self):
-        key = _make_key()
-        proof = make_dpop_proof(key, "GET", "https://pod.example/resource", nonce="abc123")
-        payload = _decode_payload(proof)
-        assert payload["nonce"] == "abc123"
-
-    def test_nonce_none_does_not_add_claim(self):
-        key = _make_key()
-        proof = make_dpop_proof(key, "GET", "https://pod.example/resource", nonce=None)
-        payload = _decode_payload(proof)
-        assert "nonce" not in payload
-
-    def test_standard_claims_still_present_with_nonce(self):
-        key = _make_key()
-        proof = make_dpop_proof(key, "POST", "https://pod.example/token", nonce="xyz")
-        payload = _decode_payload(proof)
-        assert payload["htm"] == "POST"
-        assert "jti" in payload
-        assert "iat" in payload
-        assert "exp" in payload
 
 
 # ---------------------------------------------------------------------------

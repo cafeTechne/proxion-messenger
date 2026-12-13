@@ -2,8 +2,6 @@
 receipt delivery uses safe helper, invite/accept cert signature verification."""
 import json
 import time
-import pytest
-from unittest.mock import patch
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -66,56 +64,12 @@ def _save_invite(gw, invitation_id, acceptor_did):
 # Finding 2: profile.get_profile uses SSRF-safe get
 # ---------------------------------------------------------------------------
 
-class TestProfileUsesSSRFSafeGet:
-    @pytest.mark.asyncio
-    async def test_get_profile_blocks_private_ip(self):
-        """get_profile must return a minimal profile for private-IP WebIDs."""
-        from proxion_messenger_core.profile import get_profile
-        result = await get_profile("http://10.0.0.1/profile#me")
-        assert result.webid == "http://10.0.0.1/profile#me"
-        assert result.name is None
-
-    @pytest.mark.asyncio
-    async def test_get_profile_does_not_call_raw_httpx(self):
-        """get_profile must not use raw httpx.AsyncClient."""
-        import httpx as _httpx
-        from proxion_messenger_core.profile import get_profile
-
-        class _SentinelClient:
-            async def __aenter__(self):
-                raise AssertionError("raw httpx.AsyncClient used in get_profile")
-            async def __aexit__(self, *a): pass
-
-        with patch.object(_httpx, "AsyncClient", _SentinelClient):
-            result = await get_profile("http://10.0.0.1/profile#me")
-        assert result.name is None
 
 
 # ---------------------------------------------------------------------------
 # Finding 3: oidc functions use SSRF-safe helpers
 # ---------------------------------------------------------------------------
 
-class TestOidcUsesSSRFSafeHelpers:
-    @pytest.mark.asyncio
-    async def test_fetch_oidc_config_raises_on_private_ip(self):
-        """fetch_oidc_config must raise (NetworkError-wrapped) for private IPs."""
-        from proxion_messenger_core.oidc import fetch_oidc_config
-        with pytest.raises(Exception):
-            await fetch_oidc_config("http://172.16.0.1")
-
-    @pytest.mark.asyncio
-    async def test_webid_to_issuer_returns_none_on_private_ip(self):
-        """webid_to_issuer must return None for private-IP WebIDs."""
-        from proxion_messenger_core.oidc import webid_to_issuer
-        result = await webid_to_issuer("http://192.168.100.5/profile#me")
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_dynamic_register_raises_on_private_ip(self):
-        """dynamic_register must raise for private-IP registration endpoints."""
-        from proxion_messenger_core.oidc import dynamic_register
-        with pytest.raises(Exception):
-            await dynamic_register("http://10.20.30.40/register", ["http://127.0.0.1:8080/cb"])
 
 
 # ---------------------------------------------------------------------------

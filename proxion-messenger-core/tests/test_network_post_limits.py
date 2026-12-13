@@ -35,11 +35,6 @@ def transport(monkeypatch):
     return bodies
 
 
-def test_sync_content_stops_at_limit_and_closes(transport):
-    body = SyncBody(); transport.append(body)
-    with pytest.raises(net.NetworkError, match="exceeds"):
-        net.safe_post("https://peer.example", {}, max_bytes=5)
-    assert body.closed
 
 
 @pytest.mark.asyncio

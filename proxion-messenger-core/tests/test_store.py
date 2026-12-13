@@ -46,10 +46,6 @@ def test_take_all_returns_message(store, mailbox, envelope):
     assert msgs[0].envelope == envelope
 
 
-def test_take_all_clears_mailbox(store, mailbox, envelope):
-    store.put(mailbox, envelope)
-    store.take_all(mailbox)
-    assert store.peek(mailbox)["count"] == 0
 
 
 def test_take_all_empty_mailbox(store, mailbox):
@@ -73,10 +69,6 @@ def test_messages_ordered_oldest_first(store, mailbox, pub_bytes):
 # list_all / take_by_ids
 # ---------------------------------------------------------------------------
 
-def test_list_all_does_not_drain(store, mailbox, envelope):
-    store.put(mailbox, envelope)
-    store.list_all(mailbox)
-    assert store.peek(mailbox)["count"] == 1
 
 
 def test_list_all_returns_messages(store, mailbox, envelope):
@@ -95,35 +87,16 @@ def test_take_by_ids_removes_only_specified(store, mailbox, pub_bytes):
     assert remaining[0].message_id == id2
 
 
-def test_take_by_ids_empty_set_leaves_all(store, mailbox, envelope):
-    store.put(mailbox, envelope)
-    store.take_by_ids(mailbox, set())
-    assert store.peek(mailbox)["count"] == 1
 
 
-def test_take_by_ids_all_ids_clears_mailbox(store, mailbox, pub_bytes):
-    ids = {store.put(mailbox, seal(b"x", pub_bytes)) for _ in range(3)}
-    store.take_by_ids(mailbox, ids)
-    assert store.peek(mailbox)["count"] == 0
 
 
 # ---------------------------------------------------------------------------
 # peek
 # ---------------------------------------------------------------------------
 
-def test_peek_empty_mailbox(store, mailbox):
-    info = store.peek(mailbox)
-    assert info["count"] == 0
-    assert info["bytes"] == 0
-    assert info["oldest_age_s"] is None
 
 
-def test_peek_reports_count_and_bytes(store, mailbox, envelope):
-    store.put(mailbox, envelope)
-    info = store.peek(mailbox)
-    assert info["count"] == 1
-    assert info["bytes"] == envelope.byte_size
-    assert info["oldest_age_s"] is not None
 
 
 # ---------------------------------------------------------------------------

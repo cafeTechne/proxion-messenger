@@ -46,7 +46,7 @@ import datetime
 import json
 import secrets
 from dataclasses import dataclass
-from typing import Callable, Optional, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import (
     Ed25519PrivateKey,
@@ -63,8 +63,6 @@ from .tokens import Token
 
 if TYPE_CHECKING:  # annotation-only names (from __future__ import annotations)
     from .persist import AgentState
-    from .context import RequestContext
-    from .validator import Decision
 
 
 # ---------------------------------------------------------------------------
@@ -257,84 +255,6 @@ def narrow_to_thread(
     )
 
 
-def make_pod_receipt_writer(
-    pod_client: SolidClient,
-    agent_pub_hex: str,
-    receipt_container: str = "stash://receipts/",
-) -> Callable[["Token", "RequestContext", "Decision"], None]:
-    """Return a receipt writer callback that writes JSON-LD access receipts."""
-    import time as _time
-
-    def _writer(token: "Token", ctx: "RequestContext", decision: "Decision") -> None:
-        if not decision.allowed:
-            return
-        ts_ms = int(_time.time() * 1000)
-        filename = f"{token.token_id[:8]}-{ts_ms}.json"
-        path = receipt_container.rstrip("/") + "/" + filename
-        receipt = {
-            "@context": "https://proxion.protocol/ontology/v1#",
-            "@type": "AccessReceipt",
-            "token_id": token.token_id,
-            "agent": agent_pub_hex,
-            "action": ctx.action,
-            "resource": ctx.resource,
-            "timestamp": ctx.now.isoformat(),
-            "allowed": decision.allowed,
-        }
-        data = json.dumps(receipt, indent=2).encode("utf-8")
-        try:
-            pod_client.put(path, data, content_type="application/ld+json")
-        except Exception:
-            pass
-
-    return _writer
-
-
-def renew_thread_token(
-    old_token: "Token",
-    cert: RelationshipCertificate,
-    holder_state: "AgentState",
-    signing_key: bytes,
-    validator_url: str,
-    ttl_seconds: int = 300,
-    now: Optional[datetime.datetime] = None,
-) -> "Token":
-    """Renew a nearly-expired thread token via POST /token/renew."""
-    import secrets as _secrets
-    from .pop import sign_challenge
-    from .validator_server import token_from_wire, token_to_wire
-    from .network import safe_post as _safe_post, NetworkError as _NE
-
-    _ = signing_key
-    if now is None:
-        now = datetime.datetime.now(datetime.timezone.utc)
-
-    nonce = _secrets.token_hex(16)
-    proof = sign_challenge(holder_state.identity_key, old_token.token_id, nonce)
-    body = {
-        "token": token_to_wire(old_token),
-        "proof": {
-            "public_key_bytes": proof.public_key_bytes.hex(),
-            "nonce": proof.nonce,
-            "signature": proof.signature.hex(),
-        },
-        "context": {
-            "action": "read",
-            "resource": thread_path(cert.certificate_id),
-            "aud": cert.issuer,
-            "device_nonce": nonce,
-            "now": now.isoformat(),
-        },
-        "ttl_seconds": ttl_seconds,
-    }
-
-    try:
-        raw = _safe_post(f"{validator_url.rstrip('/')}/token/renew", body, timeout=10)
-    except _NE as exc:
-        raise RuntimeError(f"renewal failed: {exc}") from exc
-    return token_from_wire(json.loads(raw))
-
-
 # ---------------------------------------------------------------------------
 # Compose (pure, no I/O)
 # ---------------------------------------------------------------------------
@@ -471,40 +391,6 @@ def _forward_depth(msg: "Message", _current: int = 0) -> int:
     except Exception:
         return _current + 1
     return _forward_depth(orig, _current + 1)
-
-
-def apply_edits(messages: list[Message]) -> list[Message]:
-    """Return messages with edits applied.
-
-    Edit records are dropped from the output.  Only edits signed by the same
-    key as the original message are applied — cross-user edits are silently
-    discarded.  The newest authorized edit wins.
-    """
-    edits_by_id: dict[str, list[Message]] = {}
-    for msg in messages:
-        if msg.message_type == "edit" and msg.reply_to_id:
-            edits_by_id.setdefault(msg.reply_to_id, []).append(msg)
-
-    for edit_list in edits_by_id.values():
-        edit_list.sort(key=lambda m: m.timestamp)
-
-    applied_messages = []
-    for msg in messages:
-        if msg.message_type == "edit":
-            continue
-
-        applied_msg = msg
-        if msg.message_id in edits_by_id:
-            # Only apply edits from the same author as the original message
-            authorized = [e for e in edits_by_id[msg.message_id]
-                          if e.from_pub_hex == msg.from_pub_hex]
-            if authorized:
-                latest_edit = authorized[-1]
-                import dataclasses as _dc
-                applied_msg = _dc.replace(msg, content=latest_edit.content)
-        applied_messages.append(applied_msg)
-
-    return applied_messages
 
 
 # ---------------------------------------------------------------------------

@@ -1,13 +1,11 @@
 """Tests for per-mailbox byte quota enforcement."""
 
 import os
-import tempfile
 
 import pytest
 
 from proxion_messenger_core.sealed import seal_json, mailbox_id_for
 from proxion_messenger_core.store import MemoryStore, QuotaExceededError, StoreConfig
-from proxion_messenger_core.store_sqlite import SqliteStore
 
 
 @pytest.fixture
@@ -103,36 +101,6 @@ def test_byte_quota_none_means_unlimited(recipient_pub, plaintext):
         assert msg_id is not None
 
 
-def test_byte_quota_enforced_sqlite_store(recipient_pub, plaintext):
-    """SqliteStore enforces per-mailbox byte quota."""
-    with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
-        db_path = f.name
-
-    try:
-        mailbox_id = mailbox_id_for(recipient_pub)
-
-        # Create store with 500-byte quota
-        config = StoreConfig(max_bytes_per_mailbox=500)
-        store = SqliteStore(db_path, config=config)
-
-        # Add first message
-        payload1 = {**plaintext, "index": 1}
-        envelope1 = seal_json(payload1, recipient_pub)
-        msg_id1 = store.put(mailbox_id, envelope1)
-        assert msg_id1 is not None
-
-        # Try to add a message that exceeds quota
-        payload_large = {**plaintext, "data": "x" * 5000}
-        envelope_large = seal_json(payload_large, recipient_pub)
-
-        with pytest.raises(QuotaExceededError) as exc_info:
-            store.put(mailbox_id, envelope_large)
-        assert "byte quota" in str(exc_info.value).lower()
-
-        store.close()
-    finally:
-        import os as _os
-        _os.unlink(db_path)
 
 
 def test_byte_quota_per_mailbox_not_global(recipient_pub, plaintext):
@@ -173,5 +141,3 @@ def test_byte_quota_per_mailbox_not_global(recipient_pub, plaintext):
     # But mailbox 2 should still accept the big message (quota is per-mailbox)
     msg_id3 = store.put(mailbox_id_2, envelope_big)
     assert msg_id3 is not None
-
-

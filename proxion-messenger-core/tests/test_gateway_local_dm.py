@@ -120,23 +120,6 @@ async def test_local_dm_e2e_fields_forwarded(gateway, two_clients):
         assert ev["x25519_pub"] == "mypubkey"
 
 
-@pytest.mark.asyncio
-async def test_resolve_did_valid(gateway):
-    real_agent = AgentState.generate()
-    from proxion_messenger_core.didkey import agent_did
-    did = agent_did(real_agent)
-
-    ws = MagicMock()
-    ws.send = AsyncMock()
-    gateway.clients = {ws}
-    gateway._client_webids[ws] = "did:key:testdidresolver-valid"
-
-    await gateway.process_command(ws, {"cmd": "resolve_did", "did": did})
-    ws.send.assert_called_once()
-    resp = json.loads(ws.send.call_args[0][0])
-    assert resp["type"] == "did_resolved"
-    assert resp["did"] == did
-    assert resp["webid"] == did
 
 
 @pytest.mark.asyncio

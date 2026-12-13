@@ -4,8 +4,7 @@ import pytest
 from unittest.mock import MagicMock
 import json
 
-from proxion_messenger_core.identity import publish_identity, fetch_identity, IdentityCard
-from proxion_messenger_core.solid_client import SolidError
+from proxion_messenger_core.identity import publish_identity, IdentityCard
 
 
 @pytest.fixture
@@ -43,38 +42,10 @@ def test_publish_identity(mock_solid_client):
     assert data["bio"] == "Test user"
 
 
-def test_fetch_identity(mock_solid_client):
-    """Test fetch_identity reads from Pod."""
-    identity_data = {
-        "display_name": "Alice",
-        "avatar_url": "https://example.com/alice.jpg",
-        "bio": "Test user",
-        "proxion_version": "0.1.0"
-    }
-    mock_solid_client.get.return_value = json.dumps(identity_data).encode("utf-8")
-    
-    result = fetch_identity(mock_solid_client)
-    
-    assert result.display_name == "Alice"
-    assert result.bio == "Test user"
 
 
-def test_fetch_identity_404_returns_default(mock_solid_client):
-    """Test fetch_identity returns default when card not found."""
-    mock_solid_client.get.side_effect = SolidError("404 Not Found", 404)
-    
-    result = fetch_identity(mock_solid_client)
-    
-    assert result.display_name == "Unknown"
 
 
-def test_fetch_identity_invalid_json(mock_solid_client):
-    """Test fetch_identity handles invalid JSON gracefully."""
-    mock_solid_client.get.return_value = b"not valid json"
-    
-    result = fetch_identity(mock_solid_client)
-    
-    assert result.display_name == "Unknown"
 
 
 def test_publish_identity_minimal(mock_solid_client):

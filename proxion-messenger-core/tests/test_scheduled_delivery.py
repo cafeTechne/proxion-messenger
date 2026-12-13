@@ -8,7 +8,7 @@ import pytest
 
 from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
 from proxion_messenger_core.persist import AgentState
-from proxion_messenger_core import run_local_handshake
+from proxion_messenger_core.handshake import run_local_handshake
 from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.store import MemoryStore
 

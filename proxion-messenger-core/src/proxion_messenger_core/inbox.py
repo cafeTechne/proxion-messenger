@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import threading
-import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Optional, Callable, TYPE_CHECKING
+from typing import Optional, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from .federation import RelationshipCertificate
@@ -98,67 +96,3 @@ def poll_inbox(
     entries.sort(key=lambda e: e.message.timestamp)
     
     return entries
-
-
-def watch_inbox(
-    agent: AgentState,
-    dm_clients: list[tuple[RelationshipCertificate, SolidClient]],
-    room_memberships: list[tuple[RoomMembership, SolidClient]],
-    callback: Callable[[InboxEntry], None],
-    interval: float = 5.0,
-) -> threading.Thread:
-    """Start a background daemon thread polling for new messages.
-    
-    Calls poll_inbox() every `interval` seconds and invokes callback()
-    for each new entry. Deduplicates by message ID (doesn't call callback
-    for the same message twice).
-    
-    Parameters
-    ----------
-    agent : AgentState
-        The user's agent state.
-    dm_clients : list[tuple[RelationshipCertificate, SolidClient]]
-        DM thread clients.
-    room_memberships : list[tuple[RoomMembership, SolidClient]]
-        Room memberships.
-    callback : Callable[[InboxEntry], None]
-        Function to call for each new entry.
-    interval : float
-        Polling interval in seconds (default: 5.0).
-    
-    Returns
-    -------
-    threading.Thread
-        The daemon thread. Caller can .join() or let it run as daemon.
-    """
-    seen_message_ids = set()
-    last_poll_time = None
-    
-    def poll_and_callback():
-        nonlocal last_poll_time
-        while True:
-            try:
-                entries = poll_inbox(
-                    agent=agent,
-                    dm_clients=dm_clients,
-                    room_memberships=room_memberships,
-                    since=last_poll_time,
-                )
-                
-                for entry in entries:
-                    msg_id = entry.message.message_id if hasattr(entry.message, "message_id") else str(entry.message)
-                    if msg_id not in seen_message_ids:
-                        seen_message_ids.add(msg_id)
-                        callback(entry)
-                
-                if entries:
-                    last_poll_time = datetime.fromtimestamp(entries[-1].message.timestamp, tz=timezone.utc)
-            except Exception:
-                pass  # Silently ignore poll errors in background thread
-            
-            time.sleep(interval)
-    
-    thread = threading.Thread(target=poll_and_callback, daemon=True)
-    thread.start()
-    
-    return thread

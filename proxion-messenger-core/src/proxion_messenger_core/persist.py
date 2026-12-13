@@ -212,8 +212,7 @@ class AgentState:
         X25519 private key used to decrypt sealed messages from the
         Coordination Store.  Keep secret.
     revocation_list:
-        Local revocation state.  Populated by :func:`~proxion_messenger_core.revoke.receive_revocations`
-        and :meth:`~proxion_messenger_core.revocation.RevocationList.revoke`.
+        Local revocation state.  Populated by :meth:`~proxion_messenger_core.revocation.RevocationList.revoke`.
     certificates:
         Known :class:`~proxion_messenger_core.federation.RelationshipCertificate` objects
         received through successful handshakes.

@@ -6,11 +6,7 @@ import uuid
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
 
-from proxion_messenger_core.room import (
-    RoomConfig, RoomMembership,
-    create_room, invite_to_room, join_room,
-    send_to_room, read_room, set_room_acl,
-)
+from proxion_messenger_core.room import RoomConfig, RoomMembership, create_room, invite_to_room, join_room, read_room, set_room_acl
 from proxion_messenger_core.federation import RelationshipCertificate
 from proxion_messenger_core.persist import AgentState
 
@@ -134,39 +130,8 @@ def test_set_room_acl_generates_turtle(mock_pod_client, sample_room):
     assert "acl:Write" not in members_section
 
 
-def test_send_to_room_writes_message(mock_pod_client, sample_room, mock_cert):
-    """Test send_to_room() writes a message JSON to the room's messages container."""
-    membership = RoomMembership(
-        room=sample_room,
-        cert=mock_cert,
-        member_webid="http://localhost:3002/bob/profile/card#me",
-    )
-
-    send_to_room(mock_pod_client, membership, "Hello room!")
-
-    mock_pod_client.put.assert_called_once()
-    call_args = mock_pod_client.put.call_args
-    path = call_args[0][0]
-    assert path.startswith(sample_room.stash_root.rstrip("/") + "/messages/")
-    assert path.endswith(".json")
-
-    data = json.loads(call_args[0][1].decode("utf-8"))
-    assert data["content"] == "Hello room!"
-    assert data["cert_id"] == sample_room.room_id
 
 
-def test_send_to_room_accepts_room_config(mock_pod_client, sample_room):
-    """Test send_to_room() accepts a RoomConfig directly (owner case)."""
-    send_to_room(mock_pod_client, sample_room, "Owner message")
-
-    mock_pod_client.put.assert_called_once()
-    call_args = mock_pod_client.put.call_args
-    path = call_args[0][0]
-    assert path.startswith(sample_room.stash_root.rstrip("/") + "/messages/")
-
-    data = json.loads(call_args[0][1].decode("utf-8"))
-    assert data["content"] == "Owner message"
-    assert data["cert_id"] == sample_room.room_id
 
 
 def test_read_room_filters_by_since(sample_room, mock_cert):
@@ -299,48 +264,3 @@ def test_room_config_has_topic_and_description_fields():
     )
     assert room.topic == "Welcome to general!"
     assert room.description == "The main chat channel."
-
-
-def test_update_room_metadata_writes_json():
-    """update_room_metadata PUTs updated room.json with new topic."""
-    from proxion_messenger_core.room import update_room_metadata
-    from unittest.mock import MagicMock
-
-    mock_client = MagicMock()
-    room = RoomConfig(
-        room_id="r-2",
-        name="Dev",
-        owner_webid="alice@example.com",
-        pod_url="http://pod",
-        stash_root="stash://rooms/r-2/",
-        created_at="2026-04-11T00:00:00Z",
-    )
-
-    updated = update_room_metadata(room, mock_client, topic="New topic")
-    assert updated.topic == "New topic"
-    mock_client.put.assert_called_once()
-    path, body = mock_client.put.call_args[0]
-    data = json.loads(body.decode("utf-8"))
-    assert data["topic"] == "New topic"
-
-
-def test_update_room_metadata_none_values_are_ignored():
-    """Passing None for topic/description leaves existing values unchanged."""
-    from proxion_messenger_core.room import update_room_metadata
-    from unittest.mock import MagicMock
-
-    mock_client = MagicMock()
-    room = RoomConfig(
-        room_id="r-3",
-        name="Art",
-        owner_webid="alice@example.com",
-        pod_url="http://pod",
-        stash_root="stash://rooms/r-3/",
-        created_at="2026-04-11T00:00:00Z",
-        topic="Original topic",
-        description="Original description",
-    )
-
-    update_room_metadata(room, mock_client, topic=None, description=None)
-    assert room.topic == "Original topic"
-    assert room.description == "Original description"

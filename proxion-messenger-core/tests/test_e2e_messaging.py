@@ -7,22 +7,13 @@ protocol objects (no mocks except the Pod client).
 from __future__ import annotations
 
 import datetime
-import os
 from unittest.mock import MagicMock
 
 import pytest
 
-from proxion_messenger_core import (
-    AgentState,
-    RevocationList,
-    MemoryStore,
-    run_bidirectional_handshake,
-    run_local_handshake,
-)
-from proxion_messenger_core.certtoken import (
-    issue_from_certificate,
-    revoke_cert_and_tokens,
-)
+from proxion_messenger_core.persist import AgentState
+from proxion_messenger_core.store import MemoryStore
+from proxion_messenger_core.handshake import run_local_handshake
 from proxion_messenger_core.federation import Capability
 from proxion_messenger_core.messaging import (
     compose,
@@ -80,40 +71,6 @@ NOW = datetime.datetime(2026, 4, 9, 12, 0, 0, tzinfo=datetime.timezone.utc)
 # Test 1 — bidirectional with pre-cert-ID
 # ---------------------------------------------------------------------------
 
-def test_e2e_bidirectional_with_precert_id():
-    """Pre-cert-ID bidirectional handshake; Alice and Bob exchange messages."""
-    import uuid
-    alice = AgentState.generate()
-    bob = AgentState.generate()
-
-    cert_id_ab = str(uuid.uuid4())
-    cert_id_ba = str(uuid.uuid4())
-    caps_ab = [Capability(can="read", with_=f"stash://messages/thread/{cert_id_ab}/")]
-    caps_ba = [Capability(can="read", with_=f"stash://messages/thread/{cert_id_ba}/")]
-
-    store = MemoryStore()
-    (cert_ab, valid_ab), (cert_ba, valid_ba) = run_bidirectional_handshake(
-        alice.identity_key, alice.store_key,
-        bob.identity_key, bob.store_key,
-        caps_ab, caps_ba, store,
-        certificate_id_a_to_b=cert_id_ab,
-        certificate_id_b_to_a=cert_id_ba,
-    )
-    assert valid_ab and valid_ba
-    assert cert_ab.certificate_id == cert_id_ab
-    assert cert_ba.certificate_id == cert_id_ba
-
-    alice_pod = _mock_pod()
-    bob_pod = _mock_pod()
-
-    send(compose(alice.identity_key, cert_ab, "hi bob", now=NOW), alice_pod)
-    send(compose(bob.identity_key, cert_ba, "hi alice", now=NOW), bob_pod)
-
-    msgs_ab = receive(cert_ab, alice_pod)
-    msgs_ba = receive(cert_ba, bob_pod)
-
-    assert len(msgs_ab) == 1 and msgs_ab[0].content == "hi bob"
-    assert len(msgs_ba) == 1 and msgs_ba[0].content == "hi alice"
 
 
 # ---------------------------------------------------------------------------
@@ -158,41 +115,6 @@ def test_e2e_narrow_token_enforcement():
 # Test 3 — ledger revocation
 # ---------------------------------------------------------------------------
 
-def test_e2e_ledger_revocation():
-    """Issue tokens with ledger; revoke cert+tokens; all tokens denied."""
-    alice = AgentState.generate()
-    bob = AgentState.generate()
-
-    caps = [Capability(can="read", with_="stash://messages/")]
-    store = MemoryStore()
-    cert, valid = run_local_handshake(
-        alice.identity_key, alice.store_key,
-        bob.identity_key, bob.store_key,
-        caps, caps, store,
-    )
-    assert valid
-
-    sk = os.urandom(32)
-    ledger = MemoryStore()
-
-    tokens = [
-        issue_from_certificate(
-            cert=cert,
-            requested_permissions=[("read", "stash://messages/")],
-            holder_pub_key=bob.identity_key.public_key(),
-            signing_key=sk,
-            now=NOW,
-            store=ledger,
-        )
-        for _ in range(3)
-    ]
-
-    rl = RevocationList()
-    cert_rev_id, tokens_revoked = revoke_cert_and_tokens(cert, rl, store=ledger)
-    assert tokens_revoked == 3
-
-    for tok in tokens:
-        assert rl.is_revoked(tok, NOW)
 
 
 # ---------------------------------------------------------------------------

@@ -62,12 +62,6 @@ def fingerprint(public_key_bytes: bytes) -> str:
     return base64.urlsafe_b64encode(digest).rstrip(b"=").decode("ascii")
 
 
-def fingerprint_from_key(public_key: Ed25519PublicKey) -> str:
-    """Convenience wrapper: derive a fingerprint directly from a key object."""
-    raw = public_key.public_bytes(Encoding.Raw, PublicFormat.Raw)
-    return fingerprint(raw)
-
-
 # ---------------------------------------------------------------------------
 # Challenge construction
 # ---------------------------------------------------------------------------

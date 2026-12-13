@@ -9,7 +9,7 @@ import logging
 import os
 import uuid
 from dataclasses import dataclass, asdict
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from typing import List, Optional, TYPE_CHECKING
 
 from .messaging import Message
@@ -140,90 +140,4 @@ async def enqueue(stash: StashClient, target_url: str, payload: dict) -> OutboxR
     )
     key = f"outbox/{rec.id}.json"
     await stash.put(key, json.dumps(asdict(rec)).encode())
-    return rec
-
-
-async def list_due(stash: StashClient) -> list[OutboxRecord]:
-    """List all outbox records ready for retry.
-
-    Filters records where next_retry_iso <= now AND attempt < MAX_ATTEMPTS.
-
-    Parameters
-    ----------
-    stash : StashClient
-        Stash client for reading.
-
-    Returns
-    -------
-    list[OutboxRecord]
-        Records ready for retry.
-    """
-    records = []
-    now = datetime.now(timezone.utc).isoformat()
-
-    try:
-        keys = await stash.list("outbox/")
-    except Exception:
-        return []
-
-    for key in keys:
-        try:
-            data = await stash.get(key)
-            record_dict = json.loads(data.decode())
-            rec = OutboxRecord(**record_dict)
-
-            # Check if ready for retry
-            if rec.next_retry_iso <= now and rec.attempt < MAX_ATTEMPTS:
-                records.append(rec)
-        except Exception:
-            # Skip malformed records
-            pass
-
-    return records
-
-
-async def mark_success(stash: StashClient, record_id: str) -> None:
-    """Mark an outbox record as successfully delivered.
-
-    Removes the record from the queue.
-
-    Parameters
-    ----------
-    stash : StashClient
-        Stash client for deletion.
-    record_id : str
-        ID of the record to remove.
-    """
-    key = f"outbox/{record_id}.json"
-    try:
-        await stash.delete(key)
-    except Exception:
-        pass
-
-
-async def mark_failed(stash: StashClient, rec: OutboxRecord) -> OutboxRecord:
-    """Mark an outbox record as failed and schedule retry.
-
-    Updates attempt count and next_retry_iso with exponential backoff.
-
-    Parameters
-    ----------
-    stash : StashClient
-        Stash client for persistence.
-    rec : OutboxRecord
-        Record to update.
-
-    Returns
-    -------
-    OutboxRecord
-        Updated record with new retry time.
-    """
-    rec.attempt += 1
-    delay = min(BASE_DELAY * (2 ** (rec.attempt - 1)), MAX_DELAY)
-    now = datetime.now(timezone.utc)
-    rec.next_retry_iso = (now + timedelta(seconds=delay)).isoformat()
-
-    key = f"outbox/{rec.id}.json"
-    await stash.put(key, json.dumps(asdict(rec)).encode())
-
     return rec

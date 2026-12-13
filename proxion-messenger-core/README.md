@@ -1,6 +1,6 @@
 # proxion-messenger-core
 
-The Python backend for [Proxion Messenger](../README.md): a library plus the
+The Python backend for [Proxion Messenger](../README.md): the
 WebSocket/HTTP **gateway server** that powers the app. The gateway holds the
 user's identity keys, persists messages locally, talks the Solid Protocol to
 the user's pod, and federates directly with other gateways.
