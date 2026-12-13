@@ -1,7 +1,7 @@
 // dmtext.js: no DM surface shows an E2E envelope; local plaintext search.
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { mainSource } from './main-source.test-helper.js';
 
 vi.mock('./auth.js', () => ({ accountDbName: (base) => base }));
 
@@ -122,7 +122,7 @@ describe('local DM plaintext search', () => {
 });
 
 describe('main.js routes every DM surface through dmtext.js', () => {
-  const src = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+  const src = mainSource();
   it('history pages are unsealed before render', () => {
     expect(src).toMatch(/case "history": \{\s*const tid = event\.thread_id;\s*const msgs = _unsealHistory\(event\.messages, tid\);/);
     expect(src).toMatch(/case "local_history": \{\s*const tid = event\.thread_id;\s*const msgs = _unsealHistory\(event\.messages, tid\);/);

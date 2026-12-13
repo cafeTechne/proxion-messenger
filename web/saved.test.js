@@ -143,8 +143,8 @@ describe('bookmarks follow message deletion and expiry', () => {
 
 describe('main.js wiring', () => {
     it('message_deleted and dm_messages_expired drop bookmarks', async () => {
-        const { readFileSync } = await import('node:fs');
-        const src = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
+        const { mainSource } = await import('./main-source.test-helper.js');
+        const src = mainSource();
         const block = (name) => {
             const start = src.indexOf(`case "${name}": {`);
             expect(start).toBeGreaterThan(-1);
