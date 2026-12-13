@@ -92,7 +92,7 @@ discovers pending receipts, supports source reselection and negotiates explicit
 fresh connections after reload. Old version-1 SDP or a previous reconnect's IDs
 cannot enter the new connection. The sender re-verifies the complete source and
 prefix, sends only missing sequential chunks, and waits for the same original
-session's full-file receipt. Complete device loss remains [GAP-06](remediation/GAP-06.md).
+session's full-file receipt. Complete device loss remains [GAP-06](OPEN_GAPS.md#gap-06).
 
 Cancellation and decline stop local activity immediately. If their metadata
 acknowledgement is lost, `endPending` remains visible in the session snapshot.
@@ -124,4 +124,4 @@ explicit, separately negotiated report action; recipient serving and alternate
 sources remain milestone 3 work.
 
 Final source hashes, test counts and raw-log provenance are recorded in the
-[December 2 local session acceptance](acceptance/direct-file-session-2026-12-02.json).
+December 2 local session acceptance (archived under the `docs-archive-2026-12-13` tag).

@@ -1,8 +1,7 @@
 # Current capabilities and storage
 
-This is the maintained feature boundary. The [application review](APPLICATION_REVIEW.md)
-records the earlier baseline; [remediation progress](remediation/PROGRESS.json)
-records fixes and outstanding acceptance. A locally tested path does not establish
+This is the maintained feature boundary. Work that local tests cannot close is in
+[open gaps](OPEN_GAPS.md). A locally tested path does not establish
 deployment, provider, physical-device or packaged-release signoff.
 
 Browser DM attachments default to direct device-to-device transfers in static

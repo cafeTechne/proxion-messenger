@@ -161,6 +161,6 @@ key/media backup or provider migration are separate from this local implementati
   cases pass with no required skips. Lint, localization, contrast, spacing, type,
   inline-style, JS-color, authentication provenance and static build checks pass.
   Product commit: `a30cbef96f4087cca4a83f82d731e1bc7824e28f`. Evidence and file
-  digests: [storage acceptance](acceptance/pod-storage-2026-12-01.json). Raw local
+  digests: storage acceptance (archived under the `docs-archive-2026-12-13` tag). Raw local
   logs, including the earlier fixture/layout failures, remain in
   `artifacts/pod-storage/`. No production pod was filled or modified.

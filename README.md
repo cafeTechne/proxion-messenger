@@ -28,7 +28,7 @@ browser participants. Camera and screen sharing depend on browser support.
 See [Calls](docs/CALLS.md). Conversation types have different
 storage and interoperability limits: see the [capability matrix](docs/CAPABILITIES.md).
 Deployment parity and physical iOS/macOS/provider signoff remain open; automated
-local acceptance and remaining work are recorded in the [progress ledger](docs/remediation/README.md).
+remaining work that local tests cannot close is listed in [open gaps](docs/OPEN_GAPS.md).
 
 <img src="landing/assets/screenshot-chat.png" alt="Proxion desktop: an end-to-end encrypted conversation, with rooms and contacts in the sidebar" width="800">
 
@@ -171,9 +171,11 @@ setting is in [docs/CONFIGURATION.md](docs/CONFIGURATION.md).
 
 ## Review and verification
 
-The [application review](docs/APPLICATION_REVIEW.md) is the current findings and
-prioritized work list. Historical plans and closeouts remain in Git history;
-machine-readable acceptance records remain in `docs/acceptance/`.
+Open work that needs devices, networks or a design is in [docs/OPEN_GAPS.md](docs/OPEN_GAPS.md).
+The cryptography used, and its post-quantum status, is in
+[docs/CRYPTO_INVENTORY.md](docs/CRYPTO_INVENTORY.md). The earlier application review,
+remediation ledger and acceptance records are kept under the git tag
+`docs-archive-2026-12-13`.
 
 For build/test commands see [web/README.md](web/README.md), and for translations
 see [localization guidance](web/locales/README.md). Local automated checks do not

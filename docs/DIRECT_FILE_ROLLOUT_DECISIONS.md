@@ -85,7 +85,7 @@ rather than globally disabling the new default.
 
 ## Implementation decisions, December 4, 2026
 
-Rounds 547 through 550 were consolidated into `PLAN_ROUND_552.md` and retired
+Rounds 547 through 550 were retired
 after Phases 1-3 completed locally (`proxion-shell-v406`, 4,028 passing unit
 tests, static build verifier `web/scripts/verify-web-build.mjs` wired into CI
 and Pages workflows, typed schema-v6 repair `outcome` persistence, readiness
@@ -93,7 +93,7 @@ gating on DM open, caption-preserving reselection via `dmHistoryRestoreDirectFil
 and in-place DOM attachment refresh).
 
 Large-file transfers (> 2 MiB, targeting 2 GiB in browsers and up to 2 TiB on
-disk-backed sinks) proceed in `PLAN_ROUND_553.md` under v4 `stream-*` controls
+disk-backed sinks) proceed under v4 `stream-*` controls
 (`web/direct-file-stream.js`) rather than stretching IndexedDB blob storage.
 Direct WebRTC DataChannel remains the default without mandatory relays; optional
 frame padding (`padToBytes`) obscures trailing chunk sizes on the direct path.

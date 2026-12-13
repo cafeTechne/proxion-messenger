@@ -150,6 +150,6 @@ File-route capability reads bypass the HTTP cache so a withdrawn version cannot
 silently select an obsolete route. Old stored files and prepared legacy sends
 retain their existing behavior; new prototype sends have no hidden upload fallback.
 
-The [December 2 protected-route acceptance](acceptance/direct-file-dm-2026-12-02.json)
+The December 2 protected-route acceptance (archived under the `docs-archive-2026-12-13` tag)
 records source hashes, required browser results, provider/browser variants,
 fixture diagnostics and the remaining composer boundary.

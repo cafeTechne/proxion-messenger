@@ -183,7 +183,7 @@ media-draft databases. It avoids creating absent databases and removes existing 
 first-use schema initialization can run. It preserves other applications on the
 same origin. It is
 intentional erasure, not a recovery action. Browser eviction and device loss remain
-the separate [GAP-06](remediation/GAP-06.md) design boundary.
+the separate [GAP-06](OPEN_GAPS.md#gap-06) design boundary.
 
 ## Completion state model
 
@@ -224,7 +224,7 @@ executable before running the smoke. Firefox data-only `sendrecv` SDP attributes
 are supported; audio/video media lines remain refused.
 
 Milestone 1 local verification is recorded in the
-[December 2 acceptance record](acceptance/direct-file-protocol-2026-12-02.json),
+December 2 acceptance record (archived under the `docs-archive-2026-12-13` tag),
 including source hashes, final test counts, both browser probe variants and the
 remaining application integration boundaries.
 

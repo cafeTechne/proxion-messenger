@@ -36,7 +36,7 @@ their existing gateway protocol; opening a Solid room in gateway mode does not
 join its browser group channel. Automated local WAC/ACP journeys cover three
 browser accounts, RTP audio, decoded camera/screen video, mute, late joins,
 removal and reload. Physical devices and real-network traversal remain recorded
-in [GAP-02](remediation/GAP-02.md) and [GAP-03](remediation/GAP-03.md).
+in [GAP-02](OPEN_GAPS.md#gap-02) and [GAP-03](OPEN_GAPS.md#gap-03).
 
 ## How the media flows
 

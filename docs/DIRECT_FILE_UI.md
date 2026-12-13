@@ -119,12 +119,12 @@ checks. It also verifies availability after reload with missing source bytes,
 exact reselection, real lease expiry, unchanged Accept focus and no implicit
 download. It audits pod writes, including with text archiving enabled, and checks
 that hidden controls remain absent from layout. The
-[December 2 local acceptance](acceptance/direct-file-ui-2026-12-02.json) records
+December 2 local acceptance (archived under the `docs-archive-2026-12-13` tag) records
 source hashes, completed checks, fixture repairs and remaining limits.
-The later [journal cleanup acceptance](acceptance/direct-file-journal-2026-12-03.json)
+The later journal cleanup acceptance (archived under the `docs-archive-2026-12-13` tag)
 records confirmed compaction, held-maintenance action checks and forwarding after
 both endpoints reload.
-The [source-availability acceptance](acceptance/direct-file-availability-2026-12-03.json)
+The source-availability acceptance (archived under the `docs-archive-2026-12-13` tag)
 adds exact-device capability negotiation, source repair, real report expiry and
 encrypted report retry in Chromium and Firefox.
 

@@ -167,8 +167,8 @@ An empty `version` keeps detect-only. Bump the pin deliberately, like the JSS pi
 Before native publication, the release workflow records installed Python and
 locked Rust advisory inputs with `scripts/audit_dependency_inputs.py`. Lookup
 failures and advisory records fail the job before release assets are published.
-The [current input review](remediation/RELEASE_DEPENDENCIES.json) includes unresolved
-Rust records. Resolve applicability and supported upgrades with build/installer
+The last input review (archived under the `docs-archive-2026-12-13` tag) included
+unresolved Rust records. Resolve applicability and supported upgrades with build/installer
 validation before the next native release; a browser Pages build does not clear
 this gate. Per-platform binary SBOM, updater signatures, rollback, keychain and
 physical OS permission checks are separate acceptance evidence.

@@ -429,17 +429,17 @@ indices 4 and 7, exactly the missing payload size, one offer/acceptance, one sav
 message and the original session receipt. The protected transport probe also
 reloads both endpoints and resumes retained bytes in Chromium and Firefox.
 
-The [December 2 local acceptance](acceptance/direct-file-recovery-2026-12-02.json)
+The December 2 local acceptance (archived under the `docs-archive-2026-12-13` tag)
 records source hashes, all completed checks, corrected-case replays and remaining
 milestone boundaries.
 
-The [December 3 received-progress acceptance](acceptance/direct-file-checkpoints-2026-12-03.json)
+The December 3 received-progress acceptance (archived under the `docs-archive-2026-12-13` tag)
 records the checkpoint implementation at `49631af`: 42 added tests, 3,839 passing
 frontend tests in normal and shuffled order, all 37 required browser cases with
 passing results, and final desktop/mobile-width/ACP UI plus Firefox protected
 transport evidence. It retains the original failures and their full-case replays.
 
-The [explicit resume acceptance](acceptance/direct-file-resume-2026-12-03.json)
+The explicit resume acceptance (archived under the `docs-archive-2026-12-13` tag)
 records `c49986b` and its final ownership guard `667af88`: 41 further tests and
 3,880 passing frontend tests in both orders.
 All 37 required browser cases pass through the groups and complete native replay.
@@ -447,7 +447,7 @@ Final composer variants and protected Firefox transport verify missing-tail resu
 after both endpoints reload. That checkpoint left journal compaction and
 alternative sources open.
 
-The [journal cleanup acceptance](acceptance/direct-file-journal-2026-12-03.json)
+The journal cleanup acceptance (archived under the `docs-archive-2026-12-13` tag)
 records the next substep, with 28 further tests and 3,908 passing frontend tests.
 The journal tests fill capacity, protect prepared sends and checkpoints, inject a
 later write failure to prove complete rollback, reject changed event identities
@@ -455,7 +455,7 @@ and restore older forwarding authority on demand. Signed-in UI journeys confirm
 cleanup, hold maintenance to verify action disabling, reload both endpoints and
 forward a saved voice note. Alternative sources remain the next milestone 3 task.
 
-The [source-availability acceptance](acceptance/direct-file-availability-2026-12-03.json)
+The source-availability acceptance (archived under the `docs-archive-2026-12-13` tag)
 records 29 further tests and 3,937 passing frontend tests. It covers participant
 and capability checks, monotone observations, expiry, exact pending retry,
 history-only verification, caller-view changes and concurrent report-budget
@@ -475,7 +475,7 @@ last-slot races, upgrades from schema 5, exact encrypted retry, late permission
 after Stop, corrupted prefixes, local save failure and older recovery owners
 outside the recent-card window.
 
-The [recipient recovery acceptance](acceptance/direct-file-repair-2026-12-03.json)
+The recipient recovery acceptance (archived under the `docs-archive-2026-12-13` tag)
 records 43 added tests, 3,980 passing frontend tests in both orders, all 37
 required browser cases, desktop/mobile-width/ACP UI recovery and Firefox reverse
 transport under WAC and ACP. It preserves the initial reload-wait fixture failure

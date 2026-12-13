@@ -71,4 +71,4 @@ friendship, transfer, pending-send and transcript controls have key and placehol
 coverage. The browser locale smoke exercises their language picker, reload,
 privacy confirmation and narrow layouts. They remain drafts pending native review.
 Other draft locales retain English fallback for untranslated keys. Native review
-is tracked separately in [GAP-07](../../docs/remediation/GAP-07.md).
+is tracked separately in [GAP-07](../../docs/OPEN_GAPS.md#gap-07).
