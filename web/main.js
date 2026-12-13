@@ -10,10 +10,7 @@ import {
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
          podWriteMessageJsonLd, podDeleteMessage, podWriteRoomMembers,
-         podWriteReactions, podWriteReadState,
-         podUploadFile,
-         podWriteScheduled, podDeleteScheduled,
-         podWriteWebhook, podDeleteWebhook,
+         podWriteReactions,
          podWriteContact, podReadContacts, podDeleteContact,
          podWriteInvite, podReadInvites, podDeleteInvite,
          podReadRoomIndex, _podUpdateRoomIndex, podReadRoomMeta,
@@ -2350,7 +2347,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             setMessageMap: (m) => { messageMap = m; },
             setAllMessages: (a) => { allMessages = a; },
             setCurrentRoomMembers: (c) => { currentRoomMembers = c; },
-            getAllMessages: () => allMessages,
             getPeerDidToCertId: () => peerDidToCertId, getThreadNames: () => _threadNames,
             getCertCapableContacts: () => certCapableContacts,
             getRoomInviteUrls: () => roomInviteUrls, getRoomCreatorOf: () => roomCreatorOf,
@@ -4884,6 +4880,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // chat that the gateway now refuses to send from.
                     (function() {
                         const certId = event.cert_id;
+                        // The pod copy goes too, or the next pod login restores it.
+                        if (certId) podDeleteContact(certId).catch(() => {});
                         if (certId && localDmPeers[certId]) {
                             delete localDmPeers[certId];
                             renderDmSidebar();
@@ -5235,15 +5233,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         showToast(t('webhook.createdCopySecret'));
                         if (event.secret) { showToast(t('webhook.secret', { secret: event.secret }), "info"); }
                     }
-                    podWriteWebhook(event.id, {
-                        direction: event.direction, bot_name: event.bot_name || "Bot",
-                        thread_id: activeView ? activeView.id : "", url: event.url || "",
-                        token: event.token || event.secret || "",
-                    }).catch(() => {});
                     break;
                 case "webhook_deleted":
                     showToast(t('webhook.deleted'));
-                    if (event.id) podDeleteWebhook(event.id).catch(() => {});
                     // Drop its row from the open integrations list, which
                     // otherwise kept showing the deleted webhook.
                     {
@@ -5329,17 +5321,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     break;
                 }
                 case "message_scheduled":
-                case "scheduled_created":
                     scheduledComposer.handleEvent(event);
                     showToast(t('schedule.scheduled'));
-                    if (event.id && event.thread_id) {
-                        podWriteScheduled(event.id, event.thread_id, event.send_at || '', event.content_preview || '').catch(() => {});
-                    }
                     socket?.send(JSON.stringify({ cmd: 'list_scheduled' }));
                     break;
                 case "scheduled_cancelled":
                     showToast(t('schedule.cancelled'));
-                    if (event.id) podDeleteScheduled(event.id).catch(() => {});
                     socket?.send(JSON.stringify({ cmd: 'list_scheduled' }));
                     break;
                 case "devices": {
@@ -8015,7 +8002,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             reader.onload = () => {
                 if (!current()) return;
                 const base64 = reader.result.split(',')[1];
-                const fileMsgId = crypto.randomUUID ? crypto.randomUUID() : (Date.now().toString(36));
                 const payload = {
                     filename: file.name,
                     mime_type: file.type || "application/octet-stream",
@@ -8032,9 +8018,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     return;
                 }
                 sendCmd("send_file", payload);
-                if (view.type === 'local_room') {
-                    podUploadFile(view.id, fileMsgId, file.name, file).catch(() => {});
-                }
             };
             reader.readAsDataURL(file);
         }

@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('./pod.js', () => ({ podWriteReadState: vi.fn(() => Promise.resolve()) }));
 
 import { createView, appendSidebarEmpty, mergeDmSnapshot, dropSupersededContactRows } from './view.js';
 
@@ -57,7 +56,6 @@ function make() {
     setMessageMap: (m) => { host.messageMap = m; },
     setAllMessages: (a) => { host.allMessages = a; },
     setCurrentRoomMembers: (c) => { host.currentRoomMembers = c; },
-    getAllMessages: () => host.allMessages,
     getPeerDidToCertId: () => host.peerDidToCertId, getThreadNames: () => host.threadNames,
     getRoomInviteUrls: () => host.roomInviteUrls, getRoomCreatorOf: () => host.roomCreatorOf,
     getUnreadCounts: () => host.unreadCounts, getMutedThreads: () => host.mutedThreads,
@@ -248,7 +246,6 @@ describe('opening a conversation (chat conventions)', () => {
       setMessageMap: (m) => { host.messageMap = m; },
       setAllMessages: (a) => { host.allMessages = a; },
       setCurrentRoomMembers: (c) => { host.currentRoomMembers = c; },
-      getAllMessages: () => host.allMessages,
       getPeerDidToCertId: () => host.peerDidToCertId, getThreadNames: () => host.threadNames,
       getRoomInviteUrls: () => host.roomInviteUrls, getRoomCreatorOf: () => host.roomCreatorOf,
       getUnreadCounts: () => host.unreadCounts, getMutedThreads: () => host.mutedThreads,

@@ -231,20 +231,7 @@ export function applyTransportGating(transport, doc) {
     return hidden;
 }
 
-// Desktop (gateway mode) DM threads with a browser-build WebID contact go
-// through the pod drop boxes (crossmode.js). Encrypted files and voice notes
-// have explicit per-conversation paths; edits, reactions, pins, deletion for
-// everyone, disappearing messages, and scheduling remain gated. Toggled per thread on the document root; the classes
-// are the same ones the browser build sets once (style.css), plus
-// gate-crossmode for the composer controls.
-export const CROSS_MODE_ROOT_CLASSES = ['gate-no-edit', 'gate-no-reactions', 'gate-no-pins', 'gate-no-delete', 'gate-crossmode'];
 
-export function applyCrossModeGating(on, doc) {
-    const d = doc || (typeof document !== 'undefined' ? document : undefined);
-    const root = d && d.documentElement;
-    if (!root || !root.classList) return;
-    for (const cls of CROSS_MODE_ROOT_CLASSES) root.classList.toggle(cls, !!on);
-}
 
 // Gateway commands have no destination when a desktop conversation uses the
 // pod protocol. Read this per conversation, since a gateway account can also

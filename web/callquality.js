@@ -20,7 +20,6 @@ export const SCREEN_PROFILES = Object.freeze({
     saver: { maxBitrate: 600_000, maxFramerate: 4, maxHeight: 720 },
 });
 
-export const QUALITY_CHOICES = Object.freeze(['auto', 'high', 'standard', 'saver']);
 
 // A mesh group call scales audio to many participants, but each concurrent video
 // sender uploads to every peer, so we cap how many share video AT ONCE (not how many

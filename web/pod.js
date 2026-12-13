@@ -95,17 +95,6 @@ async function podFetch(path, options = {}) {
     }
 }
 
-function _validateWebId(wid) {
-    if (typeof wid !== 'string') return false;
-    if (!wid.startsWith('https://')) return false;
-    if (/[<>"{}|\\^`\s]/.test(wid)) return false;
-    try {
-        new URL(wid);
-        return true;
-    } catch {
-        return false;
-    }
-}
 
 async function _fetchOnePodMessage(url) {
     try {
@@ -1301,171 +1290,6 @@ export function podWriteReactionAction(roomId, messageId, messageTimestamp, emoj
     return podWriteReactionActionAt(chatRootUrl(root, roomId), messageId, messageTimestamp, emoji, reactorWebId, add);
 }
 
-// --- Read State ---
-
-export async function podWriteReadState(threadId, lastMessageId) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    try {
-        await solidSession.fetch(`${root}proxion/readstate/${threadId}.jsonld`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/ld+json' },
-            body: JSON.stringify({
-                '@context': { px: 'https://proxion.dev/vocab/v1#' },
-                '@type': 'px:ReadState',
-                'px:threadId': threadId,
-                'px:lastReadMessageId': lastMessageId,
-                'px:updatedAt': new Date().toISOString(),
-            }),
-        });
-    } catch (err) {
-        console.warn('[pod] podWriteReadState failed:', err);
-    }
-}
-
-export async function podReadReadState(threadId) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return null;
-    try {
-        const res = await solidSession.fetch(
-            `${root}proxion/readstate/${threadId}.jsonld`,
-            { headers: { Accept: 'application/ld+json' } }
-        );
-        if (!res.ok) return null;
-        return res.json();
-    } catch {
-        return null;
-    }
-}
-
-// --- Voice Audio ---
-
-// These are optional copies in OUR pod, not a transfer to a room owner's pod.
-// A failed write or an account change must never yield a usable-looking URI.
-async function _uploadOwnRoomAsset(root, fileUri, blob, contentType = blob.type || 'application/octet-stream') {
-    const session = solidSession, actor = session.info.webId;
-    if (!actor) return null;
-    try {
-        const response = await session.fetch(fileUri, {
-            method: 'PUT', redirect: 'error',
-            headers: { 'Content-Type': contentType }, body: blob,
-        });
-        return response?.ok && solidSession === session && session.info.isLoggedIn
-            && session.info.webId === actor && podStorageRoot() === root ? fileUri : null;
-    } catch { return null; }
-}
-
-export async function podUploadVoiceAudio(roomId, messageId, audioBlob) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return null;
-    if (typeof roomId !== 'string' || typeof messageId !== 'string' || !SAFE_ID_RE.test(roomId) || !SAFE_ID_RE.test(messageId)) return null;
-    const fileUri = `${root}proxion/rooms/${roomId}/files/${messageId}.webm`;
-    if (!audioBlob || typeof audioBlob.arrayBuffer !== 'function') return null;
-    return _uploadOwnRoomAsset(root, fileUri, audioBlob, 'audio/webm');
-}
-
-export async function podDeleteVoiceAudio(roomId, messageId) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    if (!SAFE_ID_RE.test(roomId) || !SAFE_ID_RE.test(messageId)) return;
-    try {
-        await solidSession.fetch(
-            `${root}proxion/rooms/${roomId}/files/${messageId}.webm`,
-            { method: 'DELETE' }
-        );
-    } catch (err) {
-        console.warn('[pod] podDeleteVoiceAudio failed:', err);
-    }
-}
-
-// --- File Uploads ---
-
-export async function podUploadFile(roomId, messageId, filename, fileBlob) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return null;
-    if (typeof roomId !== 'string' || typeof messageId !== 'string' || !SAFE_ID_RE.test(roomId) || !SAFE_ID_RE.test(messageId)) return null;
-    if (typeof filename !== 'string' || !filename || !fileBlob || typeof fileBlob.arrayBuffer !== 'function') return null;
-    const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-    if (safeName === '.' || safeName === '..') return null;
-    const fileUri = `${root}proxion/rooms/${roomId}/files/${messageId}/${safeName}`;
-    return _uploadOwnRoomAsset(root, fileUri, fileBlob);
-}
-
-// --- Scheduled Messages ---
-
-export async function podWriteScheduled(id, threadId, sendAt, contentPreview) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    try {
-        await solidSession.fetch(`${root}proxion/scheduled/${id}.jsonld`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/ld+json' },
-            body: JSON.stringify({
-                '@context': { px: 'https://proxion.dev/vocab/v1#' },
-                '@type': 'px:ScheduledMessage',
-                'px:id': id,
-                'px:threadId': threadId,
-                'px:sendAt': sendAt,
-                'px:contentPreview': contentPreview,
-                'px:createdAt': new Date().toISOString(),
-            }),
-        });
-    } catch (err) {
-        console.warn('[pod] podWriteScheduled failed:', err);
-    }
-}
-
-export async function podDeleteScheduled(id) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    try {
-        await solidSession.fetch(`${root}proxion/scheduled/${id}.jsonld`, { method: 'DELETE' });
-    } catch (err) {
-        console.warn('[pod] podDeleteScheduled failed:', err);
-    }
-}
-
-// --- Webhooks ---
-
-async function _sha256Hex(str) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
-export async function podWriteWebhook(id, wh) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    try {
-        const tokenHash = wh.token ? await _sha256Hex(wh.token) : '';
-        await solidSession.fetch(`${root}proxion/webhooks/${id}.jsonld`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/ld+json' },
-            body: JSON.stringify({
-                '@context': { px: 'https://proxion.dev/vocab/v1#' },
-                '@type': 'px:Webhook',
-                'px:id': id,
-                'px:direction': wh.direction,
-                'px:botName': wh.bot_name,
-                'px:url': wh.url || null,
-                'px:tokenHash': tokenHash,
-                'px:createdAt': new Date().toISOString(),
-            }),
-        });
-    } catch (err) {
-        console.warn('[pod] podWriteWebhook failed:', err);
-    }
-}
-
-export async function podDeleteWebhook(id) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    try {
-        await solidSession.fetch(`${root}proxion/webhooks/${id}.jsonld`, { method: 'DELETE' });
-    } catch (err) {
-        console.warn('[pod] podDeleteWebhook failed:', err);
-    }
-}
-
 // --- Shared px: document writer (R62) ---
 
 // PUT a px: JSON-LD document. Centralizes the envelope every px: writer repeats
@@ -1640,13 +1464,6 @@ export async function podDeleteInvite(invitationId) {
 }
 
 // --- Room index ---
-
-export async function podWriteRoomIndex(roomIds) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    await _writeIndex(`${root}proxion/rooms/index.jsonld`, roomIds.filter(id => SAFE_ID_RE.test(id)));
-}
-
 export async function podReadRoomIndex() {
     const root = podStorageRoot();
     if (!root || !solidSession.info.isLoggedIn) return [];
@@ -1667,11 +1484,6 @@ export async function _podUpdateRoomIndex(roomId, add = true) {
 // peer's WebID. Both are valid entries.
 const _isDmThreadId = (id) => SAFE_ID_RE.test(id) || isDmPeerWebId(id);
 
-export async function podWriteDmIndex(threadIds) {
-    const root = podStorageRoot();
-    if (!root || !solidSession.info.isLoggedIn) return;
-    await _writeIndex(`${root}proxion/dm/index.jsonld`, threadIds);
-}
 
 export async function podReadDmIndex() {
     const root = podStorageRoot();

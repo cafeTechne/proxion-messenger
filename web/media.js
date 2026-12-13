@@ -9,7 +9,6 @@
 // media.state.isSharing). All cluster state lives in `state`, so the host can
 // read media.state.isSharing for the screenshare toggle.
 import { t } from './i18n.js';
-import { podUploadVoiceAudio } from './pod.js';
 
 export function captureMediaTarget({ getSocket, getActiveView, getSessionId = () => '', canSend = () => true }) {
     const active = getActiveView(), socket = getSocket(), session = getSessionId();
@@ -154,9 +153,6 @@ export function createMedia({ getSocket, getActiveView, showToast, getVoiceState
                 audio_b64: reader2.result.split(',')[1], duration_ms: durationMs,
                 message_id: voiceMsgId,
             }));
-            if (target.view.type === 'local_room') {
-                podUploadVoiceAudio(target.view.id, voiceMsgId, blob).catch(() => {});
-            }
         };
         reader2.readAsDataURL(blob);
     }

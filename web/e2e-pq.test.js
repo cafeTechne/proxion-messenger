@@ -25,7 +25,7 @@ vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 import {
     initE2E, _resetForTesting, myX25519PubB64u, myXwingPubB64u, cachePeerPub, cachePeerXwing,
     ratchetEncrypt, ratchetDecrypt, ratchetSessionQuantumSafe, peerQuantumSafeCapable, E2EDecryptError,
-    loadRatchetState, pqEnvelopeFields, pqHeaderFromEnvelope,
+    loadRatchetState, pqHeaderFromEnvelope,
 } from './e2e.js';
 
 const parties = {};
@@ -229,9 +229,8 @@ describe('post-quantum ratchet step', () => {
         expect(await steps('rae', r2)).toBe('r2');
     });
 
-    it('maps result fields to envelope fields and back', () => {
-        const fields = pqEnvelopeFields({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r' });
-        expect(fields).toEqual({ kem: 'k', pq_pub: 'p', pq_ct: 'c', pq_ref: 'r' });
+    it('maps envelope fields to result fields', () => {
+        const fields = { kem: 'k', pq_pub: 'p', pq_ct: 'c', pq_ref: 'r' };
         expect(pqHeaderFromEnvelope(fields)).toEqual({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r' });
         expect(pqHeaderFromEnvelope({ kem: 5 })).toEqual({});
     });

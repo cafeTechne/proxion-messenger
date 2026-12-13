@@ -13,7 +13,6 @@ import { accountDbName } from './auth.js';
 
 const DB_NAME = 'proxion-send-queue';
 export const SEND_QUEUE_STORE = 'frames';
-export const SEND_QUEUE_DB = DB_NAME;
 
 let _dbPromise = null;
 let _openName = null;

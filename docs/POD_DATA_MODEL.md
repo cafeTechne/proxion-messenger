@@ -54,9 +54,7 @@ Everything lives under a single container, `{pod}/proxion/`:
 │       │   └── {messageId}.jsonld px:Message
 │       ├── reactions/
 │       │   └── {messageId}.jsonld px:ReactionSet
-│       └── files/
-│           ├── {messageId}.webm   (binary voice note)
-│           └── {messageId}/{name} (binary attachment)
+│       └── files/                 (legacy plain copies; no longer written)
 ├── dm/                            (only when DM pod archive is enabled; opt-in)
 │   ├── index.jsonld               px:Index (thread ids)
 │   └── {threadId}/
@@ -76,15 +74,9 @@ Everything lives under a single container, `{pod}/proxion/`:
 ├── contacts/
 │   ├── index.jsonld               px:Index (cert ids)
 │   └── {certId}.jsonld            px:Contact
-├── invites/
-│   ├── index.jsonld               px:Index (invitation ids)
-│   └── {id}.jsonld                px:PendingInvite
-├── readstate/
-│   └── {threadId}.jsonld          px:ReadState
-├── scheduled/
-│   └── {id}.jsonld                px:ScheduledMessage
-└── webhooks/
-    └── {id}.jsonld                px:Webhook
+└── invites/
+    ├── index.jsonld               px:Index (invitation ids)
+    └── {id}.jsonld                px:PendingInvite
 ```
 
 Identifiers (`roomId`, `threadId`, `messageId`, `certId`) match
@@ -437,21 +429,6 @@ emoji (or `:custom_name:`) to the list of reactors.
 }
 ```
 
-### px:ReadState
-
-`proxion/readstate/{threadId}.jsonld`. The last message you have read in a thread,
-for cross-device read sync.
-
-```json
-{
-  "@context": { "px": "https://proxion.dev/vocab/v1#" },
-  "@type": "px:ReadState",
-  "px:threadId": "general",
-  "px:lastReadMessageId": "m-abc123",
-  "px:updatedAt": "2026-07-20T14:06:00.000Z"
-}
-```
-
 ### px:Contact
 
 `proxion/contacts/{certId}.jsonld`. Wraps the relationship certificate that
@@ -564,41 +541,6 @@ owner-only.
 }
 ```
 
-### px:ScheduledMessage
-
-`proxion/scheduled/{id}.jsonld`. A message queued for future delivery. Only a
-preview is stored, never the full pending body.
-
-```json
-{
-  "@context": { "px": "https://proxion.dev/vocab/v1#" },
-  "@type": "px:ScheduledMessage",
-  "px:id": "sched-1",
-  "px:threadId": "general",
-  "px:sendAt": "2026-07-21T09:00:00.000Z",
-  "px:contentPreview": "Reminder: standup",
-  "px:createdAt": "2026-07-20T14:00:00.000Z"
-}
-```
-
-### px:Webhook
-
-`proxion/webhooks/{id}.jsonld`. An integration endpoint. The secret is stored only
-as a SHA-256 hash (`px:tokenHash`), never in the clear.
-
-```json
-{
-  "@context": { "px": "https://proxion.dev/vocab/v1#" },
-  "@type": "px:Webhook",
-  "px:id": "wh-1",
-  "px:direction": "incoming",
-  "px:botName": "CI Bot",
-  "px:url": null,
-  "px:tokenHash": "9f86d0818...",
-  "px:createdAt": "2026-07-20T14:00:00.000Z"
-}
-```
-
 ### px:PendingInvite
 
 `proxion/invites/{id}.jsonld`. An invitation you have received but not yet
@@ -624,20 +566,15 @@ enumerable both by the container itself and by a companion index.
 
 ## Binary resources
 
-The optional own-pod copies of gateway attachments and voice notes use ordinary
-files with their real content types. These legacy copy helpers are separate from
-delivery through the gateway:
-
-- Voice notes: `proxion/rooms/{roomId}/files/{messageId}.webm` (`audio/webm`)
-- File attachments: `proxion/rooms/{roomId}/files/{messageId}/{filename}`
-- Avatar: `proxion/profile/avatar.png`
-
-Attachment copy helpers return a URI only after a successful HTTP write in the
-same authenticated account and pod root. Rejected writes, redirects, and account
-changes return null. This acknowledgement does not verify readback or grant room
-participants access. The helpers neither upload into another owner's room nor
-provide browser/desktop pod-room transfers. Shared pod rooms use the separate
+The avatar is an ordinary file with its real content type:
+`proxion/profile/avatar.png`. Shared pod rooms carry attachments through the
 chunked protocol described below.
+
+Earlier versions also copied each voice note and attachment sent in a gateway
+room to the owner's pod as a plain file (`files/{messageId}.webm` and
+`files/{messageId}/{filename}` under the room). Proxion no longer writes these
+copies. Settings → Pod & sync → Stored room files lists any that remain so they
+can be deleted.
 
 ## Access control
 

@@ -22,7 +22,7 @@ function fixture() {
         secondary: { mustSeal: () => false, sealFile: vi.fn() }, inlineFileLimit: () => 2 * 1024 * 1024,
         ROOM_FILE_MB: 2, FILE_TAG_BYTES: 16, fileTransfer: { sendFileChunked: vi.fn() },
         WebSocket: { OPEN: 1 }, SEALED_FILE_NAME: 'sealed', SEALED_FILE_MIME: 'application/octet-stream',
-        _u8ToB64: () => 'QUJD', sendCmd: vi.fn(), podUploadFile: vi.fn(async () => null),
+        _u8ToB64: () => 'QUJD', sendCmd: vi.fn(),
         attachmentBlockReason: () => null, confirmAttachment: vi.fn(async () => ({ ok: true })),
         crypto: { randomUUID: () => 'message-1' },
         FileReader: class { readAsDataURL() { readers.push(this); } },
@@ -50,10 +50,9 @@ describe('attachment destination across asynchronous preparation', () => {
         expect(h.deps._nativeMedia.sender.retry).not.toHaveBeenCalled(); expect(h.deps.sendCmd).not.toHaveBeenCalled();
         expect(h.deps.showToast).toHaveBeenCalledWith('media.conversationChanged', 'error');
     });
-    it('sends and archives to the confirmed room', async () => {
+    it('sends to the confirmed room', async () => {
         const h = fixture(); await h.app.sendAttachmentFile(h.file); h.finishRead();
         expect(h.deps.sendCmd).toHaveBeenCalledWith('send_file', expect.objectContaining({ room_id: 'first', data_b64: 'QUJD' }));
-        expect(h.deps.podUploadFile).toHaveBeenCalledWith('first', 'message-1', 'photo.png', h.file);
     });
     it.each(['view', 'mutated view', 'session', 'socket'])('cancels an inline file after a changed %s', async change => {
         const h = fixture(); await h.app.sendAttachmentFile(h.file);
@@ -62,7 +61,7 @@ describe('attachment destination across asynchronous preparation', () => {
         if (change === 'session') h.changeSession();
         if (change === 'socket') h.app.setSocket({ readyState: 1 });
         h.finishRead();
-        expect(h.deps.sendCmd).not.toHaveBeenCalled(); expect(h.deps.podUploadFile).not.toHaveBeenCalled();
+        expect(h.deps.sendCmd).not.toHaveBeenCalled();
         expect(h.deps.showToast).toHaveBeenCalledWith('media.conversationChanged', 'error');
     });
     it('keeps the target selected before the confirmation dialog', async () => {

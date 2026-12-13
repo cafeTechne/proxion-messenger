@@ -68,7 +68,6 @@ import {
     loadRatchetState,
     saveRatchetState,
     advanceChain,
-    deriveRootAndChain,
     kdfRk,
     safetyNumber,
     hkdf,
@@ -113,14 +112,6 @@ describe('crypto primitives', () => {
         expect(Array.from(msgKey)).not.toEqual(Array.from(nextKey));
         expect(Array.from(msgKey)).not.toEqual(Array.from(key));
         expect(Array.from(nextKey)).not.toEqual(Array.from(key));
-    });
-
-    it('deriveRootAndChain is deterministic', async () => {
-        const dh = crypto.getRandomValues(new Uint8Array(32));
-        const { rootKey: r1, chainKey: c1 } = await deriveRootAndChain(dh);
-        const { rootKey: r2, chainKey: c2 } = await deriveRootAndChain(dh);
-        expect(Array.from(r1)).toEqual(Array.from(r2));
-        expect(Array.from(c1)).toEqual(Array.from(c2));
     });
 
     it('kdfRk is deterministic and produces 64 bytes split as 32+32', async () => {

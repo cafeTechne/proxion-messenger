@@ -50,7 +50,7 @@ export function createScheduledComposer({
             // The caller renders the gateway's error; the draft remains intact.
             return true;
         }
-        if (!['message_scheduled', 'scheduled_created'].includes(event.type)) return false;
+        if (event.type !== 'message_scheduled') return false;
         if (event.thread_id !== pending.thread_id || event.send_at !== pending.send_at) return false;
         const current = finish();
         if (getThreadId() === current.thread_id && getDraft() === current.draft) clearDraft();

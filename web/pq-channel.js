@@ -17,7 +17,6 @@
 // only after the handshake; `bufferedAmount` includes frames still being sealed.
 import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
 
-export const PQ_CHANNEL_VERSION = 1;
 export const PQ_PROTOCOL_SUFFIX = '+pq1';
 const MAGIC = { pk: 0x50585131, ct: 0x50585132, frame: 0x50584531 }; // PXQ1 PXQ2 PXE1
 const MAX_RAW_MESSAGE = 256 * 1024 + 64;

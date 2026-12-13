@@ -311,12 +311,6 @@ export async function advanceChain(chainKeyBytes) {
     return { msgKey, nextKey };
 }
 
-// Derive root key + initial chain key from raw DH output bytes (Phase 1 utility).
-export async function deriveRootAndChain(dhBits) {
-    const out = await hkdf(dhBits, 'proxion-dm-v1', 'root', 512);
-    return { rootKey: out.slice(0, 32), chainKey: out.slice(32) };
-}
-
 // ── Phase 2: DH ratchet key derivation ───────────────────────────────────────
 //
 // KDF_RK(rootKey, dhBits) → { newRootKey, chainKey }
@@ -967,14 +961,6 @@ async function _newPqSelf() {
     const seed = crypto.getRandomValues(new Uint8Array(XWING.seed));
     const pub = xwingKeyPair(seed).publicKey;
     return { id: await _pqId(pub), seed: b64uEnc(seed), pub: b64uEnc(pub) };
-}
-/** The post-quantum header fields of an encrypt result, as envelope fields. */
-export function pqEnvelopeFields(result) {
-    return {
-        ...(result?.kem ? { kem: result.kem } : {}),
-        ...(result?.pqPub ? { pq_pub: result.pqPub } : {}),
-        ...(result?.pqCt ? { pq_ct: result.pqCt, pq_ref: result.pqRef } : {}),
-    };
 }
 /** Decrypt options from an envelope's post-quantum header fields. */
 export function pqHeaderFromEnvelope(env) {

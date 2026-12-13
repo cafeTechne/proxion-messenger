@@ -64,6 +64,24 @@ class TestRestoreContactsOwnershipValidation:
             assert any(r.get("certificate_id") == "cert-001" for r in saved)
 
     @pytest.mark.asyncio
+    async def test_removed_contact_is_not_restored(self, tmp_path):
+        """An old pod copy of a removed contact's cert must not re-arm it."""
+        from proxion_messenger_core.didkey import pub_key_to_did
+        gw = _make_gateway(tmp_path)
+        gw._pod_client = lambda: object()
+        peer_priv = Ed25519PrivateKey.generate()
+        peer_raw = peer_priv.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+        ws = _owner_ws(gw)
+        cert = self._signed_cert_dict(gw.agent.identity_key, peer_raw.hex(), cert_id="cert-gone")
+        await gw._handle_restore_contacts(ws, {"certs": [cert]})
+        assert "cert-gone" in gw.dm_clients
+        gw.dm_clients.pop("cert-gone")
+        gw._revoke_contact_state("cert-gone", pub_key_to_did(peer_raw))
+        await gw._handle_restore_contacts(ws, {"certs": [cert]})
+        assert "cert-gone" not in gw.dm_clients
+        assert gw._store.relationship_is_revoked("cert-gone")
+
+    @pytest.mark.asyncio
     async def test_cert_with_owner_as_subject_mutually_signed_is_accepted(self, tmp_path):
         """Owner-as-subject is accepted only when the cert carries the owner's own
         durable subject consent signature (R113)."""

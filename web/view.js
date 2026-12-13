@@ -10,7 +10,6 @@
 // cursor lives in rendering.js); all other cross-module calls are injected.
 
 import { escHtml } from './util.js';
-import { podWriteReadState } from './pod.js';
 
 import { t, bidiIsolate } from './i18n.js';
 import { showFeedNotice } from './states.js';
@@ -109,7 +108,7 @@ export function dropSupersededContactRows(peers, contacts) {
 
 export function createView({
     getSocket,
-    setActiveView, setMessageMap, setAllMessages, setCurrentRoomMembers, getAllMessages,
+    setActiveView, setMessageMap, setAllMessages, setCurrentRoomMembers,
     getPeerDidToCertId, getThreadNames, getRoomInviteUrls, getRoomCreatorOf,
     getCertCapableContacts,
     getUnreadCounts, getMutedThreads,
@@ -260,9 +259,6 @@ export function createView({
                 socket.send(JSON.stringify({cmd: "get_peer_device_keys", peer_webid: peerWebid}));
             }
         }
-        // Pod: persist read state
-        const _lastMsgForRead = getAllMessages().filter(m => m.thread_id === id).at(-1);
-        if (_lastMsgForRead) podWriteReadState(id, _lastMsgForRead.message_id).catch(() => {});
         if (window.innerWidth <= 768) closeSidebar();
     }
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DIRECT_FILE_BYTES } from './direct-file-protocol.js';
 import { DIRECT_STREAM_MAX_BYTES } from './direct-file-stream.js';
 import {
-    evaluateAttachmentRoute, classifyDeliveryCustody, NATIVE_CHUNK_MAX_BYTES,
+    evaluateAttachmentRoute, NATIVE_CHUNK_MAX_BYTES,
 } from './native-direct-file-policy.js';
 
 describe('native-direct-file-policy: mode boundaries, prepared jobs, and custody rules', () => {
@@ -59,32 +59,5 @@ describe('native-direct-file-policy: mode boundaries, prepared jobs, and custody
             mode: 'cross-mode-dm', size: DIRECT_STREAM_MAX_BYTES,
             peerDirectVersion: 1, peerStreamVersion: 1, nativeStreamBridgeReady: true,
         })).toMatchObject({ allowed: true, protocol: 'direct-native-stream', fallbackToPod: false });
-    });
-
-    it('never relabels gateway custody or single-member room receipts as recipient delivery', () => {
-        expect(classifyDeliveryCustody({
-            mode: 'native-dm', gatewayCommitted: true, recipientReceiptVerified: false,
-        })).toEqual({
-            state: 'gateway_custody',
-            recipientDelivered: false,
-            verifiedDeviceCount: 0,
-        });
-
-        expect(classifyDeliveryCustody({
-            mode: 'native-dm', gatewayCommitted: true, recipientReceiptVerified: true,
-        })).toEqual({
-            state: 'recipient_verified',
-            recipientDelivered: true,
-            verifiedDeviceCount: 1,
-        });
-
-        expect(classifyDeliveryCustody({
-            mode: 'browser-room',
-            roomDeliveredDevices: ['https://pod.example/bob/profile/card#me#did:key:z6MkBob'],
-        })).toEqual({
-            state: 'room_device_verified',
-            recipientDelivered: false,
-            verifiedDeviceCount: 1,
-        });
     });
 });

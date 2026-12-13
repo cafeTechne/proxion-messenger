@@ -2412,6 +2412,12 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 peer_did = None
                 if peer_pub_hex:
                     peer_did = pub_key_to_did(bytes.fromhex(peer_pub_hex))
+                # A removed contact stays removed: an old pod copy of its cert
+                # must not re-arm it. Re-adding clears the peer revocation.
+                if (peer_did and peer_did in self._revoked_dids) or (
+                        self._store and self._store.relationship_is_revoked(cert_id)):
+                    logger.info("restore_contacts: skipped revoked cert %s", cert_id)
+                    continue
                 if self._store:
                     self._store.save_relationship(cert_dict, peer_did=peer_did)
                     asyncio.create_task(self._sync_cert_to_pod(cert_dict))

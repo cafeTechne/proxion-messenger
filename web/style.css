@@ -913,7 +913,7 @@ main { background: var(--surface-0); }
 .gate-no-polls #poll-btn,
 .gate-no-room-voice #join-voice-btn { display: none !important; }
 /* A desktop DM with a browser-build contact is text only (transport.js
-   applyCrossModeGating). */
+   applyConversationFeatureGating). */
 .gate-crossmode #schedule-btn,
 .gate-crossmode #room-opt-disappear { display: none !important; }
 .gate-pod-room #schedule-btn,

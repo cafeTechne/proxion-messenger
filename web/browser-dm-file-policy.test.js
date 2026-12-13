@@ -136,7 +136,6 @@ describe('independent Solid room direct-transfer composer policy (R562-02)', () 
                 SEALED_FILE_MIME,
                 _u8ToB64: () => 'QUJD',
                 sendCmd: vi.fn(),
-                podUploadFile: vi.fn(async () => null),
                 crypto: { randomUUID: () => 'm-1' },
                 FileReader: class { readAsDataURL() {} },
             };

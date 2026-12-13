@@ -300,9 +300,6 @@ the AES-GCM tag of that message verifies.
 
 The plaintext is the UTF-8 encoding of the message text.
 
-`e2e.js` also exports `deriveRootAndChain` (HKDF with salt `proxion-dm-v1`, info
-`root`). It is a legacy utility and is not used by the ratchet.
-
 ### 6.2 State
 
 Per peer id (`e2e.js`, comment above `_encState`):

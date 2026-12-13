@@ -29,12 +29,6 @@ import {
     podWriteMessageJsonLd,
     podWriteRoomMembers,
     podWriteReactions,
-    podWriteReadState,
-    podReadReadState,
-    podWriteScheduled,
-    podDeleteScheduled,
-    podWriteWebhook,
-    podDeleteWebhook,
     ensureProxionContainer,
 } from './pod.js';
 
@@ -159,47 +153,6 @@ describe('podWriteReactions', () => {
         const messageId = uid('msg');
         const reactions = { '👍': ['https://example.com/profile#me'] };
         await expect(podWriteReactions(roomId, messageId, reactions)).resolves.not.toThrow();
-    });
-});
-
-// ── podWriteReadState / podReadReadState ──────────────────────────────────────
-
-describe('podWriteReadState + podReadReadState', () => {
-    liveIt('round-trips read state', async () => {
-        const threadId = uid('thread');
-        const lastId = uid('msg');
-        await podWriteReadState(threadId, lastId);
-        const state = await podReadReadState(threadId);
-        expect(state).not.toBeNull();
-        expect(state['px:threadId']).toBe(threadId);
-        expect(state['px:lastReadMessageId']).toBe(lastId);
-    });
-
-    liveIt('returns null for unknown thread', async () => {
-        const result = await podReadReadState('nonexistent-thread-zzzz');
-        expect(result).toBeNull();
-    });
-});
-
-// ── podWriteScheduled / podDeleteScheduled ────────────────────────────────────
-
-describe('podWriteScheduled + podDeleteScheduled', () => {
-    liveIt('writes and then deletes a scheduled message', async () => {
-        const id = uid('sched');
-        const threadId = uid('thread');
-        await podWriteScheduled(id, threadId, new Date().toISOString(), 'preview text');
-        await expect(podDeleteScheduled(id)).resolves.not.toThrow();
-    });
-});
-
-// ── podWriteWebhook / podDeleteWebhook ────────────────────────────────────────
-
-describe('podWriteWebhook + podDeleteWebhook', () => {
-    liveIt('writes and then deletes a webhook', async () => {
-        const id = uid('wh');
-        const wh = { direction: 'incoming', bot_name: 'TestBot', token: 'tok-abc' };
-        await podWriteWebhook(id, wh);
-        await expect(podDeleteWebhook(id)).resolves.not.toThrow();
     });
 });
 
