@@ -1,11 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
-
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-const start = source.indexOf('case "contact_removed_by_peer":');
-const end = source.indexOf('case "relationship_established":', start);
-if (start < 0 || end < 0) throw Error('Contact-removed dispatch case missing');
-const dispatchCase = source.slice(start, end);
+import { createContactEvents } from './events-contacts.js';
 
 function fixture() {
     const dependencies = {
@@ -15,10 +9,8 @@ function fixture() {
         dmHistoryDeleteThread: vi.fn(), peerDidToCertId: null, showToast: vi.fn(),
         podDeleteContact: vi.fn(async () => {}),
     };
-    const app = new Function(...Object.keys(dependencies), `return {
-        dispatch(event) { switch (event.type) { ${dispatchCase} } },
-    };`)(...Object.values(dependencies));
-    return { app, dependencies };
+    const handle = createContactEvents(dependencies);
+    return { app: { dispatch: handle }, dependencies };
 }
 
 it.each(['contact_revoked', 'contact_removed_by_peer'])(

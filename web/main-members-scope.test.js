@@ -1,11 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { createRoomEvents } from './events-rooms.js';
 
-const source = readFileSync(new URL('./main.js', import.meta.url), 'utf8');
-const start = source.indexOf('case "room_members": {');
-const end = source.indexOf('case "member_kicked":', start);
-if (start < 0 || end < 0) throw Error('Room-members dispatch case missing');
-const dispatchCase = source.slice(start, end);
 const roster = [{ webid: 'https://alice.example/#me', display_name: 'Alice' }];
 const replacement = [{ webid: 'https://bob.example/#me', display_name: 'Bob' }];
 
@@ -20,10 +15,9 @@ function fixture(view = { type: 'local_room', id: 'room-a' }, loggedIn = false) 
         signRoomDescriptor: vi.fn(async descriptor => ({ ...descriptor, signed: true })),
         podWriteRoomDescriptor: vi.fn(async () => true), _referenceScope: () => scope,
     };
-    const app = new Function(...Object.keys(dependencies), `return {
-        dispatch(event) { switch (event.type) { ${dispatchCase} } },
-        members() { return currentRoomMembers; }
-    };`)(...Object.values(dependencies));
+    vi.stubGlobal('document', dependencies.document);
+    const handle = createRoomEvents(dependencies);
+    const app = { dispatch: handle, members: () => dependencies.currentRoomMembers };
     return { app, dependencies, switchAccount() { scope = 'bob'; } };
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));

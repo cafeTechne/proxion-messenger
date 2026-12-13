@@ -183,6 +183,10 @@ import { createFriendIo, friendshipState } from './friendio.js';
 import { createWebFriends } from './webfriends.js';
 import { createBrowserFriendsUi } from './browser-friends-ui.js';
 import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFriendDrop } from './pod.js';
+import { createCallFileEvents } from './events-calls-files.js';
+import { createRoomEvents } from './events-rooms.js';
+import { createContactEvents } from './events-contacts.js';
+import { createAccountEvents } from './events-account.js';
 
         // A public gateway's one-time claim link (#claim=CODE) leaves the address
         // bar before anything else runs; ownerclaim.js presents it after sign-in.
@@ -3671,6 +3675,239 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
             for (const m of msgs) if (m && m.message_id) _confirmDmSend(m.message_id, { kind: 'history', from: m.from_webid });
         }
 
+        function _callFileEvents(event) {
+            _callFileEvents.handle ??= createCallFileEvents({
+                get dmFallbackName() { return dmFallbackName; },
+                get fileTransfer() { return fileTransfer; },
+                get handlePeerDiscovered() { return handlePeerDiscovered; },
+                get resolvePeerName() { return resolvePeerName; },
+                get showOsNotification() { return showOsNotification; },
+                get t() { return t; },
+                get transport() { return transport; },
+                get voice() { return voice; },
+            });
+            return _callFileEvents.handle(event);
+        }
+
+        function _roomEvents(event) {
+            _roomEvents.handle ??= createRoomEvents({
+                get _appendSystemMsg() { return _appendSystemMsg; },
+                get _applyThreadCatchUp() { return _applyThreadCatchUp; },
+                get _clearJoinPendingBanner() { return _clearJoinPendingBanner; },
+                get _confirmFromHistory() { return _confirmFromHistory; },
+                get _local_rooms() { return _local_rooms; },
+                get _moderationNote() { return _moderationNote; },
+                get _nativeRoomE2e() { return _nativeRoomE2e; },
+                get _newThreadEmptyState() { return _newThreadEmptyState; },
+                get _podUpdateRoomIndex() { return _podUpdateRoomIndex; },
+                get _referenceScope() { return _referenceScope; },
+                get _refreshSeenBy() { return _refreshSeenBy; },
+                get _restoreJoinedRoom() { return _restoreJoinedRoom; },
+                get _roomCodes() { return _roomCodes; },
+                get _showJoinPendingBanner() { return _showJoinPendingBanner; },
+                get _showPodRoom() { return _showPodRoom; },
+                get _showThreadClosed() { return _showThreadClosed; },
+                get _syncDisappearOption() { return _syncDisappearOption; },
+                get _trackRoomSync() { return _trackRoomSync; },
+                get _updateHeaderSubtitle() { return _updateHeaderSubtitle; },
+                get addRoomToSidebar() { return addRoomToSidebar; },
+                get applyRenewedInvite() { return applyRenewedInvite; },
+                get buildRoomDescriptor() { return buildRoomDescriptor; },
+                get clearButtonBusy() { return clearButtonBusy; },
+                get escHtml() { return escHtml; },
+                get gatewayUrl() { return gatewayUrl; },
+                get getLocale() { return getLocale; },
+                get inlineNotice() { return inlineNotice; },
+                get isButtonBusy() { return isButtonBusy; },
+                get isLoopbackUrl() { return isLoopbackUrl; },
+                get obGoto() { return obGoto; },
+                get podReadRoomDescriptor() { return podReadRoomDescriptor; },
+                get podSetContainerAcl() { return podSetContainerAcl; },
+                get podWriteRoomDescriptor() { return podWriteRoomDescriptor; },
+                get podWriteRoomMembers() { return podWriteRoomMembers; },
+                get populateSidebar() { return populateSidebar; },
+                get renameRoomInSidebar() { return renameRoomInSidebar; },
+                get renderMembersPanel() { return renderMembersPanel; },
+                get renderMessages() { return renderMessages; },
+                get requestRoomMembers() { return requestRoomMembers; },
+                get resolvePeerName() { return resolvePeerName; },
+                get roomAdminOf() { return roomAdminOf; },
+                get roomCreatorOf() { return roomCreatorOf; },
+                get roomEmoji() { return roomEmoji; },
+                get roomTopics() { return roomTopics; },
+                get showConfirm() { return showConfirm; },
+                get showRoomMembers() { return showRoomMembers; },
+                get showToast() { return showToast; },
+                get signRoomDescriptor() { return signRoomDescriptor; },
+                get solidSession() { return solidSession; },
+                get t() { return t; },
+                get transport() { return transport; },
+                get updateDisappearBanner() { return updateDisappearBanner; },
+                get updatePageTitle() { return updatePageTitle; },
+                get withMembers() { return withMembers; },
+                get _membersRoomId() { return _membersRoomId; },
+                set _membersRoomId(v) { _membersRoomId = v; },
+                get _pendingNativeRoomHistory() { return _pendingNativeRoomHistory; },
+                set _pendingNativeRoomHistory(v) { _pendingNativeRoomHistory = v; },
+                get activeView() { return activeView; },
+                set activeView(v) { activeView = v; },
+                get allMessages() { return allMessages; },
+                set allMessages(v) { allMessages = v; },
+                get crossRooms() { return crossRooms; },
+                set crossRooms(v) { crossRooms = v; },
+                get currentRoomMembers() { return currentRoomMembers; },
+                set currentRoomMembers(v) { currentRoomMembers = v; },
+                get messageMap() { return messageMap; },
+                set messageMap(v) { messageMap = v; },
+                get selfWebId() { return selfWebId; },
+                set selfWebId(v) { selfWebId = v; },
+                get socket() { return socket; },
+                set socket(v) { socket = v; },
+            });
+            return _roomEvents.handle(event);
+        }
+
+        function _contactEvents(event) {
+            _contactEvents.handle ??= createContactEvents({
+                get _clearUnread() { return _clearUnread; },
+                get _mergeContactsIntoDms() { return _mergeContactsIntoDms; },
+                get _showNatWarning() { return _showNatWarning; },
+                get _showThreadClosed() { return _showThreadClosed; },
+                get blocks() { return blocks; },
+                get cachePeerPub() { return cachePeerPub; },
+                get catchUpUnread() { return catchUpUnread; },
+                get contactEntry() { return contactEntry; },
+                get dmFallbackName() { return dmFallbackName; },
+                get dmHistoryDeleteThread() { return dmHistoryDeleteThread; },
+                get dmThreadIdForPeer() { return dmThreadIdForPeer; },
+                get gatewayChanges() { return gatewayChanges; },
+                get gatewayUrl() { return gatewayUrl; },
+                get hasSentRequest() { return hasSentRequest; },
+                get localDmPeers() { return localDmPeers; },
+                get markAcceptancePending() { return markAcceptancePending; },
+                get markSentDelivered() { return markSentDelivered; },
+                get openContactThread() { return openContactThread; },
+                get openLocalDmThread() { return openLocalDmThread; },
+                get peerDidToCertId() { return peerDidToCertId; },
+                get podDeleteContact() { return podDeleteContact; },
+                get podDeleteInvite() { return podDeleteInvite; },
+                get podSetContainerAcl() { return podSetContainerAcl; },
+                get podWriteContact() { return podWriteContact; },
+                get podWriteInvite() { return podWriteInvite; },
+                get refreshFriendRequestsBadge() { return refreshFriendRequestsBadge; },
+                get removeSentRequest() { return removeSentRequest; },
+                get renderContacts() { return renderContacts; },
+                get renderDmSidebar() { return renderDmSidebar; },
+                get renderPendingInvite() { return renderPendingInvite; },
+                get renderSentRequest() { return renderSentRequest; },
+                get resolvePeerName() { return resolvePeerName; },
+                get setSentRequests() { return setSentRequests; },
+                get showToast() { return showToast; },
+                get solidSession() { return solidSession; },
+                get t() { return t; },
+                get tn() { return tn; },
+                get unreadCounts() { return unreadCounts; },
+                get updateMyAddressBar() { return updateMyAddressBar; },
+                get updatePageTitle() { return updatePageTitle; },
+                get updateSidebarBadge() { return updateSidebarBadge; },
+                get _gatewayPendingInvites() { return _gatewayPendingInvites; },
+                set _gatewayPendingInvites(v) { _gatewayPendingInvites = v; },
+                get activeView() { return activeView; },
+                set activeView(v) { activeView = v; },
+                get selfWebId() { return selfWebId; },
+                set selfWebId(v) { selfWebId = v; },
+                get socket() { return socket; },
+                set socket(v) { socket = v; },
+            });
+            return _contactEvents.handle(event);
+        }
+
+        function _accountEvents(event) {
+            _accountEvents.handle ??= createAccountEvents({
+                get _dmOutbox() { return _dmOutbox; },
+                get _gatewayReceives() { return _gatewayReceives; },
+                get _nativeEdits() { return _nativeEdits; },
+                get _nativeMedia() { return _nativeMedia; },
+                get _nativeRefs() { return _nativeRefs; },
+                get _pendingSendsUi() { return _pendingSendsUi; },
+                get _publishDeviceXwing() { return _publishDeviceXwing; },
+                get _respondToAuthChallenge() { return _respondToAuthChallenge; },
+                get _syncNativeDirect() { return _syncNativeDirect; },
+                get _updateSettingsPodDot() { return _updateSettingsPodDot; },
+                get accountSync() { return accountSync; },
+                get accountTransfer() { return accountTransfer; },
+                get blocks() { return blocks; },
+                get clearButtonBusy() { return clearButtonBusy; },
+                get escHtml() { return escHtml; },
+                get flushPending() { return flushPending; },
+                get formatTimestamp() { return formatTimestamp; },
+                get gatewayUrl() { return gatewayUrl; },
+                get getLocale() { return getLocale; },
+                get inlineNotice() { return inlineNotice; },
+                get invite() { return invite; },
+                get obGoto() { return obGoto; },
+                get obReopenStep() { return obReopenStep; },
+                get onPodLoggedIn() { return onPodLoggedIn; },
+                get ownerClaim() { return ownerClaim; },
+                get push() { return push; },
+                get restorePersisted() { return restorePersisted; },
+                get scheduledComposer() { return scheduledComposer; },
+                get sendStatus() { return sendStatus; },
+                get setButtonBusy() { return setButtonBusy; },
+                get setGatewayStun() { return setGatewayStun; },
+                get setPodBanner() { return setPodBanner; },
+                get showConfirm() { return showConfirm; },
+                get showOnboarding() { return showOnboarding; },
+                get showToast() { return showToast; },
+                get solidChat() { return solidChat; },
+                get solidSession() { return solidSession; },
+                get subscribeWebhook() { return subscribeWebhook; },
+                get t() { return t; },
+                get tn() { return tn; },
+                get transport() { return transport; },
+                get updateMyAddressBar() { return updateMyAddressBar; },
+                get updatePushStatus() { return updatePushStatus; },
+                get voice() { return voice; },
+                get _accountDeleteWaiter() { return _accountDeleteWaiter; },
+                set _accountDeleteWaiter(v) { _accountDeleteWaiter = v; },
+                get _browserDirectControls() { return _browserDirectControls; },
+                set _browserDirectControls(v) { _browserDirectControls = v; },
+                get _browserDirectFiles() { return _browserDirectFiles; },
+                set _browserDirectFiles(v) { _browserDirectFiles = v; },
+                get _dmCommitV() { return _dmCommitV; },
+                set _dmCommitV(v) { _dmCommitV = v; },
+                get _gatewayInboxGranted() { return _gatewayInboxGranted; },
+                set _gatewayInboxGranted(v) { _gatewayInboxGranted = v; },
+                get _inboxWebhookSubscribed() { return _inboxWebhookSubscribed; },
+                set _inboxWebhookSubscribed(v) { _inboxWebhookSubscribed = v; },
+                get _inboxWebhookUrl() { return _inboxWebhookUrl; },
+                set _inboxWebhookUrl(v) { _inboxWebhookUrl = v; },
+                get _nativeDirectAccount() { return _nativeDirectAccount; },
+                set _nativeDirectAccount(v) { _nativeDirectAccount = v; },
+                get _podDisconnectWaiter() { return _podDisconnectWaiter; },
+                set _podDisconnectWaiter(v) { _podDisconnectWaiter = v; },
+                get _pqDmFields() { return _pqDmFields; },
+                set _pqDmFields(v) { _pqDmFields = v; },
+                get activeView() { return activeView; },
+                set activeView(v) { activeView = v; },
+                get crossMode() { return crossMode; },
+                set crossMode(v) { crossMode = v; },
+                get desktopNotifEnabled() { return desktopNotifEnabled; },
+                set desktopNotifEnabled(v) { desktopNotifEnabled = v; },
+                get selfPubHex() { return selfPubHex; },
+                set selfPubHex(v) { selfPubHex = v; },
+                get selfWebId() { return selfWebId; },
+                set selfWebId(v) { selfWebId = v; },
+                get socket() { return socket; },
+                set socket(v) { socket = v; },
+                get turnSecret() { return turnSecret; },
+                set turnSecret(v) { turnSecret = v; },
+                get turnUrl() { return turnUrl; },
+                set turnUrl(v) { turnUrl = v; },
+            });
+            return _accountEvents.handle(event);
+        }
+
         function handleEvent(event) {
             // Multi-device pairing events are handled by the pairing module.
             if ((typeof event.type === "string" && event.type.indexOf("pairing_") === 0)
@@ -3678,6 +3915,10 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 pairing.handleEvent(event);
                 return;
             }
+            if (_callFileEvents(event) !== false) return;
+            if (_roomEvents(event) !== false) return;
+            if (_contactEvents(event) !== false) return;
+            if (_accountEvents(event) !== false) return;
             switch (event.type) {
                 case "message": {
                     // Web build: our own DM came back from the pod drop. It carries
@@ -3895,140 +4136,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "link_preview":
                     renderLinkPreview(event);
                     break;
-                case "identity":
-                    // pub_hex is the gateway's signing key (for pod crypto) — not the user's DID
-                    selfPubHex = event.pub_hex || null;
-                    turnUrl = event.turn_url;
-                    turnSecret = event.turn_secret;
-                    // selfWebId stays as clientDid (set at startup); no re-registration needed
-                    break;
-                case "auth_challenge":
-                    _respondToAuthChallenge(event.nonce).catch(() => {});
-                    break;
-                case "auth_failed":
-                    console.warn('[Proxion] Auth failed:', event.reason);
-                    break;
-                case "registered":
-                    _dmCommitV = event.dm_commit_v === 1 ? 1 : 0;
-                    _pqDmFields = event.pq_dm_fields === 1;
-                    _nativeDirectAccount = event.native_direct_v === 1 && typeof event.native_direct_account === 'string' ? event.native_direct_account : null;
-                    _syncNativeDirect();
-                    // The gateway's own STUN responder, if it runs one (calls and direct files).
-                    fetch(gatewayUrl('/turn-credentials')).then(r => r.json()).then(body => setGatewayStun(body?.stun_urls)).catch(() => {});
-                    _nativeMedia.start(event.native_media_v, event.native_chunks_v, event.native_decline_v);
-                    queueMicrotask(() => { if (document.getElementById('settings-modal')?.style.display === 'flex') _pendingSendsUi.refresh(); });
-                    _nativeEdits.start(event.native_edit_v);
-                    _nativeRefs.start(event.native_ref_v, event.native_action_v);
-                    _dmOutbox.start();
-                    _browserDirectControls?.start().catch(() => {});
-                    _browserDirectFiles?.start().catch(() => {});
-                    if (transport.mode !== 'web') _gatewayReceives.start();
-                    if (event.turn) voice.state._turnIceServer = event.turn;
-                    accountSync.setAccount(event.webid);
-                    _publishDeviceXwing(event.webid).catch(() => {});
-                    // R85 Track 1: cache the gateway's cert for our signing key so calls
-                    // can prove this browser speaks for our gateway identity (the id a
-                    // federated contact knows us by). Refreshed on every register;
-                    // only the gateway owner's account gets one, so a did:key register
-                    // without one drops a stale copy (a pod WebID register never carries it).
-                    try {
-                        if (event.gateway_delegation_cert) localStorage.setItem("proxion_gateway_delegation_cert", JSON.stringify(event.gateway_delegation_cert));
-                        else if (String(event.webid || '').startsWith('did:key:')) localStorage.removeItem("proxion_gateway_delegation_cert");
-                    } catch (_) {}
-                    ownerClaim.onRegistered(event);
-                    // Auth is complete — now safe to send all init commands that
-                    // require an authenticated socket (they were withheld from onopen).
-                    (function _postAuthInit() {
-                        if (!socket || socket.readyState !== WebSocket.OPEN) return;
-                        // Now that we're registered (past the auth challenge), send
-                        // any commands queued while offline — they'd have been dropped
-                        // if flushed at onopen, before registration.
-                        flushPending();
-                        sendStatus.resumeWaiting();   // queued sends just went out
-                        // Writes a closed tab left unsent (once per page load).
-                        restorePersisted().catch(() => {});
-                        accountSync.request();   // after the flush, so offline changes land first
-                        // A contact DM opened while offline shows a notice in
-                        // place of history: fetch that history now.
-                        if (activeView?.type === "dm" && document.getElementById("feed-notice")) {
-                            socket.send(JSON.stringify({cmd: "read_dm", cert_id: activeView.id}));
-                        }
-                        const _podWid = localStorage.getItem("proxion_pod_webid");
-                        if (_podWid) socket.send(JSON.stringify({cmd: "link_pod", webid: _podWid}));
-                        const _statusMsg = localStorage.getItem("proxion_status_message");
-                        if (_statusMsg) socket.send(JSON.stringify({cmd: "set_presence", status: "online", status_message: _statusMsg}));
-                        const _rcpts = localStorage.getItem("proxion_receipts_enabled") !== "0";
-                        socket.send(JSON.stringify({cmd: "set_receipts_enabled", enabled: _rcpts}));
-                        const _prvw = localStorage.getItem("proxion_link_previews_enabled") === "1";
-                        socket.send(JSON.stringify({cmd: "set_link_previews_enabled", enabled: _prvw}));
-                        socket.send(JSON.stringify({cmd: "pod_status"}));
-                        if (crossMode) crossMode.onReconnect();   // pod bridge for WebID contacts
-                        // Multi-device: learn our own device list so sends can be
-                        // fanned to our other linked devices (sender self-sync).
-                        socket.send(JSON.stringify({cmd: "get_peer_device_keys", peer_webid: selfWebId}));
-                        // Defer discovery commands 150ms so a flapping connection dies first
-                        setTimeout(() => {
-                            if (!socket || socket.readyState !== WebSocket.OPEN) return;
-                            document.getElementById("room-list").innerHTML = "";
-                            // The DM list is not cleared here: the gateway's `dms`
-                            // snapshot is merged into it when it arrives.
-                            socket.send(JSON.stringify({cmd: "get_rooms"}));
-                            socket.send(JSON.stringify({cmd: "get_dms"}));
-                            socket.send(JSON.stringify({cmd: "get_identity"}));
-                            // The address bar, QR share and invite link all read
-                            // my_address; without this they stay empty until
-                            // Settings is opened.
-                            socket.send(JSON.stringify({cmd: "get_my_address"}));
-                            socket.send(JSON.stringify({cmd: "list_friend_requests"}));
-                            socket.send(JSON.stringify({cmd: "get_relationships"}));
-                            blocks.requestBlocks();   // R65: hydrate block state
-                            // D4: subscribe to WebPush so messages arrive with the
-                            // window closed (idempotent; no-op until permission is
-                            // granted, which is asked for in context, not here).
-                            if (desktopNotifEnabled) push.enablePush();
-                            // A4: if we arrived via an invite link, add the inviter now
-                            // that the socket is registered (routes via confirm modal).
-                            invite.consumePendingInvite();
-                        }, 150);
-                    })();
-                    break;
-                case "config":
-                    // Sync pod state from authoritative gateway truth first
-                    if (event.pod_connected) {
-                        localStorage.setItem("proxion_pod_connected", "1");
-                        if (event.pod_webid) localStorage.setItem("proxion_pod_webid", event.pod_webid);
-                        if (event.pod_url)   localStorage.setItem("proxion_css_url", event.pod_url);
-                        setPodBanner(false);
-                        // Show the sign-out button in settings (same as pod_status does)
-                        {
-                            const _cd = document.getElementById("settings-pod-connected");
-                            const _dd = document.getElementById("settings-pod-disconnected");
-                            const _we = document.getElementById("settings-pod-webid");
-                            if (_cd) _cd.style.display = "block";
-                            if (_dd) _dd.style.display = "none";
-                            if (_we && event.pod_webid) _we.textContent = event.pod_webid;
-                            _updateSettingsPodDot('connected');
-                        }
-                    } else {
-                        // Gateway has no CSS credentials — that's fine if the browser has
-                        // a live Solid session (pod ops run via solidSession.fetch directly).
-                        if (solidSession.info.isLoggedIn) break;
-                        localStorage.removeItem("proxion_pod_connected");
-                        const bannerDismissed = localStorage.getItem("proxion_pod_banner_dismissed");
-                        // Reopen an unfinished wizard where it was left: no name
-                        // (step 1), pod not chosen (4), or pod skipped but not
-                        // finished (5 or 6). Finished or linked devices skip it.
-                        const _reopen = obReopenStep(localStorage);
-                        if (_reopen === 1) {
-                            showOnboarding();
-                        } else if (_reopen) {
-                            showOnboarding();
-                            obGoto(_reopen, { returning: true });
-                        } else if (!bannerDismissed) {
-                            setPodBanner(true);
-                        }
-                    }
-                    break;
                 case "message_edited": {
                     // Read the original send time BEFORE handleMessageEdited runs,
                     // so we know which UTC day file the Long Chat copy lives in.
@@ -4078,16 +4185,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         .then((pins) => { if (_seq === _pinsRenderSeq && _pinSession === _webRoomSessionId() && activeView?.id === _pinView.id && activeView?.type === _pinView.type) renderPins(pins); });
                     break;
                 }
-                case "blocks":
-                    blocks.handleBlocksEvent(event.webids);   // R65
-                    break;
-                case "peer_gateway_changes":
-                    gatewayChanges.handleChangesEvent(event.changes);
-                    break;
-                case "peer_gateway_change_approved":
-                case "peer_gateway_change_rejected":
-                    gatewayChanges.handleResult(event);
-                    break;
                 case "reaction_added":
                     handleReactionEvent(event, "add");
                     break;
@@ -4134,216 +4231,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "presence_set":
                     if (selfWebId) userPresence[selfWebId] = { status: event.status, updated_at: new Date().toISOString() };
                     break;
-                case "rooms":
-                    // Re-populate CSS rooms normally; also restore local rooms
-                    populateSidebar("room-list", event.rooms.filter(r => !r.local), "room");
-                    event.rooms.filter(r => r.local).forEach(r => {
-                        // Browser build: a room we joined lives on its owner's pod
-                        // and is registered (vetted, watched) from its record.
-                        if (r.remote) { _restoreJoinedRoom(r.remote); return; }
-                        addRoomToSidebar(r.id, r.name, r.invite_url);
-                        roomTopics.set(r.id, r.topic || '');
-                        if (r.creator_webid && r.creator_webid === selfWebId) {
-                            roomCreatorOf.add(r.id);
-                        }
-                        _trackRoomSync(r.id);
-                    });
-                    // Desktop pod rooms are not the gateway's: the rebuild above dropped them.
-                    for (const rec of crossRooms?.list() || []) _showPodRoom(rec);
-                    // Unread badges from the list; history only for the open room.
-                    _applyThreadCatchUp(event.rooms.filter(r => r.local));
-                    break;
-                case "room_invite_renewed":
-                    applyRenewedInvite(event);
-                    break;
-                case "room_create_failed": {
-                    clearButtonBusy(document.getElementById("room-create-submit"));
-                    const err = document.getElementById("room-create-error");
-                    if (err) err.textContent = t('room.podCreateFailed');
-                    else showToast(t('room.podCreateFailed'), 'error');
-                    break;
-                }
-                case "room_created":
-                    clearButtonBusy(document.getElementById("room-create-submit"));
-                    roomCreatorOf.add(event.room_id);
-                    if (event.e2e === true && !event.pod_room && transport.mode !== 'web') {
-                        _nativeRoomE2e.created(event.room_id, { history: _pendingNativeRoomHistory })
-                            .catch(err => { console.warn('[room-e2e] could not create room keys:', err); showToast(t('room.keyUnavailable'), 'error'); });
-                    }
-                    _local_rooms[event.room_id] = { memberWebIds: new Set(selfWebId ? [selfWebId] : []) };
-                    addRoomToSidebar(event.room_id, event.name, event.invite_url);
-                    _trackRoomSync(event.room_id);
-                    // B1: write the canonical room descriptor (owner + members +
-                    // Long Chat pointer) as room.json, keeping the legacy fields
-                    // (name/code/creator_webid) so existing readers still work. This
-                    // is the durable record a gateway rehydrates the room from (B2).
-                    if (transport.mode !== 'web' && !event.pod_room) {
-                        const _desc = buildRoomDescriptor({
-                            roomId: event.room_id, title: event.name, owner: selfWebId,
-                            members: [{ webid: selfWebId, role: 'owner' }],
-                        });
-                        const _full = {
-                            ..._desc, name: event.name, code: event.code,
-                            creator_webid: selfWebId, created_at: _desc.created,
-                        };
-                        signRoomDescriptor(_full)
-                            .then((signed) => podWriteRoomDescriptor(signed))
-                            .catch(() => {});
-                    }
-                    if (transport.mode !== 'web' && !event.pod_room) _podUpdateRoomIndex(event.room_id, true).catch(() => {});
-                    if (transport.mode !== 'web' && !event.pod_room && solidSession.info.isLoggedIn && selfWebId) {
-                        podSetContainerAcl(`rooms/${event.room_id}/`, selfWebId, []).catch(() => {});
-                        podWriteRoomMembers(event.room_id, [{ webid: selfWebId, role: 'admin' }])
-                            .catch(() => {});
-                    }
-                    if (window._obFromOnboarding) {
-                        window._obFromOnboarding = false;
-                        document.getElementById("room-create-modal").style.display = "none";
-                        document.getElementById("onboarding-modal").style.display = "flex";
-                        const obUrl = document.getElementById("ob-room-invite-url");
-                        if (obUrl) {
-                            obUrl.textContent = event.invite_url || event.code || "";
-                            const display = document.getElementById("ob-invite-display");
-                            if (display && obUrl.textContent) display.style.display = "block";
-                        }
-                        obGoto(6);
-                    } else {
-                        document.getElementById("room-create-form").style.display = "none";
-                        document.getElementById("room-invite-url").textContent = event.invite_url;
-                        // A loopback link opens only on this computer: say so
-                        // before it is shared.
-                        const _localHint = document.getElementById("room-invite-local-hint");
-                        if (_localHint) _localHint.hidden = !isLoopbackUrl(event.invite_url);
-                        document.getElementById("room-invite-result").style.display = "";
-                        // The busy submit that held focus is now hidden with the
-                        // form; hand focus to the result's own button.
-                        {
-                            const _form = document.getElementById("room-create-form");
-                            const _a = document.activeElement;
-                            if (!_a || _a === document.body || _form.contains(_a)) {
-                                document.getElementById("room-create-done-btn")?.focus();
-                            }
-                        }
-                        setTimeout(() => {
-                            const li = document.getElementById(`nav-${event.room_id}`);
-                            if (li) li.click();
-                        }, 50);
-                    }
-                    break;
-                case "join_request_sent":
-                    showToast(t('join.requestSent'));
-                    clearButtonBusy(document.getElementById("join-room-submit-btn"));
-                    _showJoinPendingBanner(event.room_id ? { room_id: event.room_id, owner: event.owner_webid || '' } : null);
-                    { const _jm = document.getElementById("join-room-modal"); if (_jm) _jm.style.display = "none"; }
-                    break;
-                case "join_invalid_invite": {
-                    const _jb = document.getElementById("join-room-submit-btn");
-                    const _je = document.getElementById("join-room-error");
-                    const _jmsg = t({
-                        desktop_room: 'join.desktopRoomInWeb', no_pod: 'join.podNeeded',
-                        own_room: 'join.ownPodRoom', unreachable: 'join.ownerUnreachable',
-                    }[event.reason] || 'join.invalidInvite');
-                    if (isButtonBusy(_jb) && _je) _je.textContent = _jmsg;
-                    else showToast(_jmsg, 'error');
-                    clearButtonBusy(_jb);
-                    _clearJoinPendingBanner();
-                    break;
-                }
-                case "room_joined":
-                    _clearJoinPendingBanner();
-                    document.getElementById("room-create-modal").style.display = "none";
-                    {
-                        const _jb = document.getElementById("join-room-submit-btn");
-                        if (isButtonBusy(_jb)) {
-                            clearButtonBusy(_jb);
-                            document.getElementById("join-room-modal").style.display = "none";
-                        }
-                    }
-                    addRoomToSidebar(event.room_id, event.name, event.invite_url);
-                    if (event.topic != null) roomTopics.set(event.room_id, event.topic);
-                    _podUpdateRoomIndex(event.room_id, true).catch(() => {});
-                    setTimeout(() => {
-                        const li = document.getElementById(`nav-${event.room_id}`);
-                        if (li) li.click();
-                    }, 50);
-                    // R34: remember room code for REST history catch-up
-                    if (event.code) _roomCodes[event.room_id] = event.code;
-                    // R31: register home gateway for federated relay fanout.
-                    // A federated join already went through our own gateway.
-                    if (!event.federated) {
-                        const _homeGw = localStorage.getItem("proxion_gateway_http_url") || "";
-                        if (_homeGw && socket?.readyState === WebSocket.OPEN) {
-                            socket.send(JSON.stringify({
-                                cmd: "announce_room_join",
-                                room_id: event.room_id,
-                                code: event.code || "",
-                                home_gateway: _homeGw,
-                            }));
-                        }
-                    }
-                    break;
-                case "federated_room_joined":
-                    // R34: pull older history via REST to supplement the WebSocket snapshot
-                    if (!event.same_gateway && event.room_id) {
-                        const _rc = _roomCodes[event.room_id] || "";
-                        if (_rc) {
-                            fetch(gatewayUrl(`/room-history/${encodeURIComponent(event.room_id)}?code=${encodeURIComponent(_rc)}&limit=100`))
-                                .then(r => r.ok ? r.json() : null)
-                                .then(data => {
-                                    if (!data || !data.messages || !data.messages.length) return;
-                                    const existing = new Set(allMessages.map(m => m.message_id));
-                                    const newMsgs = data.messages.filter(m => !existing.has(m.message_id));
-                                    if (!newMsgs.length) return;
-                                    allMessages = [...newMsgs, ...allMessages];
-                                    newMsgs.forEach(m => { messageMap[m.message_id] = m; });
-                                    if (activeView && activeView.id === event.room_id) renderMessages();
-                                })
-                                .catch(() => {});
-                        }
-                    }
-                    break;
-                case "room_history":
-                    _confirmFromHistory(event.messages);
-                    if (activeView && activeView.id === event.room_id) {
-                        const _rhFeed = document.getElementById("message-feed");
-                        _rhFeed.setAttribute("aria-busy", "true");
-                        const _existingIds = new Set(allMessages.map(m => m.message_id));
-                        const _newMsgs = (event.messages || []).filter(m => !_existingIds.has(m.message_id));
-                        if (_newMsgs.length > 0) {
-                            allMessages = [..._newMsgs, ...allMessages];
-                            _newMsgs.forEach(m => { messageMap[m.message_id] = m; });
-                            renderMessages();
-                        }
-                        _refreshSeenBy();
-                        _rhFeed.removeAttribute("aria-busy");
-                    }
-                    break;
-                case "room_member_joined":
-                    if (_local_rooms[event.room_id]) {
-                        _local_rooms[event.room_id].memberWebIds = _local_rooms[event.room_id].memberWebIds || new Set(selfWebId ? [selfWebId] : []);
-                        if (event.webid) _local_rooms[event.room_id].memberWebIds.add(event.webid);
-                        if (solidSession.info.isLoggedIn && selfWebId) {
-                            const members = Array.from(_local_rooms[event.room_id].memberWebIds || []);
-                            const others = members.filter(w => w !== selfWebId);
-                            podSetContainerAcl(`rooms/${event.room_id}/`, selfWebId, others).catch(() => {});
-                        }
-                    }
-                    if (activeView && activeView.id === event.room_id) {
-                        const _jn = event.display_name || resolvePeerName(event.webid);
-                        _appendSystemMsg(_jn ? t('room.memberJoined', { name: _jn }) : t('room.someoneJoined'));
-                    }
-                    // Refresh the member list (panel, @-mentions, header count)
-                    // so the newcomer can be seen and moderated right away.
-                    if (activeView?.id === event.room_id || _membersRoomId === event.room_id) {
-                        requestRoomMembers(event.room_id);
-                    }
-                    break;
-                case "room_member_left":
-                    _local_rooms[event.room_id]?.memberWebIds?.delete(event.webid);
-                    if (activeView?.id === event.room_id || _membersRoomId === event.room_id) {
-                        requestRoomMembers(event.room_id);
-                    }
-                    break;
                 case "dms":
                     mergeDmSnapshot(localDmPeers, event.dms);
                     renderDmSidebar();
@@ -4351,105 +4238,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 case "search_results":
                     _searchWithLocalDms(event).then(renderSearchResults);
                     break;
-                case "voice_invite":
-                    // Group channel: if we're in a voice channel, auto-answer offers
-                    // from channel peers instead of showing the 1:1 ringing banner.
-                    if (transport.mode !== 'web' && voice.state._inVoiceChannel && event.caller_webid) {
-                        voice._addChannelParticipant(event.caller_webid);
-                        voice.initWebRTCForPeer(event.caller_webid, event.session_id, false, event.sdp_offer,
-                            { session_id: event.session_id, fp_sig: event.fp_sig, fp_signer: event.fp_signer, fp_cert: event.fp_cert })
-                            .catch(console.warn);
-                    } else {
-                        voice.showVoiceBanner(event);
-                        const _caller = event.display_name || resolvePeerName(event.caller_webid)
-                            || dmFallbackName(event.caller_webid);
-                        showOsNotification(t('voice.incomingFrom', { name: _caller }), '');
-                    }
-                    break;
-                case "voice_answer":
-                    // Group channel: route the answer to the per-peer connection.
-                    if (transport.mode !== 'web' && event.from_webid && voice.state.peerConnections[event.from_webid]) {
-                        voice.handleGroupVoiceAnswer(event);
-                    } else {
-                        voice.handleVoiceAnswer(event);
-                    }
-                    break;
-                case "ice_candidate":
-                    // Group channel: route the candidate to the per-peer connection.
-                    if (transport.mode !== 'web' && event.from_webid && voice.state.peerConnections[event.from_webid]) {
-                        voice.handleGroupIceCandidate(event);
-                    } else {
-                        voice.handleIceCandidate(event);
-                    }
-                    break;
-                case "voice_hangup":
-                    voice.handleVoiceHangup(event);
-                    break;
-                case "voice_unavailable":
-                    voice.handleVoiceUnavailable(event);
-                    break;
-                case "voice_signal":
-                    voice.handleVoiceSignalRelay(event);
-                    break;
-                case "voice_peer_joined":
-                    voice.handleVoicePeerJoined(event);
-                    break;
-                case "voice_peer_present":
-                    voice.handleVoicePeerPresent(event);
-                    break;
-                case "voice_peer_left":
-                    voice.handleVoicePeerLeft(event);
-                    break;
-                // Cross-gateway voice channel relay deliveries
-                case "voice_channel_peer_joined":
-                    voice.handleVoicePeerJoined(event);
-                    break;
-                case "voice_channel_peer_present":
-                    voice.handleVoicePeerPresent(event);
-                    break;
-                case "voice_channel_state":
-                    voice.setVoiceChannelState(event.room_id, event.participants);
-                    break;
-                // R39: chunked file transfer
-                case "file_offer":    fileTransfer.handleFileOffer(event); break;
-                case "file_accept":   fileTransfer.handleFileAccept(event); break;
-                case "file_reject":   fileTransfer.handleFileReject(event); break;
-                case "file_chunk":    fileTransfer.handleFileChunk(event); break;
-                case "file_complete": fileTransfer.handleFileComplete(event); break;
-                case "file_unreachable": fileTransfer.handleFileUnreachable(event); break;
-                case "file_chunk_ack":   fileTransfer.handleFileChunkAck(event); break;
-                case "file_send_failed": fileTransfer.handleFileSendFailed(event); break;
-                case "file_received":    fileTransfer.handleFileReceived(event); break;
-                case "peer_discovered":
-                    handlePeerDiscovered(event);
-                    break;
                 case "typing":
                     handleTyping(event);
                     break;
-                case "account_deleted":
-                    _accountDeleteWaiter?.(true);
-                    break;
-                case "export_ticket":
-                    accountTransfer.handleTicket(event);
-                    break;
-                case "did_resolved": {
-                    const peerDid = event.did;
-                    const shortLabel = dmFallbackName(peerDid);
-                    const navId = dmThreadIdForPeer(peerDid)
-                        || "local-" + peerDid.replace(/[^a-zA-Z0-9]/g, "-");
-                    if (!localDmPeers[navId]) {
-                        localDmPeers[navId] = { display_name: null, peer_webid: peerDid };
-                        renderDmSidebar();
-                    }
-                    if (solidSession.info.isLoggedIn && selfWebId) {
-                        const dmThreadId = event.thread_id || event.dm_room_id || navId;
-                        if (dmThreadId) {
-                            podSetContainerAcl(`rooms/${dmThreadId}/`, selfWebId, [event.webid || event.did]).catch(() => {});
-                        }
-                    }
-                    openLocalDmThread(navId, shortLabel, peerDid);
-                    break;
-                }
                 case "local_dms": {
                     // Restore local DM threads persisted from previous sessions
                     event.dms.forEach(dm => {
@@ -4457,148 +4248,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     });
                     renderDmSidebar();
                     _applyThreadCatchUp(event.dms);
-                    break;
-                }
-                case "room_emoji":
-                    // R59G: per-room custom emoji list (initial fetch + live updates)
-                    roomEmoji.handleRoomEmojiEvent(event);
-                    break;
-                case "room_rehosted": {
-                    // B2: the gateway reconstructed a room we own from our pod
-                    // descriptor. Re-establish it in the sidebar if it is not there.
-                    if (event.room_id && !document.getElementById('nav-' + event.room_id)) {
-                        roomCreatorOf.add(event.room_id);
-                        _local_rooms[event.room_id] = { memberWebIds: new Set(selfWebId ? [selfWebId] : []) };
-                        addRoomToSidebar(event.room_id, event.name || event.room_id, event.invite_url || '');
-                    }
-                    break;
-                }
-                case "room_members": {
-                    const roomId = event.room_id, members = event.members;
-                    if (typeof roomId !== 'string' || !roomId || !Array.isArray(members)
-                        || members.some(member => !member || typeof member.webid !== 'string' || !member.webid
-                            || member.display_name != null && typeof member.display_name !== 'string')) break;
-                    if (activeView && ['room', 'local_room'].includes(activeView.type) && activeView.id === roomId) {
-                        currentRoomMembers = members;
-                        renderMembersPanel(members);
-                        _updateHeaderSubtitle();
-                        // Members arrive after history: refresh the "no messages" hint.
-                        const _empty = document.querySelector('#message-feed [data-feed-empty="new-thread"]');
-                        if (_empty && allMessages.length === 0) _empty.replaceWith(_newThreadEmptyState());
-                    }
-                    // B1: keep the pod room descriptor's membership current. Owner
-                    // only (only the owner's pod holds the room's descriptor), and
-                    // only when logged in. Read-modify-write preserves title/owner.
-                    {
-                        const _rid = roomId;
-                        // A browser-build list was read FROM the descriptor: nothing to write.
-                        if (_rid && !event.from_pod && roomCreatorOf.has(_rid) && solidSession.info.isLoggedIn) {
-                            const scope = _referenceScope();
-                            const current = () => scope === _referenceScope() && roomCreatorOf.has(_rid) && solidSession.info.isLoggedIn;
-                            podReadRoomDescriptor(_rid).then((desc) => {
-                                if (!desc || !current()) return;
-                                return signRoomDescriptor(withMembers(desc, members))
-                                    .then((signed) => signed && current() ? podWriteRoomDescriptor(signed) : false);
-                            }).catch(() => {});
-                        }
-                    }
-                    // (The old room-members-modal populate block was removed with
-                    // the modal itself — the members PANEL above is the only
-                    // surface; moderation lives in its right-click context menu.)
-                    break;
-                }
-                case "member_kicked":
-                    // Refresh the members panel if it's open for this room
-                    if (event.room_id === _membersRoomId) {
-                        showRoomMembers(event.room_id);
-                    }
-                    break;
-                case "kicked_from_room": {
-                    // Remove room from sidebar and clear view if active
-                    const navEl = document.getElementById(`nav-${event.room_id}`);
-                    if (navEl) navEl.remove();
-                    if (activeView && activeView.id === event.room_id) {
-                        activeView = null; updatePageTitle();
-                        _showThreadClosed(t('feed.removedFromRoom'));
-                    }
-                    break;
-                }
-                case "left_room": {
-                    const leftId = event.room_id;
-                    roomCreatorOf.delete(leftId);
-                    const leftLi = document.getElementById(`nav-${leftId}`);
-                    if (leftLi) leftLi.remove();
-                    if (activeView && activeView.id === leftId) {
-                        activeView = null; updatePageTitle();
-                        _showThreadClosed(event.deleted
-                            ? t('feed.roomDeletedLastMember')
-                            : event.transferred_to
-                            ? t('feed.leftRoomTransferred', { name: event.transferred_to })
-                            : t('feed.leftRoom'));
-                        document.getElementById("members-toggle").style.display = "none";
-                        document.getElementById("leave-room-btn").style.display = "none";
-                        document.getElementById("delete-room-btn").style.display = "none";
-                        document.getElementById("members-panel").style.display = "none";
-                        document.getElementById("members-panel").classList.remove("mobile-open");
-                    }
-                    break;
-                }
-                case "room_deleted": {
-                    roomCreatorOf.delete(event.room_id);
-                    const delLi = document.getElementById(`nav-${event.room_id}`);
-                    if (delLi) delLi.remove();
-                    if (activeView && activeView.id === event.room_id) {
-                        activeView = null; updatePageTitle();
-                        _showThreadClosed(t('feed.roomDeletedByOwner', { name: event.room_name || "" }));
-                        document.getElementById("members-toggle").style.display = "none";
-                        document.getElementById("leave-room-btn").style.display = "none";
-                        document.getElementById("delete-room-btn").style.display = "none";
-                        document.getElementById("members-panel").style.display = "none";
-                    }
-                    break;
-                }
-                case "room_updated": {
-                    // Renamed or new topic (owner or an admin), sent to every member.
-                    renameRoomInSidebar(event.room_id, event.name);
-                    roomTopics.set(event.room_id, event.topic || '');
-                    if (activeView && activeView.id === event.room_id) _updateHeaderSubtitle();
-                    if (event.by && event.by === selfWebId) showToast(t('roomEdit.saved'));
-                    // The owner's pod holds the room descriptor: keep its title current.
-                    if (roomCreatorOf.has(event.room_id) && solidSession.info.isLoggedIn) {
-                        podReadRoomDescriptor(event.room_id).then((desc) => {
-                            if (!desc) return;
-                            return signRoomDescriptor({ ...desc, title: event.name, name: event.name })
-                                .then((signed) => podWriteRoomDescriptor(signed));
-                        }).catch(() => {});
-                    }
-                    break;
-                }
-                case "ownership_transferred": {
-                    if (event.new_owner_did === selfWebId) {
-                        roomCreatorOf.add(event.room_id);
-                        if (activeView && activeView.id === event.room_id) {
-                            document.getElementById("delete-room-btn").style.display = "inline-block";
-                        }
-                        showToast(t('room.youAreOwner'));
-                    } else {
-                        roomCreatorOf.delete(event.room_id);
-                        if (activeView && activeView.id === event.room_id) {
-                            document.getElementById("delete-room-btn").style.display = "none";
-                        }
-                        showToast(t('room.ownershipTransferred', { name: event.new_owner_name }));
-                    }
-                    // Owner-only menu items (disappearing, banned members,
-                    // integrations) follow the new owner.
-                    if (activeView && activeView.id === event.room_id) _syncDisappearOption();
-                    break;
-                }
-                case "ownership_transfer_offer": {
-                    showConfirm(
-                        t('confirm.ownership.body', { name: event.from_name, room: event.room_name }),
-                        () => socket.send(JSON.stringify({cmd: "accept_ownership", room_id: event.room_id})),
-                        () => socket.send(JSON.stringify({cmd: "decline_ownership", room_id: event.room_id})),
-                        { title: t('confirm.ownership.title'), confirmLabel: t('btn.accept'), cancelLabel: t('btn.decline') }
-                    );
                     break;
                 }
                 case "history": {
@@ -4690,9 +4339,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     feed.removeAttribute("aria-busy");
                     break;
                 }
-                case "account_sync":
-                    accountSync.apply(event);
-                    break;
                 case "file_data":
                     // Bytes of a stored room file requested by rendering (get_files).
                     if (event.message_id) {
@@ -4732,323 +4378,11 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                     break;
                 }
-                case "my_address":
-                    if (event.proxion_address) {
-                        window.proxionAddress = event.proxion_address;
-                        localStorage.setItem("proxion_my_address", event.proxion_address);
-                        const addrEl = document.getElementById("settings-proxion-address");
-                        if (addrEl) addrEl.textContent = event.proxion_address;
-                        updateMyAddressBar(event.proxion_address);
-                        // Populate ob-my-addr if onboarding step-6 is visible
-                        const obAddr = document.getElementById("ob-my-addr");
-                        if (obAddr) obAddr.textContent = event.proxion_address;
-                    }
-                    // R28: NAT warning banner (shown once per session, never
-                    // over the onboarding wizard on first launch)
-                    if (!sessionStorage.getItem('proxion_nat_warned')
-                        && document.getElementById('onboarding-modal')?.style.display !== 'flex') {
-                        fetch(gatewayUrl('/.well-known/proxion')).then(r => r.json()).then(d => {
-                            if (d.nat_warning) {
-                                sessionStorage.setItem('proxion_nat_warned', '1');
-                                _showNatWarning();
-                            }
-                        }).catch(() => {});
-                    }
-                    // R8.2.2: Store invite_link from my_address event
-                    if (event.invite_link) {
-                        window.proxionInviteLink = event.invite_link;
-                    }
-                    // R17: store short invite URL for QR code
-                    if (event.short_invite_url) {
-                        window.proxionShortInviteUrl = event.short_invite_url;
-                    }
-                    // R16: store gateway HTTP URL so wizard can POST to /setup/pod
-                    if (event.gateway_http_url) {
-                        localStorage.setItem("proxion_gateway_http_url", event.gateway_http_url);
-                    }
-                    break;
-                case "css_connected":
-                    if (crossMode) crossMode.requestInfo();
-                    localStorage.setItem("proxion_my_address", event.proxion_address || "");
-                    localStorage.setItem("proxion_pod_connected", "1");
-                    localStorage.removeItem("proxion_pod_setup_skipped");
-                    if (event.webid) {
-                        socket.send(JSON.stringify({cmd: "link_pod", webid: event.webid}));
-                        onPodLoggedIn(event.webid);
-                    }
-                    if (event.proxion_address) updateMyAddressBar(event.proxion_address);
-                    {
-                        const addrEl = document.getElementById("settings-proxion-address");
-                        if (addrEl && event.proxion_address) addrEl.textContent = event.proxion_address;
-                    }
-                    break;
-                case "css_error":
-                    {
-                        localStorage.removeItem("proxion_pod_connected");
-                        setPodBanner(true);
-                        const connDiv = document.getElementById("settings-pod-connected");
-                        const discDiv = document.getElementById("settings-pod-disconnected");
-                        if (connDiv) connDiv.style.display = "none";
-                        if (discDiv) discDiv.style.display = "block";
-                        if (event.message) showToast(t('pod.connectionFailed', { message: event.message }), "error");
-                        // If the browser has a live Solid session but the gateway lost its
-                        // credentials (e.g. after sign-out cleared pod_creds.json), drop the
-                        // user onto the pod-credentials step so they can reconnect.
-                        // Only prompt for credentials on genuine auth failures,
-                        // not transient WebSocket drops (1001 going away).
-                        const isCredError = event.message && !event.message.includes('1001') && !event.message.includes('going away');
-                        if (solidSession.info.isLoggedIn && isCredError) {
-                            showOnboarding();
-                            obGoto(4, { returning: true });
-                        }
-                    }
-                    break;
-                case "friend_request_sent": {
-                    if (!contactEntry.acknowledge(event)) break;
-                    const _addr = event.target_address || event.target_did || "";
-                    const _short = _addr.includes("@") ? _addr.split("@").pop() : _addr.slice(0, 16) + "…";
-                    // Their gateway is down: the request waits on the gateway's
-                    // outbound queue and goes out when they are back.
-                    showToast(t(event.queued ? 'contact.requestQueued' : 'contact.requestSent', { name: _short }));
-                    renderSentRequest({ invitation_id: event.invitation_id, target_did: event.target_did,
-                                        queued: !!event.queued });
-                    break;
-                }
-                case "friend_request_delivered":
-                    markSentDelivered(event.invitation_id);
-                    break;
-                case "friend_request_withdrawn":
-                    if (hasSentRequest(event.invitation_id)) showToast(t('fr.withdrawn'));
-                    removeSentRequest(event.invitation_id);
-                    break;
-                case "friend_request_failed":
-                    // A queued request that expired, or that their gateway refused.
-                    removeSentRequest(event.invitation_id);
-                    showToast(t(event.reason === "expired" ? 'fr.expiredUndelivered' : 'fr.refusedUndelivered'));
-                    break;
-                case "friend_request_received":
-                    renderPendingInvite(event);
-                    // Persist to pod so it survives refresh
-                    if (event.invitation_id) {
-                        podWriteInvite(event.invitation_id, event).catch(() => {});
-                    }
-                    break;
-                case "friend_request_acceptance_pending":
-                    markAcceptancePending(event.invitation_id, event.retryable === true);
-                    break;
-                case "friend_request_accepted": {
-                    const el = document.getElementById("fri-" + event.invitation_id);
-                    if (el) el.remove();
-                    refreshFriendRequestsBadge();
-                    // Write cert to pod and remove the pending invite
-                    if (event.certificate) {
-                        const cert = event.certificate;
-                        const certId = cert.certificate_id;
-                        if (certId) podWriteContact(certId, cert).catch(() => {});
-                        if (event.invitation_id) podDeleteInvite(event.invitation_id).catch(() => {});
-                        showToast(t('contact.added'));
-                        if (socket?.readyState === WebSocket.OPEN)
-                            socket.send(JSON.stringify({ cmd: 'get_relationships' }));
-                        // Store cert for auto-open after relationships reload
-                        if (cert.certificate_id && cert.subject) {
-                            sessionStorage.setItem("proxion_open_cert_after_load", cert.certificate_id);
-                        }
-                    } else {
-                        showToast(t('contact.requestAccepted'));
-                    }
-                    break;
-                }
-                case "contact_added": {
-                    // Requester side receives this after acceptor's gateway POSTs back
-                    const cert = event.certificate;
-                    if (cert?.certificate_id) {
-                        podWriteContact(cert.certificate_id, cert).catch(() => {});
-                        if (event.invitation_id) podDeleteInvite(event.invitation_id).catch(() => {});
-                    }
-                    if (event.invitation_id) removeSentRequest(event.invitation_id);
-                    if (event.peer_did && event.x25519_pub) cachePeerPub(event.peer_did, event.x25519_pub);
-                    showToast(t('contact.connected', { peer: (event.peer_did || "peer").slice(8, 22) + "…" }));
-                    if (socket?.readyState === WebSocket.OPEN)
-                        socket.send(JSON.stringify({ cmd: 'get_relationships' }));
-                    break;
-                }
-                case "contact_removed_by_peer":
-                case "contact_revoked":
-                    // R12.4.1+R12.4.2: the contact is gone. Take them out of the
-                    // contacts list (refetched) and the DM list, and close their
-                    // conversation if it is open, instead of leaving a live-looking
-                    // chat that the gateway now refuses to send from.
-                    (function() {
-                        const certId = event.cert_id;
-                        // The pod copy goes too, or the next pod login restores it.
-                        if (certId) podDeleteContact(certId).catch(() => {});
-                        if (certId && localDmPeers[certId]) {
-                            delete localDmPeers[certId];
-                            renderDmSidebar();
-                        }
-                        // Its unread count goes too, or the title and tray keep
-                        // counting messages in a row that no longer exists.
-                        if (certId) _clearUnread(certId);
-                        if (certId && activeView && activeView.id === certId) {
-                            activeView = null; updatePageTitle();
-                            _showThreadClosed(t('contact.removed'));
-                            for (const _id of ["start-call-btn", "start-video-call-btn"]) {
-                                const _b = document.getElementById(_id); if (_b) _b.style.display = "none";
-                            }
-                        }
-                        if (socket?.readyState === WebSocket.OPEN)
-                            socket.send(JSON.stringify({ cmd: 'get_relationships' }));
-                    })();
-                    // Purge this contact's locally-cached plaintext DMs so they
-                    // don't linger in IndexedDB after the relationship is severed.
-                    if (event.cert_id) {
-                        dmHistoryDeleteThread(event.cert_id);
-                        if (peerDidToCertId && event.peer_did) dmHistoryDeleteThread(event.peer_did);
-                    }
-                    showToast(t(event.type === "contact_removed_by_peer" ? 'contact.removedByPeer' : 'contact.revoked'));
-                    break;
-                case "relationship_established":
-                    document.querySelectorAll("[data-peer-did='" + (event.peer_did || "") + "']")
-                        .forEach(el => el.remove());
-                    refreshFriendRequestsBadge();
-                    showToast(t('contact.connectedWith', {
-                        peer: resolvePeerName(event.peer_did) || dmFallbackName(event.peer_did || "") }));
-                    if (socket && socket.readyState === WebSocket.OPEN)
-                        socket.send(JSON.stringify({cmd: "get_relationships"}));
-                    break;
-                case "relationships":
-                    renderContacts(event.contacts);
-                    _mergeContactsIntoDms(event.contacts);
-                    const _openAfter = sessionStorage.getItem("proxion_open_cert_after_load");
-                    if (_openAfter) {
-                        sessionStorage.removeItem("proxion_open_cert_after_load");
-                        const _newContact = (event.contacts || []).find(c => c.certificate_id === _openAfter);
-                        if (_newContact) openContactThread(_newContact);
-                    }
-                    (event.contacts || []).forEach(c => {
-                        if (c.peer_did && c.x25519_pub) cachePeerPub(c.peer_did, c.x25519_pub);
-                        if (c.unread_count > 0) {
-                            unreadCounts[c.certificate_id] = catchUpUnread(unreadCounts[c.certificate_id], c.unread_count);
-                            updateSidebarBadge(c.certificate_id);
-                        }
-                    });
-                    break;
-                case "friend_requests":
-                    if (event.complete) {
-                        // The gateway's full list of requests still waiting: a card
-                        // not on it (restored from the pod, or answered on another
-                        // device while this one was offline) is over.
-                        _gatewayPendingInvites = new Set((event.pending || []).map(p => p.invitation_id));
-                        document.querySelectorAll("#friend-request-list li.fr-card").forEach(li => {
-                            const _iid = li.id.slice(4);
-                            if (!_gatewayPendingInvites.has(_iid)) {
-                                li.remove();
-                                podDeleteInvite(_iid).catch(() => {});
-                            }
-                        });
-                        refreshFriendRequestsBadge();
-                    }
-                    (event.pending || []).forEach(renderPendingInvite);
-                    // list_friend_requests also lists the requests we sent.
-                    if (Array.isArray(event.sent)) setSentRequests(event.sent);
-                    break;
                 case "thread_read":
                     // Read on another tab or device of ours.
                     if (event.thread_id && (unreadCounts[event.thread_id] || unreadMentions.has(event.thread_id)))
                         _clearUnread(event.thread_id);
                     break;
-                case "friend_request_dismissed":
-                    if (event.acceptance_failed) showToast(t('fr.acceptanceFailed'), 'error');
-                    // Ignored here or on another device, or the person we asked
-                    // ignored it, or the sender withdrew it: the request is over on
-                    // both sides.
-                    if (event.invitation_id) {
-                        document.getElementById("fri-" + event.invitation_id)?.remove();
-                        removeSentRequest(event.invitation_id);
-                        refreshFriendRequestsBadge();
-                        podDeleteInvite(event.invitation_id).catch(() => {});
-                    }
-                    break;
-                case "cert_expiring_soon": {
-                    const warnKey = "cert_warned_" + event.certificate_id;
-                    if (sessionStorage.getItem(warnKey)) break;
-                    sessionStorage.setItem(warnKey, "1");
-                    const days = Math.ceil((event.expires_at - Date.now() / 1000) / 86400);
-                    showToast(tn('contact.expiresInDays', days, { peer: (event.peer_did || "a contact").slice(8, 18) + "…" }));
-                    break;
-                }
-                case "inbox_webhook": {
-                    // R77: the gateway handed us a webhook token; point CSS at the
-                    // gateway so inbox invites push even with the app closed.
-                    if (event.token && _inboxWebhookUrl && !_inboxWebhookSubscribed) {
-                        _inboxWebhookSubscribed = true;
-                        const sendTo = location.origin + (event.path || '/solid-webhook/') + event.token;
-                        subscribeWebhook(_inboxWebhookUrl, sendTo).catch(() => {});
-                    }
-                    break;
-                }
-                case "gateway_webid": {
-                    // R78 (L2): grant the gateway read on our inbox so it can poll it
-                    // and push us even when it is not publicly reachable (behind NAT).
-                    if (event.webid && !_gatewayInboxGranted) {
-                        _gatewayInboxGranted = true;
-                        solidChat.grantInboxReader(event.webid).catch(() => {});
-                    }
-                    break;
-                }
-                case "pod_status": {
-                    // event.connected — user-initiated connect/disconnect
-                    // event.available — watchdog mid-session reachability change
-                    const isConnected = event.connected;
-                    const isAvailable = event.available;
-                    // Availability/setup events can carry replacement pod
-                    // credentials; retire old bridge work before rediscovery.
-                    if (crossMode && typeof isAvailable === 'boolean') crossMode.onReconnect();
-
-                    if (isConnected === true) {
-                        localStorage.setItem("proxion_pod_connected", "1");
-                        if (event.webid)   localStorage.setItem("proxion_pod_webid", event.webid);
-                        if (event.pod_url) localStorage.setItem("proxion_css_url", event.pod_url);
-                        setPodBanner(false);
-                    } else if (isConnected === false && !solidSession.info.isLoggedIn) {
-                        localStorage.removeItem("proxion_pod_connected");
-                        if (localStorage.getItem("proxion_display_name")) setPodBanner(true);
-                    }
-
-                    // Watchdog reachability events (available field, no connected field)
-                    if (isConnected === undefined && isAvailable === false) {
-                        showToast(t('pod.unreachable'), "warning");
-                    } else if (isConnected === undefined && isAvailable === true) {
-                        showToast(t('pod.reconnected'));
-                    }
-
-                    const connDiv = document.getElementById("settings-pod-connected");
-                    const discDiv = document.getElementById("settings-pod-disconnected");
-                    const webidEl = document.getElementById("settings-pod-webid");
-                    if (isConnected === true) {
-                        if (connDiv) connDiv.style.display = "block";
-                        if (discDiv) discDiv.style.display = "none";
-                        if (webidEl && event.webid) webidEl.textContent = event.webid;
-                        if (crossMode && !crossMode.isReady()) crossMode.requestInfo();
-                    } else if (isConnected === false && !solidSession.info.isLoggedIn) {
-                        // Only show disconnected if the browser also has no Solid session.
-                        // Gateway lacking CSS credentials ≠ user logged out.
-                        if (connDiv) connDiv.style.display = "none";
-                        if (discDiv) discDiv.style.display = "block";
-                    }
-
-                    // R16.4.2: keep settings header dot in sync
-                    if (isConnected === true) {
-                        _updateSettingsPodDot('connected');
-                    } else if (isConnected === false) {
-                        _updateSettingsPodDot('none');
-                    } else if (isAvailable === false) {
-                        _updateSettingsPodDot('unreachable');
-                    } else if (isAvailable === true) {
-                        _updateSettingsPodDot('connected');
-                    }
-                    break;
-                }
                 case "error": {
                     scheduledComposer.handleEvent(event);
                     // A read refused by the gateway's rate budget is resent once the
@@ -5132,34 +4466,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         });
                     break;
                 }
-                case "session_list": {
-                    const sl = document.getElementById("sessions-list");
-                    if (!sl) break;
-                    sl.innerHTML = event.sessions.map(s => `
-                        <div class="session-item">
-                            <div class="session-info">
-                                <span class="session-ip">${escHtml(s.ip_addr || "unknown")}</span>
-                                <span class="session-time">${formatTimestamp(s.connected_at)}</span>
-                                ${s.is_current ? `<span class="session-current status-dot">${t('session.thisDevice')}</span>` : ''}
-                            </div>
-                            ${!s.is_current ? `<button class="session-revoke-btn btn-danger" data-session-id="${escHtml(s.session_id)}">${t('confirm.revokeSession.verb')}</button>` : ''}
-                        </div>`).join('') || inlineNotice(t('empty.sessions'), 'empty');
-                    // Only offer "log out all other devices" when there are others.
-                    const _logoutAll = document.getElementById("settings-logout-all-btn");
-                    if (_logoutAll) _logoutAll.hidden = !event.sessions.some(s => !s.is_current);
-                    sl.querySelectorAll('.session-revoke-btn').forEach(btn => {
-                        btn.addEventListener('click', () => {
-                            showConfirm(t('confirm.revokeSession.body'), () => {
-                                if (socket) socket.send(JSON.stringify({cmd:'revoke_session',session_id:btn.dataset.sessionId}));
-                            }, null, { title: t('confirm.revokeSession.title'), confirmLabel: t('confirm.revokeSession.verb'), danger: true });
-                        });
-                    });
-                    break;
-                }
-                case "session_revoked":
-                    showToast(t('session.revoked'), "error");
-                    setTimeout(() => { if (socket) socket.close(); }, 1500);
-                    break;
                 case "peer_device_keys":
                     // Multi-device: cache a peer's per-device E2E keys for DM fanout.
                     _peerDeviceKeys[event.peer_webid] = event.devices || [];
@@ -5182,18 +4488,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // Fanout has no self-echo; confirm the optimistic send on ack.
                     _confirmDmSend(event.message_id, { kind: 'fanout', delivered: event.delivered });
                     break;
-                case "logout_all_complete":
-                    showToast(tn('session.loggedOutOthers', event.revoked_count || 0));
-                    break;
-                case "pod_auth_error": {
-                    if (event.message) console.warn("[Proxion] pod auth error:", event.message);
-                    showToast(t('toast.podAuthExpired'), "warning");
-                    break;
-                }
-                case "pod_auth_restored": {
-                    showToast(t('pod.credentialsRefreshed'), "success");
-                    break;
-                }
                 case "dm_messages_expired": {
                     const expBefore = event.before_timestamp;
                     const expSince = event.since_timestamp || '';
@@ -5224,236 +4518,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                     break;
                 }
-                case "webhook_created":
-                    if (event.direction === "incoming") {
-                        document.getElementById("webhook-url-display").textContent = event.webhook_url || "";
-                        const wm = document.getElementById("webhook-created-modal");
-                        if (wm) { wm.style.display = "flex"; }
-                    } else {
-                        showToast(t('webhook.createdCopySecret'));
-                        if (event.secret) { showToast(t('webhook.secret', { secret: event.secret }), "info"); }
-                    }
-                    break;
-                case "webhook_deleted":
-                    showToast(t('webhook.deleted'));
-                    // Drop its row from the open integrations list, which
-                    // otherwise kept showing the deleted webhook.
-                    {
-                        const wl = document.getElementById("webhook-list-area");
-                        const row = event.id && wl && [...wl.querySelectorAll("[data-del-wh]")]
-                            .find(b => b.dataset.delWh === event.id)?.closest(".list-row");
-                        if (row) row.remove();
-                        if (wl && !wl.querySelector("[data-del-wh]")) wl.innerHTML = inlineNotice(t('empty.webhooks'), 'empty');
-                    }
-                    break;
-                case "webhook_list": {
-                    const wl = document.getElementById("webhook-list-area");
-                    if (!wl) break;
-                    if (!event.webhooks || !event.webhooks.length) { wl.innerHTML = inlineNotice(t('empty.webhooks'), 'empty'); break; }
-                    wl.innerHTML = event.webhooks.map(h => `<div class="list-row">
-                        <span class="list-row__main">${escHtml(h.bot_name)} (${escHtml(h.direction)})</span>
-                        <button data-del-wh="${escHtml(h.id)}" class="btn btn--sm btn-danger">${escHtml(t('btn.delete'))}</button>
-                    </div>`).join('');
-                    wl.querySelectorAll('[data-del-wh]').forEach(btn => {
-                        btn.addEventListener('click', () => socket && socket.send(JSON.stringify({cmd:'delete_webhook',id:btn.dataset.delWh})));
-                    });
-                    break;
-                }
-                case "disappear_timer_updated": {
-                    const ms = event.ms || 0;
-                    if (activeView && activeView.id === event.room_id) {
-                        updateDisappearBanner(ms, event.since);
-                        const sel = document.getElementById("disappear-timer-select");
-                        if (sel) sel.value = String(ms);
-                    }
-                    break;
-                }
-                case "disappear_timer": {
-                    if (activeView && event.room_id && event.room_id !== activeView.id) break;
-                    const ms2 = event.ms || 0;
-                    updateDisappearBanner(ms2, event.since);
-                    const sel2 = document.getElementById("disappear-timer-select");
-                    if (sel2) sel2.value = String(ms2);
-                    break;
-                }
-                case "member_role_updated": {
-                    if (event.room_id && event.webid === selfWebId) {
-                        if (event.role === "admin") roomAdminOf.add(event.room_id);
-                        else roomAdminOf.delete(event.room_id);
-                        if (activeView?.id === event.room_id) _syncDisappearOption();
-                    }
-                    if (event.room_id && event.webid) {
-                        const _rm = currentRoomMembers.find(x => x.webid === event.webid);
-                        showToast(t('room.roleUpdated', { webid: _rm?.display_name || event.webid.slice(-12), role: event.role }));
-                        if (activeView && activeView.id === event.room_id) {
-                            socket && socket.send(JSON.stringify({cmd:"get_room_members", room_id: event.room_id}));
-                        }
-                    }
-                    break;
-                }
-                case "room_roles": {
-                    if (!event.room_id) break;
-                    const _wasAdmin = roomAdminOf.has(event.room_id);
-                    if ((event.roles || {})[selfWebId] === "admin") roomAdminOf.add(event.room_id);
-                    else roomAdminOf.delete(event.room_id);
-                    // Re-sync the menu only on a change, since the sync asks for roles again.
-                    if (_wasAdmin !== roomAdminOf.has(event.room_id) && activeView?.id === event.room_id) _syncDisappearOption();
-                    break;
-                }
-                case "scheduled_list": {
-                    // The gateway lists every pending message of ours; the
-                    // picker shows the ones for this conversation.
-                    const sp = document.getElementById("scheduled-msgs-list");
-                    if (!sp) break;
-                    const items = (event.items || []).filter(s => !activeView || s.thread_id === activeView.id);
-                    sp.hidden = !items.length;
-                    sp.innerHTML = items.map(s => {
-                        const at = new Date(typeof s.send_at === 'number' ? s.send_at * 1000 : s.send_at);
-                        const when = isNaN(at) ? '' : at.toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
-                        return `<div class="list-row">
-                        <span class="list-row__main">${escHtml((s.content_preview || '').slice(0, 40))} <em class="list-row__meta">${escHtml(when)}</em></span>
-                        <button type="button" data-cancel-sched="${escHtml(s.id)}" class="btn btn--sm btn--slate">${escHtml(t('schedule.unschedule'))}</button>
-                    </div>`;
-                    }).join('');
-                    sp.querySelectorAll('[data-cancel-sched]').forEach(btn => {
-                        btn.addEventListener('click', () => socket && socket.send(JSON.stringify({cmd:'cancel_scheduled',id:btn.dataset.cancelSched})));
-                    });
-                    break;
-                }
-                case "message_scheduled":
-                    scheduledComposer.handleEvent(event);
-                    showToast(t('schedule.scheduled'));
-                    socket?.send(JSON.stringify({ cmd: 'list_scheduled' }));
-                    break;
-                case "scheduled_cancelled":
-                    showToast(t('schedule.cancelled'));
-                    socket?.send(JSON.stringify({ cmd: 'list_scheduled' }));
-                    break;
-                case "devices": {
-                    const container = document.getElementById("settings-devices-list");
-                    if (!container) break;
-                    const devs = event.devices || [];
-                    if (devs.length === 0) {
-                        container.innerHTML = inlineNotice(t('empty.devices'), 'empty');
-                        break;
-                    }
-                    container.innerHTML = devs.map(d => {
-                        const label = escHtml(d.display_name || d.device_id.slice(0, 16));
-                        const since = d.registered_at
-                            ? new Date(d.registered_at * 1000).toLocaleDateString(getLocale()) : "";
-                        // The account's own identity is not a linked device and cannot be revoked.
-                        const btn = d.device_id === selfWebId ? "" :
-                            `<button data-device-id="${escHtml(d.device_id)}" class="link-btn link-btn--danger">${escHtml(t('confirm.revokeDevice.verb'))}</button>`;
-                        return `<div class="list-row">
-                            <span class="list-row__main">${label}<br><span class="list-row__meta">${since}</span></span>
-                            ${btn}
-                        </div>`;
-                    }).join("");
-                    container.querySelectorAll("[data-device-id]").forEach(btn => {
-                        btn.addEventListener("click", () => {
-                            const id = btn.dataset.deviceId;
-                            showConfirm(t('confirm.revokeDevice', { id: id.slice(0, 16) }), () => {
-                                // revoke_device_and_rekey, not unregister_device: removing
-                                // the row alone left the device signed in, still sent DM
-                                // copies, and re-registered it on its next connect.
-                                setButtonBusy(btn);
-                                socket.send(JSON.stringify({cmd: "revoke_device_and_rekey", device_id: id}));
-                                // An error reply (shown as a toast) leaves the row; free the button.
-                                setTimeout(() => { if (btn.isConnected) clearButtonBusy(btn); }, 8000);
-                            }, null, { title: t('confirm.revokeDevice.title'), confirmLabel: t('confirm.revokeDevice.verb'), danger: true });
-                        });
-                    });
-                    break;
-                }
-                case "gateway_claimed":
-                    try {
-                        if (event.gateway_delegation_cert) localStorage.setItem("proxion_gateway_delegation_cert", JSON.stringify(event.gateway_delegation_cert));
-                    } catch (_) {}
-                    ownerClaim.onClaimed(event);
-                    break;
-                case "claim_failed":
-                    ownerClaim.onClaimFailed(event);
-                    break;
-                case "owner_devices":
-                    ownerClaim.renderOwnerDevices(event);
-                    break;
-                case "owner_device_removed":
-                    ownerClaim.onOwnerDeviceRemoved(event);
-                    break;
-                case "identity_restored":
-                    // The gateway's identity was restored from a backup. The cached
-                    // key that marks our own messages, the TURN credentials and the
-                    // call certificate all belong to the old one, so start fresh.
-                    showToast(t('identity.restoredReload'));
-                    setTimeout(() => location.reload(), 1500);
-                    break;
-                case "pod_disconnected":
-                    _podDisconnectWaiter?.(true);
-                    break;
-                case "push_subscription_expired":
-                    push.recoverExpiredSubscription(event).catch(() => {});
-                    break;
-                case "push_subscribed":
-                    push.rememberSubscription(event.subscription_id, event);
-                    updatePushStatus();
-                    break;
-                case "push_unsubscribed":
-                    break;
-                case "device_revoked_ack":
-                    showToast(t('device.revoked'));
-                    if (socket) {
-                        socket.send(JSON.stringify({ cmd: "list_devices" }));
-                        socket.send(JSON.stringify({ cmd: 'get_peer_device_keys', peer_webid: selfWebId }));
-                    }
-                    break;
-                case "device_revoked":
-                    // Another of our sessions revoked a device: refresh the list and
-                    // stop fanning DM copies out to it.
-                    if (socket) {
-                        socket.send(JSON.stringify({ cmd: "list_devices" }));
-                        socket.send(JSON.stringify({ cmd: 'get_peer_device_keys', peer_webid: selfWebId }));
-                    }
-                    break;
-                case "member_banned":
-                    _moderationNote(event, event.reason ? 'room.memberBannedReason' : 'room.memberBanned', { reason: event.reason || '' });
-                    if (_membersRoomId === event.room_id) showRoomMembers(event.room_id);
-                    break;
-                case "member_unbanned":
-                    _moderationNote(event, 'room.memberUnbanned');
-                    break;
-                case "member_muted":
-                    _moderationNote(event, event.expires_at ? 'room.memberMutedUntil' : 'room.memberMuted', {
-                        time: event.expires_at ? new Date(event.expires_at * 1000).toLocaleTimeString(getLocale()) : '',
-                    });
-                    break;
-                case "member_unmuted":
-                    _moderationNote(event, 'room.memberUnmuted');
-                    break;
-                case "room_bans": {
-                    const list = document.getElementById("room-bans-list");
-                    if (!list) break;
-                    const bans = event.bans || [];
-                    if (bans.length === 0) {
-                        list.innerHTML = inlineNotice(t('empty.bans'), 'empty');
-                        break;
-                    }
-                    list.innerHTML = bans.map(b => `
-                        <div class="list-row">
-                          <span class="list-row__main">
-                            <span class="text-primary">${escHtml(b.display_name || b.banned_did.slice(-12))}</span>
-                            ${b.reason ? `<br><span class="list-row__meta">${escHtml(b.reason)}</span>` : ''}
-                          </span>
-                          <button data-unban-did="${escHtml(b.banned_did)}" data-room-id="${escHtml(event.room_id)}"
-                                  class="link-btn link-btn--success">${escHtml(t('btn.unban'))}</button>
-                        </div>`).join("");
-                    list.querySelectorAll("[data-unban-did]").forEach(btn => {
-                        btn.addEventListener("click", () => {
-                            socket.send(JSON.stringify({cmd: "unban_member", room_id: btn.dataset.roomId, webid: btn.dataset.unbanDid}));
-                            btn.closest("div").remove();
-                        });
-                    });
-                    break;
-                }
                 case "message_readers": {
                     // Only the message _refreshSeenBy last asked about (a late
                     // reply for an older message must not put a row back there).
@@ -5472,11 +4536,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     row.textContent = seen;
                     break;
                 }
-                case "import_complete":
-                    showToast(t('import.completeEvent', { count: event.counts?.messages || 0 }));
-                    // Reload relationships and rooms
-                    socket.send(JSON.stringify({cmd: 'get_relationships'}));
-                    break;
             }
         }
 

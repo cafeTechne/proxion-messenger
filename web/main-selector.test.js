@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { mainSource } from './main-source.test-helper.js';
 import { fileURLToPath } from 'node:url';
 
 // main.js is the composition root (a top-level IIFE that touches document/window
@@ -7,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 // its source and assert the message-feed selector lookups escape the client-
 // supplied event.message_id, which a `"` would otherwise use to break the
 // selector string and throw a SyntaxError that aborts the handler.
-const src = readFileSync(fileURLToPath(new URL('./main.js', import.meta.url)), 'utf8');
+const src = mainSource();
 
 describe('main.js message-id selector lookups', () => {
   it('wraps every data-message-id selector value in CSS.escape', () => {

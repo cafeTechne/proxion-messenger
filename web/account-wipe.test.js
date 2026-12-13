@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { mainSource } from './main-source.test-helper.js';
 import { fileURLToPath } from 'node:url';
 
 // main.js is the composition root and cannot be imported in the node test env,
 // so these guards read its source (same approach as main-selector.test.js).
-const src = readFileSync(fileURLToPath(new URL('./main.js', import.meta.url)), 'utf8');
+const src = mainSource();
 
 function body(name, next) {
     const fn = src.slice(src.indexOf(`async function ${name}(`));
@@ -26,6 +27,6 @@ describe('pod sign-out and delete identity', () => {
         expect(b).not.toContain('localStorage.clear()');
         expect(b).not.toContain('sessionStorage.clear()');
         expect(b).toContain('await solidLogout()');
-        expect(src).toMatch(/case "account_deleted":\s*_accountDeleteWaiter\?\.\(true\);/);
+        expect(src).toMatch(/case "account_deleted":\s*main\._accountDeleteWaiter\?\.\(true\);/);
     });
 });
