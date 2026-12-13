@@ -188,6 +188,10 @@ import { createRoomEvents } from './events-rooms.js';
 import { createContactEvents } from './events-contacts.js';
 import { createAccountEvents } from './events-account.js';
 import { createMessageEvents } from './events-messages.js';
+import { setupDelegatedHandlers } from './setup-delegation.js';
+import { setupAccountSettings } from './setup-account-settings.js';
+import { setupSharing } from './setup-sharing.js';
+import { setupCallSettings } from './setup-call-settings.js';
 
         // A public gateway's one-time claim link (#claim=CODE) leaves the address
         // bar before anything else runs; ownerclaim.js presents it after sign-in.
@@ -7619,112 +7623,31 @@ import { createMessageEvents } from './events-messages.js';
             });
 
             // Settings modal: Cancel button
-            attachListener('#settings-cancel-btn', 'click', _closeSettings);
-
-            // R91: Calls / connectivity — self-test and in-app relay config.
-            attachListener('#calls-test-btn', 'click', async () => {
-                const res = document.getElementById('calls-test-result');
-                if (res) { res.style.display = ''; res.style.color = 'var(--text-secondary)'; res.textContent = t('conn.test.testing'); }
-                let out;
-                try { out = await voice.testConnectivity(); } catch (_) { out = null; }
-                if (!res) return;
-                const level = out?.verdict?.level || 'none';
-                const color = level === 'relay' ? 'var(--color-success-soft)'
-                    : level === 'stun' ? 'var(--color-warning-soft)'
-                        : 'var(--color-danger-soft)';
-                res.style.color = color;
-                res.textContent = t(out?.verdict?.i18nKey || 'conn.test.none');
-            });
-            attachListener('#calls-relay-save', 'click', () => {
-                const url = (document.getElementById('calls-relay-url')?.value || '').trim();
-                const username = (document.getElementById('calls-relay-user')?.value || '').trim();
-                const password = (document.getElementById('calls-relay-pass')?.value || '').trim();
-                // Inline error under the field (role=alert), not only a toast.
-                const _relayInput = document.getElementById('calls-relay-url');
-                if (!/^turns?:/i.test(url)) {
-                    setFieldError(_relayInput, t('conn.relay.badUrl'));
-                    _relayInput?.focus();
-                    return;
-                }
-                setFieldError(_relayInput, '');
-                try {
-                    localStorage.setItem('proxion_user_relay', JSON.stringify({ url, username, password }));
-                    voice.state._turnIceServer = null;   // re-resolve on next call
-                    _applyFileRoute();
-                    showToast(t('conn.relay.saved'));
-                } catch (_) {}
-            });
-            attachListener('#calls-relay-clear', 'click', () => {
-                showConfirm(t('confirm.removeRelay.body'), () => {
-                    try { localStorage.removeItem('proxion_user_relay'); } catch (_) {}
-                    ['calls-relay-url', 'calls-relay-user', 'calls-relay-pass'].forEach(id => {
-                        const el = document.getElementById(id); if (el) el.value = '';
-                    });
-                    setFieldError(document.getElementById('calls-relay-url'), '');
-                    voice.state._turnIceServer = null;
-                    _applyFileRoute();
-                    showToast(t('conn.relay.cleared'));
-                }, null, { title: t('confirm.removeRelay.title'), confirmLabel: t('confirm.removeRelay.verb'), danger: true });
-            });
-            {
-                const photoToggle = document.getElementById('settings-photo-metadata-toggle');
-                if (photoToggle) photoToggle.checked = _photoMetadataStripping();
-            }
-            {
-                const row = document.getElementById('settings-desktop-direct-row'), toggle = document.getElementById('settings-desktop-direct-toggle');
-                if (row) row.hidden = transport.mode === 'web';
-                if (toggle) toggle.checked = _desktopDirectEnabled();
-            }
-            attachListener('#settings-desktop-direct-toggle', 'change', (e) => {
-                try { if (e.target.checked) localStorage.removeItem('proxion_desktop_direct_files'); else localStorage.setItem('proxion_desktop_direct_files', '0'); } catch { /* Session only. */ }
-                _syncDesktopDirect();
-                // Peers read file capabilities from the signer document: publish the change.
-                crossMode?.republishIdentity?.().catch(() => {});
-            });
-            attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
-                try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
-            });
-            // Self-deleting transfer metadata (Settings > Calls > Forget finished transfers).
-            async function _forgetFinishedTransfers(maxAgeMs) {
-                const service = _browserDirectFiles;
-                if (!service?.forgetFinished || !service.ready()) return null;
-                // Smokes pass a shorter age; the timers always use the setting.
-                const age = Number.isSafeInteger(maxAgeMs) && maxAgeMs >= 0 ? maxAgeMs : TRANSFER_RETENTION[loadTransferRetention()];
-                const result = await service.forgetFinished({ maxAgeMs: age }).catch(() => null);
-                _browserDirectPanel?.changed?.();
-                return result;
-            }
-            window.proxionForgetTransfers = _forgetFinishedTransfers;   // for smokes
-            setTimeout(() => _forgetFinishedTransfers(), 60000);
-            setInterval(() => _forgetFinishedTransfers(), 10 * 60000);
-            {
-                const retention = document.getElementById('files-retention-select');
-                if (retention) retention.value = loadTransferRetention();
-            }
-            attachListener('#files-retention-select', 'change', (e) => {
-                try { saveTransferRetention(e.target.value); } catch { e.target.value = loadTransferRetention(); }
-                _forgetFinishedTransfers();
-            });
-            attachListener('#files-route-select', 'change', (e) => {
-                try { saveFileRoute(e.target.value); } catch { e.target.value = loadFileRoute(); }
-                _applyFileRoute();
-            });
-            _applyFileRoute();
-            attachListener('#calls-public-stun-toggle', 'change', (e) => savePublicStun(e.target.checked));
-            attachListener('#calls-default-relay-toggle', 'change', (e) => {
-                try {
-                    if (e.target.checked) localStorage.removeItem('proxion_no_default_relay');
-                    else localStorage.setItem('proxion_no_default_relay', '1');
-                } catch (_) {}
-            });
-
-            // G1: Advanced settings progressive disclosure
-            attachListener('#settings-advanced-toggle', 'click', () => {
-                const adv = document.getElementById('settings-advanced');
-                const open = adv.style.display === 'none';
-                adv.style.display = open ? '' : 'none';
-                document.getElementById('settings-advanced-toggle').setAttribute('aria-expanded', String(open));
-                document.getElementById('settings-advanced-caret').textContent = open ? '▴' : '▾';
+            setupCallSettings({
+                get TRANSFER_RETENTION() { return TRANSFER_RETENTION; },
+                get _applyFileRoute() { return _applyFileRoute; },
+                get _browserDirectFiles() { return _browserDirectFiles; },
+                set _browserDirectFiles(v) { _browserDirectFiles = v; },
+                get _browserDirectPanel() { return _browserDirectPanel; },
+                set _browserDirectPanel(v) { _browserDirectPanel = v; },
+                get _closeSettings() { return _closeSettings; },
+                get _desktopDirectEnabled() { return _desktopDirectEnabled; },
+                get _photoMetadataStripping() { return _photoMetadataStripping; },
+                get _syncDesktopDirect() { return _syncDesktopDirect; },
+                get attachListener() { return attachListener; },
+                get crossMode() { return crossMode; },
+                set crossMode(v) { crossMode = v; },
+                get loadFileRoute() { return loadFileRoute; },
+                get loadTransferRetention() { return loadTransferRetention; },
+                get saveFileRoute() { return saveFileRoute; },
+                get savePublicStun() { return savePublicStun; },
+                get saveTransferRetention() { return saveTransferRetention; },
+                get setFieldError() { return setFieldError; },
+                get showConfirm() { return showConfirm; },
+                get showToast() { return showToast; },
+                get t() { return t; },
+                get transport() { return transport; },
+                get voice() { return voice; },
             });
 
             // Round 62: Voice recording button
@@ -7944,153 +7867,18 @@ import { createMessageEvents } from './events-messages.js';
             attachListener('#username', 'click', forceReconnect);
 
             // Address copy
-            attachListener('#my-address-short', 'click', copyMyAddress);
-            attachListener('#copy-addr-btn', 'click', copyMyAddress);
-            attachListener('#share-invite-btn', 'click', shareInviteLink);
-
-            // R17.1: QR share panel buttons
-            const _closeQrPanel = () => {
-                document.getElementById('qr-share-panel').style.display = 'none';
-            };
-            attachListener('#qr-close-btn', 'click', _closeQrPanel);
-            // The panel is a popover: Escape or a click outside it closes it.
-            document.addEventListener('keydown', (e) => {
-                const panel = document.getElementById('qr-share-panel');
-                if (e.key === 'Escape' && panel && panel.style.display !== 'none') _closeQrPanel();
+            setupSharing({
+                get attachListener() { return attachListener; },
+                get canShareLinks() { return canShareLinks; },
+                get copyMyAddress() { return copyMyAddress; },
+                get isCoarsePointer() { return isCoarsePointer; },
+                get pairing() { return pairing; },
+                get shareInviteLink() { return shareInviteLink; },
+                get shareLink() { return shareLink; },
+                get showCopyModal() { return showCopyModal; },
+                get showToast() { return showToast; },
+                get t() { return t; },
             });
-            document.addEventListener('click', (e) => {
-                const panel = document.getElementById('qr-share-panel');
-                if (!panel || panel.style.display === 'none') return;
-                if (panel.contains(e.target) || e.target.closest('#share-invite-btn')) return;
-                _closeQrPanel();
-            });
-            attachListener('#qr-download-btn', 'click', () => {
-                const canvas = document.querySelector('#my-qr canvas');
-                if (!canvas) return;
-                const a = document.createElement('a');
-                a.href = canvas.toDataURL('image/png');
-                a.download = 'proxion-invite-qr.png';
-                a.click();
-            });
-            attachListener('#qr-copy-invite-btn', 'click', () => {
-                const link = window.proxionInviteLink || '';
-                if (!link) return;
-                navigator.clipboard.writeText(link)
-                    .then(() => showToast(t('onboarding.inviteCopied')))
-                    .catch(() => showCopyModal(link));
-            });
-            // Invite links also get a Share button on phones and tablets. On a
-            // desktop the share sheet is a detour (and Windows drops the link
-            // from its Copy), so Copy is the only action there.
-            if (canShareLinks() && isCoarsePointer()) {
-                document.querySelectorAll('button[data-share-from]').forEach((btn) => {
-                    btn.hidden = false;
-                    btn.addEventListener('click', async () => {
-                        const src = btn.dataset.shareFrom || '';
-                        const url = (src.startsWith('#')
-                            ? document.querySelector(src)?.textContent
-                            : window[src]) || '';
-                        const link = String(url).trim();
-                        if (!/^[a-z][\w+.-]*:\/\//i.test(link)) return;
-                        const r = await shareLink(link, { title: t('share.inviteTitle'), text: t('share.inviteText') });
-                        if (r === 'failed' || r === 'unsupported') {
-                            navigator.clipboard.writeText(link)
-                                .then(() => showToast(t('onboarding.inviteCopied')))
-                                .catch(() => showCopyModal(link));
-                        }
-                    });
-                });
-            }
-            attachListener('#qr-copy-short-btn', 'click', () => {
-                const link = window.proxionShortInviteUrl || window.proxionInviteLink || '';
-                if (!link) return;
-                navigator.clipboard.writeText(link)
-                    .then(() => showToast(t('invite.shortLinkCopied')))
-                    .catch(() => showCopyModal(link));
-            });
-
-            // R17.2: QR scan — decode image and pre-fill add-peer input
-            const scanInput = document.getElementById('scan-qr-input');
-            // A real button opens the hidden file picker: a <label> around a
-            // display:none input was never a tab stop.
-            attachListener('#scan-qr-btn', 'click', () => scanInput?.click());
-            if (scanInput) {
-                scanInput.addEventListener('change', async (e) => {
-                    const file = e.target.files[0];
-                    const errEl = document.getElementById('scan-qr-error');
-                    if (!file) return;
-                    const bitmap = await createImageBitmap(file);
-                    const canvas = document.createElement('canvas');
-                    canvas.width = bitmap.width;
-                    canvas.height = bitmap.height;
-                    const ctx = canvas.getContext('2d');
-                    ctx.drawImage(bitmap, 0, 0);
-                    const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                    const result = typeof jsQR !== 'undefined' ? jsQR(imgData.data, imgData.width, imgData.height) : null;
-                    scanInput.value = '';
-                    if (!result) {
-                        if (errEl) { errEl.textContent = t('qr.notFound'); errEl.style.display = 'inline'; }
-                        return;
-                    }
-                    if (errEl) errEl.style.display = 'none';
-                    // extract proxion_address from invite URL param "from"
-                    let address = result.data;
-                    try {
-                        const u = new URL(result.data);
-                        const from = u.searchParams.get('from');
-                        if (from) address = decodeURIComponent(from);
-                    } catch (_) {}
-                    const peerInput = document.getElementById('add-peer-input');
-                    if (peerInput) {
-                        peerInput.value = address;
-                        peerInput.focus();
-                    }
-                });
-            }
-
-            // --- Multi-device linking (delegation pairing) ---
-            attachListener('#link-device-btn', 'click', () => {
-                document.getElementById('settings-modal').style.display = 'none';
-                pairing.startLinking();
-            });
-            attachListener('#device-link-approve', 'click', () => pairing.approve());
-            attachListener('#device-link-deny', 'click', () => pairing.deny());
-            // Close must release the gateway pairing session, not just hide the UI.
-            attachListener('#device-link-close', 'click', () => pairing.deny());
-            attachListener('#ob-link-device', 'click', (e) => {
-                e.preventDefault();
-                const ob = document.getElementById('onboarding-modal'); if (ob) ob.style.display = 'none';
-                const m = document.getElementById('pair-device-modal'); if (m) m.style.display = 'flex';
-                const inp = document.getElementById('pair-code-input'); if (inp) inp.focus();
-            });
-            attachListener('#pair-device-submit', 'click', () => {
-                const inp = document.getElementById('pair-code-input');
-                pairing.beginAsNewDevice((inp && inp.value.trim()) || '');
-            });
-            attachListener('#pair-device-cancel', 'click', () => {
-                pairing.deny(); // release the gateway session if we already submitted
-                const ob = document.getElementById('onboarding-modal'); if (ob) ob.style.display = 'flex';
-            });
-            // New device: scan the primary's pairing QR to fill the code field.
-            const pairScan = document.getElementById('pair-scan-input');
-            attachListener('#pair-scan-btn', 'click', () => pairScan?.click());
-            if (pairScan) {
-                pairScan.addEventListener('change', async (e) => {
-                    const file = e.target.files[0]; if (!file) return;
-                    const bitmap = await createImageBitmap(file);
-                    const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
-                    const cx = c.getContext('2d'); cx.drawImage(bitmap, 0, 0);
-                    const img = cx.getImageData(0, 0, c.width, c.height);
-                    const res = typeof jsQR !== 'undefined' ? jsQR(img.data, img.width, img.height) : null;
-                    pairScan.value = '';
-                    if (!res) return;
-                    try {
-                        const obj = JSON.parse(res.data);
-                        const inp = document.getElementById('pair-code-input');
-                        if (obj && obj.code && inp) inp.value = obj.code;
-                    } catch (_) { /* not a pairing QR */ }
-                });
-            }
 
             // Pod connect banner
             attachListener('#pod-banner-text', 'click', openSettingsToPod);
@@ -8154,202 +7942,48 @@ import { createMessageEvents } from './events-messages.js';
 
             // Settings: OIDC sign-in buttons
             // An unreachable issuer rejects; say so instead of doing nothing.
-            const _settingsLogin = (url) => Promise.resolve(solidLogin(url))
-                .catch(() => showToast(t('web.signin.failed'), 'error'));
-            attachListener('#settings-solid-solidcommunity', 'click', () => _settingsLogin('https://solidcommunity.net'));
-            attachListener('#settings-solid-inrupt', 'click', () => _settingsLogin('https://inrupt.net'));
-            attachListener('#settings-solid-custom-btn', 'click', () => {
-                const url = (document.getElementById('settings-solid-custom-url')?.value || '').trim();
-                if (!url.startsWith('https://')) { showToast(t('pod.urlMustHttps'), 'error'); return; }
-                _settingsLogin(url);
+            setupAccountSettings({
+                get LOCAL_DATABASES() { return LOCAL_DATABASES; },
+                get _accountDeleteWaiter() { return _accountDeleteWaiter; },
+                set _accountDeleteWaiter(v) { _accountDeleteWaiter = v; },
+                get _assetInventory() { return _assetInventory; },
+                set _assetInventory(v) { _assetInventory = v; },
+                get _boundBridgeWebId() { return _boundBridgeWebId; },
+                set _boundBridgeWebId(v) { _boundBridgeWebId = v; },
+                get _invalidateWebRoomSession() { return _invalidateWebRoomSession; },
+                get _nativeEdits() { return _nativeEdits; },
+                get _nativeMedia() { return _nativeMedia; },
+                get _nativeRefs() { return _nativeRefs; },
+                get _pendingSendsUi() { return _pendingSendsUi; },
+                get _podCapacity() { return _podCapacity; },
+                set _podCapacity(v) { _podCapacity = v; },
+                get _podDisconnectWaiter() { return _podDisconnectWaiter; },
+                set _podDisconnectWaiter(v) { _podDisconnectWaiter = v; },
+                get accountDbName() { return accountDbName; },
+                get accountSync() { return accountSync; },
+                get accountTransfer() { return accountTransfer; },
+                get attachListener() { return attachListener; },
+                get blocks() { return blocks; },
+                get clientDid() { return clientDid; },
+                set clientDid(v) { clientDid = v; },
+                get gatewayUrl() { return gatewayUrl; },
+                get initPodSettingsPanel() { return initPodSettingsPanel; },
+                get mutedThreads() { return mutedThreads; },
+                get podWriteMutes() { return podWriteMutes; },
+                get purgeWebAccount() { return purgeWebAccount; },
+                get pushAllGifsToPod() { return pushAllGifsToPod; },
+                get pushAllSavedToPod() { return pushAllSavedToPod; },
+                get pushSettingsToPod() { return pushSettingsToPod; },
+                get resetLocalData() { return resetLocalData; },
+                get showConfirm() { return showConfirm; },
+                get showToast() { return showToast; },
+                get socket() { return socket; },
+                set socket(v) { socket = v; },
+                get solidLogin() { return solidLogin; },
+                get solidLogout() { return solidLogout; },
+                get t() { return t; },
+                get transport() { return transport; },
             });
-            // Disconnect from the CSS/Solid pod without touching the local identity key or
-            // room/message history. The user's DID, display name, and all rooms are preserved.
-            async function _signOutOfPod() {
-                _pendingSendsUi.reset();
-                _assetInventory?.reset(); _podCapacity?.reset();
-                // Browser build: there is no gateway holding pod credentials. End
-                // the Solid session, forget this account here, and reload to the
-                // sign-in screen.
-                if (transport.mode === 'web') {
-                    _invalidateWebRoomSession();
-                    try { await solidLogout(); } catch (_) {}
-                    purgeWebAccount(localStorage);
-                    window.location.reload();
-                    return;
-                }
-                if (window.__TAURI__?.invoke) {
-                    window.__TAURI__.invoke('clear_pod_credentials').catch(() => {});
-                }
-                // Tell the gateway to drop the pod credentials. Over a shared link
-                // the HTTP endpoint answers 403 (it does not throw), so fall back to
-                // the owner's WebSocket command and wait for pod_disconnected;
-                // otherwise sign-out looked done while the gateway kept syncing.
-                let _dropped = false;
-                try { _dropped = (await fetch(gatewayUrl('/api/pod-disconnect'), { method: 'POST' })).ok; } catch (_) { /* offline */ }
-                if (!_dropped && socket && socket.readyState === WebSocket.OPEN) {
-                    _dropped = await new Promise((resolve) => {
-                        _podDisconnectWaiter = resolve;
-                        socket.send(JSON.stringify({ cmd: 'disconnect_pod' }));
-                        setTimeout(() => resolve(false), 5000);
-                    });
-                    _podDisconnectWaiter = null;
-                }
-                if (!_dropped) {
-                    showToast(t('pod.signOutFailed'), 'error');
-                    return;
-                }
-                _boundBridgeWebId = null;
-                try { localStorage.removeItem('proxion_bridge_actor::' + clientDid); } catch { /* private mode */ }
-                // End the Solid session and purge what this browser cached from
-                // it: decrypted DM history, saved messages, ratchet state, the
-                // SW cache and the offline queue.
-                _invalidateWebRoomSession();
-                try { await solidLogout(); } catch (_) {}
-                // The identity key and the gateway's rooms and messages survive.
-                const _podKeys = [
-                    'proxion_pod_connected', 'proxion_pod_webid', 'proxion_css_url',
-                    'proxion_pod_setup_skipped', 'proxion_pod_banner_dismissed',
-                    'proxion_pod_banner_snooze_until',
-                ];
-                _podKeys.forEach(k => localStorage.removeItem(k));
-                window.location.reload();
-            }
-
-            // Full wipe: clears identity key, all data, and pod credentials.
-            // Only used by "Reset Identity" — not by normal pod sign-out.
-            async function _resetIdentity() {
-                _nativeMedia.stop();
-                _nativeEdits.stop();
-                _nativeRefs.stop();
-                if (window.__TAURI__?.invoke) {
-                    window.__TAURI__.invoke('clear_pod_credentials').catch(() => {});
-                }
-                // Erase this account on the gateway too (its DMs, contacts, keys
-                // and room memberships). A linked device only wipes itself. The
-                // browser build has no gateway, so nothing would ever answer.
-                const _hasGateway = transport.mode !== 'web';
-                if (_hasGateway && socket && socket.readyState === WebSocket.OPEN) {
-                    const _erased = await new Promise((resolve) => {
-                        _accountDeleteWaiter = resolve;
-                        socket.send(JSON.stringify({ cmd: 'delete_account', confirm: 'delete' }));
-                        setTimeout(() => resolve(false), 8000);
-                    });
-                    _accountDeleteWaiter = null;
-                    if (!_erased) console.warn('[Proxion] gateway did not confirm account deletion');
-                }
-                if (_hasGateway) {
-                    try { await fetch(gatewayUrl('/api/pod-disconnect'), { method: 'POST' }); } catch (_) {}
-                }
-                _invalidateWebRoomSession();
-                const accountNames = LOCAL_DATABASES.map(accountDbName);
-                try { await solidLogout(); } catch (_) {}
-                if (!await resetLocalData({ accountNames })) {
-                    showToast(t('common.updateFailed'), 'error');
-                    return;
-                }
-                window.location.reload();
-            }
-            attachListener('#settings-pod-logout-btn', 'click', () => {
-                showConfirm(t('confirm.signOutPod.body'), _signOutOfPod, null, {
-                    title: t('confirm.signOutPod.title'), confirmLabel: t('confirm.signOutPod.verb'), danger: true,
-                });
-            });
-            // R18.1.3: autostart toggle
-            attachListener('#settings-autostart-toggle', 'change', (e) => {
-                if (!window.__TAURI__?.invoke) return;
-                const cmd = e.target.checked ? 'plugin:autostart|enable' : 'plugin:autostart|disable';
-                window.__TAURI__.invoke(cmd).catch(() => {});
-            });
-            // R18.3.3: about website
-            attachListener('#settings-about-website-btn', 'click', () => {
-                const url = 'https://github.com/cafeTechne/proxion-messenger';
-                if (window.__TAURI__?.shell?.open) {
-                    window.__TAURI__.shell.open(url);
-                } else {
-                    window.open(url, '_blank', 'noopener');
-                }
-            });
-            attachListener('#settings-reset-identity-btn', 'click', () => {
-                showConfirm(t('confirm.deleteIdentity'),
-                    () => { _resetIdentity(); }, null, {
-                        title: t('confirm.deleteIdentity.title'),
-                        confirmLabel: t('confirm.deleteIdentity.verb'),
-                        checkLabel: t('confirm.deleteIdentity.check'),
-                        danger: true,
-                    });
-            });
-
-            // R14.3: Export/Import
-            const exportBtn = document.getElementById('export-data-btn');
-            // The export is this account's data only: ask the gateway for a
-            // one-time ticket over our socket, then download with it (the
-            // "export_ticket" event below).
-            if (exportBtn) exportBtn.onclick = () => accountTransfer.exportData();
-            const importInput = document.getElementById('import-file-input');
-            // Import Data is now a real button (was a <label>, which isn't
-            // keyboard-focusable) that opens the hidden file input, like Restore.
-            const importBtn = document.getElementById('import-data-btn');
-            if (importBtn && importInput) importBtn.onclick = () => {
-                showConfirm(t('confirm.importData.body'), () => importInput.click(), null, {
-                    title: t('confirm.importData.title'), confirmLabel: t('confirm.importData.verb'),
-                });
-            };
-            if (importInput) importInput.onchange = async (e) => {
-                const file = e.target.files[0];
-                if (!file) return;
-                showToast(t('import.importing'));
-                importInput.value = '';
-                await accountTransfer.importData(file);
-            };
-
-            initPodSettingsPanel();
-
-            // R10.3.1: Read receipt toggle
-            const receiptsToggle = document.getElementById('settings-receipts-toggle');
-            if (receiptsToggle) {
-                receiptsToggle.checked = localStorage.getItem("proxion_receipts_enabled") !== "0";
-                receiptsToggle.onchange = () => {
-                    const enabled = receiptsToggle.checked;
-                    localStorage.setItem("proxion_receipts_enabled", enabled ? "1" : "0");
-                    if (socket?.readyState === WebSocket.OPEN)
-                        socket.send(JSON.stringify({cmd: "set_receipts_enabled", enabled}));
-                    accountSync.pushPref("proxion_receipts_enabled");
-                    pushSettingsToPod();   // R62
-                };
-            }
-
-            // R10.3.2: Link preview toggle (default off)
-            const previewsToggle = document.getElementById('settings-link-previews-toggle');
-            if (previewsToggle) {
-                previewsToggle.checked = localStorage.getItem("proxion_link_previews_enabled") === "1";
-                previewsToggle.onchange = () => {
-                    const enabled = previewsToggle.checked;
-                    localStorage.setItem("proxion_link_previews_enabled", enabled ? "1" : "0");
-                    if (socket?.readyState === WebSocket.OPEN)
-                        socket.send(JSON.stringify({cmd: "set_link_previews_enabled", enabled}));
-                    accountSync.pushPref("proxion_link_previews_enabled");
-                    pushSettingsToPod();   // R62
-                };
-            }
-
-            // R62: opt-in bookmarks + settings sync toggle (default OFF).
-            const podSyncToggle = document.getElementById('settings-pod-sync-toggle');
-            if (podSyncToggle) {
-                podSyncToggle.checked = localStorage.getItem("proxion_pod_sync") === "1";
-                podSyncToggle.onchange = () => {
-                    const on = podSyncToggle.checked;
-                    localStorage.setItem("proxion_pod_sync", on ? "1" : "0");
-                    if (on) {
-                        // Immediately reflect this device on the pod.
-                        pushSettingsToPod();
-                        pushAllSavedToPod().catch(() => {});
-                        pushAllGifsToPod().catch(() => {});   // R63
-                        podWriteMutes([...mutedThreads]).catch(() => {});   // R64
-                        blocks.pushToPod();   // R65
-                    }
-                };
-            }
 
             // R10.6.1: Deep link confirmation modal buttons
             document.getElementById('deeplink-confirm-cancel')?.addEventListener('click', () => {
@@ -8397,259 +8031,55 @@ import { createMessageEvents } from './events-messages.js';
             });
 
             // Event delegation: #messages — message action buttons
-            document.getElementById('message-feed')?.addEventListener('click', e => {
-                const el = e.target.closest('[data-msg-action]');
-                if (!el) return;
-                e.stopPropagation();
-                const { msgAction, msgId, webid, name, replyId } = el.dataset;
-                switch (msgAction) {
-                    case 'edit':         startEdit(msgId); break;
-                    case 'delete': {
-                        const fromWebid = el.dataset.fromWebid || '';
-                        const isSender = fromWebid === selfWebId;
-                        const sub = document.getElementById('delete-submenu');
-                        if (sub) {
-                            sub.querySelector('#delete-for-me-btn').dataset.msgId = msgId;
-                            sub.querySelector('#delete-for-everyone-btn').dataset.msgId = msgId;
-                            sub.querySelector('#delete-for-everyone-btn').style.display = isSender ? '' : 'none';
-                            // Clamped to the viewport after measuring (menu.js) so
-                            // it doesn't open off-screen near a phone edge.
-                            // A keyboard click has no pointer position: anchor to the button.
-                            const _kb = !e.clientX && !e.clientY;
-                            const _br = _kb ? el.getBoundingClientRect() : null;
-                            openMenu(sub, { x: _kb ? _br.left : e.clientX, y: _kb ? _br.bottom : e.clientY, opener: el });
-                        } else { deleteMsg(msgId); }
-                        break;
-                    }
-                    case 'forward':      openForwardModal(msgId); break;
-                    case 'react':        togglePicker(msgId, e.clientX, e.clientY); break;
-                    case 'poll-vote':    votePoll(msgId, el.dataset.emoji); break;
-                    case 'reply':        setReply(msgId); break;
-                    case 'pin':          pinMsg(msgId); break;
-                    case 'profile':
-                        // The popover is the quick look; the side panel (contacts
-                        // list) is where a contact is managed. Not both at once.
-                        showProfileCard(webid, name, e.clientX, e.clientY);
-                        break;
-                    case 'scroll-reply': _jumpReply(replyId).catch(() => showToast(t('file.unavailable'))); break;
-                    case 'bookmark':
-                        savedMsgs.toggleBookmark(messageMap[msgId], activeView);
-                        break;
-                    case 'meme':         _memeFromMsg(msgId); break;
-                    case 'save-gif':     _saveGifFromMsg(msgId); break;
-                    case 'more': {
-                        // Open the message context menu under the More button,
-                        // right-aligned to it, holding the less frequent actions.
-                        const r = el.getBoundingClientRect();
-                        openCtxMenu({ clientX: r.left, clientY: r.bottom + 4,
-                                      preventDefault: () => {}, stopPropagation: () => {} }, msgId);
-                        const menu = document.getElementById('ctx-menu');
-                        if (menu && menu.style.display !== 'none') {
-                            const mw = menu.offsetWidth, mh = menu.offsetHeight;
-                            const rtl = document.documentElement.dir === 'rtl';
-                            const x = rtl ? r.left : r.right - mw;
-                            let y = r.bottom + 4;
-                            if (y + mh > window.innerHeight - 4) y = r.top - mh - 4;
-                            menu.style.left = Math.max(4, Math.min(x, window.innerWidth - mw - 4)) + 'px';
-                            menu.style.top = Math.max(4, y) + 'px';
-                            // Return focus to the More button, not the whole row.
-                            menu._menuOpener = el;
-                        }
-                        break;
-                    }
-                }
-            });
-
-            // Message requests share the requests list (msgrequests.js).
-            document.getElementById('friend-request-list')?.addEventListener('click', e => messageRequests.handleClick(e));
-            // Event delegation: #friend-request-list
-            document.getElementById('friend-request-list')?.addEventListener('click', e => {
-                const btn = e.target.closest('[data-fr-action]');
-                if (!btn) return;
-                const { frAction, invId } = btn.dataset;
-                if (frAction === 'accept') acceptFriendRequest(invId, btn);
-                else if (frAction === 'dismiss') {
-                    document.getElementById(`fri-${invId}`)?.remove();
-                    refreshFriendRequestsBadge();
-                    // Remember the decision: the gateway stops listing it, the pod
-                    // copy goes, and the sender's side stops showing it as pending.
-                    if (socket?.readyState === WebSocket.OPEN)
-                        socket.send(JSON.stringify({cmd: "decline_friend_request", invitation_id: invId}));
-                    podDeleteInvite(invId).catch(() => {});
-                }
-            });
-
-            // Event delegation: #sent-request-list (Cancel on a request we sent)
-            document.getElementById('sent-request-list')?.addEventListener('click', e => {
-                const btn = e.target.closest('[data-fr-action="withdraw"]');
-                if (btn) withdrawFriendRequest(btn.dataset.invId, btn);
-            });
-
-            // (The old #room-members-list delegation was removed: that element was
-            // replaced by the members PANEL, so the block was dead code — and it
-            // held the last native prompt() calls. Moderation lives in the member
-            // context menu on #members-list below.)
-
-            // Round 64: member-context-menu — right-click on member items to assign roles
-            document.getElementById('members-list')?.addEventListener('contextmenu', e => {
-                const item = e.target.closest('.member-item');
-                if (!item) return;
-                e.preventDefault();
-                // Everyone can add a contact; moderation remains owner-only.
-                const targetWebid = item.dataset.webid || '';
-                const isOwner = !!(activeView && roomCreatorOf.has(activeView.id));
-                if (!targetWebid || targetWebid === selfWebId || targetWebid === clientDid) return;
-                // A pod room (the browser build's, or a desktop one shared with it)
-                // has one moderation action: taking someone out of its ACL.
-                const _podRoom = transport.mode === 'web' || !!crossRooms?.isPodRoom(activeView?.id);
-                const canModerate = isOwner && (transport.supports('room-admin') || _podRoom);
-                const menu = document.getElementById('member-context-menu');
-                if (!menu) return;
-                // Restore the default items — a previous "Mute…" click swaps the
-                // menu body for duration options.
-                if (menu.dataset.defaultHtml) menu.innerHTML = menu.dataset.defaultHtml;
-                else menu.dataset.defaultHtml = menu.innerHTML;
-                for (const el of menu.querySelectorAll('button, hr')) {
-                    if (el.hasAttribute('data-member-add-friend')) continue;
-                    el.hidden = !canModerate || (_podRoom && el.dataset.roleAction !== 'kick');
-                }
-                updateFriendAction(menu.querySelector('[data-member-add-friend]'), targetWebid);
-                menu.dataset.targetWebid = targetWebid;
-                // Clamped to the viewport after measuring (menu.js).
-                openMenu(menu, { x: e.clientX, y: e.clientY, opener: item });
-            });
-            document.getElementById('member-context-menu')?.addEventListener('click', e => {
-                if (!e.target.closest('[data-member-add-friend]')) return;
-                const menu = document.getElementById('member-context-menu');
-                const webid = menu.dataset.targetWebid;
-                closeMenu(menu);
-                _openAddFriend(webid);
-            });
-            // Member rows: click (or Enter) opens the profile card; arrows move
-            // between rows; Shift+F10 / the ContextMenu key opens the menu above.
-            {
-                const _membersList = document.getElementById('members-list');
-                const _openMemberProfile = (item, x, y) => {
-                    showProfileCard(item.dataset.webid, item.dataset.name, x, y);
-                };
-                const _rowPoint = (item) => {
-                    const r = item.getBoundingClientRect();
-                    return { x: r.left + 24, y: r.top + r.height / 2 };
-                };
-                _membersList?.addEventListener('click', e => {
-                    const item = e.target.closest('.member-item');
-                    if (!item) return;
-                    e.stopPropagation();
-                    const p = (e.clientX || e.clientY) ? { x: e.clientX, y: e.clientY } : _rowPoint(item);
-                    _openMemberProfile(item, p.x, p.y);
-                });
-                makeListNavigable(_membersList, {
-                    itemSelector: '.member-item',
-                    onContextMenu: (item) => {
-                        const p = _rowPoint(item);
-                        item.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y }));
-                    },
-                });
-            }
-
-            // Dismiss floating members panels outside the panel. At tablet widths
-            // the panel overlays the feed too, including inline Save controls.
-            document.addEventListener('click', e => {
-                const panel = document.getElementById('members-panel');
-                if (!panel || window.innerWidth > 1100) return;
-                if (e.target.closest('#members-panel') || e.target.closest('#members-toggle')) return;
-                panel.classList.remove('mobile-open');
-                if (window.innerWidth > 768) panel.style.display = 'none';
-            });
-
-            // The pinned and saved drawers float over the feed: a click anywhere
-            // else closes them. Their own buttons, and the room options menu
-            // that proxies those buttons, open them.
-            document.addEventListener('click', e => {
-                if (e.target.closest('#room-options-menu')) return;
-                for (const [id, btn] of [['pin-panel', '#pin-panel-btn'], ['saved-panel', '#saved-panel-btn']]) {
-                    const panel = document.getElementById(id);
-                    if (!panel || panel.style.display === 'none') continue;
-                    if (e.target.closest('#' + id) || e.target.closest(btn)) continue;
-                    if (id === 'pin-panel') closePinPanel();
-                    else panel.style.display = 'none';
-                }
-            });
-
-            document.getElementById('member-context-menu')?.addEventListener('click', e => {
-                const btn = e.target.closest('[data-role-action]');
-                if (!btn) return;
-                const menu = document.getElementById('member-context-menu');
-                const targetWebid = menu?.dataset.targetWebid;
-                if (!targetWebid || !activeView || !socket || btn.hidden || btn.disabled
-                    || !roomCreatorOf.has(activeView.id)) { closeMenu(menu); return; }
-                const action = btn.dataset.roleAction;
-                const _rid = activeView.id;
-                if (action === 'kick') {
-                    kickMember(_rid, targetWebid);
-                } else if (action === 'transfer') {
-                    transferOwnership(_rid, targetWebid);
-                    showToast(t('room.transferOffered'));
-                } else if (action === 'ban') {
-                    showConfirm(t('confirm.banMember'), () => {
-                        socket.send(JSON.stringify({cmd: 'ban_member', room_id: _rid, webid: targetWebid, reason: ''}));
-                    }, null, { title: t('confirm.banMember.title'), confirmLabel: t('confirm.banMember.verb'), danger: true });
-                } else if (action === 'mute') {
-                    // Second-stage menu: swap in duration choices instead of the old
-                    // native prompt() that made the user TYPE "5m"/"1h"/"24h".
-                    menu.innerHTML =
-                        `<button data-role-action="mute-300">${t('mute.for5m')}</button>` +
-                        `<button data-role-action="mute-3600">${t('mute.for1h')}</button>` +
-                        `<button data-role-action="mute-86400">${t('mute.for24h')}</button>` +
-                        `<button data-role-action="mute-0">${t('mute.untilUnmuted')}</button>` +
-                        `<hr><button data-role-action="mute-cancel">${t('btn.cancel')}</button>`;
-                    refreshMenu(menu);
-                    return; // keep the menu open on the duration choices
-                } else if (action.startsWith('mute-')) {
-                    const secs = parseInt(action.slice(5), 10);
-                    if (!Number.isNaN(secs)) {
-                        socket.send(JSON.stringify({
-                            cmd: 'mute_member', room_id: _rid, webid: targetWebid,
-                            ...(secs > 0 ? {duration_seconds: secs} : {}),
-                        }));
-                        showToast(t('members.muted'));
-                    } // "mute-cancel" parses NaN → just close
-                } else if (action === 'unmute') {
-                    // The missing reverse of mute_member: "Mute until unmuted" was a
-                    // UI dead-end without this.
-                    socket.send(JSON.stringify({cmd: 'unmute_member', room_id: _rid, webid: targetWebid}));
-                    showToast(t('members.unmuted'));
-                } else {
-                    socket.send(JSON.stringify({cmd: 'set_member_role', room_id: _rid, webid: targetWebid, role: action}));
-                }
-                closeMenu(menu);
-            });
-
-            document.addEventListener('click', e => {
-                if (!e.target.closest('#member-context-menu')) {
-                    const _mm = document.getElementById('member-context-menu');
-                    if (_mm) closeMenu(_mm);
-                }
-            }, true);
-
-            // Event delegation: #room-list — sidebar members button
-            document.getElementById('room-list')?.addEventListener('click', e => {
-                const btn = e.target.closest('[data-sidebar-action="members"]');
-                if (btn) { e.stopPropagation(); showRoomMembers(btn.dataset.roomId); }
-            });
-
-            // Event delegation: #pin-panel — jump/unpin buttons
-            document.getElementById('pin-panel')?.addEventListener('click', e => {
-                const btn = e.target.closest('[data-pin-action]');
-                if (!btn) return;
-                if (btn.dataset.pinAction === 'jump')  jumpToMsg(btn.dataset.msgId);
-                if (btn.dataset.pinAction === 'unpin') unpinMsg(btn.dataset.msgId, btn.dataset.threadId);
-            });
-
-            // Event delegation: #mention-dropdown — mention selection
-            document.getElementById('mention-dropdown')?.addEventListener('click', e => {
-                const item = e.target.closest('[data-name]');
-                if (item) _selectMention(item.dataset.name);
+            setupDelegatedHandlers({
+                get _jumpReply() { return _jumpReply; },
+                get _memeFromMsg() { return _memeFromMsg; },
+                get _openAddFriend() { return _openAddFriend; },
+                get _saveGifFromMsg() { return _saveGifFromMsg; },
+                get _selectMention() { return _selectMention; },
+                get acceptFriendRequest() { return acceptFriendRequest; },
+                get activeView() { return activeView; },
+                set activeView(v) { activeView = v; },
+                get clientDid() { return clientDid; },
+                set clientDid(v) { clientDid = v; },
+                get closeMenu() { return closeMenu; },
+                get closePinPanel() { return closePinPanel; },
+                get crossRooms() { return crossRooms; },
+                set crossRooms(v) { crossRooms = v; },
+                get deleteMsg() { return deleteMsg; },
+                get jumpToMsg() { return jumpToMsg; },
+                get kickMember() { return kickMember; },
+                get makeListNavigable() { return makeListNavigable; },
+                get messageMap() { return messageMap; },
+                set messageMap(v) { messageMap = v; },
+                get messageRequests() { return messageRequests; },
+                get openCtxMenu() { return openCtxMenu; },
+                get openForwardModal() { return openForwardModal; },
+                get openMenu() { return openMenu; },
+                get pinMsg() { return pinMsg; },
+                get podDeleteInvite() { return podDeleteInvite; },
+                get refreshFriendRequestsBadge() { return refreshFriendRequestsBadge; },
+                get refreshMenu() { return refreshMenu; },
+                get roomCreatorOf() { return roomCreatorOf; },
+                get savedMsgs() { return savedMsgs; },
+                get selfWebId() { return selfWebId; },
+                set selfWebId(v) { selfWebId = v; },
+                get setReply() { return setReply; },
+                get showConfirm() { return showConfirm; },
+                get showProfileCard() { return showProfileCard; },
+                get showRoomMembers() { return showRoomMembers; },
+                get showToast() { return showToast; },
+                get socket() { return socket; },
+                set socket(v) { socket = v; },
+                get startEdit() { return startEdit; },
+                get t() { return t; },
+                get togglePicker() { return togglePicker; },
+                get transferOwnership() { return transferOwnership; },
+                get transport() { return transport; },
+                get unpinMsg() { return unpinMsg; },
+                get updateFriendAction() { return updateFriendAction; },
+                get votePoll() { return votePoll; },
+                get withdrawFriendRequest() { return withdrawFriendRequest; },
             });
         }
 

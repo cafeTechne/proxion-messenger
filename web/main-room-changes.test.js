@@ -75,9 +75,11 @@ describe('room change application', () => {
 
 describe('floating members panel dismissal', () => {
     it.each([500, 1000, 1280])('keeps message controls reachable at %ipx', width => {
-        const start = source.indexOf('// Dismiss floating members panels');
-        const end = source.indexOf('// The pinned and saved drawers', start);
-        const handler = source.slice(source.indexOf("document.addEventListener('click'", start), end);
+        const delegation = readFileSync(new URL('./setup-delegation.js', import.meta.url), 'utf8');
+        const start = delegation.indexOf('// Dismiss floating members panels');
+        expect(start).toBeGreaterThan(-1);
+        const end = delegation.indexOf('// The pinned and saved drawers', start);
+        const handler = delegation.slice(delegation.indexOf("document.addEventListener('click'", start), end);
         let click;
         const classes = new Set(['mobile-open']);
         const panel = { style: { display: 'block' }, classList: { remove: c => classes.delete(c) } };
