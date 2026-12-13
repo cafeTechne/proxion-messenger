@@ -68,7 +68,7 @@ describe('app lock controller', () => {
 
     it('adds the device unlock and opens with it; the passphrase fallback cannot be removed', async () => {
         const prf = new Uint8Array(32).fill(9);
-        const device = { enroll: async ({ vaultId }) => ({ credentialId: 'c1', salt: new Uint8Array(32).fill(1), prfOutput: prf, vaultId }),
+        const device = { enroll: async ({ vaultId }) => ({ credentialId: 'c1', salt: new Uint8Array(48).fill(1), prfOutput: prf, vaultId }),
             evaluate: async ({ credentialId }) => (credentialId === 'c1' ? prf : null) };
         const lock = createAppLock({ storage: memStorage(), vaultOps, device, setTimer: () => 0, clearTimer: () => {} });
         await lock.enable('pw');

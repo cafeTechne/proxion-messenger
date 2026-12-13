@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v450`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v451`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -488,6 +488,11 @@ ten are done. One line per finished round:
   file controls written into a pod call inbox are sealed to the recipient's
   X-Wing key (docs/CALLS.md, "Signals stored on a pod"). The gateway pod bridge
   accepts a strictly shaped sealed drop into a call inbox.
+
+- 606-608, app lock core and CNSA 2.0 hashing: the app lock vault and controller
+  (not shown in the UI until stored data is sealed), and SHA-384 for every
+  unreleased format (rooms, sealed drops, direct-file channels, app lock).
+  docs/CRYPTO_INVENTORY.md lists every primitive and its post-quantum status.
 
 ## Exact next step
 

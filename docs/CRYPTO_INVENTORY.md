@@ -1,0 +1,64 @@
+# Cryptography inventory
+
+Every primitive Proxion uses, where it is used, and its status against a
+quantum-capable adversary and against NSA's CNSA 2.0 suite (ML-KEM-1024,
+ML-DSA-87, AES-256, SHA-384/512). Kept current with each change to a format.
+
+Status columns:
+
+- **PQ**: holds against a quantum computer (`yes`), holds only through a hybrid
+  partner (`hybrid`), or relies on classical public-key crypto alone (`no`).
+- **CNSA 2.0**: uses the suite's algorithm and level (`yes`), a lower level of a
+  suite algorithm (`level`), or an algorithm outside the suite (`no`).
+
+## Symmetric encryption and hashing
+
+| Use | Where | Primitive | PQ | CNSA 2.0 |
+|---|---|---|---|---|
+| Room messages (Solid and native rooms) | `web/room-e2e.js` | AES-256-GCM, HKDF-SHA-384 | yes | yes |
+| Room key fingerprints | `web/room-e2e-keys.js` | SHA-384, 192-bit truncation | yes | yes |
+| Call-inbox sealed drops | `web/sealed-drop.js` | AES-256-GCM, HKDF-SHA-384 | yes | yes |
+| Direct-file channels | `web/pq-channel.js` | AES-256-GCM, HKDF-SHA-384 | yes | yes |
+| App lock vault and records | `web/applock-vault.js` | AES-256-GCM, HKDF-SHA-384 | yes | yes |
+| App lock passphrase | `web/applock-vault.js` | Argon2id, 64 MiB, 3 passes | yes | no (not in suite) |
+| App lock device unlock | `web/applock-vault.js` (WebAuthn PRF) | HMAC-SHA-256 inside the authenticator | yes | no (fixed by WebAuthn) |
+| DM ratchet (web and gateway) | `web/e2e.js`, `e2e_session.py` | AES-256-GCM, HKDF-SHA-256 | yes | level |
+| DM attachments, file transfer | `web/e2e-secondary.js`, `attachment_crypto.py`, `file_transfer.py` | AES-256-GCM, fresh key per file | yes | yes |
+| Gateway sealed sender, sender keys, room rekey | `sealed*.py`, `sender_keys.py`, `room_rekey.py` | AES-256-GCM or ChaCha20-Poly1305, HKDF-SHA-256 | yes | level / no |
+| Gateway key bundle at rest | `key_envelope.py` | scrypt (N=2^15, r=8), AES-256-GCM | yes | no (not in suite) |
+| Gateway tokens | `tokens.py` | HMAC-SHA-256 | yes | level |
+
+A 256-bit symmetric key keeps about 128 bits of strength against Grover's
+algorithm. SHA-256 inside HKDF and HMAC is not broken by known quantum attacks;
+the `level` entries move to SHA-384 when their formats next change version.
+
+## Key agreement
+
+| Use | Where | Primitive | PQ | CNSA 2.0 |
+|---|---|---|---|---|
+| Room epoch-key wraps, sealed drops, device keys, direct files, DM ratchet PQ step | `web/pq-kem.js`, `pq_kem.py` | X-Wing (ML-KEM-768 + X25519) | hybrid | level |
+| DM ratchet DH steps | `web/e2e.js`, `e2e_session.py` | X25519 | no (PQ step mixes in X-Wing on web and pod paths) | no |
+| Gateway sealed sender, sender keys, relay, room rekey | `sealed*.py`, `sender_keys.py`, `room_rekey.py` | X25519 | no | no |
+| Calls (media) | WebRTC DTLS-SRTP | browser ECDHE | no | no |
+
+## Signatures
+
+| Use | Where | Primitive | PQ | CNSA 2.0 |
+|---|---|---|---|---|
+| Identity, device certs, DM and room envelopes, call signals | `web/dmsig.js`, `web/device-cert.js`, `web/callsec.js`, `didkey.py`, `pop.py` | Ed25519 | no | no |
+| Pod DM envelopes (next to Ed25519) | `web/pq-sign.js` | ML-DSA-65 | yes | level |
+| Web Push (VAPID) | `webpush.py` | ECDSA P-256 | no | no (protocol fixed) |
+
+## Planned changes
+
+1. Move hybrid KEM and PQ signatures to the CNSA 2.0 level: ML-KEM-1024 with a
+   classical partner and ML-DSA-87, before any of the post-quantum formats ship
+   in a release.
+2. Bring the gateway DM ratchet and gateway sealed sender under a hybrid KEM, so
+   native DMs do not rely on X25519 alone.
+3. Add ML-DSA signatures next to Ed25519 for device certs and room keyrings.
+4. Move the remaining HKDF-SHA-256 uses to SHA-384 with their next format version.
+
+Outside the app's control: WebRTC DTLS key exchange (browser), WebAuthn
+credentials (platform), Web Push (protocol), TLS to pods and gateways (server
+configuration; TLS 1.3 with a hybrid ML-KEM group is recommended).

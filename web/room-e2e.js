@@ -33,7 +33,7 @@ const validEpoch = value => Number.isSafeInteger(value) && value >= 0;
 
 async function hkdfKey(secret, salt, info, usage) {
     const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(salt), info: enc.encode(info) },
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt: enc.encode(salt), info: enc.encode(info) },
         base, { name: 'AES-GCM', length: 256 }, false, usage);
 }
 

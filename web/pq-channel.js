@@ -8,7 +8,7 @@
 // Handshake (the downloader speaks first):
 //   recipient -> sender   "PXQ1" || X-Wing public key (1216 bytes)
 //   sender    -> recipient "PXQ2" || X-Wing ciphertext (1120 bytes)
-// Keys: HKDF-SHA-256(shared secret, salt = SHA-256(binding || pk || ct)), one per
+// Keys: HKDF-SHA-384(shared secret, salt = SHA-384(binding || pk || ct)), one per
 // direction. Frames: "PXE1" || AES-GCM(nonce = 64-bit counter, aad = direction),
 // plaintext = type byte (0 binary, 1 text) || data. Counters must arrive in order;
 // any failure closes the channel.
@@ -37,9 +37,9 @@ const nonceFor = counter => {
 };
 
 async function deriveKeys(sharedSecret, binding, publicKey, cipherText) {
-    const salt = new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...binding, ...publicKey, ...cipherText])));
+    const salt = new Uint8Array(await crypto.subtle.digest('SHA-384', new Uint8Array([...binding, ...publicKey, ...cipherText])));
     const ikm = await crypto.subtle.importKey('raw', sharedSecret, 'HKDF', false, ['deriveKey']);
-    const key = info => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: enc.encode(info) },
+    const key = info => crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt, info: enc.encode(info) },
         ikm, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
     return { toRecipient: await key('proxion direct file pq v1 sender->recipient'), toSender: await key('proxion direct file pq v1 recipient->sender') };
 }

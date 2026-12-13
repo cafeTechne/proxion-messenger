@@ -20,8 +20,8 @@ const stickyKey = container => 'proxion_room_e2e:' + container;
 const fail = (reason, status = 0) => ({ ok: false, reason, status });
 
 async function fingerprint(pub) {
-    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pub)));
-    return [...digest.slice(0, 16)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', new TextEncoder().encode(pub)));
+    return [...digest.slice(0, 24)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner, peerPodRoot,

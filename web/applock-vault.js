@@ -38,7 +38,7 @@ const slotAad = (vaultId, slot) => enc.encode(JSON.stringify(['proxion-applock-v
 
 async function slotKey(secret, salt, kind, usage) {
     const base = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: enc.encode('proxion-applock-slot:' + kind) },
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt, info: enc.encode('proxion-applock-slot:' + kind) },
         base, { name: 'AES-GCM', length: 256 }, false, [usage]);
 }
 
@@ -56,7 +56,7 @@ async function wrapSlot(vault, dataKey, slot, secret) {
 
 async function unwrapSlot(vault, slot, secret) {
     try {
-        const iv = unb64u(slot.iv, IV_BYTES), ct = unb64u(slot.ct, KEY_BYTES + 16), salt = unb64u(slot.salt, slot.kind === 'prf' ? 32 : SALT_BYTES);
+        const iv = unb64u(slot.iv, IV_BYTES), ct = unb64u(slot.ct, KEY_BYTES + 16), salt = unb64u(slot.salt, slot.kind === 'prf' ? 48 : SALT_BYTES);
         if (!iv || !ct || !salt) return null;
         const key = await slotKey(secret, salt, slot.kind, 'decrypt');
         const raw = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: slotAad(vault.id, slot) }, key, ct));
@@ -143,7 +143,7 @@ export async function openRecord(key, sealed, purpose, recordId = '') {
 // ── WebAuthn PRF (the device unlock) ─────────────────────────────────────────
 
 export function prfSaltFor(vaultId) {
-    return crypto.subtle.digest('SHA-256', enc.encode('proxion-applock-prf:' + vaultId)).then(d => new Uint8Array(d));
+    return crypto.subtle.digest('SHA-384', enc.encode('proxion-applock-prf:' + vaultId)).then(d => new Uint8Array(d));
 }
 
 /** Registers a platform credential with PRF. Returns { credentialId, prfOutput } or null when unsupported. */

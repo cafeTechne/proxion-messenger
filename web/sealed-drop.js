@@ -30,7 +30,7 @@ function unb64u(value, length = null) {
 const binding = to => enc.encode(JSON.stringify(['proxion-sealed-drop-v1', to]));
 async function dropKey(sharedSecret, to, usage) {
     const base = await crypto.subtle.importKey('raw', sharedSecret, 'HKDF', false, ['deriveKey']);
-    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: binding(to), info: enc.encode('proxion-sealed-drop') },
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-384', salt: binding(to), info: enc.encode('proxion-sealed-drop') },
         base, { name: 'AES-GCM', length: 256 }, false, [usage]);
 }
 
