@@ -409,6 +409,39 @@ arrives.
 Each message uses a fresh random 96-bit nonce sent in the `nonce` header field.
 Each message key encrypts exactly one message on a normal send.
 
+### 6.8 Post-quantum hybrid
+
+X-Wing (ML-KEM-768 with X25519, `pq-kem.js`, `pq_kem.py`) is mixed into the
+root-key steps, so recorded traffic stays confidential against a future quantum
+attacker as long as either primitive holds.
+
+- **Handshake.** A device publishes an X-Wing key (`xwing_pub` next to its
+  X25519 key, sealed at rest with the state key). A sender that knows the peer's
+  X-Wing key computes the first root key as `KDF_RK(0, dh || ss)` and repeats the
+  ciphertext as `kem` on every message until the peer replies. On the pod
+  transport, a peer known to publish an X-Wing key must use it: a session that
+  starts without `kem` is refused as a downgrade.
+- **Ratchet step.** Each side advertises a short-lived X-Wing key as `pq_pub`.
+  The side starting a new sending chain encapsulates to the peer's latest key
+  and uses `KDF_RK(rk, dh || ss)`; every message of that chain carries `pq_ct`
+  and `pq_ref` (the first 12 bytes of SHA-256 of the key, base64url). The
+  receiver decapsulates with the referenced key and rotates its own. Sessions
+  that began classically gain the protection after one round trip.
+- **Signatures.** Pod envelopes carry an ML-DSA-65 signature (`pq_sig`, FIPS 204
+  deterministic, context `DM_SIGNATURE_CONTEXT`) next to Ed25519, over the same
+  bytes. The signer document publishes `pq_signer`; once a signer has published
+  one, envelopes without a valid `pq_sig` are rejected.
+- **Field shapes.** `kem` and `pq_ct` are 1494 base64url characters, `pq_pub`
+  1622 and `pq_ref` 16. Gateways check these exactly (`command_validation.
+  pq_fields`) and forward them on DMs and on every sealed header (`pq_ct` and
+  `pq_ref` only, always together). A gateway advertises `pq_dm_fields: 1` in its
+  `registered` frame and in `/.well-known/proxion`; it relays `pq_pub` to a peer
+  gateway only once that gateway is known to accept it, while `pq_ct` and `kem`
+  only ever follow a key the peer itself advertised.
+
+Pod DMs from browsers and desktops use all three. Gateway-routed DMs between
+native gateways are being moved onto the ratchet step.
+
 ## 7. Envelope format
 
 All binary values are unpadded base64url unless noted. `sig` is standard base64
@@ -1060,6 +1093,10 @@ sn = 24594 99591 04903 81211 44774 95312   (same for either argument order)
 (One continuous byte string, wrapped for width.)
 
 ## 14. Changelog
+
+- Unreleased: post-quantum hybrid (6.8): X-Wing handshake and ratchet step on pod
+  DMs, ML-DSA-65 envelope signatures, and gateways that check and forward the
+  post-quantum fields on DM and sealed paths.
 
 - Unreleased: encrypted outgoing text uses durable frozen intents and per-peer
   pending ciphertext with ratchet advancement, then retries prepared frames

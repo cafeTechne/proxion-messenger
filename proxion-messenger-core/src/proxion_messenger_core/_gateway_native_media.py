@@ -242,11 +242,12 @@ class NativeMediaMixin:
                 and (not proof.get("declined", False) or proof["header_committed"] and not proof["committed"]))
 
     async def _relay_native_media(self, target, row):
+        from .command_validation import sealed_payload
         event = row["event"]
         proof = await self._native_exchange(target, row["to_webid"], {
             "content_type": "native_inline", "message_id": row["message_id"],
             "media_digest": row["media_digest"], "header_digest": row["header_digest"],
-            "payload": {key: event[key] for key in ("e2e", "e2e_v", "content", "nonce", "msg_num", "pn", "ratchet_pub", "file")},
+            "payload": {**sealed_payload(event), "file": event["file"]},
         }, "native_media_custody")
         return proof if self._native_progress_valid(proof) else None
 

@@ -19,9 +19,9 @@ class NativeReferenceGatewayMixin:
 
     @staticmethod
     def _native_ref_payload(payload):
-        from .command_validation import SEALED_KEYS, sealed_fields
+        from .command_validation import SEALED_KEYS, sealed_fields, sealed_key_set
         return (isinstance(payload, dict) and type(payload.get('native_ref_v')) is int and payload['native_ref_v'] == 1
-                and set(payload) == {*SEALED_KEYS, 'native_ref_v', 'recipient_pub', 'from_device_id', 'thread_id', 'thread_peer', 'x25519_pub', *({'native_action_v'} if 'native_action_v' in payload else set())}
+                and sealed_key_set(payload) == {*SEALED_KEYS, 'native_ref_v', 'recipient_pub', 'from_device_id', 'thread_id', 'thread_peer', 'x25519_pub', *({'native_action_v'} if 'native_action_v' in payload else set())}
                 and ('native_action_v' not in payload or type(payload['native_action_v']) is int and payload['native_action_v'] == 1)
                 and bool(sealed_fields(payload))
                 and all(isinstance(payload.get(key), str) and 0 < len(payload[key]) <= 2048

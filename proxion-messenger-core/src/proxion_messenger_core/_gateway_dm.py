@@ -111,7 +111,7 @@ class DmHandlerMixin:
                 peer_did = cert_dict.get("peer_did")
                 if peer_did:
                     _E2E_KEYS = ("e2e", "nonce", "msg_num", "key_header",
-                                 "ratchet_pub", "pn", "x25519_pub")
+                                 "ratchet_pub", "pn", "x25519_pub", "kem", "pq_pub", "pq_ct", "pq_ref")
                     return await self._handle_local_dm(websocket, {
                         "target_webid": peer_did,
                         "content": content,
@@ -711,7 +711,8 @@ class DmHandlerMixin:
                 return
         else:
             # Forward legacy E2E fields if present (additive — no migration needed)
-            for _k in ("e2e", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub"):
+            for _k in ("e2e", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub",
+                       "kem", "pq_pub", "pq_ct", "pq_ref"):
                 if _k in data:
                     event[_k] = data[_k]
 
@@ -840,9 +841,14 @@ class DmHandlerMixin:
                         "origin_gateway_url": my_http_url,
                     }
                     for _k in ("e2e", "nonce", "msg_num", "key_header",
-                               "ratchet_pub", "pn", "x25519_pub"):
+                               "ratchet_pub", "pn", "x25519_pub", "kem", "pq_pub", "pq_ct", "pq_ref"):
                         if _k in data:
                             inner_payload[_k] = data[_k]
+                    # An older peer gateway rejects unknown relay fields. The key
+                    # advertisement is optional, so it waits until the peer is
+                    # known to forward it; pq_ct/kem only follow a peer's own key.
+                    if "pq_pub" in inner_payload and not self._peer_pq_fields(target_webid):
+                        del inner_payload["pq_pub"]
                     from ._gateway_http import _relay_reply_to_id
                     _reply_to = _relay_reply_to_id(data)
                     if _reply_to:

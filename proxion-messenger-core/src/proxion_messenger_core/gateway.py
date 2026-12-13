@@ -2852,6 +2852,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             dn = self._store.get_display_name(gw_did)
             if dn:
                 data["display_name"] = dn
+        # This gateway accepts and forwards the post-quantum ratchet fields.
+        data["pq_dm_fields"] = 1
         return data
 
     def _make_ssl_context(self):
@@ -3599,8 +3601,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         if len(new_content.encode("utf-8")) > 16_384:
             return "400 Bad Request", '{"error":"content_too_large"}'
         # E2E-sealed edit: new_content is ratchet ciphertext; forward the header.
-        from .command_validation import sealed_fields, sealed_header, SEALED_KEYS
-        _sealed = sealed_fields({**{k: data.get(k) for k in SEALED_KEYS if k in data},
+        from .command_validation import sealed_fields, sealed_header, SEALED_KEYS, SEALED_PQ_KEYS
+        _sealed = sealed_fields({**{k: data.get(k) for k in (*SEALED_KEYS, *SEALED_PQ_KEYS) if k in data},
                                  "content": new_content})
         if _sealed is None:
             return "400 Bad Request", '{"error":"invalid_e2e_fields"}'

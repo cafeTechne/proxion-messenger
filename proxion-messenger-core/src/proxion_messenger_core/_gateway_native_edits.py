@@ -121,13 +121,13 @@ class NativeEditGatewayMixin:
         target = self._resolve_peer_gateway(peer)
         if not target:
             return
-        from .command_validation import SEALED_KEYS
+        from .command_validation import sealed_payload
         event = row['event']
         proof = await self._native_exchange(target, peer, {'content_type': 'native_edit', 'operation': 'send', 'native_edit_v': 1,
             'message_id': row['message_id'], 'media_digest': row['media_digest'], 'header_digest': row['header_digest'],
             'file_id': row['native_parent_id'], 'native_sequence': row['native_sequence'],
             'parent_header_digest': event['parent_header_digest'], 'recipient_pub': row['recipient_pub'],
-            'payload': {key: event[key] for key in SEALED_KEYS}}, 'native_edit_result')
+            'payload': sealed_payload(event)}, 'native_edit_result')
         if self._native_progress_valid(proof) and not proof.get('declined', False) and self._native_storage_writable():
             if self._store.commit_native_media(peer, row['queue_id'], sender, row['message_id'], row['envelope_digest'], forwarded=True):
                 self._store.record_native_peer_progress(sender, row['message_id'], row['media_digest'], row['header_digest'],

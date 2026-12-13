@@ -17,8 +17,8 @@ class NativeMediaStoreMixin:
 
     @staticmethod
     def _native_header_digest(payload):
-        from ..command_validation import SEALED_KEYS
-        header = {key: payload[key] for key in SEALED_KEYS}
+        from ..command_validation import sealed_payload
+        header = sealed_payload(payload)
         return hashlib.sha256(json.dumps(header, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
     @classmethod
@@ -56,10 +56,10 @@ class NativeMediaStoreMixin:
                 or not isinstance(payload, dict) or payload.get("e2e") is not True
                 or not isinstance(payload.get("file"), dict)):
             return None
-        from ..command_validation import sealed_fields, SEALED_KEYS
+        from ..command_validation import sealed_fields, sealed_key_set, SEALED_KEYS
         sealed = sealed_fields(payload, max_content=4096)
         file = payload["file"]
-        if (not sealed or set(payload) != {*SEALED_KEYS, "file"}
+        if (not sealed or sealed_key_set(payload) != {*SEALED_KEYS, "file"}
                 or set(file) != {"filename", "mime_type", "size", "data_b64"}
                 or file.get("filename") != "file" or file.get("mime_type") != "application/octet-stream"
                 or not isinstance(file.get("data_b64"), str) or len(file["data_b64"]) > 699052):

@@ -962,6 +962,8 @@ class HttpEndpointsMixin:
             "reply_to_id",
             # E2E keys
             "e2e", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub",
+            # post-quantum ratchet fields (command_validation.PQ_DM_KEYS)
+            "kem", "pq_pub", "pq_ct", "pq_ref",
             # E2E-sealed DM edit, reaction and file header version
             "e2e_v",
             # chain-integrity fields
@@ -1249,6 +1251,15 @@ class HttpEndpointsMixin:
             if isinstance(data, dict) and data.get("content_type") == "dm_fanout":
                 return await self._handle_dm_fanout_relay(data)
 
+        # Post-quantum ratchet fields: exact lengths, checked after unsealing. A
+        # peer gateway that sends them also accepts them (see _peer_pq_fields).
+        from .command_validation import pq_fields as _pq_fields
+        _pq = _pq_fields(data)
+        if _pq is None:
+            return "400 Bad Request", '{"error":"invalid_e2e_fields"}'
+        if _pq and isinstance(data.get("from_webid"), str):
+            self._note_peer_pq_fields(data["from_webid"])
+
         from_webid  = data.get("from_webid", "")
         to_webid    = data.get("to_webid", "")
         message_id  = data.get("message_id", "")
@@ -1390,7 +1401,8 @@ class HttpEndpointsMixin:
             if "x25519_pub" in data:
                 self._store.save_e2e_key(from_webid, data["x25519_pub"])
 
-        _E2E_KEYS = ("e2e", "e2e_v", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub", "file")
+        _E2E_KEYS = ("e2e", "e2e_v", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub", "file",
+                     "kem", "pq_pub", "pq_ct", "pq_ref")
         if isinstance(data.get("file"), dict):
             # Peer-supplied media size: keep it only when both values are sane.
             from ._gateway_files import sanitize_file_dims

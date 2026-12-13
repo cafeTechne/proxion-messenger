@@ -289,6 +289,36 @@ class PodSyncMixin:
         else:
             self._peer_gateway_urls[did] = gateway_url
 
+    def _note_peer_pq_fields(self, did: str) -> None:
+        """Remember that *did*'s gateway forwards the post-quantum ratchet fields."""
+        known = self.__dict__.setdefault("_peer_pq_relay", {})
+        if len(known) >= 4096 and did not in known:
+            known.pop(next(iter(known)))
+        known[did] = True
+
+    def _peer_pq_fields(self, did: str) -> bool:
+        """True when *did*'s gateway is known to accept the post-quantum fields.
+
+        Unknown peers are rediscovered in the background (at most every ten
+        minutes each); their /.well-known/proxion says whether it does.
+        """
+        known = self.__dict__.setdefault("_peer_pq_relay", {})
+        if known.get(did):
+            return True
+        checked = self.__dict__.setdefault("_peer_pq_checked", {})
+        now = time.monotonic()
+        url = self._resolve_peer_gateway(did)
+        if url and now - checked.get(did, -1e9) > 600:
+            if len(checked) >= 4096:
+                checked.pop(next(iter(checked)))
+            checked[did] = now
+            try:
+                from .relay import format_proxion_address
+                asyncio.get_running_loop().create_task(self._discover_peer_gateway(format_proxion_address(did, url)))
+            except Exception:
+                pass
+        return False
+
     def _resolve_peer_x25519_pub(self, did: str) -> Optional[str]:
         """Return the known X25519 public key (base64url) for a peer DID, or None."""
         if self._store:
@@ -361,6 +391,8 @@ class PodSyncMixin:
         # apart from browser E2E keys so it is never served as one).
         if "x25519_pub" in result and self._store:
             self._store.save_gateway_seal_key(discovered_did, result["x25519_pub"])
+        if result.get("pq_dm_fields") == 1:
+            self._note_peer_pq_fields(discovered_did)
 
         return result
 

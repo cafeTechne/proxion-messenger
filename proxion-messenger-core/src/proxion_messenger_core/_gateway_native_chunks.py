@@ -242,8 +242,8 @@ class NativeChunkGatewayMixin:
     async def _relay_native_chunks(self, target, row):
         if row['transport'] != 'chunks' or not row['custody_complete'] or not row['event']:
             return None
-        from .command_validation import SEALED_KEYS
-        manifest = {key: row['event'][key] for key in (*SEALED_KEYS, 'size', 'cipher_digest', 'chunk_count', 'recipient_pub')}
+        from .command_validation import sealed_payload
+        manifest = {**sealed_payload(row['event']), **{key: row['event'][key] for key in ('size', 'cipher_digest', 'chunk_count', 'recipient_pub')}}
         base = {'content_type': 'native_media_chunks', 'native_chunks_v': 1, 'message_id': row['message_id'],
             'media_digest': row['media_digest'], 'header_digest': row['header_digest'], 'manifest_digest': row['manifest_digest']}
         proof = await self._native_exchange(target, row['to_webid'], {**base, 'operation': 'begin', 'manifest': manifest}, 'native_media_chunk_receipt')

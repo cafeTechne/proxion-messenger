@@ -277,7 +277,7 @@ class FileTransferMixin:
         # E2E-sealed offer: the chunks are AES-GCM ciphertext and the real name,
         # type and file key are in the sealed header, which is forwarded to the
         # peer and never parsed. The declared type is then a fixed placeholder.
-        from .command_validation import sealed_fields, SEALED_KEYS
+        from .command_validation import sealed_fields, SEALED_KEYS, SEALED_PQ_KEYS
         _sealed = sealed_fields(data, max_content=4096)
         if _sealed is None:
             await websocket.send(json.dumps({
@@ -297,7 +297,7 @@ class FileTransferMixin:
         # _handle_file_chunk, since the content isn't present yet here).
         if _sealed:
             data = {**data, **_sealed, "filename": "file", "mime_type": SEALED_FILE_MIME}
-            await self._forward_file_signal(websocket, data, "file_offer", _OFFER_FIELDS + SEALED_KEYS)
+            await self._forward_file_signal(websocket, data, "file_offer", _OFFER_FIELDS + SEALED_KEYS + SEALED_PQ_KEYS)
             return
         if not self._offer_mime_allowed(data.get("mime_type", "")):
             _declared = str(data.get("mime_type", "")).lower().split(";")[0].strip()

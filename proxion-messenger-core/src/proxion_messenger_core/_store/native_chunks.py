@@ -16,8 +16,8 @@ class NativeChunkStoreMixin:
 
     @classmethod
     def validate_native_manifest(cls, manifest):
-        from ..command_validation import SEALED_KEYS, sealed_fields
-        if (not isinstance(manifest, dict) or set(manifest) != {*SEALED_KEYS, 'size', 'cipher_digest', 'chunk_count', 'recipient_pub'}
+        from ..command_validation import SEALED_KEYS, sealed_fields, sealed_key_set
+        if (not isinstance(manifest, dict) or sealed_key_set(manifest) != {*SEALED_KEYS, 'size', 'cipher_digest', 'chunk_count', 'recipient_pub'}
                 or not sealed_fields(manifest, max_content=4096)
                 or type(manifest['size']) is not int or not 17 <= manifest['size'] <= cls.MAX_NATIVE_FILE_BYTES
                 or type(manifest['chunk_count']) is not int
@@ -92,20 +92,20 @@ class NativeChunkStoreMixin:
         media digest. Completed/forwarded inline receipts use signed progress
         reconciliation instead of inventing a manifest for discarded bytes.
         """
-        from ..command_validation import SEALED_KEYS
+        from ..command_validation import SEALED_KEYS, SEALED_PQ_KEYS
         if (row['status'] != 'pending' or not row['event_json'] or row['to_webid'] != recipient
                 or row['media_digest'] != media_digest or bool(row['incoming']) != bool(incoming)):
             return None
         try:
             event = json.loads(row['event_json'])
             raw = base64.b64decode(event['file']['data_b64'], validate=True)
-            if (event['thread_id'] != thread_id or any(event[key] != manifest[key] for key in SEALED_KEYS)
+            if (event['thread_id'] != thread_id or any(event.get(key) != manifest.get(key) for key in (*SEALED_KEYS, *SEALED_PQ_KEYS))
                     or event['file']['size'] != manifest['size'] or len(raw) != manifest['size']
                     or hashlib.sha256(raw).hexdigest() != manifest['cipher_digest']):
                 return None
         except (KeyError, TypeError, ValueError, binascii.Error):
             return None
-        offer = {key: value for key, value in event.items() if key not in {*SEALED_KEYS, 'file', 'native_media_v'}}
+        offer = {key: value for key, value in event.items() if key not in {*SEALED_KEYS, *SEALED_PQ_KEYS, 'file', 'native_media_v'}}
         offer.update(type='native_media_offer', native_chunks_v=1, **manifest)
         wire = json.dumps(offer, sort_keys=True, separators=(',', ':'), allow_nan=False)
         reserved = len(raw) + manifest['chunk_count'] * 128 + len(wire.encode()) + sum(

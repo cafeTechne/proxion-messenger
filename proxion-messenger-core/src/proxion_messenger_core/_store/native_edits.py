@@ -55,11 +55,11 @@ class NativeEditStoreMixin:
         custody only; the existing header/full commit primitives remain the
         boundaries for eventual browser journal/history consumption.
         """
-        from ..command_validation import SEALED_KEYS, sealed_fields
+        from ..command_validation import SEALED_KEYS, sealed_fields, sealed_key_set
         if (not all(isinstance(value, str) and 0 < len(value) <= 2048 for value in (sender, recipient, thread_id))
                 or not self._native_edit_id(action_id) or not self._native_edit_id(file_id) or action_id == file_id
                 or type(sequence) is not int or not 1 <= sequence <= self.MAX_NATIVE_EDITS
-                or not isinstance(header, dict) or set(header) != set(SEALED_KEYS) or not sealed_fields(header)
+                or not isinstance(header, dict) or sealed_key_set(header) != set(SEALED_KEYS) or not sealed_fields(header)
                 or not isinstance(media_digest, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', media_digest)
                 or not isinstance(parent_header_digest, str) or not re.fullmatch(r'[a-f0-9]{64}', parent_header_digest)
                 or not isinstance(recipient_pub, str) or not re.fullmatch(r'[A-Za-z0-9_-]{43}', recipient_pub)):

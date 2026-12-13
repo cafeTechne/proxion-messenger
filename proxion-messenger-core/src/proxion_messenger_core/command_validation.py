@@ -311,8 +311,51 @@ def sealed_fields(data: dict, max_content: int = _MAX_CONTENT):
     if not (_b64u(content, max_content) and _b64u(nonce, 32) and _b64u(rpub, 64)
             and _num(msg_num) and _num(pn)):
         return None
+    pq = pq_fields(data, SEALED_PQ_KEYS)
+    if pq is None:
+        return None
     return {"e2e": True, "e2e_v": SEALED_V, "content": content, "nonce": nonce,
-            "msg_num": msg_num, "pn": pn, "ratchet_pub": rpub}
+            "msg_num": msg_num, "pn": pn, "ratchet_pub": rpub, **pq}
+
+
+# Post-quantum ratchet fields (web e2e.js). Every message of a post-quantum
+# chain carries the X-Wing ciphertext (pq_ct) and the id of the key it used
+# (pq_ref) together; DM messages may also advertise the sender's next X-Wing key
+# (pq_pub) or carry the handshake ciphertext (kem). Lengths are exact base64url.
+SEALED_PQ_KEYS = ("pq_ct", "pq_ref")
+PQ_DM_KEYS = ("kem", "pq_pub", "pq_ct", "pq_ref")
+_PQ_LENGTHS = {"kem": 1494, "pq_pub": 1622, "pq_ct": 1494, "pq_ref": 16}
+
+
+def pq_fields(data, keys=PQ_DM_KEYS):
+    """The valid post-quantum fields among *keys* in *data*.
+
+    Returns {} when none are present and None when one is malformed or pq_ct
+    and pq_ref do not travel together (callers reject those).
+    """
+    if not isinstance(data, dict):
+        return None
+    out = {}
+    for key in keys:
+        if key not in data:
+            continue
+        value = data[key]
+        if not (isinstance(value, str) and len(value) == _PQ_LENGTHS[key] and _B64U_RE.fullmatch(value)):
+            return None
+        out[key] = value
+    if ("pq_ct" in out) != ("pq_ref" in out) and "pq_ct" in keys and "pq_ref" in keys:
+        return None
+    return out
+
+
+def sealed_payload(data: dict) -> dict:
+    """A stored sealed header: the fixed keys plus any post-quantum chain fields."""
+    return {**{k: data[k] for k in SEALED_KEYS}, **{k: data[k] for k in SEALED_PQ_KEYS if k in data}}
+
+
+def sealed_key_set(data: dict) -> set:
+    """The keys of *data* other than the optional post-quantum chain fields."""
+    return set(data) - set(SEALED_PQ_KEYS)
 
 
 def sealed_header(fields: dict) -> dict:
@@ -385,6 +428,10 @@ def validate_command_payload(cmd: str, data: dict) -> None:
                 )
         if validator is not None and not validator(value):
             raise SchemaError(f"{cmd}.{field}: invalid value")
+
+    # Post-quantum ratchet fields ride along with a DM's ratchet header.
+    if cmd in ("send_dm", "local_dm") and pq_fields(data) is None:
+        raise SchemaError(f"{cmd}: invalid post-quantum ratchet fields")
 
     # Optional path-safe id fields: reject a traversal id before a handler can
     # embed it in a pod resource path (see _OPTIONAL_PATH_IDS).
