@@ -105,3 +105,18 @@ async def test_tools_reach_the_gateway_as_the_configured_identity(gateway, tmp_p
     history = _result(await server.call_tool("read_history",
                                              {"thread_id": room["room_id"], "limit": 10}), many=True)
     assert any(m.get("content") == "from the tool layer" for m in history)
+
+
+def test_init_writes_a_persistent_identity_the_server_loads(tmp_path, monkeypatch):
+    path = tmp_path / "agent.json"
+    answers = iter(["s3cret", "s3cret"])
+    monkeypatch.delenv("PROXION_AGENT_PASSPHRASE", raising=False)
+    assert mcp_server.init_identity(["--state", str(path)], prompt=lambda _p: next(answers)) == 0
+    loaded = AgentState.load(path, b"s3cret")
+    assert loaded.identity_pub_bytes
+    # An existing identity is never overwritten by accident.
+    assert mcp_server.init_identity(["--state", str(path)], prompt=lambda _p: "x") == 1
+    assert AgentState.load(path, b"s3cret").identity_pub_bytes == loaded.identity_pub_bytes
+    mismatch = iter(["a", "b"])
+    assert mcp_server.init_identity(["--state", str(tmp_path / "b.json")], prompt=lambda _p: next(mismatch)) == 1
+    assert not (tmp_path / "b.json").exists()

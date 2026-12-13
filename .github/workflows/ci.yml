@@ -198,7 +198,7 @@ jobs:
       # mcp: tests/test_mcp_server.py drives the MCP tool layer (skipped without it).
       - name: Install dependencies
         working-directory: proxion-messenger-core
-        run: pip install -e ".[gateway,cli,test,mcp]"
+        run: pip install -e ".[gateway,test,mcp]"
 
       - name: Cold-path undefined-name gate (H1)
         run: python scripts/check_cold_paths.py

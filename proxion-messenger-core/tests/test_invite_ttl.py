@@ -5,14 +5,11 @@ from pathlib import Path
 from unittest.mock import patch, MagicMock
 
 import pytest
-from typer.testing import CliRunner
 
-from proxion_messenger_core.cli import app
 from proxion_messenger_core.federation import Capability, FederationInvite
 from proxion_messenger_core.persist import AgentState, PendingInvite
 
 PASSPHRASE = "ttl-test"
-runner = CliRunner()
 
 
 # ---------------------------------------------------------------------------
@@ -117,84 +114,3 @@ def _state_with_expired_invite(tmp_path, agent):
     p = tmp_path / "agent.json"
     agent.save(p, PASSPHRASE.encode())
     return p, pi_expired
-
-
-def test_finalize_purges_expired_before_checking_acceptances(tmp_path, agent):
-    p, pi_expired = _state_with_expired_invite(tmp_path, agent)
-
-    with patch("proxion_messenger_core.store_client.RemoteStore") as MockRemote:
-        instance = MockRemote.return_value
-        instance.list_all.return_value = []
-        instance.take_all.return_value = []
-        instance.close.return_value = None
-
-        result = runner.invoke(app, [
-            "agent", "finalize", "http://localhost:8765",
-            "--state", str(p),
-            "--passphrase", PASSPHRASE,
-        ])
-
-    assert result.exit_code == 0
-    assert "expired" in result.output.lower()
-
-    # State on disk should have the expired invite removed
-    loaded = AgentState.load(p, PASSPHRASE.encode())
-    assert len(loaded.pending_invites) == 0
-
-
-def test_finalize_keeps_fresh_invites_after_purge(tmp_path, agent):
-    pi_fresh = _make_pending(agent, expires_offset=+3600)
-    pi_old = _make_pending(agent, expires_offset=-1)
-    agent.pending_invites.extend([pi_fresh, pi_old])
-    p = tmp_path / "agent.json"
-    agent.save(p, PASSPHRASE.encode())
-
-    with patch("proxion_messenger_core.store_client.RemoteStore") as MockRemote:
-        instance = MockRemote.return_value
-        instance.list_all.return_value = []
-        instance.take_all.return_value = []
-        instance.close.return_value = None
-
-        runner.invoke(app, [
-            "agent", "finalize", "http://localhost:8765",
-            "--state", str(p),
-            "--passphrase", PASSPHRASE,
-        ])
-
-    loaded = AgentState.load(p, PASSPHRASE.encode())
-    assert len(loaded.pending_invites) == 1
-    assert loaded.pending_invites[0].invite.invitation_id == pi_fresh.invite.invitation_id
-
-
-# ---------------------------------------------------------------------------
-# CLI — agent status flags expired invites
-# ---------------------------------------------------------------------------
-
-def test_status_shows_expired_label_for_expired_invite(tmp_path, agent):
-    pi_old = _make_pending(agent, expires_offset=-3600)
-    agent.pending_invites.append(pi_old)
-    p = tmp_path / "agent.json"
-    agent.save(p, PASSPHRASE.encode())
-
-    result = runner.invoke(app, [
-        "agent", "status",
-        "--state", str(p),
-        "--passphrase", PASSPHRASE,
-    ])
-    assert result.exit_code == 0
-    assert "EXPIRED" in result.output
-
-
-def test_status_no_expired_label_for_fresh_invite(tmp_path, agent):
-    pi_fresh = _make_pending(agent, expires_offset=+3600)
-    agent.pending_invites.append(pi_fresh)
-    p = tmp_path / "agent.json"
-    agent.save(p, PASSPHRASE.encode())
-
-    result = runner.invoke(app, [
-        "agent", "status",
-        "--state", str(p),
-        "--passphrase", PASSPHRASE,
-    ])
-    assert result.exit_code == 0
-    assert "EXPIRED" not in result.output

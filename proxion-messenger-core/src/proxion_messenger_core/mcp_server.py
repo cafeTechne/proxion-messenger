@@ -161,7 +161,42 @@ def build_server():
     return mcp
 
 
+def init_identity(argv: list[str] | None = None, *, prompt=None) -> int:
+    """``proxion-mcp init``: create a persistent agent identity (agent.json)."""
+    import argparse
+    import getpass
+    from pathlib import Path
+
+
+    parser = argparse.ArgumentParser(prog="proxion-mcp init",
+                                     description="Create a persistent agent identity for the MCP server.")
+    parser.add_argument("--state", default=os.environ.get("PROXION_AGENT_STATE")
+                        or str(Path.home() / ".proxion" / "agent.json"),
+                        help="where to write agent.json (default: $PROXION_AGENT_STATE or ~/.proxion/agent.json)")
+    parser.add_argument("--force", action="store_true", help="overwrite an existing file")
+    args = parser.parse_args(argv)
+    path = Path(args.state)
+    if path.exists() and not args.force:
+        _log(f"{path} already exists; use --force to overwrite")
+        return 1
+    ask = prompt or getpass.getpass
+    passphrase = os.environ.get("PROXION_AGENT_PASSPHRASE")
+    if passphrase is None:
+        passphrase = ask("New passphrase (empty for none): ")
+        if passphrase != ask("Confirm passphrase: "):
+            _log("passphrases do not match")
+            return 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    agent = AgentState.generate()
+    agent.save(path, passphrase.encode() if passphrase else None)
+    _log(f"agent identity written to {path}")
+    _log(f"identity public key: {agent.identity_pub_bytes.hex()}")
+    return 0
+
+
 def main() -> None:
+    if len(sys.argv) > 1 and sys.argv[1] == "init":
+        raise SystemExit(init_identity(sys.argv[2:]))
     try:
         server = build_server()
     except GatewayError as e:

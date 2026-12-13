@@ -9,7 +9,7 @@ good PR.
 ```bash
 git clone https://github.com/cafeTechne/proxion-messenger.git
 cd proxion-messenger
-pip install -e "./proxion-messenger-core[gateway,cli,test]"
+pip install -e "./proxion-messenger-core[gateway,test,mcp]"
 python run_gateway.py            # gateway + web client on https://127.0.0.1:8080 (self-signed cert)
 cd web && npm ci                 # frontend test/tooling deps
 ```

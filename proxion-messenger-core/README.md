@@ -9,8 +9,8 @@ the user's pod, and federates directly with other gateways.
 
 ```bash
 pip install -e .[gateway]        # gateway server (websockets)
-pip install -e .[gateway,cli]    # + the `proxion` command-line tool
-pip install -e .[gateway,cli,test]  # + test dependencies
+pip install -e .[gateway,mcp]    # + the `proxion-mcp` agent server
+pip install -e .[gateway,test]  # + test dependencies
 ```
 
 Python ≥ 3.12.
@@ -26,7 +26,7 @@ Python ≥ 3.12.
 | `messaging.py` | Signed message format, canonical serialization, hash chaining |
 | `relay.py` | Cross-gateway federation: signed relay messages + full-payload envelope signatures |
 | `certtoken.py` | Capability certificates: issuance, attenuation/caveats, revocation, proof-of-possession |
-| `cli.py` | The `proxion` CLI (identity, certs, pod, doctor, …) |
+| `mcp_server.py` | `proxion-mcp`: MCP server that lets an agent use Proxion through a gateway (`proxion-mcp init` creates its identity) |
 
 See [CAPABILITIES.md](CAPABILITIES.md) for the security-primitive details and
 [docs/PROTOCOL.md](docs/PROTOCOL.md) for the wire protocol.

@@ -26,12 +26,13 @@ The agent registers a `did:key` derived from an Ed25519 identity key.
 - Leave it unset to generate a fresh ephemeral identity for the session. This
   is convenient for testing and produces a new DID each run.
 
-Generate a reusable identity with the CLI (needs the `cli` extra; prompts for a
-passphrase; defaults to `~/.proxion/agent.json` if `--state` is omitted):
+Generate a reusable identity (prompts for a passphrase unless
+`PROXION_AGENT_PASSPHRASE` is set; writes `$PROXION_AGENT_STATE` or
+`~/.proxion/agent.json` unless `--state` is given):
 
 ```
-pip install -e "./proxion-messenger-core[cli]"
-proxion agent init --state ./agent.json
+pip install -e "./proxion-messenger-core[mcp]"
+proxion-mcp init --state ./agent.json
 ```
 
 ### Messages to and from an agent are not end-to-end encrypted
