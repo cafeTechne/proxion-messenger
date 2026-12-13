@@ -1003,7 +1003,7 @@ class HttpEndpointsMixin:
         if data.get("content_type") in ("native_inline", "native_media_query"):
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"media_digest", "payload", "header_digest", "operation", "request_id", "expected_pub"}
         if data.get("content_type") == "native_media_query":
-            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_chunks_v"}
+            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_chunks_v", "native_direct_v"}
         if data.get("content_type") == "native_ref":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_ref_v", "native_action_v", "file_id", "author", "parent_header_digest", "operation", "expected_pub", "request_id", "payload", "to_device_id"}
         if data.get("content_type") == "native_edit":

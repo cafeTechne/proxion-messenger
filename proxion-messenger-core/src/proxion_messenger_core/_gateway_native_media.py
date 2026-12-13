@@ -214,7 +214,7 @@ class NativeMediaMixin:
                     or proof.get("content_type") != response_type or proof.get("from_webid") != peer
                     or proof.get("relay_sig_did") != peer or proof.get("to_webid") != self._own_gateway_did()
                     or proof.get("request_digest") != hashlib.sha256(body).hexdigest()
-                    or any(proof.get(key) != payload[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_chunks_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in payload)
+                    or any(proof.get(key) != payload[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_chunks_v", "native_direct_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in payload)
                     or not verify_relay_envelope(proof)):
                 return None
             return proof
@@ -227,7 +227,7 @@ class NativeMediaMixin:
         import secrets
         proof = {"content_type": response_type, "v": 1,
                  "from_webid": self._own_gateway_did(), "to_webid": data["from_webid"],
-                 **{key: data[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_chunks_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in data},
+                 **{key: data[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_chunks_v", "native_direct_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in data},
                  "request_digest": hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
                  "relay_sig_did": self._own_gateway_did(),
                  "relay_ts": datetime.now(timezone.utc).isoformat(), "relay_nonce": secrets.token_hex(16), **fields}
@@ -286,12 +286,19 @@ class NativeMediaMixin:
             return "409 Conflict", '{"error":"native_media_header_mismatch"}'
         return self._native_response(data, "native_media_custody", header_committed=row["header_committed"], committed=row["committed"], declined=row["declined"])
 
-    def _native_ready(self, owner, expected_pub, *, chunks=False, edits=False):
+    def _native_direct_capable(self, ws):
+        # Device-to-device file transfers: the gateway only answers whether the
+        # peer's primary device takes them; controls ride sealed DMs, bytes WebRTC.
+        meta = self._session_meta.get(ws) or {}
+        return self._native_capable(ws) and type(meta.get("native_direct_v")) is int and meta["native_direct_v"] == 1
+
+    def _native_ready(self, owner, expected_pub, *, chunks=False, edits=False, direct=False):
         pub = self._store.get_x25519_pub(owner) if self._store else None
         if not isinstance(pub, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", pub):
             return False, None
         sockets = self._device_sockets(owner, owner)
-        capable = self._native_edits_capable if edits else self._native_chunks_capable if chunks else self._native_capable
+        capable = (self._native_edits_capable if edits else self._native_chunks_capable if chunks
+                   else self._native_direct_capable if direct else self._native_capable)
         supported = any(capable(ws) and (self._session_meta.get(ws) or {}).get("native_media_pub") == pub for ws in sockets)
         return supported and pub == expected_pub, pub if supported else None
 
@@ -302,7 +309,10 @@ class NativeMediaMixin:
         chunks = "native_chunks_v" in data
         if chunks and (type(data["native_chunks_v"]) is not int or data["native_chunks_v"] != 1 or not self._native_chunks_capable(ws)):
             return
-        extra = {"native_chunks_v": 1} if chunks else {}
+        direct = "native_direct_v" in data
+        if direct and (chunks or type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1 or not self._native_direct_capable(ws)):
+            return
+        extra = {"native_chunks_v": 1} if chunks else {"native_direct_v": 1} if direct else {}
         if (not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id)
                 or not isinstance(expected_pub, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected_pub)):
             return
@@ -315,7 +325,7 @@ class NativeMediaMixin:
             supported, pub = False, None
             if not self._is_blocked_for(peer, owner) and not self._is_blocked_for(owner, peer):
                 if self._sockets_for_exact(peer):
-                    supported, pub = self._native_ready(peer, expected_pub, chunks=chunks)
+                    supported, pub = self._native_ready(peer, expected_pub, chunks=chunks, direct=direct)
                 else:
                     target = self._resolve_peer_gateway(peer)
                     if target and self._is_owner_account(ws, owner):
@@ -326,12 +336,14 @@ class NativeMediaMixin:
                             if pub is not None and (not isinstance(pub, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", pub)):
                                 pub = None
                             supported = (proof["supported"] and pub == expected_pub
-                                         and (not chunks or type(proof.get("native_chunks_v")) is int and proof["native_chunks_v"] == 1))
+                                         and (not chunks or type(proof.get("native_chunks_v")) is int and proof["native_chunks_v"] == 1)
+                                         and (not direct or type(proof.get("native_direct_v")) is int and proof["native_direct_v"] == 1))
             live = self._session_meta.get(ws) or {}
             current_thread = self._native_dm_thread(owner, data.get("cert_id"))
             if (not self._native_storage_writable() or self._store.is_cert_revoked(f"device:{owner}")
                     or self._client_webids.get(ws) != owner or live.get("session_id") != session
                     or not self._native_capable(ws) or (chunks and not self._native_chunks_capable(ws))
+                    or (direct and not self._native_direct_capable(ws))
                     or not current_thread or current_thread["peer_webid"] != peer):
                 return
             await ws.send(json.dumps({"type": "native_media_capability_result", "v": 1,
@@ -354,10 +366,12 @@ class NativeMediaMixin:
                 return "400 Bad Request", '{"error":"invalid_native_query"}'
             if not owner or self._is_blocked_for(owner, sender) or self._store.is_revoked(sender):
                 return "200 OK", '{"status":"received"}'
-            chunks = "native_chunks_v" in data
+            chunks, direct = "native_chunks_v" in data, "native_direct_v" in data
             if chunks and (type(data["native_chunks_v"]) is not int or data["native_chunks_v"] != 1):
                 return "400 Bad Request", '{"error":"invalid_native_query"}'
-            ready, pub = self._native_ready(owner, expected_pub, chunks=chunks)
+            if direct and (chunks or type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1):
+                return "400 Bad Request", '{"error":"invalid_native_query"}'
+            ready, pub = self._native_ready(owner, expected_pub, chunks=chunks, direct=direct)
             return self._native_response(data, "native_media_query_result", header_commit_supported=True, supported=ready, peer_pub=pub)
         if data.get("operation") == "receipt":
             message, digest, header = data.get("message_id"), data.get("media_digest"), data.get("header_digest")

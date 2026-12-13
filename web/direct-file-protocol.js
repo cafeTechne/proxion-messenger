@@ -51,10 +51,17 @@ export function metadataObject(value, allowed, required = allowed) {
         && Object.getOwnPropertyDescriptor(value, key)?.enumerable && Object.hasOwn(Object.getOwnPropertyDescriptor(value, key), 'value'))
         && required.every(key => Object.hasOwn(value, key));
 }
+// An account is a Solid WebID or, for native (gateway) accounts, an Ed25519 did:key.
+export function directFileAccount(id) {
+    try {
+        if (typeof id !== 'string') return false;
+        if (id.startsWith('did:key:')) return id.length <= 128 && didToEd25519Pub(id).length === 32;
+        return isDmPeerWebId(id) && new URL(id).href === id;
+    } catch { return false; }
+}
 export function directFilePrincipal(value) {
     try {
-        if (!metadataObject(value, ['webId', 'deviceId']) || !isDmPeerWebId(value.webId)
-            || new URL(value.webId).href !== value.webId || typeof value.deviceId !== 'string' || value.deviceId.length > 128
+        if (!metadataObject(value, ['webId', 'deviceId']) || !directFileAccount(value.webId) || typeof value.deviceId !== 'string' || value.deviceId.length > 128
             || didToEd25519Pub(value.deviceId).length !== 32) return null;
         return { webId: value.webId, deviceId: value.deviceId };
     } catch { return null; }

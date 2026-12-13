@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { DIRECT_FILE_PREFIX, DIRECT_FILE_BYTES, directFileControl, directFileManifest,
-    encodeDirectFileControl, decodeDirectFileControl, directFileConversation } from './direct-file-protocol.js';
+    encodeDirectFileControl, decodeDirectFileControl, directFileConversation, directFilePrincipal, directFileAccount } from './direct-file-protocol.js';
+import { ed25519PubToDid } from './callsec.js';
 import { alice, bob, now, uuid, offer, control, sdp } from './scripts/direct-file-fixtures.mjs';
 
 describe('direct-file control metadata contract', () => {
@@ -100,5 +101,22 @@ describe('direct-file control metadata contract', () => {
         expect(decodeDirectFileControl('[proxion-dm-attachment:v1]{}', { now })).toBe(null);
         expect(decodeDirectFileControl(DIRECT_FILE_PREFIX + '{bad JSON', { now })).toBe(null);
         expect(decodeDirectFileControl(DIRECT_FILE_PREFIX + ' '.repeat(17000), { now })).toBe(null);
+    });
+});
+
+describe('native (did:key) accounts', () => {
+    const carol = { webId: ed25519PubToDid(new Uint8Array(32).fill(7)), deviceId: ed25519PubToDid(new Uint8Array(32).fill(8)) };
+    const dave = { webId: ed25519PubToDid(new Uint8Array(32).fill(9)), deviceId: ed25519PubToDid(new Uint8Array(32).fill(9)) };
+    it('accepts Ed25519 did:key accounts and refuses other DIDs', () => {
+        expect(directFilePrincipal(carol)).toEqual(carol);
+        expect(directFilePrincipal(dave)).toEqual(dave);
+        for (const id of ['did:key:zNotBase58!', 'did:web:example.com', 'did:key:', 'did:key:z' + 'A'.repeat(200)]) expect(directFileAccount(id)).toBe(false);
+        expect(directFileAccount(alice.webId)).toBe(true);
+    });
+    it('round trips an offer between two native accounts', async () => {
+        const value = await offer({ from: carol, to: dave, conversationId: await directFileConversation(carol, dave) });
+        const encoded = encodeDirectFileControl(value, { now });
+        expect(decodeDirectFileControl(encoded, { now })).toEqual(value);
+        expect(() => encodeDirectFileControl({ ...value, to: carol }, { now })).toThrow();
     });
 });
