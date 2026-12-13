@@ -1605,12 +1605,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_ack_delivered(websocket, data)
             elif cmd == "ack_read":
                 await self._handle_ack_read(websocket, data)
-            elif cmd == "upload_prekeys":
-                await self._handle_upload_prekeys(websocket, data)
-            elif cmd == "get_prekey_bundle":
-                await self._handle_get_prekey_bundle(websocket, data)
-            elif cmd == "sealed_dm":
-                await self._handle_sealed_dm(websocket, data)
             elif cmd == "verify_contact":
                 await self._handle_verify_contact(websocket, data)
             elif cmd == "get_contact_verification":
@@ -1625,42 +1619,12 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_get_inbox_webhook(websocket, data)
             elif cmd == "get_gateway_webid":
                 await self._handle_get_gateway_webid(websocket, data)
-            elif cmd == "list_dm_sessions":
-                await self._handle_list_dm_sessions(websocket, data)
-            elif cmd == "expire_dm_session":
-                await self._handle_expire_dm_session(websocket, data)
-            elif cmd == "save_session_state":
-                await self._handle_save_session_state(websocket, data)
-            elif cmd == "upload_sender_key":
-                await self._handle_upload_sender_key(websocket, data)
-            elif cmd == "get_sender_key":
-                await self._handle_get_sender_key(websocket, data)
-            elif cmd == "distribute_sender_key":
-                _op_id = data.get("op_id")
-                _actor = self._client_webids.get(websocket, "")
-                if _op_id and self._store:
-                    _prior = self._store.get_operation_result(_op_id)
-                    if _prior is not None:
-                        await websocket.send(json.dumps({**_contact, "type": "distribute_sender_key_ack", "op_id": _op_id, "result_code": _prior.get("result_code", "ok"), "replayed": True}))
-                    else:
-                        await self._handle_distribute_sender_key(websocket, data)
-                        self._store.record_operation_result(_op_id, "distribute_sender_key", _actor, data.get("device_id"), "ok")
-                else:
-                    await self._handle_distribute_sender_key(websocket, data)
-            elif cmd == "ack_sender_key_rotation":
-                await self._handle_ack_sender_key_rotation(websocket, data)
             elif cmd == "register_device":
                 await self._handle_register_device(websocket, data)
             elif cmd == "list_devices":
                 await self._handle_list_devices(websocket, data)
             elif cmd == "unregister_device":
                 await self._handle_unregister_device(websocket, data)
-            elif cmd == "rotate_spk":
-                await self._handle_rotate_spk(websocket, data)
-            elif cmd == "session_unknown":
-                await self._handle_session_unknown(websocket, data)
-            elif cmd == "session_ready":
-                await self._handle_session_ready(websocket, data)
             elif cmd == "catch_up":
                 await self._handle_catch_up(websocket, data)
             elif cmd == "catch_up_ack":
@@ -1723,8 +1687,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_sync_contact_verifications(websocket, data)
             elif cmd == "apply_contact_verification_sync":
                 await self._handle_apply_contact_verification_sync(websocket, data)
-            elif cmd == "dm_decrypt_failed":
-                await self._handle_dm_decrypt_failed(websocket, data)
             elif cmd == "set_primary_device":
                 await self._handle_set_primary_device(websocket, data)
             elif cmd == "revoke_device_and_rekey":
@@ -4064,14 +4026,10 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         try:
             audit_days = int(_os_rp.environ.get("PROXION_AUDIT_RETENTION_DAYS", "90"))
             sec_days = int(_os_rp.environ.get("PROXION_SECURITY_EVENT_RETENTION_DAYS", "90"))
-            dm_session_days = int(_os_rp.environ.get("PROXION_DM_SESSION_RETENTION_DAYS", "90"))
             audit_cutoff = time.time() - audit_days * 86400
             sec_cutoff = time.time() - sec_days * 86400
             audit_purged = self._store.purge_old_audit_logs(audit_cutoff)
             sec_purged = self._store.purge_old_security_events(sec_cutoff)
-            sessions_purged = self._store.prune_expired_dm_sessions(
-                max_age_seconds=dm_session_days * 86400
-            )
             idempotency_hours = int(_os_rp.environ.get("PROXION_IDEMPOTENCY_RETENTION_HOURS", "72"))
             idempotency_pruned = self._store.prune_expired_idempotency_ops(retention_hours=idempotency_hours)
             # Rate-limit feeder tables append on unauthenticated, IP-driven paths
@@ -4103,56 +4061,12 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             if audit_purged or sec_purged:
                 logger.info("Retention purge: %d audit logs, %d security events removed",
                             audit_purged, sec_purged)
-            if sessions_purged:
-                logger.info("Retention purge: %d expired DM sessions removed", sessions_purged)
             if idempotency_pruned:
                 logger.info("Retention purge: %d expired idempotency records removed", idempotency_pruned)
             self._metrics["audit_logs_purged"] = self._metrics.get("audit_logs_purged", 0) + audit_purged
             self._metrics["security_events_purged"] = self._metrics.get("security_events_purged", 0) + sec_purged
         except Exception as exc:
             logger.warning("Retention purge failed: %s", exc)
-
-    async def _prekey_replenishment_loop(self) -> None:
-        """Check prekey pool depth and SPK age for connected users every 15 minutes."""
-        _THRESHOLD = int(__import__("os").environ.get("PROXION_PREKEY_LOW_THRESHOLD", "5"))
-        _SPK_MAX_AGE = float(__import__("os").environ.get("PROXION_SPK_MAX_AGE_SECONDS", "604800"))
-        while True:
-            await asyncio.sleep(900)  # 15 minutes
-            if not self._store:
-                continue
-            try:
-                for webid in list(self._webid_sockets.keys()):
-                    if not webid:
-                        continue
-                    # One-time prekey low-count check, only for clients that use
-                    # gateway prekeys at all (the web client never uploads any, so
-                    # it was told to replenish every 15 minutes for nothing).
-                    if not self._store.get_signed_prekey(webid):
-                        continue
-                    count = self._store.count_unused_one_time_prekeys(webid)
-                    if count < _THRESHOLD:
-                        for ws in self._sockets_for(webid):
-                            try:
-                                await ws.send(__import__("json").dumps({
-                                    "type": "prekey_replenishment_needed",
-                                    "current_count": count,
-                                    "threshold": _THRESHOLD,
-                                }))
-                            except Exception:
-                                pass
-                    # Signed prekey rotation check (7-day default)
-                    stale_spks = self._store.get_expired_signed_prekeys(webid, _SPK_MAX_AGE)
-                    for spk in stale_spks:
-                        for ws in self._sockets_for(webid):
-                            try:
-                                await ws.send(__import__("json").dumps({
-                                    "type": "spk_rotation_needed",
-                                    "prekey_id": spk["prekey_id"],
-                                }))
-                            except Exception:
-                                pass
-            except Exception as exc:
-                logger.warning("Prekey replenishment check failed: %s", exc)
 
     async def _handle_catch_up(self, websocket, data: dict) -> None:
         """Return messages in a thread that the client missed (seq > since_seq).
@@ -4624,7 +4538,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 asyncio.create_task(self._supervised(self._retention_purge_loop)),
                 asyncio.create_task(self._supervised(self._stream_part_sweep_loop)),
                 asyncio.create_task(self._supervised(self._checksum_maintenance_loop)),
-                asyncio.create_task(self._supervised(self._prekey_replenishment_loop)),
                 asyncio.create_task(self._supervised(self._read_position_flush_loop)),
                 asyncio.create_task(self._supervised(self._owner_claim_loop)),
                 # Desktop <-> browser-build interop: drop-box watches, setup, push.

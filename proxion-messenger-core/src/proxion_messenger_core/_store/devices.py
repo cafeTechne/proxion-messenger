@@ -33,66 +33,6 @@ MAX_DEVICES_PER_OWNER = 8
 
 
 class DeviceStoreMixin(object):
-    def save_sender_key(
-        self,
-        room_id: str,
-        sender_webid: str,
-        chain_key_b64: str,
-        iteration: int,
-    ) -> None:
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO sender_keys
-                   (room_id, sender_webid, chain_key_b64, iteration, created_at, updated_at)
-                   VALUES (?, ?, ?, ?, COALESCE(
-                       (SELECT created_at FROM sender_keys WHERE room_id=? AND sender_webid=?), ?
-                   ), ?)""",
-                (room_id, sender_webid, self._wrap_secret(chain_key_b64), iteration, room_id, sender_webid, now, now),
-            )
-    def get_sender_key(self, room_id: str, sender_webid: str) -> dict | None:
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT * FROM sender_keys WHERE room_id=? AND sender_webid=?",
-                    (room_id, sender_webid),
-                ).fetchone()
-                if not row:
-                    return None
-                d = dict(row)
-                # chain_key_b64 is a forward-secure symmetric secret; wrapped at rest
-                # like the DM session/prekey columns. Legacy raw rows unwrap to
-                # themselves.
-                d["chain_key_b64"] = self._unwrap_secret(d.get("chain_key_b64"))
-                return d
-            except Exception:
-                return None
-    def bump_sender_key_epoch(self, room_id: str, sender_webid: str) -> int:
-        """Increment epoch for a sender key row. Returns new epoch value."""
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    "UPDATE sender_keys SET epoch = epoch + 1 WHERE room_id=? AND sender_webid=?",
-                    (room_id, sender_webid),
-                )
-                row = conn.execute(
-                    "SELECT epoch FROM sender_keys WHERE room_id=? AND sender_webid=?",
-                    (room_id, sender_webid),
-                ).fetchone()
-                return row["epoch"] if row else 1
-            except Exception:
-                return 1
-    def get_sender_key_epoch(self, room_id: str, sender_webid: str) -> int:
-        """Return current epoch for a sender key row (default 1)."""
-        with self._conn() as conn:
-            try:
-                row = conn.execute(
-                    "SELECT epoch FROM sender_keys WHERE room_id=? AND sender_webid=?",
-                    (room_id, sender_webid),
-                ).fetchone()
-                return row["epoch"] if row else 1
-            except Exception:
-                return 1
     def get_catchup_watermark(
         self, owner_webid: str, owner_device_id: str, thread_id: str
     ) -> int:

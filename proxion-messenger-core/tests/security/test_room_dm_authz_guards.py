@@ -338,19 +338,3 @@ async def test_local_dm_to_revoked_contact_refused(gw):
     assert not any(m.get("content") == "after revoke"
                    for m in gw._store.get_messages(bob_did) + gw._store.get_messages(gw._client_webids[alice]))
 
-
-@pytest.mark.asyncio
-async def test_sealed_dm_from_blocked_sender_not_delivered(gw):
-    alice_did = _new_did()
-    alice = await _register(gw, alice_did)
-    bob_did = _new_did()
-    bob = await _register(gw, bob_did)
-    gw._store.set_block(bob_did, alice_did, True)
-    await gw.process_command(alice, {"cmd": "sealed_dm", "target_webid": bob_did, "sealed_b64": "c2VhbGVk"})
-    # The sender sees the same ack either way, so the block is not revealed.
-    assert _last(alice)["type"] == "sealed_dm_sent"
-    assert "sealed_message" not in _types(bob)
-
-    gw._store.set_block(bob_did, alice_did, False)
-    await gw.process_command(alice, {"cmd": "sealed_dm", "target_webid": bob_did, "sealed_b64": "c2VhbGVk"})
-    assert "sealed_message" in _types(bob)

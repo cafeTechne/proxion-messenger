@@ -55,22 +55,3 @@ def test_dm_online_offline_catchup_flow(store):
     wm = store.get_catchup_watermark("did:web:bob.example", "device-bob", thread_id)
     assert wm == 3
 
-
-def test_room_rekey_and_post_removal_confidentiality_flow(store):
-    """Room rekey: after member removal, old sender key is gone and new epoch is saved."""
-    room_id = "room-xyz"
-    owner_webid = "did:web:alice.example"
-
-    store.save_sender_key(room_id, owner_webid, "b64-key-material-old", iteration=0)
-    old_key = store.get_sender_key(room_id, owner_webid)
-    assert old_key is not None
-
-    store.delete_sender_keys_for_room(room_id)
-    gone = store.get_sender_key(room_id, owner_webid)
-    assert gone is None
-
-    store.save_sender_key(room_id, owner_webid, "b64-key-material-new", iteration=0)
-    store.bump_sender_key_epoch(room_id, owner_webid)
-    new_key = store.get_sender_key(room_id, owner_webid)
-    assert new_key is not None
-    assert new_key.get("epoch", 1) >= 1

@@ -2330,7 +2330,7 @@ class RoomHandlerMixin:
 
     async def _handle_rehost_room(self, websocket, data: dict) -> None:
         """Reconstruct a room this gateway has no state for, from the host-owned
-        descriptor the client read from its pod (PLAN_ROUND_71 B2, client-driven
+        descriptor the client read from its pod (client-driven
         rehydration). Owner-only and idempotent: an already-hosted room is not
         clobbered. B3 will additionally verify the descriptor's signature so a
         spoofed webid cannot rehost; here the check is that the requester's session
@@ -2571,12 +2571,6 @@ class RoomHandlerMixin:
                         await ws.send(json.dumps(join_event))
                     except Exception:
                         pass
-            # R19: trigger sender key exchange so the new member gets room E2E keys
-            if joiner_webid:
-                try:
-                    await self._notify_new_member_sender_keys(room_id, joiner_webid)
-                except Exception as _sk_exc:
-                    logger.warning("sender_key notify on join failed: %s", _sk_exc)
         else:
             # Record failed attempt for per-room and global rate limiting
             if self._store and _ip:
@@ -2656,11 +2650,6 @@ class RoomHandlerMixin:
                             pass
             except Exception as _rk_exc:
                 logger.warning("room_rekey after kick failed: %s", _rk_exc)
-            # R19: rotate sender keys so removed member cannot decrypt E2E group messages
-            try:
-                await self._trigger_sender_key_rotation(room_id, target_webid)
-            except Exception as _sk_exc:
-                logger.warning("sender_key_rotation after kick failed: %s", _sk_exc)
 
     async def _handle_ban_member(self, websocket, data: dict) -> None:
         room_id = data.get("room_id", "")
@@ -2721,10 +2710,6 @@ class RoomHandlerMixin:
                         pass
         except Exception as _rk_exc:
             logger.warning("room_rekey after ban failed: %s", _rk_exc)
-        try:
-            await self._trigger_sender_key_rotation(room_id, target_webid)
-        except Exception as _sk_exc:
-            logger.warning("sender_key_rotation after ban failed: %s", _sk_exc)
         self._relay_room_moderation(room_id, "ban", target_webid, caller_webid, reason=reason,
                                     extra_gateways=_target_gws)
 
@@ -3943,185 +3928,6 @@ class RoomHandlerMixin:
     # ------------------------------------------------------------------
     # Group E2E via Sender Keys (R18, schema v44)
     # ------------------------------------------------------------------
-
-    async def _handle_upload_sender_key(self, websocket, data: dict) -> None:
-        """Store caller's sender key state for a room."""
-        sender_webid = self._client_webids.get(websocket, "")
-        room_id = data.get("room_id", "")
-        chain_key_b64 = data.get("chain_key_b64", "")
-        iteration = int(data.get("iteration", 0))
-        if not sender_webid or not room_id or not chain_key_b64 or not self._store:
-            await websocket.send(json.dumps({"type": "error", "message": "missing_fields"}))
-            return
-        # Require room membership so an attacker cannot write save_sender_key rows
-        # for arbitrary room ids they do not belong to (unbounded DB growth).
-        if self._auth_enforced() and not self._check_room_permission(websocket, room_id):
-            await websocket.send(json.dumps({"type": "error", "message": "Not a member of this room"}))
-            return
-        self._store.save_sender_key(room_id, sender_webid, chain_key_b64, iteration)
-        asyncio.create_task(self._sync_sender_key_to_pod(room_id, sender_webid, chain_key_b64, iteration))
-        await websocket.send(json.dumps({
-            "type": "sender_key_uploaded",
-            "room_id": room_id,
-            "sender_webid": sender_webid,
-        }))
-
-    async def _handle_get_sender_key(self, websocket, data: dict) -> None:
-        """Return the stored sender key for a specific room + sender."""
-        room_id = data.get("room_id", "")
-        sender_webid = data.get("sender_webid", "")
-        if not self._store or not room_id or not sender_webid:
-            await websocket.send(json.dumps({"type": "sender_key", "key": None}))
-            return
-        # This returns the raw group chain key, so gate it like the write siblings
-        # (_handle_upload_sender_key / _handle_distribute_sender_key): the caller
-        # must be a current room member AND may fetch only its OWN sender key. A
-        # kicked-but-still-authenticated account could otherwise pull the fresh
-        # key, negating rotation-on-kick.
-        caller_webid = self._client_webids.get(websocket, "")
-        if self._auth_enforced():
-            if not self._check_room_permission(websocket, room_id):
-                await websocket.send(json.dumps({"type": "error", "message": "Not a member of this room"}))
-                return
-            if sender_webid != caller_webid:
-                await websocket.send(json.dumps({"type": "error", "message": "Cannot fetch another member's sender key"}))
-                return
-        key = self._store.get_sender_key(room_id, sender_webid)
-        await websocket.send(json.dumps({"type": "sender_key", "room_id": room_id, "key": key}))
-
-    async def _handle_distribute_sender_key(self, websocket, data: dict) -> None:
-        """Distribute sealed sender keys to a list of room members.
-
-        The client computes the sealed packets locally (via sender_keys.distribute_sender_key)
-        and sends them in a dict {webid: sealed_b64}.  The gateway relays each sealed
-        packet to the appropriate recipient sockets.
-        """
-        sender_webid = self._client_webids.get(websocket, "")
-        room_id = data.get("room_id", "")
-        distribution = data.get("distribution", {})
-        if not sender_webid or not room_id or not distribution:
-            await websocket.send(json.dumps({"type": "error", "message": "missing_fields"}))
-            return
-        # Require room membership so this cannot be used to push sender_key_received
-        # events at arbitrary accounts for a room the caller does not belong to.
-        if self._auth_enforced() and not self._check_room_permission(websocket, room_id):
-            await websocket.send(json.dumps({"type": "error", "message": "Not a member of this room"}))
-            return
-        # Only distribute to accounts that are actually members of the room, so a
-        # member cannot inject key events at arbitrary targets.
-        _room_members = (
-            set(self._store.get_room_members(room_id))
-            if (self._auth_enforced() and self._store) else None
-        )
-        delivered: list[str] = []
-        for target_webid, sealed_b64 in distribution.items():
-            if _room_members is not None and target_webid not in _room_members:
-                continue
-            event = json.dumps({
-                "type": "sender_key_received",
-                "room_id": room_id,
-                "from_webid": sender_webid,
-                "sealed_b64": sealed_b64,
-            })
-            for ws in self._sockets_for(target_webid):
-                try:
-                    await ws.send(event)
-                    delivered.append(target_webid)
-                except Exception:
-                    pass
-        await websocket.send(json.dumps({
-            "type": "sender_key_distributed",
-            "room_id": room_id,
-            "delivered_to": delivered,
-        }))
-
-    async def _handle_ack_sender_key_rotation(self, websocket, data: dict) -> None:
-        """Client confirms receipt of new sender key after a rotation event."""
-        webid = self._client_webids.get(websocket, "")
-        room_id = data.get("room_id", "")
-        if not webid or not room_id:
-            return
-        await websocket.send(json.dumps({
-            "type": "sender_key_rotation_acked",
-            "room_id": room_id,
-            "webid": webid,
-        }))
-
-    async def _trigger_sender_key_rotation(self, room_id: str, removed_webid: str) -> None:
-        """Emit a sender_key_rotation event to all remaining members after a removal.
-
-        Clears stored sender keys for the room so the next upload_sender_key from
-        any member becomes the new key for the room.
-        """
-        if self._store:
-            self._store.delete_sender_keys_for_room(room_id)
-            asyncio.create_task(self._delete_sender_keys_for_room_from_pod(room_id))
-
-        # Collect remaining member webids
-        remaining: list[str] = []
-        if self._store:
-            remaining = [w for w in self._store.get_room_members(room_id) if w != removed_webid]
-        elif room_id in self._local_rooms:
-            remaining = [
-                self._client_webids.get(ws, "")
-                for ws in self._local_rooms[room_id].get("members", set())
-            ]
-            remaining = [w for w in remaining if w and w != removed_webid]
-
-        # Determine the next expected epoch (1 since all keys were deleted; clients
-        # should treat any key they distribute after rotation as epoch 1)
-        next_epoch = 1
-
-        rotation_event = json.dumps({
-            "type": "sender_key_rotation",
-            "room_id": room_id,
-            "reason": "member_removed",
-            "removed_webid": removed_webid,
-            "remaining_members": remaining,
-            "next_epoch": next_epoch,
-        })
-        for member_webid in remaining:
-            for ws in self._sockets_for(member_webid):
-                try:
-                    await ws.send(rotation_event)
-                except Exception:
-                    pass
-
-    async def _notify_new_member_sender_keys(self, room_id: str, new_member_webid: str) -> None:
-        """Tell existing members and the new member to exchange sender keys."""
-        existing_members: list[str] = []
-        if self._store:
-            existing_members = [w for w in self._store.get_room_members(room_id) if w != new_member_webid]
-        elif room_id in self._local_rooms:
-            existing_members = [
-                self._client_webids.get(ws, "")
-                for ws in self._local_rooms[room_id].get("members", set())
-            ]
-            existing_members = [w for w in existing_members if w and w != new_member_webid]
-
-        # Tell existing members that the new member joined and needs their sender keys
-        join_notice = json.dumps({
-            "type": "new_member_joined",
-            "room_id": room_id,
-            "new_member_webid": new_member_webid,
-        })
-        for member_webid in existing_members:
-            for ws in self._sockets_for(member_webid):
-                try:
-                    await ws.send(join_notice)
-                except Exception:
-                    pass
-
-        # Tell the new member which existing senders' keys they need
-        for ws in self._sockets_for(new_member_webid):
-            try:
-                await ws.send(json.dumps({
-                    "type": "sender_key_distribution_needed",
-                    "room_id": room_id,
-                    "members": existing_members,
-                }))
-            except Exception:
-                pass
 
     # ------------------------------------------------------------------
     # Custom room emoji (R59G)

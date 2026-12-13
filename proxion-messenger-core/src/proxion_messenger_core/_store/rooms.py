@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 # outlive the room, and a room id reused later must start empty.
 _ROOM_ID_TABLES = (
     "reactions", "room_roles", "room_read_receipts", "room_unread_counts",
-    "room_invites", "sender_keys", "room_federated_members", "room_bans",
+    "room_invites", "room_federated_members", "room_bans",
     "room_mutes", "room_emoji", "room_members",
 )
 _ROOM_THREAD_TABLES = (
@@ -528,13 +528,6 @@ class RoomStoreMixin(object):
                 (webhook_id, limit),
             ).fetchall()
             return [dict(r) for r in rows]
-    def delete_sender_keys_for_room(self, room_id: str) -> None:
-        with self._conn() as conn:
-            try:
-                conn.execute("DELETE FROM sender_keys WHERE room_id=?", (room_id,))
-            except Exception:
-                pass
-
     # ------------------------------------------------------------------
     # Custom room emoji (R59G)
     # ------------------------------------------------------------------

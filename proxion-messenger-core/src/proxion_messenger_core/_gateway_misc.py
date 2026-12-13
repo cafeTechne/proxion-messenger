@@ -2175,38 +2175,6 @@ class MiscHandlerMixin:
     # DM session lifecycle (R18)
     # ------------------------------------------------------------------
 
-    async def _handle_list_dm_sessions(self, websocket, data: dict) -> None:
-        """Return active DM sessions for the caller."""
-        owner_webid = self._client_webids.get(websocket, "")
-        if not owner_webid or not self._store:
-            await websocket.send(json.dumps({"type": "dm_sessions", "sessions": []}))
-            return
-        sessions = self._store.list_dm_sessions(owner_webid)
-        await websocket.send(json.dumps({"type": "dm_sessions", "sessions": sessions}))
-
-    async def _handle_expire_dm_session(self, websocket, data: dict) -> None:
-        """Force-expire a specific DM session (e.g. 'forget this device')."""
-        owner_webid = self._client_webids.get(websocket, "")
-        session_id = data.get("session_id", "")
-        if not session_id or not self._store:
-            await websocket.send(json.dumps({"type": "error", "message": "session_id required"}))
-            return
-        session = self._store.get_dm_session_by_id(session_id)
-        if not session or session.get("owner_webid") != owner_webid:
-            await websocket.send(json.dumps({"type": "error", "message": "not_found"}))
-            return
-        self._store.delete_dm_session(session_id)
-        # Notify any open sockets for this owner
-        for ws in self._sockets_for(owner_webid):
-            try:
-                await ws.send(json.dumps({
-                    "type": "session_expired",
-                    "session_id": session_id,
-                    "peer_webid": session.get("peer_webid"),
-                }))
-            except Exception:
-                pass
-
     # ------------------------------------------------------------------
     # Device key registration (R19, schema v45)
     # ------------------------------------------------------------------
@@ -2268,35 +2236,6 @@ class MiscHandlerMixin:
         self._store.unregister_device(device_id)
         asyncio.create_task(self._delete_device_from_pod(device_id))
         await websocket.send(json.dumps({"type": "device_unregistered", "device_id": device_id}))
-
-    async def _handle_rotate_spk(self, websocket, data: dict) -> None:
-        """Client uploads a fresh signed prekey after receiving spk_rotation_needed."""
-        owner_webid = self._client_webids.get(websocket, "")
-        if not owner_webid or not self._store:
-            await websocket.send(json.dumps({"type": "error", "message": "not_registered"}))
-            return
-        bundle = data.get("bundle", {})
-        spk_id = bundle.get("signed_prekey_id")
-        spk_pub = bundle.get("signed_prekey_pub_b64")
-        spk_priv = bundle.get("signed_prekey_priv_b64", "")
-        spk_created_at = float(bundle.get("spk_created_at", 0))
-        old_prekey_id = data.get("old_prekey_id")
-        if not spk_id or not spk_pub:
-            await websocket.send(json.dumps({"type": "error", "message": "missing_fields"}))
-            return
-        # Store the new SPK with its creation timestamp
-        self._store.save_prekey_with_timestamp(
-            spk_id, owner_webid, spk_pub, spk_priv, one_time=False,
-            spk_created_at=spk_created_at or __import__("time").time(),
-        )
-        # Mark the old SPK expired (retained 48h for in-flight sessions).
-        # Scope to the caller so a supplied id can't expire a peer's SPK.
-        if old_prekey_id and self._store:
-            self._store.mark_prekey_expired(int(old_prekey_id), owner_webid)
-        await websocket.send(json.dumps({
-            "type": "spk_rotated",
-            "signed_prekey_id": spk_id,
-        }))
 
     async def _handle_get_peer_devices(self, websocket, data: dict) -> None:
         """Return device list for a peer (public key refs only, no attestation)."""

@@ -48,11 +48,6 @@ Not covered by this encryption layer:
 - Gateway-to-gateway transport sealing (`sealed_relay.py`), described in
   [section 8.3](#83-cross-gateway-relay) only as it affects what a gateway sees.
 
-The gateway still has handlers for prekey bundles and `e2e_v` 2 and 3 messages (`_gateway_dm.py` `_handle_upload_prekeys`,
-`_handle_get_prekey_bundle`, `_handle_sealed_dm`, `_handle_save_session_state`). The
-web client does not call any of them, so they are not part of the protocol described
-here.
-
 ## 2. Goals and threat model
 
 ### 2.1 What the design protects

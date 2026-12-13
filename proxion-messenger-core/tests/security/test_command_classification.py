@@ -54,7 +54,7 @@ def test_classification_sets_are_disjoint_and_current():
     "edit_local_message", "send_dm_fanout", "chat_room_create", "join_room",
     "ban_member", "mute_member", "unban_member", "accept_friend_request",
     "send_friend_request", "revoke_device_and_rekey", "set_identity",
-    "rehost_room", "sealed_dm", "voice_invite",
+    "rehost_room", "voice_invite",
 ])
 def test_state_writing_commands_are_mutating(cmd):
     assert cmd in cv.MUTATING_COMMANDS

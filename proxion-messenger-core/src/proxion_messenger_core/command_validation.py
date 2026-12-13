@@ -138,7 +138,7 @@ _OPTIONAL_PATH_IDS: dict[str, frozenset] = {
 # and a failed DB integrity check all block these (except TEARDOWN_COMMANDS).
 MUTATING_COMMANDS: frozenset[str] = frozenset({
     # messages and content
-    "send_dm", "send_room", "local_dm", "sealed_dm", "send_dm_fanout", "dm_receive_commit", "native_media_commit", "native_media_header_commit", "native_media_decline", "native_media_recover", "native_media_begin", "native_media_part", "native_edit_send", "native_ref_send", "native_direct_control",
+    "send_dm", "send_room", "local_dm", "send_dm_fanout", "dm_receive_commit", "native_media_commit", "native_media_header_commit", "native_media_decline", "native_media_recover", "native_media_begin", "native_media_part", "native_edit_send", "native_ref_send", "native_direct_control",
     "edit_message", "edit_local_message", "delete_local_message", "forward_message",
     "send_file", "file_offer", "file_accept", "file_reject", "file_chunk", "file_complete",
     "file_received",
@@ -163,13 +163,12 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     "voice_invite", "voice_answer", "ice_candidate", "voice_hangup",
     "join_voice_channel", "leave_voice_channel",
     # identity, keys, devices
-    "set_identity", "publish_device_xwing", "upload_prekeys", "get_prekey_bundle", "rotate_spk",
-    "upload_sender_key", "distribute_sender_key", "ack_sender_key_rotation",
+    "set_identity", "publish_device_xwing",
     "register_device", "unregister_device", "set_primary_device", "revoke_device_and_rekey",
     "pair_start", "pair_submit", "pair_approve", "pair_cancel",
     "claim_gateway", "remove_owner_device",
     "device_recovery_code_generate", "device_recovery_code_use",
-    "expire_dm_session", "revoke_session", "logout_all_devices", "delete_account",
+    "revoke_session", "logout_all_devices", "delete_account",
     # pod, push, webhooks, settings
     "connect_css", "disconnect_pod", "reconnect_pod",
     "pod_fetch", "pod_thread", "pod_room_register", "pod_room_unregister",
@@ -194,7 +193,7 @@ TEARDOWN_COMMANDS: frozenset[str] = frozenset({
     "voice_hangup", "leave_voice_channel", "leave_local_room",
     "disconnect_pod", "unsubscribe_push", "delete_webhook",
     "revoke_session", "logout_all_devices", "unregister_device", "pair_cancel",
-    "expire_dm_session", "block", "revoke_contact", "decline_ownership",
+    "block", "revoke_contact", "decline_ownership",
     "stream_sink_abort", "stream_sink_suspend", "stream_source_close",
 })
 
@@ -216,12 +215,11 @@ READ_ONLY_COMMANDS: frozenset[str] = frozenset({
     "get_voice_channel_state", "screenshare_started", "screenshare_stopped",
     "pod_status", "list_sessions", "list_webhooks",
     "pod_bridge_info", "pod_watch", "pod_unwatch",
-    "list_devices", "get_peer_devices", "get_peer_device_keys", "get_sender_key",
-    "list_dm_sessions", "get_account_sync",
+    "list_devices", "get_peer_devices", "get_peer_device_keys",
+    "get_account_sync",
     # caller-scoped bookkeeping
     "mark_read", "update_last_read", "ack_delivered", "ack_read",
     "mark_notification_read", "catch_up", "catch_up_ack",
-    "session_unknown", "session_ready", "save_session_state", "dm_decrypt_failed",
     # owner security reads and reports
     "get_audit_logs", "get_security_events", "get_runtime_security_state",
     "get_security_summary", "get_degraded_mode_state", "get_realtime_abuse_signals",
@@ -250,7 +248,7 @@ SNAPSHOT_READ_COMMANDS: frozenset[str] = frozenset({
     "list_verified_contacts", "get_presence", "get_all_presence",
     "get_voice_channel_state", "pod_status", "list_sessions",
     "list_webhooks", "list_devices", "get_peer_devices", "get_peer_device_keys",
-    "get_sender_key", "list_dm_sessions", "update_last_read", "get_account_sync",
+    "update_last_read", "get_account_sync",
 })
 assert SNAPSHOT_READ_COMMANDS <= READ_ONLY_COMMANDS
 

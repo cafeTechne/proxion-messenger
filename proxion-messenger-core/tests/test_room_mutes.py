@@ -111,17 +111,3 @@ async def test_edit_local_message_rejects_muted_member(gateway):
     sent = json.loads(ws.send.call_args[0][0])
     assert sent.get("message") == "you_are_muted"
 
-
-@pytest.mark.asyncio
-async def test_upload_sender_key_requires_room_membership(gateway):
-    # A caller who is not a member of the room cannot write sender-key rows for it.
-    gateway._force_auth = True
-    ws = _ws()
-    gateway._client_webids[ws] = "did:key:zStranger"
-    gateway._local_rooms["room-sk"] = {"name": "T", "code": "x",
-                                       "members": set(), "creator_webid": "did:key:zOwner"}
-    gateway.clients.add(ws)
-    await gateway._handle_upload_sender_key(
-        ws, {"room_id": "room-sk", "chain_key_b64": "AAAA", "iteration": 0})
-    sent = json.loads(ws.send.call_args[0][0])
-    assert sent.get("message") == "Not a member of this room"

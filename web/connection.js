@@ -117,7 +117,7 @@ export const UNPACED_CMDS = new Set([
     'list_verified_contacts', 'get_presence', 'get_all_presence',
     'get_voice_channel_state', 'pod_status', 'list_sessions', 'get_account_sync',
     'list_webhooks', 'list_devices', 'get_peer_devices', 'get_peer_device_keys',
-    'get_sender_key', 'list_dm_sessions', 'update_last_read',
+    'update_last_read',
 ]);
 // Paced frames allowed in any 10 s window: under the gateway's 60, with room
 // for clock skew between the two windows.

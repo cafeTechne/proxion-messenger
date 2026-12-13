@@ -58,8 +58,7 @@ export function createIdentityResolver({
 
     // Whether a contact is known to bind their calls (their relationship advertises it,
     // or we have accepted a bound call from them before). When true, an unbindable call
-    // from them is treated as a downgrade rather than an old client. See docs/CALLS.md
-    // and PLAN_ROUND_86.
+    // from them is treated as a downgrade rather than an old client. See docs/CALLS.md.
     function peerBindsCalls(contactDid) {
         return !!(contactDid && isCallCapablePeer(contactDid));
     }
@@ -68,7 +67,7 @@ export function createIdentityResolver({
     // mutes by the peer's webid (DMs) or the room_id (rooms) so it can honor mute for
     // OFFLINE push, where the client's mutedThreads set is invisible and per-side cert_ids
     // differ. Local DM peer's webid wins; else the peer did whose cert_id equals the
-    // thread id; else the thread id unchanged (a room_id). See PLAN_ROUND_87.
+    // thread id; else the thread id unchanged (a room_id).
     function serverMuteKey(threadId) {
         if (!threadId) return threadId;
         const dm = (getLocalDmPeers() || {})[threadId];
@@ -86,7 +85,7 @@ export function createIdentityResolver({
     //   ownOtherDevices — our account's device entries EXCLUDING this device, the self-
     //                     sync set. The "never seal to yourself" exclusion lives here so
     //                     it is not re-derived per call site (a device we seal to and then
-    //                     discard poisons its ratchet session). See PLAN_ROUND_89.
+    //                     discard poisons its ratchet session).
     function devicesForPeer(accountDid) {
         return (getPeerDeviceKeys() || {})[accountDid] || [];
     }

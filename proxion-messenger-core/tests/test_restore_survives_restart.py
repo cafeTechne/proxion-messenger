@@ -162,29 +162,14 @@ def _seed_gateway_b(data_dir: Path) -> dict:
     (data_dir / "identity.key").write_bytes(_raw(b_agent.identity_key))
     (data_dir / "store.key").write_bytes(_raw(b_agent.store_key))
     store = LocalStore(str(data_dir / "proxion.db"), db_wrap_key=b_agent.db_wrap_key())
-    secrets = {
-        "root": _b64(), "send": _b64(), "recv": _b64(),
-        "prekey": _b64(), "chain": _b64(),
-    }
-    store.save_dm_session({
-        "session_id": "s1", "peer_webid": "did:key:zpeer", "owner_webid": "did:key:zowner",
-        "root_key": secrets["root"], "send_chain_key": secrets["send"],
-        "recv_chain_key": secrets["recv"], "send_count": 0, "recv_count": 0,
-    })
-    store.save_prekey(7, "did:key:zowner", _b64(), secrets["prekey"], one_time=False)
-    store.save_sender_key("room-1", "did:key:zsender", secrets["chain"], 0)
+    secrets = {"owner": "did:key:zowner" + _b64(8).rstrip("=")}
+    store.add_owner_device(secrets["owner"], "local")
     return {"agent": b_agent, "secrets": secrets}
 
 
 def _assert_secrets_readable(db_path: Path, wrap_key: bytes, secrets: dict):
     store = LocalStore(str(db_path), db_wrap_key=wrap_key)
-    sess = store.get_dm_session("did:key:zowner", "did:key:zpeer")
-    assert sess is not None
-    assert sess["root_key"] == secrets["root"]
-    assert sess["send_chain_key"] == secrets["send"]
-    assert sess["recv_chain_key"] == secrets["recv"]
-    assert store.get_signed_prekey("did:key:zowner")["priv_wrapped_b64"] == secrets["prekey"]
-    assert store.get_sender_key("room-1", "did:key:zsender")["chain_key_b64"] == secrets["chain"]
+    assert [d["did"] for d in store.list_owner_devices()] == [secrets["owner"]]
 
 
 def _restore_and_restart(gateways, tmp_path, kit: bytes, headers: dict, expected_agent: AgentState):
@@ -277,25 +262,12 @@ def test_interrupted_restore_between_renames_is_completed(tmp_path):
     assert _raw(store) == _raw(new.store_key)
 
 
-def test_persist_restored_keys_switches_live_store_and_wraps_legacy_rows(tmp_path):
+def test_persist_restored_keys_switches_live_store(tmp_path):
     seeded = _seed_gateway_b(tmp_path)
     store = LocalStore(str(tmp_path / "proxion.db"), db_wrap_key=seeded["agent"].db_wrap_key())
-    # A legacy raw (pre-wrapping) row gets wrapped on the way.
-    legacy = _b64()
-    conn = sqlite3.connect(str(tmp_path / "proxion.db"))
-    conn.execute("UPDATE sender_keys SET chain_key_b64=?", (legacy,))
-    conn.commit()
-    conn.close()
-    seeded["secrets"]["chain"] = legacy
-
     new = AgentState.generate()
     persist_restored_keys(tmp_path, new, store)
     # Writes after the restore use the new key too.
-    store.save_sender_key("room-2", "did:key:zsender", "Y2hhaW4=", 0)
+    store.add_owner_device("did:key:zsecond", "local")
     reopened = LocalStore(str(tmp_path / "proxion.db"), db_wrap_key=new.db_wrap_key())
-    assert reopened.get_sender_key("room-2", "did:key:zsender")["chain_key_b64"] == "Y2hhaW4="
-    _assert_secrets_readable(tmp_path / "proxion.db", new.db_wrap_key(), seeded["secrets"])
-    conn = sqlite3.connect(str(tmp_path / "proxion.db"))
-    stored = conn.execute("SELECT chain_key_b64 FROM sender_keys WHERE room_id='room-1'").fetchone()[0]
-    conn.close()
-    assert stored.startswith("{") and legacy not in stored
+    assert [d["did"] for d in reopened.list_owner_devices()] == [seeded["secrets"]["owner"], "did:key:zsecond"]

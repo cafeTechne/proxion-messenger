@@ -39,7 +39,6 @@ names the file to check when in doubt.
 | `PROXION_STUN_URL` | derived | STUN URL(s) given to this gateway's clients, comma separated. Defaults to `stun:<public host>:<PROXION_STUN_PORT>` when the responder runs and the public host is not loopback | `_gateway_pod.py` |
 | `PROXION_STREAM_PART_MAX_AGE_DAYS` | `14` | Partial direct-file downloads nobody resumed are deleted after this many days | `_gateway_stream_sink.py` |
 | `PROXION_SECURITY_EVENT_RETENTION_DAYS` | `90` | Security event retention | `gateway.py` |
-| `PROXION_DM_SESSION_RETENTION_DAYS` | `90` | Retention for expired DM session records | `gateway.py` |
 | `PROXION_IDEMPOTENCY_RETENTION_HOURS` | `72` | Retention for idempotency keys | `gateway.py` |
 | `PROXION_SKIP_LEGACY_MIGRATION` | unset | Skip copying the blocklist and stash from the old shared `~/.proxion` (tests set it) | `gateway.py` |
 
@@ -88,8 +87,6 @@ names the file to check when in doubt.
 | `PROXION_VAPID_PUBLIC_KEY`, `PROXION_VAPID_PRIVATE_KEY`, `PROXION_VAPID_SUBJECT` | unset | Web Push keys for notifications to a closed browser | `gateway.py` |
 | `PROXION_LINK_PREVIEWS` | `0` | Server-side link previews | `gateway.py` |
 | `PROXION_EXPIRE_TICK_S` | `30` | How often disappearing messages are swept (0.5 to 300) | `_gateway_rooms.py` |
-| `PROXION_PREKEY_LOW_THRESHOLD` | `5` | Ask a connected client for more one-time prekeys below this count | `gateway.py` |
-| `PROXION_SPK_MAX_AGE_SECONDS` | `604800` | Ask a connected client to rotate a signed prekey older than this | `gateway.py` |
 | `PROXION_CHECKSUM_INTERVAL` | `300` | Seconds between checksum checks of security-critical tables | `gateway.py` |
 
 ## Hardening (off by default)

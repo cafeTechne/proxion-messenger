@@ -91,33 +91,3 @@ async def test_restore_devices_idempotent(gateway):
     devices = gateway._store.list_devices("https://alice.pod/profile/card#me")
     assert len([d for d in devices if d["device_id"] == "dev-idem-1"]) == 1
 
-
-@pytest.mark.asyncio
-async def test_restore_sender_keys_idempotent(gateway):
-    """Calling _restore_sender_keys_from_pod twice does not duplicate rows."""
-    import hashlib
-    room_id = "room-idem"
-    sender_webid = "https://alice.pod/profile/card#me"
-    rec = {
-        "room_id": room_id,
-        "sender_webid": sender_webid,
-        "chain_key_b64": "key==",
-        "iteration": 1,
-    }
-    room_key = hashlib.sha256(room_id.encode()).hexdigest()[:16]
-    sender_hash = hashlib.sha256(sender_webid.encode()).hexdigest()[:16]
-    room_uri = f"stash://pod/sender_keys/{room_key}/"
-    sender_uri = f"stash://pod/sender_keys/{room_key}/{sender_hash}.json"
-
-    mock_client = MagicMock()
-    mock_client.list = MagicMock(
-        side_effect=lambda u: [room_uri] if "sender_keys/" == u[-13:] else [sender_uri]
-    )
-    mock_client.get = MagicMock(return_value=json.dumps(rec).encode())
-    gateway._pod_webid = "https://pod.example/profile/card#me"
-    gateway.own_pod_clients[gateway._pod_webid] = (MagicMock(), mock_client)
-
-    await gateway._restore_sender_keys_from_pod()
-    await gateway._restore_sender_keys_from_pod()
-    key = gateway._store.get_sender_key(room_id, sender_webid)
-    assert key is not None

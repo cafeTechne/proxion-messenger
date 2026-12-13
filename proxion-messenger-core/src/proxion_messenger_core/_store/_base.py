@@ -21,11 +21,6 @@ logger = logging.getLogger(__name__)
 # Every (table, column) whose value goes through _wrap_secret. Keep in sync
 # with the mixins: rewrap_secrets and the restore recovery check read it.
 WRAPPED_SECRET_COLUMNS: tuple[tuple[str, str], ...] = (
-    ("dm_sessions", "root_key_b64"),
-    ("dm_sessions", "send_chain_key_b64"),
-    ("dm_sessions", "recv_chain_key_b64"),
-    ("dm_prekeys", "priv_wrapped_b64"),
-    ("sender_keys", "chain_key_b64"),
     ("owner_devices", "did_wrapped"),
 )
 
@@ -253,7 +248,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 75
+    _SCHEMA_VERSION = 76
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1740,6 +1735,13 @@ class _StoreBase(object):
                 "DROP TABLE IF EXISTS wg_connectivity_events",
                 "DROP TABLE IF EXISTS wg_peers",
                 "DROP TABLE IF EXISTS wg_local_identity",
+            ],
+            # 76: the gateway-side DM ratchet, prekeys and room sender keys were
+            # removed; the clients do all message encryption.
+            [
+                "DROP TABLE IF EXISTS dm_sessions",
+                "DROP TABLE IF EXISTS dm_prekeys",
+                "DROP TABLE IF EXISTS sender_keys",
             ],
         ]
 
