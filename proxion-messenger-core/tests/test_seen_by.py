@@ -111,14 +111,6 @@ def test_room_readers_since_counts_later_reads(store):
     assert since == {"did:key:zBob"}
 
 
-def test_room_readers_since_ignores_room_read_state(store):
-    """room_read_receipts is written even for readers with receipts off, so it
-    must not feed Seen by."""
-    _room_msgs(store, "room-o", ["m1", "m2"])
-    store.mark_room_read("room-o", "did:key:zDave", "m2", "2026-06-05T10:05:00Z")
-    assert store.get_room_readers_since("room-o", "m1") == []
-
-
 @pytest.mark.asyncio
 async def test_get_message_readers_includes_later_room_reads(gateway):
     ws = _ws()

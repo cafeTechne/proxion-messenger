@@ -914,8 +914,6 @@ class DmHandlerMixin:
             # per recipient owner so other targets in the fanout are unaffected.
             if self._is_blocked_for(to_webid, from_webid):
                 continue
-            if self._store:
-                self._store.record_dm_delivery(message_id, to_webid, to_device_id)
             # Deliver to the addressed DEVICE's sockets (per-account delivery hid
             # offline devices: an online sibling made the list non-empty and the
             # offline device's envelope was silently lost).
@@ -933,8 +931,6 @@ class DmHandlerMixin:
                 try:
                     await ws.send(event)
                     accepted = True
-                    if self._store:
-                        self._store.mark_dm_delivered(message_id, to_webid, to_device_id)
                 except Exception as exc:
                     logger.warning("dm_fanout relay failed to %s/%s: %s", to_webid, to_device_id, exc)
             # A stale socket is offline too. Acknowledge only delivery or
@@ -1015,7 +1011,6 @@ class DmHandlerMixin:
                 return
         if self._store.acknowledge_device_fanout(owner, device, data.get("queue_id"),
                                                 sender, message, data.get("envelope_digest")):
-            self._store.mark_dm_delivered(message, owner, device)
             receive_id = data.get("receive_id")
             if isinstance(receive_id, str) and _re.fullmatch(r"[a-f0-9]{64}", receive_id):
                 await websocket.send(json.dumps({"type": "dm_receive_committed", "v": 1,

@@ -1,15 +1,13 @@
 {
- "db_version": 77,
+ "db_version": 78,
  "indexes": {
   "idx_contacts_owner": "contacts(owner_webid)",
   "idx_device_registrations_owner": "device_registrations(owner_webid)",
-  "idx_dm_device_deliveries_to": "dm_device_deliveries(to_webid, to_device_id, delivered_at)",
   "idx_dm_threads_owner_created": "dm_threads(owner_webid, created_at)",
   "idx_dm_threads_thread": "dm_threads(thread_id)",
   "idx_federation_quarantine_created": "federation_quarantine(created_at)",
   "idx_idempotency_ops_actor": "idempotency_ops(actor_webid, actor_device_id, created_at)",
   "idx_identity_rollover_events_identity": "identity_rollover_events(identity, created_at)",
-  "idx_import_provenance_at": "import_provenance(imported_at)",
   "idx_invite_seen_nonces_seen_at": "invite_seen_nonces(seen_at)",
   "idx_invite_source_counters_ip": "invite_source_counters(source_ip, bucket_start)",
   "idx_join_attempts_code": "room_join_attempts(code_hash, attempted_at)",
@@ -18,7 +16,6 @@
   "idx_messages_id_from_thread": "messages(message_id, from_webid, thread_id)",
   "idx_messages_thread_seq": "messages(thread_id, seq)",
   "idx_msg_thread_ts_recv": "messages(thread_id, timestamp, received_at)",
-  "idx_peer_gateway_change_requests_peer": "peer_gateway_change_requests(peer_did, observed_at)",
   "idx_pending_relays_status": "pending_relays(status, last_attempt_at)",
   "idx_pins_thread": "pins(thread_id)",
   "idx_push_subscriptions_owner": "push_subscriptions(owner_webid)",
@@ -39,14 +36,13 @@
   "idx_security_events_created": "security_events(created_at)",
   "idx_thread_integrity_checked_at": "thread_integrity_state(checked_at)",
   "idx_trust_revocations_subject": "trust_revocations(subject_type, subject_id, active, revoked_at)",
-  "idx_webhook_delivery_logs_wh": "webhook_delivery_logs(webhook_id, created_at)",
   "idx_webhooks_thread_dir": "webhooks(thread_id, direction)",
   "native_edit_order": "native_media(from_webid, native_parent_id, native_sequence)",
   "native_media_recipient_pending": "native_media(to_webid, queue_id)",
   "native_media_sender_pending": "native_media(from_webid, queue_id)",
   "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
  },
- "schema_version": 77,
+ "schema_version": 78,
  "tables": {
   "account_sync": [
    "owner_webid TEXT NOT NULL PK",
@@ -110,13 +106,6 @@
    "webid TEXT PK",
    "display_name TEXT NOT NULL",
    "updated_at REAL NOT NULL"
-  ],
-  "dm_device_deliveries": [
-   "message_id TEXT NOT NULL PK",
-   "to_webid TEXT NOT NULL PK",
-   "to_device_id TEXT NOT NULL PK",
-   "delivered_at TEXT",
-   "read_at TEXT"
   ],
   "dm_disappear_timers": [
    "thread_id TEXT PK",
@@ -185,15 +174,6 @@
    "status TEXT NOT NULL",
    "created_at REAL NOT NULL",
    "resolved_at REAL"
-  ],
-  "import_provenance": [
-   "id TEXT PK",
-   "source TEXT",
-   "body_sha256 TEXT",
-   "imported_by TEXT",
-   "imported_at REAL NOT NULL",
-   "dry_run INTEGER NOT NULL",
-   "summary_json TEXT NOT NULL"
   ],
   "invite_accept_receipts": [
    "invitation_id TEXT PK",
@@ -330,23 +310,6 @@
    "did_wrapped TEXT NOT NULL",
    "via TEXT NOT NULL",
    "added_at REAL NOT NULL"
-  ],
-  "peer_gateway_change_requests": [
-   "id TEXT PK",
-   "peer_did TEXT NOT NULL",
-   "old_gateway_url TEXT NOT NULL",
-   "new_gateway_url TEXT NOT NULL",
-   "observed_at REAL NOT NULL",
-   "approved INTEGER NOT NULL",
-   "approved_at REAL"
-  ],
-  "peer_gateway_health": [
-   "gateway_url TEXT PK",
-   "consecutive_failures INTEGER NOT NULL",
-   "last_success_at REAL",
-   "last_failure_at REAL",
-   "last_error TEXT",
-   "down_since REAL"
   ],
   "peer_gateway_pins": [
    "peer_did TEXT PK",
@@ -539,21 +502,10 @@
    "muted_at REAL NOT NULL",
    "expires_at REAL"
   ],
-  "room_read_receipts": [
-   "room_id TEXT NOT NULL PK",
-   "member_webid TEXT NOT NULL PK",
-   "last_read_message_id TEXT NOT NULL",
-   "last_read_at TEXT NOT NULL"
-  ],
   "room_roles": [
    "room_id TEXT NOT NULL PK",
    "webid TEXT NOT NULL PK",
    "role TEXT NOT NULL"
-  ],
-  "room_unread_counts": [
-   "room_id TEXT NOT NULL PK",
-   "webid TEXT NOT NULL PK",
-   "unread INTEGER NOT NULL"
   ],
   "rooms": [
    "room_id TEXT PK",
@@ -615,17 +567,6 @@
    "revoked_at REAL NOT NULL",
    "expires_at REAL",
    "active INTEGER NOT NULL"
-  ],
-  "webhook_delivery_logs": [
-   "id TEXT PK",
-   "webhook_id TEXT NOT NULL",
-   "thread_id TEXT NOT NULL",
-   "status_code INTEGER",
-   "success INTEGER NOT NULL",
-   "latency_ms INTEGER",
-   "created_at REAL NOT NULL",
-   "circuit_open INTEGER NOT NULL",
-   "failure_streak INTEGER NOT NULL"
   ],
   "webhooks": [
    "id TEXT PK",

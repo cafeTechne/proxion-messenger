@@ -46,4 +46,4 @@ def test_schema_version_intact():
     import sqlite3
     s = _store()
     v = sqlite3.connect(s.db_path).execute("SELECT version FROM schema_version").fetchone()[0]
-    assert v == LocalStore._SCHEMA_VERSION == 77  # 77 = security-ops console and unwritten tables dropped
+    assert v == LocalStore._SCHEMA_VERSION == 78  # 78 = write-only tables dropped

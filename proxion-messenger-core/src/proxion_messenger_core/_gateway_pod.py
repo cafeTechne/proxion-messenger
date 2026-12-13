@@ -225,7 +225,6 @@ class PodSyncMixin:
                     pending_change=False,
                 )
                 try:
-                    self._store.approve_pending_peer_gateway_changes(did)
                     self._store.retarget_pending_relays(did, gateway_url)
                     self._store.save_security_event(
                         "peer_gateway_moved", "info",
@@ -253,14 +252,6 @@ class PodSyncMixin:
             elif pin["pinned_gateway_url"] != gateway_url:
                 # URL changed from pinned value — create a change request
                 if not pin.get("pending_change"):
-                    import uuid as _uuid_pgp
-                    self._store.record_peer_gateway_change_request(
-                        id=str(_uuid_pgp.uuid4()),
-                        peer_did=did,
-                        old_gateway_url=pin["pinned_gateway_url"],
-                        new_gateway_url=gateway_url,
-                        observed_at=now,
-                    )
                     if self._store:
                         try:
                             self._store.save_security_event(
@@ -987,18 +978,6 @@ class PodSyncMixin:
             delivered = await _post_relay(relay_url, payload)
         except Exception:
             delivered = False
-
-        # R94: peer-gateway health reflects DIRECT reachability. Record it
-        # from the direct-relay result, before the mailbox fallback runs — a
-        # message saved by the fallback still means the destination gateway
-        # itself is unreachable, and "offline since ..." should say so.
-        try:
-            if delivered:
-                self._store.record_peer_gateway_success(relay["to_gateway_url"])
-            else:
-                self._store.record_peer_gateway_failure(relay["to_gateway_url"], "relay_post_failed")
-        except Exception:
-            pass
 
         # R38: if direct delivery failed, try the sealed relay-node mailbox
         # (works when the recipient gateway is unreachable / behind CGNAT).

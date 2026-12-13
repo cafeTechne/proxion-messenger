@@ -53,7 +53,7 @@ def fts_literal_query(text: str) -> str:
 # an attachment's bytes. Every path that deletes messages removes these too.
 MESSAGE_DEPENDENT_TABLES = (
     "pins", "reactions", "message_edits", "message_receipts",
-    "message_files", "dm_device_deliveries",
+    "message_files",
 )
 
 

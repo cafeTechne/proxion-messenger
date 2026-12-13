@@ -410,73 +410,6 @@ class FederationStoreMixin(object):
             return cur.rowcount
 
     # ── Per-destination-gateway reachability health (R94) ──────────────────
-    def record_peer_gateway_success(self, gateway_url: str) -> None:
-        """A relay to *gateway_url* succeeded: clear the failure streak and the
-        current outage marker."""
-        if not gateway_url:
-            return
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """
-                INSERT INTO peer_gateway_health
-                    (gateway_url, consecutive_failures, last_success_at,
-                     last_failure_at, last_error, down_since)
-                VALUES (?, 0, ?, NULL, NULL, NULL)
-                ON CONFLICT(gateway_url) DO UPDATE SET
-                    consecutive_failures = 0,
-                    last_success_at      = excluded.last_success_at,
-                    down_since           = NULL
-                """,
-                (gateway_url, now),
-            )
-
-    def record_peer_gateway_failure(self, gateway_url: str, error: str = "") -> None:
-        """A relay to *gateway_url* failed: bump the streak, stamp the failure,
-        and start the outage clock (down_since) if one is not already running."""
-        if not gateway_url:
-            return
-        now = time.time()
-        with self._conn() as conn:
-            conn.execute(
-                """
-                INSERT INTO peer_gateway_health
-                    (gateway_url, consecutive_failures, last_success_at,
-                     last_failure_at, last_error, down_since)
-                VALUES (?, 1, NULL, ?, ?, ?)
-                ON CONFLICT(gateway_url) DO UPDATE SET
-                    consecutive_failures = peer_gateway_health.consecutive_failures + 1,
-                    last_failure_at      = excluded.last_failure_at,
-                    last_error           = excluded.last_error,
-                    down_since           = COALESCE(peer_gateway_health.down_since,
-                                                    excluded.down_since)
-                """,
-                (gateway_url, now, str(error)[:200], now),
-            )
-
-    def record_peer_gateway_change_request(
-        self,
-        id: str,
-        peer_did: str,
-        old_gateway_url: str,
-        new_gateway_url: str,
-        observed_at: float,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR IGNORE INTO peer_gateway_change_requests
-                   (id, peer_did, old_gateway_url, new_gateway_url, observed_at)
-                   VALUES (?, ?, ?, ?, ?)""",
-                (id, peer_did, old_gateway_url, new_gateway_url, observed_at),
-            )
-    def approve_pending_peer_gateway_changes(self, peer_did: str) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                "UPDATE peer_gateway_change_requests SET approved = 1, approved_at = ? "
-                "WHERE peer_did = ? AND approved = 0",
-                (time.time(), peer_did),
-            )
-
     def retarget_pending_relays(self, to_webid: str, gateway_url: str) -> None:
         """Send relays still queued for *to_webid* to its new gateway URL."""
         with self._conn() as conn:
@@ -503,16 +436,11 @@ class FederationStoreMixin(object):
             )
             if changed.rowcount != 1:
                 return False
-            conn.execute(
-                "UPDATE peer_gateway_change_requests SET approved = 1, approved_at = ? WHERE peer_did = ? AND approved = 0",
-                (time.time(), peer_did),
-            )
             return True
 
     def reject_peer_gateway_change(self, peer_did: str, expected_new_url: Optional[str] = None) -> bool:
         """Drop the pending gateway change for peer_did and keep the pinned URL.
         Returns True if a pending change was cleared."""
-        now = time.time()
         with self._conn() as conn:
             pin = conn.execute(
                 "SELECT * FROM peer_gateway_pins WHERE peer_did = ? AND pending_change = 1", (peer_did,)
@@ -526,14 +454,8 @@ class FederationStoreMixin(object):
                    WHERE peer_did = ? AND pending_change = 1 AND last_seen_gateway_url = ?""",
                 (peer_did, pin["last_seen_gateway_url"]),
             )
-            # approved = -1 marks a rejected request (0 pending, 1 approved).
             if changed.rowcount != 1:
                 return False
-            conn.execute(
-                "UPDATE peer_gateway_change_requests SET approved = -1, approved_at = ? "
-                "WHERE peer_did = ? AND approved = 0",
-                (now, peer_did),
-            )
             return True
 
     def list_pending_peer_gateway_changes(self) -> list:

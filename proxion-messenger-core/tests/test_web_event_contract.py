@@ -22,7 +22,6 @@ WEB = ROOT / "web"
 NOT_FOR_WEB = {
     "attachment_key",
     "device_unregistered",
-    "identity_restore",
     "pod_linked",
     "room_key_update",
     "send_dm_ack",

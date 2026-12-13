@@ -746,15 +746,6 @@ class RoomHandlerMixin:
                     prev_hash=str(data.get("prev_hash") or ""),
                 )
                 self._store.set_last_read(sender_webid, room_id)
-                # Per-user unread: increment for non-senders only
-                _other_wids = [
-                    self._client_webids.get(_ws, "")
-                    for _ws in self._local_rooms.get(room_id, {}).get("members", set())
-                    if _ws is not websocket
-                ]
-                if not content.startswith(_ROOM_KEY_CONTROL_PREFIXES):
-                    self._store.increment_room_unread(room_id, [w for w in _other_wids if w])
-                self._store.mark_room_read(room_id, sender_webid, message_id, ts)
                 # R13.14: track sender as known contact
                 if sender_webid and sender_name:
                     self._store.upsert_contact(sender_webid, sender_name, source="room", owner_webid=sender_webid)
@@ -1981,10 +1972,6 @@ class RoomHandlerMixin:
             _rp = getattr(self, "_dirty_read_positions", None)
             if _rp is not None:
                 _rp[(reader_webid, thread_id)] = time.time()
-            # R13.12: update room read receipt table
-            if thread_id in self._local_rooms and message_id_read:
-                self._store.mark_room_read(thread_id, reader_webid, message_id_read,
-                                           datetime.now(timezone.utc).isoformat())
             # R32: save per-message receipt if receipts enabled
             if reader_webid and message_id_read and self._client_receipts_prefs.get(reader_webid, True):
                 self._store.save_message_receipt(message_id_read, reader_webid,
@@ -2340,7 +2327,6 @@ class RoomHandlerMixin:
             await websocket.send(json.dumps({"type": "error", "code": "E_REHOST", "message": "room_closed"}))
             return
         room_id = str(desc.get("room_id") or "")
-        owner = str(desc.get("owner") or "")
         if not room_id or not _re.fullmatch(r"[\w-]{1,128}", room_id):
             await websocket.send(json.dumps({"type": "error", "code": "E_REHOST", "message": "bad room id"}))
             return

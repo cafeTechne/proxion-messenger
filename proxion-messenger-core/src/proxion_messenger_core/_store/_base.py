@@ -244,7 +244,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 77
+    _SCHEMA_VERSION = 78
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1768,6 +1768,17 @@ class _StoreBase(object):
                 "DROP TABLE IF EXISTS security_snapshot_chain",
                 "DROP TABLE IF EXISTS thread_participant_bindings",
                 "DROP TABLE IF EXISTS trust_revocation_links",
+            ],
+            # 78: tables written but never read. room_read_receipts also
+            # recorded reads of members who had turned receipts off.
+            [
+                "DROP TABLE IF EXISTS room_read_receipts",
+                "DROP TABLE IF EXISTS room_unread_counts",
+                "DROP TABLE IF EXISTS dm_device_deliveries",
+                "DROP TABLE IF EXISTS import_provenance",
+                "DROP TABLE IF EXISTS peer_gateway_change_requests",
+                "DROP TABLE IF EXISTS peer_gateway_health",
+                "DROP TABLE IF EXISTS webhook_delivery_logs",
             ],
         ]
 

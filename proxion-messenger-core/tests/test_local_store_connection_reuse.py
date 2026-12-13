@@ -36,7 +36,7 @@ def test_store_calls_reuse_one_connection_per_thread(tmp_path, connect_counter):
     for i in range(50):
         _save(store, i)
         store.set_last_read("did:a", "room-1")
-        store.increment_room_unread("room-1", ["did:b", "did:c"])
+        store.set_last_read("did:b", "room-1")
         store.get_messages("room-1", limit=10)
     assert len(store.get_messages("room-1", limit=100)) == 50
     # 200+ store calls, one connection.

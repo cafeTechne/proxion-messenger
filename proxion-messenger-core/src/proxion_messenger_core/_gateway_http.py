@@ -2740,12 +2740,10 @@ class HttpEndpointsMixin:
                     # R7: Restore manifest verification
                     _manifest_hdr_r = headers_raw.get(b"x-proxion-import-manifest", b"").decode("utf-8", errors="replace")
                     _require_manifest_r = os.environ.get("PROXION_REQUIRE_IMPORT_MANIFEST") == "1"
-                    _manifest_source_r = None
                     _manifest_sha256_r = None
                     if _manifest_hdr_r:
                         try:
                             _manifest_r = json.loads(_manifest_hdr_r)
-                            _manifest_source_r = _manifest_r.get("source")
                             _manifest_sha256_r = _manifest_r.get("sha256")
                             if _manifest_sha256_r:
                                 import hashlib as _hl_rst
@@ -2865,20 +2863,7 @@ class HttpEndpointsMixin:
                             self.agent = new_agent
                             self._identity_replaced()
                             await self.broadcast({"type": "identity_restored"})
-                            # R7: Save restore provenance
                             if self._store:
-                                import uuid as _uuid_rst, time as _t_rst
-                                _summary_rst = json.dumps({"type": "identity_restore"})
-                                self._store.save_import_provenance(
-                                    id=str(_uuid_rst.uuid4()),
-                                    source=_manifest_source_r,
-                                    body_sha256=_manifest_sha256_r,
-                                    imported_by=peer_ip,
-                                    imported_at=_t_rst.time(),
-                                    dry_run=False,
-                                    summary_json=_summary_rst,
-                                )
-                                # R11: record restore budget usage
                                 self._store.increment_operation_budget("restore")
                             ok = b'{"status":"ok"}'
                             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
@@ -2993,13 +2978,11 @@ class HttpEndpointsMixin:
                     # R7: Import manifest verification
                     _manifest_hdr = headers_raw.get(b"x-proxion-import-manifest", b"").decode("utf-8", errors="replace")
                     _require_manifest = os.environ.get("PROXION_REQUIRE_IMPORT_MANIFEST") == "1"
-                    _manifest_source = None
                     _manifest_sha256 = None
                     _manifest_exported_at = None
                     if _manifest_hdr:
                         try:
                             _manifest = json.loads(_manifest_hdr)
-                            _manifest_source = _manifest.get("source")
                             _manifest_sha256 = _manifest.get("sha256")
                             _manifest_exported_at = _manifest.get("exported_at")
                             if _manifest_sha256:
@@ -3082,19 +3065,6 @@ class HttpEndpointsMixin:
                             self._revoked_dids |= self._store.get_revoked_dids()
                             self._hydrate_from_store(only_new=True)
                             await self.broadcast({"type": "import_complete", "counts": counts})
-                            # R7: Save import provenance
-                            if self._store:
-                                import uuid as _uuid_imp, time as _t_imp
-                                _summary = json.dumps({"messages": counts.get("messages", 0), "relationships": counts.get("relationships", 0)})
-                                self._store.save_import_provenance(
-                                    id=str(_uuid_imp.uuid4()),
-                                    source=_manifest_source,
-                                    body_sha256=_manifest_sha256,
-                                    imported_by=peer_ip,
-                                    imported_at=_t_imp.time(),
-                                    dry_run=False,
-                                    summary_json=_summary,
-                                )
                             resp_bytes = json.dumps({"status": "ok", "counts": counts}).encode()
                             writer.write(
                                 b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"

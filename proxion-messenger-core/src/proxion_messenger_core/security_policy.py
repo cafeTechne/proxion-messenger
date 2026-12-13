@@ -185,7 +185,6 @@ class SecurityPolicy:
         schema = signals.get("schema_rejects", 0)
         replay = signals.get("replay_rejects", 0)
         db_int = signals.get("db_integrity_events", 0)
-        policy_denies = signals.get("policy_deny_events", 0)
 
         reasons = []
         new_tier = TIER_NORMAL

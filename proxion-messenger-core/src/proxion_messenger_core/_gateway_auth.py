@@ -443,7 +443,6 @@ class AuthHandlerMixin:
                     if self._fanout_commit_capable(websocket):
                         continue  # client must commit receipt/history before removal
                     self._store.remove_device_fanout(identity, _dev_id, _env["queue_id"])
-                    self._store.mark_dm_delivered(_env["message_id"], identity, _dev_id)
                 except Exception as exc:
                     logger.warning("durable fanout drain retained for retry: %s", exc)
                     break

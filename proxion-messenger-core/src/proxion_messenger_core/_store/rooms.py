@@ -18,12 +18,12 @@ logger = logging.getLogger(__name__)
 # clears all of it: an invite code, a webhook token or a ban list must not
 # outlive the room, and a room id reused later must start empty.
 _ROOM_ID_TABLES = (
-    "reactions", "room_roles", "room_read_receipts", "room_unread_counts",
+    "reactions", "room_roles",
     "room_invites", "room_federated_members", "room_bans",
     "room_mutes", "room_emoji", "room_members",
 )
 _ROOM_THREAD_TABLES = (
-    "scheduled_messages", "webhook_delivery_logs", "webhooks",
+    "scheduled_messages", "webhooks",
     "dm_disappear_timers", "disappear_timer_since", "thread_integrity_state",
 )
 
@@ -319,31 +319,11 @@ class RoomStoreMixin(object):
         if expires_at is not None and _t.time() > expires_at:
             return False
         return True
-    def mark_room_read(
-        self, room_id: str, member_webid: str, message_id: str, read_at: str,
-    ) -> None:
-        with self._conn() as conn:
-            try:
-                conn.execute(
-                    """INSERT INTO room_read_receipts
-                       (room_id, member_webid, last_read_message_id, last_read_at)
-                       VALUES (?, ?, ?, ?)
-                       ON CONFLICT(room_id, member_webid) DO UPDATE SET
-                           last_read_message_id = excluded.last_read_message_id,
-                           last_read_at = excluded.last_read_at""",
-                    (room_id, member_webid, message_id, read_at),
-                )
-                conn.execute(
-                    "UPDATE room_unread_counts SET unread = 0 WHERE room_id = ? AND webid = ?",
-                    (room_id, member_webid),
-                )
-            except Exception:
-                pass
     def get_room_readers_since(self, room_id: str, message_id: str) -> list:
         """Readers who sent a receipt for this message or a later one in the
         room, in history order (timestamp, then received_at). Built on
-        message_receipts, which only holds rows for readers with receipts on
-        (room_read_receipts is written for everyone)."""
+        message_receipts, which only holds rows for readers with receipts on.
+        """
         with self._conn() as conn:
             try:
                 rows = conn.execute(
@@ -363,21 +343,6 @@ class RoomStoreMixin(object):
             except Exception:
                 return []
         return [{"receiver_webid": r[0], "read_at": r[1]} for r in rows]
-    def increment_room_unread(self, room_id: str, member_webids: Optional[list] = None) -> None:
-        if not member_webids:
-            return
-        with self._conn() as conn:
-            try:
-                for webid in member_webids:
-                    if webid:
-                        conn.execute(
-                            """INSERT INTO room_unread_counts (room_id, webid, unread)
-                               VALUES (?, ?, 1)
-                               ON CONFLICT(room_id, webid) DO UPDATE SET unread = unread + 1""",
-                            (room_id, webid),
-                        )
-            except Exception:
-                pass
     def set_room_role(self, room_id: str, webid: str, role: str) -> None:
         with self._conn() as conn:
             conn.execute(
@@ -428,23 +393,6 @@ class RoomStoreMixin(object):
                 (wh_id, owner_webid),
             )
         return cur.rowcount > 0
-    def save_webhook_delivery_log(
-        self,
-        webhook_id: str,
-        thread_id: str,
-        status_code: Optional[int] = None,
-        success: bool = False,
-        latency_ms: Optional[int] = None,
-    ) -> None:
-        import uuid as _uuid
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT INTO webhook_delivery_logs
-                   (id, webhook_id, thread_id, status_code, success, latency_ms, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (_uuid.uuid4().hex, webhook_id, thread_id,
-                 status_code, 1 if success else 0, latency_ms, time.time()),
-            )
     # ------------------------------------------------------------------
     # Custom room emoji (R59G)
     # ------------------------------------------------------------------

@@ -83,8 +83,6 @@ class SecurityStoreMixin(object):
     # older than the retention cutoff are dead weight. Literal names only.
     _EVENT_LOG_TABLES = (
         ("relay_delivery_chain", "created_at"),
-        ("webhook_delivery_logs", "created_at"),
-        ("peer_gateway_change_requests", "observed_at"),
     )
 
     def prune_event_logs(self, cutoff_ts: float) -> int:
@@ -376,23 +374,6 @@ class SecurityStoreMixin(object):
             for row in conn.execute("SELECT webid, channel_id, last_read_ts FROM last_read"):
                 out.setdefault(row["webid"], {})[row["channel_id"]] = row["last_read_ts"]
         return out
-    def save_import_provenance(
-        self,
-        id: str,
-        source: Optional[str],
-        body_sha256: Optional[str],
-        imported_by: Optional[str],
-        imported_at: float,
-        dry_run: bool,
-        summary_json: str,
-    ) -> None:
-        with self._conn() as conn:
-            conn.execute(
-                """INSERT OR REPLACE INTO import_provenance
-                   (id, source, body_sha256, imported_by, imported_at, dry_run, summary_json)
-                   VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                (id, source, body_sha256, imported_by, imported_at, 1 if dry_run else 0, summary_json),
-            )
     def get_recovery_operation(self, op_id: str) -> Optional[dict]:
         with self._conn() as conn:
             row = conn.execute(
@@ -529,8 +510,7 @@ class SecurityStoreMixin(object):
         ("push_subscriptions", "owner_webid"), ("device_registrations", "owner_webid"),
         ("device_e2e_keys", "account_did"),
         ("x25519_pubs", "did"), ("display_names", "webid"), ("last_read", "webid"),
-        ("room_unread_counts", "webid"), ("pending_relays", "to_webid"),
-        ("dm_device_deliveries", "to_webid"), ("message_receipts", "receiver_webid"),
+        ("pending_relays", "to_webid"), ("message_receipts", "receiver_webid"),
         ("account_sync", "owner_webid"),
     )
 

@@ -49,7 +49,6 @@ def test_unapproved_gateway_change_blocks_outbound_relay(store):
 def test_approve_peer_gateway_change(store):
     peer_did = "did:key:approve-peer"
     now = time.time()
-    import uuid
     store.upsert_peer_gateway_pin(
         peer_did=peer_did,
         pinned_gateway_url="https://gw-old.example.com",
@@ -57,13 +56,6 @@ def test_approve_peer_gateway_change(store):
         last_seen_gateway_url="https://gw-new.example.com",
         last_seen_at=now,
         pending_change=True,
-    )
-    store.record_peer_gateway_change_request(
-        id=str(uuid.uuid4()),
-        peer_did=peer_did,
-        old_gateway_url="https://gw-old.example.com",
-        new_gateway_url="https://gw-new.example.com",
-        observed_at=now,
     )
     result = store.approve_peer_gateway_change(peer_did)
     assert result is True

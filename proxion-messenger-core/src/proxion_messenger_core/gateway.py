@@ -919,8 +919,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             "X-Proxion-Body-SHA256": _body_sha256,
             "X-Proxion-Signature-V2": f"sha256={_sig_v2}",
         }
-        # Webhook delivery logging (Round 6)
-        _t0 = _time.time()
         _status_code = None
         _success = False
         try:
@@ -929,7 +927,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         except Exception as exc:
             logger.warning("Outgoing webhook %s failed: %s", wh_id, exc)
         finally:
-            _latency_ms = int((_time.time() - _t0) * 1000)
             # Update circuit breaker state
             _breaker = self._webhook_breakers.get(wh_id, {"failures": 0, "opened_at": None})
             if _success:
@@ -947,14 +944,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                             details=f"webhook_id={wh_id} failures={_breaker['failures']}",
                         )
             self._webhook_breakers[wh_id] = _breaker
-            if self._store:
-                self._store.save_webhook_delivery_log(
-                    webhook_id=wh_id,
-                    thread_id=wh.get("thread_id", ""),
-                    status_code=_status_code,
-                    success=_success,
-                    latency_ms=_latency_ms,
-                )
 
     async def broadcast(self, event: dict):
         """Send JSON event to all connected WebSocket clients."""
@@ -1880,11 +1869,10 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             }))
             return
 
-        # Extract target_pub_hex from DID
+        # The address must be a valid did:key.
         try:
             from .didkey import did_to_pub_key
-            target_pub_bytes = did_to_pub_key(target_did)
-            target_pub_hex = target_pub_bytes.hex()
+            did_to_pub_key(target_did)
         except Exception as exc:
             logger.warning(f"Failed to parse DID {target_did}: {exc}")
             await websocket.send(json.dumps({**correlation,
@@ -2466,7 +2454,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         caller_did = self._client_webids.get(websocket, "")
         from .didkey import pub_key_to_did as _p2d
         owner_did = _p2d(self.agent.identity_pub_bytes)
-        owner_pub_hex = self.agent.identity_pub_bytes.hex()
 
         if self._store:
             # Only show pending invites to the gateway owner. Received requests go
