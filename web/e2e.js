@@ -13,6 +13,7 @@ import { isPeerPodRootAllowed } from './ssrf.js';
 import { podPublishIdentityAcl } from './pod.js';
 import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
 import { MLDSA65, mldsaKeyPair, mldsaSign } from './pq-sign.js';
+import { unwrapRoomKey } from './room-e2e.js';
 
 export class E2EDecryptError extends Error {
     constructor(msg) { super(msg); this.name = 'E2EDecryptError'; }
@@ -558,6 +559,14 @@ export function peerQuantumSafeCapable(peerId) {
     return !!_myXwingSeed && !!_peerXwing(peerId);
 }
 export function myXwingPubB64u() { _syncRuntime(); return _myXwingPubB64u; }
+/** A peer's published X-Wing key (b64u), as last read from its pod, or null. */
+export function peerXwingPub(peerId) { _syncRuntime(); return peerId ? _peerXwing(peerId) : null; }
+/** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
+export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
+    _syncRuntime();
+    if (!_myXwingSeed) return null;
+    return unwrapRoomKey(wrap, { roomId, epoch, device, xwingSecret: _myXwingSeed });
+}
 
 export function isE2EEnabled(peerId) {
     _syncRuntime();

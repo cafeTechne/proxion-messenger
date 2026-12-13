@@ -388,3 +388,14 @@ export async function verifyLongChatCancelProof(c, proof) {
         return _verifyProof(canonicalLongChatCancelBytes(c), proof);
     } catch { return null; }
 }
+
+// Room key files (keys/current.json and keys/<epoch>.json in a room container) are
+// owner-signed so a member with Append cannot plant a key of their own.
+function roomKeysBytes(record) {
+    return _canonical(['domain', 'payload'], { domain: 'proxion-room-keys-v1', payload: _orderedJson(record) });
+}
+export const signRoomKeys = (record, key, did) => _signProof(roomKeysBytes(record), key, did);
+export async function verifyRoomKeys(record) {
+    try { return await _verifyProof(roomKeysBytes(record), record?.proof); }
+    catch { return null; }
+}
