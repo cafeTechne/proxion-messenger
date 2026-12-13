@@ -56,4 +56,15 @@ real accounts on a Community Solid Server: the day file holds no message text,
 no plain copies are written, and after the host rotates the key without a member
 that member still reads earlier messages but not new ones.
 
-Native gateway rooms are not covered yet.
+## Native accounts: device keys
+
+Native gateway rooms are not encrypted yet. The groundwork is in place: every
+native device publishes its X-Wing key in its gateway's device roster, signed by
+the device's own did:key (`device_xwing.py`, `device-xwing.js`). A reader accepts
+a key only when the signature verifies and a chain of delegation certs leads from
+the account to the device. Contacts on other gateways know a native account by
+its gateway DID, so the gateway's `/devices` answer starts that chain with the
+gateway's cert for its owner; a linked device adds the cert its account signed.
+A roster can leave devices out, but it cannot add a device or swap a key.
+`test_device_xwing.py`, `device-xwing.test.js` (including a key signed in Python
+and checked in JS) and the key step of `smoke_native_direct_files.mjs` cover it.

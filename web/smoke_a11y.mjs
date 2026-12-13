@@ -235,7 +235,7 @@ try {
 
     await page.evaluate(AXE_SRC);   // defines window.axe (CSP-bypassing, see above)
     const results = await page.evaluate(async (tags) => {
-      // eslint-disable-next-line no-undef
+       
       return await axe.run(document, { runOnly: { type: 'tag', values: tags } });
     }, AA_TAGS);
     await page.close();

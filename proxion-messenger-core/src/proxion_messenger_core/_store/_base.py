@@ -254,7 +254,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 72
+    _SCHEMA_VERSION = 73
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1725,6 +1725,12 @@ class _StoreBase(object):
                 "ALTER TABLE native_media ADD COLUMN native_parent_id TEXT",
                 "ALTER TABLE native_media ADD COLUMN native_sequence INTEGER NOT NULL DEFAULT 0",
                 "CREATE UNIQUE INDEX native_edit_order ON native_media(from_webid,native_parent_id,native_sequence) WHERE transport='edit'",
+            ],
+            # 73: per-device X-Wing keys, signed by the device (and its account cert)
+            [
+                "ALTER TABLE device_e2e_keys ADD COLUMN xwing_pub TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE device_e2e_keys ADD COLUMN xwing_sig TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE device_e2e_keys ADD COLUMN device_cert TEXT NOT NULL DEFAULT ''",
             ],
         ]
 

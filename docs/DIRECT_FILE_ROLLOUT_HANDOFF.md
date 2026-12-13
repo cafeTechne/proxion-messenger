@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v446`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v447`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -474,6 +474,11 @@ ten are done. One line per finished round:
   encrypted by default (docs/ROOM_E2E.md). Room file offers and attachment
   details travel inside the sealed message text. Desktop room offers were also
   fixed (the writer threw before writing).
+
+- 602, native device X-Wing keys: each native device signs its X-Wing key into
+  the gateway roster, and `/devices` adds the gateway's cert chain so contacts
+  on other gateways can verify it (docs/ROOM_E2E.md, "Native accounts").
+  Groundwork for encrypted native rooms and post-quantum native DMs.
 
 ## Exact next step
 

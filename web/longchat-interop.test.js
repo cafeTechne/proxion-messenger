@@ -92,7 +92,7 @@ describe('room messages carry the standard Long Chat vocabulary', () => {
     });
 
     it('falls back to a generated timestamp that both vocabularies agree on', async () => {
-        const { timestamp, ...noTs } = MSG;   // eslint-disable-line no-unused-vars
+        const { timestamp, ...noTs } = MSG;    
         await podWriteMessageJsonLd('general', 'm-2', noTs, true);
         const doc = lastBody();
         expect(doc['dct:created']['@value']).toBe(doc['px:timestamp']);

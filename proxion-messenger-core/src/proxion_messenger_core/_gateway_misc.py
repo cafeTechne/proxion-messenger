@@ -2494,6 +2494,29 @@ class MiscHandlerMixin:
             "type": "peer_device_keys", "peer_webid": peer_webid, "devices": devices,
         }))
 
+    async def _handle_publish_device_xwing(self, websocket, data: dict) -> None:
+        """Attach this device's X-Wing key to its roster entry.
+
+        The key is signed by the device's own did:key, and a linked device sends
+        the delegation cert its account signed; both are checked here and again
+        by every reader, so the roster cannot be used to plant a key."""
+        from .device_xwing import verify_device_xwing
+        identity = self._client_webids.get(websocket, "")
+        device = self._session_device_did.get(websocket) or identity
+        xwing_pub, xwing_sig, cert = data.get("xwing_pub"), data.get("xwing_sig"), data.get("device_cert")
+        ok = False
+        if self._store and identity.startswith("did:key:"):
+            if device != identity:
+                from .device_cert import verify_device_cert
+                if verify_device_cert(cert, expected_device_did=device, expected_account_did=identity) != identity:
+                    cert = None
+            else:
+                cert = None
+            if verify_device_xwing(device, xwing_pub, xwing_sig) and (device == identity or cert):
+                ok = self._store.save_device_xwing(identity, device, xwing_pub, xwing_sig,
+                                                   json.dumps(cert) if cert else "")
+        await websocket.send(json.dumps({"type": "device_xwing_published", "ok": bool(ok)}))
+
     async def _handle_sync_contact_verifications(self, websocket, data: dict) -> None:
         """Return contact verification records for the requesting user since a timestamp."""
         owner_webid = self._client_webids.get(websocket, "")

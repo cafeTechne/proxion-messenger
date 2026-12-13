@@ -171,7 +171,7 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     "request_hole_punch", "hole_punch_complete_notify",
     "start_tunnel", "stop_tunnel",
     # identity, keys, devices
-    "set_identity", "upload_prekeys", "get_prekey_bundle", "rotate_spk",
+    "set_identity", "publish_device_xwing", "upload_prekeys", "get_prekey_bundle", "rotate_spk",
     "upload_sender_key", "distribute_sender_key", "ack_sender_key_rotation",
     "register_device", "unregister_device", "set_primary_device", "revoke_device_and_rekey",
     "pair_start", "pair_submit", "pair_approve", "pair_cancel",

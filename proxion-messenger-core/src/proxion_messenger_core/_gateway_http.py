@@ -878,6 +878,17 @@ class HttpEndpointsMixin:
                 _others = set(self._store.list_relationship_owners()) - {_accounts[0]}
                 owner = "" if _others else _accounts[0]
         devices = self._store.list_device_e2e_keys(owner) if owner else []
+        # A contact knows this account by the gateway's DID, so each device's
+        # cert chain starts with the gateway certifying the owner account.
+        if any("xwing_pub" in d for d in devices) and str(owner).startswith("did:key:"):
+            try:
+                from .device_cert import issue_device_cert
+                gw_cert = issue_device_cert(self.agent.identity_key, owner, ttl_days=30)
+                for d in devices:
+                    if "xwing_pub" in d:
+                        d["device_certs"] = [gw_cert, *d.get("device_certs", [])]
+            except Exception:
+                logger.debug("device roster cert skipped", exc_info=True)
         return "200 OK", json.dumps({"devices": devices[:16]})
 
     async def _handle_relay_post(self, body: bytes, client_ip: str = "unknown") -> tuple[str, str]:

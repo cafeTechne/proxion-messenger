@@ -99,6 +99,19 @@ def extract_mentions(content: str, known_display_names: dict) -> list:
     return list(set(mentions))
 
 
+
+def _remote_device_entry(d: dict) -> dict:
+    """A remote roster entry with only known fields, each bounded. The X-Wing
+    fields are passed on unverified: the client checks the device signature."""
+    entry = {"device_id": str(d.get("device_id", ""))[:256], "pub_b64u": str(d.get("pub_b64u", ""))[:256]}
+    xwing, sig, certs = d.get("xwing_pub"), d.get("xwing_sig"), d.get("device_certs")
+    if isinstance(xwing, str) and isinstance(sig, str) and len(xwing) <= 2048 and len(sig) <= 512:
+        entry["xwing_pub"], entry["xwing_sig"] = xwing, sig
+        if isinstance(certs, list) and len(certs) <= 3 and all(isinstance(c, dict) for c in certs) \
+                and len(json.dumps(certs)) <= 4096:
+            entry["device_certs"] = certs
+    return entry
+
 class PodSyncMixin:
 
     # ── Identity / Relationship helpers ─────────────────────────────────────
@@ -147,7 +160,8 @@ class PodSyncMixin:
         """Fetch a REMOTE peer's device E2E roster from their gateway's signed,
         relationship-gated POST /devices (cross-gateway multi-device fanout).
 
-        Returns [{device_id, pub_b64u}] or [] on any failure. Results are cached
+        Returns [{device_id, pub_b64u}] (plus a device-signed X-Wing key when
+        the device published one) or [] on any failure. Results are cached
         60s in memory so a DM open doesn't hammer the peer gateway.
         """
         peer_gw = self._resolve_peer_gateway(peer_did)
@@ -180,8 +194,7 @@ class PodSyncMixin:
             }, timeout=8.0)
             devices = json.loads(raw).get("devices") or []
             devices = [
-                {"device_id": d.get("device_id", ""), "pub_b64u": d.get("pub_b64u", "")}
-                for d in devices[:16]
+                _remote_device_entry(d) for d in devices[:16]
                 if isinstance(d, dict) and d.get("device_id") and d.get("pub_b64u")
             ]
             cache[peer_did] = (devices, now)

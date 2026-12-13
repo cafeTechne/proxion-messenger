@@ -216,8 +216,9 @@ class IdentityStoreMixin(object):
         """
         with self._conn() as conn:
             conn.execute(
-                "INSERT OR REPLACE INTO device_e2e_keys (account_did, device_id, pub_b64u, updated_at) "
-                "VALUES (?,?,?,?)",
+                "INSERT INTO device_e2e_keys (account_did, device_id, pub_b64u, updated_at) "
+                "VALUES (?,?,?,?) ON CONFLICT(account_did, device_id) DO UPDATE SET "
+                "pub_b64u = excluded.pub_b64u, updated_at = excluded.updated_at",
                 (account_did, device_id, pub_b64u, int(time.time())),
             )
 
@@ -230,15 +231,39 @@ class IdentityStoreMixin(object):
                 (account_did, device_id),
             )
 
+    def save_device_xwing(self, account_did: str, device_id: str, xwing_pub: str,
+                          xwing_sig: str, device_cert: str = "") -> bool:
+        """Attach a device-signed X-Wing key to a device that already has an E2E row."""
+        with self._conn() as conn:
+            return conn.execute(
+                "UPDATE device_e2e_keys SET xwing_pub = ?, xwing_sig = ?, device_cert = ? "
+                "WHERE account_did = ? AND device_id = ?",
+                (xwing_pub, xwing_sig, device_cert, account_did, device_id),
+            ).rowcount > 0
+
     def list_device_e2e_keys(self, account_did: str) -> list[dict]:
-        """Return [{device_id, pub_b64u}] for every device of an account."""
+        """Return [{device_id, pub_b64u}] for every device of an account, plus
+        xwing_pub, xwing_sig and device_certs (the account's cert for a linked
+        device) for devices that published one."""
         with self._conn() as conn:
             rows = conn.execute(
-                "SELECT device_id, pub_b64u FROM device_e2e_keys WHERE account_did = ? "
-                "ORDER BY updated_at ASC",
+                "SELECT device_id, pub_b64u, xwing_pub, xwing_sig, device_cert FROM device_e2e_keys "
+                "WHERE account_did = ? ORDER BY updated_at ASC",
                 (account_did,),
             ).fetchall()
-        return [{"device_id": r["device_id"], "pub_b64u": r["pub_b64u"]} for r in rows]
+        out = []
+        for r in rows:
+            entry = {"device_id": r["device_id"], "pub_b64u": r["pub_b64u"]}
+            if r["xwing_pub"] and r["xwing_sig"]:
+                entry["xwing_pub"], entry["xwing_sig"] = r["xwing_pub"], r["xwing_sig"]
+                entry["device_certs"] = []
+                if r["device_cert"]:
+                    try:
+                        entry["device_certs"] = [json.loads(r["device_cert"])]
+                    except ValueError:
+                        pass
+            out.append(entry)
+        return out
 
     def list_device_key_accounts(self) -> list[str]:
         """The distinct accounts that have device E2E keys on this gateway."""

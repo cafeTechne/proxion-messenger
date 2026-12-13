@@ -1541,6 +1541,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                     return await self._handle_send_room(websocket, data)
             elif cmd == "set_presence":
                 await self._handle_set_presence(websocket, data)
+            elif cmd == "publish_device_xwing":
+                await self._handle_publish_device_xwing(websocket, data)
             elif cmd == "get_rooms":
                 await self._handle_get_rooms(websocket, data)
             elif cmd == "get_dms":

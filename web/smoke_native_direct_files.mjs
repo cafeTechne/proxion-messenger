@@ -21,11 +21,12 @@ async function client(gateway, label) {
         const desc = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
         Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, get: desc.get,
             set(listener) { desc.set.call(this, typeof listener !== 'function' ? listener : event => {
-                try { const p = JSON.parse(event.data); if (/native_direct|native_media_capability/.test(p.type || '')) window.__events.push(p); } catch { /* other */ }
+                try { const p = JSON.parse(event.data); if (/native_direct|native_media_capability|peer_device_keys|device_xwing_published/.test(p.type || '')) window.__events.push(p); } catch { /* other */ }
                 return listener.call(this, event);
             }); } });
         const send = WebSocket.prototype.send;
         WebSocket.prototype.send = function (wire) {
+            window.__ws = this;
             try { window.__frames.push(JSON.parse(wire)); } catch { /* other frame */ }
             return send.call(this, wire);
         };
@@ -75,6 +76,27 @@ try {
     await wait(a, () => window.proxionNativeDirectFiles?.service.ready()); await wait(b, () => window.proxionNativeDirectFiles?.service.ready());
     const didA = await gatewayDid(a), didB = await gatewayDid(b);
     ok('both desktops registered for direct files with native contacts');
+
+    step = 'xwing';
+    // Each device signs its X-Wing key into its gateway roster; the contact on the
+    // other gateway reads it through federation (as B's gateway DID, with the
+    // gateway's cert for its owner) and checks the signature and the chain.
+    for (const page of [a, b]) await wait(page, () => window.__events.some(e => e.type === 'device_xwing_published' && e.ok));
+    const roster = await a.evaluate(async peer => {
+        for (let i = 0; i < 160; i++) {
+            if (i % 50 === 0) window.__ws.send(JSON.stringify({ cmd: 'get_peer_device_keys', peer_webid: peer }));
+            const hit = window.__events.find(e => e.type === 'peer_device_keys' && e.peer_webid === peer && e.devices?.some(d => d.xwing_pub));
+            if (hit) {
+                const { verifiedRosterXwing } = await import('/device-xwing.js');
+                const flip = d => ({ ...d, xwing_pub: (d.xwing_pub[0] === 'A' ? 'B' : 'A') + d.xwing_pub.slice(1) });
+                return { verified: await verifiedRosterXwing(peer, hit.devices), forged: await verifiedRosterXwing(peer, hit.devices.map(flip)) };
+            }
+            await new Promise(r => setTimeout(r, 500));
+        }
+        return { events: window.__events.filter(e => e.type === 'peer_device_keys').map(e => ({ p: e.peer_webid, d: e.devices?.map(d => Object.keys(d)) })) };
+    }, didB);
+    if (roster?.verified?.length !== 1 || roster.forged.length) throw Error('roster X-Wing key: ' + JSON.stringify(roster));
+    ok('a contact on another gateway reads and verifies the device-signed X-Wing key');
 
     step = 'send';
     const bytes = Array.from({ length: 200000 }, (_, i) => (i * 31 + 7) & 255), name = 'native-direct-' + Date.now() + '.pdf';

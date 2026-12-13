@@ -40,6 +40,7 @@ import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessage
 import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig } from './dmsig.js';
 import { mldsaVerify } from './pq-sign.js';
 import { verifyDeviceCert } from './device-cert.js';
+import { signedDeviceXwing } from './device-xwing.js';
 import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount } from './podqueue.js';
 import { createPodHealth } from './podhealth.js';
 import { buildRoomDescriptor, withMembers, descriptorSigningBytes } from './roomdesc.js';
@@ -1678,7 +1679,23 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         const _nativeDirectLink = createNativeDirectLink({
             send: m => { if (!socket || socket.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify(m)); return true; },
         });
-        function _syncNativeDirect() {
+        // Native accounts: put this device's X-Wing key in the gateway roster, signed
+    // by this device (and the account's delegation cert on a linked device), so
+    // contacts and room owners can wrap keys to it without trusting the gateway.
+    async function _publishDeviceXwing(account) {
+        const xwingPub = myXwingPubB64u();
+        if (!String(account || '').startsWith('did:key:') || !xwingPub || !_identityPrivKey || !clientDid) return;
+        let cert = null;
+        if (account !== clientDid) {
+            try { cert = JSON.parse(localStorage.getItem('proxion_delegation_cert') || 'null'); } catch { cert = null; }
+            if (cert?.account_did !== account || cert?.device_did !== clientDid) return;
+        }
+        const rec = await signedDeviceXwing({ device: clientDid, xwingPub, privKey: _identityPrivKey });
+        if (rec && socket?.readyState === WebSocket.OPEN) {
+            socket.send(JSON.stringify({ cmd: 'publish_device_xwing', ...rec, ...(cert ? { device_cert: cert } : {}) }));
+        }
+    }
+    function _syncNativeDirect() {
             if (transport.mode === 'web') return;
             const wanted = !!_nativeDirectAccount && _desktopDirectEnabled() && !accountDid && dmHistoryEnabled() && typeof RTCPeerConnection === 'function';
             if (!wanted) {
@@ -3907,6 +3924,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     if (transport.mode !== 'web') _gatewayReceives.start();
                     if (event.turn) voice.state._turnIceServer = event.turn;
                     accountSync.setAccount(event.webid);
+                    _publishDeviceXwing(event.webid).catch(() => {});
                     // R85 Track 1: cache the gateway's cert for our signing key so calls
                     // can prove this browser speaks for our gateway identity (the id a
                     // federated contact knows us by). Refreshed on every register;
@@ -5147,6 +5165,9 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     // Multi-device: cache a peer's per-device E2E keys for DM fanout.
                     _peerDeviceKeys[event.peer_webid] = event.devices || [];
                     _deviceKeyWaiter.resolve(event.peer_webid, event.devices || []);
+                    break;
+                case "device_xwing_published":
+                    if (!event.ok) console.warn('[e2e] gateway did not accept this device\'s X-Wing key');
                     break;
                 case "device_roster_changed":
                     // A device just linked/unlinked to our account — refresh our own
