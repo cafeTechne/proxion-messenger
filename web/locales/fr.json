@@ -799,7 +799,7 @@
   "settings.privacy.linkPreviews": "Générer des aperçus de liens",
   "settings.privacy.linkPreviewsHint": "Envoie les URL à la passerelle pour les récupérer",
   "settings.privacy.desktopDirect": "Envoyer les fichiers directement entre appareils",
-  "settings.privacy.desktopDirectHint": "Pour les discussions avec des contacts WebID : les fichiers vont chiffrés directement à l’autre appareil, jamais par votre passerelle ni un pod. Les deux appareils doivent être en ligne en même temps ; si c’est désactivé, votre passerelle garde le fichier jusqu’à ce que l’autre personne soit en ligne.",
+  "settings.privacy.desktopDirectHint": "Pour les discussions avec des contacts WebID et les salons Solid : les fichiers vont chiffrés directement à l’autre appareil et ne sont jamais stockés sur votre passerelle ni sur un pod. Les deux appareils doivent être en ligne en même temps. Si c’est désactivé, une copie chiffrée est stockée sur votre pod jusqu’à son téléchargement.",
   "settings.privacy.photoMetadata": "Retirer la position et les détails de l’appareil des photos que j’envoie",
   "settings.privacy.photoMetadataHint": "La position GPS, le modèle de l’appareil et l’heure de prise de vue sont retirés des photos JPEG, PNG et WebP avant l’envoi ; l’image elle-même ne change pas",
   "settings.privacy.dmHistory": "Enregistrer l'historique des MP sur cet appareil",
@@ -1437,5 +1437,11 @@
   "directFiles.roomClosed": "Ce salon est fermé.",
   "directFiles.roomStoppedServing": "Partage arrete",
   "conn.stun.usePublic": "Utiliser les serveurs STUN publics de Google pour faciliter les connexions directes à travers les box Internet",
-  "conn.stun.hint": "Désactivé par défaut. Activé, Google apprend votre adresse IP et le moment où vous vous connectez. Sinon, votre propre passerelle ou relais répond à STUN."
+  "conn.stun.hint": "Désactivé par défaut. Activé, Google apprend votre adresse IP et le moment où vous vous connectez. Sinon, votre propre passerelle ou relais répond à STUN.",
+  "directFiles.desktopNotReady": "L’envoi direct de fichiers démarre encore. Réessayez dans un instant.",
+  "files.retention.label": "Oublier les transferts terminés après",
+  "files.retention.hour": "1 heure",
+  "files.retention.day": "1 jour",
+  "files.retention.week": "1 semaine",
+  "files.retention.hint": "Les noms, tailles, traces de transfert et copies en cache des fichiers envoyés sont supprimés de cet appareil une fois un transfert terminé, refusé ou annulé et ce délai écoulé depuis qu’il a été proposé. Les fichiers enregistrés dans une discussion ne sont pas touchés."
 }

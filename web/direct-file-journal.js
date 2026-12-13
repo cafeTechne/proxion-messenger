@@ -28,7 +28,13 @@ export function directJournalAdmission(stores, { scope, direction, control, text
             const [archive, prior, replay] = requests.map(item => item.result);
             if (prior && !prior.records.some(row => row.direction === direction && row.id === control.eventId && row.text === text)
                 || replay && replay.expiresAt > now && replay.digest !== digest) throw Error('Direct file event identity changed');
-            if (archive) {
+            if (archive?.forgotten) {
+                // Purged metadata: only the IDs remain, enough to swallow a replay
+                // of this transfer until its offer would have expired anyway.
+                const anchor = control.kind === 'offer' ? control.eventId : control.offerEventId;
+                if (anchor !== archive.offerEventId || control.conversationId !== archive.conversationId) throw Error('Archived direct file identity changed');
+                if (direction === 'out') throw Error('Direct file transfer is archived');
+            } else if (archive) {
                 const offer = decodeDirectFileControl(archive.offerText, { now, allowExpired: true });
                 if (!offer || (archive.protocol === 'repair'
                     ? !repairBinding(offer, control) || control.kind === 'repair-request' && text !== archive.offerText
@@ -139,7 +145,7 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
             request.onsuccess = () => {
                 const cursor = request.result;
                 if (!cursor || result.length === DIRECT_RECENT_ARCHIVES) { done(result); return; }
-                if (cursor.value.protocol !== 'repair') result.push(cursor.value); cursor.continue();
+                if (cursor.value.protocol !== 'repair' && !cursor.value.forgotten) result.push(cursor.value); cursor.continue();
             };
         }, current);
     }
@@ -147,8 +153,58 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
         const b = binding(self, peer);
         return run('readonly', (stores, done, fail) => {
             const request = stores.archives.index('lookup').getAll([b.peer, transferId], 2);
-            request.onsuccess = () => request.result.length > 1 ? fail(Error('Ambiguous direct file archive')) : done(request.result[0] || null);
+            request.onsuccess = () => request.result.length > 1 ? fail(Error('Ambiguous direct file archive')) : done(request.result[0]?.forgotten ? null : request.result[0] || null);
         }, current);
     }
-    return { compact, usage, recent, lookup };
+    // Contacts with live (uncompacted) journal rows on this device.
+    async function peers(self, current) {
+        self = directFilePrincipal(self);
+        if (!self || !keyRange) throw Error('Invalid direct file journal owner');
+        const prefix = JSON.stringify(['proxion-direct-file-v1', self.webId, self.deviceId]).slice(0, -1) + ',', owner = directJournalOwner(self);
+        return run('readonly', (stores, done) => {
+            const requests = [stores.controls.index('scope').getAll(keyRange.bound(prefix, prefix + '\uffff'), 513), stores.inbox.index('owner').getAll(owner, 257)];
+            let left = requests.length;
+            for (const request of requests) request.onsuccess = () => {
+                if (--left) return;
+                const found = new Set();
+                for (const row of requests.flatMap(item => item.result)) {
+                    try { const parts = JSON.parse(row.scope); if (parts[1] === self.webId && parts[2] === self.deviceId && typeof parts[3] === 'string') found.add(parts[3]); } catch { /* Not a direct file scope. */ }
+                }
+                done([...found]);
+            };
+        }, current);
+    }
+    // Self-deleting metadata: archived transfers whose offer was made at or before
+    // `cutoff` lose their file name, size, digest and records. Until the offer
+    // expires, a tombstone with only random IDs keeps a re-delivered control from
+    // reviving the transfer; after that the decoder refuses it and the row goes.
+    async function purge(self, { cutoff, now = Date.now(), current = () => true } = {}) {
+        self = directFilePrincipal(self);
+        if (!self || !Number.isSafeInteger(cutoff)) throw Error('Invalid direct file purge');
+        const owner = directJournalOwner(self);
+        return run('readwrite', (stores, done, fail, active) => {
+            const archives = stores.archives.index('owner').getAll(owner, DIRECT_ARCHIVE_LIMIT + 1), replays = stores.replays.index('owner').getAll(owner, DIRECT_REPLAY_LIMIT + 1);
+            let left = 2;
+            const finish = () => {
+                if (--left) return;
+                try {
+                    if (!active()) throw Error('Direct file context changed');
+                    const removed = [];
+                    for (const row of archives.result) {
+                        if (row.forgotten) { if (row.expiresAt <= now) stores.archives.delete(row.key); continue; }
+                        const offer = decodeDirectFileControl(row.offerText, { now, allowExpired: true });
+                        if ((offer ? offer.createdAt : row.compactedAt) > cutoff || row.protocol === 'repair' && offer && offer.expiresAt > now) continue;
+                        removed.push(row.key);
+                        if (!offer || offer.expiresAt <= now) { stores.archives.delete(row.key); continue; }
+                        stores.archives.put({ key: row.key, scope: row.scope, owner: row.owner, peer: row.peer, transferId: row.transferId, compactedAt: row.compactedAt,
+                            forgotten: true, offerEventId: offer.eventId, conversationId: offer.conversationId, expiresAt: offer.expiresAt });
+                    }
+                    for (const row of replays.result) if (row.expiresAt <= now) stores.replays.delete(row.key);
+                    done({ removed });
+                } catch (error) { fail(error); }
+            };
+            archives.onsuccess = finish; replays.onsuccess = finish;
+        }, current);
+    }
+    return { compact, usage, recent, lookup, peers, purge };
 }

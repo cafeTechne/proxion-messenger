@@ -799,7 +799,7 @@
   "settings.privacy.linkPreviews": "Linkvorschauen erzeugen",
   "settings.privacy.linkPreviewsHint": "Sendet URLs zum Abrufen an das Gateway",
   "settings.privacy.desktopDirect": "Dateien direkt zwischen Geräten senden",
-  "settings.privacy.desktopDirectHint": "Für Chats mit WebID-Kontakten: Dateien gehen verschlüsselt direkt zum anderen Gerät, nie über dein Gateway oder einen Pod. Beide Geräte müssen gleichzeitig online sein; ist dies aus, hält dein Gateway die Datei, bis die andere Person online ist.",
+  "settings.privacy.desktopDirectHint": "Für Chats mit WebID-Kontakten und Solid-Räumen: Dateien gehen verschlüsselt direkt zum anderen Gerät und werden nie auf deinem Gateway oder einem Pod gespeichert. Beide Geräte müssen gleichzeitig online sein. Ist dies aus, wird eine verschlüsselte Kopie auf deinem Pod gespeichert, bis sie heruntergeladen wird.",
   "settings.privacy.photoMetadata": "Standort- und Kameradaten aus Fotos entfernen, die ich sende",
   "settings.privacy.photoMetadataHint": "GPS-Position, Gerätemodell und Aufnahmezeit werden vor dem Senden aus JPEG-, PNG- und WebP-Fotos entfernt; das Bild selbst bleibt unverändert",
   "settings.privacy.dmHistory": "DM-Verlauf auf diesem Gerät speichern",
@@ -1437,5 +1437,11 @@
   "directFiles.roomClosed": "Dieser Raum ist geschlossen.",
   "directFiles.roomStoppedServing": "Bereitstellung beendet",
   "conn.stun.usePublic": "Öffentliche STUN-Server von Google nutzen, um direkte Verbindungen durch Heimrouter zu erleichtern",
-  "conn.stun.hint": "Standardmäßig aus. Wenn aktiviert, erfährt Google deine IP-Adresse und wann du dich verbindest. Sonst beantwortet dein eigenes Gateway oder Relay STUN."
+  "conn.stun.hint": "Standardmäßig aus. Wenn aktiviert, erfährt Google deine IP-Adresse und wann du dich verbindest. Sonst beantwortet dein eigenes Gateway oder Relay STUN.",
+  "directFiles.desktopNotReady": "Das direkte Senden von Dateien startet noch. Versuche es gleich noch einmal.",
+  "files.retention.label": "Abgeschlossene Übertragungen vergessen nach",
+  "files.retention.hour": "1 Stunde",
+  "files.retention.day": "1 Tag",
+  "files.retention.week": "1 Woche",
+  "files.retention.hint": "Dateinamen, Größen, Übertragungsdaten und die zwischengespeicherten Kopien gesendeter Dateien werden von diesem Gerät gelöscht, sobald eine Übertragung abgeschlossen, abgelehnt oder abgebrochen ist und so viel Zeit seit dem Angebot vergangen ist. In einem Chat gespeicherte Dateien bleiben unberührt."
 }

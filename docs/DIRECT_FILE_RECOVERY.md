@@ -228,6 +228,21 @@ fingerprints expire: authenticated replay completes receive recovery without
 creating another offer or connection. Admission checks and retirement share the
 same database transaction boundary.
 
+## Forgetting finished transfers
+
+Settings > Calls > **Forget finished transfers after** (1 hour, 1 day by default,
+1 week; `proxion_transfer_retention`) runs the same compaction for every contact
+with live journal rows, a minute after start and every ten minutes. Archived
+transfers whose offer is older than the setting then lose their summary: the
+offer text (file name, size, digest), the anchor records and the sender's cached
+copy for Send again are deleted. Files saved in a chat stay. Until the original
+offer expires, a tombstone with only the offer event ID, conversation ID and
+expiry keeps a re-delivered control from reviving the transfer; after expiry the
+decoder refuses such a control and the tombstone is deleted. Unexpired recovery
+(repair) summaries wait for their own expiry. `direct-file-journal.test.js`,
+`direct-files.test.js` and the `forget-finished` step of
+`smoke_desktop_direct_dm.mjs` check that the name is gone from IndexedDB.
+
 Reload restores up to 64 recent completed cards for the selected contact, plus
 older archived transfers that still own a retained cache copy. Those older cards
 keep occupied source slots reviewable and removable. Forward

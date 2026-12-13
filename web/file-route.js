@@ -18,6 +18,18 @@ export function saveFileRoute(route, storage = globalThis.localStorage) {
     try { if (route === 'direct') storage?.removeItem(KEY); else storage?.setItem(KEY, route); } catch { /* In-memory only. */ }
 }
 
+// Self-deleting transfer metadata: how long after an offer a settled transfer's
+// name, size and records stay on this device.
+export const TRANSFER_RETENTION = Object.freeze({ hour: 3600000, day: 86400000, week: 604800000 });
+const RETENTION_KEY = 'proxion_transfer_retention';
+export function loadTransferRetention(storage = globalThis.localStorage) {
+    try { const value = storage?.getItem(RETENTION_KEY); return Object.hasOwn(TRANSFER_RETENTION, value) ? value : 'day'; } catch { return 'day'; }
+}
+export function saveTransferRetention(value, storage = globalThis.localStorage) {
+    if (!Object.hasOwn(TRANSFER_RETENTION, value)) throw Error('Invalid transfer retention');
+    try { if (value === 'day') storage?.removeItem(RETENTION_KEY); else storage?.setItem(RETENTION_KEY, value); } catch { /* In-memory only. */ }
+}
+
 /**
  * The ICE settings for file transfers. `userRelay` is the relay saved in
  * Settings > Calls ({ url, username, password } or { raw }). Returns

@@ -799,7 +799,7 @@
   "settings.privacy.linkPreviews": "Generar vistas previas de enlaces",
   "settings.privacy.linkPreviewsHint": "Envía las URL al gateway para obtenerlas",
   "settings.privacy.desktopDirect": "Enviar archivos directamente entre dispositivos",
-  "settings.privacy.desktopDirectHint": "En chats con contactos WebID: los archivos van cifrados directamente al otro dispositivo, nunca a través de tu gateway ni de un pod. Ambos dispositivos deben estar en línea a la vez; si está desactivado, tu gateway guarda el archivo hasta que la otra persona se conecte.",
+  "settings.privacy.desktopDirectHint": "En chats con contactos WebID y salas Solid: los archivos van cifrados directamente al otro dispositivo y nunca se guardan en tu gateway ni en un pod. Ambos dispositivos deben estar en línea a la vez. Si está desactivado, se guarda una copia cifrada en tu pod hasta que se descargue.",
   "settings.privacy.photoMetadata": "Quitar la ubicación y los datos de la cámara de las fotos que envío",
   "settings.privacy.photoMetadataHint": "La posición GPS, el modelo del dispositivo y la hora de captura se eliminan de las fotos JPEG, PNG y WebP antes de enviarlas; la imagen no cambia",
   "settings.privacy.dmHistory": "Guardar el historial de mensajes directos en este dispositivo",
@@ -1437,5 +1437,11 @@
   "directFiles.roomClosed": "Esta sala está cerrada.",
   "directFiles.roomStoppedServing": "Se dejo de compartir",
   "conn.stun.usePublic": "Usar los servidores STUN públicos de Google para facilitar conexiones directas a través de routers domésticos",
-  "conn.stun.hint": "Desactivado por defecto. Si lo activas, Google conoce tu dirección IP y cuándo te conectas. Si no, tu propia pasarela o relé responde a STUN."
+  "conn.stun.hint": "Desactivado por defecto. Si lo activas, Google conoce tu dirección IP y cuándo te conectas. Si no, tu propia pasarela o relé responde a STUN.",
+  "directFiles.desktopNotReady": "El envío directo de archivos aún se está iniciando. Inténtalo de nuevo en un momento.",
+  "files.retention.label": "Olvidar transferencias terminadas tras",
+  "files.retention.hour": "1 hora",
+  "files.retention.day": "1 día",
+  "files.retention.week": "1 semana",
+  "files.retention.hint": "Los nombres, tamaños, registros de transferencia y las copias en caché de los archivos que enviaste se borran de este dispositivo cuando una transferencia termina, se rechaza o se cancela y ha pasado este tiempo desde que se ofreció. Los archivos guardados en un chat no se ven afectados."
 }

@@ -739,8 +739,8 @@
                 <input type="checkbox" id="settings-link-previews-toggle">
               </label>
               <label class="settings-toggle" id="settings-desktop-direct-row" hidden>
-                <span class="settings-toggle-text"><span data-i18n="settings.privacy.desktopDirect">Send files directly between devices</span><span class="settings-hint" data-i18n="settings.privacy.desktopDirectHint">For chats with WebID contacts: files go straight to the other device, encrypted, and never through your gateway or a pod. Both devices must be online at the same time; with this off, your gateway holds the file until the other person is online.</span></span>
-                <input type="checkbox" id="settings-desktop-direct-toggle">
+                <span class="settings-toggle-text"><span data-i18n="settings.privacy.desktopDirect">Send files directly between devices</span><span class="settings-hint" data-i18n="settings.privacy.desktopDirectHint">For chats with WebID contacts and Solid rooms: files go straight to the other device, encrypted, and are never stored on your gateway or a pod. Both devices must be online at the same time. With this off, an encrypted copy is stored on your pod until it is downloaded.</span></span>
+                <input type="checkbox" id="settings-desktop-direct-toggle" checked>
               </label>
               <label class="settings-toggle">
                 <span class="settings-toggle-text"><span data-i18n="settings.privacy.photoMetadata">Remove location and camera details from photos I send</span><span class="settings-hint" data-i18n="settings.privacy.photoMetadataHint">GPS position, device model and capture time are removed from JPEG, PNG and WebP photos before sending; the picture itself is unchanged</span></span>
@@ -924,6 +924,13 @@
                 </select>
                 <p class="settings-hint settings-hint--block" data-i18n="files.route.hint">A direct transfer connects your device to the other person's, so each side sees the other's IP address. Through your own relay, the other person sees only the relay. The public relay above is never used for files.</p>
                 <p id="files-route-missing" class="settings-hint settings-hint--block" role="status" hidden data-i18n="files.route.missing">This needs your own relay. Save one above; until then, file transfers will not connect.</p>
+                <label for="files-retention-select" class="settings-field-label" data-i18n="files.retention.label">Forget finished transfers after</label>
+                <select id="files-retention-select" class="settings-input">
+                  <option value="hour" data-i18n="files.retention.hour">1 hour</option>
+                  <option value="day" data-i18n="files.retention.day" selected>1 day</option>
+                  <option value="week" data-i18n="files.retention.week">1 week</option>
+                </select>
+                <p class="settings-hint settings-hint--block" data-i18n="files.retention.hint">File names, sizes, transfer records and this device's cached copies of files you sent are deleted once a transfer is finished, declined or cancelled and this much time has passed since it was offered. Files saved in a chat are not affected.</p>
               </section>
 
               <section id="settings-sec-connection" class="settings-section" aria-labelledby="settings-h-connection" tabindex="-1">

@@ -165,7 +165,9 @@ try {
 
   step = 'alice-open';
   await pageA.evaluateOnNewDocument(() => {
-    try { localStorage.setItem('proxion_display_name', 'Alice'); localStorage.setItem('proxion_pod_setup_skipped', '1'); } catch { /**/ }
+    // This smoke covers pod delivery, which desktop users reach only by turning
+    // direct files off (smoke_desktop_direct_dm covers the default).
+    try { localStorage.setItem('proxion_display_name', 'Alice'); localStorage.setItem('proxion_pod_setup_skipped', '1'); localStorage.setItem('proxion_desktop_direct_files', '0'); } catch { /**/ }
     const descriptor = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
     Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, get: descriptor.get,
       set(listener) { descriptor.set.call(this, typeof listener !== 'function' ? listener : event => {

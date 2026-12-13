@@ -168,3 +168,32 @@ describe('settled direct-file journal retirement', () => {
         expect((await h.store.journal.lookup(alice, bob.webId, uuid(200))).offerText).toContain(uuid(200));
     });
 });
+
+describe('self-deleting direct-file metadata', () => {
+    it('forgets an archived transfer\'s name and records, and a re-delivered control does not revive it', async () => {
+        const h = await fixture(bob); await h.ended();
+        expect(await h.compact()).toMatchObject({ archived: 1 });
+        expect(await h.store.journal.peers(bob)).toEqual([]);
+        expect(await h.store.journal.purge(bob, { cutoff: h.value.createdAt - 1, now })).toEqual({ removed: [] });
+        const result = await h.store.journal.purge(bob, { cutoff: h.value.createdAt, now });
+        expect(result.removed).toHaveLength(1);
+        expect(await h.store.journal.lookup(bob, alice.webId, h.value.transferId)).toBeNull();
+        expect(await h.store.journal.recent(bob, alice.webId)).toEqual([]);
+        const raw = await directFileTransaction(h.dbApi, ['archives'], 'readonly', (stores, done) => { const r = stores.archives.getAll(); r.onsuccess = () => done(r.result); });
+        expect(raw).toHaveLength(1);
+        expect(JSON.stringify(raw)).not.toContain(h.value.file.name);
+        expect(JSON.stringify(raw)).not.toContain(h.value.file.digest);
+        const replay = await h.store.receiveControl(encodeDirectFileControl(h.value), { self: bob, authenticatedFrom: alice, receiveId: 'c'.repeat(64) });
+        expect(replay).toMatchObject({ archived: true });
+        expect(await h.store.incoming(bob)).toEqual([]);
+        await expect(h.store.receiveControl(encodeDirectFileControl({ ...h.value, eventId: uuid(77) }), { self: bob, authenticatedFrom: alice, receiveId: 'c'.repeat(64) })).rejects.toThrow('identity changed');
+        // Once the offer would have expired the tombstone goes too.
+        await h.store.journal.purge(bob, { cutoff: h.value.createdAt, now: h.value.expiresAt });
+        const after = await directFileTransaction(h.dbApi, ['archives'], 'readonly', (stores, done) => { const r = stores.archives.getAll(); r.onsuccess = () => done(r.result); });
+        expect(after).toEqual([]);
+    });
+    it('lists contacts that still have live journal rows', async () => {
+        const h = await fixture(bob); await h.retain(h.value);
+        expect(await h.store.journal.peers(bob)).toEqual([alice.webId]);
+    });
+});

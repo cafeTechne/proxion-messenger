@@ -169,6 +169,17 @@ describe('application journal cleanup ownership', () => {
         expect((await h.service.resend(value.transferId)).ok).toBe(true); expect(h.service.list(bob.webId)).toHaveLength(2);
         expect((await h.service.usage(bob.webId)).journal).toMatchObject({ archived: 1, outgoing: 1 });
     });
+    it('forgets settled transfers and their cached source once the retention period has passed', async () => {
+        const h = await fixture(), value = await ended(h);
+        expect(await h.service.forgetFinished({ maxAgeMs: 86400000 })).toEqual({ ok: true, forgotten: 0 });
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ archived: true });
+        h.advance(86400000);
+        expect(await h.service.forgetFinished({ maxAgeMs: 86400000 })).toEqual({ ok: true, forgotten: 1 });
+        expect(h.service.list(bob.webId)).toEqual([]);
+        expect(await h.service.readSource(value.transferId)).toBeNull();
+        expect(await h.store.journal.lookup(alice, bob.webId, value.transferId)).toBeNull();
+        h.service.stop(); expect(await h.service.restorePeer(bob.webId)).toBe(true); expect(h.service.list(bob.webId)).toEqual([]);
+    });
     it('refuses cleanup during a live transfer, a pending receipt, or an unfinished history save', async () => {
         for (const state of [{ phase: 'connecting' }, { phase: 'transferring' }, { phase: 'saved', receiptPending: true }, { phase: 'cancelled', endPending: true }]) {
             const h = await fixture(); await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });

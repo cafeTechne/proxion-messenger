@@ -69,7 +69,7 @@ this workspace with local Chromium and CSS (see Commands below); since round
   Other signed-in journeys use the real default.
 - Gateway executable .mjs MIME, service-worker module caching and offline test
   MIME support are implemented and tested.
-- Shell cache is `proxion-shell-v442`. Database stays schema 6. Inline v1-v3
+- Shell cache is `proxion-shell-v443`. Database stays schema 6. Inline v1-v3
   tier stays 2 MiB; separately negotiated v4 streaming (`direct-file-stream.js`)
   supports up to 2 TiB on disk-backed sinks (`FileSystemFileHandle`, OPFS, or
   owner-gated `stream_sink_*` / `stream_source_*` gateway commands via
@@ -453,11 +453,21 @@ ten are done. One line per finished round:
   `smoke_stun.mjs` (ui group) shows Chromium getting a server-reflexive
   candidate from the gateway's responder, with a closed-port control.
 
+- 596, desktop direct only and self-deleting transfer metadata: desktop file
+  sends to WebID contacts and Solid rooms go device to device by default
+  (`proxion_desktop_direct_files` is now an opt-out, `'0'`); with direct on, a
+  send that cannot start reports why instead of storing a pod copy. Settled
+  transfers are forgotten after the retention setting (see
+  DIRECT_FILE_RECOVERY.md, "Forgetting finished transfers").
+  `smoke_desktop_direct_dm.mjs` runs with no setting changed and checks the file
+  name is gone from both devices' stores; `smoke_cross_mode_dm.mjs` opts out to
+  keep covering pod delivery.
+
 ## Exact next step
 
 Follow the local round plan (`PLAN_ROUND_574.md`, ignored like every round
 plan). It holds the full remaining-work inventory and round order and is updated
-each round rather than replaced. Remaining work waits on decisions recorded in the plan: G44 (third-party STUN), G45 (app lock / at-rest encryption), G46 (room end-to-end encryption), G47 (desktop file default), G15 (linked devices). Engineering still open without a decision: the gateway's Python ratchet carrying the post-quantum handshake (G38), HEIC/AVIF metadata, and the release path (G26). Round 586 waits on the user's room end-to-end encryption decision; the desktop default waits on G47.
+each round rather than replaced. The decisions G44, G45, G46, G47 and G15 were made on 2026-12-12 and are queued in the plan: linked-device safety (597), app lock (598-599), room end-to-end encryption (600+), and direct transfers for native contacts and room direct-file metadata expiry after that. Engineering still open: the gateway's Python ratchet carrying the post-quantum handshake (G38), HEIC/AVIF metadata, and the release path (G26).
 
 ## Commands and local tools
 

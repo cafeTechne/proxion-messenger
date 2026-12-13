@@ -1,4 +1,4 @@
-// Desktop opt-in direct files: Alice runs the desktop client (a real gateway with
+// Desktop direct files (the default): Alice runs the desktop client (a real gateway with
 // a pod on a throwaway CSS) with "Send files directly between devices" on; Bob runs
 // the browser build signed in to his pod. Alice sends Bob a file; it must travel
 // device to device (sealed post-quantum channel), arrive with the exact bytes,
@@ -78,7 +78,7 @@ try {
 
     step = 'alice-open';
     await pageA.evaluateOnNewDocument(() => {
-        try { localStorage.setItem('proxion_display_name', 'Alice'); localStorage.setItem('proxion_pod_setup_skipped', '1'); localStorage.setItem('proxion_desktop_direct_files', '1'); } catch { /**/ }
+        try { localStorage.setItem('proxion_display_name', 'Alice'); localStorage.setItem('proxion_pod_setup_skipped', '1'); } catch { /**/ }
     });
     await pageA.goto(A.url, { waitUntil: 'load', timeout: 30000 });
     await pageA.evaluate(() => { const m = document.getElementById('onboarding-modal'); if (m) m.style.display = 'none'; });
@@ -89,7 +89,7 @@ try {
         if (signer?.direct_file_v !== 1) await sleep(500);
     }
     if (signer?.direct_file_v !== 1 || signer?.direct_file_pq_v !== 1) throw Error('desktop signer does not advertise direct files: ' + JSON.stringify(signer));
-    ok('With the opt-in on, Alice\'s desktop advertises direct and post-quantum file transfer');
+    ok('With no setting changed, Alice\'s desktop advertises direct and post-quantum file transfer');
 
     step = 'bob-signin';
     await signIn(pageB, { appOrigin: served.origin, cssUrl: css.url, cookies: bob.cookies, name: 'Bob' });
@@ -152,6 +152,33 @@ try {
     if (leaked.length) throw Error('a pod write carried file-sized content: ' + leaked.map(w => w.url).join(', '));
     if (errors.length) throw Error('page errors: ' + errors.join(' | '));
     ok('No pod write from Bob carried file content and no page errors');
+    step = 'forget-finished';
+    // Self-deleting metadata: once settled transfers are forgotten (age 0 here,
+    // a day by default), neither side's direct-file database holds the name.
+    const dump = page => page.evaluate(() => new Promise((resolve, reject) => {
+        const open = indexedDB.open('proxion-direct-files-v1');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+            const db = open.result, names = [...db.objectStoreNames], tx = db.transaction(names, 'readonly'), out = {};
+            for (const name of names) { const r = tx.objectStore(name).getAll(); r.onsuccess = () => { out[name] = r.result.map(row => JSON.stringify(row, (k, v) => v instanceof Blob ? '[blob]' : v)); }; }
+            tx.oncomplete = () => { db.close(); resolve(out); }; tx.onerror = () => reject(tx.error);
+        };
+    }));
+    const holds = rows => Object.entries(rows).filter(([, list]) => list.some(text => text.includes('desktop-report.pdf'))).map(([name]) => name);
+    if (!holds(await dump(pageB)).length) throw Error('the finished transfer was not recorded before forgetting');
+    for (const [page, peer] of [[pageA, bob.webId], [pageB, alice.webId]]) {
+        let forgot = null;
+        for (let i = 0; i < 20 && !(forgot?.ok && forgot.forgotten >= 1); i++) {
+            forgot = await page.evaluate(() => window.proxionForgetTransfers(0));
+            if (!(forgot?.ok && forgot.forgotten >= 1)) await sleep(500);
+        }
+        if (!forgot?.ok || forgot.forgotten < 1) throw Error('forget did not run: ' + JSON.stringify(forgot));
+        const left = holds(await dump(page));
+        if (left.length) throw Error('file name still stored in ' + left.join(', '));
+        const listed = await page.evaluate(p => (window.proxionDirectFiles || window.proxionDesktopDirectFiles.service).list(p).length, peer);
+        if (listed) throw Error('a forgotten transfer is still listed');
+    }
+    ok('After forgetting finished transfers, neither device\'s direct-file store keeps the file name');
     console.log('DESKTOP DIRECT DM SMOKE PASSED');
 } catch (error) {
     console.error(`  ✗ [${step}]`, error?.message || error);

@@ -667,6 +667,31 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         } catch { return { ok: false, reason: current() ? 'storage_failed' : 'context_changed' }; }
         finally { if (maintenance.get(peerWebId) === lease) maintenance.delete(peerWebId); notify(); drain().catch(() => {}); }
     }
+    // Self-deleting metadata: compact every settled transfer, then forget archived
+    // ones whose offer is older than `maxAgeMs`. Busy contacts are skipped and
+    // retried on the next run. The sender's cached copy for Send again goes too;
+    // received files saved to chat history are not touched.
+    async function forgetFinished({ maxAgeMs, current: callerCurrent = () => true } = {}) {
+        const ctx = context();
+        if (!ctx || !callerCurrent() || !store.journal?.peers || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) return { ok: false, reason: 'context_changed' };
+        const current = () => ctx.current() && callerCurrent();
+        try {
+            for (const peer of await store.journal.peers(ctx.self, current)) {
+                if (!current()) return { ok: false, reason: 'context_changed' };
+                await compact(peer, { current });
+            }
+            const cutoff = now() - maxAgeMs, result = await store.journal.purge(ctx.self, { cutoff, now: now(), current });
+            if (!current()) return { ok: false, reason: 'context_changed' };
+            const removed = new Set(result.removed);
+            for (const key of removed) {
+                const [scope, transferId] = JSON.parse(key);
+                await store.removeSource(scope, transferId, current).catch(() => {});
+            }
+            for (const [id, entry] of entries) if (entry.archived && removed.has(directJournalKey(entry.scope, entry.offer.transferId))) entries.delete(id);
+            if (removed.size) { journalRevision++; notify(); }
+            return { ok: true, forgotten: removed.size };
+        } catch { return { ok: false, reason: current() ? 'storage_failed' : 'context_changed' }; }
+    }
     async function resend(id, options) {
         if (getContext()?.sendEnabled === false) return { ok: false, reason: 'file_sends_paused' };
         const entry = entries.get(id);
@@ -711,7 +736,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     }
     // The user's file-transfer route (Settings > Calls) applies to every new connection.
     function setRoute(next = {}) { rtcConfiguration = next.rtcConfiguration; allowRelay = next.allowRelay === true; }
-    return { setRoute, start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
+    return { setRoute, start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, forgetFinished, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
             .map(model)
             .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),

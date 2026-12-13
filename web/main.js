@@ -96,7 +96,7 @@ import { createPodCapacityUi } from './pod-capacity-ui.js';
 import { createPodStorage } from './pod-storage.js';
 import { createForwarding } from './forwarding.js';
 import { createLegacyAttachmentReshare } from './legacy-attachment-reshare.js';
-import { loadFileRoute, saveFileRoute, fileTransferIce } from './file-route.js';
+import { loadFileRoute, saveFileRoute, fileTransferIce, TRANSFER_RETENTION, loadTransferRetention, saveTransferRetention } from './file-route.js';
 import { stripPhotoMetadata } from './photo-metadata.js';
 import { createModals, canForwardExisting } from './modals.js';
 import { createProfile } from './profile.js';
@@ -1630,7 +1630,12 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         // default: gateway delivery still reaches a recipient who is offline,
         // while a direct transfer needs both devices online at the same time.
         let _desktopDirect = null;
-        const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') === '1'; } catch { return false; } };
+        // Desktop files go device to device by default (no copy on a gateway or pod);
+        // only an explicit opt-out ('0') uses pod delivery.
+        const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') !== '0'; } catch { return true; } };
+        // With direct on, a send never falls back to storing a copy: say why it cannot start.
+        const _desktopDirectUnready = () => !dmHistoryEnabled() ? 'history_disabled'
+            : typeof RTCPeerConnection !== 'function' ? 'unsupported' : 'desktop_not_ready';
         function _stopDesktopDirect() {
             if (!_desktopDirect) return;
             const { adapter, panel, rooms, roomPanel } = _desktopDirect;
@@ -7547,7 +7552,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         async function _sendBrowserRoomAttachment(blob, metadata, target) {
             blob = await _preparePhoto(blob);
-            if (transport.mode !== 'web' && _desktopDirect?.rooms && _desktopDirectEnabled() && crossRooms?.isPodRoom(target.view.id)) {
+            if (transport.mode !== 'web' && _desktopDirectEnabled() && crossRooms?.isPodRoom(target.view.id)) {
+                if (!_desktopDirect?.rooms) { const reason = _desktopDirectUnready(); _directFileError(reason); return { ok: false, reason }; }
                 const result = await _desktopDirect.rooms.offerRoomFile(target.view.id, blob, metadata);
                 if (!result.ok) _directFileError(result.reason);
                 return result;
@@ -7560,7 +7566,8 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
         }
         async function _sendBrowserDmAttachment(blob, metadata, target) {
             blob = await _preparePhoto(blob);
-            if (transport.mode !== 'web' && _desktopDirect && _desktopDirectEnabled()) {
+            if (transport.mode !== 'web' && _desktopDirectEnabled()) {
+                if (!_desktopDirect) { const reason = _desktopDirectUnready(); _directFileError(reason); return { ok: false, reason }; }
                 const peerWebId = target.view.peerWebid || target.view.peerDid || target.view.id;
                 const result = await _desktopDirect.adapter.sendAttachment(peerWebId, blob, metadata, { current: target.current });
                 if (!result.ok) _directFileError(result.reason);
@@ -8954,13 +8961,34 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 if (toggle) toggle.checked = _desktopDirectEnabled();
             }
             attachListener('#settings-desktop-direct-toggle', 'change', (e) => {
-                try { if (e.target.checked) localStorage.setItem('proxion_desktop_direct_files', '1'); else localStorage.removeItem('proxion_desktop_direct_files'); } catch { /* Session only. */ }
+                try { if (e.target.checked) localStorage.removeItem('proxion_desktop_direct_files'); else localStorage.setItem('proxion_desktop_direct_files', '0'); } catch { /* Session only. */ }
                 _syncDesktopDirect();
                 // Peers read file capabilities from the signer document: publish the change.
                 crossMode?.republishIdentity?.().catch(() => {});
             });
             attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
                 try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
+            });
+            // Self-deleting transfer metadata (Settings > Calls > Forget finished transfers).
+            async function _forgetFinishedTransfers(maxAgeMs) {
+                const service = _browserDirectFiles;
+                if (!service?.forgetFinished || !service.ready()) return null;
+                // Smokes pass a shorter age; the timers always use the setting.
+                const age = Number.isSafeInteger(maxAgeMs) && maxAgeMs >= 0 ? maxAgeMs : TRANSFER_RETENTION[loadTransferRetention()];
+                const result = await service.forgetFinished({ maxAgeMs: age }).catch(() => null);
+                _browserDirectPanel?.changed?.();
+                return result;
+            }
+            window.proxionForgetTransfers = _forgetFinishedTransfers;   // for smokes
+            setTimeout(() => _forgetFinishedTransfers(), 60000);
+            setInterval(() => _forgetFinishedTransfers(), 10 * 60000);
+            {
+                const retention = document.getElementById('files-retention-select');
+                if (retention) retention.value = loadTransferRetention();
+            }
+            attachListener('#files-retention-select', 'change', (e) => {
+                try { saveTransferRetention(e.target.value); } catch { e.target.value = loadTransferRetention(); }
+                _forgetFinishedTransfers();
             });
             attachListener('#files-route-select', 'change', (e) => {
                 try { saveFileRoute(e.target.value); } catch { e.target.value = loadFileRoute(); }

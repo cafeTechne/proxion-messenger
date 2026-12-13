@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FILE_ROUTES, loadFileRoute, saveFileRoute, fileTransferIce } from './file-route.js';
+import { FILE_ROUTES, loadFileRoute, saveFileRoute, fileTransferIce, TRANSFER_RETENTION, loadTransferRetention, saveTransferRetention } from './file-route.js';
 import { buildDirectFileIceConfig } from './connectivity.js';
 
 const memory = () => { const data = new Map(); return { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) }; };
@@ -44,5 +44,18 @@ describe('file transfer route', () => {
         const urls = buildDirectFileIceConfig(ice.rtcConfiguration, { allowRelay: true }).iceServers.flatMap(s => s.urls);
         expect(urls.at(-1)).toBe('turns:relay.example.net:5349');
         expect(fileTransferIce('fallback', null)).toMatchObject({ allowRelay: false, relayMissing: true });
+    });
+});
+
+describe('transfer metadata retention', () => {
+    const store = () => { const map = new Map(); return { getItem: k => map.get(k) ?? null, setItem: (k, v) => map.set(k, String(v)), removeItem: k => map.delete(k), map }; };
+    it('defaults to one day and stores only the other choices', () => {
+        const storage = store();
+        expect(loadTransferRetention(storage)).toBe('day');
+        saveTransferRetention('hour', storage); expect(loadTransferRetention(storage)).toBe('hour');
+        saveTransferRetention('day', storage); expect(storage.map.size).toBe(0);
+        storage.setItem('proxion_transfer_retention', 'forever'); expect(loadTransferRetention(storage)).toBe('day');
+        expect(() => saveTransferRetention('forever', storage)).toThrow();
+        expect(TRANSFER_RETENTION).toEqual({ hour: 3600000, day: 86400000, week: 604800000 });
     });
 });
