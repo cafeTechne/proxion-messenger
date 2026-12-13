@@ -96,29 +96,6 @@ def test_prekey_priv_wrapped_and_roundtrip(tmp_path):
     assert opk["priv_wrapped_b64"] == opk_priv
 
 
-# ---------------------------------------------------------------------------
-# Keyed store — wg_local_identity
-# ---------------------------------------------------------------------------
-
-def test_wg_local_identity_priv_wrapped_and_roundtrip(tmp_path):
-    key = os.urandom(32)
-    db = str(tmp_path / "keyed.db")
-    store = LocalStore(db, db_wrap_key=key)
-    priv = _b64()
-    store.save_wg_local_identity("wgpub==", priv)
-
-    stored = _raw_column(db, "wg_local_identity", "priv_wrapped_b64", "WHERE id=1")
-    assert stored.startswith("{")
-    assert priv not in stored
-
-    got = store.get_wg_local_identity()
-    assert got["priv_wrapped_b64"] == priv
-
-
-# ---------------------------------------------------------------------------
-# Legacy raw rows: readable through a keyed store, re-wrapped on next write
-# ---------------------------------------------------------------------------
-
 def test_legacy_raw_row_readable_and_rewrapped(tmp_path):
     key = os.urandom(32)
     db = str(tmp_path / "keyed.db")

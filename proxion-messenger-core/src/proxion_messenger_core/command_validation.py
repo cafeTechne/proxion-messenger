@@ -105,12 +105,6 @@ _SCHEMA: dict[str, dict[str, tuple]] = {
     "pod_thread":       {"peer_webid": (str, 2048)},
     "pod_room_register": {"room_id": (str, 128), "owner_webid": (str, 2048)},
     "pod_room_unregister": {"container": (str, 2048)},
-    # Hole punch (Round 24 — actor-bound, mutating)
-    "request_hole_punch": {"peer_webid": (str, 256)},
-    "hole_punch_complete_notify": {
-        "attempt_id": (str, 64),
-        "result": (str, 16),
-    },
     # Owner-only 64-bit disk streaming sink & source (_gateway_stream_sink)
     "stream_sink_open":     {"transfer_id": (str, 64), "filename": (str, 255)},
     "stream_sink_write":    {"transfer_id": (str, 64), "data_b64": (str, 5_600_000)},
@@ -168,7 +162,6 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     # calls and connectivity
     "voice_invite", "voice_answer", "ice_candidate", "voice_hangup",
     "join_voice_channel", "leave_voice_channel",
-    "request_hole_punch", "hole_punch_complete_notify",
     "start_tunnel", "stop_tunnel",
     # identity, keys, devices
     "set_identity", "publish_device_xwing", "upload_prekeys", "get_prekey_bundle", "rotate_spk",
@@ -273,7 +266,7 @@ AUTH_RATE_COMMANDS: frozenset[str] = frozenset({"register", "auth_response"})
 # Commands that count against the heavy rate limit (10 per minute per socket)
 HEAVY_COMMANDS: frozenset[str] = frozenset({
     "search", "send_file", "send_voice_message", "voice_invite",
-    "schedule_message", "restore_contacts", "request_hole_punch",
+    "schedule_message", "restore_contacts",
 })
 
 

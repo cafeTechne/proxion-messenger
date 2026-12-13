@@ -88,7 +88,6 @@ class SecurityStoreMixin(object):
         ("webhook_delivery_logs", "created_at"),
         ("notification_fallback_events", "created_at"),
         ("credential_anomalies", "created_at"),
-        ("wg_connectivity_events", "created_at"),
         ("dm_session_recovery_attempts", "updated_at"),
         ("security_slo_snapshots", "evaluated_at"),
         ("security_drill_results", "executed_at"),
@@ -96,16 +95,12 @@ class SecurityStoreMixin(object):
     )
 
     def prune_event_logs(self, cutoff_ts: float) -> int:
-        """Delete event/log rows older than *cutoff_ts*, finished hole-punch
-        attempts, and scheduled messages that were already sent or cancelled
+        """Delete event/log rows older than *cutoff_ts* and scheduled messages that were already sent or cancelled
         (they still held their plaintext). Returns the number of rows removed."""
         deleted = 0
         with self._conn() as conn:
             stmts = [(f"DELETE FROM {t} WHERE {c} < ?", (cutoff_ts,))
                      for t, c in self._EVENT_LOG_TABLES]
-            stmts.append(("DELETE FROM hole_punch_attempts WHERE state IN"
-                          " ('succeeded', 'failed', 'expired') AND initiated_at < ?",
-                          (cutoff_ts,)))
             stmts.append(("DELETE FROM scheduled_messages WHERE cancelled = 1", ()))
             for sql, args in stmts:
                 try:
@@ -859,7 +854,7 @@ class SecurityStoreMixin(object):
         ("push_subscriptions", "owner_webid"), ("device_registrations", "owner_webid"),
         ("device_recovery_codes", "owner_webid"), ("dm_sessions", "owner_webid"),
         ("dm_prekeys", "owner_webid"), ("catchup_watermarks", "owner_webid"),
-        ("stun_sessions", "owner_webid"), ("device_e2e_keys", "account_did"),
+        ("device_e2e_keys", "account_did"),
         ("x25519_pubs", "did"), ("display_names", "webid"), ("last_read", "webid"),
         ("room_unread_counts", "webid"), ("pending_relays", "to_webid"),
         ("dm_device_deliveries", "to_webid"), ("message_receipts", "receiver_webid"),

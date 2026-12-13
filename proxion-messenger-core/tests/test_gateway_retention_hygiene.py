@@ -49,8 +49,6 @@ def test_retention_purge_prunes_logs_and_calls_dormant_prunes(tmp_path):
                " VALUES ('p','r','d',?)", (old,))
     db.execute("INSERT INTO credential_anomalies (anomaly_type, identity, detail, created_at)"
                " VALUES ('a','i','d',?)", (old,))
-    db.execute("INSERT INTO wg_connectivity_events (peer_webid, old_mode, new_mode, reason, created_at)"
-               " VALUES ('p','a','b','r',?)", (old,))
     db.execute("INSERT INTO relay_delivery_chain (relay_id, peer_did, status, prev_hash, entry_hash,"
                " created_at) VALUES ('r-old','did:key:zP','delivered','','h',?)", (old,))
     db.execute("INSERT INTO dpop_seen_jti (jti, seen_at) VALUES ('j', ?)", (old,))
@@ -69,7 +67,6 @@ def test_retention_purge_prunes_logs_and_calls_dormant_prunes(tmp_path):
     assert n("webhook_delivery_logs") == 0
     assert n("notification_fallback_events") == 0
     assert n("credential_anomalies") == 0
-    assert n("wg_connectivity_events") == 0
     assert n("dpop_seen_jti") == 0
     assert n("relay_delivery_chain", "relay_id='r-old'") == 0
     assert n("relay_delivery_chain", "relay_id='r-new'") == 1

@@ -40,7 +40,7 @@ the tag `docs-archive-2026-12-13`.
 
 - Shell cache is `proxion-shell-v451`; bump once per asset batch with
   `web/sw-cache.test.js`. New runtime modules go into the `sw.js` shell list.
-- Gateway store schema version 74; never reuse a migration number.
+- Gateway store schema version 75; never reuse a migration number.
 - Exactly three smokes keep legacy behaviour on purpose: `smoke_web_dm.mjs`,
   `smoke_cross_mode_dm.mjs`, `smoke_direct_file_dm.mjs` (labelled `legacy-fixture`).
 - Smokes that test plain-room features untick room encryption before creating rooms.

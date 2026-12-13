@@ -164,7 +164,7 @@ def _seed_gateway_b(data_dir: Path) -> dict:
     store = LocalStore(str(data_dir / "proxion.db"), db_wrap_key=b_agent.db_wrap_key())
     secrets = {
         "root": _b64(), "send": _b64(), "recv": _b64(),
-        "prekey": _b64(), "chain": _b64(), "wg": _b64(),
+        "prekey": _b64(), "chain": _b64(),
     }
     store.save_dm_session({
         "session_id": "s1", "peer_webid": "did:key:zpeer", "owner_webid": "did:key:zowner",
@@ -173,7 +173,6 @@ def _seed_gateway_b(data_dir: Path) -> dict:
     })
     store.save_prekey(7, "did:key:zowner", _b64(), secrets["prekey"], one_time=False)
     store.save_sender_key("room-1", "did:key:zsender", secrets["chain"], 0)
-    store.save_wg_local_identity(_b64(), secrets["wg"])
     return {"agent": b_agent, "secrets": secrets}
 
 
@@ -186,7 +185,6 @@ def _assert_secrets_readable(db_path: Path, wrap_key: bytes, secrets: dict):
     assert sess["recv_chain_key"] == secrets["recv"]
     assert store.get_signed_prekey("did:key:zowner")["priv_wrapped_b64"] == secrets["prekey"]
     assert store.get_sender_key("room-1", "did:key:zsender")["chain_key_b64"] == secrets["chain"]
-    assert store.get_wg_local_identity()["priv_wrapped_b64"] == secrets["wg"]
 
 
 def _restore_and_restart(gateways, tmp_path, kit: bytes, headers: dict, expected_agent: AgentState):

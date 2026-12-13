@@ -30,7 +30,6 @@ NOT_FOR_WEB = {
     "device_recovery_code_accepted", "device_recovery_code_generated",
     "device_recovery_code_invalid", "device_registered", "device_unregistered",
     "distribute_sender_key_ack", "dm_session_init_required", "dm_sessions", "file_progress",
-    "hole_punch_complete_ack", "hole_punch_initiated", "hole_punch_offer",
     "identity_restore", "incident_simulation_report", "invite_accepted", "invite_created",
     "msg_delivered", "msg_read", "new_member_joined", "notification_read", "notifications",
     "outbox_failed", "peer_devices",

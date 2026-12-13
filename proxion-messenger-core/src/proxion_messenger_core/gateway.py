@@ -353,16 +353,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             "session_recovery_attempts_total": 0,
             "catchup_batches_total": 0,
             "delivery_state_regressions_total": 0,
-            # WG overlay counters (Round 22)
-            "wg_peers_total": 0,
-            "wg_peers_direct": 0,
-            "wg_peers_relay": 0,
-            "relay_fallback_total": 0,
-            "relay_to_direct_recovery_total": 0,
-            # Hole punch counters (Round 23)
-            "hole_punch_attempts_total": 0,
-            "hole_punch_succeeded_total": 0,
-            "hole_punch_failed_total": 0,
         }
 
         # Per-identity connection count for aggregated presence (R13.13)
@@ -1781,10 +1771,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_get_connect_id(websocket, data)
             elif cmd == "resolve_connect_id":
                 await self._handle_resolve_connect_id(websocket, data)
-            elif cmd == "request_hole_punch":
-                await self._handle_request_hole_punch(websocket, data)
-            elif cmd == "hole_punch_complete_notify":
-                await self._handle_hole_punch_complete_notify(websocket, data)
             elif cmd == "typing":
                 await self._handle_typing(websocket, data)
             elif cmd == "add_reaction":
@@ -4169,7 +4155,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             for _name, _call in (
                 ("dpop jti", lambda: self._store.prune_dpop_jti(_rl_cutoff)),
                 ("peer attestations", self._store.prune_expired_peer_attestations),
-                ("stun sessions", self._store.prune_expired_stun_sessions),
                 ("trust revocations", lambda: self._store.expire_trust_revocations(time.time())),
                 ("event logs", lambda: self._store.prune_event_logs(sec_cutoff)),
             ):

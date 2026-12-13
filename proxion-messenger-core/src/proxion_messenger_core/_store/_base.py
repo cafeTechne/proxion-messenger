@@ -26,7 +26,6 @@ WRAPPED_SECRET_COLUMNS: tuple[tuple[str, str], ...] = (
     ("dm_sessions", "recv_chain_key_b64"),
     ("dm_prekeys", "priv_wrapped_b64"),
     ("sender_keys", "chain_key_b64"),
-    ("wg_local_identity", "priv_wrapped_b64"),
     ("owner_devices", "did_wrapped"),
 )
 
@@ -254,7 +253,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 74
+    _SCHEMA_VERSION = 75
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1734,6 +1733,14 @@ class _StoreBase(object):
             ],
             # 74: end-to-end encrypted native rooms (set once at creation, never cleared)
             "ALTER TABLE rooms ADD COLUMN e2e INTEGER NOT NULL DEFAULT 0",
+            # 75: hole punching and the WireGuard overlay were removed
+            [
+                "DROP TABLE IF EXISTS hole_punch_attempts",
+                "DROP TABLE IF EXISTS stun_sessions",
+                "DROP TABLE IF EXISTS wg_connectivity_events",
+                "DROP TABLE IF EXISTS wg_peers",
+                "DROP TABLE IF EXISTS wg_local_identity",
+            ],
         ]
 
         for version, migration in enumerate(migrations, start=1):
