@@ -3896,40 +3896,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                     }
                     break;
                 }
-                case "tunnel_ready": {
-                    // R97: gateway is now reachable over HTTPS. Point the QR at the
-                    // tunnel URL so a phone can scan it and load the app.
-                    _tunnelRequestPending = false;
-                    renderMyQR(event.url);
-                    // The address and invite links now use the tunnel URL; fetch
-                    // them so Copy invite / Copy short link hand out reachable links.
-                    if (event.address) {
-                        window.proxionAddress = event.address;
-                        localStorage.setItem("proxion_my_address", event.address);
-                        updateMyAddressBar(event.address);
-                    }
-                    socketSendOrQueue({ cmd: 'get_my_address' });
-                    // Room invite links are rebuilt on the tunnel URL too.
-                    socketSendOrQueue({ cmd: 'get_rooms' });
-                    const line = document.getElementById('tunnel-status-line');
-                    if (line) {
-                        line.style.display = 'block';
-                        line.textContent = t('tunnel.ready', { url: event.url });
-                    }
-                    break;
-                }
-                case "tunnel_status": {
-                    if (event.state !== 'starting') _tunnelRequestPending = false;
-                    const line = document.getElementById('tunnel-status-line');
-                    if (line) {
-                        line.style.display = 'block';
-                        if (event.state === 'absent') line.textContent = t('tunnel.absent');
-                        else if (event.state === 'failed') line.textContent = t('tunnel.failed');
-                        else if (event.state === 'stopped') line.textContent = '';
-                        else line.textContent = t('tunnel.starting');
-                    }
-                    break;
-                }
                 case "link_preview":
                     renderLinkPreview(event);
                     break;
@@ -5131,14 +5097,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                         }
                     }
                     if (contactEntry.failed(event)) break;
-                    // A refused "Connect a phone": end the status line instead
-                    // of leaving the "Opening a secure link" text up behind a toast.
-                    if (_tunnelRequestPending && event.message === "gateway_owner_only") {
-                        _tunnelRequestPending = false;
-                        const _tl = document.getElementById('tunnel-status-line');
-                        if (_tl) { _tl.style.display = 'block'; _tl.textContent = t('tunnel.failed'); }
-                        break;
-                    }
                     // Friendly, translated text for known backend errors
                     // (errors.js); anything else shows a generic message and the
                     // raw text goes to the console.
@@ -6710,8 +6668,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 
         // peer_discovered response handler — used by the Add Contact modal
         const peerDiscovery = createPeerDiscovery({ getSocket: () => socket, getContext: _referenceScope });
-        // A start_tunnel sent from the QR panel that has had no answer yet.
-        let _tunnelRequestPending = false;
         const handlePeerDiscovered = peerDiscovery.receive;
 
 
@@ -9501,13 +9457,6 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 navigator.clipboard.writeText(link)
                     .then(() => showToast(t('invite.shortLinkCopied')))
                     .catch(() => showCopyModal(link));
-            });
-            // R97: open a public tunnel so a phone can reach this gateway over HTTPS.
-            attachListener('#qr-connect-phone-btn', 'click', () => {
-                const line = document.getElementById('tunnel-status-line');
-                if (line) { line.style.display = 'block'; line.textContent = t('tunnel.starting'); }
-                _tunnelRequestPending = true;
-                socketSendOrQueue({ cmd: 'start_tunnel' });
             });
 
             // R17.2: QR scan — decode image and pre-fill add-peer input

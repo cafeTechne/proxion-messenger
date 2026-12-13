@@ -110,13 +110,9 @@ _OWNER_ONLY_COMMANDS: set[str] = {
     "run_recovery_drill",
     "list_recovery_drill_templates",
     "get_recovery_drill_report",
-    # R97/R98: opening or closing the public tunnel exposes/retracts the whole
-    # gateway, so only the owner may control it (a party reaching a live tunnel
-    # can register a self-claimed did:key but must not be able to start/stop it).
-    "start_tunnel", "stop_tunnel",
     # Desktop pod bridge: a fetch over the owner's pod credentials. The loopback
-    # desktop owner is admitted through gateway._is_pod_owner_socket, like the
-    # tunnel. pod_bridge_info is not listed: it answers ready=false to anyone else.
+    # desktop owner is admitted through gateway._is_pod_owner_socket.
+    # pod_bridge_info is not listed: it answers ready=false to anyone else.
     "pod_fetch", "pod_watch", "pod_unwatch", "pod_thread", "pod_room_register", "pod_room_unregister",
 }
 

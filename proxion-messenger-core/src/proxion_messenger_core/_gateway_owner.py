@@ -100,7 +100,7 @@ class OwnerMixin:
     # ---- claim ----------------------------------------------------------------
 
     def _auth_enforced_by_config(self) -> bool:
-        """_auth_enforced without the live-tunnel override: whether this
+        """_auth_enforced without the _force_auth override: whether this
         gateway requires proof of identity because of how it was deployed."""
         _env = os.environ.get("PROXION_REQUIRE_AUTH", "")
         if _env == "1":

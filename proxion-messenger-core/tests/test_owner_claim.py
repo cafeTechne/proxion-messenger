@@ -130,13 +130,13 @@ async def test_unclaimed_gateway_is_claimed_once_by_the_proven_session(tmp_path,
             assert "gateway_delegation_cert" not in other.registered
             replay = await other.cmd({"cmd": "claim_gateway", "code": code}, _CLAIM_REPLIES)
             assert replay == {"type": "claim_failed", "reason": "already_claimed"}
-            denied = await other.cmd({"cmd": "tunnel_status"}, {"tunnel_status", "error"})
+            denied = await other.cmd({"cmd": "list_owner_devices"}, {"owner_devices", "error"})
             assert denied.get("message") == "gateway_owner_only"
         finally:
             await other.ws.close()
         # The owner-only commands that consult the owner check now admit the owner.
-        status = await owner.cmd({"cmd": "tunnel_status"}, {"tunnel_status", "error"})
-        assert status["type"] == "tunnel_status"
+        status = await owner.cmd({"cmd": "list_owner_devices"}, {"owner_devices", "error"})
+        assert status["type"] == "owner_devices"
     finally:
         await owner.ws.close()
 
@@ -285,9 +285,9 @@ async def test_public_bind_requires_claim_and_owner_survives_restart(tmp_path, m
         assert phone.registered["webid"] == _did(owner_key)
         assert phone.registered["owner"] is True and phone.registered.get("gateway_delegation_cert")
         assert guest.registered["owner"] is False and "claimable" not in guest.registered
-        st = await phone.cmd({"cmd": "tunnel_status"}, {"tunnel_status", "error"})
-        assert st["type"] == "tunnel_status"
-        st = await guest.cmd({"cmd": "tunnel_status"}, {"tunnel_status", "error"})
+        st = await phone.cmd({"cmd": "list_owner_devices"}, {"owner_devices", "error"})
+        assert st["type"] == "owner_devices"
+        st = await guest.cmd({"cmd": "list_owner_devices"}, {"owner_devices", "error"})
         assert st.get("message") == "gateway_owner_only"
     finally:
         for x in (again, phone, guest):

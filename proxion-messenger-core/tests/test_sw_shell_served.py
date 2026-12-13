@@ -3,7 +3,7 @@
 The worker's install step caches web/sw.js SHELL. clientid.jsonld is in that
 list, but the static server had no content type for .jsonld and answered 404,
 so off localhost (where the worker actually caches) the install failed and the
-app never got an offline shell or push over the tunnel.
+app never got an offline shell or push over a public URL.
 """
 import re
 import socket

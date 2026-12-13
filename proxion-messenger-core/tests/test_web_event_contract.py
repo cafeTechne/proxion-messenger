@@ -20,7 +20,7 @@ WEB = ROOT / "web"
 # admin, security and recovery commands the browser does not send, and the
 # sender-key / session protocol the web client does not implement.
 NOT_FOR_WEB = {
-    "access_grants_policy_state", "ack", "ack_delivered_ok", "ack_read_ok",
+    "access_grants_policy_state", "ack_delivered_ok", "ack_read_ok",
     "admin_action_confirmed", "admin_action_requested", "attachment_key", "audit_logs",
     "catch_up_ack_ok", "catch_up_batch", "checksum_mismatch_acked",
     "compromise_recovery_aborted", "compromise_recovery_resumed",
@@ -29,7 +29,7 @@ NOT_FOR_WEB = {
     "contact_verifications_sync", "contact_verified", "degraded_mode_state",
     "device_recovery_code_accepted", "device_recovery_code_generated",
     "device_recovery_code_invalid", "device_registered", "device_unregistered",
-    "distribute_sender_key_ack", "dm_session_init_required", "dm_sessions", "file_progress",
+    "distribute_sender_key_ack", "dm_session_init_required", "dm_sessions",
     "identity_restore", "incident_simulation_report", "invite_accepted", "invite_created",
     "msg_delivered", "msg_read", "new_member_joined", "notification_read", "notifications",
     "outbox_failed", "peer_devices",

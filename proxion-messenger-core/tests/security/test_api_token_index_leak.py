@@ -50,8 +50,6 @@ def _write_web(tmp_path):
     return web_dir
 
 
-def _set_tunnel_active(gw, active: bool):
-    gw._tunnel = types.SimpleNamespace(status=lambda: {"state": "running"}) if active else None
 
 
 async def _serve(gw, web_dir, http_port):
@@ -88,31 +86,12 @@ async def _get_index(http_port: int, extra: bytes = b"") -> bytes:
 # ── F1: token meta withheld from tunneled / non-loopback GET / ──────────────────
 
 @pytest.mark.asyncio
-async def test_index_omits_token_over_tunnel(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROXION_API_TOKEN", "legacy-secret")
-    gw, http_port = _make_gateway(tmp_path)
-    web_dir = _write_web(tmp_path)
-    task = await _serve(gw, web_dir, http_port)
-    try:
-        _set_tunnel_active(gw, True)
-        resp = await _get_index(http_port)
-        assert b"200 OK" in resp, resp[:200]
-        assert b"x-api-token" not in resp, "token meta leaked over the tunnel"
-        assert b"legacy-secret" not in resp
-        # The non-secret gateway-url meta still ships.
-        assert b"x-gateway-url" in resp
-    finally:
-        task.cancel()
-
-
-@pytest.mark.asyncio
 async def test_index_omits_token_for_untrusted_origin(tmp_path, monkeypatch):
     monkeypatch.setenv("PROXION_API_TOKEN", "legacy-secret")
     gw, http_port = _make_gateway(tmp_path)
     web_dir = _write_web(tmp_path)
     task = await _serve(gw, web_dir, http_port)
     try:
-        _set_tunnel_active(gw, False)
         resp = await _get_index(http_port, extra=b"Origin: http://evil.example\r\n")
         assert b"200 OK" in resp, resp[:200]
         assert b"x-api-token" not in resp, "token meta leaked to an untrusted origin"
@@ -130,7 +109,6 @@ async def test_index_includes_token_loopback_no_tunnel(tmp_path, monkeypatch):
     web_dir = _write_web(tmp_path)
     task = await _serve(gw, web_dir, http_port)
     try:
-        _set_tunnel_active(gw, False)
         resp = await _get_index(http_port)
         assert b"200 OK" in resp, resp[:200]
         assert b"x-api-token" in resp, "local in-app recovery lost its token"
@@ -146,7 +124,6 @@ async def test_index_no_token_meta_when_unset(tmp_path, monkeypatch):
     web_dir = _write_web(tmp_path)
     task = await _serve(gw, web_dir, http_port)
     try:
-        _set_tunnel_active(gw, False)
         resp = await _get_index(http_port)
         assert b"200 OK" in resp, resp[:200]
         assert b"x-api-token" not in resp
@@ -167,32 +144,3 @@ async def _get_backup(http_port: int, token: str) -> bytes:
     writer.close()
     return resp
 
-
-@pytest.mark.asyncio
-async def test_recovery_legacy_token_wrong_rejected_over_tunnel(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROXION_API_TOKEN", "legacy-secret")
-    gw, http_port = _make_gateway(tmp_path)
-    web_dir = _write_web(tmp_path)
-    task = await _serve(gw, web_dir, http_port)
-    try:
-        _set_tunnel_active(gw, True)
-        resp = await _get_backup(http_port, "WRONG")
-        assert b"403" in resp, resp[:200]
-        assert b"recovery_forbidden_over_tunnel" in resp, resp[:200]
-    finally:
-        task.cancel()
-
-
-@pytest.mark.asyncio
-async def test_recovery_legacy_token_correct_allowed_over_tunnel(tmp_path, monkeypatch):
-    monkeypatch.setenv("PROXION_API_TOKEN", "legacy-secret")
-    gw, http_port = _make_gateway(tmp_path)
-    web_dir = _write_web(tmp_path)
-    task = await _serve(gw, web_dir, http_port)
-    try:
-        _set_tunnel_active(gw, True)
-        resp = await _get_backup(http_port, "legacy-secret")
-        assert b"recovery_forbidden_over_tunnel" not in resp, resp[:200]
-        assert b"200 OK" in resp, resp[:200]
-    finally:
-        task.cancel()

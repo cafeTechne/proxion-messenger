@@ -167,7 +167,7 @@ async def main():
     from proxion_messenger_core.lifecycle import GatewayBindError, watch_stdin_for_shutdown
     # Desktop sidecar: the app holds our stdin open. "shutdown", or EOF when the
     # app exits for any reason (quit, relaunch, update, crash), stops the gateway
-    # cleanly so it is never orphaned and its cloudflared tunnel is closed.
+    # cleanly so it is never orphaned.
     if os.environ.get("PROXION_SHUTDOWN_ON_STDIN_EOF") == "1" and sys.stdin is not None:
         _loop = asyncio.get_running_loop()
 

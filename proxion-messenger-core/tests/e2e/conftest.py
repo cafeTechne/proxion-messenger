@@ -14,7 +14,7 @@ def live_gateway(tmp_path_factory):
     Session-scoped fixture that starts a real ProxionGateway server on a random port.
 
     Started through tests/gwharness.py so a startup failure raises here and the
-    gateway is stopped at session end. Auth is forced on (as a public tunnel
+    gateway is stopped at session end. Auth is forced on (as a public bind
     does), so every E2E session completes the did:key challenge and the
     handlers run their auth-enforced branches, which unit tests mostly skip.
     Yields a dict with "url" (ws://127.0.0.1:port) and "gateway" instance.

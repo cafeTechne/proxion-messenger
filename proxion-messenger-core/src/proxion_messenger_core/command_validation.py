@@ -162,7 +162,6 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     # calls and connectivity
     "voice_invite", "voice_answer", "ice_candidate", "voice_hangup",
     "join_voice_channel", "leave_voice_channel",
-    "start_tunnel", "stop_tunnel",
     # identity, keys, devices
     "set_identity", "publish_device_xwing", "upload_prekeys", "get_prekey_bundle", "rotate_spk",
     "upload_sender_key", "distribute_sender_key", "ack_sender_key_rotation",
@@ -193,7 +192,7 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
 # these, so they skip those two gates.
 TEARDOWN_COMMANDS: frozenset[str] = frozenset({
     "voice_hangup", "leave_voice_channel", "leave_local_room",
-    "stop_tunnel", "disconnect_pod", "unsubscribe_push", "delete_webhook",
+    "disconnect_pod", "unsubscribe_push", "delete_webhook",
     "revoke_session", "logout_all_devices", "unregister_device", "pair_cancel",
     "expire_dm_session", "block", "revoke_contact", "decline_ownership",
     "stream_sink_abort", "stream_sink_suspend", "stream_source_close",
@@ -215,7 +214,7 @@ READ_ONLY_COMMANDS: frozenset[str] = frozenset({
     "get_peer_gateway_changes", "get_contact_verification", "list_verified_contacts",
     "get_presence", "get_all_presence", "set_presence", "typing",
     "get_voice_channel_state", "screenshare_started", "screenshare_stopped",
-    "tunnel_status", "pod_status", "list_sessions", "list_webhooks",
+    "pod_status", "list_sessions", "list_webhooks",
     "pod_bridge_info", "pod_watch", "pod_unwatch",
     "list_devices", "get_peer_devices", "get_peer_device_keys", "get_sender_key",
     "list_dm_sessions", "get_account_sync",
@@ -249,7 +248,7 @@ SNAPSHOT_READ_COMMANDS: frozenset[str] = frozenset({
     "get_gateway_webid", "get_inbox_webhook", "get_relationships",
     "list_friend_requests", "list_blocks", "get_contact_verification",
     "list_verified_contacts", "get_presence", "get_all_presence",
-    "get_voice_channel_state", "tunnel_status", "pod_status", "list_sessions",
+    "get_voice_channel_state", "pod_status", "list_sessions",
     "list_webhooks", "list_devices", "get_peer_devices", "get_peer_device_keys",
     "get_sender_key", "list_dm_sessions", "update_last_read", "get_account_sync",
 })

@@ -105,8 +105,6 @@ deep link) that resolves to that address.
      scheme is reconciled to match).
    - **UPnP** auto-port-mapping when `PROXION_PUBLIC_URL` is unset, so many home
      gateways are directly reachable.
-   - **Connect a phone**: the app can open a Cloudflare tunnel to the local
-     gateway (needs `cloudflared`); authentication is forced on while it is open.
    - **Sealed-relay fallback**, opt-in: when `PROXION_RELAY_FALLBACK_URL` names a
      gateway running with `PROXION_RELAY_NODE=1`, a relay that cannot be
      delivered directly is left in that node's mailbox for the recipient gateway

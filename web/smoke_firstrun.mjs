@@ -112,16 +112,6 @@ try {
   await page.waitForSelector('#qr-share-panel', { visible: true });
   const qrText = await page.evaluate(() => window.__qrTexts.at(-1) || '');
   check(/^https:\/\//.test(qrText), `the invite QR encodes an https link a phone can open ("${qrText}")`);
-  await page.click('#qr-connect-phone-btn');
-  const tunnelLine = await page.waitForFunction((starting) => {
-    const t = document.getElementById('tunnel-status-line')?.textContent || '';
-    return t && t !== starting ? t : null;
-  }, { timeout: 8000 }, EN['tunnel.starting']).then((h) => h.jsonValue()).catch(() => EN['tunnel.starting']);
-  if (tunnelLine === EN['tunnel.starting'] || /trycloudflare/.test(tunnelLine)) {
-    console.log('  skip connect-a-phone check: cloudflared is installed here');
-  } else {
-    check(tunnelLine === EN['tunnel.absent'], `Connect a phone shows the install hint without cloudflared ("${tunnelLine}")`);
-  }
   await page.click('#qr-close-btn');
 
   console.log('add contact');

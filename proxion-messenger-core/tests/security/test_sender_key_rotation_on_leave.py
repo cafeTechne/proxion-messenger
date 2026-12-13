@@ -2,7 +2,8 @@
 import time
 import pytest
 from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.sender_keys import generate_sender_key
+import base64
+import os
 
 
 @pytest.fixture
@@ -58,12 +59,12 @@ def test_rotation_event_emitted_to_remaining_members(store):
 def test_removed_member_cannot_decrypt_post_rotation(store):
     """A new sender key after rotation must differ from the old one."""
     room_id = "room-delta"
-    old_key = generate_sender_key()
+    old_key = {"chain_key_b64": base64.b64encode(os.urandom(32)).decode()}
     store.save_sender_key(room_id, "alice@example.org", old_key["chain_key_b64"], 0)
 
     # Simulate rotation: delete and create new
     store.delete_sender_keys_for_room(room_id)
-    new_key = generate_sender_key()
+    new_key = {"chain_key_b64": base64.b64encode(os.urandom(32)).decode()}
     store.save_sender_key(room_id, "alice@example.org", new_key["chain_key_b64"], 0)
 
     retrieved = store.get_sender_key(room_id, "alice@example.org")

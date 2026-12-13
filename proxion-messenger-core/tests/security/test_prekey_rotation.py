@@ -1,7 +1,6 @@
 """Tests for signed prekey rotation (Round 19)."""
 import time
 import pytest
-from proxion_messenger_core.e2e_session import generate_prekey_bundle
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -24,14 +23,6 @@ def _save_spk(store, prekey_id, owner, created_at_offset=0):
     )
     conn.commit()
     conn.close()
-
-
-def test_spk_created_at_in_bundle():
-    """generate_prekey_bundle must include spk_created_at."""
-    bundle = generate_prekey_bundle("alice@example.org")
-    assert "spk_created_at" in bundle
-    assert isinstance(bundle["spk_created_at"], float)
-    assert bundle["spk_created_at"] > 0
 
 
 def test_get_expired_signed_prekeys_returns_stale(store):

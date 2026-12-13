@@ -22,9 +22,9 @@ Status columns:
 | App lock vault and records | `web/applock-vault.js` | AES-256-GCM, HKDF-SHA-384 | yes | yes |
 | App lock passphrase | `web/applock-vault.js` | Argon2id, 64 MiB, 3 passes | yes | no (not in suite) |
 | App lock device unlock | `web/applock-vault.js` (WebAuthn PRF) | HMAC-SHA-256 inside the authenticator | yes | no (fixed by WebAuthn) |
-| DM ratchet (web and gateway) | `web/e2e.js`, `e2e_session.py` | AES-256-GCM, HKDF-SHA-256 | yes | level |
-| DM attachments, file transfer | `web/e2e-secondary.js`, `attachment_crypto.py`, `file_transfer.py` | AES-256-GCM, fresh key per file | yes | yes |
-| Gateway sealed sender, sender keys, room rekey | `sealed*.py`, `sender_keys.py`, `room_rekey.py` | AES-256-GCM or ChaCha20-Poly1305, HKDF-SHA-256 | yes | level / no |
+| DM ratchet | `web/e2e.js` | AES-256-GCM, HKDF-SHA-256 | yes | level |
+| DM attachments | `web/e2e-secondary.js`, `attachment_crypto.py` | AES-256-GCM, fresh key per file | yes | yes |
+| Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | AES-256-GCM or ChaCha20-Poly1305, HKDF-SHA-256 | yes | level / no |
 | Gateway key bundle at rest | `key_envelope.py` | scrypt (N=2^15, r=8), AES-256-GCM | yes | no (not in suite) |
 | Gateway tokens | `tokens.py` | HMAC-SHA-256 | yes | level |
 
@@ -36,9 +36,9 @@ the `level` entries move to SHA-384 when their formats next change version.
 
 | Use | Where | Primitive | PQ | CNSA 2.0 |
 |---|---|---|---|---|
-| Room epoch-key wraps, sealed drops, device keys, direct files, DM ratchet PQ step | `web/pq-kem.js`, `pq_kem.py` | X-Wing (ML-KEM-768 + X25519) | hybrid | level |
-| DM ratchet DH steps | `web/e2e.js`, `e2e_session.py` | X25519 | no (PQ step mixes in X-Wing on web and pod paths) | no |
-| Gateway sealed sender, sender keys, relay, room rekey | `sealed*.py`, `sender_keys.py`, `room_rekey.py` | X25519 | no | no |
+| Room epoch-key wraps, sealed drops, device keys, direct files, DM ratchet PQ step | `web/pq-kem.js` | X-Wing (ML-KEM-768 + X25519) | hybrid | level |
+| DM ratchet DH steps | `web/e2e.js` | X25519 | no (PQ step mixes in X-Wing on web and pod paths) | no |
+| Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | X25519 | no | no |
 | Calls (media) | WebRTC DTLS-SRTP | browser ECDHE | no | no |
 
 ## Signatures

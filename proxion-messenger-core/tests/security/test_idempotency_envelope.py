@@ -1,7 +1,16 @@
 """Tests for idempotency envelope (Round 20)."""
 import pytest
 from proxion_messenger_core.local_store import LocalStore
-from proxion_messenger_core.idempotency import make_op_envelope, is_duplicate_operation
+import uuid
+
+
+def make_op_envelope(op_type, actor_webid, actor_device_id=None):
+    return {"op_id": str(uuid.uuid4()), "op_type": op_type,
+            "actor_webid": actor_webid, "actor_device_id": actor_device_id}
+
+
+def is_duplicate_operation(store, op_id):
+    return bool(op_id) and store.get_operation_result(op_id) is not None
 
 
 @pytest.fixture

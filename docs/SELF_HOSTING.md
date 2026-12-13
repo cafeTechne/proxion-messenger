@@ -3,11 +3,6 @@
 The desktop app runs its own gateway and needs none of this. This guide is for
 running an always-on gateway from source on a server or a spare machine.
 
-For reaching your desktop from a phone without a server, the **Connect a phone**
-button in the invite dialog opens a Cloudflare tunnel to the local gateway
-(it needs `cloudflared`, which release builds can bundle; see
-[RELEASE.md](RELEASE.md)).
-
 ## Prerequisites
 
 - Python 3.12 or newer
@@ -94,13 +89,13 @@ expires:
 ```
 
 Open that link in the browser you will use. The page signs in and makes that
-identity the owner, which unlocks the tunnel, pod bridge and other owner-only
+identity the owner, which unlocks the pod bridge and other owner-only
 settings. The code is single use, expires after 15 minutes, is written only to
 the gateway log, and stops working once the gateway has an owner. If the link
 is not handy, the "Claim this gateway" banner accepts the code or
 `PROXION_ADMIN_API_TOKEN`. Devices you link to that identity are owners too, and
 Settings > Devices & sessions lists the owners so you can remove one. The
-desktop app and a phone reached through its tunnel need no claim.
+desktop app needs no claim.
 
 ### Option A: Caddy (automatic certificates)
 

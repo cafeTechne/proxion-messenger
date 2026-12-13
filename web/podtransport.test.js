@@ -165,9 +165,9 @@ describe('PodSocket', () => {
 
     it('reports unsupported actions while ignoring gateway background sync', async () => {
         const { sock, events } = harness();
-        await sock._route({ cmd: 'start_tunnel' });
+        await sock._route({ cmd: 'list_owner_devices' });
         await sock._route({ cmd: 'set_presence', status: 'online' });
-        expect(events).toEqual([{ type: 'error', cmd: 'start_tunnel', code: 'E_UNSUPPORTED', message: 'transport_unsupported' }]);
+        expect(events).toEqual([{ type: 'error', cmd: 'list_owner_devices', code: 'E_UNSUPPORTED', message: 'transport_unsupported' }]);
     });
 
     it('send() parses JSON and routes; bad JSON is ignored', () => {

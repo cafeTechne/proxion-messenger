@@ -294,27 +294,18 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         self._pending_auth: dict = {}      # websocket -> {did, webid, display_name, nonce, expires_at}
         self._auth_verified: set = set()   # websockets that have passed DID challenge
         self._auth_fail_counts: dict = {}  # (id(ws), ip) -> {count, first_at}
-        # R97: while a public tunnel is active the gateway is reachable from the
-        # internet, so auth MUST be enforced even on a loopback bind (cloudflared
-        # forwards from localhost). start_tunnel sets this; stop_tunnel restores it.
+        # Embedding code and tests can require auth regardless of the bind address.
         self._force_auth: bool = False
-        self._tunnel = None
-        self._tunnel_prev_public_url = None
-        self._tunnel_prev_force_auth = False
         # Account DIDs that own this gateway (see _is_owner_account), loaded
         # from the store below and kept there. A session that proves one of
         # them is the owner, so the owner's linked devices keep owner rights
-        # over a tunnel and across restarts (_gateway_owner.py).
+        # across restarts (_gateway_owner.py).
         self._owner_account_dids: set = set()
         # Sockets whose registered identity was proven by the auth challenge.
         self._proven_sockets: set = set()
         # The one-time claim code of a public gateway with no owner yet.
         self._owner_claim = None
         self._owner_claim_fails: dict = {}
-        # Serializes tunnel start/stop so the two transitions are mutually
-        # exclusive: concurrent starts cannot both spawn cloudflared, and a stop
-        # cannot interleave a start's auth-force / public_url mutations (F3).
-        self._tunnel_lock = asyncio.Lock()
 
         # Disappearing messages: room_id -> ms (0 = disabled) — must init before _hydrate_from_store
         self._room_disappear_timers: dict = {}
@@ -587,7 +578,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         just claim the owner DID) AND wrongly rejects the real local user, whose
         browser registers under its own session DID (≠ the gateway/account DID).
         So auth-scoped local participant checks must be gated on this."""
-        # R97: a live public tunnel forces auth regardless of bind address.
         if getattr(self, "_force_auth", False):
             return True
         # Only genuine loopback skips auth; wildcard (0.0.0.0/::) is routable → auth.
@@ -1427,12 +1417,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             _owner_did_pol = pub_key_to_did(self.agent.identity_pub_bytes)
         except Exception:
             _owner_did_pol = ""
-        # The local browser registers under its own session DID, not the account
-        # DID, so for tunnel control the owner proof is _is_tunnel_owner (account
-        # DID, or genuine non-proxied loopback while auth is not enforced).
-        if (cmd in self._TUNNEL_CONTROL_COMMANDS and _owner_did_pol
-                and self._is_tunnel_owner(websocket)):
-            _caller_webid_pol = _owner_did_pol
         # Same for the pod bridge: the owner proof is _is_pod_owner_socket.
         if (cmd in self.POD_BRIDGE_OWNER_COMMANDS and _owner_did_pol
                 and self._is_pod_owner_socket(websocket)):
@@ -1789,12 +1773,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_unblock(websocket, data)
             elif cmd == "list_blocks":
                 await self._handle_list_blocks(websocket, data)
-            elif cmd == "start_tunnel":
-                await self._handle_start_tunnel(websocket, data)
-            elif cmd == "stop_tunnel":
-                await self._handle_stop_tunnel(websocket, data)
-            elif cmd == "tunnel_status":
-                await self._handle_tunnel_status(websocket, data)
             elif cmd == "pod_bridge_info":
                 await self._handle_pod_bridge_info(websocket, data)
             elif cmd == "pod_fetch":
@@ -2815,8 +2793,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         from .pop import fingerprint as _fp
         gw_did = _p2d(self.agent.identity_pub_bytes)
         _gw_version = _read_version_txt()
-        # Report what registration enforces (a wildcard bind and a live tunnel
-        # both require auth), not a separate guess at it.
+        # Report what registration enforces (a wildcard bind requires auth),
+        # not a separate guess at it.
         _require_auth_flag = self._auth_enforced()
         data = {
             "proxion_version": "0.1",
@@ -2945,42 +2923,17 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                                         peer_ip if trust_ip is None else trust_ip)
                 or self._has_authenticated_client_ip(peer_ip))
 
-    def _serialize_tunnel(self) -> "asyncio.Lock":
-        """Lock guarding tunnel start/stop transitions.
-
-        Lazily created so a bare ProxionGateway (tests built with __new__) still
-        works even though it skipped __init__."""
-        lock = getattr(self, "_tunnel_lock", None)
-        if lock is None:
-            lock = asyncio.Lock()
-            self._tunnel_lock = lock
-        return lock
-
-    _TUNNEL_CONTROL_COMMANDS = frozenset({"start_tunnel", "stop_tunnel"})
-
-    def _is_tunnel_owner(self, websocket) -> bool:
-        """Whether *websocket* may control or read the public tunnel.
-
-        Opening, closing, or reading the tunnel exposes or reveals the whole
-        gateway's public reach, so it is owner-only. The owner is proven one of
+    def _is_owner_session(self, websocket) -> bool:
+        """Whether *websocket* is the gateway owner. The owner is proven one of
         three ways:
 
         * its registered identity is the gateway's own account DID (the
-          meaningful check whenever auth is enforced, which a live tunnel forces
-          on, so it holds even over the tunnel where cloudflared collapses
-          peer_ip to loopback), or
+          meaningful check whenever auth is enforced), or
         * its registered identity is a recorded owner (_gateway_owner.py) and
           this socket proved it with the auth challenge, or
         * it is a genuine loopback connection while auth is NOT enforced
-          (loopback single-user dev, where the browser registers under its own
-          session DID, not the account DID). A live tunnel forces auth on, so
-          this branch never trusts a remote caller arriving over the tunnel."""
-        # The connection that opened the live tunnel passed this check before
-        # auth was forced on; it stays the owner for its lifetime so it can
-        # still stop the tunnel it started. A new connection gets no such pass.
-        tunnel_ws = getattr(self, "_tunnel_owner_ws", None)
-        if tunnel_ws is not None and websocket is tunnel_ws and self._tunnel_active():
-            return True
+          (loopback single-user desktop, where the browser registers under its
+          own session DID, not the account DID)."""
         return self._owner_by_did_or_local(websocket)
 
     def _is_pod_owner_socket(self, websocket) -> bool:
@@ -2989,7 +2942,7 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         account DID (proven whenever auth is enforced), or, while auth is NOT
         enforced (the desktop app on loopback, where the browser registers under
         its own session DID), a genuine non-proxied loopback connection. A public
-        deployment or a live tunnel never takes the loopback branch."""
+        deployment never takes the loopback branch."""
         if (not self._client_webids.get(websocket, "")
                 or self._session_device_did.get(websocket) in self._revoked_dids):
             return False
@@ -3017,28 +2970,16 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
     def _is_owner_account(self, websocket, identity: str) -> bool:
         """Whether *identity*, registered on *websocket*, is the gateway owner's account.
 
-        A session that passes _is_tunnel_owner is the owner, and its account is
+        A session that passes _is_owner_session is the owner, and its account is
         recorded in the store (_remember_owner). A later session proven (by the
         auth challenge or a delegation cert) to be one of those accounts is the
         owner too, in this run or after a restart: that is how the owner's
-        linked device, reaching the gateway over a tunnel with auth forced on,
-        is told apart from a guest account."""
-        if self._is_tunnel_owner(websocket):
+        linked device is told apart from a guest account."""
+        if self._is_owner_session(websocket):
             if identity:
                 self._remember_owner(identity, "local")
             return True
         return False
-
-    def _tunnel_active(self) -> bool:
-        """Whether the app-managed public tunnel (cloudflared) is live.
-
-        start_tunnel sets ``self._tunnel``; stop_tunnel and a failed start clear it
-        back to None. cloudflared proxies from 127.0.0.1, so while the tunnel is up
-        a remote caller reaches the HTTP server with peer_ip=127.0.0.1 and (with no
-        Origin header) passes _is_trusted_origin — loopback trust is meaningless.
-        The identity recovery/backup endpoints consult this so they do not hand the
-        owner's keys to an anonymous remote caller over the tunnel."""
-        return getattr(self, "_tunnel", None) is not None
 
     # Headers a reverse proxy (Caddy, nginx, cloudflared, ...) adds when it
     # forwards a request. A browser or the desktop webview talking straight to
@@ -3113,18 +3054,13 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
         signal that this gateway is reachable that way, so loopback is not trusted
         as the owner and the sensitive endpoints need the provisioned token.
         Loopback or private-IP public URLs (tests, LAN) and UPnP-mapped URLs (direct
-        exposure, where the peer address is real) do not count. The app tunnel is
-        handled separately by _tunnel_active."""
+        exposure, where the peer address is real) do not count."""
         if os.environ.get("PROXION_UPNP_MAPPED") == "1":
             return False
         cfg = getattr(self, "config", None)
         if cfg is None:
             return False
-        if self._tunnel_active():
-            urls = [getattr(self, "_tunnel_prev_public_url", None),
-                    getattr(cfg, "http_public_url", None)]
-        else:
-            urls = [getattr(cfg, "public_url", None), getattr(cfg, "http_public_url", None)]
+        urls = [getattr(cfg, "public_url", None), getattr(cfg, "http_public_url", None)]
         import ipaddress as _ipa
         from urllib.parse import urlsplit as _us
         for url in urls:
@@ -4574,17 +4510,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
 
         return report
 
-    async def _stop_tunnel_for_exit(self) -> None:
-        """Stop the app-managed cloudflared tunnel, if any, as the gateway exits."""
-        mgr = getattr(self, "_tunnel", None)
-        if mgr is None:
-            return
-        self._tunnel = None
-        try:
-            await asyncio.wait_for(mgr.stop(), 8.0)
-            logger.info("Public tunnel stopped on shutdown")
-        except Exception as exc:
-            logger.warning("Stopping the public tunnel on shutdown failed: %s", exc)
 
     async def run(self):
         """Start the gateway server and poll loop."""
@@ -4804,9 +4729,6 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                     if not task.done():
                         task.cancel()
                 await asyncio.gather(_stop_task, _wait_task, *main_tasks, *closing_tasks, return_exceptions=True)
-                # A cloudflared left running would keep forwarding the internet to
-                # loopback, where the next gateway trusts it as the local owner.
-                await self._stop_tunnel_for_exit()
                 # WAL checkpoint
                 if self._store:
                     try:

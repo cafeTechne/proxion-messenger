@@ -137,7 +137,8 @@ describe('_showNatWarning', () => {
     make()._showNatWarning();
     await flush();
     expect(prepended).toHaveLength(1);
-    expect(prepended[0].innerHTML).toContain('9000');
+    expect(prepended[0].innerHTML).toContain('nat.opt1Title');
+    expect(prepended[0].innerHTML).not.toContain('cloudflared');
   });
   it('builds the banner on the shared warning class, not inline colors', async () => {
     global.fetch = vi.fn(async () => ({ json: async () => ({ public_url_set: false, relay_fallback_active: false }) }));

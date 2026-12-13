@@ -309,6 +309,6 @@ room transfers alike.
   offers travel in the existing protected controls; their post-quantum
   protection follows with the DM handshake work.
 
-Both implementations of X-Wing (browser `pq-kem.js` over the pinned
-`pq.bundle.js`, gateway `pq_kem.py`) reproduce the IETF X-Wing and NIST ML-KEM
+The X-Wing implementation (browser `pq-kem.js` over the pinned `pq.bundle.js`)
+reproduces the IETF X-Wing and NIST ML-KEM
 vectors in `web/test-vectors/pq-kem.json`.

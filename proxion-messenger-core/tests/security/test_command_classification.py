@@ -54,7 +54,7 @@ def test_classification_sets_are_disjoint_and_current():
     "edit_local_message", "send_dm_fanout", "chat_room_create", "join_room",
     "ban_member", "mute_member", "unban_member", "accept_friend_request",
     "send_friend_request", "revoke_device_and_rekey", "set_identity",
-    "start_tunnel", "rehost_room", "sealed_dm", "voice_invite",
+    "rehost_room", "sealed_dm", "voice_invite",
 ])
 def test_state_writing_commands_are_mutating(cmd):
     assert cmd in cv.MUTATING_COMMANDS
@@ -91,7 +91,6 @@ def _codes(ws):
     {"cmd": "edit_local_message", "message_id": "m1", "content": "edited"},
     {"cmd": "join_room", "code": "ABC"},
     {"cmd": "set_identity", "display_name": "x"},
-    {"cmd": "start_tunnel"},
 ])
 async def test_revoked_identity_cannot_mutate(gateway, payload):
     ws = _registered_ws(gateway, "did:key:zRevoked1")
@@ -111,7 +110,6 @@ async def test_safe_mode_blocks_room_create(gateway):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("payload", [
     {"cmd": "get_rooms"},
-    {"cmd": "stop_tunnel"},
     {"cmd": "logout_all_devices"},
 ])
 async def test_revoked_identity_can_still_read_and_tear_down(gateway, payload):

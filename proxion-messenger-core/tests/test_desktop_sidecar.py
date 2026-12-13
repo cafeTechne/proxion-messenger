@@ -266,54 +266,6 @@ def test_without_the_flag_a_closed_stdin_is_ignored(sidecars):
     assert sc.wait_exit(3) is None
 
 
-def test_gateway_exit_stops_the_tunnel(tmp_path):
-    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-    from proxion_messenger_core.persist import AgentState
-    from proxion_messenger_core.readstate import ReadState
-
-    class FakeTunnel:
-        stopped = False
-
-        async def stop(self):
-            FakeTunnel.stopped = True
-
-    gw = ProxionGateway(agent=AgentState.generate(), dm_clients={}, room_memberships={},
-                        config=GatewayConfig(host="127.0.0.1", port=_free_port(),
-                                             db_path=str(tmp_path / "gw.db")),
-                        read_state=ReadState())
-    gw._tunnel = FakeTunnel()
-    _run(gw._stop_tunnel_for_exit())
-    assert FakeTunnel.stopped and gw._tunnel is None
-    src = (SRC / "proxion_messenger_core" / "gateway.py").read_text(encoding="utf-8")
-    run_body = src[src.index("    async def run(self):"):]
-    assert "await self._stop_tunnel_for_exit()" in run_body
-
-
-def test_tunnel_backstop_kills_cloudflared_at_exit():
-    from proxion_messenger_core.tunnel import TunnelManager
-
-    async def spawn(path, port):
-        return await asyncio.create_subprocess_exec(
-            sys.executable, "-c",
-            "import sys,time; print('https://fake-x.trycloudflare.com', flush=True); time.sleep(120)",
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-
-    async def scenario():
-        mgr = TunnelManager(cloudflared_path="cloudflared", spawn=spawn)
-        try:
-            st = await mgr.start(8080, timeout=20)
-            assert st["state"] == "running", st
-            assert mgr._atexit_registered
-            proc = mgr._proc
-            mgr._kill_at_exit()          # what atexit runs if stop() was skipped
-            await asyncio.wait_for(proc.wait(), 10)
-            assert proc.returncode is not None
-        finally:
-            await mgr.stop()
-
-    _run(scenario())
-
-
 def test_desktop_shell_stops_the_gateway_on_every_exit_path():
     src = MAIN_RS.read_text(encoding="utf-8")
     body = src[:src.index("#[cfg(test)]")]

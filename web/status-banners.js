@@ -188,10 +188,7 @@ export function createStatusBanners({ getScope = () => '' } = {}) {
                       <div class="banner-details__body">
                         <strong>${t('nat.opt1Title')}</strong> ${t('nat.opt1Note')}<br>
                         ${t('nat.opt1Body', { port: code(port), ip: code(localIp), env: code(envLine) })}
-                        &nbsp;<a href="https://portforward.com" target="_blank" rel="noopener" class="link-inherit">portforward.com</a> ${t('nat.opt1Guides')}<br><br>
-                        <strong>${t('nat.opt2Title')}</strong> ${t('nat.opt2Note')}<br>
-                        ${t('nat.opt2Run')} ${code('cloudflared tunnel --url http://localhost:' + port)}<br>
-                        ${t('nat.opt2Copy', { url: code('https://xxxx.trycloudflare.com'), env: code('PROXION_PUBLIC_URL') })}
+                        &nbsp;<a href="https://portforward.com" target="_blank" rel="noopener" class="link-inherit">portforward.com</a> ${t('nat.opt1Guides')}
                       </div>
                     </details>`;
             } else {

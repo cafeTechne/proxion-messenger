@@ -387,7 +387,7 @@ fn is_autostart_launch(state: State<IsAutostartLaunch>) -> bool {
 // ── Quit (clean shutdown) ─────────────────────────────────────────────────────
 
 /// Ask the gateway to shut down and wait for it, killing it only if it does not
-/// exit in time. A clean exit stops its cloudflared tunnel and flushes the
+/// exit in time. A clean exit flushes the
 /// database; a bare kill skipped both, and on macOS/Linux it hit only the
 /// onefile launcher and orphaned the real gateway process behind it.
 /// If this app dies without calling it, the gateway sees EOF on its stdin and

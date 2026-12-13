@@ -1,7 +1,7 @@
 """Process lifecycle helpers for running the gateway as the desktop app's sidecar.
 
 The desktop shell owns the gateway process. It must be able to stop it cleanly
-(so cloudflared and the database are shut down properly) and the gateway must
+(so the database is closed properly) and the gateway must
 not outlive the shell. The shell keeps the write end of the gateway's stdin
 open: a ``shutdown`` line, or end-of-file when the shell exits for any reason
 (quit, relaunch, update, crash), asks the gateway to stop. Bind failures are

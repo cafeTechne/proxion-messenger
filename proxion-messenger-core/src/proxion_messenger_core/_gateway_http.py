@@ -264,18 +264,11 @@ class HttpEndpointsMixin:
 
         These endpoints export or replace the owner's Ed25519 identity and X25519
         store keys. Their fallback gate is loopback/trusted-origin, which is
-        meaningless while the public tunnel is live: cloudflared proxies from
-        127.0.0.1, so a remote attacker presents peer_ip=127.0.0.1 and can forge the
-        Origin header. When the tunnel is live, refuse unless a provisioned token
-        (PROXION_ADMIN_API_TOKEN or PROXION_API_TOKEN) is presented. Genuine local
-        single-user desktop (no tunnel) is unaffected and keeps its loopback path.
-
-        The same holds behind a reverse proxy (Caddy, nginx): a request carrying
+        meaningless behind a reverse proxy (Caddy, nginx): a request carrying
         proxy headers or a non-local Host is remote, and once a public hostname
         is configured (PROXION_PUBLIC_URL / PROXION_HTTP_PUBLIC_URL) a proxy may
         hide both, so the token is required for every caller."""
-        if (not self._tunnel_active()
-                and not self._http_request_is_proxied(headers_raw)
+        if (not self._http_request_is_proxied(headers_raw)
                 and not self._public_deployment()):
             return True
         return self._recovery_token_ok(headers_raw)
@@ -2405,7 +2398,7 @@ class HttpEndpointsMixin:
                     # check above no longer proves a local caller — require a token
                     # for the full data export while the tunnel is up.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     if not self._store:
@@ -2504,7 +2497,7 @@ class HttpEndpointsMixin:
                     # check above no longer proves a local caller — require a token
                     # for the signed telemetry export while the tunnel is up.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     if not self._store:
@@ -2581,7 +2574,7 @@ class HttpEndpointsMixin:
                     # collapses peer_ip to loopback), so require the provisioned token
                     # then. Genuine local desktop (no tunnel) is unaffected.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     body = b""
@@ -2658,7 +2651,7 @@ class HttpEndpointsMixin:
                     # always 127.0.0.1 over the tunnel), and this writes a DURABLE pod
                     # revocation tombstone. Require the token when the tunnel is live.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     body = b""
@@ -2716,7 +2709,7 @@ class HttpEndpointsMixin:
                     # attacker-controlled, so refuse the identity export to an
                     # anonymous remote caller unless a provisioned token is present.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     # Admin token check (Round 6)
@@ -2851,7 +2844,7 @@ class HttpEndpointsMixin:
                     # attacker-controlled, so refuse the identity replace to an
                     # anonymous remote caller unless a provisioned token is present.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     # Admin token check (Round 6)
@@ -3062,7 +3055,7 @@ class HttpEndpointsMixin:
                     # attacker-controlled, so refuse the data import to an anonymous
                     # remote caller unless a provisioned token is present.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     # Admin token check (Round 6)
@@ -3372,7 +3365,7 @@ class HttpEndpointsMixin:
                     # disconnect_pod path; this HTTP fallback stays local-only when a
                     # tunnel is live.
                     if not self._recovery_endpoint_allowed(headers_raw):
-                        await _write_json(writer, 403, {"error": "recovery_forbidden_over_tunnel"})
+                        await _write_json(writer, 403, {"error": "recovery_forbidden_remote"})
                         await writer.drain()
                         return
                     self._pod_url = None
@@ -3657,15 +3650,11 @@ class HttpEndpointsMixin:
                 is_index = (fname == "index.html")
                 if is_index:
                     _index_inject = inject
-                    # Only hand the x-api-token meta to a genuine local client. A live
-                    # tunnel collapses peer_ip to loopback (cloudflared proxies from
-                    # 127.0.0.1) and lets a remote caller forge the Origin header, so
-                    # while the tunnel is up the token is never injected. With no tunnel
-                    # it is injected only for a trusted (loopback/desktop) origin, which
-                    # keeps in-app recovery working locally while withholding the token
-                    # from any LAN visitor when bound to 0.0.0.0.
-                    if (_token_meta and not self._tunnel_active()
-                            and not self._public_deployment()
+                    # Only hand the x-api-token meta to a genuine local client: a
+                    # trusted (loopback/desktop) origin on a non-public deployment,
+                    # which keeps in-app recovery working locally while withholding
+                    # the token from any LAN visitor when bound to 0.0.0.0.
+                    if (_token_meta and not self._public_deployment()
                             and self._is_trusted_origin(origin_header, http_port, _trust_peer)):
                         _index_inject = inject + _token_meta
                     body = body.replace(b"</head>", _index_inject + b"</head>", 1)

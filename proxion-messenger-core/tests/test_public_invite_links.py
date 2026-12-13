@@ -1,6 +1,6 @@
 """Invite links, room links and the Proxion address use the gateway's public
-URL once a tunnel or UPnP mapping is up, not the loopback host:port the
-desktop app binds. A room created before the tunnel hands out the live URL
+URL once a public URL or UPnP mapping is up, not the loopback host:port the
+desktop app binds. A room created before the public URL hands out the live URL
 too. A browser-build room invite pasted into the gateway gets a clear error
 instead of a lookup that can never succeed.
 """
@@ -14,7 +14,7 @@ import websockets
 
 from gwharness import free_port, register, start_gateway
 
-TUNNEL = "https://abc.trycloudflare.com"
+PUBLIC = "https://chat.example.org"
 WEB_LINK = ("https://example.github.io/proxion-messenger/app/?join=room-abc~"
             "https%3A%2F%2Falice.example%2Fprofile%2Fcard%23me&mode=web")
 WEB_TOKEN = "room-abc~https%3A%2F%2Falice.example%2Fprofile%2Fcard%23me"
@@ -40,7 +40,7 @@ async def _recv_type(conn, want, timeout=5.0):
 
 
 @pytest.mark.asyncio
-async def test_links_follow_the_tunnel_url(tmp_path):
+async def test_links_follow_the_public_url(tmp_path):
     gw, ws_port, http_port = _gateway(tmp_path)
     local = f"http://127.0.0.1:{http_port}"
     async with websockets.connect(f"ws://127.0.0.1:{ws_port}") as c:
@@ -49,26 +49,26 @@ async def test_links_follow_the_tunnel_url(tmp_path):
         before = await _recv_type(c, "room_created")
         assert before["invite_url"].startswith(local + "/?join=")
 
-        gw.config.public_url = TUNNEL   # what a successful start_tunnel sets
+        gw.config.public_url = PUBLIC
         await c.send(json.dumps({"cmd": "chat_room_create", "name": "after"}))
         after = await _recv_type(c, "room_created")
-        assert after["invite_url"] == f"{TUNNEL}/?join={after['code']}"
+        assert after["invite_url"] == f"{PUBLIC}/?join={after['code']}"
 
         await c.send(json.dumps({"cmd": "get_my_address"}))
         addr = await _recv_type(c, "my_address")
-        assert addr["gateway_http_url"] == TUNNEL
-        assert addr["proxion_address"].endswith("@" + TUNNEL)
-        assert addr["invite_link"].startswith(TUNNEL + "/invite?from=")
+        assert addr["gateway_http_url"] == PUBLIC
+        assert addr["proxion_address"].endswith("@" + PUBLIC)
+        assert addr["invite_link"].startswith(PUBLIC + "/invite?from=")
         if addr["short_invite_url"]:
-            assert addr["short_invite_url"].startswith(TUNNEL + "/i/")
+            assert addr["short_invite_url"].startswith(PUBLIC + "/i/")
 
-        # The room minted before the tunnel is served with the live URL.
+        # The room minted before the public URL is served with the live URL.
         await c.send(json.dumps({"cmd": "get_rooms"}))
         rooms = (await _recv_type(c, "rooms"))["rooms"]
         old = next(r for r in rooms if r["id"] == before["room_id"])
-        assert old["invite_url"] == f"{TUNNEL}/?join={before['code']}"
+        assert old["invite_url"] == f"{PUBLIC}/?join={before['code']}"
 
-        # A link minted on loopback before the tunnel still joins this gateway.
+        # A link minted on loopback before the public URL still joins this gateway.
         await c.send(json.dumps({"cmd": "join_remote_room", "url": before["invite_url"]}))
         joined = await _recv_type(c, "room_joined")
         assert joined.get("room_id") == before["room_id"], joined

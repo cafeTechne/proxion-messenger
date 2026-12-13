@@ -218,9 +218,7 @@ class AuthHandlerMixin:
                 gateway_url = ""
 
         _env_auth = os.environ.get("PROXION_REQUIRE_AUTH", "")
-        if getattr(self, "_force_auth", False):
-            require_auth = True   # R97: a live public tunnel forces auth on
-        elif _env_auth == "1":
+        if getattr(self, "_force_auth", False) or _env_auth == "1":
             require_auth = True
         elif _env_auth == "0":
             require_auth = False  # explicitly disabled
@@ -585,13 +583,13 @@ class AuthHandlerMixin:
                 # DID rotation recovery: the operator's browser identity changed (e.g.
                 # after an IDB wipe), so it has no SQLite membership while its previous
                 # identity still holds the rooms. Adopt that identity's rooms.
-                # Only the gateway's owner may do this: over the tunnel cloudflared
-                # makes every caller look like loopback, so a loopback check alone
-                # let any fresh identity join every room on the gateway.
+                # Only the gateway's owner may do this: behind a proxy every caller
+                # looks like loopback, so a loopback check alone would let any fresh
+                # identity join every room on the gateway.
                 if not restored_rooms and self._local_rooms:
                     _ip = (self._session_meta.get(websocket) or {}).get("ip_addr", "")
                     _prev = ""
-                    if _ip in ("127.0.0.1", "::1", "localhost") and self._is_tunnel_owner(websocket):
+                    if _ip in ("127.0.0.1", "::1", "localhost") and self._is_owner_session(websocket):
                         _prev = self._rotated_from_identity(identity)
                     if _prev:
                         _adopt = [

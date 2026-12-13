@@ -77,7 +77,6 @@ names the file to check when in doubt.
 | `PROXION_ALLOW_UNVERIFIED_KEY_ROLLOVER` | unset | Accept a relay signed by a key previously marked untrusted | `relay.py` |
 | `PROXION_RELAY_NODE` | unset | Store sealed blobs for other gateways (mailbox relay) | `_gateway_mailbox.py` |
 | `PROXION_RELAY_FALLBACK_URL` | unset | Relay node to use when a peer is unreachable. No relay is used unless this is set | `_gateway_mailbox.py` |
-| `PROXION_ENABLE_DID_WEB` | unset | Publish and resolve `did:web` | `did_web.py` |
 | `PROXION_ENABLE_ACCESS_GRANTS` | `0` | Solid access grants for third-party pod access | `_gateway_misc.py` |
 | `PROXION_ACCESS_GRANTS_ISSUER_ALLOWLIST`, `PROXION_ACCESS_GRANTS_SCOPE_ALLOWLIST` | unset | Comma-separated allowlists for access grants | `_gateway_misc.py` |
 
@@ -143,5 +142,4 @@ See [solid_sdk_migration_matrix.md](solid_sdk_migration_matrix.md).
 
 | Variable | Meaning |
 |---|---|
-| `PROXION_CLOUDFLARED_VERSION`, `PROXION_CLOUDFLARED_SHA256` | Bundle a verified cloudflared into a local sidecar build ([RELEASE.md](RELEASE.md)) |
 | `SOURCE_DATE_EPOCH` | Fixed timestamp for reproducible builds ([VERIFYING.md](VERIFYING.md)) |

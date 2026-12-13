@@ -177,7 +177,6 @@ def _bare_gw(public_url=None, host="127.0.0.1"):
     gw = ProxionGateway.__new__(ProxionGateway)
     gw.config = GatewayConfig(host=host, port=1, http_port=2, public_url=public_url,
                               http_public_url=None)
-    gw._tunnel = None
     return gw
 
 
@@ -194,7 +193,7 @@ def test_public_deployment_classification(monkeypatch):
 
 # ── WebSocket side: a proxied socket is never the loopback owner ──────────────
 
-def test_ws_proxied_socket_is_not_tunnel_owner(monkeypatch):
+def test_ws_proxied_socket_is_not_owner_session(monkeypatch):
     monkeypatch.setenv("PROXION_REQUIRE_AUTH", "0")
     gw = _bare_gw()
     gw._client_webids = {}
@@ -211,8 +210,8 @@ def test_ws_proxied_socket_is_not_tunnel_owner(monkeypatch):
 
     local = _ws({"host": "127.0.0.1:7474"})
     proxied = _ws({"host": "chat.example.com", "x-forwarded-for": "203.0.113.9"})
-    assert gw._is_tunnel_owner(local)
-    assert not gw._is_tunnel_owner(proxied)
+    assert gw._is_owner_session(local)
+    assert not gw._is_owner_session(proxied)
 
 
 def test_async_header_adapter_is_not_called_by_synchronous_handshake_check():
@@ -222,12 +221,3 @@ def test_async_header_adapter_is_not_called_by_synchronous_handshake_check():
     assert _bare_gw()._ws_is_proxied(ws) is True
     getter.assert_not_called()
 
-
-@pytest.mark.asyncio
-async def test_message_edits_refused_over_tunnel_without_token(tmp_path):
-    # Even a request that looks fully local is refused while the tunnel is live.
-    gw, http_port = _start_gateway(tmp_path)
-    gw._tunnel = types.SimpleNamespace(status=lambda: {"state": "running"})
-    resp = await _http(http_port,
-                       b"GET /message-edits?message_id=m1 HTTP/1.0\r\nHost: 127.0.0.1\r\n\r\n")
-    assert b"403" in _status(resp), resp[:300]

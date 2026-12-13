@@ -48,9 +48,7 @@ Not covered by this encryption layer:
 - Gateway-to-gateway transport sealing (`sealed_relay.py`), described in
   [section 8.3](#83-cross-gateway-relay) only as it affects what a gateway sees.
 
-The Python core also contains an X3DH plus Double Ratchet module
-(`proxion_messenger_core/e2e_session.py`) and gateway handlers for prekey bundles and
-`e2e_v` 2 and 3 messages (`_gateway_dm.py` `_handle_upload_prekeys`,
+The gateway still has handlers for prekey bundles and `e2e_v` 2 and 3 messages (`_gateway_dm.py` `_handle_upload_prekeys`,
 `_handle_get_prekey_bundle`, `_handle_sealed_dm`, `_handle_save_session_state`). The
 web client does not call any of them, so they are not part of the protocol described
 here.
@@ -411,7 +409,7 @@ Each message key encrypts exactly one message on a normal send.
 
 ### 6.8 Post-quantum hybrid
 
-X-Wing (ML-KEM-768 with X25519, `pq-kem.js`, `pq_kem.py`) is mixed into the
+X-Wing (ML-KEM-768 with X25519, `pq-kem.js`) is mixed into the
 root-key steps, so recorded traffic stays confidential against a future quantum
 attacker as long as either primitive holds.
 
