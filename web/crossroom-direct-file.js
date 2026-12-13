@@ -14,6 +14,7 @@ export function createCrossRoomDirectFiles({
     crossRooms,
     streamBridge = null,
     getSigner,
+    getDisplayName = () => '',
     isBlocked = () => false,
     commitInlineFile,
     onChange = () => {},
@@ -49,8 +50,18 @@ export function createCrossRoomDirectFiles({
         },
         readRoster: room => voiceIo.readRoster(room),
         fetchPeerSigner: (root, opts) => crossMode.bridge.io.podFetchPeerSigner(root, opts),
-        writeChatMessage: (containerUrl, content, ownerWebId) =>
-            crossRooms.io.podWriteChatMessageAtResult(containerUrl, content, null, ownerWebId),
+        // Writes the offer as a Long Chat message, then reads it back: the offer
+        // stands only once the room holds it, signed by this device, unchanged.
+        writeChatMessage: async (containerUrl, content, ownerWebId, roomId) => {
+            const messageId = uuid ? uuid() : crypto.randomUUID(), timestamp = new Date(now()).toISOString();
+            const webId = crossMode.state().webid;
+            const saved = await crossRooms.io.podWriteChatMessageAtResult(containerUrl, messageId,
+                { content, timestamp, from_webid: webId, from_display_name: getDisplayName() || '' });
+            const day = await crossRooms.io.podReadChatDayAt(containerUrl, timestamp, roomId || '', ownerWebId).catch(() => []);
+            const message = day.find(candidate => candidate.message_id === messageId);
+            if (!saved?.ok && !message) return { ok: false };
+            return { ok: Boolean(message?.sender_verified && message.from_webid === webId && message.content === content), message };
+        },
         sendDrop: (peerRoot, signedEnvelope) => crossMode.bridge.io.podDropSignal(peerRoot, signedEnvelope),
         isBlocked,
         now,

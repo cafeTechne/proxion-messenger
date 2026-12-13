@@ -205,14 +205,20 @@ describe('crossroom-direct-file: desktop cross-room <-> browser Solid room strea
             crossRooms: {
                 room: id => id === roomId ? { roomId, owner: alice.webId, container } : null,
                 io: {
-                    podWriteChatMessageAtResult: async (_containerUrl, content) => {
+                    podWriteChatMessageAtResult: async (containerUrl, messageId, msg) => {
+                        expect(containerUrl).toBe(container);
+                        expect(msg.from_webid).toBe(alice.webId);
                         chatMessages.push({
-                            message_id: `m-${chatMessages.length + 1}`,
-                            from_webid: alice.webId,
-                            content,
+                            message_id: messageId,
+                            from_webid: msg.from_webid,
+                            content: msg.content,
                             sender_verified: true,
                         });
                         return { ok: true };
+                    },
+                    podReadChatDayAt: async (containerUrl, _date, threadId, owner) => {
+                        expect([containerUrl, threadId, owner]).toEqual([container, roomId, alice.webId]);
+                        return chatMessages;
                     },
                 },
             },

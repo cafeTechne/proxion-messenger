@@ -1774,6 +1774,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
                 rooms = createCrossRoomDirectFiles({
                     crossMode, crossRooms, streamBridge: bridge,
                     getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
+                    getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
                     isBlocked: w => blocks.isBlocked(w),
                     commitInlineFile: _commitDesktopRoomInline,
                     onChange: () => _desktopDirect?.roomPanel?.refresh(),

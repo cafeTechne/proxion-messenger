@@ -542,6 +542,17 @@ try {
     if (!done || state.committed?.size !== offered.size || !state.committed?.updated) throw Error('desktop room download did not complete: ' + JSON.stringify(state));
     if (!state.status?.quantumSafe) throw Error('desktop room download was not sealed: ' + JSON.stringify(state.status));
     ok('with the opt-in on, Alice\'s desktop downloads a browser member\'s room file device to device, sealed, into the room message');
+    // The other direction: Alice's desktop offers a file in Bob's room.
+    const desktopOffer = await pageA.evaluate(async (roomId) => {
+      const blob = new Blob(['desktop offered bytes '.repeat(30)], { type: 'text/plain' });
+      const res = await window.proxionDesktopRoomDirect.controller.offerFile(roomId, blob, { name: 'from-desktop.txt', mime: 'text/plain' });
+      return res?.ok ? { transferId: res.transferId } : { error: res?.reason || 'failed' };
+    }, roomB);
+    if (!desktopOffer.transferId) throw Error('Alice\'s desktop could not offer a room file: ' + desktopOffer.error);
+    const seen = await drainUntil(pageB, () => window.proxionWebRooms?.refresh(document.querySelector('#room-list li.active')?.id?.slice(4)),
+      (id) => !!window.proxionRoomDirectFiles?.controller.getOffer(id), desktopOffer.transferId, 30);
+    if (!seen) throw Error('Bob never saw the desktop room offer');
+    ok('Alice\'s desktop offers a room file that a browser member sees');
     await pageA.evaluate(() => { const t = document.getElementById('settings-desktop-direct-toggle'); t.checked = false; t.dispatchEvent(new Event('change')); });
   }
 
