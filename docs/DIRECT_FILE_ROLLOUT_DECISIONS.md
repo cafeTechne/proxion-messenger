@@ -198,3 +198,13 @@ signatures.
 
 Not yet covered: room control signatures, device delegation certificates, read
 receipts, and gateway-relayed DMs still use Ed25519 only.
+
+## CNSA 2.0 parameter sets, December 14, 2026
+
+The X-Wing and ML-DSA-65 entries above are superseded. Every post-quantum key
+agreement now uses MLKEM1024-P384 (draft-irtf-cfrg-concrete-hybrid-kems) and
+every post-quantum signature uses ML-DSA-87, so the browser bundle no longer
+ships X-Wing, ML-KEM-768 or ML-DSA-65. The wire names `xwing_pub` and
+`device_xwing` are kept and carry MLKEM1024-P384 keys. The known-answer vectors
+in `web/test-vectors/` now cover ML-KEM-1024 and ML-DSA-87 from the same NIST
+ACVP files; see `docs/CRYPTO_INVENTORY.md` for current sizes.
