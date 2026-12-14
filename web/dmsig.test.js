@@ -322,4 +322,21 @@ describe('hybrid ML-DSA envelope signatures', () => {
         const noPq = await signDm(env, kp.privateKey, 'did:key:z6Mktest');
         expect(noPq.pq_sig).toBeUndefined();
     });
+
+    it('adds and verifies ML-DSA-87 signatures on room keyrings', async () => {
+        const { signRoomKeys, signRoomKeysPq, verifyRoomKeys, ROOM_KEYS_PQ_CONTEXT } = await import('./dmsig.js');
+        const { mldsa87KeyPair, mldsa87Sign } = await import('./pq-sign.js');
+        const { ed25519PubToDid } = await import('./callsec.js');
+        const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
+        const did = ed25519PubToDid(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
+        const { publicKey, secretKey } = mldsa87KeyPair();
+        const b64u = bytes => Buffer.from(bytes).toString('base64url');
+        const rec = { v: 1, room: 'r1', owner: did, epoch: 0, history: 'from_join', wraps: {} };
+        const proof = await signRoomKeys(rec, kp.privateKey, did);
+        const pq_sig = await signRoomKeysPq(rec, bytes => b64u(mldsa87Sign(secretKey, bytes, ROOM_KEYS_PQ_CONTEXT)));
+        const signed = { ...rec, proof, pq_pub: b64u(publicKey), pq_sig };
+        expect(await verifyRoomKeys(signed, { requirePq: true })).toBe(did);
+        expect(await verifyRoomKeys({ ...signed, pq_sig: 'A' + pq_sig.slice(1) })).toBeNull();
+        expect(await verifyRoomKeys({ ...signed, epoch: 1 })).toBeNull();
+    });
 });

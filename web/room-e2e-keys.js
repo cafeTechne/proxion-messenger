@@ -12,7 +12,7 @@
 // or unverifiable key file makes sending fail instead of falling back to plain text.
 import { createRoomEpochKey, wrapRoomKey, encryptRoomMessage, decryptRoomMessage, parseRoomE2eContent,
     epochsForNewMember, roomE2eSettings, ROOM_E2E_VERSION } from './room-e2e.js';
-import { signRoomKeys, verifyRoomKeys } from './dmsig.js';
+import { signRoomKeys, signRoomKeysPq, verifyRoomKeys, ROOM_KEYS_PQ_CONTEXT } from './dmsig.js';
 
 const MAX_KEY_FILE = 512 * 1024, MAX_MEMBERS = 200;   // the gateway pod bridge allows 512 KiB
 export const ROOM_KEY_ROTATE_MS = 7 * 24 * 3600 * 1000;
@@ -26,7 +26,7 @@ async function fingerprint(pub) {
     return [...digest.slice(0, 24)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner, peerPodRoot,
+export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = null, fetchPeerSigner, peerPodRoot,
     peerXwing, myXwingPub, openWrap, storage = globalThis.localStorage, now = () => Date.now() }) {
     const keys = new Map(), writes = new Map();
     let _sealer = null, _sealRequired = false;
@@ -81,6 +81,11 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner,
         if (!signer?.privKey || !signer.signerDid) return fail('no_signer');
         const signed = { ...record, proof: await signRoomKeys(record, signer.privKey, signer.signerDid) };
         if (!signed.proof) return fail('no_signer');
+        const pq = typeof getPqSigner === 'function' ? await getPqSigner() : null;
+        if (pq?.pub && typeof pq.sign === 'function') {
+            const pq_sig = await signRoomKeysPq(record, bytes => pq.sign(bytes, ROOM_KEYS_PQ_CONTEXT));
+            if (pq_sig) { signed.pq_pub = pq.pub; signed.pq_sig = pq_sig; }
+        }
         const body = JSON.stringify(signed);
         if (new TextEncoder().encode(body).length > MAX_KEY_FILE) return fail('too_many_members');
         let response;

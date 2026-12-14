@@ -119,3 +119,18 @@ def test_reject_timestamp_coercion(account, device, field, representation):
     else:
         cert[field] = True
     assert verify_device_cert(cert, now=1700000001) is None
+
+
+def test_device_cert_verifies_hybrid_mldsa87_when_present():
+    from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PrivateKey
+    from proxion_messenger_core.device_cert import _canonical
+    priv = Ed25519PrivateKey.generate()
+    dev = Ed25519PrivateKey.generate()
+    pq_priv = MLDSA87PrivateKey.generate()
+    cert = issue_device_cert(priv, _did(dev), now=1700000000)
+    canon = _canonical(cert["account_did"], cert["device_did"], cert["issued_at"], cert["expires_at"])
+    cert["pq_pub"] = base64.urlsafe_b64encode(pq_priv.public_key().public_bytes_raw()).rstrip(b"=").decode()
+    cert["pq_sig"] = base64.urlsafe_b64encode(pq_priv.sign(canon, b"proxion-device-cert-v1")).rstrip(b"=").decode()
+    assert verify_device_cert(cert, now=1700000001) == cert["account_did"]
+    assert verify_device_cert({**cert, "pq_sig": "A" + cert["pq_sig"][1:]}, now=1700000001) is None
+    assert verify_device_cert({**cert, "pq_pub": None}, now=1700000001) is None

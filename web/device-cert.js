@@ -12,6 +12,8 @@
 //     2-byte big-endian length + utf8(part)
 //   joined by a single 0x7C ("|") byte between the length-prefixed chunks.
 
+import { mldsa87Verify } from './pq-sign.js';
+
 const _ENC = new TextEncoder();
 const MAX_TTL_DAYS = 400;
 const _B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -80,6 +82,14 @@ function _b64dec(s) {
 // `accountPrivKey` is a WebCrypto Ed25519 private CryptoKey (the primary's
 // identity key); `accountDid` is its did:key (must correspond, or it won't
 // verify). Returns a plain object ready to JSON-serialize.
+function _b64uDec(s) {
+    let b = s.replace(/-/g, '+').replace(/_/g, '/');
+    while (b.length % 4) b += '=';
+    return _b64dec(b);
+}
+
+export const DEVICE_CERT_PQ_CONTEXT = 'proxion-device-cert-v1';
+
 export async function issueDeviceCert(accountPrivKey, accountDid, deviceDid, opts = {}) {
     const ttlDays = opts.ttlDays ?? 365;
     if (ttlDays <= 0 || ttlDays > MAX_TTL_DAYS) throw new Error(`ttlDays must be 1..${MAX_TTL_DAYS}`);
@@ -88,7 +98,7 @@ export async function issueDeviceCert(accountPrivKey, accountDid, deviceDid, opt
     const expires = issued + ttlDays * 86400;
     const canon = _canonical(accountDid, deviceDid, issued, expires);
     const sig = new Uint8Array(await crypto.subtle.sign("Ed25519", accountPrivKey, canon));
-    return {
+    const cert = {
         "@type": "ProxionDeviceCert",
         version: 1,
         account_did: accountDid,
@@ -97,6 +107,14 @@ export async function issueDeviceCert(accountPrivKey, accountDid, deviceDid, opt
         expires_at: expires,
         signature: _b64std(sig),
     };
+    if (typeof opts.pqSign === 'function' && typeof opts.pqPub === 'string' && opts.pqPub) {
+        const pqSig = await opts.pqSign(canon, DEVICE_CERT_PQ_CONTEXT);
+        if (typeof pqSig === 'string' && pqSig) {
+            cert.pq_pub = opts.pqPub;
+            cert.pq_sig = pqSig;
+        }
+    }
+    return cert;
 }
 
 // Verify a certificate. Returns the authorized account_did on success, else null.
@@ -120,9 +138,16 @@ export async function verifyDeviceCert(cert, opts = {}) {
         if (expires - issued > MAX_TTL_DAYS * 86400) return null;
         const pub = await crypto.subtle.importKey(
             "raw", _didToPubBytes(accountDid), { name: "Ed25519" }, false, ["verify"]);
+        const canon = _canonical(accountDid, deviceDid, issued, expires);
         const ok = await crypto.subtle.verify(
-            "Ed25519", pub, _b64dec(signature), _canonical(accountDid, deviceDid, issued, expires));
-        return ok ? accountDid : null;
+            "Ed25519", pub, _b64dec(signature), canon);
+        if (!ok) return null;
+        if (cert.pq_sig !== undefined || opts.requirePq) {
+            const pubB64u = opts.expectedPqPub || cert.pq_pub;
+            if (typeof cert.pq_sig !== "string" || typeof pubB64u !== "string") return null;
+            if (!mldsa87Verify(_b64uDec(pubB64u), canon, _b64uDec(cert.pq_sig), DEVICE_CERT_PQ_CONTEXT)) return null;
+        }
+        return accountDid;
     } catch {
         return null;
     }

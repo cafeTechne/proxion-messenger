@@ -3,7 +3,7 @@
 import { t } from './i18n.js';
 import { issueDeviceCert, verifyDeviceCert } from './device-cert.js';
 
-export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, getGatewayUrl,
+export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, getPqSigner = null, getGatewayUrl,
     showToast, refreshDevices, getScope = () => '' }) {
     const state = { active: null };
     let serial = 0, reloadTimer = null;
@@ -97,7 +97,8 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
         const valid = () => current(ctx) && ctx.deviceDid === device && ctx.code === code;
         ctx.busy = true;
         try {
-            const cert = await issueDeviceCert(priv,ctx.actor,device);
+            const pq = typeof getPqSigner === 'function' ? getPqSigner() : null;
+            const cert = await issueDeviceCert(priv, ctx.actor, device, pq?.pub && pq?.sign ? { pqPub: pq.pub, pqSign: pq.sign } : {});
             if (!valid()) return false;
             if (!send(ctx,'pair_approve',{pairing_code:code,delegation_cert:cert,request_id:ctx.requestId})) { fail(); return false; }
             ctx.phase = 'approving'; text('device-link-status',t('pairing.approving')); display('device-link-approve-row','none');

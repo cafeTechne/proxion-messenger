@@ -67,7 +67,8 @@ def issue_device_cert(
     account_did = pub_key_to_did(account_pub)
     issued = int(now if now is not None else time.time())
     expires = issued + ttl_days * 86400
-    sig = account_priv.sign(_canonical(account_did, device_did, issued, expires))
+    canon = _canonical(account_did, device_did, issued, expires)
+    sig = account_priv.sign(canon)
     return {
         "@type": "ProxionDeviceCert",
         "version": 1,
@@ -119,11 +120,20 @@ def verify_device_cert(
             return None
         if expires_at - issued_at > MAX_TTL_DAYS * 86400:
             return None
+        canon = _canonical(account_did, device_did, issued_at, expires_at)
         pub = Ed25519PublicKey.from_public_bytes(did_to_pub_key(account_did))
-        pub.verify(
-            base64.b64decode(sig_b64),
-            _canonical(account_did, device_did, issued_at, expires_at),
-        )
+        pub.verify(base64.b64decode(sig_b64), canon)
+        if "pq_sig" in cert:
+            pq_sig = cert.get("pq_sig")
+            pq_pub = cert.get("pq_pub")
+            if not isinstance(pq_sig, str) or not isinstance(pq_pub, str):
+                return None
+            from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PublicKey
+            def _b64u(s: str) -> bytes:
+                return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
+            MLDSA87PublicKey.from_public_bytes(_b64u(pq_pub)).verify(
+                _b64u(pq_sig), canon, b"proxion-device-cert-v1",
+            )
         return account_did
     except Exception:
         # Any failure (InvalidSignature, malformed base64/DID, bad shape) → reject.

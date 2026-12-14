@@ -333,10 +333,12 @@ export async function verifyFriendIntent(snapshot) {
 // Room voice control records have their own domain. Sort object keys at every
 // level so serialization order cannot change the signed meaning. The proof is
 // excluded only at the outermost level; nested signal fields are all covered.
+import { mldsa87Verify } from './pq-sign.js';
+
 function _orderedJson(record) {
     const ordered = value => Array.isArray(value) ? value.map(ordered)
         : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])])) : value;
-    const { proof: _proof, ...payload } = record;
+    const { proof: _proof, pq_sig: _pqSig, pq_pub: _pqPub, ...payload } = record;
     return JSON.stringify(ordered(payload));
 }
 function roomVoiceBytes(record) {
@@ -394,10 +396,23 @@ export async function verifyLongChatCancelProof(c, proof) {
 function roomKeysBytes(record) {
     return _canonical(['domain', 'payload'], { domain: 'proxion-room-keys-v1', payload: _orderedJson(record) });
 }
+export const ROOM_KEYS_PQ_CONTEXT = 'proxion-room-keys-v1';
 export const signRoomKeys = (record, key, did) => _signProof(roomKeysBytes(record), key, did);
-export async function verifyRoomKeys(record) {
-    try { return await _verifyProof(roomKeysBytes(record), record?.proof); }
-    catch { return null; }
+export async function signRoomKeysPq(record, pqSign) {
+    return typeof pqSign === 'function' ? await pqSign(roomKeysBytes(record)) : null;
+}
+export async function verifyRoomKeys(record, opts = {}) {
+    try {
+        const signer = await _verifyProof(roomKeysBytes(record), record?.proof);
+        if (!signer) return null;
+        if (record?.pq_sig !== undefined || opts?.requirePq) {
+            const pubB64u = opts?.expectedPqPub || record?.pq_pub;
+            if (typeof record?.pq_sig !== 'string' || typeof pubB64u !== 'string') return null;
+            const pub = _b64uDec(pubB64u), sig = _b64uDec(record.pq_sig);
+            if (!mldsa87Verify(pub, roomKeysBytes(record), sig, ROOM_KEYS_PQ_CONTEXT)) return null;
+        }
+        return signer;
+    } catch { return null; }
 }
 
 // A device's X-Wing key, signed by that device's own did:key, so a gateway that

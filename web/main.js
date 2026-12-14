@@ -1699,6 +1699,7 @@ import { setupCallSettings } from './setup-call-settings.js';
     const _nativeRoomKeys = createNativeRoomKeys({
         getDevice: () => clientDid,
         getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
+        getPqSigner: () => { const pub = myPqSignerPubB64u(); return pub ? { pub, sign: (b, ctx) => pqSignBytes(b, ctx) } : null; },
         getChain: () => {
             try { const cert = JSON.parse(localStorage.getItem('proxion_delegation_cert') || 'null'); return cert ? [cert] : []; }
             catch { return []; }
@@ -2548,6 +2549,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             getSocket: () => socket,
             getClientDid: () => clientDid,
             getIdentityPrivKey: () => _identityPrivKey,
+            getPqSigner: () => { const pub = myPqSignerPubB64u(); return pub ? { pub, sign: (b, ctx) => pqSignBytes(b, ctx) } : null; },
             getGatewayUrl: () => localStorage.getItem('proxion_gateway_url') || WS_URL,
             showToast,
             refreshDevices: () => {

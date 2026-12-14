@@ -13,13 +13,13 @@
 // with the device's X-Wing secret when needed.
 import { createRoomEpochKey, wrapRoomKey, encryptRoomMessage, decryptRoomMessage, parseRoomE2eContent,
     epochsForNewMember, roomE2eSettings, ROOM_E2E_VERSION } from './room-e2e.js';
-import { signRoomKeys, verifyRoomKeys } from './dmsig.js';
+import { signRoomKeys, signRoomKeysPq, verifyRoomKeys, ROOM_KEYS_PQ_CONTEXT } from './dmsig.js';
 import { verifiedDeviceXwing, signedDeviceXwing } from './device-xwing.js';
 
 export const KEYREQ_PREFIX = '[proxion-room-keyreq:v1]';
 export const KEYS_PREFIX = '[proxion-room-keys:v1]';
 export const NATIVE_ROOM_ROTATE_MS = 7 * 24 * 3600 * 1000;
-const WRAPS_PER_MESSAGE = 5, MAX_CONTROL = 16384, MAX_DEVICES = 400;
+const WRAPS_PER_MESSAGE = 5, MAX_CONTROL = 32768, MAX_DEVICES = 400;
 const PLAIN_PREFIX = 'proxion_nroom_e2e:';
 const SEALED_PREFIX = 'proxion_nroom_e2e_s:';
 const storeKey = roomId => PLAIN_PREFIX + roomId;
@@ -34,7 +34,7 @@ function parseControl(content, prefix) {
     catch { return null; }
 }
 
-export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => [], myXwingPub, openWrap, send,
+export function createNativeRoomKeys({ getDevice, getSigner, getPqSigner = null, getChain = () => [], myXwingPub, openWrap, send,
     storage = globalThis.localStorage, now = () => Date.now() }) {
     const keys = new Map(), queues = new Map(), cache = new Map();
     let _sealer = null, _sealRequired = false;
@@ -106,7 +106,13 @@ export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => []
             const record = { v: ROOM_E2E_VERSION, room: roomId, owner: state.owner, epoch, history: state.history, wraps };
             const proof = await signRoomKeys(record, signer.privKey, signer.signerDid);
             if (!proof) throw Error('no_signer');
-            await send(roomId, KEYS_PREFIX + JSON.stringify({ ...record, proof }));
+            const out = { ...record, proof };
+            const pq = typeof getPqSigner === 'function' ? await getPqSigner() : null;
+            if (pq?.pub && typeof pq.sign === 'function') {
+                const pq_sig = await signRoomKeysPq(record, bytes => pq.sign(bytes, ROOM_KEYS_PQ_CONTEXT));
+                if (pq_sig) { out.pq_pub = pq.pub; out.pq_sig = pq_sig; }
+            }
+            await send(roomId, KEYS_PREFIX + JSON.stringify(out));
         }
         const issued = state.issued[epoch] ||= [];
         for (const { device } of devices) if (!issued.includes(device)) issued.push(device);

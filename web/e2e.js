@@ -509,9 +509,9 @@ async function _loadXwing(keyId, context) {
 export const DM_SIGNATURE_CONTEXT = 'proxion-dm-envelope-v1';
 export function myPqSignerPubB64u() { _syncRuntime(); return _myMldsa?.pub || null; }
 /** An ML-DSA-87 signature (base64url) over `bytes`, or null without a key. */
-export function pqSignBytes(bytes) {
+export function pqSignBytes(bytes, ctx = DM_SIGNATURE_CONTEXT) {
     _syncRuntime();
-    return _myMldsa ? b64uEnc(mldsa87Sign(_myMldsa.secretKey, bytes, DM_SIGNATURE_CONTEXT)) : null;
+    return _myMldsa ? b64uEnc(mldsa87Sign(_myMldsa.secretKey, bytes, ctx)) : null;
 }
 
 async function _publishPubToPod(context) {

@@ -970,6 +970,11 @@ export const podRoomKeys = createRoomKeyring({
     },
     getWebId: () => solidSession?.info?.webId,
     getSigner: () => _longChatSigner,
+    getPqSigner: async () => {
+        const e2e = await _e2e();
+        const pub = e2e.myPqSignerPubB64u();
+        return pub ? { pub, sign: (b, ctx) => e2e.pqSignBytes(b, ctx) } : null;
+    },
     fetchPeerSigner: (root) => _io.podFetchPeerSigner(root),
     peerPodRoot: peerPodRootFromWebId,
     peerXwing: async (webId) => {

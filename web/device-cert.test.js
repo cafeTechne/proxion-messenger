@@ -154,3 +154,20 @@ it('rejects fractional signed timestamp coercion', async () => {
     const cert = vectorCert(); cert.expires_at += 0.5;
     expect(await verifyDeviceCert(cert, { now: VEC.issued_at + 1 })).toBeNull();
 });
+
+it('attaches and verifies hybrid ML-DSA-87 signatures on device certs', async () => {
+    const { mldsa87KeyPair, mldsa87Sign } = await import('./pq-sign.js');
+    const key = await importAccountKey();
+    const { publicKey, secretKey } = mldsa87KeyPair();
+    const b64u = bytes => Buffer.from(bytes).toString('base64url');
+    const cert = await issueDeviceCert(key, VEC.account_did, VEC.device_did, {
+        now: VEC.issued_at,
+        pqPub: b64u(publicKey),
+        pqSign: (canon, ctx) => b64u(mldsa87Sign(secretKey, canon, ctx)),
+    });
+    expect(cert.pq_pub).toBe(b64u(publicKey));
+    expect(cert.pq_sig).toBeTruthy();
+    expect(await verifyDeviceCert(cert, { now: VEC.issued_at + 1, requirePq: true })).toBe(VEC.account_did);
+    expect(await verifyDeviceCert({ ...cert, pq_sig: 'A' + cert.pq_sig.slice(1) }, { now: VEC.issued_at + 1 })).toBeNull();
+    expect(await verifyDeviceCert({ ...cert, pq_pub: undefined }, { now: VEC.issued_at + 1 })).toBeNull();
+});
