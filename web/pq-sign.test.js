@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { MLDSA65, mldsaKeyPair, mldsaSign, mldsaVerify } from './pq-sign.js';
+import { MLDSA65, mldsaKeyPair, mldsaSign, mldsaVerify, MLDSA87, mldsa87KeyPair, mldsa87Sign, mldsa87Verify } from './pq-sign.js';
 
 const vectors = JSON.parse(readFileSync(new URL('./test-vectors/pq-dsa.json', import.meta.url), 'utf8'));
 const hex = value => Uint8Array.from((value.match(/../g) || []).map(byte => parseInt(byte, 16)));
@@ -37,5 +37,25 @@ describe('ML-DSA wrapper', () => {
         expect(mldsaVerify(publicKey.slice(1), message, sig, 'proxion-dm-envelope-v1')).toBe(false);
         expect(mldsaVerify(publicKey, message, sig.slice(1), 'proxion-dm-envelope-v1')).toBe(false);
         expect(() => mldsaKeyPair(new Uint8Array(31))).toThrow();
+    });
+});
+
+describe('ML-DSA-87 wrapper (CNSA 2.0)', () => {
+    it('signs deterministically, verifies 2592 B pub / 4627 B sig, and binds the context', () => {
+        const { publicKey, secretKey } = mldsa87KeyPair();
+        expect(publicKey.length).toBe(MLDSA87.publicKey);
+        expect(MLDSA87.publicKey).toBe(2592);
+        const message = new TextEncoder().encode('canonical cnsa2 envelope');
+        const sig = mldsa87Sign(secretKey, message, 'proxion-dm-envelope-v2');
+        expect(sig.length).toBe(MLDSA87.signature);
+        expect(MLDSA87.signature).toBe(4627);
+        expect(mldsa87Sign(secretKey, message, 'proxion-dm-envelope-v2')).toEqual(sig);
+        expect(mldsa87Verify(publicKey, message, sig, 'proxion-dm-envelope-v2')).toBe(true);
+        expect(mldsa87Verify(publicKey, message, sig, 'proxion-other-v1')).toBe(false);
+        const altered = message.slice(); altered[0] ^= 1;
+        expect(mldsa87Verify(publicKey, altered, sig, 'proxion-dm-envelope-v2')).toBe(false);
+        expect(mldsa87Verify(publicKey.slice(1), message, sig, 'proxion-dm-envelope-v2')).toBe(false);
+        expect(mldsa87Verify(publicKey, message, sig.slice(1), 'proxion-dm-envelope-v2')).toBe(false);
+        expect(() => mldsa87KeyPair(new Uint8Array(31))).toThrow();
     });
 });

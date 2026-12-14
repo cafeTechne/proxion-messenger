@@ -6,6 +6,7 @@
 import { isBlockedMagic } from './e2e-secondary.js';
 import { directFileTransaction } from './direct-file-db.js';
 import { createOpfsStreamSink, inPlaceStreamSupported } from './opfs-stream-sink.js';
+import { b64u, unb64u } from './applock-vault.js';
 
 export const DIRECT_STREAM_MAX_BYTES = 2 * 1024 * 1024 * 1024 * 1024; // 2 TiB (< Number.MAX_SAFE_INTEGER)
 export const DIRECT_STREAM_2GIB = 2 * 1024 * 1024 * 1024;
@@ -28,6 +29,132 @@ export const DIRECT_STREAM_BUFFER_BYTES = 262144;
 export const DIRECT_STREAM_SEND_MESSAGE_BYTES = 65536;
 export const DIRECT_STREAM_CURSOR_SCOPE_LIMIT = 4;
 export const DIRECT_STREAM_CURSOR_OWNER_LIMIT = 16;
+export const OPFS_STREAM_CHUNK_BYTES = 64 * 1024;
+export const OPFS_CHUNK_IV_BYTES = 12;
+export const OPFS_CHUNK_TAG_BYTES = 16;
+export const OPFS_CHUNK_OVERHEAD = OPFS_CHUNK_IV_BYTES + OPFS_CHUNK_TAG_BYTES;
+
+export function encryptedStreamDiskSize(plainSize, chunkSize = OPFS_STREAM_CHUNK_BYTES) {
+    if (!Number.isSafeInteger(plainSize) || plainSize < 0) throw Error('Invalid stream size');
+    if (plainSize === 0) return 0;
+    const full = Math.floor(plainSize / chunkSize);
+    const tail = plainSize % chunkSize;
+    return full * (chunkSize + OPFS_CHUNK_OVERHEAD) + (tail > 0 ? tail + OPFS_CHUNK_OVERHEAD : 0);
+}
+
+export function decryptedStreamPlainSize(diskSize, chunkSize = OPFS_STREAM_CHUNK_BYTES) {
+    if (!Number.isSafeInteger(diskSize) || diskSize < 0) return -1;
+    if (diskSize === 0) return 0;
+    const diskChunk = chunkSize + OPFS_CHUNK_OVERHEAD;
+    const full = Math.floor(diskSize / diskChunk);
+    const tailDisk = diskSize % diskChunk;
+    if (tailDisk > 0 && tailDisk <= OPFS_CHUNK_OVERHEAD) return -1;
+    return full * chunkSize + (tailDisk > OPFS_CHUNK_OVERHEAD ? tailDisk - OPFS_CHUNK_OVERHEAD : 0);
+}
+
+/**
+ * Wraps an OPFS/disk stream sink with per-file AES-256-GCM chunk encryption.
+ * Each 64 KiB plaintext chunk is stored as [12-byte IV || ciphertext + 16-byte tag]
+ * with AAD binding `['proxion-opfs-chunk-v1', fileId, chunkIndex]`.
+ */
+export function createEncryptedStreamSink(innerSink, { rawKey, fileId = '', expectedSize = 0, chunkSize = OPFS_STREAM_CHUNK_BYTES } = {}) {
+    if (!(rawKey instanceof Uint8Array) || rawKey.length !== 32) throw Error('Invalid OPFS file key');
+    const diskChunk = chunkSize + OPFS_CHUNK_OVERHEAD;
+    let keyPromise = null;
+    const getKey = () => (keyPromise ||= crypto.subtle.importKey('raw', rawKey, 'AES-GCM', false, ['encrypt', 'decrypt']));
+    const aad = index => encoder.encode(JSON.stringify(['proxion-opfs-chunk-v1', fileId, index]));
+
+    async function readInnerSlice(reader, diskOffset, length) {
+        if (typeof reader.readSlice === 'function') return new Uint8Array(await reader.readSlice(diskOffset, length));
+        if (typeof reader.slice === 'function') return new Uint8Array(await reader.slice(diskOffset, diskOffset + length).arrayBuffer());
+        throw Error('Stream reader unavailable');
+    }
+
+    async function encryptChunk(index, plain) {
+        const iv = crypto.getRandomValues(new Uint8Array(OPFS_CHUNK_IV_BYTES));
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: aad(index) }, await getKey(), plain));
+        const out = new Uint8Array(iv.length + ct.length);
+        out.set(iv, 0);
+        out.set(ct, iv.length);
+        return out;
+    }
+
+    async function decryptChunk(index, sealed) {
+        if (sealed.byteLength <= OPFS_CHUNK_OVERHEAD) throw Error('Corrupt encrypted stream chunk');
+        const iv = sealed.subarray(0, OPFS_CHUNK_IV_BYTES);
+        const ct = sealed.subarray(OPFS_CHUNK_IV_BYTES);
+        return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: aad(index) }, await getKey(), ct));
+    }
+
+    return {
+        isOpfs: innerSink.isOpfs,
+        inPlace: innerSink.inPlace,
+        fileName: innerSink.fileName,
+        isEncrypted: true,
+        fileKey: rawKey,
+        async write(offset, bytes) {
+            const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+            if (!src.byteLength) return;
+            let pos = 0;
+            while (pos < src.byteLength) {
+                const abs = offset + pos;
+                const chunkIndex = Math.floor(abs / chunkSize);
+                const chunkOffset = abs % chunkSize;
+                const take = Math.min(chunkSize - chunkOffset, src.byteLength - pos);
+                let plain = src.subarray(pos, pos + take);
+                if (chunkOffset > 0 || (take < chunkSize && abs + take < expectedSize)) {
+                    const reader = await innerSink.committed?.();
+                    if (reader && reader.size >= chunkIndex * diskChunk + OPFS_CHUNK_OVERHEAD) {
+                        const existingLen = Math.min(diskChunk, reader.size - chunkIndex * diskChunk);
+                        if (existingLen > OPFS_CHUNK_OVERHEAD) {
+                            const prev = await decryptChunk(chunkIndex, await readInnerSlice(reader, chunkIndex * diskChunk, existingLen));
+                            const merged = new Uint8Array(Math.max(prev.length, chunkOffset + take));
+                            merged.set(prev, 0);
+                            merged.set(plain, chunkOffset);
+                            plain = merged;
+                        }
+                    }
+                }
+                await innerSink.write(chunkIndex * diskChunk, await encryptChunk(chunkIndex, plain));
+                pos += take;
+            }
+        },
+        close: () => innerSink.close(),
+        checkpoint: () => innerSink.checkpoint?.(),
+        suspend: () => innerSink.suspend?.(),
+        abort: () => innerSink.abort?.(),
+        async committed() {
+            const inner = await innerSink.committed?.();
+            if (!inner) return null;
+            const plainSize = decryptedStreamPlainSize(inner.size, chunkSize);
+            if (plainSize < 0) throw Error('Encrypted stream size corrupt');
+            return {
+                size: plainSize,
+                async readSlice(offset, length) {
+                    if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(length) || length < 0) {
+                        throw Error('Invalid stream read');
+                    }
+                    const end = Math.min(plainSize, offset + length);
+                    if (end <= offset) return new Uint8Array(0);
+                    const out = new Uint8Array(end - offset);
+                    let pos = offset;
+                    while (pos < end) {
+                        const chunkIndex = Math.floor(pos / chunkSize);
+                        const chunkOffset = pos % chunkSize;
+                        const diskOffset = chunkIndex * diskChunk;
+                        const diskLen = Math.min(diskChunk, inner.size - diskOffset);
+                        const plain = await decryptChunk(chunkIndex, await readInnerSlice(inner, diskOffset, diskLen));
+                        const take = Math.min(plain.length - chunkOffset, end - pos);
+                        if (take <= 0) break;
+                        out.set(plain.subarray(chunkOffset, chunkOffset + take), pos - offset);
+                        pos += take;
+                    }
+                    return out;
+                },
+            };
+        },
+    };
+}
 
 function toHex(buffer) {
     return [...new Uint8Array(buffer)].map(byte => byte.toString(16).padStart(2, '0')).join('');
@@ -263,7 +390,7 @@ export async function requestStreamStoragePersistence({ storage = globalThis.nav
  * size: 'present', 'missing' (deleted or cleared by the browser) or 'damaged'
  * (shorter or longer than the offer). Throws only when OPFS itself is unusable.
  */
-export async function checkStoredStreamFile(fileName, expectedSize, { getDirectory = () => globalThis.navigator?.storage?.getDirectory?.() } = {}) {
+export async function checkStoredStreamFile(fileName, expectedSize, { encrypted = false, getDirectory = () => globalThis.navigator?.storage?.getDirectory?.() } = {}) {
     const dir = await getDirectory();
     if (!dir || typeof dir.getFileHandle !== 'function') throw Error('Stream storage unavailable');
     let file;
@@ -271,7 +398,8 @@ export async function checkStoredStreamFile(fileName, expectedSize, { getDirecto
         if (error?.name === 'NotFoundError' || error?.name === 'TypeError') return 'missing';
         throw error;
     }
-    return file.size === expectedSize ? 'present' : 'damaged';
+    const targetSize = encrypted ? encryptedStreamDiskSize(expectedSize) : expectedSize;
+    return file.size === targetSize ? 'present' : 'damaged';
 }
 
 // Releases a storage reservation exactly once, when the sink finishes in any way.
@@ -290,24 +418,28 @@ function holdReservation(sink, release) {
  * Create a streaming disk sink from a FileSystemFileHandle (showSaveFilePicker
  * or OPFS) or a native/custom { write(offset, bytes), close(), abort() } sink.
  */
-export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null, inPlace = inPlaceStreamSupported(), reservations = streamStorageReservations, openInPlace = createOpfsStreamSink } = {}) {
+export async function createDiskStreamSink({ handle = null, opfsRoot = null, fileName = null, startOffset = 0, expectedSize = 0, storage = globalThis.navigator?.storage, customSink = null, inPlace = inPlaceStreamSupported(), reservations = streamStorageReservations, openInPlace = createOpfsStreamSink, fileKey = null, fileId = '' } = {}) {
     if (customSink) {
         if (typeof customSink.write !== 'function' || typeof customSink.close !== 'function') throw Error('Invalid custom stream sink');
         return customSink;
     }
     if (handle) return writableStreamSink({ targetHandle: handle, isOpfs: false, startOffset });
-    const remaining = Math.max(0, expectedSize - startOffset);
+    const rawKey = fileKey instanceof Uint8Array ? fileKey : null;
+    const diskExpectedSize = rawKey ? encryptedStreamDiskSize(expectedSize) : expectedSize;
+    const diskStartOffset = rawKey ? encryptedStreamDiskSize(startOffset) : startOffset;
+    const remaining = Math.max(0, diskExpectedSize - diskStartOffset);
     // Not awaited: Firefox asks the user, and the download must not wait on
     // (or be stalled by) an unanswered permission prompt.
     requestStreamStoragePersistence({ storage }).catch(() => {});
     const headroom = await checkStreamStorageHeadroom(remaining, { storage, reserved: reservations.total() });
     if (!headroom.ok) throw Object.assign(Error('Insufficient browser storage'), { code: headroom.reason });
     const release = reservations.reserve(remaining);
+    const wrap = inner => holdReservation(rawKey ? createEncryptedStreamSink(inner, { rawKey, fileId: fileId || fileName || '', expectedSize }) : inner, release);
     try {
         // Default OPFS targets write in place through a worker so verified
         // blocks survive a reload; otherwise use a swap-file writable below.
         if (!opfsRoot && inPlace && fileName) {
-            try { return holdReservation(await openInPlace({ fileName, expectedSize }), release); } catch (error) {
+            try { return wrap(await openInPlace({ fileName, expectedSize: diskExpectedSize })); } catch (error) {
                 // Another tab holds this file: a writable would fail the same way.
                 if (error?.code === 'stream_in_use') throw error;
             }
@@ -317,7 +449,7 @@ export async function createDiskStreamSink({ handle = null, opfsRoot = null, fil
             throw Object.assign(Error('Disk streaming unavailable'), { code: 'stream_sink_unavailable' });
         }
         const targetHandle = await dir.getFileHandle(fileName, { create: true });
-        return holdReservation(await writableStreamSink({ targetHandle, isOpfs: true, startOffset, opfsRoot, fileName }), release);
+        return wrap(await writableStreamSink({ targetHandle, isOpfs: true, startOffset: diskStartOffset, opfsRoot, fileName }));
     } catch (error) {
         release();
         if (error?.name === 'NoModificationAllowedError') throw Object.assign(Error('Stream file in use'), { code: 'stream_in_use', cause: error });
@@ -755,6 +887,7 @@ export function createDirectStreamConsumer({
  * raw file bytes. Isolated from v1 inline checkpoints via distinct v4 owner/scope.
  */
 export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {}) {
+    let _sealer = null, _sealRequired = false;
     const run = (mode, work, current) => directFileTransaction(dbApi, 'checkpoints', mode, work, current);
     const ownerFor = self => JSON.stringify(['proxion-direct-file-stream-cursors-v4', self.webId, self.deviceId]);
     const scopeFor = (self, peer) => JSON.stringify(['proxion-direct-file-stream-v4', self.webId, self.deviceId, peer.webId, peer.deviceId]);
@@ -775,7 +908,8 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
         return { key: keyFor(scope, offer.transferId), scope, owner: ownerFor(self), transferId: offer.transferId, file: offer.file };
     }
 
-    async function begin({ offer, self, sessionId, sinkMode = 'opfs', fileName = null, packedDigests = null, current = () => true }) {
+    async function begin({ offer, self, sessionId, sinkMode = 'opfs', fileName = null, packedDigests = null, fileKey = null, current = () => true }) {
+        if (_sealRequired && !_sealer) throw Object.assign(Error('Stream storage locked'), { code: 'stream_locked' });
         const b = bind(offer, self);
         if (packedDigests) {
             const unpacked = unpackBlockDigests(packedDigests);
@@ -783,6 +917,12 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
                 throw Error('Invalid initial stream manifest');
             }
         }
+        const rawFileKey = fileKey instanceof Uint8Array ? fileKey
+            : (_sealer && sinkMode === 'opfs' ? crypto.getRandomValues(new Uint8Array(32)) : null);
+        const sealedFileKey = rawFileKey && _sealer ? await _sealer.seal(b64u(rawFileKey), 'opfs-file-key', b.transferId) : null;
+        const plainFileKey = rawFileKey && !_sealer ? b64u(rawFileKey) : null;
+        const plainName = fileName || b.file.name;
+        const sealedFileName = _sealer ? await _sealer.seal(plainName, 'opfs-file-name', b.transferId) : null;
         return run('readwrite', (store, done, fail) => {
             const ownerReq = store.index('owner').getAll(b.owner);
             const scopeReq = store.index('scope').getAll(b.scope);
@@ -802,11 +942,14 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
                         key: b.key, scope: b.scope, owner: b.owner, transferId: b.transferId, sessionId,
                         size: b.file.size, blockSize: b.file.blockSize, blockCount: b.file.blockCount,
                         rootDigest: b.file.rootDigest, nextBlock: 0, completed: false,
-                        sinkMode, fileName: fileName || b.file.name,
+                        sinkMode, fileName: _sealer ? b.transferId : plainName,
+                        ...(sealedFileName ? { sealedFileName } : {}),
+                        ...(sealedFileKey ? { sealedFileKey } : {}),
+                        ...(plainFileKey ? { plainFileKey } : {}),
                         packedDigests: packedDigests ? new Uint8Array(packedDigests) : null,
                     };
                     store.put(row);
-                    done(row);
+                    done({ ...row, fileName: plainName, ...(rawFileKey ? { fileKey: rawFileKey } : {}) });
                 } catch (err) { fail(err); }
             };
             ownerReq.onsuccess = check; scopeReq.onsuccess = check;
@@ -888,6 +1031,20 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
             || row.nextBlock < 0 || row.nextBlock > b.file.blockCount) {
             throw Object.assign(Error('Stream cursor corrupt'), { code: 'checkpoint_corrupt' });
         }
+        let fileKey = null;
+        if (row.sealedFileKey) {
+            if (!_sealer) throw Object.assign(Error('Stream cursor locked'), { code: 'stream_locked' });
+            const opened = await _sealer.open(row.sealedFileKey, 'opfs-file-key', b.transferId);
+            fileKey = unb64u(opened, 32);
+            if (!fileKey) throw Object.assign(Error('Stream cursor key corrupt'), { code: 'checkpoint_corrupt' });
+        } else if (row.plainFileKey) {
+            fileKey = unb64u(row.plainFileKey, 32);
+        }
+        let fileName = row.fileName;
+        if (row.sealedFileName) {
+            if (!_sealer) throw Object.assign(Error('Stream cursor locked'), { code: 'stream_locked' });
+            fileName = await _sealer.open(row.sealedFileName, 'opfs-file-name', b.transferId) || row.fileName;
+        }
         let blockDigests = null;
         if (row.packedDigests) {
             blockDigests = unpackBlockDigests(row.packedDigests);
@@ -895,7 +1052,7 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
                 throw Object.assign(Error('Stream cursor digests corrupt'), { code: 'checkpoint_corrupt' });
             }
         }
-        return { ...row, blockDigests, bytes: Math.min(row.size, row.nextBlock * row.blockSize) };
+        return { ...row, fileName, ...(fileKey ? { fileKey } : {}), blockDigests, bytes: Math.min(row.size, row.nextBlock * row.blockSize) };
     }
 
     async function drop({ offer, self, current = () => true }) {
@@ -912,7 +1069,57 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
         }, current);
     }
 
-    return { begin, setManifest, advance, resume, complete, load, drop, transferIds };
+    function setSealer(sealer, { required = !!sealer } = {}) {
+        _sealer = sealer || null;
+        _sealRequired = !!sealer || !!required;
+    }
+
+    async function reseal(from, to, { current = () => true } = {}) {
+        const rows = await run('readonly', (store, done) => {
+            const req = store.getAll(); req.onsuccess = () => done(req.result || []);
+        }, current);
+        const updated = [];
+        for (const row of rows) {
+            if (!String(row.owner || '').includes('proxion-direct-file-stream-cursors-v4')) continue;
+            const next = { ...row };
+            let rawKey = null;
+            if (row.sealedFileKey) {
+                if (!from) throw Error('stream-reseal-locked');
+                const opened = await from.open(row.sealedFileKey, 'opfs-file-key', row.transferId);
+                rawKey = unb64u(opened, 32);
+                if (!rawKey) throw Error('stream-reseal-unreadable');
+            } else if (row.plainFileKey) {
+                rawKey = unb64u(row.plainFileKey, 32);
+            }
+            delete next.sealedFileKey;
+            delete next.plainFileKey;
+            if (rawKey) {
+                if (to) next.sealedFileKey = await to.seal(b64u(rawKey), 'opfs-file-key', row.transferId);
+                else next.plainFileKey = b64u(rawKey);
+            }
+            let name = row.fileName;
+            if (row.sealedFileName) {
+                if (!from) throw Error('stream-reseal-locked');
+                name = await from.open(row.sealedFileName, 'opfs-file-name', row.transferId);
+                if (!name) throw Error('stream-reseal-unreadable');
+            }
+            delete next.sealedFileName;
+            if (to) {
+                next.sealedFileName = await to.seal(name, 'opfs-file-name', row.transferId);
+                next.fileName = row.transferId;
+            } else {
+                next.fileName = name;
+            }
+            updated.push(next);
+        }
+        if (!updated.length) return true;
+        return run('readwrite', (store, done) => {
+            for (const row of updated) store.put(row);
+            done(true);
+        }, current);
+    }
+
+    return { begin, setManifest, advance, resume, complete, load, drop, transferIds, setSealer, isSealed: () => !!_sealer, isLocked: () => _sealRequired && !_sealer, reseal };
 }
 
 /**

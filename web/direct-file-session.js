@@ -461,13 +461,13 @@ export function createDirectFileSession({ offer, self, authenticatedFrom, publis
                         }
                     }
                     if (streamCursors && !existing) {
-                        await streamCursors.begin({ offer, self: state.self, sessionId, sinkMode: streamSink.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name, current: active });
+                        await streamCursors.begin({ offer, self: state.self, sessionId, sinkMode: streamSink.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name, fileKey: streamSink.fileKey || null, current: active });
                         if (!active()) return false;
                     }
                     streamInitialDigests = existing?.blockDigests || null;
                     checkpointPresent = true; checkpointBytes = Math.min(offer.file.size, startBlock * offer.file.blockSize); checkpointComplete = false; checkpointIssue = null;
                 } catch (error) {
-                    checkpointIssue = ['checkpoint_full', 'control_full', 'storage_quota_exceeded', 'stream_sink_unavailable', 'stream_in_use'].includes(error?.code) ? error.code : 'checkpoint_failed';
+                    checkpointIssue = ['checkpoint_full', 'control_full', 'storage_quota_exceeded', 'stream_sink_unavailable', 'stream_in_use', 'stream_locked'].includes(error?.code) ? error.code : 'checkpoint_failed';
                     notify(); return false;
                 }
                 acceptControl = isResume

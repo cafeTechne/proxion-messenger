@@ -765,6 +765,52 @@
                 <span class="settings-toggle-text"><span data-i18n="settings.privacy.podSync">Sync bookmarks, settings &amp; saved GIFs to my pod</span><span class="settings-hint" data-i18n="settings.privacy.podSyncHint">Off by default. Mirrors your saved messages, app preferences, and GIF tray to your own pod (private) so they follow you across devices.</span></span>
                 <input type="checkbox" id="settings-pod-sync-toggle">
               </label>
+
+              <div id="settings-applock-card" class="mt-4">
+                <h5 class="settings-subhead" data-i18n="applock.title">App lock</h5>
+                <p class="settings-hint" data-i18n="applock.hint">Encrypts local messages, keys, bookmarks, and downloaded files on this device with a key only your passphrase or device unlock can open.</p>
+
+                <form id="applock-enable-form">
+                  <label class="field-label" for="applock-enable-passphrase" data-i18n="applock.newPassphrase">New passphrase</label>
+                  <input type="password" id="applock-enable-passphrase" class="input mb-2" autocomplete="new-password">
+                  <label class="field-label" for="applock-enable-confirm" data-i18n="applock.confirmPassphrase">Confirm passphrase</label>
+                  <input type="password" id="applock-enable-confirm" class="input" autocomplete="new-password">
+                  <p id="applock-enable-error" class="field-error" role="alert"></p>
+                  <div class="settings-actions">
+                    <button type="submit" id="applock-enable-btn" class="btn btn--accent" data-i18n="applock.enableBtn">Turn on app lock</button>
+                  </div>
+                </form>
+
+                <div id="applock-on-panel" hidden>
+                  <p class="settings-readout mb-2" id="applock-status-text" data-i18n="applock.statusUnlocked">Status: unlocked</p>
+                  <div class="settings-actions">
+                    <button type="button" id="applock-lock-now-btn" class="btn btn--slate" data-i18n="applock.lockNow">Lock now</button>
+                    <button type="button" id="applock-add-device-btn" class="btn btn--outline" data-i18n="applock.addDevice">Add device unlock</button>
+                  </div>
+                  <div id="applock-device-slots" class="settings-readout mb-3"></div>
+
+                  <label class="field-label" for="applock-idle-select" data-i18n="applock.idleLabel">Auto-lock after inactivity</label>
+                  <select id="applock-idle-select" class="input mb-3">
+                    <option value="60000" data-i18n="applock.idle1m">1 minute</option>
+                    <option value="300000" data-i18n="applock.idle5m">5 minutes</option>
+                    <option value="900000" data-i18n="applock.idle15m">15 minutes</option>
+                    <option value="1800000" data-i18n="applock.idle30m">30 minutes</option>
+                    <option value="0" data-i18n="applock.idleNever">Never</option>
+                  </select>
+
+                  <form id="applock-change-form">
+                    <label class="field-label" for="applock-change-passphrase" data-i18n="applock.newPassphrase">New passphrase</label>
+                    <input type="password" id="applock-change-passphrase" class="input mb-2" autocomplete="new-password">
+                    <label class="field-label" for="applock-change-confirm" data-i18n="applock.confirmPassphrase">Confirm passphrase</label>
+                    <input type="password" id="applock-change-confirm" class="input" autocomplete="new-password">
+                    <p id="applock-change-error" class="field-error" role="alert"></p>
+                    <div class="settings-actions">
+                      <button type="submit" id="applock-change-btn" class="btn btn--slate" data-i18n="applock.changePassphrase">Change passphrase</button>
+                      <button type="button" id="applock-disable-btn" class="btn btn--ghost btn--danger-text" data-i18n="applock.disableBtn">Turn off app lock</button>
+                    </div>
+                  </form>
+                </div>
+              </div>
             </section>
 
             <section id="settings-sec-pending" class="settings-section" aria-labelledby="settings-h-pending" tabindex="-1">
@@ -1478,6 +1524,22 @@
           <button type="button" id="e2e-modal-cancel" data-modal-cancel class="btn btn--slate btn--lg" data-i18n="btn.cancel">Cancel</button>
           <button type="button" id="e2e-modal-verify" class="btn btn--accent btn--lg" data-i18n="btn.markAsVerified2">Mark as verified</button>
         </div>
+      </div>
+    </div>
+
+    <!-- App lock screen (shown before any store opens when vault exists) -->
+    <div id="app-lock-screen" class="modal" role="dialog" aria-modal="true" aria-labelledby="app-lock-title" style="display:none;">
+      <div class="modal__panel modal__panel--sm">
+        <h3 id="app-lock-title" class="modal__title" data-i18n="applock.screenTitle">Proxion is locked</h3>
+        <p class="modal__desc mb-4" data-i18n="applock.screenHint">Unlock this device to decrypt your local messages, keys, and saved files.</p>
+        <button type="button" id="app-lock-device-btn" class="btn btn--accent btn--block mb-3" hidden data-i18n="applock.deviceUnlock">Unlock with device</button>
+        <form id="app-lock-form">
+          <label class="field-label" for="app-lock-passphrase" data-i18n="applock.passphraseLabel">Passphrase</label>
+          <input type="password" id="app-lock-passphrase" class="input" autocomplete="current-password">
+          <p id="app-lock-error" class="field-error" role="alert"></p>
+          <button type="submit" id="app-lock-submit" class="btn btn--accent btn--block" data-i18n="applock.unlockBtn">Unlock</button>
+        </form>
+        <button type="button" id="app-lock-wipe-btn" class="btn btn--ghost btn--block btn--danger-text mt-3" data-i18n="applock.wipeBtn">Erase local data</button>
       </div>
     </div>
 

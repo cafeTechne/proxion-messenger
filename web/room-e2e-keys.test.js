@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createRoomKeyring, ROOM_KEY_ROTATE_MS } from './room-e2e-keys.js';
-import { xwingKeyPair } from './pq-kem.js';
+import { kem1024KeyPair } from './pq-kem.js';
 import { unwrapRoomKey, ROOM_E2E_PREFIX } from './room-e2e.js';
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58encode(bytes) {
@@ -49,7 +49,7 @@ function podStore() {
 
 async function setup() {
     const pod = podStore(), signers = { [alice]: await makeIdentity(), [bob]: await makeIdentity(), [carol]: await makeIdentity() };
-    const xwing = { [alice]: xwingKeyPair(), [bob]: xwingKeyPair(), [carol]: xwingKeyPair() };
+    const xwing = { [alice]: kem1024KeyPair(), [bob]: kem1024KeyPair(), [carol]: kem1024KeyPair() };
     const published = { [alice]: b64u(xwing[alice].publicKey), [bob]: b64u(xwing[bob].publicKey), [carol]: b64u(xwing[carol].publicKey) };
     let clock = Date.parse('2026-12-13T00:00:00Z');
     const keyring = (webId, options = {}) => {
@@ -149,7 +149,7 @@ describe('room keyring', () => {
         const { keyring, published, xwing, tick } = await setup(), owner = keyring(alice);
         await owner.create(container, { members: [bob] });
         // Bob moves to a new device with a new X-Wing key.
-        xwing[bob] = xwingKeyPair(); published[bob] = b64u(xwing[bob].publicKey);
+        xwing[bob] = kem1024KeyPair(); published[bob] = b64u(xwing[bob].publicKey);
         expect(await keyring(bob).seal(container, alice, 'm1', 'x').catch(error => error.message)).toBe('room_key_unavailable');
         expect(await owner.sync(container, [bob])).toMatchObject({ ok: true, updated: 1 });
         expect((await keyring(bob).seal(container, alice, 'm1', 'x')).startsWith(ROOM_E2E_PREFIX)).toBe(true);

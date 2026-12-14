@@ -5,7 +5,7 @@ import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, d
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
-    e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop,
+    e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
@@ -35,7 +35,7 @@ import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessage
          podReadJoinedRooms, podWriteJoinedRooms, podReadJoinedRoomsVersion, podWriteJoinedRoomsVersion, podReadRoomMembersAt, podDeleteOwnedRoom,
          podWriteChatMessageAtResult } from './pod.js';
 import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig } from './dmsig.js';
-import { mldsaVerify } from './pq-sign.js';
+import { mldsa87Verify } from './pq-sign.js';
 import { verifyDeviceCert } from './device-cert.js';
 import { signedDeviceXwing } from './device-xwing.js';
 import { createNativeRoomKeys } from './native-room-keys.js';
@@ -153,13 +153,13 @@ import { needsDownscale, downscaleImage, measureMedia, inlineFileLimit, ROOM_FIL
 import { attachGifMotion } from './gifmotion.js';
 import { createDropZone } from './dropzone.js';
 import { createEmoji } from './emoji.js';
-import { createSaved, syncSavedFromPod, pushAllSavedToPod, forgetSavedMessage, forgetSavedExpired } from './saved.js';
+import { createSaved, syncSavedFromPod, pushAllSavedToPod, forgetSavedMessage, forgetSavedExpired, savedSetSealer, savedReseal } from './saved.js';
 import { createBlocks } from './blocks.js';
 import { createGatewayChanges } from './gateway-change.js';
 import { createSolidChat } from './solidchat.js';
 import { createSolidChatUI } from './solidchat-ui.js';
 import { createSendStatus, seenByText } from './send-status.js';
-import { sendQueueStore } from './sendqueue.js';
+import { sendQueueStore, sendQueueSetSealer, sendQueueReseal } from './sendqueue.js';
 import { createPolls, parsePoll } from './polls.js';
 import { roomPollRevision } from './room-polls.js';
 import { createRoomEmoji, getRoomEmoji } from './room-emoji.js';
@@ -172,7 +172,9 @@ import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
 import { showConfirm, showPromptModal, installDialogDismiss, installFieldErrorSync, setFieldError } from './dialogs.js';
-import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportRecent, dmHistoryExportTranscript, dmHistoryImport, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered } from './dmhistory.js';
+import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportRecent, dmHistoryExportTranscript, dmHistoryImport, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal } from './dmhistory.js';
+import { createAppLock, wipeThisDevice } from './applock.js';
+import { createAppLockUi } from './applock-ui.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
 import { initI18n, applyStaticI18n, t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
 import { createIdentityResolver } from './identity.js';
@@ -1710,6 +1712,44 @@ import { setupCallSettings } from './setup-call-settings.js';
         // A key just arrived: re-read the open room so locked messages open.
         onKeysChanged: roomId => { if (activeView?.id === roomId && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ cmd: 'get_local_history', thread_id: roomId, limit: 100 })); },
     });
+    let _streamCursors = null;
+    async function _setAllAppLockSealers(sealer, { required = !!sealer } = {}) {
+        dmHistorySetSealer(sealer, { required });
+        savedSetSealer(sealer, { required });
+        sendQueueSetSealer(sealer, { required });
+        e2eSetSealer(sealer, { required });
+        _nativeReactionStore.setSealer(sealer, { required });
+        podRoomKeys.setSealer(sealer, { required });
+        await _nativeRoomKeys.setSealer(sealer, { required });
+        _streamCursors?.setSealer(sealer, { required });
+    }
+    async function _resealAllAppLockStores(from, to) {
+        await dmHistoryReseal(from, to);
+        await savedReseal(from, to);
+        await sendQueueReseal(from, to);
+        await e2eReseal(from, to);
+        await _nativeReactionStore.reseal(from, to);
+        await podRoomKeys.reseal(from, to);
+        await _nativeRoomKeys.reseal(from, to);
+        if (_streamCursors) await _streamCursors.reseal(from, to);
+    }
+    const _appLock = createAppLock({ wipeDevice: () => wipeThisDevice() });
+    if (_appLock.state().enabled) _setAllAppLockSealers(null, { required: true }).catch(() => {});
+    const _appLockUi = createAppLockUi({
+        appLock: _appLock,
+        setAllSealers: _setAllAppLockSealers,
+        resealAll: _resealAllAppLockStores,
+        clearCaches: () => {
+            allMessages = [];
+            messageMap = {};
+            for (const k in _webRoomCache) delete _webRoomCache[k];
+            const feed = document.getElementById('message-feed');
+            if (feed) feed.innerHTML = '';
+        },
+        showConfirm,
+        showToast,
+        t,
+    });
     // Native accounts: put this device's X-Wing key in the gateway roster, signed
     // by this device (and the account's delegation cert on a linked device), so
     // contacts and room owners can wrap keys to it without trusting the gateway.
@@ -2016,7 +2056,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 handleRoomFileControl: signal => _desktopDirect?.rooms?.receivePeerDrop(signal),
                 peerXwingPub, openSealedDrop,
                 getMyXwingPub: () => myXwingPubB64u(), getPqSignerPub: () => myPqSignerPubB64u(),
-                verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsaVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
+                verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsa87Verify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
                 pqSigners: _pqSignerRecord,
                 // Advertises direct-file support in this device's signer document
                 // only while the desktop opt-in is on (Settings > Privacy).
@@ -7942,6 +7982,8 @@ import { setupCallSettings } from './setup-call-settings.js';
 
             // Settings: OIDC sign-in buttons
             // An unreachable issuer rejects; say so instead of doing nothing.
+            _appLockUi.wireSettings();
+            _appLockUi.startActivityWatch();
             setupAccountSettings({
                 get LOCAL_DATABASES() { return LOCAL_DATABASES; },
                 get _accountDeleteWaiter() { return _accountDeleteWaiter; },
@@ -8195,6 +8237,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 _forwardedRoomInvite = null;
             }
             hideTabNotice();
+            await _appLockUi.requireUnlockAtBoot();
             const podWebId = await initSolidAuth();
             if (podWebId) await onPodLoggedIn(podWebId);
             else initPodSettingsPanel(); // re-sync now that auth state is known
@@ -8475,7 +8518,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                         verifySender: createSenderVerifier({
                             verifyDmSig, verifyFanoutSig, verifyDeviceCert,
                             fetchSigner: (root) => podFetchPeerSigner(root),
-                            verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsaVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
+                            verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsa87Verify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
                             pqSigners: _pqSignerRecord,
                         }),
                         // A first-contact drop we could not verify: show that it
@@ -8496,6 +8539,8 @@ import { setupCallSettings } from './setup-call-settings.js';
                     // R105: gateway-free call signaling over the pod call-inbox.
                     _browserDirectControls?.stop();
                     const directStore = createDirectFileStore();
+                    _streamCursors = directStore.streams;
+                    _streamCursors.setSealer(_appLock.sealer(), { required: _appLock.state().enabled });
                     // Large received files live in OPFS; drop ones no transfer record
                     // describes (in-use files are skipped by the worker).
                     const streamFilesReady = inPlaceStreamSupported();

@@ -121,8 +121,12 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     // Every DM stream lands in OPFS under one name, written in place where
     // possible, so resume, Download, removal and the orphan sweep all find it.
     // A save-location picker would split the file across two places.
-    function defaultOpenStreamSink({ offer, startOffset }) {
-        return resolveStreamFileName(offer).then(fileName => createStreamSink({ fileName, startOffset, expectedSize: offer.file.size }));
+    function defaultOpenStreamSink({ offer, startOffset, cursor }) {
+        const fileKey = cursor?.fileKey || (store.streams?.isSealed?.() ? crypto.getRandomValues(new Uint8Array(32)) : null);
+        return resolveStreamFileName(offer).then(fileName => createStreamSink({
+            fileName, startOffset, expectedSize: offer.file.size,
+            ...(fileKey ? { fileKey, fileId: offer.transferId } : {}),
+        }));
     }
     function installSession(entry, resume = null, active = () => true) {
         const current = () => validEntry(entry) && getContext()?.historyEnabled === true && active();

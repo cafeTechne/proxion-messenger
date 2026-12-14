@@ -45,7 +45,7 @@ describe('post-quantum DM handshake (X-Wing)', () => {
     it('starts a hybrid session that both sides can read, and stops repeating the handshake after a reply', async () => {
         const bob = await become('bob');
         const alice = await become('alice');
-        expect(alice.xwing).toMatch(/^[A-Za-z0-9_-]{1600,}$/);
+        expect(alice.xwing).toMatch(/^[A-Za-z0-9_-]{2200,}$/);
         cachePeerPub('bob', bob.pub); cachePeerXwing('bob', bob.xwing);
         expect(peerQuantumSafeCapable('bob')).toBe(true);
         const first = await ratchetEncrypt('bob', 'hello over a quantum-safe start', { pq: true });

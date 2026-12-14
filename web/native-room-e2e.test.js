@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createNativeRoomE2e, NATIVE_ROOM_LOCKED } from './native-room-e2e.js';
 import { createNativeRoomKeys, isRoomKeyControl } from './native-room-keys.js';
 import { ed25519PubToDid } from './callsec.js';
-import { xwingKeyPair } from './pq-kem.js';
+import { kem1024KeyPair } from './pq-kem.js';
 import { unwrapRoomKey, ROOM_E2E_PREFIX } from './room-e2e.js';
 
 const ROOM = 'room-abc123';
@@ -40,7 +40,7 @@ function gateway() {
 async function client(gw) {
     const kp = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
     const did = ed25519PubToDid(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
-    const seed = crypto.getRandomValues(new Uint8Array(32)), xwing = xwingKeyPair(seed);
+    const seed = crypto.getRandomValues(new Uint8Array(32)), xwing = kem1024KeyPair(seed);
     const c = { did, outbox: [], asks: [], seen: [], changed: [] };
     const keys = createNativeRoomKeys({
         getDevice: () => did, getSigner: () => ({ privKey: kp.privateKey, signerDid: did }),

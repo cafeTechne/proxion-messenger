@@ -403,7 +403,7 @@ export async function verifyRoomKeys(record) {
 // A device's X-Wing key, signed by that device's own did:key, so a gateway that
 // serves the device roster cannot substitute a key it holds the secret for.
 function deviceXwingBytes(record) {
-    return _canonical(['domain', 'device', 'xwing_pub'], { domain: 'proxion-device-xwing-v1', ...record });
+    return _canonical(['domain', 'device', 'xwing_pub'], { domain: 'proxion-device-kem-v2', ...record });
 }
 export const signDeviceXwing = (record, key, did) => _signProof(deviceXwingBytes(record), key, did);
 export async function verifyDeviceXwing(record, proof) {

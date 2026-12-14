@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v459";
+const CACHE = "proxion-shell-v463";
 const SHELL = [
   "./",
   "index.html",
@@ -178,6 +178,10 @@ const SHELL = [
   "dropzone.js",
   "emoji.js",
   "saved.js",
+  "sealed-store.js",
+  "applock.js",
+  "applock-ui.js",
+  "applock-vault.js",
   "reference-navigation.js",
   "blocks.js",
   "gateway-change.js",
@@ -247,7 +251,7 @@ const SHELL = [
 
 // On localhost, skip all caching so development changes are always live.
 const IS_LOCAL = self.location.hostname === "localhost" ||
-                 self.location.hostname === "127.0.0.1";
+  self.location.hostname === "127.0.0.1";
 
 // Runtime-cache only same-origin static assets. Never persist authenticated pod
 // GETs or dynamic gateway responses, and keep the cache from growing unbounded.
@@ -384,7 +388,7 @@ function _i18nPush() {
   return new Promise((resolve) => {
     try {
       const req = indexedDB.open("proxion-i18n", 1);
-      req.onupgradeneeded = () => { try { req.result.createObjectStore("kv"); } catch (_) {} };
+      req.onupgradeneeded = () => { try { req.result.createObjectStore("kv"); } catch (_) { } };
       req.onsuccess = () => {
         try {
           const g = req.result.transaction("kv", "readonly").objectStore("kv").get("push");
@@ -401,7 +405,7 @@ function _i18nPush() {
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
     let data = {};
-    try { data = event.data ? event.data.json() : {}; } catch (_) {}
+    try { data = event.data ? event.data.json() : {}; } catch (_) { }
     const i18n = await _i18nPush();
     const threadId = data.thread_id || "";
     const isInvite = data.type === "invite";
@@ -413,8 +417,8 @@ self.addEventListener("push", (event) => {
         // missed calls carry no content (privacy); the body comes from the i18n mirror.
         body: data.body
           || (isMissedCall ? ((i18n && i18n.missedCall) || "Missed call")
-              : isInvite ? ((i18n && i18n.newInvite) || "New chat invitation")
-                         : ((i18n && i18n.newMessage) || "New message")),
+            : isInvite ? ((i18n && i18n.newInvite) || "New chat invitation")
+              : ((i18n && i18n.newMessage) || "New message")),
         // PNG, not SVG — several platforms ignore SVG notification icons.
         // Relative so they resolve under the SW scope at any base path.
         icon: "icons/icon-192.png",
@@ -423,8 +427,10 @@ self.addEventListener("push", (event) => {
         // invitations get their own tag so they never merge with messages.
         tag: isMissedCall ? "proxion-missed-call" : isInvite ? "proxion-invite" : (threadId ? ("proxion-" + threadId) : "proxion-msg"),
         renotify: true,
-        data: { thread_id: threadId, type: data.type || "message", recipient_tag: data.recipient_tag || "",
-          created_at: Date.now(), id: crypto.randomUUID() },
+        data: {
+          thread_id: threadId, type: data.type || "message", recipient_tag: data.recipient_tag || "",
+          created_at: Date.now(), id: crypto.randomUUID()
+        },
       }
     );
   })());
@@ -433,9 +439,11 @@ self.addEventListener("push", (event) => {
 function _handleNotificationClick(event) {
   event.notification.close();
   const data = event.notification.data || {};
-  const intent = { thread_id: typeof data.thread_id === "string" ? data.thread_id : "",
+  const intent = {
+    thread_id: typeof data.thread_id === "string" ? data.thread_id : "",
     kind: data.type || "message", recipient_tag: data.recipient_tag || "",
-    created_at: data.created_at, id: data.id };
+    created_at: data.created_at, id: data.id
+  };
   const app = new URL(self.registration.scope || "./", self.location.href);
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((clients) => {

@@ -106,10 +106,10 @@ the gateway or a TURN relay, ever holds the keys or sees plaintext audio or vide
 
 Calls between Solid accounts are signaled through each contact's pod call inbox,
 and room voice and room file controls travel the same way. Every signal is sealed
-to the recipient's X-Wing key (ML-KEM-768 with X25519) before it is written, and
+to the recipient's MLKEM1024-P384 key (ML-KEM-1024 with P-384, 1665 B) before it is written, and
 bound to the recipient's WebID (`web/sealed-drop.js`). The pod host sees a blob,
 its size and its time, but not the SDP, the ICE candidates or the IP addresses
-inside them, and not who sent it. A contact whose X-Wing key cannot be fetched is
+inside them, and not who sent it. A contact whose PQ KEM key cannot be fetched is
 not called rather than sent a readable signal. The signature checks below still
 run on the opened signal. `smoke_cross_mode_call.mjs` records every write into a
 call inbox from both builds and fails if any is not sealed.

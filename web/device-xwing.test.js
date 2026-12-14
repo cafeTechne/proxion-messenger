@@ -48,7 +48,7 @@ describe('device X-Wing keys', () => {
 
     it('verifies a key signed by the gateway implementation', async () => {
         const did = 'did:key:z6MkehRgf7yJbgaGfYsdoAsKdBPE3dj2CYhowQdcjqSJgvVd';
-        const sig = 'xKDH5xAgBImYKgYAQd0HDHGJdIFwsIe3jfFf4lInb0ySMfn0SZdXZ7Ql3R2jU55JjxCC/IuhCAuK/9FSrehEBg==';
+        const sig = '+JxG14kb/fQTuHPkeIcyDmmN8jWm8HEbQb3N/c03Au038iUwKl0NIcE37gnH3VwVXZuRWevhXzZx7RC9nUB+AA==';
         expect(await verifiedDeviceXwing(did, { device_id: did, xwing_pub: xwing(9), xwing_sig: `${did}|${sig}` })).toBe(xwing(9));
     });
 });

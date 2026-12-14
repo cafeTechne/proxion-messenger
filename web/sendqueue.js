@@ -10,9 +10,24 @@
 // as before.
 
 import { accountDbName } from './auth.js';
+import { exclusive, createSealedIo, resealSingleStore } from './sealed-store.js';
 
 const DB_NAME = 'proxion-send-queue';
 export const SEND_QUEUE_STORE = 'frames';
+
+let _sealer = null, _sealRequired = false;
+export function sendQueueSetSealer(sealer, { required = !!sealer } = {}) {
+    _sealer = sealer || null;
+    _sealRequired = !!sealer || !!required;
+}
+const _ioOpts = sealer => ({
+    store: SEND_QUEUE_STORE,
+    purpose: 'sendqueue',
+    keyField: 'key',
+    clearFields: ['queued_at'],
+    sealer,
+    errorLabel: 'queue_transaction_aborted',
+});
 
 let _dbPromise = null;
 let _openName = null;
@@ -44,37 +59,51 @@ function _open(name) {
     return _dbPromise;
 }
 
-function _run(mode, fn) {
+async function _withSession(work, { keyless = false } = {}) {
     const name = accountDbName(DB_NAME);
     const current = () => name === accountDbName(DB_NAME);
-    return _open(name).then((db) => new Promise((resolve, reject) => {
-        if (!current()) { reject(new Error('queue_account_changed')); return; }
-        const tx = db.transaction(SEND_QUEUE_STORE, mode);
-        let out;
-        tx.oncomplete = () => current() ? resolve(out && 'result' in out ? out.result : undefined) : reject(new Error('queue_account_changed'));
-        tx.onabort = () => reject(tx.error || new Error('queue_transaction_aborted'));
-        tx.onerror = () => reject(tx.error || new Error('queue_transaction_failed'));
-        try { out = fn(tx.objectStore(SEND_QUEUE_STORE)); }
-        catch (error) {
-            try { tx.abort(); } catch { /* already inactive */ }
-            reject(error);
-        }
-    }));
+    const sealer = _sealer;
+    if (_sealRequired && !sealer && !keyless) throw new Error('queue_locked');
+    const opening = _open(name);
+    return exclusive('proxion-send-queue:' + name, async () => {
+        const db = await opening;
+        if (!current()) throw new Error('queue_account_changed');
+        const result = await work(createSealedIo(db, _ioOpts(sealer)));
+        if (!current()) throw new Error('queue_account_changed');
+        return result;
+    });
+}
+
+export async function sendQueueReseal(from, to) {
+    const name = accountDbName(DB_NAME);
+    const current = () => name === accountDbName(DB_NAME);
+    return exclusive('proxion-send-queue:' + name, async () => {
+        const db = await _open(name);
+        if (!current()) throw new Error('queue_account_changed');
+        await resealSingleStore(db, _ioOpts(null), from, to);
+        if (!current()) throw new Error('queue_account_changed');
+        return true;
+    });
 }
 
 // { key, owner, payload, queued_at }
 export function sendQueueSave(entry) {
     if (!entry || !entry.key) return Promise.resolve();
-    return _run('readwrite', (s) => { s.put(entry); });
+    return _withSession(async io => {
+        await io.write([{ put: entry }], { rethrow: true });
+    });
 }
 
 export function sendQueueRemove(key) {
     if (!key) return Promise.resolve();
-    return _run('readwrite', (s) => { s.delete(key); });
+    return _withSession(async io => {
+        await io.write([{ del: key }], { rethrow: true });
+    }, { keyless: true });
 }
 
 export function sendQueueLoad() {
-    return _run('readonly', (s) => s.getAll()).then((rows) => rows || []);
+    if (_sealRequired && !_sealer) return Promise.resolve([]);
+    return _withSession(io => io.all()).then((rows) => rows || []);
 }
 
-export const sendQueueStore = { save: sendQueueSave, remove: sendQueueRemove, load: sendQueueLoad };
+export const sendQueueStore = { save: sendQueueSave, remove: sendQueueRemove, load: sendQueueLoad, setSealer: sendQueueSetSealer, reseal: sendQueueReseal };

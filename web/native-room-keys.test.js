@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { createNativeRoomKeys, isRoomKeyControl, KEYS_PREFIX, KEYREQ_PREFIX, NATIVE_ROOM_ROTATE_MS } from './native-room-keys.js';
 import { ed25519PubToDid } from './callsec.js';
-import { xwingKeyPair } from './pq-kem.js';
+import { kem1024KeyPair } from './pq-kem.js';
 import { unwrapRoomKey, ROOM_E2E_PREFIX } from './room-e2e.js';
 import { issueDeviceCert } from './device-cert.js';
 import { signRoomKeys } from './dmsig.js';
@@ -34,7 +34,7 @@ async function device(net, { account = null, members, cert = null, now = () => 1
     const kp = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
     const did = ed25519PubToDid(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
     const seed = crypto.getRandomValues(new Uint8Array(32));
-    const xwing = xwingKeyPair(seed);
+    const xwing = kem1024KeyPair(seed);
     const me = { did, account: account || did };
     me.keys = createNativeRoomKeys({
         getDevice: () => did,
@@ -159,10 +159,10 @@ describe('native room keys', () => {
         const before = net.log.filter(m => m.content.startsWith(KEYS_PREFIX)).length;
         await owner.keys.sync(ROOM, members.slice(0, 7));
         expect(net.log.filter(m => m.content.startsWith(KEYS_PREFIX)).length).toBe(before);
-        // epoch 1 holds the owner and six members: two messages of at most six wraps.
+        // epoch 1 holds the owner and six members: two messages of at most five wraps.
         const epoch1 = net.log.filter(m => m.content.startsWith(KEYS_PREFIX)).map(m => JSON.parse(m.content.slice(KEYS_PREFIX.length))).filter(r => r.epoch === 1);
         expect(epoch1.length).toBe(2);
-        expect(epoch1.every(r => Object.keys(r.wraps).length <= 6)).toBe(true);
+        expect(epoch1.every(r => Object.keys(r.wraps).length <= 5)).toBe(true);
         const late = await device(net, { members: () => members });
         members = [...members.slice(0, 7), late.account];
         const old = await sendText(net, owner, 'epoch one');

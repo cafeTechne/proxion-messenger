@@ -27,7 +27,7 @@ from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.readstate import ReadState
 from proxion_messenger_core._store.native_media import NativeMediaStoreMixin
 
-PQ_PUB, PQ_CT, PQ_REF = "P" * 1622, "C" * 1494, "R" * 16
+PQ_PUB, PQ_CT, PQ_REF = "P" * 2220, "C" * 2220, "R" * 16
 HEADER = {"e2e": True, "e2e_v": 1, "content": "Y2lwaGVy", "nonce": "bm9uY2Vub25jZTEy",
           "msg_num": 0, "pn": 0, "ratchet_pub": "A" * 43}
 

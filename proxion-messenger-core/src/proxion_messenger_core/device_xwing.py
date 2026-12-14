@@ -14,8 +14,9 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from .didkey import did_to_pub_key
 
-DOMAIN = "proxion-device-xwing-v1"
-XWING_PUB_BYTES = 1216
+DOMAIN = "proxion-device-kem-v2"
+KEM_PUB_BYTES = 1665
+XWING_PUB_BYTES = KEM_PUB_BYTES
 
 
 def device_xwing_bytes(device: str, xwing_pub: str) -> bytes:

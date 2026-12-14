@@ -15,7 +15,7 @@
 //
 // The wrapper presents the RTCDataChannel surface the sessions use. `open` fires
 // only after the handshake; `bufferedAmount` includes frames still being sealed.
-import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
+import { MLKEM1024_P384, kem1024KeyPair, kem1024Encapsulate, kem1024Decapsulate } from './pq-kem.js';
 
 export const PQ_PROTOCOL_SUFFIX = '+pq1';
 const MAGIC = { pk: 0x50585131, ct: 0x50585132, frame: 0x50584531 }; // PXQ1 PXQ2 PXE1
@@ -112,7 +112,7 @@ export function wrapPqChannel(raw, { role, binding }) {
     const start = () => {
         if (role !== 'recipient' || state !== 'handshake' || keyPair) return;
         try {
-            keyPair = xwingKeyPair();
+            keyPair = kem1024KeyPair();
             raw.send(tagged(MAGIC.pk, keyPair.publicKey));
         } catch { fail(); }
     };
@@ -131,17 +131,17 @@ export function wrapPqChannel(raw, { role, binding }) {
         if (state === 'closed') return;
         const magic = magicOf(value), body = new Uint8Array(value, 4);
         if (state === 'handshake') {
-            if (role === 'sender' && magic === MAGIC.pk && body.length === XWING.publicKey) {
+            if (role === 'sender' && magic === MAGIC.pk && body.length === MLKEM1024_P384.publicKey) {
                 const publicKey = body.slice();
-                const { cipherText, sharedSecret } = xwingEncapsulate(publicKey);
+                const { cipherText, sharedSecret } = kem1024Encapsulate(publicKey);
                 keys = await deriveKeys(sharedSecret, bindingBytes, publicKey, cipherText);
                 if (state !== 'handshake') return;
                 raw.send(tagged(MAGIC.ct, cipherText));
                 state = 'open'; emit('open'); return;
             }
-            if (role === 'recipient' && keyPair && magic === MAGIC.ct && body.length === XWING.cipherText) {
+            if (role === 'recipient' && keyPair && magic === MAGIC.ct && body.length === MLKEM1024_P384.cipherText) {
                 const cipherText = body.slice();
-                const sharedSecret = xwingDecapsulate(cipherText, keyPair.secretKey);
+                const sharedSecret = kem1024Decapsulate(cipherText, keyPair.secretKey);
                 keys = await deriveKeys(sharedSecret, bindingBytes, keyPair.publicKey, cipherText);
                 keyPair = null;
                 if (state !== 'handshake') return;

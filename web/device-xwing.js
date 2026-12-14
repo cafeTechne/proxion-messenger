@@ -7,7 +7,8 @@
 import { signDeviceXwing, verifyDeviceXwing } from './dmsig.js';
 import { verifyDeviceCert } from './device-cert.js';
 
-export const XWING_PUB_BYTES = 1216;
+export const KEM_PUB_BYTES = 1665;
+export const XWING_PUB_BYTES = KEM_PUB_BYTES;
 const MAX_CHAIN = 3;
 
 function _xwingLength(b64u) {

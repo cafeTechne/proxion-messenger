@@ -1,5 +1,5 @@
 {
- "db_version": 78,
+ "db_version": 79,
  "indexes": {
   "idx_contacts_owner": "contacts(owner_webid)",
   "idx_device_registrations_owner": "device_registrations(owner_webid)",
@@ -42,7 +42,7 @@
   "native_media_sender_pending": "native_media(from_webid, queue_id)",
   "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
  },
- "schema_version": 78,
+ "schema_version": 79,
  "tables": {
   "account_sync": [
    "owner_webid TEXT NOT NULL PK",

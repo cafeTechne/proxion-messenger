@@ -19,8 +19,10 @@ import { verifiedDeviceXwing, signedDeviceXwing } from './device-xwing.js';
 export const KEYREQ_PREFIX = '[proxion-room-keyreq:v1]';
 export const KEYS_PREFIX = '[proxion-room-keys:v1]';
 export const NATIVE_ROOM_ROTATE_MS = 7 * 24 * 3600 * 1000;
-const WRAPS_PER_MESSAGE = 6, MAX_CONTROL = 16384, MAX_DEVICES = 400;
-const storeKey = roomId => 'proxion_nroom_e2e:' + roomId;
+const WRAPS_PER_MESSAGE = 5, MAX_CONTROL = 16384, MAX_DEVICES = 400;
+const PLAIN_PREFIX = 'proxion_nroom_e2e:';
+const SEALED_PREFIX = 'proxion_nroom_e2e_s:';
+const storeKey = roomId => PLAIN_PREFIX + roomId;
 
 export function isRoomKeyControl(content) {
     return typeof content === 'string' && (content.startsWith(KEYREQ_PREFIX) || content.startsWith(KEYS_PREFIX));
@@ -34,13 +36,27 @@ function parseControl(content, prefix) {
 
 export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => [], myXwingPub, openWrap, send,
     storage = globalThis.localStorage, now = () => Date.now() }) {
-    const keys = new Map(), queues = new Map();
+    const keys = new Map(), queues = new Map(), cache = new Map();
+    let _sealer = null, _sealRequired = false;
 
     function load(roomId) {
+        if (_sealRequired && !_sealer) return null;
+        if (_sealer) return cache.get(roomId) || null;
         try { const s = JSON.parse(storage?.getItem(storeKey(roomId)) || 'null'); if (s && typeof s === 'object') return s; } catch { /* corrupt */ }
         return null;
     }
-    function save(roomId, state) { try { storage?.setItem(storeKey(roomId), JSON.stringify(state)); } catch { /* storage off */ } }
+    async function save(roomId, state) {
+        if (_sealRequired && !_sealer) throw Error('Room keys locked');
+        if (_sealer) {
+            cache.set(roomId, state);
+            try {
+                const tag = await _sealer.tag(roomId);
+                storage?.setItem(SEALED_PREFIX + tag, await _sealer.seal({ roomId, state }, 'native-room-keys', tag));
+            } catch { /* storage off */ }
+            return;
+        }
+        try { storage?.setItem(storeKey(roomId), JSON.stringify(state)); } catch { /* storage off */ }
+    }
     function serial(roomId, run) {
         const next = (queues.get(roomId) || Promise.resolve()).catch(() => {}).then(run);
         queues.set(roomId, next);
@@ -106,7 +122,7 @@ export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => []
         Object.assign(state, { epoch, rotated: now(), holders: members.slice() });
         await postWraps(roomId, state, epoch, key, devices);
         keys.set(roomId + '\n' + epoch, key);
-        save(roomId, state);
+        await save(roomId, state);
     }
 
     /** The owner turns encryption on for a room it just created. */
@@ -150,7 +166,7 @@ export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => []
             const key = await keyFor(roomId, epoch);
             if (key) await postWraps(roomId, state, epoch, key, [{ device: req.device, xwingPub }]);
         }
-        save(roomId, state);
+        await save(roomId, state);
     }
 
     async function onKeys(roomId, rec, from) {
@@ -166,7 +182,7 @@ export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => []
         const mine = rec.wraps?.[getDevice()];
         if (mine && !isOwner(state)) state.wraps[rec.epoch] = mine;
         else if (mine && isOwner(state)) state.wraps[rec.epoch] ||= mine;
-        save(roomId, state);
+        await save(roomId, state);
     }
 
     /** Message content to send: plain for an unencrypted room, sealed otherwise. Throws when the key is missing. */
@@ -191,16 +207,71 @@ export function createNativeRoomKeys({ getDevice, getSigner, getChain = () => []
             if (!isOwner(state) || !Array.isArray(members)) return { rotated: false };
             const removed = (state.holders || []).some(account => account !== state.owner && !members.includes(account));
             for (const account of Object.keys(state.devices)) if (!members.includes(account)) delete state.devices[account];
-            if (!removed && now() - (state.rotated || 0) < NATIVE_ROOM_ROTATE_MS) { save(roomId, state); return { rotated: false }; }
+            if (!removed && now() - (state.rotated || 0) < NATIVE_ROOM_ROTATE_MS) { await save(roomId, state); return { rotated: false }; }
             await newEpoch(roomId, state, state.epoch + 1, members.filter(a => a !== state.owner).concat(state.owner));
             return { rotated: true, epoch: state.epoch };
         });
     }
 
-    function forget(roomId) {
+    async function forget(roomId) {
         for (const id of [...keys.keys()]) if (id.startsWith(roomId + '\n')) keys.delete(id);
-        try { storage?.removeItem(storeKey(roomId)); } catch { /* storage off */ }
+        cache.delete(roomId);
+        try {
+            if (_sealer) storage?.removeItem(SEALED_PREFIX + await _sealer.tag(roomId));
+            else storage?.removeItem(storeKey(roomId));
+        } catch { /* storage off */ }
     }
 
-    return { status, announce, create, receive, seal, open, sync, forget, keyFor };
+    async function setSealer(sealer, { required = !!sealer } = {}) {
+        _sealer = sealer || null;
+        _sealRequired = !!sealer || !!required;
+        cache.clear();
+        if (!_sealer) { keys.clear(); return; }
+        if (!storage) return;
+        const lsKeys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean);
+        for (const k of lsKeys) {
+            if (!k.startsWith(SEALED_PREFIX)) continue;
+            const tag = k.slice(SEALED_PREFIX.length);
+            try {
+                const opened = await _sealer.open(storage.getItem(k), 'native-room-keys', tag);
+                if (opened?.roomId && opened?.state) cache.set(opened.roomId, opened.state);
+            } catch { /* ignore unreadable */ }
+        }
+    }
+
+    async function reseal(from, to) {
+        if (!storage) return true;
+        const lsKeys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean);
+        const items = [];
+        for (const k of lsKeys) {
+            if (k.startsWith(PLAIN_PREFIX)) {
+                const roomId = k.slice(PLAIN_PREFIX.length);
+                let state = null;
+                try { state = JSON.parse(storage.getItem(k) || 'null'); } catch { state = null; }
+                if (!state || typeof state !== 'object') throw Error('native-room-keys-reseal-unreadable');
+                items.push({ oldKey: k, roomId, state });
+            } else if (k.startsWith(SEALED_PREFIX)) {
+                if (!from) throw Error('native-room-keys-reseal-locked');
+                const tag = k.slice(SEALED_PREFIX.length);
+                const opened = await from.open(storage.getItem(k), 'native-room-keys', tag);
+                if (!opened?.roomId || !opened?.state) throw Error('native-room-keys-reseal-unreadable');
+                items.push({ oldKey: k, roomId: opened.roomId, state: opened.state });
+            }
+        }
+        for (const { oldKey, roomId, state } of items) {
+            if (to) {
+                const tag = await to.tag(roomId);
+                const nextKey = SEALED_PREFIX + tag;
+                storage.setItem(nextKey, await to.seal({ roomId, state }, 'native-room-keys', tag));
+                if (oldKey !== nextKey) storage.removeItem(oldKey);
+            } else {
+                const nextKey = storeKey(roomId);
+                storage.setItem(nextKey, JSON.stringify(state));
+                if (oldKey !== nextKey) storage.removeItem(oldKey);
+            }
+        }
+        return true;
+    }
+
+    return { status, announce, create, receive, seal, open, sync, forget, keyFor, setSealer, reseal };
 }

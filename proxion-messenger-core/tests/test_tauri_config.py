@@ -57,11 +57,11 @@ def _conf():
 
 
 def _about_url():
-    src = _read(os.path.join(_WEB, "main.js"))
+    src = _read(os.path.join(_WEB, "setup-account-settings.js"))
     m = re.search(
         r"#settings-about-website-btn'.*?const url = '([^']+)'", src, re.S
     )
-    assert m, "About website handler not found in web/main.js"
+    assert m, "About website handler not found in web/setup-account-settings.js"
     return m.group(1)
 
 

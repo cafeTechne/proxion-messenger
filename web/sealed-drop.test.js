@@ -1,12 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import { sealDrop, openDrop, createSealedDrops, SEALED_DROP_STALE_MS } from './sealed-drop.js';
-import { xwingKeyPair, xwingDecapsulate } from './pq-kem.js';
+import { kem1024KeyPair, kem1024Decapsulate } from './pq-kem.js';
 
 const BOB = 'https://bob.example/profile/card#me', EVE = 'https://eve.example/profile/card#me';
 const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 function party() {
     const seed = crypto.getRandomValues(new Uint8Array(32));
-    return { pub: b64u(xwingKeyPair(seed).publicKey), decapsulate: kem => xwingDecapsulate(kem, seed) };
+    return { pub: b64u(kem1024KeyPair(seed).publicKey), decapsulate: kem => kem1024Decapsulate(kem, seed) };
 }
 const SIGNAL = { type: 'voice_invite', from_webid: 'https://alice.example/profile/card#me', sdp_offer: 'v=0\r\nc=IN IP4 203.0.113.7\r\n', candidate: 'candidate:1 1 udp 2122 198.51.100.9 54400 typ host' };
 

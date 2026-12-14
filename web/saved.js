@@ -16,6 +16,7 @@ import { evictOverCap, sortByRecency } from './gifs.js';
 import { podSyncSavedMessage, podSyncRemoveSavedMessage, podReadSavedMessages } from './pod.js';
 import { accountDbName } from './auth.js';
 import { isExpired } from './dmhistory.js';
+import { exclusive, createSealedIo, resealSingleStore } from './sealed-store.js';
 
 // Base name; the live database is namespaced per authenticated account by
 // accountDbName (see auth.js), because a snapshot stores up to 500 chars of a
@@ -25,6 +26,20 @@ import { isExpired } from './dmhistory.js';
 const DB_NAME = 'proxion-saved-messages';
 const STORE = 'saved';
 export const MAX_SAVED = 500;
+
+let _sealer = null, _sealRequired = false;
+export function savedSetSealer(sealer, { required = !!sealer } = {}) {
+    _sealer = sealer || null;
+    _sealRequired = !!sealer || !!required;
+}
+const _ioOpts = sealer => ({
+    store: STORE,
+    purpose: 'saved',
+    keyField: 'id',
+    clearFields: ['addedAt'],
+    sealer,
+    errorLabel: 'Saved transaction aborted',
+});
 
 let _dbPromise = null;
 let _openName = null;
@@ -69,56 +84,77 @@ function snapshotRow(row) {
         ...(typeof row.reference_target === 'string' ? { reference_target: row.reference_target.slice(0, 4096) } : {}),
         addedAt: Number.isFinite(row.addedAt) ? row.addedAt : Date.now() };
 }
-async function transaction(mode, context, operation) {
-    const db = await _open();
-    if (!context.current()) throw Error('Saved account changed');
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, mode), store = tx.objectStore(STORE);
-        let result;
-        const safe = fn => { try { if (!context.current()) tx.abort(); else fn(); } catch { try { tx.abort(); } catch { /* settled */ } } };
-        tx.oncomplete = () => context.current() ? resolve(result) : reject(Error('Saved account changed'));
-        tx.onabort = tx.onerror = () => reject(tx.error || Error('Saved transaction aborted'));
-        try { operation(store, value => { result = value; }, safe); } catch (error) { tx.abort(); reject(error); }
+async function withSession(work, { keyless = false } = {}) {
+    const name = accountDbName(DB_NAME);
+    const context = { current: () => name === accountDbName(DB_NAME) };
+    const sealer = _sealer;
+    if (_sealRequired && !sealer && !keyless) throw Error('Saved history locked');
+    return exclusive('proxion-saved-messages:' + name, async () => {
+        const db = await _open();
+        if (!context.current()) throw Error('Saved account changed');
+        const out = await work(createSealedIo(db, _ioOpts(sealer)), context);
+        if (!context.current()) throw Error('Saved account changed');
+        return out;
     });
 }
+
+export async function savedReseal(from, to) {
+    const name = accountDbName(DB_NAME);
+    const context = { current: () => name === accountDbName(DB_NAME) };
+    return exclusive('proxion-saved-messages:' + name, async () => {
+        const db = await _open();
+        if (!context.current()) throw Error('Saved account changed');
+        await resealSingleStore(db, _ioOpts(null), from, to);
+        if (!context.current()) throw Error('Saved account changed');
+        return true;
+    });
+}
+
 export async function listSaved() {
     const context = accountContext();
-    try { return await transaction('readonly', context, (store, finish, safe) => {
-        const request = store.getAll(); request.onsuccess = () => safe(() => finish(sortByRecency(request.result || [])));
-    }); } catch { if (!context.current()) return []; throw Error('Saved history unavailable'); }
+    if (_sealRequired && !_sealer) return [];
+    try {
+        return await withSession(async io => sortByRecency(await io.all()));
+    } catch { if (!context.current()) return []; throw Error('Saved history unavailable'); }
 }
 async function putSaved(snapshot, toggle, context = accountContext()) {
     const row = snapshotRow(snapshot);
-    return transaction('readwrite', context, (store, finish, safe) => {
-        const existing = store.get(row.id);
-        existing.onsuccess = () => safe(() => {
-            if (existing.result) {
-                if (toggle) store.delete(row.id);
-                finish(toggle ? 'removed' : false); return;
-            }
-            const all = store.getAll(); all.onsuccess = () => safe(() => {
-                for (const id of evictOverCap(all.result, MAX_SAVED)) store.delete(id);
-                store.put(row); finish(toggle ? 'saved' : true);
-            });
-        });
+    return withSession(async io => {
+        if (!context.current()) throw Error('Saved account changed');
+        const rawExisting = await io.read(os => os.get(row.id));
+        if (!context.current()) throw Error('Saved account changed');
+        if (rawExisting) {
+            if (toggle) await io.write([{ del: row.id }]);
+            return toggle ? 'removed' : false;
+        }
+        const all = await io.all();
+        if (!context.current()) throw Error('Saved account changed');
+        const ops = evictOverCap(all, MAX_SAVED).map(id => ({ del: id }));
+        ops.push({ put: row });
+        if (!await io.write(ops)) throw Error('Saved transaction aborted');
+        return toggle ? 'saved' : true;
     });
 }
 export function toggleSaved(snapshot, context = accountContext()) { return putSaved(snapshot, true, context); }
 export function removeSaved(id, context = accountContext()) {
-    return transaction('readwrite', context, (store, finish, safe) => {
-        safe(() => { store.delete(id); finish(true); });
-    });
+    return withSession(async io => {
+        if (!context.current()) throw Error('Saved account changed');
+        if (!await io.write([{ del: id }])) throw Error('Saved transaction aborted');
+        return true;
+    }, { keyless: true });
 }
 
 // Bind each multi-await operation to its original account and transaction.
 export async function forgetSavedMessage(id) {
     if (!id) return false;
     const context = accountContext();
-    const removed = await transaction('readwrite', context, (store, finish, safe) => {
-        const existing = store.get(id); existing.onsuccess = () => safe(() => {
-            if (existing.result) store.delete(id); finish(!!existing.result);
-        });
-    });
+    const removed = await withSession(async io => {
+        const existing = await io.read(os => os.get(id));
+        if (!context.current()) throw Error('Saved account changed');
+        if (!existing) return false;
+        if (!await io.write([{ del: id }])) throw Error('Saved transaction aborted');
+        return true;
+    }, { keyless: true });
     if (removed && context.current()) await podSyncRemoveSavedMessage(id).catch(() => {});
     return context.current() && removed;
 }

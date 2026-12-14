@@ -11,7 +11,7 @@ In the room container, next to the Long Chat day files:
 
 - `keys/current.json`: the current epoch number and history choice.
 - `keys/<epoch>.json`: that epoch's 32-byte room key, wrapped once per member
-  with the member's published X-Wing key (ML-KEM-768 + X25519).
+  with the member's published MLKEM1024-P384 key (ML-KEM-1024 + P-384, 1665 B).
 
 Both are signed by the host's published device signer. A member with Append on
 the container cannot plant a key: a file that does not verify against the host's
@@ -64,12 +64,12 @@ messages, so they reach members on other gateways and late joiners the same way
 messages do (`native-room-keys.js`, `native-room-e2e.js`):
 
 - `[proxion-room-keyreq:v1]` is posted by a member device. It carries the
-  device's X-Wing key, signed by the device's own did:key, and the delegation
-  cert that ties a linked device to its account (`device_xwing.py`,
-  `device-xwing.js`).
+  device's MLKEM1024-P384 key (1665 B), signed by the device's own did:key
+  (`proxion-device-kem-v2`), and the delegation cert that ties a linked device
+  to its account (`device_xwing.py`, `device-xwing.js`).
 - `[proxion-room-keys:v1]` is posted by the owner's device, the device whose
   did:key created the room. It holds the epoch key wrapped to each verified
-  member device, at most six to a message, and is signed by that device.
+  member device, at most five to a message, and is signed by that device.
 
 The owner wraps only to accounts in the room's member list, so a device the
 gateway invents would have to show up there, where every member sees it. The
@@ -80,7 +80,7 @@ counts for key messages, and the client never mirrors these rooms to a pod in
 plain text. Files, voice messages, scheduled messages and forwarding are off
 in these rooms until they have a sealed form.
 
-Every native device also publishes its X-Wing key in its gateway's device
+Every native device also publishes its MLKEM1024-P384 key in its gateway's device
 roster. Contacts on other gateways know a native account by its gateway DID, so
 the gateway's `/devices` answer starts the cert chain with the gateway's cert
 for its owner. A roster can leave devices out, but it cannot add one or swap a

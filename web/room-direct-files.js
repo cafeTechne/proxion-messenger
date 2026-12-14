@@ -41,8 +41,8 @@ async function defaultRemoveStoredFile(offer) {
     await removeStreamFile(offer, { getRoot: async () => dir });
 }
 
-function defaultCheckStoredFile(offer) {
-    return resolveStreamFileName(offer).then(name => checkStoredStreamFile(name, offer.file.size));
+function defaultCheckStoredFile(offer, { encrypted = false } = {}) {
+    return resolveStreamFileName(offer).then(name => checkStoredStreamFile(name, offer.file.size, { encrypted }));
 }
 
 async function defaultOpenStoredFile(offer) {
@@ -533,11 +533,12 @@ export function createRoomDirectFiles({
         }
         const explicit = Number.isSafeInteger(requested);
         const target = explicit ? requested : (cursor?.nextBlock || 0);
+        const fileKey = cursor?.fileKey || (streamCursors?.isSealed?.() ? crypto.getRandomValues(new Uint8Array(32)) : null);
         let sink;
         try {
             sink = await (openStreamSink
                 ? openStreamSink({ offer, sessionId, startBlock: target, startOffset: target * offer.file.blockSize, cursor })
-                : createDiskStreamSink({ fileName: await resolveStreamFileName(offer), startOffset: target * offer.file.blockSize, expectedSize: offer.file.size }));
+                : createDiskStreamSink({ fileName: await resolveStreamFileName(offer), startOffset: target * offer.file.blockSize, expectedSize: offer.file.size, fileKey, fileId: offer.transferId }));
         } catch (err) {
             return { ok: false, reason: err?.code || 'storage_failed' };
         }
@@ -551,7 +552,7 @@ export function createRoomDirectFiles({
                     await streamCursors.resume({ offer, self, sessionId, nextBlock: startBlock });
                 } else {
                     if (cursor) await streamCursors.drop({ offer, self });
-                    await streamCursors.begin({ offer, self, sessionId, sinkMode: sink?.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name });
+                    await streamCursors.begin({ offer, self, sessionId, sinkMode: sink?.isOpfs ? 'opfs' : 'handle', fileName: offer.file.name, fileKey: sink?.fileKey || fileKey || null });
                 }
                 tracked = true;
             } catch (error) {

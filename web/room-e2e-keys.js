@@ -17,6 +17,8 @@ import { signRoomKeys, verifyRoomKeys } from './dmsig.js';
 const MAX_KEY_FILE = 512 * 1024, MAX_MEMBERS = 200;   // the gateway pod bridge allows 512 KiB
 export const ROOM_KEY_ROTATE_MS = 7 * 24 * 3600 * 1000;
 const stickyKey = container => 'proxion_room_e2e:' + container;
+const STICKY_PREFIX = 'proxion_room_e2e:';
+const SEALED_STICKY_PREFIX = 'proxion_room_e2e_s:';
 const fail = (reason, status = 0) => ({ ok: false, reason, status });
 
 async function fingerprint(pub) {
@@ -27,9 +29,31 @@ async function fingerprint(pub) {
 export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner, peerPodRoot,
     peerXwing, myXwingPub, openWrap, storage = globalThis.localStorage, now = () => Date.now() }) {
     const keys = new Map(), writes = new Map();
+    let _sealer = null, _sealRequired = false;
     const url = (container, name) => container + 'keys/' + name + '.json';
-    const sticky = container => { try { return storage?.getItem(stickyKey(container)) === '1'; } catch { return false; } };
-    const remember = container => { try { storage?.setItem(stickyKey(container), '1'); } catch { /* storage off */ } };
+    const sticky = async container => {
+        try {
+            if (_sealer) {
+                const tag = await _sealer.tag(container);
+                const raw = storage?.getItem(SEALED_STICKY_PREFIX + tag);
+                if (!raw) return false;
+                const opened = await _sealer.open(raw, 'room-e2e-sticky', tag);
+                return opened?.container === container;
+            }
+            return storage?.getItem(stickyKey(container)) === '1';
+        } catch { return false; }
+    };
+    const remember = async container => {
+        try {
+            if (_sealRequired && !_sealer) return;
+            if (_sealer) {
+                const tag = await _sealer.tag(container);
+                storage?.setItem(SEALED_STICKY_PREFIX + tag, await _sealer.seal({ container }, 'room-e2e-sticky', tag));
+            } else {
+                storage?.setItem(stickyKey(container), '1');
+            }
+        } catch { /* storage off */ }
+    };
 
     async function read(container, owner, name) {
         let response;
@@ -70,10 +94,11 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner,
 
     /** { ok, e2e, epoch, history, updated } for a room; e2e rooms with an unreadable key file report ok:false. */
     async function status(container, owner) {
+        if (_sealRequired && !_sealer) return fail('locked');
         const current = await read(container, owner, 'current');
-        if (!current.ok) return sticky(container) ? { ...current, e2e: true } : current;
-        if (!current.exists) return sticky(container) ? { ...fail('keys_missing'), e2e: true } : { ok: true, e2e: false };
-        remember(container);
+        if (!current.ok) return (await sticky(container)) ? { ...current, e2e: true } : current;
+        if (!current.exists) return (await sticky(container)) ? { ...fail('keys_missing'), e2e: true } : { ok: true, e2e: false };
+        await remember(container);
         const { epoch, history, updated } = current.record;
         return { ok: true, e2e: true, epoch, history, updated };
     }
@@ -197,5 +222,41 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, fetchPeerSigner,
         });
     }
 
-    return { status, keyFor, seal, open, create, rotate, sync, forget: () => keys.clear() };
+    function setSealer(sealer, { required = !!sealer } = {}) {
+        _sealer = sealer || null;
+        _sealRequired = !!sealer || !!required;
+        if (_sealRequired && !_sealer) keys.clear();
+    }
+
+    async function reseal(from, to) {
+        if (!storage) return true;
+        const lsKeys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean);
+        const items = [];
+        for (const k of lsKeys) {
+            if (k.startsWith(STICKY_PREFIX)) {
+                if (storage.getItem(k) === '1') items.push({ oldKey: k, container: k.slice(STICKY_PREFIX.length) });
+            } else if (k.startsWith(SEALED_STICKY_PREFIX)) {
+                if (!from) throw Error('room-e2e-reseal-locked');
+                const tag = k.slice(SEALED_STICKY_PREFIX.length);
+                const opened = await from.open(storage.getItem(k), 'room-e2e-sticky', tag);
+                if (!opened?.container) throw Error('room-e2e-reseal-unreadable');
+                items.push({ oldKey: k, container: opened.container });
+            }
+        }
+        for (const { oldKey, container } of items) {
+            if (to) {
+                const tag = await to.tag(container);
+                const nextKey = SEALED_STICKY_PREFIX + tag;
+                storage.setItem(nextKey, await to.seal({ container }, 'room-e2e-sticky', tag));
+                if (oldKey !== nextKey) storage.removeItem(oldKey);
+            } else {
+                const nextKey = stickyKey(container);
+                storage.setItem(nextKey, '1');
+                if (oldKey !== nextKey) storage.removeItem(oldKey);
+            }
+        }
+        return true;
+    }
+
+    return { status, keyFor, seal, open, create, rotate, sync, forget: () => keys.clear(), setSealer, reseal };
 }

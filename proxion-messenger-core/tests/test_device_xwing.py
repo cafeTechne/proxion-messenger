@@ -11,7 +11,7 @@ from proxion_messenger_core.device_xwing import device_xwing_bytes, verify_devic
 from proxion_messenger_core._gateway_pod import _remote_device_entry
 from test_device_e2e_keys import _did, _last, _mock_ws, _register, gateway, noauth_env  # noqa: F401
 
-XWING = base64.urlsafe_b64encode(bytes([7]) * 1216).rstrip(b"=").decode()
+XWING = base64.urlsafe_b64encode(bytes([7]) * 1665).rstrip(b"=").decode()
 
 
 def _sign(priv, device, xwing=XWING):

@@ -36,8 +36,8 @@ the `level` entries move to SHA-384 when their formats next change version.
 
 | Use | Where | Primitive | PQ | CNSA 2.0 |
 |---|---|---|---|---|
-| Room epoch-key wraps, sealed drops, device keys, direct files, DM ratchet PQ step | `web/pq-kem.js` | X-Wing (ML-KEM-768 + X25519) | hybrid | level |
-| DM ratchet DH steps | `web/e2e.js` | X25519 | no (PQ step mixes in X-Wing on web and pod paths) | no |
+| Room epoch-key wraps, sealed drops, device keys, direct files, DM ratchet PQ step | `web/pq-kem.js` | MLKEM1024-P384 (ML-KEM-1024 + P-384, 1665 B pub/ct) | hybrid | level |
+| DM ratchet DH steps | `web/e2e.js` | X25519 | no (PQ step mixes in MLKEM1024-P384 on web and pod paths) | no |
 | Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | X25519 | no | no |
 | Calls (media) | WebRTC DTLS-SRTP | browser ECDHE | no | no |
 
@@ -46,17 +46,15 @@ the `level` entries move to SHA-384 when their formats next change version.
 | Use | Where | Primitive | PQ | CNSA 2.0 |
 |---|---|---|---|---|
 | Identity, device certs, DM and room envelopes, call signals | `web/dmsig.js`, `web/device-cert.js`, `web/callsec.js`, `didkey.py`, `pop.py` | Ed25519 | no | no |
-| Pod DM envelopes (next to Ed25519) | `web/pq-sign.js` | ML-DSA-65 | yes | level |
+| Pod DM envelopes (next to Ed25519) | `web/pq-sign.js` | ML-DSA-87 (2592 B pub, 4627 B sig) | yes | level |
 | Web Push (VAPID) | `webpush.py` | ECDSA P-256 | no | no (protocol fixed) |
 
 ## Planned changes
 
-1. Move hybrid KEM and PQ signatures to the CNSA 2.0 level: ML-KEM-1024 with a
-   classical partner and ML-DSA-87, before any of the post-quantum formats ship
-   in a release.
+1. CNSA 2.0 KEM and signature primitives (`MLKEM1024-P384` and `ML-DSA-87`) are active across device keys, rooms, DMs, sealed drops, and direct-file channels.
 2. Bring the gateway DM ratchet and gateway sealed sender under a hybrid KEM, so
    native DMs do not rely on X25519 alone.
-3. Add ML-DSA signatures next to Ed25519 for device certs and room keyrings.
+3. Add ML-DSA-87 signatures next to Ed25519 for device certs and room keyrings.
 4. Move the remaining HKDF-SHA-256 uses to SHA-384 with their next format version.
 
 Outside the app's control: WebRTC DTLS key exchange (browser), WebAuthn

@@ -293,7 +293,7 @@ def sealed_fields(data: dict, max_content: int = _MAX_CONTENT):
 # (pq_pub) or carry the handshake ciphertext (kem). Lengths are exact base64url.
 SEALED_PQ_KEYS = ("pq_ct", "pq_ref")
 PQ_DM_KEYS = ("kem", "pq_pub", "pq_ct", "pq_ref")
-_PQ_LENGTHS = {"kem": 1494, "pq_pub": 1622, "pq_ct": 1494, "pq_ref": 16}
+_PQ_LENGTHS = {"kem": 2220, "pq_pub": 2220, "pq_ct": 2220, "pq_ref": 16}
 
 
 def pq_fields(data, keys=PQ_DM_KEYS):

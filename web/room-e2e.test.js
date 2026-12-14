@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { xwingKeyPair } from './pq-kem.js';
+import { kem1024KeyPair } from './pq-kem.js';
 import { createRoomEpochKey, wrapRoomKey, unwrapRoomKey, encryptRoomMessage, decryptRoomMessage, parseRoomE2eContent,
     roomE2eSettings, epochsForNewMember, ROOM_E2E_PREFIX } from './room-e2e.js';
 
@@ -18,7 +18,7 @@ describe('room encryption settings', () => {
 
 describe('epoch key wraps', () => {
     it('opens only for the addressed device, room and epoch', async () => {
-        const bob = xwingKeyPair(), carol = xwingKeyPair(), key = createRoomEpochKey();
+        const bob = kem1024KeyPair(), carol = kem1024KeyPair(), key = createRoomEpochKey();
         const wrap = await wrapRoomKey({ roomId: 'room-1', epoch: 2, key, device: 'did:key:bob', xwingPub: b64u(bob.publicKey) });
         expect(JSON.stringify(wrap)).not.toContain(b64u(key));
         const open = options => unwrapRoomKey(wrap, { roomId: 'room-1', epoch: 2, device: 'did:key:bob', xwingSecret: bob.secretKey, ...options });

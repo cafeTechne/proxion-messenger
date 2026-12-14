@@ -305,19 +305,19 @@ describe('post-quantum handshake field', () => {
 describe('hybrid ML-DSA envelope signatures', () => {
     it('adds a pq_sig over the same canonical bytes and verifies it', async () => {
         const { signDm, verifyEnvelopePqSig, canonicalDmBytes } = await import('./dmsig.js');
-        const { mldsaKeyPair, mldsaSign, mldsaVerify } = await import('./pq-sign.js');
+        const { mldsa87KeyPair, mldsa87Sign, mldsa87Verify } = await import('./pq-sign.js');
         const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, false, ['sign', 'verify']);
-        const { publicKey, secretKey } = mldsaKeyPair();
+        const { publicKey, secretKey } = mldsa87KeyPair();
         const b64u = bytes => Buffer.from(bytes).toString('base64url');
         const env = { from_webid: 'https://a.example/#me', message_id: 'm', content: 'c', nonce: 'n', msg_num: 0, pn: 0, ratchet_pub: 'r', x25519_pub: 'x', e2e: true, timestamp: 't' };
-        const signed = await signDm(env, kp.privateKey, 'did:key:z6Mktest', { pqSign: bytes => b64u(mldsaSign(secretKey, bytes, 'proxion-dm-envelope-v1')) });
+        const signed = await signDm(env, kp.privateKey, 'did:key:z6Mktest', { pqSign: bytes => b64u(mldsa87Sign(secretKey, bytes, 'proxion-dm-envelope-v1')) });
         expect(signed.pq_sig).toBeTruthy();
         const full = { ...env, ...signed };
-        const check = (pub, bytes, sig) => mldsaVerify(pub, bytes, sig, 'proxion-dm-envelope-v1');
+        const check = (pub, bytes, sig) => mldsa87Verify(pub, bytes, sig, 'proxion-dm-envelope-v1');
         expect(await verifyEnvelopePqSig(full, b64u(publicKey), check)).toBe(true);
         expect(await verifyEnvelopePqSig({ ...full, content: 'changed' }, b64u(publicKey), check)).toBe(false);
         expect(await verifyEnvelopePqSig({ ...full, pq_sig: undefined }, b64u(publicKey), check)).toBe(false);
-        expect(await verifyEnvelopePqSig(full, b64u(mldsaKeyPair().publicKey), check)).toBe(false);
+        expect(await verifyEnvelopePqSig(full, b64u(mldsa87KeyPair().publicKey), check)).toBe(false);
         expect(canonicalDmBytes(full)).toEqual(canonicalDmBytes(env)); // the signatures are not part of the signed bytes
         const noPq = await signDm(env, kp.privateKey, 'did:key:z6Mktest');
         expect(noPq.pq_sig).toBeUndefined();

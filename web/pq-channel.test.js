@@ -53,8 +53,8 @@ describe('post-quantum data channel layer', () => {
         const wire = new Uint8Array(a.sent[1]);
         expect(wire.length).toBe(4 + 1 + 70000 + 16);
         expect(wire.slice(5).filter(byte => byte === 0x41).length).toBeLessThan(1000);
-        expect(b.sent[0].byteLength).toBe(4 + 1216);
-        expect(a.sent[0].byteLength).toBe(4 + 1120);
+        expect(b.sent[0].byteLength).toBe(4 + 1665);
+        expect(a.sent[0].byteLength).toBe(4 + 1665);
     });
 
     it('closes on a tampered, replayed or reordered frame', async () => {

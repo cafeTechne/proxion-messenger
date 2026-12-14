@@ -81,3 +81,31 @@ TURN relay sees only ciphertext. See `docs/CALLS.md` for the full description.
 - **Capture.** Camera and screen capture require an explicit action and the browser's
   permission prompt. A self-view and an on-air indicator show what is being sent.
   Nothing is recorded.
+
+## Seized devices and at-rest encryption
+
+An attacker who seizes a powered-off device or copies the browser profile directory
+can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
+
+- **Key hierarchy (`web/applock-vault.js`, `web/applock.js`).** Enabling App Lock
+  generates a random 256-bit data key held only in memory while unlocked. On disk,
+  the data key is stored wrapped inside `proxion_applock_vault` by an Argon2id
+  passphrase slot (`64 MiB`, `t = 3`, `p = 1`) and optional WebAuthn PRF device
+  unlock slots. From the raw data key, HKDF-SHA-384 derives separate keys for
+  AES-256-GCM record encryption and HMAC-SHA-384 index tags.
+- **Boot and relock (`web/applock-ui.js`).** When a vault is present at startup,
+  `requireUnlockAtBoot()` locks all stores before authentication, sockets, or
+  databases open. Inactivity or hiding the tab past the configured idle timeout
+  zeroes the in-memory data key, clears decrypted message/room caches, and
+  re-locks all stores.
+- **Sealed stores.** DM history and cached native files (`web/dmhistory.js`),
+  saved bookmarks (`web/saved.js`), offline send queue (`web/sendqueue.js`),
+  native reactions (`web/native-reaction-store.js`), Solid and native room E2E
+  keyrings (`web/room-e2e-keys.js`, `web/native-room-keys.js`), Double Ratchet
+  state, DM send jobs, and X-Wing/ML-DSA seeds (`web/e2e.js`), and OPFS
+  received stream files (`web/direct-file-stream.js`, 64 KiB AES-256-GCM chunks
+  with per-file keys sealed in the stream cursor).
+- **Limits.** Non-extractable WebCrypto `CryptoKey` objects (`x25519Priv`,
+  `stateKey`, `_identityPrivKey`) cannot be exported or wrapped by JavaScript and
+  remain in IndexedDB. An attacker with live memory access while the app is
+  unlocked can read the in-memory data key until the app locks or closes.

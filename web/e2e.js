@@ -11,10 +11,11 @@
 import { solidSession, podStorageRoot, authContext } from './auth.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { podPublishIdentityAcl } from './pod.js';
-import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
+import { MLKEM1024_P384, kem1024KeyPair, kem1024Encapsulate, kem1024Decapsulate } from './pq-kem.js';
 import { openDrop } from './sealed-drop.js';
-import { MLDSA65, mldsaKeyPair, mldsaSign } from './pq-sign.js';
+import { MLDSA87, mldsa87KeyPair, mldsa87Sign } from './pq-sign.js';
 import { unwrapRoomKey } from './room-e2e.js';
+import { isSealedRecord } from './applock-vault.js';
 
 export class E2EDecryptError extends Error {
     constructor(msg) { super(msg); this.name = 'E2EDecryptError'; }
@@ -43,6 +44,20 @@ let _stateEncKey = null;  // CryptoKey AES-256-GCM (for encrypting ratchet state
 // Post-quantum DM handshake (X-Wing): this device's static key. The seed is kept
 // in IndexedDB encrypted under the state key; null when that store is unusable.
 let _myXwingSeed = null, _myXwingPubB64u = null, _myMldsa = null;
+let _sealer = null, _sealRequired = false;
+
+/**
+ * Sets the app-lock record sealer for ratchet state, DM send jobs, and PQ seeds.
+ * Non-extractable WebCrypto identity CryptoKeys (x25519Priv, stateKey) cannot be
+ * exported or wrapped by JavaScript and remain in IndexedDB as-is.
+ */
+export function e2eSetSealer(sealer, { required = !!sealer } = {}) {
+    _sealer = sealer || null;
+    _sealRequired = !!sealer || !!required;
+    if (_sealRequired && !_sealer) {
+        for (const k in _stateCache) delete _stateCache[k];
+    }
+}
 let _initDone    = false;
 let _initPromise = null;
 const _stateCache = {};   // peerId -> state (in-memory, cleared on reset)
@@ -443,9 +458,11 @@ async function _doInit(context) {
 // Post-quantum seeds (X-Wing, ML-DSA) are created once per device, atomically
 // like the X25519 identity, and stored encrypted under the state key.
 async function _loadSealedSeed(recKey, length, context) {
+    if (_sealRequired && !_sealer) throw new E2EDecryptError('E2E state locked');
     const sealed = async seed => {
         const iv = crypto.getRandomValues(new Uint8Array(12));
-        return { v: 1, iv: b64uEnc(iv), ct: b64uEnc(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, _stateEncKey, seed))) };
+        const inner = { v: 1, iv: b64uEnc(iv), ct: b64uEnc(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, _stateEncKey, seed))) };
+        return _sealer ? { v: 2, sealed: await _sealer.seal(inner, 'e2e-seed', recKey) } : inner;
     };
     let record = await _idbGetKeys(recKey);
     context.assert();
@@ -463,27 +480,33 @@ async function _loadSealedSeed(recKey, length, context) {
         });
         context.assert();
     }
-    const seed = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(record.iv) }, _stateEncKey, b64uDec(record.ct)));
+    let inner = record;
+    if (record.sealed !== undefined) {
+        if (!_sealer) throw new E2EDecryptError('E2E state locked');
+        inner = await _sealer.open(record.sealed, 'e2e-seed', recKey);
+        if (!inner || !inner.iv || !inner.ct) throw new E2EDecryptError('E2E seed unreadable');
+    }
+    const seed = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(inner.iv) }, _stateEncKey, b64uDec(inner.ct)));
     context.assert();
     return seed;
 }
 async function _loadXwing(keyId, context) {
-    const seed = await _loadSealedSeed(keyId + '::xwing', XWING.seed, context);
+    const seed = await _loadSealedSeed(keyId + '::xwing', MLKEM1024_P384.seed, context);
     _myXwingSeed = seed;
-    _myXwingPubB64u = b64uEnc(xwingKeyPair(seed).publicKey);
+    _myXwingPubB64u = b64uEnc(kem1024KeyPair(seed).publicKey);
     try {
-        const { secretKey, publicKey } = mldsaKeyPair(await _loadSealedSeed(keyId + '::mldsa', MLDSA65.seed, context));
+        const { secretKey, publicKey } = mldsa87KeyPair(await _loadSealedSeed(keyId + '::mldsa', MLDSA87.seed, context));
         _myMldsa = { secretKey, pub: b64uEnc(publicKey) };
     } catch (err) { if (err instanceof E2EContextError) throw err; _myMldsa = null; }
 }
 
-// ML-DSA-65 signatures next to Ed25519 on this device's DM envelopes.
+// ML-DSA-87 signatures next to Ed25519 on this device's DM envelopes.
 export const DM_SIGNATURE_CONTEXT = 'proxion-dm-envelope-v1';
 export function myPqSignerPubB64u() { _syncRuntime(); return _myMldsa?.pub || null; }
-/** An ML-DSA-65 signature (base64url) over `bytes`, or null without a key. */
+/** An ML-DSA-87 signature (base64url) over `bytes`, or null without a key. */
 export function pqSignBytes(bytes) {
     _syncRuntime();
-    return _myMldsa ? b64uEnc(mldsaSign(_myMldsa.secretKey, bytes, DM_SIGNATURE_CONTEXT)) : null;
+    return _myMldsa ? b64uEnc(mldsa87Sign(_myMldsa.secretKey, bytes, DM_SIGNATURE_CONTEXT)) : null;
 }
 
 async function _publishPubToPod(context) {
@@ -537,7 +560,7 @@ export function cachePeerXwing(peerId, xwingB64u) {
     if (!peerId || typeof xwingB64u !== 'string') return false;
     let bytes;
     try { bytes = b64uDec(xwingB64u); } catch { return false; }
-    if (bytes.length !== XWING.publicKey) return false;
+    if (bytes.length !== MLKEM1024_P384.publicKey) return false;
     localStorage.setItem(e2eScopedKey('proxion_e2e_peer_xwing_' + peerId), xwingB64u);
     localStorage.setItem(e2eScopedKey('proxion_e2e_peer_pq_' + peerId), '1');
     return true;
@@ -561,7 +584,7 @@ export async function openSealedDrop(env, to) {
     _syncRuntime();
     if (!_myXwingSeed) return null;
     const seed = _myXwingSeed;
-    return openDrop(env, { to, decapsulate: kem => xwingDecapsulate(kem, seed) });
+    return openDrop(env, { to, decapsulate: kem => kem1024Decapsulate(kem, seed) });
 }
 /** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
 export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
@@ -650,17 +673,24 @@ export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null) {
 // The pre-device path proxion/e2e/<peer>/state.enc is read only as a migration
 // source when the per-device copy is missing.
 
-async function _encState(state) {
+async function _encState(state, purpose = null, id = '') {
     const nonce = crypto.getRandomValues(new Uint8Array(12));
     const ct = new Uint8Array(await crypto.subtle.encrypt(
         { name: 'AES-GCM', iv: nonce },
         _stateEncKey,
         _ENC.encode(JSON.stringify(state))));
-    return JSON.stringify({ nonce: b64uEnc(nonce), ct: b64uEnc(ct) });
+    const raw = JSON.stringify({ nonce: b64uEnc(nonce), ct: b64uEnc(ct) });
+    return purpose && _sealer ? await _sealer.seal(raw, purpose, id) : raw;
 }
 
-async function _decState(enc) {
-    const { nonce, ct } = JSON.parse(enc);
+async function _decState(enc, purpose = null, id = '') {
+    let raw = enc;
+    if (isSealedRecord(enc)) {
+        if (!purpose || !_sealer) throw new E2EDecryptError('E2E state locked');
+        raw = await _sealer.open(enc, purpose, id);
+        if (typeof raw !== 'string') throw new E2EDecryptError('E2E state unreadable');
+    }
+    const { nonce, ct } = JSON.parse(raw);
     const plain = await crypto.subtle.decrypt(
         { name: 'AES-GCM', iv: b64uDec(nonce) },
         _stateEncKey,
@@ -743,6 +773,7 @@ export async function _podStateWritesSettled() {
 }
 
 export async function loadRatchetState(peerId) {
+    if (_sealRequired && !_sealer) throw new E2EDecryptError('E2E state locked');
     await _ready(_cryptoContext());
     const context = _stateContext();
     if (_stateCache[peerId]) {
@@ -757,7 +788,7 @@ export async function loadRatchetState(peerId) {
     let best = null;
     const ls = localStorage.getItem(e2eScopedKey('proxion_e2e_state_' + peerId));
     if (ls) {
-        try { best = await _decState(ls); } catch { best = null; }
+        try { best = await _decState(ls, 'e2e-state', peerId); } catch { best = null; }
     }
 
     if (!context.current()) throw new E2EDecryptError('State context changed');
@@ -784,6 +815,7 @@ export async function loadRatchetState(peerId) {
 
 export async function saveRatchetState(peerId, state, { current = () => true } = {}) {
     if (!current()) throw new E2EContextError();
+    if (_sealRequired && !_sealer) throw new E2EDecryptError('E2E state locked');
     await _ready(_cryptoContext());
     const context = _stateContext();
     const storageKey = e2eScopedKey('proxion_e2e_state_' + peerId);
@@ -792,12 +824,13 @@ export async function saveRatchetState(peerId, state, { current = () => true } =
     if (!current() || !context.current()) throw new E2EDecryptError('State context changed');
     if (_stateEncKey) {
         const enc = await _encState(next);
+        const localEnc = _sealer ? await _sealer.seal(enc, 'e2e-state', peerId) : enc;
         if (!current() || !context.current() || storageKey !== e2eScopedKey('proxion_e2e_state_' + peerId)) {
             throw new E2EDecryptError('Receive context changed');
         }
         // The encrypted recovery copy and spent key advance share this atomic write.
         // A failed write must leave the live session retryable too.
-        localStorage.setItem(storageKey, enc);
+        localStorage.setItem(storageKey, localEnc);
         _stateCache[peerId] = next;
         if (urls) _queuePodWrite(peerId, urls.device, enc, context);
     } else {
@@ -830,6 +863,7 @@ export function finishDmReceive(peerId, receiveId, current = () => true) {
 // event after reload. The metadata is encrypted in the same state record.
 export async function pendingDmReceives({ transport = 'gateway' } = {}) {
     if (!['gateway', 'native-media', 'native-edit'].includes(transport)) throw new TypeError('Unsupported receive transport');
+    if (_sealRequired && !_sealer) throw new E2EDecryptError('E2E state locked');
     await _ready(_cryptoContext());
     const context = _stateContext(), webId = _currentWebId();
     const prefix = 'proxion_e2e_state_', suffix = webId ? '::' + webId : '';
@@ -840,7 +874,7 @@ export async function pendingDmReceives({ transport = 'gateway' } = {}) {
         if (!key?.startsWith(prefix) || (suffix ? !key.endsWith(suffix) : key.includes('::'))) continue;
         const peerId = key.slice(prefix.length, suffix ? -suffix.length : undefined);
         let state;
-        try { state = await _decState(localStorage.getItem(key)); } catch { continue; }
+        try { state = await _decState(localStorage.getItem(key), 'e2e-state', peerId); } catch { continue; }
         if (!context.current()) throw new E2EDecryptError('State context changed');
         if (!state?.rootKey) continue;
         for (const [receiveId, data] of Object.entries(state.pendingReceiveData || {})) {
@@ -910,14 +944,16 @@ function _sendJobKey(id) {
     return e2eScopedKey(_SEND_JOB_PREFIX + id);
 }
 export async function saveDmSendJob(job, current = () => true) {
+    if (_sealRequired && !_sealer) throw new E2EDecryptError('E2E state locked');
     await _ready(_cryptoContext());
     if (!_stateEncKey) throw Error('Encrypted send storage unavailable');
     const context = _stateContext(), key = _sendJobKey(job.id);
-    const enc = await _encState({ job });
+    const enc = await _encState({ job }, 'e2e-send-job', job.id);
     if (!current() || !context.current() || key !== _sendJobKey(job.id)) throw Error('Send context changed');
     localStorage.setItem(key, enc);
 }
 export async function listDmSendJobs() {
+    if (_sealRequired && !_sealer) throw new E2EDecryptError('E2E state locked');
     await _ready(_cryptoContext());
     const context = _stateContext(), webId = _currentWebId(), suffix = webId ? '::' + webId : '';
     const keys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
@@ -925,8 +961,9 @@ export async function listDmSendJobs() {
     for (const key of keys) {
         if (!context.current()) throw Error('Send context changed');
         if (!key?.startsWith(_SEND_JOB_PREFIX) || (suffix ? !key.endsWith(suffix) : key.includes('::'))) continue;
+        const jobId = key.slice(_SEND_JOB_PREFIX.length, suffix ? -suffix.length : undefined);
         let row;
-        try { row = await _decState(localStorage.getItem(key)); } catch { continue; }
+        try { row = await _decState(localStorage.getItem(key), 'e2e-send-job', jobId); } catch { continue; }
         if (!context.current()) throw Error('Send context changed');
         if (row?.job && key === _sendJobKey(row.job.id)) jobs.push(row.job);
     }
@@ -935,6 +972,69 @@ export async function listDmSendJobs() {
 export function removeDmSendJob(id, current = () => true) {
     if (!current() || !_cryptoContext().current()) return false;
     localStorage.removeItem(_sendJobKey(id));
+    return true;
+}
+
+/**
+ * Re-wraps ratchet state, DM send jobs, and PQ seeds between `from` and `to` app-lock sealers.
+ * Non-extractable WebCrypto identity CryptoKeys in IndexedDB remain unchanged.
+ */
+export async function e2eReseal(from, to) {
+    const webId = _currentWebId();
+    const suffix = webId ? '::' + webId : '';
+    const matchScoped = (key, prefix) => key?.startsWith(prefix) && (suffix ? key.endsWith(suffix) : !key.includes('::'));
+    const lsKeys = Array.from({ length: localStorage.length }, (_, i) => localStorage.key(i));
+    for (const key of lsKeys) {
+        let purpose = null, id = '';
+        if (matchScoped(key, 'proxion_e2e_state_')) {
+            purpose = 'e2e-state';
+            id = key.slice('proxion_e2e_state_'.length, suffix ? -suffix.length : undefined);
+        } else if (matchScoped(key, _SEND_JOB_PREFIX)) {
+            purpose = 'e2e-send-job';
+            id = key.slice(_SEND_JOB_PREFIX.length, suffix ? -suffix.length : undefined);
+        } else continue;
+        const val = localStorage.getItem(key);
+        if (!val) continue;
+        let inner = val;
+        if (isSealedRecord(val)) {
+            if (!from) throw new E2EDecryptError('E2E state locked');
+            inner = await from.open(val, purpose, id);
+            if (typeof inner !== 'string') throw new E2EDecryptError('E2E state unreadable');
+        }
+        localStorage.setItem(key, to ? await to.seal(inner, purpose, id) : inner);
+    }
+    try {
+        const db = await _openKeyDb();
+        const keyNames = await new Promise((resolve, reject) => {
+            const r = db.transaction(_KEY_STORE, 'readonly').objectStore(_KEY_STORE).getAllKeys();
+            r.onsuccess = () => resolve(r.result || []);
+            r.onerror = () => reject(r.error);
+        });
+        const updates = [];
+        for (const recKey of keyNames) {
+            if (typeof recKey !== 'string' || (!recKey.endsWith('::xwing') && !recKey.endsWith('::mldsa'))) continue;
+            const record = await _idbGetKeys(recKey);
+            if (!record) continue;
+            let inner = record;
+            if (record.sealed !== undefined) {
+                if (!from) throw new E2EDecryptError('E2E state locked');
+                inner = await from.open(record.sealed, 'e2e-seed', recKey);
+                if (!inner || !inner.iv || !inner.ct) throw new E2EDecryptError('E2E seed unreadable');
+            }
+            const next = to ? { v: 2, sealed: await to.seal(inner, 'e2e-seed', recKey) } : inner;
+            updates.push({ recKey, next });
+        }
+        if (updates.length) {
+            await new Promise((resolve, reject) => {
+                const tx = db.transaction(_KEY_STORE, 'readwrite'), store = tx.objectStore(_KEY_STORE);
+                for (const { recKey, next } of updates) store.put(next, recKey);
+                tx.oncomplete = () => resolve();
+                tx.onabort = tx.onerror = () => reject(tx.error || Error('Key storage failed'));
+            });
+        }
+    } catch (err) {
+        if (err instanceof E2EDecryptError) throw err;
+    }
     return true;
 }
 
@@ -958,8 +1058,8 @@ async function _pqId(pubBytes) {
     return b64uEnc(new Uint8Array(await crypto.subtle.digest('SHA-256', pubBytes)).slice(0, 12));
 }
 async function _newPqSelf() {
-    const seed = crypto.getRandomValues(new Uint8Array(XWING.seed));
-    const pub = xwingKeyPair(seed).publicKey;
+    const seed = crypto.getRandomValues(new Uint8Array(MLKEM1024_P384.seed));
+    const pub = kem1024KeyPair(seed).publicKey;
     return { id: await _pqId(pub), seed: b64uEnc(seed), pub: b64uEnc(pub) };
 }
 /** Decrypt options from an envelope's post-quantum header fields. */
@@ -985,7 +1085,7 @@ async function _initSenderState(peerPubB64u, peerXwingB64u = null) {
 
     let ikm = dhBits, pqCt = null;
     if (peerXwingB64u) {
-        const { cipherText, sharedSecret } = xwingEncapsulate(b64uDec(peerXwingB64u));
+        const { cipherText, sharedSecret } = kem1024Encapsulate(b64uDec(peerXwingB64u));
         ikm = _concat(dhBits, sharedSecret); pqCt = b64uEnc(cipherText);
     }
     const { newRootKey: rootKey, chainKey: sendChain } = await kdfRk(ZERO_ROOT, ikm);
@@ -1018,8 +1118,8 @@ async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = n
         if (!_myXwingSeed) throw new E2EDecryptError('No post-quantum key on this device');
         let cipherText;
         try { cipherText = b64uDec(kemB64u); } catch { throw new E2EDecryptError('Invalid post-quantum ciphertext'); }
-        if (cipherText.length !== XWING.cipherText) throw new E2EDecryptError('Invalid post-quantum ciphertext');
-        ikm = _concat(dhBits, xwingDecapsulate(cipherText, _myXwingSeed));
+        if (cipherText.length !== MLKEM1024_P384.cipherText) throw new E2EDecryptError('Invalid post-quantum ciphertext');
+        ikm = _concat(dhBits, kem1024Decapsulate(cipherText, _myXwingSeed));
     }
     const { newRootKey: rootKey, chainKey: recvChain } = await kdfRk(ZERO_ROOT, ikm);
 
@@ -1090,8 +1190,8 @@ async function _dhRatchetReceive(state, newRatchetPubB64u, pn, pq = null) {
         if (!mine) throw new E2EDecryptError('Unknown post-quantum ratchet key');
         let cipherText;
         try { cipherText = b64uDec(pq.pqCt); } catch { throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext'); }
-        if (cipherText.length !== XWING.cipherText) throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext');
-        ikm = _concat(dhBits, xwingDecapsulate(cipherText, b64uDec(mine.seed)));
+        if (cipherText.length !== MLKEM1024_P384.cipherText) throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext');
+        ikm = _concat(dhBits, kem1024Decapsulate(cipherText, b64uDec(mine.seed)));
         // The peer used our current key: rotate, keeping it for late chains. A
         // previous key leaves the current (still advertised) one in place.
         if (mine === state.pqSelf) { state.pqSelfPrev = state.pqSelf; state.pqSelf = await _newPqSelf(); }
@@ -1130,7 +1230,7 @@ async function _dhRatchetSend(state, pqOn = false) {
     let ikm = dhBits;
     state.pqChain = null;
     if (pqOn && state.pqPeer) {
-        const { cipherText, sharedSecret } = xwingEncapsulate(b64uDec(state.pqPeer.pub));
+        const { cipherText, sharedSecret } = kem1024Encapsulate(b64uDec(state.pqPeer.pub));
         ikm = _concat(dhBits, sharedSecret);
         state.pqChain = { ct: b64uEnc(cipherText), ref: state.pqPeer.id };
         state.pqPeerUsed = state.pqPeer.id;
@@ -1334,7 +1434,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
     if ((opts.pqTransport === true || opts.pqSteps === true) && opts.allowInit !== false && typeof opts.pqPub === 'string') {
         let pub = null;
         try { pub = b64uDec(opts.pqPub); } catch { /* Ignored below. */ }
-        if (pub && pub.length === XWING.publicKey) {
+        if (pub && pub.length === MLKEM1024_P384.publicKey) {
             const id = await _pqId(pub);
             if (id !== state.pqPeerUsed && id !== state.pqPeer?.id) state.pqPeer = { id, pub: opts.pqPub };
         }

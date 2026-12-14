@@ -105,7 +105,7 @@ def _remote_device_entry(d: dict) -> dict:
     fields are passed on unverified: the client checks the device signature."""
     entry = {"device_id": str(d.get("device_id", ""))[:256], "pub_b64u": str(d.get("pub_b64u", ""))[:256]}
     xwing, sig, certs = d.get("xwing_pub"), d.get("xwing_sig"), d.get("device_certs")
-    if isinstance(xwing, str) and isinstance(sig, str) and len(xwing) <= 2048 and len(sig) <= 512:
+    if isinstance(xwing, str) and isinstance(sig, str) and len(xwing) <= 2300 and len(sig) <= 512:
         entry["xwing_pub"], entry["xwing_sig"] = xwing, sig
         if isinstance(certs, list) and len(certs) <= 3 and all(isinstance(c, dict) for c in certs) \
                 and len(json.dumps(certs)) <= 4096:

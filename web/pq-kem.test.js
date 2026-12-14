@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { ml_kem768 } from './pq.bundle.js';
-import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate } from './pq-kem.js';
+import { XWING, xwingKeyPair, xwingEncapsulate, xwingDecapsulate, MLKEM1024_P384, kem1024KeyPair, kem1024Encapsulate, kem1024Decapsulate } from './pq-kem.js';
 
 const vectors = JSON.parse(readFileSync(new URL('./test-vectors/pq-kem.json', import.meta.url), 'utf8'));
 const hex = value => Uint8Array.from(value.match(/../g).map(byte => parseInt(byte, 16)));
@@ -68,5 +68,36 @@ describe('X-Wing wrapper', () => {
         expect(() => xwingEncapsulate(keys.publicKey, new Uint8Array(32))).toThrow('encapsulation seed');
         expect(() => xwingDecapsulate(new Uint8Array(1119), keys.secretKey)).toThrow('ciphertext');
         expect(() => xwingDecapsulate(new Uint8Array(1120), new Uint8Array(64))).toThrow('secret key');
+    });
+});
+
+describe('MLKEM1024-P384 wrapper (CNSA 2.0)', () => {
+    it('agrees on a 32-byte shared secret with 1665-byte pub/ct and rejects tampered ML-KEM-1024 or P-384 parts', () => {
+        const keys = kem1024KeyPair();
+        expect(keys.publicKey.length).toBe(MLKEM1024_P384.publicKey);
+        expect(MLKEM1024_P384.publicKey).toBe(1665);
+        expect(MLKEM1024_P384.cipherText).toBe(1665);
+
+        const { cipherText, sharedSecret } = kem1024Encapsulate(keys.publicKey);
+        expect(cipherText.length).toBe(1665);
+        expect(sharedSecret.length).toBe(32);
+        expect(kem1024Decapsulate(cipherText, keys.secretKey)).toEqual(sharedSecret);
+
+        for (const index of [0, 1567, 1569, 1664]) { // ML-KEM-1024 part and P-384 uncompressed point part
+            const tampered = cipherText.slice(); tampered[index] ^= 1;
+            let decapped = null;
+            try { decapped = kem1024Decapsulate(tampered, keys.secretKey); } catch { decapped = null; }
+            expect(decapped).not.toEqual(sharedSecret);
+        }
+        expect(kem1024Decapsulate(cipherText, kem1024KeyPair().secretKey)).not.toEqual(sharedSecret);
+    });
+
+    it('rejects wrong lengths and types', () => {
+        const keys = kem1024KeyPair();
+        expect(() => kem1024KeyPair(new Uint8Array(31))).toThrow('seed');
+        expect(() => kem1024Encapsulate(keys.publicKey.slice(1))).toThrow('public key');
+        expect(() => kem1024Encapsulate(keys.publicKey, new Uint8Array(32))).toThrow('encapsulation seed');
+        expect(() => kem1024Decapsulate(new Uint8Array(1664), keys.secretKey)).toThrow('ciphertext');
+        expect(() => kem1024Decapsulate(new Uint8Array(1665), new Uint8Array(64))).toThrow('secret key');
     });
 });
