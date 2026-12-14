@@ -63,7 +63,7 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
         let left = Object.keys(requests).length;
         for (const request of Object.values(requests)) request.onsuccess = () => {
             if (--left) return;
-            const result = Object.fromEntries(Object.entries(requests).map(([name, request]) => [name, request.result]));
+            const result = Object.fromEntries(Object.entries(requests).map(([name, req]) => [name, req.result]));
             if (result.outgoing.length > 512 || result.incoming.length > 256 || result.checkpoints.length > 8
                 || result.archives.length > DIRECT_ARCHIVE_LIMIT || result.replays.length > DIRECT_REPLAY_LIMIT || result.repairCheckpoints.length > 8) { fail(Error('Direct file journal inventory limit')); return; }
             try { done(result); } catch (error) { fail(error); }

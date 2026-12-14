@@ -183,7 +183,7 @@ export function createNativeMedia({ secondary, e2e, receipts, getScope, getGener
             if (!declineActive()) return false;
             const scope = getScope(), stamp = generation();
             const current = () => declineActive() && scope === getScope() && stamp === generation();
-            const row = (await inbox.list(scope, current)).find(row => 'native-in:chunk:' + row.key === id);
+            const row = (await inbox.list(scope, current)).find(entry => 'native-in:chunk:' + entry.key === id);
             return row && current() ? chunks.decline(row.sender, row.id) : false;
         },
         async cancel(id) {

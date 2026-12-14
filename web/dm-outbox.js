@@ -278,13 +278,13 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
             const targets = evidencedTargets(job, evidence);
             if (!targets.length) return false;
             const known = accepted(job); for (const index of targets) known.add(index);
-            const peerConfirmed = job.entries.every((entry, index) => entry.account !== job.peer || known.has(index));
-            const confirmed = { ...job, accepted: [...known], peerConfirmed, confirmed: known.size === job.entries.length };
+            const confirmedByPeer = job.entries.every((entry, index) => entry.account !== job.peer || known.has(index));
+            const confirmed = { ...job, accepted: [...known], peerConfirmed: confirmedByPeer, confirmed: known.size === job.entries.length };
             try {
                 await save(confirmed, ctx); // every accepted target is durable before cleanup
                 if (confirmed.confirmed) await cleanup(confirmed, ctx);
                 else await settleAccepted(confirmed, ctx);
-                return peerConfirmed;
+                return confirmedByPeer;
             } catch (err) { onError(err); return false; }
         });
     }

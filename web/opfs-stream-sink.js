@@ -107,9 +107,9 @@ export function createOpfsStreamHost({ getRoot = () => globalThis.navigator.stor
             if (open.has(name)) throw Error('Stream file already open');
             const root = await getRoot();
             const file = await root.getFileHandle(name, { create: true });
-            const handle = await file.createSyncAccessHandle();
-            open.set(name, handle);
-            return { size: handle.getSize() };
+            const access = await file.createSyncAccessHandle();
+            open.set(name, access);
+            return { size: access.getSize() };
         }
         case 'size':
             return { size: handleFor(name).getSize() };
@@ -121,15 +121,15 @@ export function createOpfsStreamHost({ getRoot = () => globalThis.navigator.stor
         }
         case 'write': {
             if (!safeInt(offset) || !(bytes instanceof Uint8Array)) throw Error('Invalid stream write');
-            const handle = handleFor(name);
-            if (handle.write(bytes, { at: offset }) !== bytes.byteLength) throw Error('Short stream write');
-            handle.flush();
+            const access = handleFor(name);
+            if (access.write(bytes, { at: offset }) !== bytes.byteLength) throw Error('Short stream write');
+            access.flush();
             return { written: bytes.byteLength };
         }
         case 'close': {
             if (!safeInt(size)) throw Error('Invalid stream size');
-            const handle = handleFor(name);
-            handle.truncate(size);
+            const access = handleFor(name);
+            access.truncate(size);
             release(name);
             return { closed: true };
         }

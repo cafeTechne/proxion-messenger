@@ -117,7 +117,7 @@ export function createNativeMediaInbox(dbApi = globalThis.indexedDB) {
                     if (!row || row.manifestDigest !== manifestDigest) { fail('Native offer missing'); return; }
                     const scan = parts.index('transfer').getAllKeys(key);
                     scan.onsuccess = safe(() => {
-                        const known = new Set(scan.result.map(key => key[1]));
+                        const known = new Set(scan.result.map(partKey => partKey[1]));
                         done(Array.from({ length: row.manifest.chunk_count }, (_, seq) => seq).filter(seq => !known.has(seq)).slice(0, 8));
                     });
                 });

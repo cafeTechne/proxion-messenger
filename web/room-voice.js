@@ -209,7 +209,7 @@ export function createRoomVoice({ io, getRoom, getSelfWebId, getSessionId, sendD
         } else { a.peers.delete(peer.webid); onPeerLeft(peer.webid); return true; }
         const pending = peer.pendingIce;
         peer.pendingIce = pending.filter(candidate => candidate.room_round > peer.round);
-        if (peer.remoteReady) for (const candidate of pending.filter(candidate => candidate.room_round === peer.round)) {
+        if (peer.remoteReady) for (const candidate of pending.filter(item => item.room_round === peer.round)) {
             if (!current(a) || a.peers.get(peer.webid) !== peer) break;
             await icePeer(candidate);
         }

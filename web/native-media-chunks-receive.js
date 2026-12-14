@@ -115,7 +115,7 @@ export function createNativeChunkReceiver({ receiver, getScope, getGeneration = 
         async decline(sender, id) {
             const ctx = context();
             if (!ctx.current()) return false;
-            const row = (await inbox.list(ctx.scope, ctx.current)).find(row => row.sender === sender && row.id === id);
+            const row = (await inbox.list(ctx.scope, ctx.current)).find(entry => entry.sender === sender && entry.id === id);
             if (!row || !ctx.current() || row.manifest.recipient_pub !== getOwnPub()) return false;
             const entry = entries.get(keyFor(row));
             if (entry) entry.cancelled = true;

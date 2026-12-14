@@ -170,7 +170,7 @@ export function createNativeEditSender({ e2e, getScope, getGeneration = () => 0,
         async recover() {
             const ctx = context();
             if (!ctx.current() || !await restore(ctx)) return false;
-            for (const job of [...jobs.values()].filter(job => job.scope === ctx.scope).slice(0, 10)) {
+            for (const job of [...jobs.values()].filter(entry => entry.scope === ctx.scope).slice(0, 10)) {
                 if (!ctx.current()) return false;
                 try { await retry(job.id); } catch (error) { onState(job.id, error?.name === 'E2EHeaderPendingError' ? 'header-pending' : 'storage'); }
             }

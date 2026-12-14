@@ -102,7 +102,7 @@ export function createNativeEditReceiver({ e2e, receipts, getScope, getGeneratio
             const ctx = context();
             if (!ctx.current()) return false;
             const pending = await e2e.pendingDmReceives({ transport: 'native-edit' });
-            for (const row of batch(pending.filter(row => row.data?.scope === ctx.scope), 'receive')) {
+            for (const row of batch(pending.filter(entry => entry.data?.scope === ctx.scope), 'receive')) {
                 if (!ctx.current()) return false;
                 try {
                     const identity = await nativeEditReceiveIdentity(row.data.event);
