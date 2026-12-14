@@ -69,6 +69,16 @@ A few project decisions that PRs should not relitigate casually (see
 - Explain *why* in the description; link the issue if one exists.
 - New behavior needs a test that fails without the change.
 
+## Automated contributors and agents
+
+Automated coding tools and MCP agents can follow the setup and gates above with these additional checks:
+
+- Backend lint: `ruff check src tests ../build_sidecar.py ../run_gateway.py` (from `proxion-messenger-core/`).
+- Frontend static gates (from `web/`): `npm run lint`, `npm run check:i18n`, `npm run check:contrast`, `npm run check:spacing`, `npm run check:type`, `npm run check:inline-styles`, `npm run check:js-colors`, and `npm run check:authn`.
+- Commit messages should be short, describe the change, and omit tool-attribution trailers.
+- Avoid em dashes in public documentation, UI strings, and code comments.
+- For running an agent over MCP (`proxion-mcp`), see [`docs/AGENTS_AND_MCP.md`](docs/AGENTS_AND_MCP.md).
+
 ## Licensing
 
 Proxion is [AGPL-3.0](LICENSE). By contributing you agree your contribution is

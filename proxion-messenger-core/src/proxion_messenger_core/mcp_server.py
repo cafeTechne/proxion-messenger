@@ -98,7 +98,7 @@ def build_server():
 
     @mcp.tool()
     async def list_rooms() -> list:
-        """List the rooms this agent is a member of."""
+        """List the rooms this agent is a member of (rooms with e2e=true carry client-encrypted messages)."""
         return await (await client()).list_rooms()
 
     @mcp.tool()
@@ -118,24 +118,26 @@ def build_server():
 
     @mcp.tool()
     async def send_room_message(room_id: str, text: str) -> dict:
-        """Send a message to a room the agent belongs to."""
+        """Send a plaintext message to a room the agent belongs to (not encrypted for E2E rooms)."""
         return await (await client()).send_room(room_id, text)
 
     @mcp.tool()
     async def send_direct_message(contact_did: str, text: str) -> dict:
-        """Send a direct message to a contact's did:key. Subject to the gateway's
-        contact/consent gating (a non-contact recipient triggers the normal
-        friend-request flow rather than silent delivery)."""
+        """Send a gateway-level direct message to a contact's did:key (not client-ratchet E2E).
+        Subject to the gateway's contact/consent gating (a non-contact recipient
+        triggers the normal friend-request flow rather than silent delivery)."""
         return await (await client()).send_dm(contact_did, text)
 
     @mcp.tool()
     async def read_history(thread_id: str, limit: int = 50) -> list:
-        """Read recent messages from a room or DM thread (by room id or peer did)."""
+        """Read recent messages from a room or DM thread (by room id or peer did).
+        Messages from E2E rooms ([proxion-room-e2e:v1]) or E2E DMs (e2e=true)
+        are returned as ciphertext because the MCP client holds no E2E keys."""
         return await (await client()).read_history(thread_id, limit)
 
     @mcp.tool()
     async def search_messages(query: str) -> list:
-        """Search the agent's accessible messages for a text query."""
+        """Search the agent's accessible plaintext messages for a text query (E2E ciphertexts are not searchable)."""
         return await (await client()).search(query)
 
     @mcp.tool()
