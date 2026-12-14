@@ -1,4 +1,4 @@
-// App lock UI, boot gate, settings panel, and idle/visibility relock controller (R618).
+// App lock UI, boot gate, settings panel, and idle/visibility relock controller.
 
 export function createAppLockUi({
     appLock,

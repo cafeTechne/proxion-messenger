@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createRecordSealer } from './applock-vault.js';
 
-const acct = vi.hoisted(() => ({ id: 'acct-617', ls: new Map() }));
+const acct = vi.hoisted(() => ({ id: 'acct-sealed', ls: new Map() }));
 vi.mock('./auth.js', () => ({
     accountDbName: base => `${base}::${acct.id}`,
     solidSession: { info: { isLoggedIn: false } },
@@ -48,7 +48,7 @@ async function rawIdbAll(dbName, storeName) {
     return rows;
 }
 
-describe('Round 617: at-rest sealing for stores, keyrings, E2E, and OPFS streams', () => {
+describe('at-rest sealing for stores, keyrings, E2E state and OPFS streams', () => {
     beforeEach(() => {
         acct.id = `acct-${crypto.randomUUID()}`;
         acct.ls.clear();

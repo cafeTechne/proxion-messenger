@@ -93,7 +93,7 @@ const fastVaultOps = {
     },
 };
 
-describe('Round 618: app lock screen, settings, and idle/visibility relock', () => {
+describe('app lock screen, settings, and idle and visibility relock', () => {
     let storage, dom, clock, timers, appLock, setAllSealers, resealAll, clearCaches, confirmCalls, showToast, onWiped;
 
     beforeEach(() => {
