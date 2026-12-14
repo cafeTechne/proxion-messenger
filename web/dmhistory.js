@@ -20,6 +20,7 @@ import { resolveNativeReply } from './native-reply-codec.js';
 import { nativeMessageRef, validNativeMessageRef, resolveNativeMessageRef, nativeMessageIdForRef } from './native-message-ref.js';
 import { isBlockedMagic } from './e2e-secondary.js';
 import { DIRECT_FILE_BYTES } from './direct-file-protocol.js';
+import { exclusive, settled } from './sealed-store.js';
 
 // Base name; the live database is namespaced per authenticated account by
 // accountDbName (see auth.js) so one account can never read another's cached DM
@@ -110,31 +111,17 @@ export function dmHistorySetSealer(sealer, { required = !!sealer } = {}) {
 const SEAL_OVERHEAD = 28; // AES-GCM nonce and tag around sealed file bytes
 const _clearFields = { [STORE]: ['timestamp', 'delivery', 'outbox_id'], [NATIVE_STATE]: [] };
 const _purpose = { [STORE]: 'dmhistory', [NATIVE_STATE]: 'dmhistory-state', [FILE_STORE]: 'dmhistory-file' };
-const _settled = tx => new Promise((resolve, reject) => {
-    tx.oncomplete = () => resolve();
-    tx.onabort = tx.onerror = () => reject(tx.error || Error('history-storage'));
-});
+const _settled = tx => settled(tx, 'history-storage');
 
 // One operation at a time per database. WebCrypto is async and an IndexedDB
 // transaction commits once its callbacks return, so a sealed read-modify-write
 // is a read transaction, the crypto, then one write transaction. Holding this
 // lock (Web Locks, so other tabs wait too) means nothing in this module changes
 // the rows in between.
-const _queues = new Map();
-function _exclusive(name, work) {
-    const locks = globalThis.navigator?.locks;
-    if (locks?.request) return locks.request('proxion-dm-history:' + name, () => work());
-    const run = (_queues.get(name) || Promise.resolve()).then(() => work());
-    const done = run.then(() => {}, () => {});
-    _queues.set(name, done);
-    done.then(() => { if (_queues.get(name) === done) _queues.delete(name); });
-    return run;
-}
-
 async function _session(work, { keyless = false } = {}) {
     const sealer = _sealer;
     if (_sealRequired && !sealer && !keyless) throw Error('history-locked');
-    return _exclusive(accountDbName(DB_NAME), async () => work(_io(await _open(), sealer)));
+    return exclusive('proxion-dm-history:' + accountDbName(DB_NAME), async () => work(_io(await _open(), sealer)));
 }
 
 function _io(db, sealer) {
@@ -203,13 +190,13 @@ function _io(db, sealer) {
             let tx = null;
             try {
                 tx = db.transaction([...new Set(ops.map(op => op.store))], 'readwrite');
-                const settled = _settled(tx);
-                settled.catch(() => {});
+                const done = _settled(tx);
+                done.catch(() => {});
                 ops.forEach((op, i) => {
                     const os = tx.objectStore(op.store);
                     if (op.put) os.put(rows[i]); else if (op.clear) os.clear(); else os.delete(op.del);
                 });
-                await settled;
+                await done;
                 return true;
             } catch {
                 // A request that throws leaves the earlier ones queued: abort so none commit.
@@ -234,7 +221,7 @@ const _hex = buffer => [...new Uint8Array(buffer)].map(byte => byte.toString(16)
  * when it is turned off. Refuses if any row cannot be opened, so nothing is lost.
  */
 export async function dmHistoryReseal(from, to) {
-    return _exclusive(accountDbName(DB_NAME), async () => {
+    return exclusive('proxion-dm-history:' + accountDbName(DB_NAME), async () => {
         const db = await _open(), source = _io(db, from || null), target = _io(db, to || null);
         const stores = [STORE, NATIVE_STATE, FILE_STORE], ops = stores.map(store => ({ store, clear: true }));
         for (const store of stores) {
