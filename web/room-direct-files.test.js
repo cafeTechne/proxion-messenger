@@ -573,4 +573,23 @@ describe('lease timing', () => {
         expect((await ctrl.disableSourceServing(offer.transferId)).ok).toBe(true);
         expect((await ctrl.enableSourceServing(offer.transferId, new Blob(['tick']))).ok).toBe(true);
     });
+
+    it('prunes expired room offers and sets paddedSize + salted commitment', async () => {
+        let clock = now;
+        const ctrl = createRoomDirectFiles({
+            getSelf: () => alice, getRoom: roomId => ({ roomId, verified: true, closed: false, owner: alice.webId, members: [alice.webId, carol.webId] }),
+            getLiveSigners: webId => (webId === alice.webId ? alice : carol).deviceId, publishRoomOffer: async () => true, sendPeerControl: async () => {},
+            now: () => clock, uuid: () => uuid(2990 + Math.floor(Math.random() * 1000)),
+        });
+        controllers.push(ctrl);
+        const { offer } = await ctrl.offerFile('room-exp', new Blob(['hello']), { name: 'e.txt', mime: 'text/plain' });
+        expect(offer.paddedSize).toBe(1024);
+        expect(offer.offerSalt).toMatch(/^[a-f0-9]{64}$/);
+        expect(offer.offerCommitment).toMatch(/^[a-f0-9]{64}$/);
+        expect(ctrl.list('room-exp')).toHaveLength(1);
+        expect(ctrl.pruneExpired()).toBe(0);
+        clock = offer.expiresAt + 1;
+        expect(ctrl.pruneExpired()).toBe(1);
+        expect(ctrl.list('room-exp')).toHaveLength(0);
+    });
 });
