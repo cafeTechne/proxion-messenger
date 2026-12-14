@@ -51,8 +51,7 @@ the `level` entries move to SHA-384 when their formats next change version.
 
 ## Planned changes
 
-1. CNSA 2.0 `MLKEM1024-P384`, `ML-DSA-87` (pod DM envelopes, device certs, room keyrings), native gateway DM PQ handshakes, `HKDF-SHA-384` DM ratchet v2, `HMAC-SHA-384` capability tokens, and `MLKEM1024-P384` + `HKDF-SHA-384` support in `sealed.py`, `sealed_relay.py`, and `room_rekey.py` are active.
-2. Enable `MLKEM1024-P384` key distribution on gateway-to-gateway sealed relay keys when gateways advertise PQ seal keys.
+1. CNSA 2.0 `MLKEM1024-P384`, `ML-DSA-87` (pod DM envelopes, device certs, room keyrings), native gateway DM PQ handshakes, `HKDF-SHA-384` DM ratchet v2, `HMAC-SHA-384` capability tokens, and `MLKEM1024-P384` + `HKDF-SHA-384` gateway sealed relay (`pq_seal_pub`), `sealed.py`, and `room_rekey.py` are active.
 
 Outside the app's control: WebRTC DTLS key exchange (browser), WebAuthn
 credentials (platform), Web Push (protocol), TLS to pods and gateways (server

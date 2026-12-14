@@ -56,7 +56,7 @@ def seal_relay_payload(payload: dict, peer_x25519_pub_b64: str) -> str:
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode()
 
 
-def unseal_relay_payload(sealed: str, own_x25519_priv_bytes: bytes) -> dict:
+def unseal_relay_payload(sealed: str, own_x25519_priv_bytes: bytes, *, pq_seed: bytes | None = None) -> dict:
     """Decrypt a sealed relay payload using the gateway's X25519 key or 32-byte
     MLKEM1024-P384 seed.
     """
@@ -67,7 +67,7 @@ def unseal_relay_payload(sealed: str, own_x25519_priv_bytes: bytes) -> dict:
             kem_ct = raw[4:4 + MLKEM1024_P384_CT_BYTES]
             nonce = raw[4 + MLKEM1024_P384_CT_BYTES:4 + MLKEM1024_P384_CT_BYTES + 12]
             ct = raw[4 + MLKEM1024_P384_CT_BYTES + 12:]
-            shared = kem1024_decapsulate(kem_ct, own_x25519_priv_bytes)
+            shared = kem1024_decapsulate(kem_ct, pq_seed if pq_seed is not None else own_x25519_priv_bytes)
             key = HKDF(SHA384(), 32, salt=None, info=_INFO_V2).derive(shared)
             plaintext = AESGCM(key).decrypt(nonce, ct, _MAGIC_V2 + kem_ct)
             return json.loads(plaintext)

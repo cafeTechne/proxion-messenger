@@ -70,3 +70,17 @@ def test_cnsa2_relay_seal_round_trip():
     assert unseal_relay_payload(sealed, seed) == payload
     with pytest.raises(ValueError):
         unseal_relay_payload(sealed, os.urandom(32))
+
+
+def test_gateway_derives_and_advertises_pq_seal_pub(tmp_path):
+    from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
+    from proxion_messenger_core.persist import AgentState
+    from proxion_messenger_core.readstate import ReadState
+    agent = AgentState.generate()
+    gw = ProxionGateway(agent, {}, {}, GatewayConfig(db_path=str(tmp_path / "gw.db")), ReadState())
+    info = gw._build_discovery_data()
+    pq_pub = info.get("pq_seal_pub")
+    assert isinstance(pq_pub, str) and len(pq_pub) == 2220
+    payload = {"from_webid": "did:key:zSender", "content": "sealed-pq"}
+    sealed = seal_relay_payload(payload, pq_pub)
+    assert unseal_relay_payload(sealed, gw._own_x25519_priv, pq_seed=gw._own_pq_seal_seed) == payload

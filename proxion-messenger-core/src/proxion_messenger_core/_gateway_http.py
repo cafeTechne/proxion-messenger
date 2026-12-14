@@ -1250,7 +1250,7 @@ class HttpEndpointsMixin:
                 return "400 Bad Request", '{"error":"sealed_relay_not_supported"}'
             try:
                 from .sealed_relay import unseal_relay_payload as _unseal
-                data = _unseal(sealed, self._own_x25519_priv)
+                data = _unseal(sealed, self._own_x25519_priv, pq_seed=getattr(self, "_own_pq_seal_seed", None))
             except Exception as _ue:
                 return "400 Bad Request", '{"error":"sealed_relay_decrypt_failed"}'
             # Re-dispatch sealed content types: a sealed dm_fanout envelope must

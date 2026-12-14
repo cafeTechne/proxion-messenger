@@ -396,6 +396,15 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             _x_priv = _X25519Priv.from_private_bytes(_x25519_priv_bytes)
             _x_pub_bytes = _x_priv.public_key().public_bytes_raw()
             self._own_x25519_pub_b64 = _b64_gw.urlsafe_b64encode(_x_pub_bytes).rstrip(b"=").decode()
+            try:
+                from cryptography.hazmat.primitives.hashes import SHA384 as _SHA384_gw
+                from .pq_kem import kem1024_keypair as _kem1024_keypair
+                _pq_seed = _HKDF_gw(_SHA384_gw(), 32, salt=b"proxion-gw-pq-seal-v1", info=b"").derive(_raw_ed_priv)
+                _pq_pub, _ = _kem1024_keypair(_pq_seed)
+                self._own_pq_seal_seed = _pq_seed
+                self._own_pq_seal_pub_b64 = _b64_gw.urlsafe_b64encode(_pq_pub).rstrip(b"=").decode()
+            except Exception as _pqe:
+                logger.debug("PQ seal keypair derivation failed: %s", _pqe)
             if self._store:
                 _gw_did_x = pub_key_to_did(agent.identity_pub_bytes)
                 self._store.save_gateway_seal_key(_gw_did_x, self._own_x25519_pub_b64)
@@ -2626,6 +2635,9 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
             own_x25519 = getattr(self, "_own_x25519_pub_b64", None) or self._store.get_gateway_seal_key(gw_did)
             if own_x25519:
                 data["x25519_pub"] = own_x25519
+            own_pq_seal = getattr(self, "_own_pq_seal_pub_b64", None)
+            if own_pq_seal:
+                data["pq_seal_pub"] = own_pq_seal
             dn = self._store.get_display_name(gw_did)
             if dn:
                 data["display_name"] = dn

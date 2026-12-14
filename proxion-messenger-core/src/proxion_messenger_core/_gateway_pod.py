@@ -429,10 +429,14 @@ class PodSyncMixin:
         else:
             logger.debug("_discover_peer_gateway: rejected unsafe gateway_http_url %s", discovered_http)
 
-        # Cache the peer gateway's seal key for sealed relay (a gateway key, kept
-        # apart from browser E2E keys so it is never served as one).
-        if "x25519_pub" in result and self._store:
-            self._store.save_gateway_seal_key(discovered_did, result["x25519_pub"])
+        # Cache the peer gateway's seal key for sealed relay (prefer CNSA 2.0
+        # MLKEM1024-P384 pq_seal_pub when advertised, else fall back to x25519_pub).
+        if self._store:
+            _pq_seal = result.get("pq_seal_pub")
+            if isinstance(_pq_seal, str) and len(_pq_seal) == 2220:
+                self._store.save_gateway_seal_key(discovered_did, _pq_seal)
+            elif "x25519_pub" in result:
+                self._store.save_gateway_seal_key(discovered_did, result["x25519_pub"])
         if result.get("pq_dm_fields") == 1:
             self._note_peer_pq_fields(discovered_did)
 

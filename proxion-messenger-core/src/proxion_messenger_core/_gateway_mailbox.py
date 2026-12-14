@@ -141,7 +141,11 @@ class MailboxMixin:
         from .sealed_relay import unseal_relay_payload
         for entry in blobs:
             try:
-                inner = unseal_relay_payload(entry["sealed_blob"], self._own_x25519_priv)
+                inner = unseal_relay_payload(
+                    entry["sealed_blob"],
+                    self._own_x25519_priv,
+                    pq_seed=getattr(self, "_own_pq_seal_seed", None),
+                )
                 await self._handle_relay_post(json.dumps(inner).encode(), client_ip="mailbox")
                 handled += 1
             except Exception as exc:
