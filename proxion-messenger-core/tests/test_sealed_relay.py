@@ -57,3 +57,16 @@ def test_seal_different_nonces_each_call():
     sealed1 = seal_relay_payload(payload, pub_b64)
     sealed2 = seal_relay_payload(payload, pub_b64)
     assert sealed1 != sealed2
+
+
+def test_cnsa2_relay_seal_round_trip():
+    import os
+    from proxion_messenger_core.pq_kem import kem1024_keypair
+    seed = os.urandom(32)
+    pub, _ = kem1024_keypair(seed)
+    pub_b64 = base64.urlsafe_b64encode(pub).rstrip(b"=").decode()
+    payload = {"from_webid": "did:key:zAlice", "content": "pq-relay"}
+    sealed = seal_relay_payload(payload, pub_b64)
+    assert unseal_relay_payload(sealed, seed) == payload
+    with pytest.raises(ValueError):
+        unseal_relay_payload(sealed, os.urandom(32))

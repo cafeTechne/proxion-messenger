@@ -65,10 +65,19 @@ from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from .errors import CipherError
+from .pq_kem import (
+    MLKEM1024_P384_CT_BYTES,
+    MLKEM1024_P384_PUB_BYTES,
+    MLKEM1024_P384_SEED_BYTES,
+    kem1024_decapsulate,
+    kem1024_encapsulate,
+    kem1024_keypair,
+)
 
 _NONCE_SIZE = 12
 _KEY_SIZE = 32
 _HKDF_INFO_PREFIX = b"proxion-sealed-v1:"
+_HKDF_INFO_PREFIX_V2 = b"proxion-sealed-v2:"
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +102,17 @@ def _derive_key(shared_secret: bytes, eph_pub_bytes: bytes, recipient_pub_bytes:
     info = _HKDF_INFO_PREFIX + eph_pub_bytes + recipient_pub_bytes
     return HKDF(
         algorithm=hashes.SHA256(),
+        length=_KEY_SIZE,
+        salt=None,
+        info=info,
+    ).derive(shared_secret)
+
+
+def _derive_key_v2(shared_secret: bytes, kem_ct: bytes, recipient_pub_bytes: bytes) -> bytes:
+    """HKDF-SHA384: binds the key to the MLKEM1024-P384 ciphertext and recipient key."""
+    info = _HKDF_INFO_PREFIX_V2 + kem_ct + recipient_pub_bytes
+    return HKDF(
+        algorithm=hashes.SHA384(),
         length=_KEY_SIZE,
         salt=None,
         info=info,
@@ -166,25 +186,19 @@ class SealedEnvelope:
 # ---------------------------------------------------------------------------
 
 def seal(plaintext: bytes, recipient_pub_bytes: bytes) -> SealedEnvelope:
-    """Encrypt *plaintext* for a recipient identified by their X25519 public key.
-
-    The sender requires no keypair — each call generates a fresh ephemeral key.
-
-    Parameters
-    ----------
-    plaintext:
-        Raw bytes to encrypt (caller is responsible for serialisation).
-    recipient_pub_bytes:
-        The recipient's 32-byte raw X25519 public key.
-
-    Returns
-    -------
-    SealedEnvelope
-        An opaque envelope the store can forward without reading.
+    """Encrypt *plaintext* for a recipient identified by their X25519 (32 B) or
+    MLKEM1024-P384 (1665 B) public key.
     """
+    if len(recipient_pub_bytes) == MLKEM1024_P384_PUB_BYTES:
+        kem_ct, shared = kem1024_encapsulate(recipient_pub_bytes)
+        key = _derive_key_v2(shared, kem_ct, recipient_pub_bytes)
+        nonce = os.urandom(_NONCE_SIZE)
+        ct = AESGCM(key).encrypt(nonce, plaintext, None)
+        return SealedEnvelope(ephemeral_pub=kem_ct, nonce=nonce, ciphertext=ct)
+
     if len(recipient_pub_bytes) != 32:
         raise CipherError(
-            f"recipient public key must be 32 bytes, got {len(recipient_pub_bytes)}"
+            f"recipient public key must be 32 or {MLKEM1024_P384_PUB_BYTES} bytes, got {len(recipient_pub_bytes)}"
         )
 
     eph_priv = X25519PrivateKey.generate()
@@ -210,18 +224,31 @@ def seal_json(data: Any, recipient_pub_bytes: bytes) -> SealedEnvelope:
     return seal(json.dumps(data, separators=(",", ":")).encode("utf-8"), recipient_pub_bytes)
 
 
-def open_sealed(envelope: SealedEnvelope, recipient_priv: X25519PrivateKey) -> bytes:
-    """Decrypt a :class:`SealedEnvelope` using the recipient's private key.
-
-    Raises :class:`~proxion_messenger_core.errors.CipherError` on authentication failure
-    (wrong key, tampered ciphertext, or malformed envelope).
+def open_sealed(envelope: SealedEnvelope, recipient_priv: X25519PrivateKey | bytes) -> bytes:
+    """Decrypt a :class:`SealedEnvelope` using the recipient's X25519 key or
+    32-byte MLKEM1024-P384 seed.
     """
+    if len(envelope.nonce) != _NONCE_SIZE:
+        raise CipherError("invalid nonce length")
+
+    if isinstance(recipient_priv, (bytes, bytearray)):
+        seed = bytes(recipient_priv)
+        if len(seed) != MLKEM1024_P384_SEED_BYTES:
+            raise CipherError("invalid MLKEM1024-P384 seed length")
+        if len(envelope.ephemeral_pub) != MLKEM1024_P384_CT_BYTES:
+            raise CipherError("invalid MLKEM1024-P384 ciphertext length")
+        recipient_pub_bytes, _ = kem1024_keypair(seed)
+        shared = kem1024_decapsulate(envelope.ephemeral_pub, seed)
+        key = _derive_key_v2(shared, envelope.ephemeral_pub, recipient_pub_bytes)
+        try:
+            return AESGCM(key).decrypt(envelope.nonce, envelope.ciphertext, None)
+        except Exception as exc:
+            raise CipherError("decryption failed — wrong key or tampered ciphertext") from exc
+
     recipient_pub_bytes = _pub_raw(recipient_priv.public_key())
 
     if len(envelope.ephemeral_pub) != 32:
         raise CipherError("invalid ephemeral_pub length")
-    if len(envelope.nonce) != _NONCE_SIZE:
-        raise CipherError("invalid nonce length")
 
     try:
         eph_pub = X25519PublicKey.from_public_bytes(envelope.ephemeral_pub)

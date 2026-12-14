@@ -141,3 +141,15 @@ def test_mailbox_id_is_hex_string(recipient_pub_bytes):
     mid = mailbox_id_for(recipient_pub_bytes)
     assert isinstance(mid, str)
     int(mid, 16)   # must be valid hex
+
+
+def test_cnsa2_mlkem1024_p384_seal_and_open():
+    import os
+    from proxion_messenger_core.pq_kem import kem1024_keypair
+    seed = os.urandom(32)
+    pub, _ = kem1024_keypair(seed)
+    env = seal(b"cnsa-secret", pub)
+    assert len(env.ephemeral_pub) == 1665
+    assert open_sealed(env, seed) == b"cnsa-secret"
+    with pytest.raises(CipherError):
+        open_sealed(env, os.urandom(32))
