@@ -41,7 +41,6 @@ describe('durable native file history', () => {
         expect(new Uint8Array(await crypto.subtle.digest('SHA-256', restored))).toEqual(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
         const preview = (await history.dmHistorySearch('private.txt'))[0];
         expect(preview.file.data_b64).toBeUndefined(); expect(preview.file._nativeAsset).toBeUndefined();
-        expect((await history.dmHistoryExportRecent())[0].file._nativeAsset).toBeUndefined();
     }, 20000);
     it.each(['native_files', 'messages'])('does not leave either half behind when %s persistence fails', async store => {
         const put = IDBObjectStore.prototype.put;

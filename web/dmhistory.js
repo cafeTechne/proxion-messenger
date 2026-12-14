@@ -685,32 +685,6 @@ export async function dmHistoryDeleteThread(threadId) {
     } catch (_) { /* ignore */ }
 }
 
-// Export the most recent messages across all threads, for handing to a newly
-// paired device over the (safety-code-authenticated) pairing channel so it
-// starts with history instead of a blank slate. Bounded so it fits one relay
-// message. Returns a plain array of records (newest-biased, chronological).
-export async function dmHistoryExportRecent(maxPerThread = 40, maxTotal = 400) {
-    try {
-        const rows = await _session(io => io.all(STORE));
-        const byThread = new Map();
-        for (const r of rows) {
-            const arr = byThread.get(r.thread_id) || [];
-            arr.push(r); byThread.set(r.thread_id, arr);
-        }
-        let picked = [];
-        for (const arr of byThread.values()) {
-            arr.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
-            picked = picked.concat(arr.slice(-maxPerThread));  // newest per thread
-        }
-        picked.sort((a, b) => (a.timestamp || '').localeCompare(b.timestamp || ''));
-        // File bytes would blow the one-message budget: the new device gets the
-        // file's name and an explicit "not available on this device" state.
-        return picked.slice(-maxTotal).map(stripFileBytes);  // newest overall if still over budget
-    } catch (_) {
-        return [];
-    }
-}
-
 // A read-only transcript, separate from pairing and protocol recovery. Select
 // fields explicitly so local file references, verification state and outbox
 // metadata cannot become portable recovery instructions. Never return a partial
@@ -743,24 +717,6 @@ export async function dmHistoryExportTranscript({ current: callerCurrent = () =>
     }
     if (!current()) throw Error('history-transcript-context');
     return rows;
-}
-
-// Import records handed over at pairing time. Honors the enable switch and the
-// per-thread cap (reuses dmHistorySave). Returns the count imported.
-export async function dmHistoryImport(records, { current: callerCurrent = () => true } = {}) {
-    const name = accountDbName(DB_NAME);
-    const current = () => _enabled && name === accountDbName(DB_NAME) && callerCurrent();
-    if (!_enabled) return 0;
-    if (!Array.isArray(records) || !records.length) return 0;
-    let n = 0;
-    for (const r of records) {
-        if (!r || !r.message_id || !r.thread_id) continue;
-        if (!current()) return n;
-        const saved = await dmHistorySave({ ...r, e2e: false }, { current });
-        if (!current()) return n;
-        if (saved) n++;
-    }
-    return n;
 }
 
 // Pure: apply an edit to a stored record. With `meta` ({edited_at,

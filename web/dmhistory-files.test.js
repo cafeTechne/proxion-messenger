@@ -10,7 +10,7 @@ vi.mock('./auth.js', () => ({
 
 import {
   dmHistorySave, dmHistoryLoad, dmHistoryClearAll, dmHistorySetEnabled,
-  dmHistoryDelete, dmHistoryDeleteBefore, dmHistoryExportRecent,
+  dmHistoryDelete, dmHistoryDeleteBefore,
   applyLocalRecord, fileForRecord, MAX_FILE_B64, isExpired,
 } from './dmhistory.js';
 
@@ -91,16 +91,5 @@ describe('DM file history', () => {
     const big = fileForRecord({ ...FILE, data_b64: 'A'.repeat(MAX_FILE_B64 + 4) });
     expect(big.data_b64).toBeUndefined();
     expect(big.unavailable).toBe(true);
-  });
-
-  it('the pairing hand-off carries file names, not bytes', async () => {
-    await dmHistorySave(msg('file-1', '2026-01-01T00:00:00Z'));
-    const [rec] = await dmHistoryExportRecent();
-    expect(rec.file.data_b64).toBeUndefined();
-    expect(rec.file.unavailable).toBe(true);
-    expect(rec.file.filename).toBe('pic.png');
-    // The local copy itself is untouched.
-    const [local] = await dmHistoryLoad('t1');
-    expect(local.file.data_b64).toBe('AAAAAA==');
   });
 });

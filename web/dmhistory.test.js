@@ -13,7 +13,7 @@ vi.mock('./auth.js', () => ({
 import {
   dmHistorySave, dmHistoryLoad, dmHistoryClearAll,
   dmHistorySetEnabled, dmHistoryEnabled, planEviction,
-  dmHistoryExportRecent, dmHistoryImport, dmHistoryDeleteBefore,
+  dmHistoryDeleteBefore,
   dmHistorySetDelivery, dmHistoryUndelivered,
   dmHistorySaveFile,
 } from './dmhistory.js';
@@ -97,50 +97,6 @@ describe('per-thread retention cap', () => {
   }, 60000);
 });
 
-describe('dmHistoryExportRecent / dmHistoryImport (pairing handoff)', () => {
-  async function seed(thread, n) {
-    for (let i = 0; i < n; i++) {
-      await dmHistorySave({
-        message_id: `${thread}-${i}`, thread_id: thread, content: `${thread} ${i}`,
-        timestamp: new Date(1700000000000 + i * 1000).toISOString(),
-      });
-    }
-  }
-
-  it('caps per thread and keeps the newest', async () => {
-    await seed('t1', 5);
-    const out = await dmHistoryExportRecent(2, 100);
-    const t1 = out.filter((r) => r.thread_id === 't1');
-    expect(t1).toHaveLength(2);
-    expect(t1.map((r) => r.message_id).sort()).toEqual(['t1-3', 't1-4']); // newest two
-  });
-
-  it('caps the total across threads', async () => {
-    await seed('a', 4);
-    await seed('b', 4);
-    const out = await dmHistoryExportRecent(40, 3);
-    expect(out).toHaveLength(3);
-  });
-
-  it('round-trips through export -> clear -> import', async () => {
-    await seed('t', 3);
-    const bundle = await dmHistoryExportRecent(40, 400);
-    await dmHistoryClearAll();
-    expect(await dmHistoryLoad('t')).toHaveLength(0);
-    const n = await dmHistoryImport(bundle);
-    expect(n).toBe(3);
-    const rows = await dmHistoryLoad('t');
-    expect(rows.map((r) => r.content)).toEqual(['t 0', 't 1', 't 2']);
-  });
-
-  it('import is a no-op when history saving is disabled', async () => {
-    const bundle = [{ message_id: 'x', thread_id: 't', content: 'c', timestamp: '2024' }];
-    dmHistorySetEnabled(false);
-    expect(await dmHistoryImport(bundle)).toBe(0);
-    expect(await dmHistoryLoad('t')).toHaveLength(0);
-  });
-});
-
 describe('dmHistoryDeleteBefore (disappearing-message expiry)', () => {
   it('purges only messages older than the cutoff, only in that thread', async () => {
     // Regression: "disappeared" DMs lived on in the local plaintext cache and,
@@ -215,23 +171,6 @@ describe('delivery flag (undelivered sends survive a reload)', () => {
     expect(await dmHistoryUndelivered()).toHaveLength(0);
     expect(await dmHistoryLoad('peer')).toHaveLength(1);
   });
-
-  it('an imported record arrives without the flag', async () => {
-    await dmHistoryImport([{ message_id: 'u4', thread_id: 'peer', content: 'y', delivery: 'pending' }]);
-    expect(await dmHistoryUndelivered()).toHaveLength(0);
-  });
-});
-
-describe('pairing history import account boundary',()=>{
- it('does not import later records into a replacement account',async()=>{
-  _h.acct='import-a';const put=IDBObjectStore.prototype.put;
-  const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(function(...args){const req=put.apply(this,args);req.addEventListener('success',()=>{_h.acct='import-b';});return req;});
-  try {await dmHistoryImport([{message_id:'one',thread_id:'pair',content:'private-a'},{message_id:'two',thread_id:'pair',content:'private-a2'}]);expect(await dmHistoryLoad('pair')).toEqual([]);}finally{spy.mockRestore();}
- });
- it('does not count a failed durable write as an imported record',async()=>{
-  const spy=vi.spyOn(IDBObjectStore.prototype,'put').mockImplementationOnce(()=>{throw Error('quota');});
-  try {expect(await dmHistoryImport([{message_id:'failed-import',thread_id:'pair',content:'x'}])).toBe(0);}finally{spy.mockRestore();}
- });
 });
 
 describe('clear-history acknowledgement', () => {
