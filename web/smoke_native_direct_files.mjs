@@ -130,8 +130,9 @@ try {
     step = 'composer';
     // The ordinary file picker takes the same direct route.
     const pickerName = 'picked-' + Date.now() + '.txt';
-    const { writeFileSync, mkdtempSync } = await import('node:fs'), { join } = await import('node:path'), { tmpdir } = await import('node:os');
-    const pickerPath = join(mkdtempSync(join(tmpdir(), 'proxion-native-direct-')), pickerName);
+    const { writeFileSync, mkdtempSync, mkdirSync } = await import('node:fs'), { join } = await import('node:path'), { homedir } = await import('node:os');
+    const pickerBase = join(homedir(), 'Downloads'); mkdirSync(pickerBase, { recursive: true });
+    const pickerPath = join(mkdtempSync(join(pickerBase, 'proxion-native-direct-')), pickerName);
     writeFileSync(pickerPath, 'chosen through the composer');
     await open(a, ab);
     await (await a.$('#file-input')).uploadFile(pickerPath);

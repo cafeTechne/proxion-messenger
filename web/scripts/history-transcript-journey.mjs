@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 // Exercise the real settings confirmation and browser download in both hosts.
 // The fixture is local history only and is removed without sending a message.
 export async function historyTranscriptJourney(page, { downloadDirectory } = {}) {
-    const directory = downloadDirectory || await mkdtemp(join(tmpdir(), 'proxion-transcript-'));
-    const session = downloadDirectory ? null : await page.createCDPSession();
+    const dlBase = join(homedir(), 'Downloads');
+    if (!downloadDirectory) await mkdir(dlBase, { recursive: true });
+    const directory = downloadDirectory || await mkdtemp(join(dlBase, 'proxion-transcript-'));
+    const session = downloadDirectory ? null : await page.browser().target().createCDPSession();
     const id = 'transcript-fixture-' + Date.now();
     try {
-        if (session) await session.send('Page.setDownloadBehavior', { behavior: 'allow', downloadPath: directory });
+        if (session) await session.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory, eventsEnabled: true });
         const account = await page.evaluate(async messageId => {
             const { dmHistorySave } = await import('./dmhistory.js');
             const { boundWebId } = await import('./auth.js');

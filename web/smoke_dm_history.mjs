@@ -222,6 +222,7 @@ try {
     });
 
   if (process.exitCode) throw new Error('stop');
+  await bob.waitForFunction(() => window.__historyFailures > 0, { timeout: 5000 }).catch(() => {});
 
   // ── THE ROUND'S ASSERTION: reload Bob and reopen the DM. The message is E2E —
   // the server only holds ciphertext the forward ratchet can't re-decrypt — so

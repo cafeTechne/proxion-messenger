@@ -27,6 +27,7 @@ export function gatewayDmEnvelope(event) {
             content: p.content, nonce: p.nonce, msg_num: p.msg_num ?? 0,
             ratchet_pub: p.ratchet_pub ?? null, pn: p.pn ?? 0,
             reply_to_id: p.reply_to_id || null, x25519_pub: p.x25519_pub || null,
+            ...(p.e2e_v !== undefined ? { e2e_v: p.e2e_v } : {}),
             ...pqFields(p),
         }),
     };
@@ -152,10 +153,12 @@ export function createGatewayDmReceiver({ e2e, receipts, persistMessage, handleE
             let content;
             try {
                 // The gateway authenticated the sender; its relay carries the
-                // post-quantum ratchet step (not the pod-only handshake).
+                // post-quantum handshake (when kem is present) and ratchet step.
                 const pq = Object.fromEntries(Object.entries(pqFields(p)).map(([field, value]) => [PQ_OPTION[field], value]));
                 content = await e2e.ratchetDecrypt(peerId, p.content, p.nonce, p.msg_num ?? 0,
-                    p.ratchet_pub ?? null, p.pn ?? 0, { receiveId, receiveData: data, current: ctx.current, pqSteps: true, ...pq });
+                    p.ratchet_pub ?? null, p.pn ?? 0, { receiveId, receiveData: data, current: ctx.current,
+                        ...(pq.kem ? { pqTransport: true } : { pqSteps: true }),
+                        ...(p.e2e_v === 1 || p.e2e_v === 2 ? { e2eV: p.e2e_v } : {}), ...pq });
             } catch (err) {
                 // Invalid/spent ciphertext cannot recover by retrying local
                 // storage. Keep transient storage failures, not poison events.
