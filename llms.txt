@@ -5,7 +5,7 @@
 ## Key documentation
 
 - [README.md](README.md): Project overview and quick start.
-- [CONTRIBUTING.md](CONTRIBUTING.md): Development setup, backend/frontend test gates, and rules for automated contributors.
+- [CONTRIBUTING.md](CONTRIBUTING.md): Development setup, test gates and contribution rules.
 - [docs/AGENTS_AND_MCP.md](docs/AGENTS_AND_MCP.md): Installing and running `proxion-mcp`, encryption boundaries, and the 13 MCP tools.
 - [docs/CONFIGURATION.md](docs/CONFIGURATION.md): Gateway and client environment configuration.
 - [docs/CRYPTO_INVENTORY.md](docs/CRYPTO_INVENTORY.md): Active cryptographic primitives and key sizes.

@@ -32,6 +32,7 @@ Backend (from `proxion-messenger-core/`):
 
 ```bash
 pytest -m "not integration"   # unit + e2e; integration needs a running CSS pod
+ruff check src tests ../build_sidecar.py ../run_gateway.py
 ```
 
 Frontend (from `web/`):
@@ -41,6 +42,13 @@ npm test                      # vitest units
 npm run smoke:a11y            # axe-core WCAG 2.2 AA gate
 npm run smoke:keyboard        # mouse-free journey
 npm run check:i18n            # locale key coverage
+npm run lint                  # ESLint no-undef / no-shadow
+npm run check:contrast        # WCAG contrast pairs
+npm run check:spacing         # CSS spacing scale
+npm run check:type            # CSS typography scale
+npm run check:inline-styles   # no disallowed inline styles
+npm run check:js-colors       # no hardcoded JS colors
+npm run check:authn           # authn + PQ bundle provenance
 npm run smoke:ci              # browser smokes, single- and two-gateway
 node scripts/run-smokes.mjs pod-required  # required live-pod room journeys
 ```
@@ -63,21 +71,17 @@ A few project decisions that PRs should not relitigate casually (see
 - **Accessibility is a gate, not a feature**: changes must keep the a11y and
   keyboard smokes green.
 
+## Checks before a PR
+
+- Commit messages: a short subject that says what changed, plus a line or two of why only when the diff does not make it obvious.
+- Do not use em dashes in documentation, UI strings or comments.
+- Running Proxion as an MCP server for agents is documented in [`docs/AGENTS_AND_MCP.md`](docs/AGENTS_AND_MCP.md).
+
 ## Sending a PR
 
 - Branch from `main`; keep PRs focused on one change.
 - Explain *why* in the description; link the issue if one exists.
 - New behavior needs a test that fails without the change.
-
-## Automated contributors and agents
-
-Automated coding tools and MCP agents can follow the setup and gates above with these additional checks:
-
-- Backend lint: `ruff check src tests ../build_sidecar.py ../run_gateway.py` (from `proxion-messenger-core/`).
-- Frontend static gates (from `web/`): `npm run lint`, `npm run check:i18n`, `npm run check:contrast`, `npm run check:spacing`, `npm run check:type`, `npm run check:inline-styles`, `npm run check:js-colors`, and `npm run check:authn`.
-- Commit messages should be short, describe the change, and omit tool-attribution trailers.
-- Avoid em dashes in public documentation, UI strings, and code comments.
-- For running an agent over MCP (`proxion-mcp`), see [`docs/AGENTS_AND_MCP.md`](docs/AGENTS_AND_MCP.md).
 
 ## Licensing
 
