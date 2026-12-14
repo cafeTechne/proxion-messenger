@@ -58,16 +58,6 @@ export function syncThemeColor(pref, doc) {
     for (const m of metas) m.setAttribute('content', (pinned || m).getAttribute('data-color'));
 }
 
-/** The theme actually showing: the pinned one, or the OS preference. */
-export function effectiveTheme(pref, matchMedia = globalThis.matchMedia) {
-    if (pref === 'dark' || pref === 'light') return pref;
-    try {
-        return matchMedia && matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
-    } catch (_) {
-        return 'dark';
-    }
-}
-
 /** Wire the Settings <select> (options system/dark/light live in index.html). */
 const pickers = new WeakMap();
 export function initThemePicker(select, { storage = defaultStorage(), root, onPersisted, onPersistenceFailure } = {}) {

@@ -1,10 +1,8 @@
-// Solid room direct-transfer signaling, live roster authority, and legacy
-// attachment coexistence adapter (R551-01, R551-02, R551-04, R551-07, R556-01, R556-02).
+// Solid room direct-transfer signaling and live roster authority.
 import { validateWebId, SAFE_ID_RE } from './podroomio.js';
 import { peerPodRootFromWebId } from './webdm.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { signRoomDirectControl, verifyRoomDirectControl } from './dmsig.js';
-import { parseRoomAttachment, ROOM_ASSET_PREFIX } from './room-attachments.js';
 import { DIRECT_CONTROL_BYTES } from './direct-file-protocol.js';
 import { pqPeers as defaultPqPeers } from './pq-peers.js';
 import {
@@ -14,25 +12,6 @@ import {
 export const ROOM_DIRECT_DROP_TYPE = 'room_direct_file_control';
 export const ROOM_DIRECT_DROP_MAX_BYTES = 16384;
 const encoder = new TextEncoder();
-
-/**
- * Parse a room Long Chat message body as either a legacy pod-chunked attachment
- * (`[proxion-attachment:v1]`, read-only compatibility) or a metadata-only direct
- * room offer (`[proxion-room-direct-file:v1]`). Never rewrites or converts messages.
- */
-export function parseRoomMessageAttachment(content, { container = null, now = Date.now() } = {}) {
-    if (typeof content !== 'string') return null;
-    if (content.startsWith(ROOM_DIRECT_FILE_PREFIX)) {
-        const offer = decodeRoomDirectFileControl(content, { now, allowExpired: true });
-        if (!offer || offer.kind !== 'room-offer') return null;
-        return { mode: 'direct', offer };
-    }
-    if (content.startsWith(ROOM_ASSET_PREFIX)) {
-        const legacy = parseRoomAttachment(content, container);
-        return legacy ? { mode: 'legacy-pod', manifest: legacy } : null;
-    }
-    return null;
-}
 
 /**
  * Create the Solid I/O and live authority adapter for `createRoomDirectFiles`.

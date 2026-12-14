@@ -18,10 +18,6 @@
 //
 // See docs/WEB_BUILD_ROADMAP.md.
 
-// Feature keys the UI gates on. Pod-only features (rooms/history/invites) work
-// in both modes; realtime features are gateway-only until the later phases.
-export const FEATURES = ['rooms', 'history', 'invites', 'dm', 'presence', 'calls'];
-
 // Web build capabilities: pod-backed rooms/history/invites (R102), DMs through
 // the pod drop box (R103), heartbeat presence (R104), and 1:1 call signaling
 // over the pod (R105), plus member-scoped room voice.

@@ -24,7 +24,7 @@ vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 
 import {
     initE2E, _resetForTesting, myX25519PubB64u, myXwingPubB64u, cachePeerPub, cachePeerXwing,
-    ratchetEncrypt, ratchetDecrypt, ratchetSessionQuantumSafe, peerQuantumSafeCapable, E2EDecryptError,
+    ratchetEncrypt, ratchetDecrypt, ratchetSessionQuantumSafe, peerXwingPub, E2EDecryptError,
     loadRatchetState, pqHeaderFromEnvelope,
 } from './e2e.js';
 
@@ -47,7 +47,7 @@ describe('post-quantum DM handshake (X-Wing)', () => {
         const alice = await become('alice');
         expect(alice.xwing).toMatch(/^[A-Za-z0-9_-]{2200,}$/);
         cachePeerPub('bob', bob.pub); cachePeerXwing('bob', bob.xwing);
-        expect(peerQuantumSafeCapable('bob')).toBe(true);
+        expect(peerXwingPub('bob')).toBe(bob.xwing);
         const first = await ratchetEncrypt('bob', 'hello over a quantum-safe start', { pq: true });
         const second = await ratchetEncrypt('bob', 'second', { pq: true });
         expect(first.kem).toBeTruthy();
@@ -112,7 +112,7 @@ describe('post-quantum DM handshake (X-Wing)', () => {
         await become('ivy');
         expect(cachePeerXwing('x', 'too-short')).toBe(false);
         expect(cachePeerXwing('x', 42)).toBe(false);
-        expect(peerQuantumSafeCapable('x')).toBe(false);
+        expect(peerXwingPub('x')).toBeNull();
     });
 });
 

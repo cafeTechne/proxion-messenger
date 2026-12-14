@@ -576,11 +576,6 @@ function _peerXwing(peerId) {
 function _peerRequiresPq(peerId) {
     return localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pq_' + peerId)) === '1';
 }
-/** True when this device and the peer both have X-Wing keys for DM handshakes. */
-export function peerQuantumSafeCapable(peerId) {
-    _syncRuntime();
-    return !!_myXwingSeed && !!_peerXwing(peerId);
-}
 export function myXwingPubB64u() { _syncRuntime(); return _myXwingPubB64u; }
 /** A peer's published X-Wing key (b64u), as last read from its pod, or null. */
 export function peerXwingPub(peerId) { _syncRuntime(); return peerId ? _peerXwing(peerId) : null; }

@@ -79,11 +79,6 @@ export function nameWithIdTag(name, id) {
     return tag ? `${name} ·${tag}` : name;
 }
 
-export function didSuffix(id) {
-    if (!id || id.length < 5) return "";
-    return id.slice(-5);
-}
-
 // A presence status as words ("online", "away"), translated. Unknown or empty
 // statuses give "" so a missing status never shows a raw wire value.
 const _PRESENCE_KEYS = { online: 'presence.online', away: 'presence.away', busy: 'presence.busy', offline: 'presence.offline' };

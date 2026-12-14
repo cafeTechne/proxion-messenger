@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
     detectMode, createTransport, createGatewayTransport, createPodTransport,
-    NotSupported, FEATURES, gatedControlIds, gatedRootClasses, applyTransportGating,
+    NotSupported, gatedControlIds, gatedRootClasses, applyTransportGating,
     supportsConversationFeature,
 } from './transport.js';
 
@@ -22,6 +22,8 @@ afterEach(() => {
     delete global.localStorage;
     vi.restoreAllMocks();
 });
+
+const FEATURES = ['rooms', 'history', 'invites', 'dm', 'presence', 'calls'];
 
 describe('detectMode', () => {
     beforeEach(setStorage);

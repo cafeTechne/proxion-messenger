@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import {
-  didSuffix, escHtml, formatTimestamp, webidColor, renderMarkdown, markdownToPlain, didIdTag, dmFallbackName, nameWithIdTag,
+  escHtml, formatTimestamp, webidColor, renderMarkdown, markdownToPlain, didIdTag, dmFallbackName, nameWithIdTag,
   expireLabel, timeAgo, u8ToB64, b64ToU8, b64attr, scrollBehavior,
   composerEnterAction, isCoarsePointer, supportsFieldSizing, canShareLinks, shareLink, formatFileSize,
 } from './util.js';
@@ -138,17 +138,6 @@ describe('escHtml (XSS guard)', () => {
   });
 });
 
-describe('didSuffix', () => {
-  it('returns last 5 chars', () => {
-    expect(didSuffix('did:key:z6MkABCDE')).toBe('ABCDE');
-  });
-  it('returns empty for short/empty input', () => {
-    expect(didSuffix('abcd')).toBe('');
-    expect(didSuffix('')).toBe('');
-    expect(didSuffix(null)).toBe('');
-  });
-});
-
 describe('webidColor', () => {
   it('is deterministic for the same input', () => {
     expect(webidColor('did:key:zAlice')).toBe(webidColor('did:key:zAlice'));
@@ -181,7 +170,7 @@ describe('didIdTag', () => {
   });
   it('ends with the message-header suffix so rows match their messages', () => {
     const id = 'did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK';
-    expect(didIdTag(id).endsWith(didSuffix(id))).toBe(true);
+    expect(didIdTag(id).endsWith(id.slice(-5))).toBe(true);
   });
   it('is the server for an https WebID, not the shared /profile/card#me tail', () => {
     expect(didIdTag('https://alice.solidcommunity.net/profile/card#me')).toBe('alice.solidcommunity.net');

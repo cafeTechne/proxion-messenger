@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { ed25519PubToDid } from './callsec.js';
 import { signRoomVoice, signRoomDirectControl, verifyRoomDirectControl } from './dmsig.js';
-import { ROOM_ASSET_PREFIX } from './room-attachments.js';
 import { createRoomDirectFiles } from './room-direct-files.js';
-import { createRoomDirectFileIo, parseRoomMessageAttachment } from './room-direct-file-io.js';
+import { createRoomDirectFileIo } from './room-direct-file-io.js';
+import { decodeRoomDirectFileControl } from './room-direct-file.js';
 import { now, uuid, sdp } from './scripts/direct-file-fixtures.mjs';
 
 async function makeActor(name) {
@@ -96,23 +96,6 @@ describe('room-direct-file-io: Solid signaling, live authority, and coexistence'
         expect(await verifyRoomDirectControl({ ...payload, proof: fileProof })).toBe(alice.signerDid);
     });
 
-    it('parses legacy pod room attachments alongside direct room offers without rewriting messages', async () => {
-        const container = 'https://pod.example/alice/proxion/rooms/room-1/';
-        const legacyContent = ROOM_ASSET_PREFIX + JSON.stringify({
-            v: 1, id: 'asset-1', name: 'notes.pdf', mime: 'application/pdf', kind: 'file',
-            size: 1024, sha256: 'a'.repeat(64), chunks: ['asset-asset-1-0.json'], spoiler: false,
-        });
-        const legacyParsed = parseRoomMessageAttachment(legacyContent, { container, now });
-        expect(legacyParsed).toEqual({
-            mode: 'legacy-pod',
-            manifest: expect.objectContaining({
-                id: 'asset-1',
-                name: 'notes.pdf',
-                chunks: [container + 'asset-asset-1-0.json'],
-            }),
-        });
-    });
-
     it('transfers room files end-to-end with metadata-only Long Chat offers, signed drops, and live revocation', async () => {
         const alice = await makeActor('alice');
         const bob = await makeActor('bob');
@@ -198,9 +181,9 @@ describe('room-direct-file-io: Solid signaling, live authority, and coexistence'
         expect(longChatMessages).toHaveLength(1);
         expect(longChatMessages[0].content.length).toBeLessThan(1024);
 
-        const parsedOfferMsg = parseRoomMessageAttachment(longChatMessages[0].content, { container, now });
-        expect(parsedOfferMsg?.mode).toBe('direct');
-        expect(parsedOfferMsg?.offer.transferId).toBe(offered.transferId);
+        const parsedOffer = decodeRoomDirectFileControl(longChatMessages[0].content, { now, allowExpired: true });
+        expect(parsedOffer?.kind).toBe('room-offer');
+        expect(parsedOffer?.transferId).toBe(offered.transferId);
 
         // 3. Mallory (non-member) forges a signed peer drop -> rejected by live roster authority
         const forgedEnvelope = {

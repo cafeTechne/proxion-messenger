@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import {
-    THEME_KEY, readThemePref, writeThemePref, applyTheme, effectiveTheme, initThemePicker, syncThemeColor,
+    THEME_KEY, readThemePref, writeThemePref, applyTheme, initThemePicker, syncThemeColor,
 } from './theme.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -31,7 +31,6 @@ function fakeRoot() {
         getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
     };
 }
-const mm = (light) => (q) => ({ matches: q === '(prefers-color-scheme: light)' ? light : false });
 
 describe('readThemePref', () => {
     it('defaults to system when nothing is stored', () => {
@@ -69,7 +68,7 @@ describe('writeThemePref', () => {
     });
 });
 
-describe('applyTheme and effectiveTheme', () => {
+describe('applyTheme', () => {
     it('sets data-theme for dark and light, and removes it for system', () => {
         const root = fakeRoot();
         applyTheme('light', root);
@@ -78,16 +77,6 @@ describe('applyTheme and effectiveTheme', () => {
         expect(root.getAttribute('data-theme')).toBe('dark');
         applyTheme('system', root);
         expect(root.getAttribute('data-theme')).toBe(null);
-    });
-    it('system follows the OS, a pinned theme ignores it', () => {
-        expect(effectiveTheme('system', mm(true))).toBe('light');
-        expect(effectiveTheme('system', mm(false))).toBe('dark');
-        expect(effectiveTheme('dark', mm(true))).toBe('dark');
-        expect(effectiveTheme('light', mm(false))).toBe('light');
-    });
-    it('system is dark when matchMedia is unavailable', () => {
-        expect(effectiveTheme('system', undefined)).toBe('dark');
-        expect(effectiveTheme('system', () => { throw new Error('nope'); })).toBe('dark');
     });
 });
 

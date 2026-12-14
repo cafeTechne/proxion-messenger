@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
     registrationId, buildEmptyTypeIndex, buildRegisterPatch, buildDeregisterPatch,
-    buildProfileLinkPatch, parsePublicTypeIndex, parseRegisteredContainers,
+    parsePublicTypeIndex, parseRegisteredContainers,
     CHAT_CLASS, NS,
 } from './typeindex.js';
 
@@ -54,13 +54,6 @@ describe('buildRegisterPatch / buildDeregisterPatch', () => {
         // iriRef strips the space/newline/angle chars, so no stray triple appears.
         expect(patch).not.toContain('> <p> <q>');
         expect(patch.match(/instanceContainer/g)).toHaveLength(1);
-    });
-});
-
-describe('buildProfileLinkPatch', () => {
-    it('links the WebID to its public type index', () => {
-        const patch = buildProfileLinkPatch({ webId: WEBID, indexUrl: INDEX });
-        expect(patch).toContain(`<${WEBID}> <${NS.solid}publicTypeIndex> <${INDEX}> .`);
     });
 });
 

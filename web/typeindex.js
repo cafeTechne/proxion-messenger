@@ -61,14 +61,6 @@ export function buildDeregisterPatch({ indexUrl, containerUrl, forClass = CHAT_C
     return `DELETE DATA {\n${_registrationTriples(indexUrl, containerUrl, forClass)}\n}\n`;
 }
 
-/** SPARQL-Update linking a profile to its public type index. */
-export function buildProfileLinkPatch({ webId, indexUrl }) {
-    return (
-        `INSERT DATA {\n  ${iriRef(webId)} ${iriRef(NS.solid + 'publicTypeIndex')} ` +
-        `${iriRef(indexUrl)} .\n}\n`
-    );
-}
-
 // ── Reading ──────────────────────────────────────────────────────────────────
 
 // Cap on nodes walked from a (possibly foreign, attacker-writable) type index or
