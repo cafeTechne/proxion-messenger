@@ -130,15 +130,18 @@ try {
     step = 'composer';
     // The ordinary file picker takes the same direct route.
     const pickerName = 'picked-' + Date.now() + '.txt';
-    const { writeFileSync, mkdtempSync, mkdirSync } = await import('node:fs'), { join } = await import('node:path'), { homedir } = await import('node:os');
+    const { writeFileSync, mkdtempSync, mkdirSync, rmSync } = await import('node:fs'), { join } = await import('node:path'), { homedir } = await import('node:os');
     const pickerBase = join(homedir(), 'Downloads'); mkdirSync(pickerBase, { recursive: true });
-    const pickerPath = join(mkdtempSync(join(pickerBase, 'proxion-native-direct-')), pickerName);
-    writeFileSync(pickerPath, 'chosen through the composer');
-    await open(a, ab);
-    await (await a.$('#file-input')).uploadFile(pickerPath);
-    await a.waitForSelector('#file-confirm-ok', { visible: true }); await a.click('#file-confirm-ok');
-    await wait(b, ({ peer, name }) => window.proxionNativeDirectFiles.service.list(peer).some(item => item.offer.file.name === name), { peer: didA, name: pickerName }, 60000);
-    ok('a file chosen in the composer is offered directly too');
+    const pickerDir = mkdtempSync(join(pickerBase, 'proxion-native-direct-'));
+    const pickerPath = join(pickerDir, pickerName);
+    try {
+        writeFileSync(pickerPath, 'chosen through the composer');
+        await open(a, ab);
+        await (await a.$('#file-input')).uploadFile(pickerPath);
+        await a.waitForSelector('#file-confirm-ok', { visible: true }); await a.click('#file-confirm-ok');
+        await wait(b, ({ peer, name }) => window.proxionNativeDirectFiles.service.list(peer).some(item => item.offer.file.name === name), { peer: didA, name: pickerName }, 60000);
+        ok('a file chosen in the composer is offered directly too');
+    } finally { rmSync(pickerDir, { recursive: true, force: true }); }
 
     step = 'audit';
     for (const [page, label] of [[a, 'A'], [b, 'B']]) {
