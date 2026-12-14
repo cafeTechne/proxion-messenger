@@ -5,7 +5,7 @@ import { nativeChunkManifest, NATIVE_CHUNK_BYTES } from './native-media-protocol
 import { nativeMediaSendIdentity } from './native-media-send.js';
 import { createDmOutbox } from './dm-outbox.js';
 
-const PQ = { pq_ct: 'C'.repeat(1494), pq_ref: 'R'.repeat(16) };
+const PQ = { pq_ct: 'C'.repeat(2220), pq_ref: 'R'.repeat(16) };
 const enc = { ciphertext: 'Y3Q', nonce: 'bm9uY2Vub25jZTEy', msgNum: 3, pn: 1, ratchetPub: 'A'.repeat(43) };
 
 describe('post-quantum chain fields on sealed headers', () => {

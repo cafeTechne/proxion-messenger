@@ -88,7 +88,7 @@ export async function sealSecondary(encrypt, peerId, kind, body, options) {
 // A message of a post-quantum ratchet chain also carries SEALED_PQ_FIELDS.
 export const SEALED_FIELDS = ['e2e', 'e2e_v', 'content', 'nonce', 'msg_num', 'pn', 'ratchet_pub'];
 export const SEALED_PQ_FIELDS = ['pq_ct', 'pq_ref'];
-const PQ_SHAPES = { pq_ct: /^[A-Za-z0-9_-]{1494}$/, pq_ref: /^[A-Za-z0-9_-]{16}$/ };
+const PQ_SHAPES = { pq_ct: /^[A-Za-z0-9_-]{2220}$/, pq_ref: /^[A-Za-z0-9_-]{16}$/ };
 
 // True when ev's post-quantum chain fields are absent, or both present and well formed.
 export function sealedPqValid(ev) {
