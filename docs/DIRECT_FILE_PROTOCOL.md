@@ -293,10 +293,10 @@ room transfers alike.
   refuses an unsealed one from a device that has advertised it. The record of
   which devices advertised it (`pq-peers.js`) is sticky, so a failed or
   suppressed signer lookup cannot downgrade a later transfer.
-- **Handshake.** The downloader sends `PXQ1 || pk` with a fresh X-Wing
-  (ML-KEM-768 + X25519) public key; the holder answers `PXQ2 || ct`. Both derive
-  two AES-256-GCM keys, one per direction, with HKDF-SHA-256 over the X-Wing
-  shared secret, salted with SHA-256(channel label and protocol || pk || ct).
+- **Handshake.** The downloader sends `PXQ1 || pk` with a fresh `MLKEM1024-P384`
+  (ML-KEM-1024 + P-384, 1665 B) public key; the holder answers `PXQ2 || ct` (1665 B).
+  Both derive two AES-256-GCM keys, one per direction, with HKDF-SHA-384 over the
+  `MLKEM1024-P384` shared secret, salted with SHA-384(channel label and protocol || pk || ct).
 - **Frames.** Every existing frame (chunks, manifests, end frames, text) is
   sent as `PXE1 || AES-GCM(type || data)`, nonce = a 64-bit per-direction
   counter, associated data = the direction. Frames must arrive in counter order;
@@ -304,11 +304,10 @@ room transfers alike.
   the session fails as it would for a broken connection. Block verification
   against the Merkle root still runs on the decrypted frames.
 - **What it covers.** File contents and frame metadata are unreadable to a
-  recording of the channel unless ML-KEM-768 itself is broken. IP addresses,
+  recording of the channel unless ML-KEM-1024 and P-384 are both broken. IP addresses,
   timing and sizes remain visible to the network, as before. Signaling and
-  offers travel in the existing protected controls; their post-quantum
-  protection follows with the DM handshake work.
+  offers travel in the existing protected controls.
 
-The X-Wing implementation (browser `pq-kem.js` over the pinned `pq.bundle.js`)
-reproduces the IETF X-Wing and NIST ML-KEM
+The `MLKEM1024-P384` implementation (browser `pq-kem.js` over the pinned `pq.bundle.js`,
+plus `proxion_messenger_core/pq_kem.py`) matches cross-language vectors and NIST ML-KEM
 vectors in `web/test-vectors/pq-kem.json`.

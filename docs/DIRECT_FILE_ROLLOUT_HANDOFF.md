@@ -22,10 +22,11 @@ the tag `docs-archive-2026-12-13`.
 - **Build switch.** Unset or `PROXION_DIRECT_FILES=1` selects direct; `0` pauses
   new outgoing offers (incoming offers, downloads and saves keep working).
   `build-info.json` records the policy, mode and asset hashes.
-- **Post-quantum.** X-Wing (ML-KEM-768 + X25519) protects direct-file channels,
-  pod DM handshakes and ratchet steps, room keys, device keys and call-inbox
-  drops; ML-DSA-65 signs pod DM envelopes next to Ed25519. Unreleased formats use
-  SHA-384. See [CRYPTO_INVENTORY.md](CRYPTO_INVENTORY.md).
+- **Post-quantum.** `MLKEM1024-P384` (ML-KEM-1024 + P-384, 1665 B) protects
+  direct-file channels, pod and native DM handshakes and ratchet steps (`e2e_v: 2`
+  with `HKDF-SHA-384`), room keys, device keys, gateway sealed relay, and call-inbox
+  drops; `ML-DSA-87` signs pod DM envelopes, device certs, and room keyrings next
+  to Ed25519. See [CRYPTO_INVENTORY.md](CRYPTO_INVENTORY.md).
 - **Rooms are end to end encrypted by default** (Solid and native gateway rooms),
   the host choosing history for late joiners. Files, voice messages, scheduling
   and forwarding are off in encrypted native rooms for now. See [ROOM_E2E.md](ROOM_E2E.md).

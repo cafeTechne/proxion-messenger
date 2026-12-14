@@ -102,7 +102,7 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
   saved bookmarks (`web/saved.js`), offline send queue (`web/sendqueue.js`),
   native reactions (`web/native-reaction-store.js`), Solid and native room E2E
   keyrings (`web/room-e2e-keys.js`, `web/native-room-keys.js`), Double Ratchet
-  state, DM send jobs, and X-Wing/ML-DSA seeds (`web/e2e.js`), and OPFS
+  state, DM send jobs, and `MLKEM1024-P384`/`ML-DSA-87` seeds (`web/e2e.js`), and OPFS
   received stream files (`web/direct-file-stream.js`, 64 KiB AES-256-GCM chunks
   with per-file keys sealed in the stream cursor).
 - **Limits.** Non-extractable WebCrypto `CryptoKey` objects (`x25519Priv`,
