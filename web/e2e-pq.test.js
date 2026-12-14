@@ -230,8 +230,24 @@ describe('post-quantum ratchet step', () => {
     });
 
     it('maps envelope fields to result fields', () => {
-        const fields = { kem: 'k', pq_pub: 'p', pq_ct: 'c', pq_ref: 'r' };
-        expect(pqHeaderFromEnvelope(fields)).toEqual({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r' });
+        const fields = { kem: 'k', pq_pub: 'p', pq_ct: 'c', pq_ref: 'r', e2e_v: 2 };
+        expect(pqHeaderFromEnvelope(fields)).toEqual({ kem: 'k', pqPub: 'p', pqCt: 'c', pqRef: 'r', e2eV: 2 });
         expect(pqHeaderFromEnvelope({ kem: 5 })).toEqual({});
+    });
+
+    it('uses SHA-384 (e2eV=2) for new sessions and stays compatible with v1 (SHA-256) sessions', async () => {
+        const bob = await become('legacy-bob');
+        await become('legacy-alice');
+        cachePeerPub('legacy-bob', bob.pub);
+        const v1 = await ratchetEncrypt('legacy-bob', 'legacy-v1', { e2eV: 1 });
+        expect(v1.e2eV).toBe(1);
+
+        await become('legacy-bob');
+        expect(await ratchetDecrypt('legacy-alice', v1.ciphertext, v1.nonce, v1.msgNum, v1.ratchetPub, v1.pn, { e2eV: 1 })).toBe('legacy-v1');
+        const replyV1 = await ratchetEncrypt('legacy-alice', 'reply-v1');
+        expect(replyV1.e2eV).toBe(1);
+
+        await become('legacy-alice');
+        expect(await ratchetDecrypt('legacy-bob', replyV1.ciphertext, replyV1.nonce, replyV1.msgNum, replyV1.ratchetPub, replyV1.pn)).toBe('reply-v1');
     });
 });

@@ -1271,7 +1271,10 @@ import { setupCallSettings } from './setup-call-settings.js';
             pqHandshake: job => {
                 if (transport.mode === 'web' || (job?.route?.cmd === 'local_dm'
                     && isDmPeerWebId(job.route.target_webid) && !!crossMode?.isReady())) return true;
-                return _pqDmFields && job?.wireText === undefined ? 'steps' : false;
+                if (_pqDmFields && job?.wireText === undefined) {
+                    return peerXwingPub(job.peer) ? true : 'steps';
+                }
+                return false;
             },
             getScope: _outgoingScope, getGeneration: _outgoingGeneration, isActive: () => !!clientDid && tabLock.isLeader(),
             nativeReferencesReady: job => job?.nativeControl === 'action' ? _nativeRefs.actionsAvailable() : _nativeRefs.available(),
@@ -3529,7 +3532,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                         event.content = await ratchetDecrypt(
                             peerId, event.content, event.nonce,
                             event.msg_num ?? 0, event.ratchet_pub ?? null,
-                            event.pn ?? 0, { pqSteps: true, ...pqHeaderFromEnvelope(event) });
+                            event.pn ?? 0, { ...(event.kem ? { pqTransport: true } : { pqSteps: true }), ...pqHeaderFromEnvelope(event) });
                         // A sealed edit/reaction/file payload is never message text.
                         if (isSealedPlain(event.content)) throw new E2EDecryptError('sealed payload');
                         event.e2e = false; // mark decrypted
@@ -3585,7 +3588,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                             { allowInit: !fromPod || event.allow_session_init === true,
                                 // Pod copies carry the post-quantum handshake; gateway copies
                                 // carry only the ratchet step.
-                                ...(fromPod ? { pqTransport: true } : { pqSteps: true }), ...pqHeaderFromEnvelope(p),
+                                ...(fromPod || p.kem ? { pqTransport: true } : { pqSteps: true }), ...pqHeaderFromEnvelope(p),
                                 ...(fromPod && event._dmReceiveId ? {
                                     receiveId: event._dmReceiveId, current: event._dmCurrent,
                                 } : {}) });

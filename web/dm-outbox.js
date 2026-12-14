@@ -80,7 +80,9 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
     }
     function framesFor(job, encrypted) {
         const field = enc => ({ content: enc.ciphertext, nonce: enc.nonce, msg_num: enc.msgNum,
-            pn: enc.pn, ratchet_pub: enc.ratchetPub, e2e: true, ...(enc.kem ? { kem: enc.kem } : {}),
+            pn: enc.pn, ratchet_pub: enc.ratchetPub, e2e: true,
+            ...(enc.e2eV && job.wireText === undefined ? { e2e_v: enc.e2eV } : {}),
+            ...(enc.kem ? { kem: enc.kem } : {}),
             ...(enc.pqPub ? { pq_pub: enc.pqPub } : {}), ...(enc.pqCt ? { pq_ct: enc.pqCt, pq_ref: enc.pqRef } : {}) });
         const fanout = [];
         for (let index = 0; index < job.entries.length; index++) {

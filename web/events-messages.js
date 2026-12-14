@@ -1,4 +1,7 @@
 // Message events from the gateway: messages, edits, pins, reactions, receipts, presence, history, DM device delivery and gateway errors. Split out of main.js handleEvent.
+import { verifiedRosterXwing } from './device-xwing.js';
+import { cachePeerXwing } from './e2e.js';
+
 export function createMessageEvents(main) {
     return function handle(event) {
         const {
@@ -573,6 +576,11 @@ export function createMessageEvents(main) {
                 // Multi-device: cache a peer's per-device E2E keys for DM fanout.
                 _peerDeviceKeys[event.peer_webid] = event.devices || [];
                 _deviceKeyWaiter.resolve(event.peer_webid, event.devices || []);
+                verifiedRosterXwing(event.peer_webid, event.devices || []).then(list => {
+                    if (!list?.length) return;
+                    cachePeerXwing(event.peer_webid, list[0].xwingPub);
+                    for (const d of list) cachePeerXwing(event.peer_webid + '#' + d.device, d.xwingPub);
+                }).catch(() => {});
                 break;
             case "device_xwing_published":
                 if (!event.ok) console.warn('[e2e] gateway did not accept this device\'s X-Wing key');

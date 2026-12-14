@@ -304,38 +304,42 @@ export function b64uDec(s) {
 
 // ── Crypto primitives (exported for unit tests) ───────────────────────────────
 
-export async function hmac(keyBytes, data) {
+export const RATCHET_V1 = 1;
+export const RATCHET_V2 = 2;
+const _stateHash = state => (state?.v === RATCHET_V2 ? 'SHA-384' : 'SHA-256');
+
+export async function hmac(keyBytes, data, hash = 'SHA-256') {
     const k = await crypto.subtle.importKey(
-        'raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+        'raw', keyBytes, { name: 'HMAC', hash }, false, ['sign']);
     return new Uint8Array(await crypto.subtle.sign('HMAC', k, data));
 }
 
-export async function hkdf(ikm, salt, info, bits) {
+export async function hkdf(ikm, salt, info, bits, hash = 'SHA-256') {
     const k = await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']);
     return new Uint8Array(await crypto.subtle.deriveBits(
-        { name: 'HKDF', hash: 'SHA-256',
+        { name: 'HKDF', hash,
           salt: _ENC.encode(salt), info: _ENC.encode(info) },
         k, bits));
 }
 
 // Advance the symmetric chain ratchet one step.
 // Returns { msgKey: Uint8Array, nextKey: Uint8Array }.
-export async function advanceChain(chainKeyBytes) {
-    const msgKey  = await hmac(chainKeyBytes, new Uint8Array([0x01]));
-    const nextKey = await hmac(chainKeyBytes, new Uint8Array([0x02]));
+export async function advanceChain(chainKeyBytes, hash = 'SHA-256') {
+    const msgKey  = (await hmac(chainKeyBytes, new Uint8Array([0x01]), hash)).slice(0, 32);
+    const nextKey = (await hmac(chainKeyBytes, new Uint8Array([0x02]), hash)).slice(0, 32);
     return { msgKey, nextKey };
 }
 
 // ── Phase 2: DH ratchet key derivation ───────────────────────────────────────
 //
 // KDF_RK(rootKey, dhBits) → { newRootKey, chainKey }
-//   HKDF-SHA256(ikm=dhBits, salt=rootKey, info='ratchet') → 64 bytes
+//   HKDF(ikm=dhBits, salt=rootKey, info='ratchet') → 64 bytes
 //   new root key = first 32 bytes; new chain key = last 32 bytes.
 //
-export async function kdfRk(rootKey, dhBits) {
+export async function kdfRk(rootKey, dhBits, hash = 'SHA-256') {
     const k = await crypto.subtle.importKey('raw', dhBits, 'HKDF', false, ['deriveBits']);
     const out = new Uint8Array(await crypto.subtle.deriveBits(
-        { name: 'HKDF', hash: 'SHA-256',
+        { name: 'HKDF', hash,
           salt: new Uint8Array(rootKey),
           info: _ENC.encode('ratchet') },
         k, 512));
@@ -343,7 +347,8 @@ export async function kdfRk(rootKey, dhBits) {
 }
 
 async function _aesKey(raw) {
-    return crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']);
+    const keyBytes = raw.length > 32 ? raw.slice(0, 32) : raw;
+    return crypto.subtle.importKey('raw', keyBytes, 'AES-GCM', false, ['encrypt', 'decrypt']);
 }
 
 // ── Safety number ─────────────────────────────────────────────────────────────
@@ -1067,12 +1072,13 @@ export function pqHeaderFromEnvelope(env) {
     const pick = key => typeof env?.[key] === 'string' ? env[key] : undefined;
     const out = { kem: pick('kem'), pqPub: pick('pq_pub'), pqCt: pick('pq_ct'), pqRef: pick('pq_ref') };
     for (const key of Object.keys(out)) if (out[key] === undefined) delete out[key];
+    if (env?.e2e_v === RATCHET_V1 || env?.e2e_v === RATCHET_V2) out.e2eV = env.e2e_v;
     return out;
 }
 
-// With the peer's X-Wing key, the first root key also depends on an X-Wing
+// With the peer's MLKEM1024-P384 key, the first root key also depends on a KEM
 // shared secret; its ciphertext travels as `kem` until the peer replies.
-async function _initSenderState(peerPubB64u, peerXwingB64u = null) {
+async function _initSenderState(peerPubB64u, peerXwingB64u = null, version = RATCHET_V2) {
     const ratchetKp = await crypto.subtle.generateKey(
         { name: 'X25519' }, true, ['deriveBits']);
     const ratchetPubJwk = await crypto.subtle.exportKey('jwk', ratchetKp.publicKey);
@@ -1088,9 +1094,11 @@ async function _initSenderState(peerPubB64u, peerXwingB64u = null) {
         const { cipherText, sharedSecret } = kem1024Encapsulate(b64uDec(peerXwingB64u));
         ikm = _concat(dhBits, sharedSecret); pqCt = b64uEnc(cipherText);
     }
-    const { newRootKey: rootKey, chainKey: sendChain } = await kdfRk(ZERO_ROOT, ikm);
+    const hash = version === RATCHET_V2 ? 'SHA-384' : 'SHA-256';
+    const { newRootKey: rootKey, chainKey: sendChain } = await kdfRk(ZERO_ROOT, ikm, hash);
 
     return {
+        v: version,
         ...(pqCt ? { pq: 1, pqCt } : {}),
         rootKey: Array.from(rootKey),
         myRatchetPrivJwk: ratchetPrivJwk,
@@ -1106,7 +1114,7 @@ async function _initSenderState(peerPubB64u, peerXwingB64u = null) {
     };
 }
 
-async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = null) {
+async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = null, version = RATCHET_V1) {
     const senderRatchetKey = await crypto.subtle.importKey(
         'raw', b64uDec(senderRatchetPubB64u), { name: 'X25519' }, false, []);
 
@@ -1121,7 +1129,8 @@ async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = n
         if (cipherText.length !== MLKEM1024_P384.cipherText) throw new E2EDecryptError('Invalid post-quantum ciphertext');
         ikm = _concat(dhBits, kem1024Decapsulate(cipherText, _myXwingSeed));
     }
-    const { newRootKey: rootKey, chainKey: recvChain } = await kdfRk(ZERO_ROOT, ikm);
+    const hash = version === RATCHET_V2 ? 'SHA-384' : 'SHA-256';
+    const { newRootKey: rootKey, chainKey: recvChain } = await kdfRk(ZERO_ROOT, ikm, hash);
 
     // Pre-derive send chain: generate own ratchet keypair + DH ratchet step
     const myRatchetKp = await crypto.subtle.generateKey(
@@ -1131,9 +1140,10 @@ async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = n
 
     const dhBits2 = new Uint8Array(await crypto.subtle.deriveBits(
         { name: 'X25519', public: senderRatchetKey }, myRatchetKp.privateKey, 256));
-    const { newRootKey: newRoot, chainKey: sendChain } = await kdfRk(rootKey, dhBits2);
+    const { newRootKey: newRoot, chainKey: sendChain } = await kdfRk(rootKey, dhBits2, hash);
 
     return {
+        v: version,
         ...(kemB64u ? { pq: 1 } : {}),
         rootKey: Array.from(newRoot),
         myRatchetPrivJwk,
@@ -1167,10 +1177,11 @@ async function _dhRatchetReceive(state, newRatchetPubB64u, pn, pq = null) {
     for (const k of Object.keys(state.skippedKeys)) {
         if (!k.startsWith(retiring + ':')) delete state.skippedKeys[k];
     }
+    const hash = _stateHash(state);
     let recvChain = state.recvChain ? new Uint8Array(state.recvChain) : null;
     const stop = Math.min(pn, state.recvMsgNum + MAX_SKIP);
     while (recvChain && state.recvMsgNum < stop) {
-        const { msgKey: sk, nextKey } = await advanceChain(recvChain);
+        const { msgKey: sk, nextKey } = await advanceChain(recvChain, hash);
         state.skippedKeys[state.theirRatchetPub + ':' + state.recvMsgNum] = b64uEnc(sk);
         recvChain = nextKey;
         state.recvMsgNum++;
@@ -1198,7 +1209,7 @@ async function _dhRatchetReceive(state, newRatchetPubB64u, pn, pq = null) {
         state.pq = 1;
     }
     const { newRootKey, chainKey: newRecvChain } = await kdfRk(
-        new Uint8Array(state.rootKey), ikm);
+        new Uint8Array(state.rootKey), ikm, hash);
 
     state.rootKey = Array.from(newRootKey);
     state.recvChain = Array.from(newRecvChain);
@@ -1238,7 +1249,7 @@ async function _dhRatchetSend(state, pqOn = false) {
         state.pq = 1;
     }
     const { newRootKey, chainKey: newSendChain } = await kdfRk(
-        new Uint8Array(state.rootKey), ikm);
+        new Uint8Array(state.rootKey), ikm, _stateHash(state));
 
     state.sendPrevLen = state.sendMsgNum;
     state.sendChain = Array.from(newSendChain);
@@ -1285,7 +1296,8 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         // Only callers whose transport carries `kem` (pod DMs) start a
         // post-quantum session; other transports keep the classical handshake.
         const peerXwing = opts.pq === true && opts.pqInit !== false && _myXwingSeed ? (opts.peerXwing || _peerXwing(peerId)) : null;
-        state = await _initSenderState(peerPubB64u, peerXwing);
+        const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
+        state = await _initSenderState(peerPubB64u, peerXwing, version);
     } else if (state.pendingDhRatchet) {
         state = await _dhRatchetSend(state, opts.pq === true && !!_myXwingSeed);
     }
@@ -1295,7 +1307,7 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
     const pn         = state.sendPrevLen;
     const ratchetPub = state.myRatchetPub;
 
-    const { msgKey, nextKey } = await advanceChain(new Uint8Array(state.sendChain));
+    const { msgKey, nextKey } = await advanceChain(new Uint8Array(state.sendChain), _stateHash(state));
     state.sendChain = Array.from(nextKey);
     state.sendMsgNum++;
 
@@ -1306,6 +1318,7 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         _ENC.encode(plaintext)));
 
     const result = { ciphertext: b64uEnc(ct), nonce: b64uEnc(nonce), msgNum, pn, ratchetPub,
+        e2eV: state.v || RATCHET_V1,
         // Repeated until the peer replies, so whichever message arrives first can start its session.
         ...(state.pqCt && !state.recvChain ? { kem: state.pqCt } : {}),
         ...(opts.pq === true && state.pqSelf ? { pqPub: state.pqSelf.pub } : {}),
@@ -1391,7 +1404,9 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             if (opts.pqTransport === true && !opts.kem && _peerRequiresPq(peerId)) {
                 throw new E2EDecryptError('Post-quantum handshake required');
             }
-            state = await _initReceiverState(ratchetPubB64u, identityKey, opts.pqTransport === true ? opts.kem || null : null);
+            const kem = opts.pqTransport === true ? opts.kem || null : null;
+            const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
+            state = await _initReceiverState(ratchetPubB64u, identityKey, kem, version);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
             state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true || opts.pqSteps === true ? opts : null);
         }
@@ -1403,13 +1418,14 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             throw new E2EDecryptError('Skip buffer overflow at msgNum=' + msgNum);
         }
         if (!state.recvChain) throw new E2EDecryptError('no receiving chain');
+        const hash = _stateHash(state);
         while (state.recvMsgNum < msgNum) {
-            const { msgKey: sk, nextKey } = await advanceChain(new Uint8Array(state.recvChain));
+            const { msgKey: sk, nextKey } = await advanceChain(new Uint8Array(state.recvChain), hash);
             state.skippedKeys[state.theirRatchetPub + ':' + state.recvMsgNum] = b64uEnc(sk);
             state.recvChain = Array.from(nextKey);
             state.recvMsgNum++;
         }
-        const { msgKey: mk, nextKey } = await advanceChain(new Uint8Array(state.recvChain));
+        const { msgKey: mk, nextKey } = await advanceChain(new Uint8Array(state.recvChain), hash);
         msgKey = mk;
         state.recvChain = Array.from(nextKey);
         state.recvMsgNum++;

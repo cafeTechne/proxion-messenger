@@ -103,7 +103,7 @@ class DmHandlerMixin:
             if cert_dict:
                 peer_did = cert_dict.get("peer_did")
                 if peer_did:
-                    _E2E_KEYS = ("e2e", "nonce", "msg_num", "key_header",
+                    _E2E_KEYS = ("e2e", "e2e_v", "nonce", "msg_num", "key_header",
                                  "ratchet_pub", "pn", "x25519_pub", "kem", "pq_pub", "pq_ct", "pq_ref")
                     return await self._handle_local_dm(websocket, {
                         "target_webid": peer_did,
@@ -673,7 +673,7 @@ class DmHandlerMixin:
             "local": True,
         }
         # Forward the client's E2E fields (the web client encrypts; the gateway relays).
-        for _k in ("e2e", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub",
+        for _k in ("e2e", "e2e_v", "nonce", "msg_num", "key_header", "ratchet_pub", "pn", "x25519_pub",
                    "kem", "pq_pub", "pq_ct", "pq_ref"):
             if _k in data:
                 event[_k] = data[_k]
@@ -800,7 +800,7 @@ class DmHandlerMixin:
                         "signature": sig,
                         "origin_gateway_url": my_http_url,
                     }
-                    for _k in ("e2e", "nonce", "msg_num", "key_header",
+                    for _k in ("e2e", "e2e_v", "nonce", "msg_num", "key_header",
                                "ratchet_pub", "pn", "x25519_pub", "kem", "pq_pub", "pq_ct", "pq_ref"):
                         if _k in data:
                             inner_payload[_k] = data[_k]
