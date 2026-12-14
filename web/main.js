@@ -8210,7 +8210,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             window.__TAURI__.invoke('is_autostart_launch').then(isAutostart => {
                 if (isAutostart && !localStorage.getItem('proxion_autostart_notified')) {
                     localStorage.setItem('proxion_autostart_notified', '1');
-                    sendNotification(t('app.runningTitle'), t('app.runningBody'));
+                    showOsNotification(t('app.runningTitle'), t('app.runningBody'));
                 }
             }).catch(() => {});
         }
