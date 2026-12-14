@@ -80,10 +80,25 @@ function assert(cond, msg) {
   if (!cond) throw new Error('ASSERTION FAILED: ' + msg);
 }
 
-async function scanIndexedDbForPlaintext(page, marker) {
+async function scanStorageForPlaintext(page, marker) {
   return page.evaluate(async needle => {
-    const dbs = await indexedDB.databases();
     const hits = [];
+    const decoder = new TextDecoder('latin1');
+    async function walkBlobs(val, dbName, storeName) {
+      if (!val || typeof val !== 'object') return;
+      if (val instanceof Blob) {
+        const text = decoder.decode(await val.arrayBuffer());
+        if (text.includes(needle)) hits.push(`idb-blob:${dbName}:${storeName}`);
+        return;
+      }
+      if (Array.isArray(val)) {
+        for (const item of val) await walkBlobs(item, dbName, storeName);
+        return;
+      }
+      for (const v of Object.values(val)) await walkBlobs(v, dbName, storeName);
+    }
+
+    const dbs = await indexedDB.databases();
     for (const { name } of dbs) {
       if (!name) continue;
       const db = await new Promise((resolve, reject) => {
@@ -98,11 +113,36 @@ async function scanIndexedDbForPlaintext(page, marker) {
           r.onsuccess = () => resolve(r.result || []);
           r.onerror = () => reject(r.error);
         });
-        if (JSON.stringify(rows).includes(needle)) hits.push(`${name}:${storeName}`);
+        if (JSON.stringify(rows).includes(needle)) hits.push(`idb:${name}:${storeName}`);
+        await walkBlobs(rows, name, storeName);
       }
       db.close();
     }
-    return hits;
+
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      const v = k ? localStorage.getItem(k) || '' : '';
+      if (k && (k.includes(needle) || v.includes(needle))) hits.push(`ls:${k}`);
+    }
+
+    try {
+      const root = await navigator.storage.getDirectory();
+      async function walkOpfs(dir, prefix) {
+        for await (const [entryName, handle] of dir.entries()) {
+          if (handle.kind === 'directory') {
+            await walkOpfs(handle, `${prefix}${entryName}/`);
+          } else if (handle.kind === 'file') {
+            const text = decoder.decode(await (await handle.getFile()).arrayBuffer());
+            if (text.includes(needle)) hits.push(`opfs:${prefix}${entryName}`);
+          }
+        }
+      }
+      await walkOpfs(root, '');
+    } catch {
+      // OPFS unavailable in this browser context; skip without failing.
+    }
+
+    return [...new Set(hits)];
   }, marker);
 }
 
@@ -119,8 +159,8 @@ async function main() {
     await page.goto(url, { waitUntil: 'load' });
     await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'), { timeout: 15000 });
 
-    // Seed local DM history and a saved bookmark with MARKER
-    await page.evaluate(async marker => {
+    // Seed local DM history, a native file Blob, and a saved bookmark with MARKER
+    const seeded = await page.evaluate(async marker => {
       const hist = await import('./dmhistory.js');
       const saved = await import('./saved.js');
       await hist.dmHistorySave({
@@ -130,13 +170,29 @@ async function main() {
         content: marker,
         timestamp: new Date().toISOString(),
       });
+      const bytes = new TextEncoder().encode(marker);
+      const fileSaved = await hist.dmHistorySaveFile({
+        message_id: 'native:did:key:alice:applock-file',
+        thread_id: 'thread-applock',
+        from_webid: 'did:key:alice',
+        content: '📎 applock.txt',
+        timestamp: new Date().toISOString(),
+        file: { filename: 'applock.txt', mime_type: 'text/plain', size: bytes.length },
+      }, new Blob([bytes]));
       await saved.toggleSaved({
         id: 'm-applock-1',
         thread_id: 'thread-applock',
         from_name: 'Alice',
         content: marker,
       });
+      return { fileSaved };
     }, MARKER);
+    assert(seeded.fileSaved === true, 'dmHistorySaveFile returned false during seeding');
+
+    // Confirm scanner actually detects plaintext before app lock is enabled
+    const preHits = await scanStorageForPlaintext(page, MARKER);
+    assert(preHits.some(h => h.startsWith('idb:')), 'Pre-lock scan missed IndexedDB plaintext: ' + preHits.join(', '));
+    assert(preHits.some(h => h.startsWith('idb-blob:')), 'Pre-lock scan missed IndexedDB Blob plaintext: ' + preHits.join(', '));
 
     // Enable app lock via Settings -> Privacy UI
     await page.click('#settings-btn');
@@ -147,9 +203,30 @@ async function main() {
     await page.click('#applock-enable-btn');
     await page.waitForFunction(() => !document.getElementById('applock-on-panel')?.hidden, { timeout: 15000 });
 
-    // Raw IndexedDB must hold zero plaintext
-    const hits = await scanIndexedDbForPlaintext(page, MARKER);
-    assert(hits.length === 0, 'Plaintext found in IndexedDB after enabling app lock: ' + hits.join(', '));
+    // Raw storage (IndexedDB, Blobs, localStorage, OPFS) must hold zero plaintext
+    const hits = await scanStorageForPlaintext(page, MARKER);
+    assert(hits.length === 0, 'Plaintext found in storage after enabling app lock: ' + hits.join(', '));
+
+    // Room keyrings in localStorage must have no unsealed prefixes and sealed values must start with pxl1.
+    const keyringCheck = await page.evaluate(() => {
+      const plainKeys = [];
+      const badSealed = [];
+      let sealedCount = 0;
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (k.startsWith('proxion_nroom_e2e:') || k.startsWith('proxion_room_e2e:')) plainKeys.push(k);
+        if (k.startsWith('proxion_nroom_e2e_s:') || k.startsWith('proxion_room_e2e_s:')) {
+          sealedCount++;
+          const v = localStorage.getItem(k) || '';
+          if (!v.startsWith('pxl1.')) badSealed.push(k);
+        }
+      }
+      return { plainKeys, badSealed, sealedCount };
+    });
+    assert(keyringCheck.plainKeys.length === 0, 'Unsealed room keyring keys present: ' + keyringCheck.plainKeys.join(', '));
+    assert(keyringCheck.badSealed.length === 0, 'Sealed room keyring keys missing pxl1. prefix: ' + keyringCheck.badSealed.join(', '));
+    if (keyringCheck.sealedCount === 0) console.log('  · no room keyrings present; prefix check vacuous');
 
     // Reload -> must show lock screen before opening stores
     await page.reload({ waitUntil: 'domcontentloaded' });
@@ -172,10 +249,12 @@ async function main() {
       const hist = await import('./dmhistory.js');
       const saved = await import('./saved.js');
       const dm = await hist.dmHistoryLoad('thread-applock');
+      const nativeFile = await hist.dmHistoryGet('native:did:key:alice:applock-file');
       const sv = await saved.listSaved();
-      return { dm: dm.map(m => m.content), sv: sv.map(r => r.content) };
+      return { dm: dm.map(m => m.content), fileB64: nativeFile?.file?.data_b64 || '', sv: sv.map(r => r.content) };
     });
     assert(restored.dm.includes(MARKER), 'DM history missing after unlock');
+    assert(Buffer.from(restored.fileB64, 'base64').toString('utf8') === MARKER, 'Native file bytes missing or corrupted after unlock');
     assert(restored.sv.includes(MARKER), 'Saved bookmark missing after unlock');
 
     // Lock now -> Wipe local data behind confirm
