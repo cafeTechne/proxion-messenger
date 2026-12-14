@@ -27,9 +27,9 @@ function loadSW({ scope = ORIGIN + '/', windows = [] } = {}) {
     const self = {
         location: new URL(ORIGIN + '/'),
         addEventListener: (type, fn) => { listeners[type] = fn; },
-        skipWaiting: () => {},
-        clients: { claim: () => {}, matchAll: async () => windows, openWindow: vi.fn() },
-        registration: { scope, showNotification: async () => {} },
+        skipWaiting: () => { },
+        clients: { claim: () => { }, matchAll: async () => windows, openWindow: vi.fn() },
+        registration: { scope, showNotification: async () => { } },
     };
     const fetchStub = async () => ({ ok: true, clone: () => ({}) });
     new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
@@ -60,7 +60,7 @@ describe('service worker fetch handler', () => {
     beforeEach(() => { sw = loadSW(); });
 
     it('bumps the cache name to evict stale caches on upgrade', () => {
-        expect(SRC).toContain('proxion-shell-v465');
+        expect(SRC).toContain('proxion-shell-v466');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 
@@ -143,8 +143,8 @@ describe('service worker install', () => {
             location: new URL(ORIGIN + '/'),
             addEventListener: (type, fn) => { listeners[type] = fn; },
             skipWaiting: () => { skipped = true; },
-            clients: { claim: () => {}, matchAll: async () => [], openWindow: vi.fn() },
-            registration: { scope: ORIGIN + '/', showNotification: async () => {} },
+            clients: { claim: () => { }, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => { } },
         };
         new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
             self, { open: async () => cache }, async () => ({}), URL, Request, undefined,
@@ -207,8 +207,8 @@ describe('service worker version consistency', () => {
         const self = {
             location: new URL(ORIGIN + '/'),
             addEventListener: (type, fn) => { listeners[type] = fn; },
-            skipWaiting: () => {}, clients: { claim: () => {}, matchAll: async () => [], openWindow: vi.fn() },
-            registration: { scope: ORIGIN + '/', showNotification: async () => {} },
+            skipWaiting: () => { }, clients: { claim: () => { }, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => { } },
         };
         new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
             self, caches, fetchStub, URL, Request, undefined,
@@ -263,14 +263,14 @@ describe('service worker responses', () => {
         const listeners = {};
         const cached = new Response('js-v1', { headers: { 'Cache-Control': 'max-age=600', 'Content-Type': 'text/javascript' } });
         const caches = {
-            open: async () => ({ match: async () => undefined, put: async () => {} }),
+            open: async () => ({ match: async () => undefined, put: async () => { } }),
             match: async () => cached,
         };
         const self = {
             location: new URL(ORIGIN + '/'),
             addEventListener: (type, fn) => { listeners[type] = fn; },
-            skipWaiting: () => {}, clients: { claim: () => {}, matchAll: async () => [], openWindow: vi.fn() },
-            registration: { scope: ORIGIN + '/', showNotification: async () => {} },
+            skipWaiting: () => { }, clients: { claim: () => { }, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => { } },
         };
         new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
             self, caches, async () => { throw new Error('no network'); }, URL, Request, undefined,
@@ -293,9 +293,14 @@ describe('notification client selection', () => {
     const client = url => ({ url, focus: vi.fn(), postMessage: vi.fn() });
     async function click(sw) {
         let pending;
-        sw.listeners.notificationclick({ notification: { close: vi.fn(), data: {
-            thread_id: 'room', recipient_tag: 'a'.repeat(64), created_at: 123, id: 'notice' } },
-        waitUntil: value => { pending = value; } });
+        sw.listeners.notificationclick({
+            notification: {
+                close: vi.fn(), data: {
+                    thread_id: 'room', recipient_tag: 'a'.repeat(64), created_at: 123, id: 'notice'
+                }
+            },
+            waitUntil: value => { pending = value; }
+        });
         await pending;
     }
     it('ignores a landing page and a deceptive origin containing the app origin', async () => {

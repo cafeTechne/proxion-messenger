@@ -49,6 +49,7 @@ export async function nativeReplyJourney({ sender, receiver, linked, sourceGatew
         const job = (await (await import('./e2e.js')).listDmSendJobs()).find(job => job.record?.content === text);
         return { id: job.id, sendId: job.sendId, frames: job.frames };
     }, first);
+    for (let attempt = 0; attempt < 50 && !sourceGateway.queued(owner, linkedId); attempt++) await new Promise(r => setTimeout(r, 100));
     if (!before || !sourceGateway.queued(owner, linkedId)) throw Error('legacy mirror did not retain typed custody');
     const noLegacyCopy = await linked.evaluate(async text => !(await (await import('./dmhistory.js')).dmHistorySearch(text)).some(row => row.content === text), first);
     if (!noLegacyCopy) throw Error('a legacy-capability reader consumed a native reference frame');
