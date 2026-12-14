@@ -1,0 +1,20 @@
+# Proxion Messenger
+
+> Peer-to-peer and Solid-pod-backed encrypted messenger with post-quantum hybrid cryptography (`MLKEM1024-P384` + `ML-DSA-87`), local-first gateway, and an MCP server (`proxion-mcp`) for automated agents.
+
+## Key documentation
+
+- [README.md](README.md): Project overview and quick start.
+- [CONTRIBUTING.md](CONTRIBUTING.md): Development setup, backend/frontend test gates, and rules for automated contributors.
+- [docs/AGENTS_AND_MCP.md](docs/AGENTS_AND_MCP.md): Installing and running `proxion-mcp`, encryption boundaries, and the 13 MCP tools.
+- [docs/CONFIGURATION.md](docs/CONFIGURATION.md): Gateway and client environment configuration.
+- [docs/CRYPTO_INVENTORY.md](docs/CRYPTO_INVENTORY.md): Active cryptographic primitives and key sizes.
+- [docs/ROOM_E2E.md](docs/ROOM_E2E.md): End-to-end encryption for pod and native rooms.
+- [docs/SECURITY-MODEL.md](docs/SECURITY-MODEL.md): Threat model and at-rest encryption.
+
+## Architecture entry points
+
+- `proxion-messenger-core/src/proxion_messenger_core/mcp_server.py`: MCP server (`proxion-mcp`).
+- `proxion-messenger-core/src/proxion_messenger_core/gateway_client.py`: Async WebSocket client used by `proxion-mcp`.
+- `proxion-messenger-core/src/proxion_messenger_core/gateway.py`: Local WebSocket/HTTP gateway.
+- `web/main.js`: Vanilla JS ES-module frontend composition root.
