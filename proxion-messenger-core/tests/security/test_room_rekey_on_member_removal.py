@@ -32,3 +32,14 @@ def test_remaining_members_receive_new_room_key_event():
     assert event["room_id"] == "room-002"
     assert "sealed_keys" in event
     assert "rekey_event_id" in event
+
+
+def test_cnsa2_room_rekey_seal_and_open():
+    import os
+    from proxion_messenger_core.pq_kem import kem1024_keypair
+    from proxion_messenger_core.room_rekey import seal_room_key_for_member, open_room_key_for_member
+    seed = os.urandom(32)
+    pub, _ = kem1024_keypair(seed)
+    key = os.urandom(32)
+    sealed = seal_room_key_for_member(key, pub)
+    assert open_room_key_for_member(sealed, seed) == key

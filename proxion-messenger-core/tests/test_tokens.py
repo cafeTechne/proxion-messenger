@@ -50,8 +50,15 @@ def test_token_has_expected_fields(token):
     assert token.aud == "aud1"
     assert token.holder_key_fingerprint == "fp-abc"
     assert ("read", "/data/") in token.permissions
-    assert token.alg == "HMAC-SHA256"
+    assert token.alg == "HMAC-SHA384"
     assert token.signature
+
+
+def test_legacy_hmac_sha256_token_still_verifies(sk, now, exp):
+    from proxion_messenger_core.tokens import verify_integrity
+    legacy = issue_token([("read", "/data/")], exp, "aud1", [], "fp-abc", sk, now=now, alg="HMAC-SHA256")
+    assert legacy.alg == "HMAC-SHA256"
+    assert verify_integrity(legacy, sk) is True
 
 
 def test_token_id_is_unique(sk, now, exp):

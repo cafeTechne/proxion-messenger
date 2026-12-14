@@ -24,9 +24,9 @@ Status columns:
 | App lock device unlock | `web/applock-vault.js` (WebAuthn PRF) | HMAC-SHA-256 inside the authenticator | yes | no (fixed by WebAuthn) |
 | DM ratchet | `web/e2e.js` | AES-256-GCM, HKDF-SHA-384 (v2) / HKDF-SHA-256 (v1) | yes | yes (v2) |
 | DM attachments | `web/e2e-secondary.js`, `attachment_crypto.py` | AES-256-GCM, fresh key per file | yes | yes |
-| Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | AES-256-GCM or ChaCha20-Poly1305, HKDF-SHA-256 | yes | level / no |
+| Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | AES-256-GCM / ChaCha20-Poly1305, HKDF-SHA-384 (v2) / HKDF-SHA-256 (v1) | yes | yes (v2) |
 | Gateway key bundle at rest | `key_envelope.py` | scrypt (N=2^15, r=8), AES-256-GCM | yes | no (not in suite) |
-| Gateway tokens | `tokens.py` | HMAC-SHA-256 | yes | level |
+| Gateway tokens | `tokens.py` | HMAC-SHA-384 (HMAC-SHA-256 legacy verify) | yes | yes |
 
 A 256-bit symmetric key keeps about 128 bits of strength against Grover's
 algorithm. SHA-256 inside HKDF and HMAC is not broken by known quantum attacks;
@@ -38,7 +38,7 @@ the `level` entries move to SHA-384 when their formats next change version.
 |---|---|---|---|---|
 | Room epoch-key wraps, sealed drops, device keys, direct files, DM ratchet PQ step | `web/pq-kem.js` | MLKEM1024-P384 (ML-KEM-1024 + P-384, 1665 B pub/ct) | hybrid | yes |
 | DM ratchet DH steps | `web/e2e.js` | X25519 | no (PQ step mixes in MLKEM1024-P384 on web, pod, and native gateway paths) | no |
-| Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | X25519 | no | no |
+| Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | MLKEM1024-P384 (v2) / X25519 (v1) | hybrid (v2) | yes (v2) |
 | Calls (media) | WebRTC DTLS-SRTP | browser ECDHE | no | no |
 
 ## Signatures
@@ -51,9 +51,8 @@ the `level` entries move to SHA-384 when their formats next change version.
 
 ## Planned changes
 
-1. CNSA 2.0 `MLKEM1024-P384`, `ML-DSA-87` (pod DM envelopes, device certs, room keyrings), native gateway DM PQ handshakes, and `HKDF-SHA-384` DM ratchet v2 are active.
-2. Bring gateway sealed envelopes, relay, and room rekey (`sealed.py`, `sealed_relay.py`, `room_rekey.py`) under a hybrid KEM and `HKDF-SHA-384`.
-3. Move remaining `HMAC-SHA-256` token uses (`tokens.py`) to `SHA-384` with their next format version.
+1. CNSA 2.0 `MLKEM1024-P384`, `ML-DSA-87` (pod DM envelopes, device certs, room keyrings), native gateway DM PQ handshakes, `HKDF-SHA-384` DM ratchet v2, `HMAC-SHA-384` capability tokens, and `MLKEM1024-P384` + `HKDF-SHA-384` support in `sealed.py`, `sealed_relay.py`, and `room_rekey.py` are active.
+2. Enable `MLKEM1024-P384` key distribution on gateway-to-gateway sealed relay keys when gateways advertise PQ seal keys.
 
 Outside the app's control: WebRTC DTLS key exchange (browser), WebAuthn
 credentials (platform), Web Push (protocol), TLS to pods and gateways (server

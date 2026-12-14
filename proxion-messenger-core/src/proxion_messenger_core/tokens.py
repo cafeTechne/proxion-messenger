@@ -55,8 +55,17 @@ def token_canonical_bytes(token: "Token") -> bytes:
     return _canonical_json(token.payload())
 
 
-def _sign(payload: dict, signing_key: bytes) -> str:
-    digest = hmac.new(signing_key, _canonical_json(payload), hashlib.sha256).digest()
+_ALG_HASH = {
+    "HMAC-SHA256": hashlib.sha256,
+    "HMAC-SHA384": hashlib.sha384,
+}
+
+
+def _sign(payload: dict, signing_key: bytes, alg: str = "HMAC-SHA384") -> str:
+    hash_fn = _ALG_HASH.get(alg)
+    if hash_fn is None:
+        raise TokenError("unsupported alg")
+    digest = hmac.new(signing_key, _canonical_json(payload), hash_fn).digest()
     return _b64url(digest)
 
 
@@ -74,6 +83,7 @@ def issue_token(
     now: Optional[datetime] = None,
     token_id: Optional[str] = None,
     parent_token_id: Optional[str] = None,
+    alg: str = "HMAC-SHA384",
 ) -> Token:
     now_dt = _coerce_datetime(now or datetime.now(timezone.utc))
     exp_dt = _coerce_datetime(exp)
@@ -94,7 +104,7 @@ def issue_token(
     }
     if parent_token_id is not None:
         payload["parent_token_id"] = parent_token_id
-    signature = _sign(payload, signing_key)
+    signature = _sign(payload, signing_key, alg)
     return Token(
         token_id=tok_id,
         permissions=perms,
@@ -102,16 +112,16 @@ def issue_token(
         aud=aud,
         caveats=caveat_tuple,
         holder_key_fingerprint=holder_key_fingerprint,
-        alg="HMAC-SHA256",
+        alg=alg,
         signature=signature,
         parent_token_id=parent_token_id,
     )
 
 
 def verify_integrity(token: Token, signing_key: bytes) -> bool:
-    if token.alg != "HMAC-SHA256":
+    if token.alg not in _ALG_HASH:
         raise TokenError("unsupported alg")
-    expected = _sign(token.payload(), signing_key)
+    expected = _sign(token.payload(), signing_key, token.alg)
     if not hmac.compare_digest(expected, token.signature):
         raise TokenError("signature mismatch")
     return True

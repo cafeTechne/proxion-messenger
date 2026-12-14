@@ -31,16 +31,23 @@ def generate_room_key() -> bytes:
 
 
 def seal_room_key_for_member(room_key: bytes, member_x25519_pub_bytes: bytes) -> str:
-    """Seal room_key for a single member using X25519 ECDH + AES-256-GCM.
-
-    Returns base64-encoded sealed blob: ephemeral_pub (32) || nonce (12) || ciphertext.
-    """
+    """Seal room_key for a member using MLKEM1024-P384 (1665 B) or X25519 (32 B)."""
     from cryptography.hazmat.primitives.asymmetric.x25519 import (
         X25519PrivateKey, X25519PublicKey,
     )
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     from cryptography.hazmat.primitives import hashes, serialization
+    from .pq_kem import MLKEM1024_P384_PUB_BYTES, kem1024_encapsulate
+
+    nonce = os.urandom(12)
+    if len(member_x25519_pub_bytes) == MLKEM1024_P384_PUB_BYTES:
+        kem_ct, shared = kem1024_encapsulate(member_x25519_pub_bytes)
+        wrap_key = HKDF(
+            algorithm=hashes.SHA384(), length=32, salt=None, info=b"ProxionRoomRekeyV2"
+        ).derive(shared)
+        ciphertext = AESGCM(wrap_key).encrypt(nonce, room_key, b"ProxionRoomKey")
+        return base64.b64encode(b"PRK2" + kem_ct + nonce + ciphertext).decode()
 
     ephemeral = X25519PrivateKey.generate()
     eph_pub_bytes = ephemeral.public_key().public_bytes(
@@ -53,11 +60,41 @@ def seal_room_key_for_member(room_key: bytes, member_x25519_pub_bytes: bytes) ->
         algorithm=hashes.SHA256(), length=32, salt=None, info=b"ProxionRoomRekeyV1"
     ).derive(shared)
 
-    nonce = os.urandom(12)
     ciphertext = AESGCM(wrap_key).encrypt(nonce, room_key, b"ProxionRoomKey")
 
     blob = eph_pub_bytes + nonce + ciphertext
     return base64.b64encode(blob).decode()
+
+
+def open_room_key_for_member(sealed_b64: str, member_priv_bytes: bytes) -> bytes:
+    """Open a sealed room key from :func:`seal_room_key_for_member`."""
+    from cryptography.hazmat.primitives.asymmetric.x25519 import (
+        X25519PrivateKey, X25519PublicKey,
+    )
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    from cryptography.hazmat.primitives import hashes
+    from .pq_kem import MLKEM1024_P384_CT_BYTES, kem1024_decapsulate
+
+    raw = base64.b64decode(sealed_b64)
+    if raw.startswith(b"PRK2") and len(raw) >= 4 + MLKEM1024_P384_CT_BYTES + 12 + 16:
+        kem_ct = raw[4:4 + MLKEM1024_P384_CT_BYTES]
+        nonce = raw[4 + MLKEM1024_P384_CT_BYTES:4 + MLKEM1024_P384_CT_BYTES + 12]
+        ct = raw[4 + MLKEM1024_P384_CT_BYTES + 12:]
+        shared = kem1024_decapsulate(kem_ct, member_priv_bytes)
+        wrap_key = HKDF(
+            algorithm=hashes.SHA384(), length=32, salt=None, info=b"ProxionRoomRekeyV2"
+        ).derive(shared)
+        return AESGCM(wrap_key).decrypt(nonce, ct, b"ProxionRoomKey")
+
+    eph_pub = X25519PublicKey.from_public_bytes(raw[:32])
+    nonce = raw[32:44]
+    ct = raw[44:]
+    shared = X25519PrivateKey.from_private_bytes(member_priv_bytes).exchange(eph_pub)
+    wrap_key = HKDF(
+        algorithm=hashes.SHA256(), length=32, salt=None, info=b"ProxionRoomRekeyV1"
+    ).derive(shared)
+    return AESGCM(wrap_key).decrypt(nonce, ct, b"ProxionRoomKey")
 
 
 def rotate_room_key(
