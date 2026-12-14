@@ -99,14 +99,16 @@ async def _drain(ws):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("sealed", [False, True])
+@pytest.mark.parametrize("sealed", [False, True, "pq"])
 async def test_cross_gateway_dm_forwards_pq_fields(tmp_path, sealed, _env):
     agent_a, agent_b = AgentState.generate(), AgentState.generate()
     ws_a, http_a, ws_b, http_b = free_port(), free_port(), free_port(), free_port()
     gw_a = _make_gw(agent_a, ws_a, http_a, str(tmp_path / "a.db"))
     gw_b = _make_gw(agent_b, ws_b, http_b, str(tmp_path / "b.db"))
     did_b = pub_key_to_did(agent_b.identity_pub_bytes)
-    if sealed:
+    if sealed == "pq":
+        gw_a._store.save_gateway_seal_key(did_b, gw_b._own_pq_seal_pub_b64)
+    elif sealed:
         gw_a._store.save_gateway_seal_key(did_b, gw_b._own_x25519_pub_b64)
     start_gateway(gw_a, ws_a, http_a)
     start_gateway(gw_b, ws_b, http_b)
