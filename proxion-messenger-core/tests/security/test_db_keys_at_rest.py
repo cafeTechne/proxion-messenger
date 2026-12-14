@@ -51,6 +51,21 @@ def test_raw_row_ignored_by_keyed_store(tmp_path):
     assert store.list_owner_devices() == []
 
 
+def test_rewrap_secrets_skips_raw_owner_row_on_keyed_store(tmp_path):
+    db = str(tmp_path / "keyed.db")
+    key1 = os.urandom(32)
+    key2 = os.urandom(32)
+    store = LocalStore(db, db_wrap_key=key1)
+    conn = sqlite3.connect(db)
+    conn.execute("INSERT INTO owner_devices (did_wrapped, via, added_at) VALUES (?, '', 0)", (DID,))
+    conn.commit()
+    conn.close()
+
+    assert store.rewrap_secrets(key2) == 0
+    assert _raw_column(db, "owner_devices", "did_wrapped") == DID
+    assert store.list_owner_devices() == []
+
+
 # ---------------------------------------------------------------------------
 # Keyless store: raw storage, no envelope
 # ---------------------------------------------------------------------------

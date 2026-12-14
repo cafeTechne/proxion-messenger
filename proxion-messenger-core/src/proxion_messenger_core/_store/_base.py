@@ -181,6 +181,10 @@ class _StoreBase(object):
                     continue  # table absent in this schema
                 for row in rows:
                     stored = row[1]
+                    if self._db_wrap_key and table == "owner_devices" and not stored.startswith("{"):
+                        # Keyed stores ignore raw owner_devices rows as hand-inserted;
+                        # never promote them into wrapped rows on rewrap.
+                        continue
                     raw = self._unwrap_secret(stored)
                     if raw is None or (raw == stored and stored.startswith("{")):
                         # Unreadable under the current key (or not an
