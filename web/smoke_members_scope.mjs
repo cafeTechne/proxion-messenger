@@ -48,8 +48,11 @@ try {
         await page.focus('#room-create-done-btn'); await page.keyboard.press('Enter');
         await page.waitForFunction(() => getComputedStyle(document.getElementById('room-create-modal')).display === 'none'
             && !document.getElementById('create-room-btn').closest('[inert]'));
-        await page.waitForFunction(name => document.querySelector('#room-list li.active')?.textContent.includes(name), {}, name);
-        return page.$eval('#room-list li.active', row => row.id.slice(4));
+        const row = await page.waitForFunction(name => {
+            const active = document.querySelector('#room-list li.active');
+            return active?.textContent.includes(name) ? active.id.slice(4) : null;
+        }, {}, name);
+        return row.jsonValue();
     }
     const first = await createRoom('Members first'), second = await createRoom('Members second');
     assert.notEqual(first, second);

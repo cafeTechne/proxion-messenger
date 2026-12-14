@@ -1,8 +1,8 @@
 // Round 130: real gateway recovery/export UI and denied microphone access.
 // Always use throwaway state: this journey restores its own generated kit.
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { homedir } from 'node:os';
 import puppeteer from 'puppeteer-core';
 import { smokeGateway } from './scripts/gw-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
@@ -10,7 +10,8 @@ if (process.env.PROXION_SMOKE_URL) throw Error('Recovery smoke requires its own 
 const chrome = [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome'].find(p => p && existsSync(p));
 if (!chrome) skipSmoke('Set PROXION_CHROME.');
 let gateway, browser, page, step = 'start';
-const downloads = mkdtempSync(join(tmpdir(), 'proxion-recovery-'));
+const dlBase = join(homedir(), 'Downloads'); mkdirSync(dlBase, { recursive: true });
+const downloads = mkdtempSync(join(dlBase, 'proxion-recovery-'));
 const wait = (fn, arg) => page.waitForFunction(fn, { polling: 100, timeout: 20000 }, arg);
 const click = selector => page.evaluate(s => document.querySelector(s).click(), selector);
 const ok = text => console.log('  ✓ ' + text);
