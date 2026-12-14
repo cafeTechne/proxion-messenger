@@ -60,4 +60,13 @@ describe('native-direct-file-policy: mode boundaries, prepared jobs, and custody
             peerDirectVersion: 1, peerStreamVersion: 1, nativeStreamBridgeReady: true,
         })).toMatchObject({ allowed: true, protocol: 'direct-native-stream', fallbackToPod: false });
     });
+
+    it('allows direct files for native rooms when roomDirectEnabled is true', () => {
+        expect(evaluateAttachmentRoute({
+            mode: 'native-room', size: 1024, roomDirectEnabled: true,
+        })).toMatchObject({ allowed: true, protocol: 'direct-room-inline', custody: 'endpoint_direct', fallbackToPod: false });
+        expect(evaluateAttachmentRoute({
+            mode: 'native-room', size: 1024, roomDirectEnabled: false,
+        })).toMatchObject({ allowed: false, reason: 'unsupported' });
+    });
 });

@@ -82,7 +82,7 @@ export function evaluateAttachmentRoute({
         });
     }
 
-    if (mode === 'browser-room') {
+    if (mode === 'browser-room' || mode === 'native-room') {
         if (!roomDirectEnabled) {
             return Object.freeze({ allowed: false, protocol: null, custody: 'none', fallbackToPod: false, reason: 'unsupported' });
         }
@@ -158,7 +158,7 @@ export function evaluateAttachmentRoute({
         });
     }
 
-    // `native-room` and `linked-device` do not inherit browser-DM direct capability (R551-06, R551-08).
+    // `linked-device` does not inherit browser-DM direct capability (R551-06, R551-08).
     return Object.freeze({
         allowed: false,
         protocol: null,

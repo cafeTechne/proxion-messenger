@@ -19,7 +19,7 @@ const enc = new TextEncoder();
 
 const common = ['v', 'kind', 'roomId', 'eventId', 'transferId', 'from', 'createdAt', 'expiresAt'];
 const fields = {
-    'room-offer': ['mode', 'file'],
+    'room-offer': ['mode', 'file', 'paddedSize', 'offerSalt', 'offerCommitment'],
     'room-request': ['to', 'offerEventId', 'sessionId', 'startBlock', 'attempt'],
     'room-grant': ['to', 'offerEventId', 'requestEventId', 'sessionId', 'startBlock'],
     'room-refuse': ['to', 'offerEventId', 'requestEventId', 'sessionId', 'reason'],
@@ -68,10 +68,21 @@ function canonical(value) {
         : value;
 }
 
+export function padOfferSize(size) {
+    if (!Number.isSafeInteger(size) || size < 0) return 0;
+    return Math.max(1024, 2 ** Math.ceil(Math.log2(Math.max(1, size))));
+}
+
+export async function offerDigestCommitment(digestHex, saltHex) {
+    const raw = await crypto.subtle.digest('SHA-256', enc.encode(`${saltHex}:${digestHex}`));
+    return [...new Uint8Array(raw)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
 export function roomDirectFileControl(value, { now = Date.now(), allowExpired = false } = {}) {
     try {
+        const required = value?.kind === 'room-offer' ? [...common, 'mode', 'file'] : [...common, ...(fields[value?.kind] || [])];
         if (!metadataObject(value, allFields, common) || value.v !== 1 || typeof value.kind !== 'string' || !Object.hasOwn(fields, value.kind)
-            || !metadataObject(value, [...common, ...fields[value.kind]]) || !validRoomId(value.roomId)
+            || !metadataObject(value, [...common, ...fields[value.kind]], required) || !validRoomId(value.roomId)
             || !directFileId(value.eventId) || !directFileId(value.transferId) || !directFilePrincipal(value.from)
             || !Number.isSafeInteger(value.createdAt) || !Number.isSafeInteger(value.expiresAt)
             || value.createdAt < 0 || value.expiresAt <= value.createdAt || value.createdAt > now + 30000
@@ -88,6 +99,9 @@ export function roomDirectFileControl(value, { now = Date.now(), allowExpired = 
             if (!['inline', 'stream'].includes(value.mode)) return null;
             const manifest = value.mode === 'inline' ? directFileManifest(value.file) : directStreamManifest(value.file);
             if (!manifest) return null;
+            if (Object.hasOwn(value, 'paddedSize') && (!Number.isSafeInteger(value.paddedSize) || value.paddedSize < manifest.size)) return null;
+            if (Object.hasOwn(value, 'offerSalt') !== Object.hasOwn(value, 'offerCommitment')) return null;
+            if (Object.hasOwn(value, 'offerSalt') && (!HEX64.test(value.offerSalt) || !HEX64.test(value.offerCommitment))) return null;
         }
         if (['room-request', 'room-grant'].includes(value.kind)) {
             if (!Number.isSafeInteger(value.startBlock) || value.startBlock < 0 || value.startBlock > Math.ceil(DIRECT_STREAM_MAX_BYTES / DIRECT_STREAM_BLOCK_SMALL)) return null;

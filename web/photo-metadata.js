@@ -125,13 +125,135 @@ function stripWebp(bytes) {
     return { bytes: concat([header, body]), removed };
 }
 
+const ISOBMFF_BRANDS = new Set(['avif', 'avis', 'heic', 'heix', 'hevc', 'mif1', 'msf1']);
+const ISOBMFF_MIMES = new Set(['image/heic', 'image/heif', 'image/avif', 'image/heic-sequence', 'image/avif-sequence']);
+
+function readUintN(view, offset, n) {
+    let val = 0;
+    for (let i = 0; i < n; i++) val = val * 256 + view.getUint8(offset + i);
+    return val;
+}
+
+function wipeRange(out, start, length) {
+    if (length <= 0 || start < 0 || start + length > out.length) return 0;
+    let wiped = 0;
+    for (let i = start; i < start + length; i++) {
+        if (out[i] !== 0) { out[i] = 0; wiped = 1; }
+    }
+    return wiped;
+}
+
+function stripIsobmff(bytes) {
+    if (bytes.length < 16) return null;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const ftypSize = view.getUint32(0);
+    if (ascii(bytes, 4, 4) !== 'ftyp' || ftypSize < 16 || ftypSize > bytes.length) return null;
+    let matched = ISOBMFF_BRANDS.has(ascii(bytes, 8, 4));
+    for (let off = 16; !matched && off + 4 <= ftypSize; off += 4) {
+        if (ISOBMFF_BRANDS.has(ascii(bytes, off, 4))) matched = true;
+    }
+    if (!matched) return null;
+
+    const out = new Uint8Array(bytes);
+    let removed = 0, offset = ftypSize;
+    while (offset + 8 <= out.length) {
+        let size = view.getUint32(offset), hdr = 8;
+        if (size === 1) {
+            if (offset + 16 > out.length) return null;
+            size = readUintN(view, offset + 8, 8); hdr = 16;
+        } else if (size === 0) {
+            size = out.length - offset;
+        }
+        if (size < hdr || offset + size > out.length) return null;
+        const type = ascii(out, offset + 4, 4), end = offset + size;
+        if (type === 'udta' || type === 'uuid') {
+            removed += wipeRange(out, offset + hdr, size - hdr);
+        } else if (type === 'meta' && offset + hdr + 4 <= end) {
+            let child = offset + hdr + 4;
+            const metaIds = new Set();
+            let ilocOff = -1, ilocEnd = -1, idatOff = -1, idatEnd = -1;
+            while (child + 8 <= end) {
+                const cSize = view.getUint32(child), cType = ascii(out, child + 4, 4), cEnd = child + cSize;
+                if (cSize < 8 || cEnd > end) return null;
+                if (cType === 'iinf' && child + 12 <= cEnd) {
+                    const ver = out[child + 8];
+                    const count = ver === 0 ? view.getUint16(child + 12) : view.getUint32(child + 12);
+                    let p = child + (ver === 0 ? 14 : 16);
+                    for (let i = 0; i < count && p + 8 <= cEnd; i++) {
+                        const iSize = view.getUint32(p), iEnd = p + iSize;
+                        if (iSize < 8 || iEnd > cEnd) break;
+                        if (ascii(out, p + 4, 4) === 'infe' && p + 12 <= iEnd) {
+                            const iv = out[p + 8];
+                            if (iv >= 2 && p + (iv === 2 ? 16 : 20) <= iEnd) {
+                                const id = iv === 2 ? view.getUint16(p + 12) : view.getUint32(p + 12);
+                                const itypeOff = iv === 2 ? p + 16 : p + 20;
+                                const itype = itypeOff + 4 <= iEnd ? ascii(out, itypeOff, 4) : '';
+                                const rest = ascii(out, itypeOff + 4, iEnd - (itypeOff + 4));
+                                if (itype === 'Exif' || (itype === 'mime' && (rest.includes('rdf+xml') || rest.includes('xap')))) {
+                                    metaIds.add(id);
+                                }
+                            }
+                        }
+                        p = iEnd;
+                    }
+                } else if (cType === 'iloc' && child + 16 <= cEnd) {
+                    ilocOff = child; ilocEnd = cEnd;
+                } else if (cType === 'idat') {
+                    idatOff = child + 8; idatEnd = cEnd;
+                }
+                child = cEnd;
+            }
+            if (metaIds.size > 0 && ilocOff >= 0) {
+                const ver = out[ilocOff + 8];
+                const b1 = out[ilocOff + 12], b2 = out[ilocOff + 13];
+                const offSz = b1 >> 4, lenSz = b1 & 0x0f, baseSz = b2 >> 4, idxSz = ver >= 1 ? (b2 & 0x0f) : 0;
+                const countPos = ilocOff + 14;
+                if (countPos + (ver < 2 ? 2 : 4) <= ilocEnd) {
+                    const itemCount = ver < 2 ? view.getUint16(countPos) : view.getUint32(countPos);
+                    let q = countPos + (ver < 2 ? 2 : 4);
+                    for (let i = 0; i < itemCount && q < ilocEnd; i++) {
+                        const idBytes = ver < 2 ? 2 : 4;
+                        if (q + idBytes > ilocEnd) break;
+                        const itemId = readUintN(view, q, idBytes); q += idBytes;
+                        let method = 0;
+                        if (ver === 1 || ver === 2) {
+                            if (q + 2 > ilocEnd) break;
+                            method = view.getUint16(q) & 0x0f; q += 2;
+                        }
+                        if (q + 2 + baseSz + 2 > ilocEnd) break;
+                        q += 2; // data_reference_index
+                        const baseOff = readUintN(view, q, baseSz); q += baseSz;
+                        const extCount = view.getUint16(q); q += 2;
+                        for (let e = 0; e < extCount; e++) {
+                            if (q + idxSz + offSz + lenSz > ilocEnd) break;
+                            q += idxSz;
+                            const extOff = readUintN(view, q, offSz); q += offSz;
+                            const extLen = readUintN(view, q, lenSz); q += lenSz;
+                            if (metaIds.has(itemId) && extLen > 0) {
+                                const absStart = method === 1 && idatOff >= 0 ? idatOff + baseOff + extOff : baseOff + extOff;
+                                const absMax = method === 1 && idatEnd >= 0 ? idatEnd : out.length;
+                                if (absStart + extLen <= absMax) removed += wipeRange(out, absStart, extLen);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        offset = end;
+    }
+    return removed ? { bytes: out, removed } : { bytes, removed: 0 };
+}
+
 /**
  * Returns `{ blob, stripped }`. `stripped` is true when metadata was removed;
  * unsupported or malformed images come back unchanged.
  */
 export async function stripPhotoMetadata(blob) {
     const type = (blob?.type || '').toLowerCase();
-    const strip = type === 'image/jpeg' || type === 'image/jpg' ? stripJpeg : type === 'image/png' ? stripPng : type === 'image/webp' ? stripWebp : null;
+    const strip = type === 'image/jpeg' || type === 'image/jpg' ? stripJpeg
+        : type === 'image/png' ? stripPng
+        : type === 'image/webp' ? stripWebp
+        : ISOBMFF_MIMES.has(type) ? stripIsobmff : null;
     if (!strip) return { blob, stripped: false };
     let result = null;
     try { result = strip(u8(await blob.arrayBuffer())); } catch { result = null; }
@@ -139,4 +261,4 @@ export async function stripPhotoMetadata(blob) {
     return { blob: new Blob([result.bytes], { type: blob.type }), stripped: true };
 }
 
-export const _internal = { stripJpeg, stripPng, stripWebp, exifOrientation };
+export const _internal = { stripJpeg, stripPng, stripWebp, stripIsobmff, exifOrientation };

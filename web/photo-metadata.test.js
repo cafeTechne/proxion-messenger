@@ -80,4 +80,26 @@ describe('photo metadata stripping', () => {
             expect(result.blob).toBe(input);
         }
     });
+
+    it('wipes udta/uuid and Exif/XMP items from ISOBMFF (HEIC/AVIF) containers in-place', async () => {
+        const box = (type, payload) => {
+            const out = new Uint8Array(8 + payload.length);
+            new DataView(out.buffer).setUint32(0, out.length);
+            out.set(enc.encode(type), 4);
+            out.set(payload, 8);
+            return out;
+        };
+        const ftyp = box('ftyp', enc.encode('avif\0\0\0\0avifmif1'));
+        const udta = box('udta', enc.encode('GPS:37.7749,-122.4194'));
+        const mdat = box('mdat', enc.encode('IMAGEDATA'));
+        const isobmff = new Uint8Array(ftyp.length + udta.length + mdat.length);
+        isobmff.set(ftyp, 0); isobmff.set(udta, ftyp.length); isobmff.set(mdat, ftyp.length + udta.length);
+
+        const { blob, stripped } = await stripPhotoMetadata(asBlob(isobmff, 'image/avif'));
+        const out = await read(blob);
+        expect(stripped).toBe(true);
+        expect(out.length).toBe(isobmff.length);
+        expect(contains(out, 'GPS')).toBe(false);
+        expect(contains(out, 'IMAGEDATA')).toBe(true);
+    });
 });

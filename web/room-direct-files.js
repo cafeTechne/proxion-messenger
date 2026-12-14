@@ -22,7 +22,7 @@ import { wrapPqChannel, pqProtocol, PQ_PROTOCOL_SUFFIX } from './pq-channel.js';
 import { resolveStreamFileName, removeStreamFile } from './opfs-stream-sink.js';
 import {
     roomDirectFileControl, encodeRoomDirectFileControl, decodeRoomDirectFileControl,
-    authorizeRoomDirectTransfer, createRoomFanoutScheduler,
+    authorizeRoomDirectTransfer, createRoomFanoutScheduler, padOfferSize, offerDigestCommitment,
 } from './room-direct-file.js';
 
 const CHANNEL_PROTOCOL_INLINE = 'proxion-room-file-v1';
@@ -341,8 +341,13 @@ export function createRoomDirectFiles({
         if (!file) return { ok: false, reason: 'file_invalid' };
 
         const transferId = uuid();
+        const saltBytes = crypto.getRandomValues(new Uint8Array(32));
+        const offerSalt = [...saltBytes].map(b => b.toString(16).padStart(2, '0')).join('');
+        const rawDigest = isStream ? file.rootDigest : file.digest;
+        const offerCommitment = await offerDigestCommitment(rawDigest, offerSalt);
         const offer = makeControl('room-offer', {
             roomId, transferId, mode: isStream ? 'stream' : 'inline', file,
+            paddedSize: padOfferSize(file.size), offerSalt, offerCommitment,
         });
         offers.set(transferId, { offer, source: blob, streamManifest, serving: true });
         const published = await publishRoomOffer(roomId, encodeRoomDirectFileControl(offer, { now: now() }));
@@ -1041,7 +1046,26 @@ export function createRoomDirectFiles({
         return { ok: true, asked };
     }
 
+    function pruneExpired(graceMs = 0) {
+        const cutoff = now() - graceMs;
+        let removed = 0;
+        for (const [transferId, held] of offers) {
+            if (!held?.offer || held.offer.expiresAt > cutoff) continue;
+            const activeSender = [...senderPeers.values()].some(p => p.offer.transferId === transferId);
+            if (activeSender || downloaderPeers.has(transferId)) continue;
+            offers.delete(transferId);
+            revokedOffers.delete(transferId);
+            sourceQueries.delete(transferId);
+            if (typeof store?.delete === 'function') store.delete(transferId).catch(() => {});
+            else if (typeof store?.remove === 'function') store.remove(transferId).catch(() => {});
+            removed++;
+        }
+        if (removed) notify();
+        return removed;
+    }
+
     function list(roomId) {
+        pruneExpired(24 * 3600 * 1000);
         const self = directFilePrincipal(getSelf?.());
         const items = [];
         for (const [transferId, held] of offers) {
@@ -1093,6 +1117,7 @@ export function createRoomDirectFiles({
 
     return {
         offerFile,
+        pruneExpired,
         requestDownload,
         receiveControl,
         enableSourceServing,
