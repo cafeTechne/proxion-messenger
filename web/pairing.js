@@ -1,10 +1,10 @@
 // Account-scoped device linking. Certificates never leave the primary until
-// signing/history export still match the code/device the user reviewed.
+// the user approves the safety code for the requesting device.
 import { t } from './i18n.js';
 import { issueDeviceCert, verifyDeviceCert } from './device-cert.js';
 
 export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, getGatewayUrl,
-    showToast, refreshDevices, getHistoryBundle, importHistoryBundle, getScope = () => '' }) {
+    showToast, refreshDevices, getScope = () => '' }) {
     const state = { active: null };
     let serial = 0, reloadTimer = null;
     const starts = new Map();
@@ -99,10 +99,7 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
         try {
             const cert = await issueDeviceCert(priv,ctx.actor,device);
             if (!valid()) return false;
-            let bundle;
-            if (getHistoryBundle) { try { bundle = await getHistoryBundle(); } catch { /* best effort */ } }
-            if (!valid()) return false;
-            if (!send(ctx,'pair_approve',{pairing_code:code,delegation_cert:cert,history_bundle:bundle||undefined,request_id:ctx.requestId})) { fail(); return false; }
+            if (!send(ctx,'pair_approve',{pairing_code:code,delegation_cert:cert,request_id:ctx.requestId})) { fail(); return false; }
             ctx.phase = 'approving'; text('device-link-status',t('pairing.approving')); display('device-link-approve-row','none');
             return true;
         } catch { if (valid()) showToast(t('pairing.certSignFailed'),'error'); return false; }
@@ -137,9 +134,6 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
             const cert = JSON.stringify(ev.delegation_cert);
             localStorage.setItem('proxion_delegation_cert',cert);
             if (localStorage.getItem('proxion_delegation_cert') !== cert) throw Error('certificate_not_persisted');
-            if (ev.history_bundle && importHistoryBundle) {
-                try { await importHistoryBundle(ev.history_bundle, () => current(ctx)); } catch { /* cert is durable; history is best effort */ }
-            }
             if (!current(ctx)) return;
             try { localStorage.setItem('proxion_wizard_done','1'); } catch { /* cert remains durable */ }
             display('onboarding-modal','none'); text('pair-device-status',t('pairing.reloading')); text('pair-device-safety','');

@@ -35,6 +35,7 @@
   "pairing.notConnectedYet": "Noch nicht verbunden, versuche es gleich noch einmal.",
   "pairing.enterCode": "Gib einen Kopplungscode ein.",
   "pairing.thisDeviceLinked": "Dieses Gerät ist jetzt verknüpft.",
+  "pairing.newDeviceAlert": "Ein neues Gerät wurde mit Ihrem Konto verknüpft. Prüfen Sie die verknüpften Geräte in den Einstellungen.",
   "voice.left": "Sprachkanal verlassen",
   "voice.micError": "Kein Zugriff auf das Mikrofon: {error}",
   "voice.callNotAnswered": "Anruf nicht angenommen",

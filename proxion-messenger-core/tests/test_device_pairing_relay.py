@@ -144,8 +144,8 @@ async def test_delegated_register_notifies_account_of_roster_change(gateway, noa
 
 
 @pytest.mark.asyncio
-async def test_pair_approve_relays_history_bundle(gateway, noauth_env):
-    """E5 slice 1: the primary's DM-history bundle rides the pairing_approved."""
+async def test_pair_approve_never_relays_history_bundle(gateway, noauth_env):
+    """Linked-device history copy is removed; history_bundle is never relayed."""
     account = Ed25519PrivateKey.generate()
     device = Ed25519PrivateKey.generate()
     ws_primary, ws_device = _mock_ws(), _mock_ws()
@@ -154,23 +154,8 @@ async def test_pair_approve_relays_history_bundle(gateway, noauth_env):
     approved = await _run_to_approve(gateway, ws_primary, ws_device, account, _did(device),
                                      extra_approve={"history_bundle": bundle})
     assert approved is not None
-    assert approved.get("history_bundle") == bundle
-
-
-@pytest.mark.asyncio
-async def test_pair_approve_drops_oversized_history_bundle(gateway, noauth_env):
-    """An oversized bundle must be dropped so the cert still gets through."""
-    account = Ed25519PrivateKey.generate()
-    device = Ed25519PrivateKey.generate()
-    ws_primary, ws_device = _mock_ws(), _mock_ws()
-    await _register(gateway, ws_primary, _did(account))
-    huge = [{"message_id": f"m{i}", "thread_id": "t", "content": "x" * 1024,
-             "timestamp": "2024"} for i in range(2000)]  # > 1 MiB
-    approved = await _run_to_approve(gateway, ws_primary, ws_device, account, _did(device),
-                                     extra_approve={"history_bundle": huge})
-    assert approved is not None
-    assert approved["delegation_cert"] is not None      # cert still delivered
-    assert "history_bundle" not in approved             # oversized bundle dropped
+    assert approved["delegation_cert"] is not None
+    assert "history_bundle" not in approved
 
 
 @pytest.mark.asyncio

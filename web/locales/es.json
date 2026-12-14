@@ -35,6 +35,7 @@
   "pairing.notConnectedYet": "Aún sin conexión, inténtalo de nuevo en un momento.",
   "pairing.enterCode": "Introduce un código de emparejamiento.",
   "pairing.thisDeviceLinked": "Este dispositivo ya está vinculado.",
+  "pairing.newDeviceAlert": "Se vinculó un nuevo dispositivo a tu cuenta. Revisa Dispositivos vinculados en Ajustes si no fuiste tú.",
   "voice.left": "Saliste del canal de voz",
   "voice.micError": "No se pudo acceder al micrófono: {error}",
   "voice.callNotAnswered": "Llamada sin respuesta",

@@ -45,6 +45,7 @@
   "pairing.notConnectedYet": "Not connected yet, try again in a moment.",
   "pairing.enterCode": "Enter a pairing code.",
   "pairing.thisDeviceLinked": "This device is now linked.",
+  "pairing.newDeviceAlert": "A new device was linked to your account. Review Linked Devices in Settings if this was not you.",
   "pairing.deviceRevoked": "This device was unlinked before and can't be linked again as it is. Reset this device, then link it.",
   "voice.left": "Left voice channel",
   "voice.micError": "Could not access microphone: {error}",

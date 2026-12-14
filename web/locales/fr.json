@@ -35,6 +35,7 @@
   "pairing.notConnectedYet": "Pas encore connecté, réessayez dans un instant.",
   "pairing.enterCode": "Saisissez un code d'association.",
   "pairing.thisDeviceLinked": "Cet appareil est maintenant associé.",
+  "pairing.newDeviceAlert": "Un nouvel appareil a été associé à votre compte. Vérifiez les appareils associés dans les paramètres.",
   "voice.left": "Canal vocal quitté",
   "voice.micError": "Impossible d'accéder au micro : {error}",
   "voice.callNotAnswered": "Appel sans réponse",

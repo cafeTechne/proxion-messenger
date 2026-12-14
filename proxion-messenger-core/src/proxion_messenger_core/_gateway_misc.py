@@ -1423,16 +1423,6 @@ class MiscHandlerMixin:
                 "delegation_cert": cert,
                 "account_did": owner_webid,
             }
-            # E5 slice 1: relay the primary's recent DM-history bundle so the new
-            # device starts populated. It rides this authenticated channel; drop
-            # it if oversized (WS max is 4 MiB) so the cert always gets through.
-            _bundle = data.get("history_bundle")
-            if _bundle is not None:
-                try:
-                    if len(json.dumps(_bundle)) <= 1_048_576:
-                        approved["history_bundle"] = _bundle
-                except Exception:
-                    pass
             try:
                 await device_ws.send(json.dumps(approved))
             except Exception:

@@ -578,9 +578,10 @@ export function createMessageEvents(main) {
                 if (!event.ok) console.warn('[e2e] gateway did not accept this device\'s X-Wing key');
                 break;
             case "device_roster_changed":
-                // A device just linked/unlinked to our account — refresh our own
-                // device-key cache so sends self-sync to it (E5 slice 2).
+                // A device just linked/unlinked to our account: refresh our own
+                // device-key cache and alert on newly linked devices.
                 if (main.socket) main.socket.send(JSON.stringify({ cmd: 'get_peer_device_keys', peer_webid: main.selfWebId }));
+                if (event.new_device) main.showToast(main.t('pairing.newDeviceAlert'), 'info');
                 break;
             case "dm_receive_committed":
                 _gatewayReceives.confirmCommit(event).catch(err => console.warn('[gateway-dm] commit receipt:', err)); break;

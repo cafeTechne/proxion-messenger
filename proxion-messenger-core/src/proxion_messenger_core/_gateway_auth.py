@@ -542,13 +542,19 @@ class AuthHandlerMixin:
                         # account-level tables would clobber the primary's key, and
                         # peers on the single-send path would then encrypt to the
                         # last-registered device — the primary couldn't decrypt.
+                        _existing_devs = {
+                            d.get("device_id") for d in self._store.list_device_e2e_keys(identity)
+                        }
+                        _is_new_device = _dev_id not in _existing_devs
                         self._store.save_device_e2e_key(identity, _dev_id, x25519_pub)
                         # A newly-linked device changes the account's device roster.
                         # Tell the account's OTHER live sessions so they refresh
-                        # their fanout key cache and self-sync to this device (E5
-                        # slice 2) — otherwise the primary keeps the roster it
-                        # fetched on connect, before this device existed.
-                        _roster_evt = json.dumps({"type": "device_roster_changed"})
+                        # their fanout key cache and alert the user on new devices.
+                        _roster_payload = {"type": "device_roster_changed"}
+                        if _is_new_device:
+                            _roster_payload["new_device"] = True
+                            _roster_payload["device_did"] = _dev_id
+                        _roster_evt = json.dumps(_roster_payload)
                         for _peer_ws in list(self._sockets_for(identity)):
                             if _peer_ws is not websocket:
                                 try:
