@@ -1048,6 +1048,7 @@ export function createRoomDirectFiles({
 
     function pruneExpired(graceMs = 0) {
         const cutoff = now() - graceMs;
+        const self = directFilePrincipal(getSelf?.());
         let removed = 0;
         for (const [transferId, held] of offers) {
             if (!held?.offer || held.offer.expiresAt > cutoff) continue;
@@ -1056,8 +1057,9 @@ export function createRoomDirectFiles({
             offers.delete(transferId);
             revokedOffers.delete(transferId);
             sourceQueries.delete(transferId);
-            if (typeof store?.delete === 'function') store.delete(transferId).catch(() => {});
-            else if (typeof store?.remove === 'function') store.remove(transferId).catch(() => {});
+            if (streamCursors && self && typeof streamCursors.remove === 'function') {
+                streamCursors.remove({ offer: held.offer, self }).catch(() => {});
+            }
             removed++;
         }
         if (removed) notify();
