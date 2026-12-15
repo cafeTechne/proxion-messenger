@@ -5,7 +5,7 @@
 // 1. Browser-DM direct capability never implies room or native direct support.
 // 2. Prepared encrypted sends and existing legacy pod/native history are preserved
 //    untouched (never auto-converted, rewritten, or deleted).
-// 3. Gateway byte custody (`native_media_commit`, `dm-outbox`) is NEVER relabeled
+// 3. Gateway edit/receipt custody (`native_media_commit`, `dm-outbox`) is NEVER relabeled
 //    as direct recipient delivery.
 // 4. Direct-mode refusals never silently fall back to uploading bytes to a pod.
 import { DIRECT_FILE_BYTES } from './direct-file-protocol.js';

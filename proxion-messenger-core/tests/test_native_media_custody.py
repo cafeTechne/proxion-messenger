@@ -188,24 +188,6 @@ async def test_legacy_registration_does_not_activate_native_protocol(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_storage_failure_emits_no_acceptance_or_delivery(tmp_path, monkeypatch):
-    gw = gateway(tmp_path, 'quota')
-    owner, peer = 'did:key:alice', 'did:key:bob'
-    source, target = socket(gw, owner), socket(gw, peer)
-    gw._store.save_dm_thread('thread', peer, owner_webid=owner)
-    def fail(*args, **kwargs):
-        raise sqlite3.OperationalError('disk full')
-    monkeypatch.setattr(gw._store, 'accept_native_media', fail)
-    p = payload()
-    with pytest.raises(sqlite3.OperationalError):
-        await gw._handle_native_inline(source, {'cert_id': 'thread', 'message_id': 'm',
-            'media_digest': 'A' * 43, 'data_b64': p['file']['data_b64']},
-            {k: v for k, v in p.items() if k != 'file'}, b'opaque ciphertext bytes')
-    source.send.assert_not_called(); target.send.assert_not_called()
-    gw._store.close()
-
-
-@pytest.mark.asyncio
 async def test_relationship_owner_change_cannot_retarget_an_incoming_file(tmp_path):
     gw = gateway(tmp_path, 'rebound')
     sender, original, replacement = 'did:key:peer', 'did:key:original', 'did:key:replacement'

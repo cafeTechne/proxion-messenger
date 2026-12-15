@@ -139,7 +139,7 @@ class NativeEditGatewayMixin:
         if type(data.get('native_edit_v')) is not int or data['native_edit_v'] != 1:
             return '400 Bad Request', '{"error":"native_edit_version"}'
         sender = data.get('from_webid', '')
-        owner = self._native_chunk_relay_owner(sender)
+        owner = self._native_relay_owner(sender)
         if not owner:
             return '200 OK', '{"status":"received"}'
         if data.get('operation') == 'capability':

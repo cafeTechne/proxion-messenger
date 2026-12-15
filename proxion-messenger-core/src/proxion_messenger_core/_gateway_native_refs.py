@@ -180,7 +180,7 @@ class NativeReferenceGatewayMixin:
         if 'native_action_v' in data and (type(data['native_action_v']) is not int or data['native_action_v'] != 1):
             return '400 Bad Request', '{"error":"native_action_version"}'
         sender = data.get('from_webid', '')
-        owner = self._native_chunk_relay_owner(sender)
+        owner = self._native_relay_owner(sender)
         if not owner:
             return '200 OK', '{"status":"received"}'
         if data.get('operation') == 'capability':

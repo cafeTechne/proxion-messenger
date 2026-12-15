@@ -569,26 +569,11 @@ token-to-emoji map it learned in localStorage (`proxion_e2e_react_tokens`, accou
 scoped, at most 2000 entries, cleared on logout) so stored reactions render after a
 reload; a token the device never decrypted is not shown.
 
-**Files.** The bytes are encrypted with AES-256-GCM under a fresh random 256-bit
-key and 96-bit nonce, without associated data (`encryptFile`). The key, nonce and
-metadata travel in the sealed `file` body.
-
-- Inline: `send_file` with `filename: "file"`, `mime_type:
-  "application/octet-stream"`, `data_b64` the base64 ciphertext, and the header
-  (ciphertext in `content`). No dimensions or spoiler flag outside the header. The
-  gateway applies only its size and executable-signature checks to a sealed file
-  (`_gateway_dm.py` `_handle_send_file`), replaces the declared name and type with
-  the placeholders, and stores the summary as a bare paperclip.
-- Chunked: the whole file is encrypted first and the ciphertext is split into
-  chunks (`filetransfer.js` `sendFileChunked`). `file_offer` carries the
-  placeholder name and type, the ciphertext size and the header. The receiver
-  opens the header before accepting and refuses the offer (`bad_offer`) when it
-  cannot.
-- The ciphertext is drawn again in the rare case its first bytes match an
-  executable signature the gateway refuses (`isBlockedMagic`).
-- After decrypting, the receiving client applies the MIME allowlist and the
-  executable-signature check the gateway applies to plaintext files
-  (`checkFileBody`, `openFileBytes`).
+**Files.** File transfers in DMs and rooms use the device-to-device direct
+transfer protocol with AES-256-GCM chunk encryption and sealed offer metadata
+over WebRTC data channels; gateway file sending and custody have been removed.
+See [DIRECT_FILE_PROTOCOL.md](DIRECT_FILE_PROTOCOL.md) for the wire envelope,
+stream encryption, and local byte verification (`checkFileBody`, `openFileBytes`).
 
 **Own echoes.** A sender cannot decrypt its own ratchet messages. It keeps the
 plaintext of its last 32 sealed sends keyed by `ratchet_pub:msg_num` and matches

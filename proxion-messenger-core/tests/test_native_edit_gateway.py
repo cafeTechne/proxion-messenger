@@ -244,12 +244,6 @@ async def test_native_preflight_resolves_owned_fanout_only_contact_without_writi
     foreign = capable(gw, 'did:key:foreign')
     await gw._handle_native_media_capability(foreign, query)
     foreign.send.assert_not_called()
-    body = payload(); sealed = {k: v for k, v in body.items() if k != 'file'}
-    await gw._handle_native_inline(caller, {'cert_id': 'contact-only', 'message_id': 'new-file', 'media_digest': 'B' * 43,
-        'data_b64': body['file']['data_b64']}, sealed, b'opaque ciphertext bytes')
-    await drain(gw)
-    assert gw._store.get_dm_threads(owner_webid=alice)[0]['thread_id'] == 'contact-only'
-    assert gw._store.get_native_media(alice, 'new-file')
     gw._store.close()
 
 

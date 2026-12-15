@@ -196,7 +196,7 @@ class NativeMediaStoreMixin:
                 AND message_id=? AND envelope_digest=? AND recipient_pub=? AND transport='chunks'
                 AND custody_complete=1 AND status IN ('pending','declined')""",
                 (queue_id, owner, sender, message_id, digest, recipient_pub)).fetchone()
-            if not row or self._native_chunk_policy_blocked(conn, sender, owner):
+            if not row or self._native_policy_blocked(conn, sender, owner):
                 return False
             conn.execute("UPDATE native_media SET status='declined',header_committed=1,event_json=NULL,byte_count=0 WHERE queue_id=?", (queue_id,))
         return True

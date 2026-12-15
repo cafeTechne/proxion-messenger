@@ -12,7 +12,7 @@ class NativeEditStoreMixin:
     MAX_NATIVE_EDITS = 100  # Existing gateway per-message edit ceiling.
 
     @staticmethod
-    def _native_chunk_policy_blocked(conn, sender, recipient):
+    def _native_policy_blocked(conn, sender, recipient):
         return (conn.execute('''SELECT 1 FROM blocks WHERE (owner_webid=? AND blocked_webid=?)
                 OR (owner_webid=? AND blocked_webid=?)''', (recipient, sender, sender, recipient)).fetchone()
             or conn.execute('SELECT 1 FROM revocations WHERE cert_id IN (?,?)',
@@ -26,7 +26,7 @@ class NativeEditStoreMixin:
         parent = conn.execute("""SELECT * FROM native_media WHERE from_webid=? AND message_id=?
             AND to_webid=? AND incoming=? AND status='committed' AND transport IN ('inline','chunks')""",
             (sender, file_id, recipient, int(incoming))).fetchone()
-        if not parent or not parent['header_digest'] or self._native_chunk_policy_blocked(conn, sender, recipient):
+        if not parent or not parent['header_digest'] or self._native_policy_blocked(conn, sender, recipient):
             return None
         if incoming:
             return parent if thread_id == sender else None

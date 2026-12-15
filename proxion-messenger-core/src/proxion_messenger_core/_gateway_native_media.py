@@ -21,7 +21,7 @@ class NativeMediaMixin:
                 and not self.__dict__.get("_native_media_stopping", False)
                 and not self._stop_event.is_set())
 
-    def _native_chunk_relay_owner(self, sender):
+    def _native_relay_owner(self, sender):
         owner = self._store.get_relationship_owner(sender) if self._store else None
         if (not str(owner or '').startswith('did:key:') or sender in self._revoked_dids
                 or self._store.is_revoked(sender) or self._is_blocked_for(owner, sender)
@@ -63,38 +63,6 @@ class NativeMediaMixin:
                 "status": row["status"] if row["committed"] or row["forwarded"] or row["status"] in ("blocked", "declined") else "pending",
                 "header_digest": row["header_digest"], "header_committed": row["header_committed"],
                 **({"native_edit_v": 1} if row["transport"] == "edit" else {})}
-
-    async def _handle_native_inline(self, ws, data, sealed, file_bytes):
-        sender = self._client_webids.get(ws, "")
-        if not self._native_capable(ws) or not self._native_storage_writable():
-            await self._native_storage_refusal(ws, data, "send_file")
-            return
-        thread = self._native_dm_thread(sender, data.get("cert_id"))
-        if (not sealed or not thread or data.get("room_id") or data.get("cert_id") in self.dm_clients
-                or not str(thread["peer_webid"]).startswith("did:key:")):
-            await ws.send(json.dumps({"type": "error", "message": "native_media_invalid_target"}))
-            return
-        peer = thread["peer_webid"]
-        if self._is_blocked_for(peer, sender) or self._is_blocked_for(sender, peer):
-            return
-        if (self._resolve_peer_gateway(peer) and not self._sockets_for_exact(peer)
-                and not self._is_owner_account(ws, sender)):
-            # Remote peers identify this gateway by its signing key. A guest
-            # cannot publish a file as that gateway's owner/primary identity.
-            await ws.send(json.dumps({"type": "error", "message": "native_media_invalid_target"}))
-            return
-        payload = {**sealed, "file": {"filename": "file", "mime_type": "application/octet-stream",
-                                      "size": len(file_bytes), "data_b64": data["data_b64"]}}
-        row = self._store.accept_native_media(sender, data.get("message_id"), peer, thread["thread_id"],
-                                             data.get("media_digest"), payload, self._name_for(ws, sender))
-        if not row:
-            await ws.send(json.dumps({"type": "error", "message": "native_media_not_accepted",
-                                      "message_id": data.get("message_id")}))
-            return
-        self._store.save_dm_thread(thread['thread_id'], peer, owner_webid=sender)
-        await ws.send(json.dumps(self._native_status(row)))  # committed before this write
-        if row["event"]:
-            self._schedule_native_media(row)
 
     def _schedule_native_media(self, row):
         # A slow/absent peer must not hold the source websocket's command loop.
@@ -171,7 +139,7 @@ class NativeMediaMixin:
                     or proof.get("content_type") != response_type or proof.get("from_webid") != peer
                     or proof.get("relay_sig_did") != peer or proof.get("to_webid") != self._own_gateway_did()
                     or proof.get("request_digest") != hashlib.sha256(body).hexdigest()
-                    or any(proof.get(key) != payload[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_chunks_v", "native_direct_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in payload)
+                    or any(proof.get(key) != payload[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_direct_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in payload)
                     or not verify_relay_envelope(proof)):
                 return None
             return proof
@@ -184,7 +152,7 @@ class NativeMediaMixin:
         import secrets
         proof = {"content_type": response_type, "v": 1,
                  "from_webid": self._own_gateway_did(), "to_webid": data["from_webid"],
-                 **{key: data[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_chunks_v", "native_direct_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in data},
+                 **{key: data[key] for key in ("message_id", "media_digest", "header_digest", "operation", "request_id", "expected_pub", "manifest_digest", "seq", "after", "native_direct_v", "native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "native_ref_v", "native_action_v", "to_device_id", "author") if key in data},
                  "request_digest": hashlib.sha256(json.dumps(data, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
                  "relay_sig_did": self._own_gateway_did(),
                  "relay_ts": datetime.now(timezone.utc).isoformat(), "relay_nonce": secrets.token_hex(16), **fields}

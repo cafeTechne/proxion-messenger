@@ -26,8 +26,7 @@ existing text-message storage model is a separate concern.
 | --- | --- | --- |
 | `web/room-attachments.js`, `web/room-media.js` | Shared chunks are posted to the room owner's pod | Versioned room offers and direct device transfers |
 | `web/dm-attachments.js`, `web/dm-media.js` | Encrypted chunks are stored on the sender's pod | Protected offer/key metadata and direct delivery |
-| `web/filetransfer.js` | Bytes travel through gateway commands and relay routes | Compatibility adapter; audit each byte route before reuse |
-| `web/native-media-*.js`, `web/dm-outbox.js` | Prepared bytes, gateway custody, receipts and recovery | Reuse proven ownership and receipt contracts where compatible |
+| `web/dm-outbox.js` | Prepared DM sends, gateway edit custody, receipts and recovery | Reuse proven ownership and receipt contracts where compatible; gateway file custody is removed |
 | `web/voice.js`, `web/webcalls.js`, `web/callsec.js`, `web/connectivity.js` | WebRTC media, verified signaling and ICE configuration | Shared primitives for a separate data-only connection |
 | `web/asset-inventory*.js`, `web/asset-cleanup.js` | Review and cleanup of stored room files | Legacy management during and after migration |
 

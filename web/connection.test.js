@@ -74,7 +74,6 @@ describe('connect', () => {
     await ws.onopen();
     const register = ws.sent.find(m => m.cmd === 'register');
     expect(register).toMatchObject({ did: 'did:key:zSelf', x25519_pub: 'MYX25519PUB', native_media_v: 1 });
-    expect(register.native_chunks_v).toBeUndefined();
     // Queued command must NOT be sent yet — it would hit the gateway before we're
     // registered and be dropped as "Not registered".
     expect(ws.sent.find(m => m.cmd === 'queued_thing')).toBeFalsy();
@@ -97,7 +96,6 @@ describe('connect', () => {
     const c = make(); c.connect(); const ws = made[0]; ws.readyState = FakeWS.OPEN; await ws.onopen();
     const frame = ws.sent.find(f => f.cmd === 'register');
     expect(frame.native_media_v).toBeUndefined();
-    expect(frame.native_chunks_v).toBeUndefined();
   });
   it('ignores messages from a superseded socket', () => {
     const handleEventAsync = vi.fn();
@@ -577,10 +575,9 @@ it('signal commands bypass only the general command pacer', () => {
 it('leaves native recovery frames to their durable protocol when a paced socket closes', async () => {
     const c = make(); c.connect(); const ws = await openCurrent();
     for (let i = 0; i < PACE_LIMIT; i++) ws.send(JSON.stringify({ cmd: 'typing' }));
-    for (const cmd of ['native_media_begin', 'native_media_capability', 'native_media_commit', 'native_media_header_commit', 'native_media_recover']) {
+    for (const cmd of ['native_media_capability', 'native_media_commit', 'native_media_header_commit', 'native_media_recover']) {
         ws.send(JSON.stringify({ cmd, message_id: 'old-connection-file' }));
     }
-    ws.send(JSON.stringify({ cmd: 'native_media_part', message_id: 'old-connection-file', data_b64: 'ciphertext', seq: 0 }));
     dropCurrent();
     expect(c.state._pendingOnConnect).toEqual([]);
 });

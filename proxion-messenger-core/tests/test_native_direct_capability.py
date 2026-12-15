@@ -37,7 +37,7 @@ async def test_direct_capability_needs_opt_in_and_a_federated_peer(tmp_path):
     # Accounts on one gateway share its DID, so direct needs a federated peer.
     assert not result['supported'] and result['native_direct_v'] == 1 and result['peer_device'] is None
     caller.send.reset_mock()
-    for bad in ({**data, 'native_direct_v': 2}, {**data, 'native_direct_v': True}, {**data, 'native_chunks_v': 1}):
+    for bad in ({**data, 'native_direct_v': 2}, {**data, 'native_direct_v': True}):
         await gw._handle_native_media_capability(caller, bad)
     caller.send.assert_not_called()
     await gw._stop_native_media(); gw._store.close()
