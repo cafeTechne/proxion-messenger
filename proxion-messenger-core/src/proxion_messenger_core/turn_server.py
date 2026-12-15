@@ -71,6 +71,74 @@ NONCE_TTL = 1800
 MAX_NONCES = 512
 REALM_DEFAULT = "proxion"
 
+DEFAULT_TURN_KBPS = 4096
+DEFAULT_TURN_PPS = 500
+DEFAULT_TURN_GLOBAL_KBPS = 32768
+
+
+def _env_positive_int(name: str, default: int) -> int:
+    try:
+        val = int(os.environ.get(name, str(default)) or default)
+        return val if val > 0 else default
+    except ValueError:
+        return default
+
+
+def parse_port_range(raw: Optional[str]) -> Optional[tuple[int, int]]:
+    text = (raw or "").strip()
+    if not text or "-" not in text:
+        return None
+    left, right = text.split("-", 1)
+    try:
+        start, end = int(left.strip()), int(right.strip())
+    except ValueError:
+        return None
+    if not (1 <= start <= end <= 65535):
+        return None
+    return start, end
+
+
+def _resolve_self_ips(
+    bind_host: str,
+    advertised_ip: Optional[str],
+    public_host: Optional[str],
+) -> frozenset[str]:
+    ips: set[str] = set()
+    for candidate in (bind_host, advertised_ip):
+        if not candidate:
+            continue
+        try:
+            ip = ipaddress.ip_address(candidate)
+            if not ip.is_unspecified:
+                ips.add(str(ip))
+        except ValueError:
+            pass
+    if public_host:
+        try:
+            for family, _socktype, _proto, _canon, sockaddr in socket.getaddrinfo(public_host, None):
+                if family in (socket.AF_INET, socket.AF_INET6) and sockaddr:
+                    ips.add(str(ipaddress.ip_address(sockaddr[0])))
+        except OSError:
+            pass
+    return frozenset(ips)
+
+
+class _TokenBucket:
+    def __init__(self, rate: float, capacity: float, now: float):
+        self.rate = float(rate)
+        self.capacity = float(capacity)
+        self.tokens = float(capacity)
+        self.last = float(now)
+
+    def consume(self, amount: float, now: float) -> bool:
+        if now > self.last:
+            self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
+            self.last = now
+        if self.tokens < amount:
+            return False
+        self.tokens -= amount
+        return True
+
 
 def stun_msg_type(method: int, msg_class: int) -> int:
     return (method & 0x000F) | ((method & 0x0070) << 1) | ((method & 0x0F80) << 2) | msg_class
@@ -98,11 +166,18 @@ def is_turn_packet(data: bytes) -> bool:
     return method in TURN_METHODS
 
 
-def is_peer_ip_allowed(ip_str: str, *, allow_private: bool = False) -> bool:
-    """Block SSRF targets (loopback, link-local, private, multicast, unspecified)."""
+def is_peer_ip_allowed(
+    ip_str: str,
+    *,
+    allow_private: bool = False,
+    blocked_ips: frozenset[str] | set[str] | tuple[str, ...] = (),
+) -> bool:
+    """Block SSRF targets (self, loopback, link-local, private, multicast, unspecified)."""
     try:
         ip = ipaddress.ip_address(ip_str)
     except ValueError:
+        return False
+    if str(ip) in blocked_ips:
         return False
     if ip.is_multicast or ip.is_unspecified or ip.is_reserved:
         return False
@@ -194,7 +269,7 @@ class _RelaySocketProtocol(asyncio.DatagramProtocol):
         self._on_packet(data, (str(addr[0]), int(addr[1])))
 
     def error_received(self, exc):
-        logger.debug("turn relay socket error: %s", exc)
+        logger.debug("turn relay socket error: %s", type(exc).__name__)
 
 
 class _Allocation:
@@ -207,6 +282,9 @@ class _Allocation:
         transport: asyncio.DatagramTransport,
         relayed_addr: tuple[str, int],
         expires_at: float,
+        bps: float,
+        pps: float,
+        now: float,
     ):
         self.client_addr = client_addr
         self.username = username
@@ -217,6 +295,8 @@ class _Allocation:
         self.permissions: dict[str, float] = {}
         self.channels: dict[int, tuple[str, int, float]] = {}
         self.peer_to_channel: dict[tuple[str, int], int] = {}
+        self.byte_bucket = _TokenBucket(bps, bps, now)
+        self.pkt_bucket = _TokenBucket(pps, pps, now)
 
     def permit(self, ip: str, now: float) -> bool:
         if ip not in self.permissions and len(self.permissions) >= MAX_PERMISSIONS_PER_ALLOC:
@@ -275,7 +355,12 @@ class TurnRelay:
         realm: str = REALM_DEFAULT,
         bind_host: str = "0.0.0.0",
         advertised_ip: Optional[str] = None,
+        public_host: Optional[str] = None,
         allow_private: Optional[bool] = None,
+        port_range: Optional[tuple[int, int]] = None,
+        alloc_kbps: Optional[int] = None,
+        alloc_pps: Optional[int] = None,
+        global_kbps: Optional[int] = None,
         now_fn: Optional[Callable[[], float]] = None,
     ):
         self._secret = secret
@@ -286,7 +371,17 @@ class TurnRelay:
             (os.environ.get("PROXION_TURN_ALLOW_PRIVATE", "").strip() == "1")
             if allow_private is None else allow_private
         )
+        self._self_ips = _resolve_self_ips(bind_host, advertised_ip, public_host)
+        self._port_range = port_range if port_range is not None else parse_port_range(os.environ.get("PROXION_TURN_PORTS"))
+        self._used_ports: set[int] = set()
+        kbps = alloc_kbps if alloc_kbps is not None else _env_positive_int("PROXION_TURN_KBPS", DEFAULT_TURN_KBPS)
+        pps = alloc_pps if alloc_pps is not None else _env_positive_int("PROXION_TURN_PPS", DEFAULT_TURN_PPS)
+        g_kbps = global_kbps if global_kbps is not None else _env_positive_int("PROXION_TURN_GLOBAL_KBPS", DEFAULT_TURN_GLOBAL_KBPS)
+        self._alloc_bps = max(1, (kbps * 1024) // 8)
+        self._alloc_pps = max(1, pps)
+        self._global_bps = max(1, (g_kbps * 1024) // 8)
         self._now = time.time if now_fn is None else now_fn
+        self._global_byte_bucket = _TokenBucket(self._global_bps, self._global_bps, self._now())
         self._allocations: dict[tuple[str, int], _Allocation] = {}
         self._nonces: dict[str, float] = {}
         self._client_transport: Optional[asyncio.DatagramTransport] = None
@@ -294,10 +389,15 @@ class TurnRelay:
     def attach(self, transport: asyncio.DatagramTransport) -> None:
         self._client_transport = transport
 
+    def _release_allocation(self, alloc: _Allocation) -> None:
+        self._used_ports.discard(alloc.relayed_addr[1])
+        alloc.close()
+
     def close(self) -> None:
         for alloc in list(self._allocations.values()):
-            alloc.close()
+            self._release_allocation(alloc)
         self._allocations.clear()
+        self._used_ports.clear()
         self._nonces.clear()
 
     def _issue_nonce(self, now: float) -> str:
@@ -324,7 +424,7 @@ class TurnRelay:
         expired = [k for k, alloc in self._allocations.items() if alloc.expires_at <= now]
         for k in expired:
             alloc = self._allocations.pop(k)
-            alloc.close()
+            self._release_allocation(alloc)
 
     def _verify_password(self, username: str, now: float) -> Optional[str]:
         if ":" not in username:
@@ -419,6 +519,13 @@ class TurnRelay:
             return "127.0.0.1" if ip == "0.0.0.0" else "::1"
         return ip
 
+    def _allow_relay_packet(self, alloc: _Allocation, nbytes: int, now: float) -> bool:
+        if not alloc.pkt_bucket.consume(1, now):
+            return False
+        if not alloc.byte_bucket.consume(nbytes, now):
+            return False
+        return self._global_byte_bucket.consume(nbytes, now)
+
     def _forward_from_peer(self, client_addr: tuple[str, int], data: bytes, peer_addr: tuple[str, int]) -> None:
         alloc = self._allocations.get(client_addr)
         if alloc is None or self._client_transport is None:
@@ -426,9 +533,11 @@ class TurnRelay:
         now = self._now()
         if alloc.expires_at <= now:
             self._allocations.pop(client_addr, None)
-            alloc.close()
+            self._release_allocation(alloc)
             return
         if not alloc.is_permitted(peer_addr[0], now):
+            return
+        if not self._allow_relay_packet(alloc, len(data), now):
             return
         ch = alloc.peer_to_channel.get(peer_addr)
         if ch is not None and alloc.get_channel_peer(ch, now) == peer_addr:
@@ -456,8 +565,9 @@ class TurnRelay:
                 alloc = self._allocations.get(client_addr)
                 if alloc is not None:
                     peer = alloc.get_channel_peer(channel, now)
-                    if peer is not None and alloc.is_permitted(peer[0], now):
-                        alloc.transport.sendto(data[4:4 + length], peer)
+                    payload = data[4:4 + length]
+                    if peer is not None and alloc.is_permitted(peer[0], now) and self._allow_relay_packet(alloc, len(payload), now):
+                        alloc.transport.sendto(payload, peer)
             return
         if len(data) < 20 or self._client_transport is None:
             return
@@ -478,7 +588,7 @@ class TurnRelay:
             amap = {t: v for t, v, _ in attrs}
             peer = _unpack_xor_addr(amap.get(ATTR_XOR_PEER_ADDRESS, b""), tx_id)
             payload = amap.get(ATTR_DATA)
-            if peer and payload is not None and alloc.is_permitted(peer[0], now):
+            if peer and payload is not None and alloc.is_permitted(peer[0], now) and self._allow_relay_packet(alloc, len(payload), now):
                 alloc.transport.sendto(payload, peer)
             return
 
@@ -512,18 +622,40 @@ class TurnRelay:
                 lifetime = min(MAX_LIFETIME, max(1, struct.unpack("!I", amap[ATTR_LIFETIME])[0]))
             loop = asyncio.get_running_loop()
             family = socket.AF_INET6 if ":" in self._bind_host else socket.AF_INET
-            try:
-                relay_tp, _ = await loop.create_datagram_endpoint(
-                    lambda: _RelaySocketProtocol(lambda pdata, paddr: self._forward_from_peer(client_addr, pdata, paddr)),
-                    local_addr=(self._bind_host, 0),
-                    family=family,
-                )
-            except OSError:
-                resp = _build_stun(stun_msg_type(METHOD_ALLOCATE, _CLASS_ERROR), tx_id, [(ATTR_ERROR_CODE, _pack_error_code(500, "Server Error"))], key)
-                self._client_transport.sendto(resp, client_addr)
-                return
+            relay_tp = None
+            proto_factory = lambda: _RelaySocketProtocol(lambda pdata, paddr: self._forward_from_peer(client_addr, pdata, paddr))
+            if self._port_range is not None:
+                start_p, end_p = self._port_range
+                for candidate_port in range(start_p, end_p + 1):
+                    if candidate_port in self._used_ports:
+                        continue
+                    try:
+                        relay_tp, _ = await loop.create_datagram_endpoint(
+                            proto_factory,
+                            local_addr=(self._bind_host, candidate_port),
+                            family=family,
+                        )
+                        break
+                    except OSError:
+                        continue
+                if relay_tp is None:
+                    resp = _build_stun(stun_msg_type(METHOD_ALLOCATE, _CLASS_ERROR), tx_id, [(ATTR_ERROR_CODE, _pack_error_code(508, "Insufficient Capacity"))], key)
+                    self._client_transport.sendto(resp, client_addr)
+                    return
+            else:
+                try:
+                    relay_tp, _ = await loop.create_datagram_endpoint(
+                        proto_factory,
+                        local_addr=(self._bind_host, 0),
+                        family=family,
+                    )
+                except OSError:
+                    resp = _build_stun(stun_msg_type(METHOD_ALLOCATE, _CLASS_ERROR), tx_id, [(ATTR_ERROR_CODE, _pack_error_code(500, "Server Error"))], key)
+                    self._client_transport.sendto(resp, client_addr)
+                    return
             sockname = relay_tp.get_extra_info("sockname")
             relayed = (self._relayed_ip_for(sockname), int(sockname[1]))
+            self._used_ports.add(relayed[1])
             alloc = _Allocation(
                 client_addr=client_addr,
                 username=username,
@@ -531,6 +663,9 @@ class TurnRelay:
                 transport=relay_tp,
                 relayed_addr=relayed,
                 expires_at=now + lifetime,
+                bps=self._alloc_bps,
+                pps=self._alloc_pps,
+                now=now,
             )
             self._allocations[client_addr] = alloc
             resp = _build_stun(
@@ -558,7 +693,7 @@ class TurnRelay:
                 lifetime = min(MAX_LIFETIME, struct.unpack("!I", amap[ATTR_LIFETIME])[0])
             if lifetime == 0:
                 self._allocations.pop(client_addr, None)
-                alloc.close()
+                self._release_allocation(alloc)
             else:
                 alloc.expires_at = now + lifetime
             resp = _build_stun(stun_msg_type(METHOD_REFRESH, _CLASS_RESPONSE), tx_id, [(ATTR_LIFETIME, struct.pack("!I", lifetime))], key)
@@ -572,7 +707,7 @@ class TurnRelay:
                 self._client_transport.sendto(resp, client_addr)
                 return
             for peer_ip, _ in peers:  # type: ignore[misc]
-                if not is_peer_ip_allowed(peer_ip, allow_private=self._allow_private):
+                if not is_peer_ip_allowed(peer_ip, allow_private=self._allow_private, blocked_ips=self._self_ips):
                     resp = _build_stun(stun_msg_type(METHOD_CREATE_PERMISSION, _CLASS_ERROR), tx_id, [(ATTR_ERROR_CODE, _pack_error_code(403, "Forbidden"))], key)
                     self._client_transport.sendto(resp, client_addr)
                     return
@@ -597,7 +732,7 @@ class TurnRelay:
                 resp = _build_stun(stun_msg_type(METHOD_CHANNEL_BIND, _CLASS_ERROR), tx_id, [(ATTR_ERROR_CODE, _pack_error_code(400, "Bad Request"))], key)
                 self._client_transport.sendto(resp, client_addr)
                 return
-            if not is_peer_ip_allowed(peer[0], allow_private=self._allow_private):
+            if not is_peer_ip_allowed(peer[0], allow_private=self._allow_private, blocked_ips=self._self_ips):
                 resp = _build_stun(stun_msg_type(METHOD_CHANNEL_BIND, _CLASS_ERROR), tx_id, [(ATTR_ERROR_CODE, _pack_error_code(403, "Forbidden"))], key)
                 self._client_transport.sendto(resp, client_addr)
                 return

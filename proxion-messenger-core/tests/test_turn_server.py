@@ -82,11 +82,11 @@ def _err_code(val: bytes) -> int:
     return (val[2] & 0x07) * 100 + val[3]
 
 
-async def _udp_endpoint(remote=None):
+async def _udp_endpoint(remote=None, local_host="127.0.0.1"):
     loop = asyncio.get_running_loop()
     if remote:
         return await loop.create_datagram_endpoint(_UdpClient, remote_addr=remote)
-    return await loop.create_datagram_endpoint(_UdpClient, local_addr=("127.0.0.1", 0))
+    return await loop.create_datagram_endpoint(_UdpClient, local_addr=(local_host, 0))
 
 
 async def _allocate(client: _UdpClient, secret: str, *, identity: str = "alice", offset: int = 3600):
@@ -183,8 +183,8 @@ async def test_turn_send_data_and_channel_data_round_trip():
     tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
     port = tp.get_extra_info("sockname")[1]
     ctp, client = await _udp_endpoint(("127.0.0.1", port))
-    ptp, peer = await _udp_endpoint()
-    peer_addr = ("127.0.0.1", ptp.get_extra_info("sockname")[1])
+    ptp, peer = await _udp_endpoint(local_host="127.0.0.2")
+    peer_addr = ("127.0.0.2", ptp.get_extra_info("sockname")[1])
     try:
         _, cls, tx_a, amap, username, key, nonce = await _allocate(client, secret)
         assert cls == 0x0100
@@ -342,6 +342,188 @@ async def test_turn_per_ip_allocation_quota_and_gateway_wiring(tmp_path, monkeyp
             assert creds is not None and creds["urls"][0].startswith("turn:127.0.0.1:")
             assert creds["username"].endswith(":did:key:alice") and creds["credential"]
     finally:
-        if gw._stun_transport is not None:
+        if getattr(gw, "_stun_transport", None) is not None:
             gw._stun_transport.close()
         gw._store.close()
+
+
+@pytest.mark.asyncio
+async def test_turn_rate_limit_drops_over_budget_packets():
+    secret = "rate-limit"
+    clock = [1000.0]
+    relay = TurnRelay(
+        secret,
+        bind_host="127.0.0.1",
+        advertised_ip="127.0.0.1",
+        allow_private=True,
+        alloc_kbps=8,  # 1024 bytes/s
+        alloc_pps=2,
+        now_fn=lambda: clock[0],
+    )
+    tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
+    port = tp.get_extra_info("sockname")[1]
+    ctp, client = await _udp_endpoint(("127.0.0.1", port))
+    ptp, peer = await _udp_endpoint(local_host="127.0.0.2")
+    peer_addr = ("127.0.0.2", ptp.get_extra_info("sockname")[1])
+    try:
+        # Use real time for _allocate username expiry check, then freeze clock.
+        clock[0] = time.time()
+        _, cls, _, _, username, key, nonce = await _allocate(client, secret)
+        assert cls == 0x0100
+        ch = 0x4002
+        tx_cb = secrets.token_bytes(12)
+        cb = _build_stun(
+            stun_msg_type(METHOD_CHANNEL_BIND, 0x0000),
+            tx_cb,
+            [
+                (ATTR_CHANNEL_NUMBER, struct.pack("!HH", ch, 0)),
+                (ATTR_XOR_PEER_ADDRESS, _pack_xor_addr(peer_addr[0], peer_addr[1], tx_cb)),
+                (ATTR_USERNAME, username.encode()),
+                (ATTR_REALM, REALM_DEFAULT.encode()),
+                (ATTR_NONCE, nonce),
+            ],
+            key=key,
+        )
+        ctp.sendto(cb)
+        await client.recv()
+
+        # pps=2 allows 2 packets at the same timestamp, drops the 3rd.
+        for payload in (b"p1", b"p2", b"p3"):
+            ctp.sendto(struct.pack("!HH", ch, len(payload)) + payload)
+        assert (await peer.recv())[0] == b"p1"
+        assert (await peer.recv())[0] == b"p2"
+        with pytest.raises(asyncio.TimeoutError):
+            await peer.recv(timeout=0.15)
+    finally:
+        ctp.close()
+        ptp.close()
+        tp.close()
+
+
+@pytest.mark.asyncio
+async def test_turn_refuses_gateway_self_ips_even_when_allow_private():
+    secret = "self-ip"
+    relay = TurnRelay(
+        secret,
+        bind_host="127.0.0.1",
+        advertised_ip="203.0.113.10",
+        public_host="localhost",
+        allow_private=True,
+    )
+    tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
+    port = tp.get_extra_info("sockname")[1]
+    ctp, client = await _udp_endpoint(("127.0.0.1", port))
+    try:
+        _, cls, _, _, username, key, nonce = await _allocate(client, secret)
+        assert cls == 0x0100
+        for self_ip in ("127.0.0.1", "203.0.113.10"):
+            tx = secrets.token_bytes(12)
+            perm = _build_stun(
+                stun_msg_type(METHOD_CREATE_PERMISSION, 0x0000),
+                tx,
+                [
+                    (ATTR_XOR_PEER_ADDRESS, _pack_xor_addr(self_ip, 9000, tx)),
+                    (ATTR_USERNAME, username.encode()),
+                    (ATTR_REALM, REALM_DEFAULT.encode()),
+                    (ATTR_NONCE, nonce),
+                ],
+                key=key,
+            )
+            ctp.sendto(perm)
+            raw, _ = await client.recv()
+            m, c, _, amap = _parse_stun(raw)
+            assert m == METHOD_CREATE_PERMISSION and c == 0x0110 and _err_code(amap[ATTR_ERROR_CODE]) == 403
+    finally:
+        ctp.close()
+        tp.close()
+
+
+@pytest.mark.asyncio
+async def test_turn_port_range_exhaustion_returns_508():
+    import socket as _sock
+    # Reserve two free ports in a tight 1-port range by probing an ephemeral port.
+    with _sock.socket(_sock.AF_INET, _sock.SOCK_DGRAM) as s:
+        s.bind(("127.0.0.1", 0))
+        only_port = s.getsockname()[1]
+    secret = "port-range"
+    relay = TurnRelay(
+        secret,
+        bind_host="127.0.0.1",
+        advertised_ip="127.0.0.1",
+        allow_private=True,
+        port_range=(only_port, only_port),
+    )
+    tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
+    port = tp.get_extra_info("sockname")[1]
+    c1_tp, c1 = await _udp_endpoint(("127.0.0.1", port))
+    c2_tp, c2 = await _udp_endpoint(("127.0.0.1", port))
+    try:
+        _, cls1, tx1, amap1, _, _, _ = await _allocate(c1, secret, identity="u1")
+        assert cls1 == 0x0100
+        assert _unpack_xor_addr(amap1[ATTR_XOR_RELAYED_ADDRESS], tx1)[1] == only_port
+
+        _, cls2, _, amap2, _, _, _ = await _allocate(c2, secret, identity="u2")
+        assert cls2 == 0x0110 and _err_code(amap2[ATTR_ERROR_CODE]) == 508
+    finally:
+        c1_tp.close()
+        c2_tp.close()
+        tp.close()
+
+
+@pytest.mark.asyncio
+async def test_turn_disabled_by_env_flag_and_logs_contain_no_ips(tmp_path, monkeypatch, caplog):
+    import logging
+    from test_native_media_custody import gateway
+
+    # PROXION_TURN_ENABLED=0 disables built-in TURN even on a public host with STUN port set.
+    monkeypatch.setenv("PROXION_TURN_ENABLED", "0")
+    monkeypatch.setenv("PROXION_STUN_HOST", "127.0.0.1")
+    monkeypatch.delenv("TURN_URL", raising=False)
+    monkeypatch.delenv("TURN_SECRET", raising=False)
+    gw = gateway(tmp_path, "turn-off")
+    gw.config.turn_url = None
+    gw.config.turn_secret = None
+    monkeypatch.setattr(gw, "_stun_public_host", lambda: "relay.example.com")
+    monkeypatch.setattr("proxion_messenger_core.gateway._stun_port_setting", lambda: 0)
+    await gw._start_stun()
+    try:
+        assert gw._make_turn_creds("did:key:alice") is None
+    finally:
+        if getattr(gw, "_stun_transport", None) is not None:
+            gw._stun_transport.close()
+        gw._store.close()
+
+    # No client or peer IP appears in proxion.turn DEBUG logs across a full lifecycle.
+    caplog.set_level(logging.DEBUG, logger="proxion.turn")
+    caplog.clear()
+    secret = "no-ip-logs"
+    relay = TurnRelay(secret, bind_host="127.0.0.1", advertised_ip="127.0.0.1", allow_private=True)
+    # Remove 127.0.0.1 from _self_ips for this loopback round-trip test.
+    relay._self_ips = frozenset()
+    tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
+    port = tp.get_extra_info("sockname")[1]
+    ctp, client = await _udp_endpoint(("127.0.0.1", port))
+    ptp, peer = await _udp_endpoint(local_host="127.0.0.2")
+    peer_addr = ("127.0.0.2", ptp.get_extra_info("sockname")[1])
+    try:
+        _, cls, _, _, username, key, nonce = await _allocate(client, secret)
+        assert cls == 0x0100
+        tx_p = secrets.token_bytes(12)
+        ctp.sendto(_build_stun(stun_msg_type(METHOD_CREATE_PERMISSION, 0x0000), tx_p,
+            [(ATTR_XOR_PEER_ADDRESS, _pack_xor_addr(peer_addr[0], peer_addr[1], tx_p)),
+             (ATTR_USERNAME, username.encode()), (ATTR_REALM, REALM_DEFAULT.encode()), (ATTR_NONCE, nonce)], key=key))
+        await client.recv()
+        tx_s = secrets.token_bytes(12)
+        ctp.sendto(_build_stun(stun_msg_type(METHOD_SEND, 0x0010), tx_s,
+            [(ATTR_XOR_PEER_ADDRESS, _pack_xor_addr(peer_addr[0], peer_addr[1], tx_s)), (ATTR_DATA, b"hi")]))
+        await peer.recv()
+        tx_r = secrets.token_bytes(12)
+        ctp.sendto(_build_stun(stun_msg_type(METHOD_REFRESH, 0x0000), tx_r,
+            [(ATTR_LIFETIME, struct.pack("!I", 0)),
+             (ATTR_USERNAME, username.encode()), (ATTR_REALM, REALM_DEFAULT.encode()), (ATTR_NONCE, nonce)], key=key))
+        await client.recv()
+    finally:
+        ctp.close()
+        ptp.close()
+        tp.close()
+    assert all("127.0.0.1" not in rec.getMessage() for rec in caplog.records)

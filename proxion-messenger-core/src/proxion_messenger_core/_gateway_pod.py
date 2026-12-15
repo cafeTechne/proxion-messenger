@@ -332,13 +332,16 @@ class PodSyncMixin:
             if not self.config.turn_secret:
                 self.config.turn_secret = secrets.token_urlsafe(32)
             advertised = os.environ.get("PROXION_TURN_ADVERTISED_IP", "").strip() or None
-            turn_relay = TurnRelay(self.config.turn_secret, bind_host=host, advertised_ip=advertised)
+            turn_relay = TurnRelay(self.config.turn_secret, bind_host=host, advertised_ip=advertised, public_host=pub_host or None)
         self._stun_transport = await start_stun_server(host, port, turn_relay=turn_relay)
         if self._stun_transport is not None and turn_relay is not None and not self.config.turn_url:
             sockname = self._stun_transport.get_extra_info("sockname")
             actual_port = int(sockname[1]) if sockname else port
             turn_host = pub_host or ("127.0.0.1" if host == "0.0.0.0" else host)
             self.config.turn_url = f"turn:{turn_host}:{actual_port}"
+            logger.info("Built-in TURN relay enabled on UDP port %s", actual_port)
+        elif self._stun_transport is not None and turn_relay is None:
+            logger.info("Built-in TURN relay disabled (STUN only on UDP port %s)", port)
         elif self._stun_transport is None and turn_relay is not None:
             turn_relay.close()
 
