@@ -238,8 +238,9 @@ const _GATEWAY_MESSAGE_FEATURES = new Set([
 ]);
 
 // An end-to-end encrypted native room has no sealed form for these yet: they
-// would reach the gateway in plain text, so they are off there.
-const _SEALED_ROOM_OFF = new Set(['files', 'voice-messages', 'schedule']);
+// would reach the gateway in plain text, so they are off there. Files go
+// device to device, with only a sealed offer in the room.
+const _SEALED_ROOM_OFF = new Set(['voice-messages', 'schedule']);
 export function supportsConversationFeature(transport, feature, { podRoom = false, crossMode = false, sealedRoom = false } = {}) {
     if (sealedRoom && _SEALED_ROOM_OFF.has(feature)) return false;
     if (feature === 'room-voice' && podRoom) return transport?.mode === 'web' && !crossMode;

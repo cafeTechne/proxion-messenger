@@ -471,7 +471,8 @@ class AuthHandlerMixin:
                     display_name=self._display_names.get(websocket, "")))
             turn_creds = self._make_turn_creds(identity)
             # pq_dm_fields: this gateway forwards the post-quantum ratchet fields.
-            registered_msg: dict = {"type": "registered", "webid": identity, "dm_commit_v": 1, "pq_dm_fields": 1}
+            # room_direct_v: native room file controls (_gateway_room_direct.py).
+            registered_msg: dict = {"type": "registered", "webid": identity, "dm_commit_v": 1, "pq_dm_fields": 1, "room_direct_v": 1}
             if self._native_ref_capable(websocket) and self._native_storage_writable():
                 registered_msg['native_ref_v'] = 1
                 if self._native_action_capable(websocket): registered_msg['native_action_v'] = 1

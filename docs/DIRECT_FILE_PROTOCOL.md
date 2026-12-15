@@ -278,6 +278,22 @@ so browser DM schemas and recovery tables stay immutable:
   whole-room delivery. Mode-scoped routing and gateway-vs-recipient custody
   boundaries are enforced by `web/native-direct-file-policy.js`.
 
+### Native gateway rooms
+
+Native rooms use the same offers and controls with the gateway as the room
+authority (`web/native-room-direct-io.js`, `_gateway_room_direct.py`):
+
+- The offer is an ordinary room message, sealed with the room key in an
+  encrypted room, so the gateway sees neither the file nor its name.
+- Controls travel as the `room_direct_control` command. The gateway checks that
+  sender and target are room members, stamps the sender's account and device,
+  and passes the control to that one device: directly, or through the room's
+  host to the target's gateway. It stores and queues nothing.
+- Each control carries an Ed25519 proof by the sending device over a
+  `native_room_direct_control` envelope; the receiver accepts it only when the
+  signer is the device the gateway named, and only from a current member.
+- Gateways advertise support with `room_direct_v: 1` in `registered`.
+
 ## Post-quantum channel layer (`+pq1`)
 
 WebRTC encrypts data channels with DTLS, whose key exchange the browser chooses

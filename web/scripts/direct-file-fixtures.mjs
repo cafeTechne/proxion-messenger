@@ -19,3 +19,84 @@ export function control(base, kind, data = {}) {
         from: inbound ? bob : alice, to: inbound ? alice : bob,
         expiresAt: now + (kind === 'signal' ? 120000 : kind === 'lease' ? 60000 : 3600000), ...data };
 }
+
+// A room actor with an Ed25519 device key, and a WebRTC stand-in that links
+// each offering peer connection to the next answering one.
+export async function makeActor(name) {
+    const kp = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+    const rawPub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
+    const did = ed25519PubToDid(rawPub);
+    const root = `https://pod.example/${name}/`;
+    const webId = `${root}profile/card#me`;
+    return { name, root, webId, privKey: kp.privateKey, signerDid: did };
+}
+
+export class MockChannel extends EventTarget {
+    constructor(label, options = {}) {
+        super();
+        Object.assign(this, {
+            label, protocol: options.protocol || 'proxion-room-file-v1',
+            ordered: options.ordered !== false, readyState: 'connecting', bufferedAmount: 0,
+        });
+    }
+    send(data) {
+        if (this.readyState !== 'open') throw Error('Channel closed');
+        if (this.peer?.readyState === 'open') {
+            const ev = new Event('message'); ev.data = data;
+            this.peer.onmessage?.(ev);
+        }
+    }
+    close() {
+        this.readyState = 'closed';
+        if (this.peer && this.peer.readyState !== 'closed') {
+            this.peer.readyState = 'closed';
+            this.peer.onclose?.(new Event('close'));
+        }
+    }
+}
+
+export function createLinkedRtcWorld() {
+    const waitingOffers = [];
+    return function makePC() {
+        return class LinkedPC {
+            constructor() { this.sctp = { maxMessageSize: 65536 }; this.closed = false; }
+            createDataChannel(label, options) {
+                this.dc = new MockChannel(label, options);
+                waitingOffers.push(this);
+                return this.dc;
+            }
+            async createOffer() { return { type: 'offer', sdp }; }
+            async createAnswer() { return { type: 'answer', sdp }; }
+            async setLocalDescription(d) { this.localDescription = d; }
+            async setRemoteDescription(d) {
+                this.remoteDescription = d;
+                if (d.type === 'offer') {
+                    const senderPc = waitingOffers.shift();
+                    if (senderPc?.dc) {
+                        const recvDc = new MockChannel(senderPc.dc.label, { protocol: senderPc.dc.protocol, ordered: true });
+                        senderPc.dc.peer = recvDc; recvDc.peer = senderPc.dc;
+                        this.dc = recvDc;
+                        this.ondatachannel?.({ channel: recvDc });
+                    }
+                } else if (d.type === 'answer' && this.dc?.peer) {
+                    this.dc.readyState = 'open';
+                    this.dc.peer.readyState = 'open';
+                    queueMicrotask(() => {
+                        this.dc?.peer?.onopen?.(new Event('open'));
+                        this.dc?.onopen?.(new Event('open'));
+                    });
+                }
+            }
+            async addIceCandidate() {}
+            async getStats() {
+                return new Map([
+                    ['t', { id: 't', type: 'transport', selectedCandidatePairId: 'p' }],
+                    ['p', { id: 'p', type: 'candidate-pair', localCandidateId: 'l', remoteCandidateId: 'r' }],
+                    ['l', { id: 'l', type: 'local-candidate', candidateType: 'host' }],
+                    ['r', { id: 'r', type: 'remote-candidate', candidateType: 'host' }],
+                ]);
+            }
+            close() { this.closed = true; this.dc?.close(); }
+        };
+    };
+}

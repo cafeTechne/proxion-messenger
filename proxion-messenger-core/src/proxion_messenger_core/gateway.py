@@ -25,6 +25,7 @@ from ._gateway_rooms import RoomHandlerMixin, _MAX_DISAPPEAR_MS
 from ._gateway_http import HttpEndpointsMixin
 from ._gateway_dm import DmHandlerMixin
 from ._gateway_native_media import NativeMediaMixin
+from ._gateway_room_direct import RoomDirectMixin
 from ._gateway_native_edits import NativeEditGatewayMixin
 from ._gateway_native_refs import NativeReferenceGatewayMixin
 from ._gateway_native_chunks import NativeChunkGatewayMixin
@@ -126,7 +127,7 @@ def invite_issuer_did(invite: dict) -> str:
         return ""
 
 
-class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, NativeEditGatewayMixin, NativeChunkGatewayMixin, NativeMediaMixin, VoiceHandlerMixin, FileTransferMixin, MailboxMixin, PodSyncMixin, RoomHandlerMixin, DmHandlerMixin, AuthHandlerMixin, MiscHandlerMixin, PodBridgeMixin, OwnerMixin, HttpEndpointsMixin):
+class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGatewayMixin, NativeEditGatewayMixin, NativeChunkGatewayMixin, NativeMediaMixin, VoiceHandlerMixin, FileTransferMixin, MailboxMixin, PodSyncMixin, RoomHandlerMixin, DmHandlerMixin, AuthHandlerMixin, MiscHandlerMixin, PodBridgeMixin, OwnerMixin, HttpEndpointsMixin):
     def __init__(
         self,
         agent: AgentState,
@@ -1197,7 +1198,7 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
     # Call signaling has its own budget: one call sends a few dozen ICE
     # candidates, which used to eat the general 60/10s budget so the next call's
     # invite or hangup was refused, leaving a call that could not be ended.
-    _SIGNAL_RATE_COMMANDS = frozenset({"ice_candidate", "voice_invite", "voice_answer", "voice_hangup"})
+    _SIGNAL_RATE_COMMANDS = frozenset({"ice_candidate", "voice_invite", "voice_answer", "voice_hangup", "room_direct_control"})
     _SIGNAL_RATE_LIMIT = 150
 
     def _check_signal_rate_limit(self, websocket) -> bool:
@@ -1597,6 +1598,8 @@ class ProxionGateway(StreamSinkGatewayMixin, NativeReferenceGatewayMixin, Native
                 await self._handle_native_media_capability(websocket, data)
             elif cmd == "native_direct_control":
                 await self._handle_native_direct_control(websocket, data)
+            elif cmd == "room_direct_control":
+                await self._handle_room_direct_control(websocket, data)
             elif cmd == "native_media_begin":
                 await self._handle_native_media_begin(websocket, data)
             elif cmd == "native_media_part":

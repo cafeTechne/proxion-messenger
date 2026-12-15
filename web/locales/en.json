@@ -1439,7 +1439,6 @@
   "room.e2e": "Encrypt messages end to end",
   "room.e2eHint": "Only members can read messages. The server that hosts the room sees who is in it and when they write, not what they write.",
   "room.keyUnavailable": "This room is encrypted and this device has no key for it yet. The owner's device sends one when it is online.",
-  "room.e2eNoFiles": "Files and voice messages cannot be sent in this encrypted room yet.",
   "applock.screenTitle": "Proxion is locked",
   "applock.screenHint": "Unlock this device to decrypt your local messages, keys, and saved files.",
   "applock.deviceUnlock": "Unlock with device",

@@ -11,7 +11,7 @@ function fixture() {
     let session = 'one';
     const readers = [];
     const deps = {
-        activeView: { type: 'local_room', id: 'first' }, socket: { readyState: 1 },
+        activeView: { type: 'room', id: 'first' }, socket: { readyState: 1 },
         _isPodRoomView: () => false, _isSealedNativeRoom: () => false, _roomMedia: { send: vi.fn() },
         _isPodDmView: () => false, _dmMedia: { send: vi.fn() },
         _nativeMedia: { available: () => false },
@@ -25,6 +25,7 @@ function fixture() {
         _u8ToB64: () => 'QUJD', sendCmd: vi.fn(),
         attachmentBlockReason: () => null, confirmAttachment: vi.fn(async () => ({ ok: true })),
         crypto: { randomUUID: () => 'message-1' },
+        transport: { mode: 'gateway' }, _sendNativeRoomAttachment: vi.fn(async () => ({ ok: true })),
         FileReader: class { readAsDataURL() { readers.push(this); } },
     };
     const app = new Function(...Object.keys(deps), `${declaration('sendAttachmentFile')}\n${declaration('confirmAndSend')}\nreturn {
@@ -56,7 +57,7 @@ describe('attachment destination across asynchronous preparation', () => {
     });
     it.each(['view', 'mutated view', 'session', 'socket'])('cancels an inline file after a changed %s', async change => {
         const h = fixture(); await h.app.sendAttachmentFile(h.file);
-        if (change === 'view') h.app.setView({ type: 'local_room', id: 'second' });
+        if (change === 'view') h.app.setView({ type: 'room', id: 'second' });
         if (change === 'mutated view') h.deps.activeView.id = 'second';
         if (change === 'session') h.changeSession();
         if (change === 'socket') h.app.setSocket({ readyState: 1 });
@@ -68,7 +69,7 @@ describe('attachment destination across asynchronous preparation', () => {
         const h = fixture(); let confirm;
         h.deps.confirmAttachment.mockImplementation(() => new Promise(resolve => { confirm = resolve; }));
         const sending = h.app.confirmAndSend(h.file);
-        h.app.setView({ type: 'local_room', id: 'second' }); confirm({ ok: true }); await sending;
+        h.app.setView({ type: 'room', id: 'second' }); confirm({ ok: true }); await sending;
         expect(h.readers).toHaveLength(0); expect(h.deps.sendCmd).not.toHaveBeenCalled();
     });
     it('cancels when media measurement finishes in a different room', async () => {
@@ -76,8 +77,16 @@ describe('attachment destination across asynchronous preparation', () => {
         h.deps.measureMedia.mockImplementation(() => new Promise(resolve => { measured = resolve; }));
         const sending = h.app.sendAttachmentFile(h.file);
         await vi.waitFor(() => expect(measured).toBeTypeOf('function'));
-        h.app.setView({ type: 'local_room', id: 'second' }); measured(null); await sending;
+        h.app.setView({ type: 'room', id: 'second' }); measured(null); await sending;
         expect(h.readers).toHaveLength(0); expect(h.deps.sendCmd).not.toHaveBeenCalled();
+    });
+    it('offers a native room file device to device and never sends its bytes to the gateway', async () => {
+        const h = fixture();
+        h.app.setView({ type: 'local_room', id: 'native' });
+        await h.app.sendAttachmentFile(h.file);
+        expect(h.deps._sendNativeRoomAttachment).toHaveBeenCalledWith(h.file, expect.objectContaining({ name: 'photo.png', mime: 'image/png' }),
+            expect.objectContaining({ view: expect.objectContaining({ id: 'native' }) }));
+        expect(h.deps.sendCmd).not.toHaveBeenCalled(); expect(h.readers).toHaveLength(0);
     });
     it('does not send encrypted bytes after the account changes during sealing', async () => {
         const h = fixture(); let sealed;

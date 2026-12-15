@@ -1440,7 +1440,6 @@
   "room.e2e": "Chiffrer les messages de bout en bout",
   "room.e2eHint": "Seuls les membres peuvent lire les messages. Le serveur qui héberge le salon voit qui s'y trouve et quand ils écrivent, pas ce qu'ils écrivent.",
   "room.keyUnavailable": "Ce salon est chiffré et cet appareil n'a pas encore sa clé. L'appareil du propriétaire l'envoie dès qu'il est en ligne.",
-  "room.e2eNoFiles": "Les fichiers et les messages vocaux ne peuvent pas encore être envoyés dans ce salon chiffré.",
   "applock.screenTitle": "Proxion est verrouillé",
   "applock.screenHint": "Déverrouillez cet appareil pour déchiffrer vos messages locaux, clés et fichiers enregistrés.",
   "applock.deviceUnlock": "Déverrouiller avec l'appareil",

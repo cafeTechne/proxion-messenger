@@ -120,7 +120,7 @@ async function main() {
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
     const assets = {};
-    for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'pq.bundle.js', 'clientid.jsonld']) {
+    for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'native-room-direct-io.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'pq.bundle.js', 'clientid.jsonld']) {
         if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
     }
     const features = { browserDmAttachments: { policyVersion: BROWSER_DM_FILE_POLICY_VERSION, mode: fileMode } };

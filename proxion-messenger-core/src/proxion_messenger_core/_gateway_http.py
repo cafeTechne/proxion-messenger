@@ -1009,6 +1009,8 @@ class HttpEndpointsMixin:
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_chunks_v", "native_direct_v"}
         if data.get("content_type") == "native_direct_control":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_direct_v", "message_id", "to_device_id", "from_device_id", "frame"}
+        if data.get("content_type") == "room_direct_control":
+            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"to_device_id", "from_device_id", "control", "proof"}
         if data.get("content_type") == "native_ref":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_ref_v", "native_action_v", "file_id", "author", "parent_header_digest", "operation", "expected_pub", "request_id", "payload", "to_device_id"}
         if data.get("content_type") == "native_edit":
@@ -1044,7 +1046,7 @@ class HttpEndpointsMixin:
             "voice_signal", "contact_removed", "native_inline", "native_media_query", "native_media_chunks", "native_edit", "native_ref", "native_direct_control")
         _MEMBER_SIGNED_TYPES = (
             "room_message", "room_reaction", "room_edit", "room_delete", "room_moderation",
-            "room_emoji", "room_update",
+            "room_emoji", "room_update", "room_direct_control",
             "file_offer", "file_accept", "file_reject", "file_chunk", "file_complete",
             "file_received",
             "voice_channel_join", "voice_channel_leave",
@@ -1216,6 +1218,8 @@ class HttpEndpointsMixin:
             return await self._handle_native_chunks_relay(data)
         if data.get("content_type") == "native_direct_control":
             return await self._handle_native_direct_relay(data)
+        if data.get("content_type") == "room_direct_control":
+            return await self._handle_room_direct_relay(data)
 
         # ── Chunked file transfer relay (cross-gateway) ──
         if data.get("content_type") in (

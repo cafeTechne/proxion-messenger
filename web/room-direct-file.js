@@ -147,6 +147,13 @@ export function parseRoomDirectOffer(text, { now = Date.now() } = {}) {
  * DID binding for both sender and downloader, active membership, non-closed room,
  * non-revoked offer, and late-join history policy compliance.
  */
+/** Live signer devices of a member: one device DID, or a Set when the account has several. */
+export function liveSignerDevices(liveSigners, webId) {
+    const found = typeof liveSigners === 'function' ? liveSigners(webId) : liveSigners?.get?.(webId);
+    return found instanceof Set ? [...found] : typeof found === 'string' ? [found] : [];
+}
+const liveSignerOf = (liveSigners, webId, deviceId) => liveSignerDevices(liveSigners, webId).includes(deviceId);
+
 export function authorizeRoomDirectTransfer({
     room, offer, downloader, liveSigners, isBlocked = () => false, revoked = false, now = Date.now(),
 }) {
@@ -164,8 +171,7 @@ export function authorizeRoomDirectTransfer({
     if (!activeMembers.has(sender.webId) || !activeMembers.has(target.webId)) {
         return { allowed: false, reason: 'not_member' };
     }
-    const resolveSigner = webId => typeof liveSigners === 'function' ? liveSigners(webId) : liveSigners?.get?.(webId);
-    if (resolveSigner(sender.webId) !== sender.deviceId || resolveSigner(target.webId) !== target.deviceId) {
+    if (!liveSignerOf(liveSigners, sender.webId, sender.deviceId) || !liveSignerOf(liveSigners, target.webId, target.deviceId)) {
         return { allowed: false, reason: 'not_member' };
     }
     if (room.historyPolicy === 'from-join') {

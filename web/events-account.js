@@ -3,7 +3,7 @@ export function createAccountEvents(main) {
     return function handle(event) {
         const {
             _dmOutbox, _gatewayReceives, _nativeEdits, _nativeMedia, _nativeRefs, _pendingSendsUi,
-            _publishDeviceXwing, _respondToAuthChallenge, _syncNativeDirect, _updateSettingsPodDot, accountSync,
+            _publishDeviceXwing, _respondToAuthChallenge, _syncNativeDirect, _syncNativeRoomDirect, _updateSettingsPodDot, accountSync,
             accountTransfer, blocks, clearButtonBusy, escHtml, flushPending, formatTimestamp, gatewayUrl,
             getLocale, inlineNotice, invite, obGoto, obReopenStep, onPodLoggedIn, ownerClaim, push,
             restorePersisted, scheduledComposer, sendStatus, setButtonBusy, setGatewayStun, setPodBanner,
@@ -29,6 +29,7 @@ export function createAccountEvents(main) {
                 main._pqDmFields = event.pq_dm_fields === 1;
                 main._nativeDirectAccount = event.native_direct_v === 1 && typeof event.native_direct_account === 'string' ? event.native_direct_account : null;
                 _syncNativeDirect();
+                _syncNativeRoomDirect(event.room_direct_v === 1 ? 1 : 0);
                 // The gateway's own STUN responder, if it runs one (calls and direct files).
                 fetch(gatewayUrl('/turn-credentials')).then(r => r.json()).then(body => setGatewayStun(body?.stun_urls)).catch(() => {});
                 _nativeMedia.start(event.native_media_v, event.native_chunks_v, event.native_decline_v);

@@ -1440,7 +1440,6 @@
   "room.e2e": "Cifrar los mensajes de extremo a extremo",
   "room.e2eHint": "Solo los miembros pueden leer los mensajes. El servidor que aloja la sala ve quién está en ella y cuándo escribe, no lo que escribe.",
   "room.keyUnavailable": "Esta sala está cifrada y este dispositivo aún no tiene su clave. El dispositivo del propietario la envía cuando está conectado.",
-  "room.e2eNoFiles": "Todavía no se pueden enviar archivos ni mensajes de voz en esta sala cifrada.",
   "applock.screenTitle": "Proxion está bloqueado",
   "applock.screenHint": "Desbloquea este dispositivo para descifrar tus mensajes locales, claves y archivos guardados.",
   "applock.deviceUnlock": "Desbloquear con el dispositivo",

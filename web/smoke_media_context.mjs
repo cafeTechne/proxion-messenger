@@ -20,7 +20,7 @@ async function open(id) {
 }
 async function create(name) {
     await click('#create-room-btn'); await page.type('#room-name-input', name);
-    await page.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; }); // files go to plain rooms only
+    await page.evaluate(() => { document.getElementById('room-e2e-toggle').checked = false; });
     await click('#room-create-submit');
     await wait(() => document.getElementById('room-invite-result')?.style.display !== 'none');
     await click('#room-create-done-btn');
@@ -59,12 +59,13 @@ try {
     const first = await create('media-first'), second = await create('media-second');
     await open(first);
     step = 'delayed-file';
+    // Room files go device to device; hold the offer's roster read open.
+    await wait(() => !!window.proxionNativeRoomDirect);
     await page.evaluate(() => {
-        const original = FileReader.prototype.readAsDataURL;
-        FileReader.prototype.readAsDataURL = function(blob) {
-            if (blob.name === 'delayed.txt') window.resumeMediaRead = () => original.call(this, blob);
-            else original.call(this, blob);
-        };
+        const io = window.proxionNativeRoomDirect.io, original = io.prepareOffer;
+        io.prepareOffer = roomId => new Promise(resolve => {
+            window.resumeMediaRead = () => { io.prepareOffer = original; resolve(original(roomId)); };
+        });
     });
     await file('delayed.txt'); await wait(() => typeof window.resumeMediaRead === 'function');
     await open(second); await page.evaluate(() => window.resumeMediaRead()); await sleep(500);
@@ -73,7 +74,8 @@ try {
     if (await page.evaluate(() => [...document.querySelectorAll('#message-feed .attachment')].some(el => el.textContent.includes('delayed.txt')))) throw Error('Cancelled attachment was sent');
     ok('a delayed file read is cancelled when its original conversation changes');
     step = 'normal-file'; await file('confirmed.txt');
-    await wait(() => !!document.querySelector('#message-feed .attachment a[download="confirmed.txt"]'));
+    await wait(() => document.querySelector('#message-feed a[download="confirmed.txt"]')?.getAttribute('href')
+        === 'data:application/octet-stream;base64,YXR0YWNobWVudCB0ZXN0');
     ok('a confirmed attachment sends to the selected room');
     step = 'changed-recording';
     await page.evaluate(() => document.getElementById('voice-record-btn').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
@@ -117,8 +119,7 @@ try {
     step = 'reload'; await page.reload({ waitUntil: 'load' });
     await wait(() => document.querySelector('.dot')?.classList.contains('online')); await open(first);
     await wait(() => document.querySelector('#message-feed .audio-message audio')?.readyState >= 1
-        && document.querySelector('#message-feed .attachment a[download="confirmed.txt"]')?.href
-            === 'data:application/octet-stream;base64,YXR0YWNobWVudCB0ZXN0');
+        && [...document.querySelectorAll('#message-feed .message')].some(el => el.textContent.includes('confirmed.txt')));
     ok('file and voice history survive reload');
     if (errors.length) throw Error('Uncaught page errors: ' + errors.join('; '));
     console.log('\nSMOKE PASSED');

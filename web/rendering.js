@@ -785,7 +785,9 @@ export function createRendering({
             (selfPubHex && msg.from_pub_hex === selfPubHex);
 
         const asset = isPodRoom(activeView) ? parseRoomAttachment(msg.content) : null;
-        const roomOffer = isPodRoom(activeView) && !asset ? parseRoomDirectOffer(msg.content) : null;
+        // A native gateway room: the gateway names the sender, as for every message there.
+        const nativeRoom = activeView?.type === 'local_room' && !isPodRoom(activeView);
+        const roomOffer = (isPodRoom(activeView) || nativeRoom) && !asset ? parseRoomDirectOffer(msg.content) : null;
         const dmAsset = ['local_dm', 'dm'].includes(activeView?.type)
             && isDmPeerWebId(activeView.peerWebid || activeView.peerDid || activeView.id) ? parseDmAttachment(msg.content) : null;
         const parsedAsset = asset || dmAsset;
@@ -824,7 +826,7 @@ export function createRendering({
                 const offerIdEsc = escHtml(roomOffer.transferId);
                 const sizeLabel = formatFileSize(roomOffer.file.size);
                 const btnHtml = !isOwn
-                    ? ` <button type="button" class="btn btn--sm" data-room-direct-offer="${offerIdEsc}" data-msg-id="${msgIdEsc}"${msg.sender_verified ? '' : ' disabled'}>${escHtml(t(msg.file.unavailable ? 'btn.retry' : 'directFiles.download'))}</button>`
+                    ? ` <button type="button" class="btn btn--sm" data-room-direct-offer="${offerIdEsc}" data-msg-id="${msgIdEsc}"${msg.sender_verified || nativeRoom ? '' : ' disabled'}>${escHtml(t(msg.file.unavailable ? 'btn.retry' : 'directFiles.download'))}</button>`
                     : '';
                 fileHtml = `<div class="attachment" data-room-direct-card="${offerIdEsc}"><span class="attachment-name">${escHtml(roomOffer.file.name)}</span> <span class="text-secondary">${escHtml(sizeLabel)}</span>${btnHtml}</div>`;
             } else {

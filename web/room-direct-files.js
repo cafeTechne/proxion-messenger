@@ -22,7 +22,7 @@ import { wrapPqChannel, pqProtocol, PQ_PROTOCOL_SUFFIX } from './pq-channel.js';
 import { resolveStreamFileName, removeStreamFile } from './opfs-stream-sink.js';
 import {
     roomDirectFileControl, encodeRoomDirectFileControl, decodeRoomDirectFileControl,
-    authorizeRoomDirectTransfer, createRoomFanoutScheduler, padOfferSize, offerDigestCommitment,
+    authorizeRoomDirectTransfer, createRoomFanoutScheduler, padOfferSize, offerDigestCommitment, liveSignerDevices,
 } from './room-direct-file.js';
 
 const CHANNEL_PROTOCOL_INLINE = 'proxion-room-file-v1';
@@ -1036,11 +1036,12 @@ export function createRoomDirectFiles({
         sourceQueries.set(transferId, { until: now() + QUERY_INTERVAL, answered: false });
         let asked = 0;
         for (const webId of members) {
-            const deviceId = getLiveSigners?.(webId);
-            const to = directFilePrincipal({ webId, deviceId });
-            if (!to) continue;
-            const query = makeControl('room-source-query', { roomId: held.offer.roomId, transferId, offerEventId: held.offer.eventId, to });
-            try { await sendPeerControl(to, encodeRoomDirectFileControl(query, { now: now() })); asked++; } catch { /* Unreachable member. */ }
+            for (const deviceId of liveSignerDevices(getLiveSigners, webId)) {
+                const to = directFilePrincipal({ webId, deviceId });
+                if (!to) continue;
+                const query = makeControl('room-source-query', { roomId: held.offer.roomId, transferId, offerEventId: held.offer.eventId, to });
+                try { await sendPeerControl(to, encodeRoomDirectFileControl(query, { now: now() })); asked++; } catch { /* Unreachable member. */ }
+            }
         }
         notify();
         return { ok: true, asked };

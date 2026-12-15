@@ -75,11 +75,13 @@ import { createCrossModeDirectFiles } from './crossmode-direct-file.js';
 import { createNativeDirectLink, createNativeDirectFiles } from './native-direct-files.js';
 import { createRoutedDirectFiles } from './routed-direct-files.js';
 import { createCrossRoomDirectFiles } from './crossroom-direct-file.js';
+import { createNativeRoomDirectFileIo } from './native-room-direct-io.js';
+import { createRoomDirectFiles } from './room-direct-files.js';
 import { createRoomDirectFilePanel } from './room-direct-file-panel.js';
-import { parseRoomDirectOffer } from './room-direct-file.js';
+import { parseRoomDirectOffer, ROOM_DIRECT_FILE_PREFIX } from './room-direct-file.js';
 import { createGatewayStreamBridge } from './gateway-stream-bridge.js';
 import { browserDmFileMode, browserRoomFileMode } from './browser-dm-file-policy.mjs';
-import { DIRECT_STREAM_MAX_BYTES, streamStoragePersistedNow } from './direct-file-stream.js';
+import { DIRECT_STREAM_MAX_BYTES, streamStoragePersistedNow, createDiskStreamSink } from './direct-file-stream.js';
 import { createDirectFilePanel, directFileReasonKey } from './direct-file-panel.js';
 import { createBrowserRoomDirectRuntime } from './room-direct-file-runtime.js';
 import { createGatewayDmReceiver, isGatewayDmReceive } from './gateway-dm-receive.js';
@@ -1809,6 +1811,152 @@ import { setupCallSettings } from './setup-call-settings.js';
             window.proxionNativeDirectFiles = _nativeDirect;   // for smokes
             _desktopFilesChanged();
         }
+        // Native gateway rooms: an offer is a room message with the file's metadata,
+        // signaling goes device to device as room_direct_control, and the bytes go
+        // over WebRTC (native-room-direct-io.js). The gateway never holds the file.
+        let _nativeRoomDirect = null, _nativeRoomDirectGen = 0, _roomControlSeq = 0;
+        const _roomMembersWaiters = new Map(), _roomControlWaiters = new Map();
+        // Small files this device offered, shown in its own offer message once that arrives.
+        const _ownRoomFiles = new Map();
+        async function _showOwnRoomFile(transferId) {
+            const own = _ownRoomFiles.get(transferId);
+            if (!own) return;
+            await _commitDesktopRoomInline(own);
+            if (Object.values(messageMap).some(m => m?.file?._roomDirectId === transferId && typeof m.file.data_b64 === 'string')) _ownRoomFiles.delete(transferId);
+        }
+        function _readRoomMembers(roomId) {
+            if (!socket || socket.readyState !== WebSocket.OPEN) return Promise.resolve(null);
+            return new Promise(resolve => {
+                const timer = setTimeout(() => done(null), 8000);
+                function done(members) {
+                    clearTimeout(timer);
+                    const waiting = (_roomMembersWaiters.get(roomId) || []).filter(fn => fn !== done);
+                    if (waiting.length) _roomMembersWaiters.set(roomId, waiting); else _roomMembersWaiters.delete(roomId);
+                    resolve(members);
+                }
+                _roomMembersWaiters.set(roomId, [...(_roomMembersWaiters.get(roomId) || []), done]);
+                socket.send(JSON.stringify({ cmd: 'get_room_members', room_id: roomId }));
+            });
+        }
+        function _sendRoomControl(frame) {
+            if (!socket || socket.readyState !== WebSocket.OPEN) return Promise.resolve(false);
+            const requestId = 'rdc-' + Date.now().toString(36) + '-' + (++_roomControlSeq);
+            return new Promise(resolve => {
+                const timer = setTimeout(() => done(false), 15000);
+                function done(delivered) { clearTimeout(timer); _roomControlWaiters.delete(requestId); resolve(delivered); }
+                _roomControlWaiters.set(requestId, done);
+                socket.send(JSON.stringify({ ...frame, request_id: requestId }));
+            });
+        }
+        // Returns true when the event is only for this feature.
+        function _handleNativeRoomDirectEvent(event) {
+            if (event.type === 'room_direct_control_result') { _roomControlWaiters.get(event.request_id)?.(event.delivered === true); return true; }
+            if (event.type === 'room_direct_control') {
+                _nativeRoomDirect?.io.receiveControl(event).then(() => _nativeRoomDirect?.panel.refresh()).catch(() => {});
+                return true;
+            }
+            if (event.type === 'room_members' && typeof event.room_id === 'string' && _roomMembersWaiters.has(event.room_id)) {
+                const members = Array.isArray(event.members) ? event.members.map(m => m?.webid).filter(w => typeof w === 'string' && w) : null;
+                for (const done of [..._roomMembersWaiters.get(event.room_id)]) done(members);
+            }
+            return false;
+        }
+        function _ingestNativeRoomOffers(roomId, messages) {
+            const rd = _nativeRoomDirect;
+            if (!rd || typeof roomId !== 'string' || crossRooms?.isPodRoom(roomId)) return;
+            const offers = (messages || []).filter(m => !m?.deleted && typeof m?.content === 'string' && m.content.startsWith(ROOM_DIRECT_FILE_PREFIX));
+            if (!offers.length) return;
+            (async () => {
+                for (const m of offers) {
+                    const own = parseRoomDirectOffer(m.content, { now: Date.now() });
+                    if (own && _ownRoomFiles.has(own.transferId)) { await _showOwnRoomFile(own.transferId); continue; }
+                    await rd.io.ingestRoomMessage(roomId, m).catch(() => false);
+                }
+                rd.panel.refresh();
+            })();
+        }
+        function _stopNativeRoomDirect() {
+            if (!_nativeRoomDirect) return;
+            const old = _nativeRoomDirect;
+            _nativeRoomDirect = null;
+            try { old.controller.stop(); old.io.reset(); old.bridge.reset?.('stopped'); } catch { /* Already stopped. */ }
+            old.panel.destroy();
+        }
+        function _syncNativeRoomDirect(roomDirectV = _nativeRoomDirect ? 1 : 0) {
+            if (transport.mode === 'web') return;
+            if (roomDirectV !== 1 || !_identityPrivKey || !clientDid || typeof RTCPeerConnection !== 'function') { _stopNativeRoomDirect(); return; }
+            if (_nativeRoomDirect) return;
+            const generation = ++_nativeRoomDirectGen;
+            const bridge = createGatewayStreamBridge({
+                send: m => { if (!socket || socket.readyState !== WebSocket.OPEN) return false; socket.send(JSON.stringify(m)); return true; },
+                isAvailable: () => !!socket && socket.readyState === WebSocket.OPEN,
+            });
+            const ice = _fileTransferIce();
+            const io = createNativeRoomDirectFileIo({
+                getSession: () => ({ ready: !!socket && socket.readyState === WebSocket.OPEN && !!(selfWebId || clientDid),
+                    id: 'native-room:' + generation, webId: selfWebId || clientDid }),
+                getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
+                readMembers: _readRoomMembers,
+                publishOffer: async (roomId, content) => {
+                    const messageId = crypto.randomUUID();
+                    let body = content;
+                    if (_nativeRoomE2e.encrypted(roomId)) {
+                        try { body = await _nativeRoomE2e.seal(roomId, messageId, content); } catch { return false; }
+                    }
+                    if (!socket || socket.readyState !== WebSocket.OPEN) return false;
+                    socket.send(JSON.stringify({ cmd: 'send_room', room_id: roomId, content: body, message_id: messageId }));
+                    return true;
+                },
+                sendControl: _sendRoomControl,
+                isBlocked: w => blocks.isBlocked(w),
+            });
+            const controller = createRoomDirectFiles({
+                getSelf: io.getSelf, getRoom: io.getRoom, getLiveSigners: io.getLiveSigners, isBlocked: io.isBlocked,
+                publishRoomOffer: io.publishRoomOffer, sendPeerControl: io.sendPeerControl,
+                commitInlineFile: _commitDesktopRoomInline,
+                // Large files land in the desktop's downloads through the gateway's stream sink.
+                openStreamSink: async ({ offer }) => createDiskStreamSink({ expectedSize: offer.file.size,
+                    customSink: await bridge.openSink({ transferId: offer.transferId, fileName: offer.file.name, expectedSize: offer.file.size }) }),
+                onChange: () => _nativeRoomDirect?.panel.refresh(),
+                rtcConfiguration: ice.rtcConfiguration, allowRelay: ice.allowRelay,
+            });
+            io.bindController(controller);
+            const panel = createRoomDirectFilePanel({ service: controller, elementId: 'native-room-direct-file-transfers',
+                getRoomId: () => (activeView?.type === 'local_room' && !crossRooms?.isPodRoom(activeView.id) ? activeView.id : null),
+                onDownload: offer => _downloadNativeRoomOffer(offer),
+                onError: _directFileError,
+                confirmRemove: item => new Promise(resolve => showConfirm(t('directFiles.releaseOnlyCopy', { name: item.offer.file.name }), () => resolve(true), () => resolve(false))),
+            });
+            _nativeRoomDirect = { io, controller, bridge, panel };
+            window.proxionNativeRoomDirect = _nativeRoomDirect;   // for smokes
+            if (activeView?.type === 'local_room') _ingestNativeRoomOffers(activeView.id, allMessages);
+        }
+        async function _downloadNativeRoomOffer(offer) {
+            const rd = _nativeRoomDirect;
+            if (!rd) { _directFileError('desktop_not_ready'); return { ok: false, reason: 'desktop_not_ready' }; }
+            const prep = await rd.io.prepareDownload(offer);
+            if (!prep.ok) { _directFileError(prep.reason); return prep; }
+            const res = await rd.controller.requestDownload(offer);
+            if (!res.ok) _directFileError(res.reason);
+            return res;
+        }
+        async function _sendNativeRoomAttachment(blob, metadata, target) {
+            const rd = _nativeRoomDirect;
+            if (!rd) { _directFileError('desktop_not_ready'); return { ok: false, reason: 'desktop_not_ready' }; }
+            blob = await _preparePhoto(blob);
+            if (!target.current()) return { ok: false, reason: 'context_changed' };
+            const prep = await rd.io.prepareOffer(target.view.id);
+            if (!target.current()) return { ok: false, reason: 'context_changed' };
+            if (!prep.ok) { _directFileError(prep.reason); return prep; }
+            const result = await rd.controller.offerFile(target.view.id, blob, metadata);
+            if (!result.ok) { _directFileError(result.reason); return result; }
+            if (result.offer?.mode === 'inline') {
+                if (_ownRoomFiles.size >= 32) _ownRoomFiles.delete(_ownRoomFiles.keys().next().value);
+                _ownRoomFiles.set(result.transferId, { offer: result.offer, blob });
+                await _showOwnRoomFile(result.transferId);
+            }
+            return result;
+        }
         // Desktop files go device to device by default (no copy on a gateway or pod);
         // only an explicit opt-out ('0') uses pod delivery.
         const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') !== '0'; } catch { return true; } };
@@ -3498,6 +3646,11 @@ import { setupCallSettings } from './setup-call-settings.js';
                 event = await _nativeRoomE2e.inbound(event);
                 if (!event) return;
             }
+            if (!fromPod && transport.mode !== 'web') {
+                if (_nativeRoomDirect?.bridge.handleEvent(event) || _handleNativeRoomDirectEvent(event)) return;
+                if (event.type === 'message' && ['room', 'local_room', 'relay'].includes(event.source)) _ingestNativeRoomOffers(event.thread_id || event.room_id, [event]);
+                else if (event.type === 'local_history') _ingestNativeRoomOffers(event.thread_id, event.messages);
+            }
             // Cache peer's X25519 pub key from a gateway-delivered DM event only.
             if (!fromPod && event.x25519_pub && event.from_webid) {
                 cachePeerPub(event.from_webid, event.x25519_pub);
@@ -3881,6 +4034,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 get _publishDeviceXwing() { return _publishDeviceXwing; },
                 get _respondToAuthChallenge() { return _respondToAuthChallenge; },
                 get _syncNativeDirect() { return _syncNativeDirect; },
+                get _syncNativeRoomDirect() { return _syncNativeRoomDirect; },
                 get _updateSettingsPodDot() { return _updateSettingsPodDot; },
                 get accountSync() { return accountSync; },
                 get accountTransfer() { return accountTransfer; },
@@ -6440,6 +6594,18 @@ import { setupCallSettings } from './setup-call-settings.js';
 
         document.getElementById('message-feed').addEventListener('click', async event => {
             if (await _browserRoomDirect?.handleFeedClick(event)) return;
+            const offerButton = event.target.closest('[data-room-direct-offer]');
+            if (offerButton && _nativeRoomDirect && activeView?.type === 'local_room' && !crossRooms?.isPodRoom(activeView.id)) {
+                const roomId = activeView.id, message = messageMap[offerButton.dataset.msgId];
+                const offer = message && !message.deleted ? parseRoomDirectOffer(message.content, { now: Date.now() }) : null;
+                if (offerButton.disabled || !offer || offer.roomId !== roomId) return;
+                offerButton.disabled = true;
+                try {
+                    await _nativeRoomDirect?.io.ingestRoomMessage(roomId, message);
+                    await _downloadNativeRoomOffer(offer);
+                } finally { offerButton.disabled = false; }
+                return;
+            }
             const button = event.target.closest('[data-room-asset]');
             if (button && !button.disabled) {
                 const ctx = _roomMediaContext(), id = button.dataset.roomAsset, message = messageMap[id];
@@ -6497,7 +6663,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
             }
-            if (typeof _nativeDirectTarget === 'function' && _nativeDirectTarget(view)) {
+            if (typeof _nativeDirectTarget === 'function' && _nativeDirectTarget(view) || view.type === 'local_room' && transport.mode !== 'web') {
                 if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
@@ -6533,7 +6699,8 @@ import { setupCallSettings } from './setup-call-settings.js';
             if (!current()) return;
             const view = target.view;
             const roomDirectCapable = _isPodRoomView(view) && typeof transport !== 'undefined' && transport.mode === 'web'
-                && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode !== 'legacy';
+                && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode !== 'legacy'
+                || view.type === 'local_room' && transport.mode !== 'web';
             if (!roomDirectCapable && needsDownscale(file, view.type)) {
                 try {
                     file = await downscaleImage(file);
@@ -6557,7 +6724,11 @@ import { setupCallSettings } from './setup-call-settings.js';
                 await _sendNativeDirectAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
-            if (view.type === 'local_room' && _isSealedNativeRoom(view.id)) { showToast(t('room.e2eNoFiles'), 'error'); return; }
+            // Native rooms: device to device, with only the offer in the room.
+            if (view.type === 'local_room' && transport.mode !== 'web') {
+                await _sendNativeRoomAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
+                return;
+            }
             const sealFile = secondary.mustSeal(view);
             const inlineMax = inlineFileLimit(view.type, sealFile ? FILE_TAG_BYTES : 0);
             if (file.size > 25 * 1024 * 1024 - (sealFile ? FILE_TAG_BYTES : 0)) { showToast(t('file.tooLarge')); return; }
@@ -6671,8 +6842,9 @@ import { setupCallSettings } from './setup-call-settings.js';
             if (!target) return;
             // Downscale first, so the confirm shows the file that will be sent
             // and a photo that cannot be made to fit is refused before it.
-            const roomDirectCapable = activeView && _isPodRoomView(activeView) && typeof transport !== 'undefined' && transport.mode === 'web'
-                && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode !== 'legacy';
+            const roomDirectCapable = activeView && (_isPodRoomView(activeView) && typeof transport !== 'undefined' && transport.mode === 'web'
+                && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode !== 'legacy'
+                || activeView.type === 'local_room' && transport.mode !== 'web');
             if (activeView && !roomDirectCapable && needsDownscale(file, activeView.type)) {
                 try {
                     file = await downscaleImage(file);

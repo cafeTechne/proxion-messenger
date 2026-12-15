@@ -106,7 +106,7 @@ export function createRateRetry({ send, payloadFor, schedule = setTimeout, maxAt
 // lists in step with the gateway's). Everything else is paced.
 export const UNPACED_CMDS = new Set([
     'ping', 'pong', 'file_chunk', 'native_media_part', 'native_media_fetch',
-    'ice_candidate', 'voice_invite', 'voice_answer', 'voice_hangup',
+    'ice_candidate', 'voice_invite', 'voice_answer', 'voice_hangup', 'room_direct_control',
     // command_validation.SNAPSHOT_READ_COMMANDS
     'get_rooms', 'get_dms', 'get_local_history', 'get_room_members', 'get_message',
     'get_pins', 'get_message_readers', 'get_room_bans',
