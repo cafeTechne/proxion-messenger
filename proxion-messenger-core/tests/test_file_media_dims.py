@@ -68,69 +68,6 @@ def test_sanitize_file_dims_keeps_other_fields():
 
 
 @pytest.fixture
-def gateway():
-    return ProxionGateway(
-        agent=AgentState.generate(), dm_clients=[], room_memberships=[],
-        config=GatewayConfig(port=9975), read_state=ReadState(),
-    )
-
-
-def _member(gw, webid="did:key:dims-user"):
-    ws = MagicMock()
-    ws.send = AsyncMock()
-    gw.clients.add(ws)
-    gw._client_webids[ws] = webid
-    gw._local_rooms["room-dims"] = {
-        "name": "Dims", "code": "x" * 64, "members": {ws}, "invite_url": "",
-        "history_mode": "none", "messages": [], "creator_webid": webid,
-    }
-    return ws
-
-
-def _echoed_file(ws):
-    files = [json.loads(c[0][0]).get("file") for c in ws.send.call_args_list]
-    files = [f for f in files if f]
-    assert files
-    return files[-1]
-
-
-_JPEG = base64.b64encode(b"\xff\xd8\xff\xe0" + b"\x00" * 100).decode()
-
-
-@pytest.mark.asyncio
-async def test_send_file_echoes_valid_dims(gateway):
-    ws = _member(gateway)
-    await gateway._handle_send_file(ws, {
-        "room_id": "room-dims", "filename": "p.jpg", "mime_type": "image/jpeg",
-        "data_b64": _JPEG, "width": 800, "height": 600,
-    })
-    f = _echoed_file(ws)
-    assert f["width"] == 800 and f["height"] == 600
-
-
-@pytest.mark.asyncio
-async def test_send_file_without_dims_unchanged(gateway):
-    ws = _member(gateway)
-    await gateway._handle_send_file(ws, {
-        "room_id": "room-dims", "filename": "p.jpg", "mime_type": "image/jpeg",
-        "data_b64": _JPEG,
-    })
-    f = _echoed_file(ws)
-    assert "width" not in f and "height" not in f
-
-
-@pytest.mark.asyncio
-async def test_send_file_drops_bogus_dims(gateway):
-    ws = _member(gateway)
-    await gateway._handle_send_file(ws, {
-        "room_id": "room-dims", "filename": "p.jpg", "mime_type": "image/jpeg",
-        "data_b64": _JPEG, "width": "<script>", "height": 10 ** 9,
-    })
-    f = _echoed_file(ws)
-    assert "width" not in f and "height" not in f
-
-
-@pytest.fixture
 def relay_gateway(tmp_path):
     agent = MagicMock(spec=AgentState)
     agent.identity_pub_bytes = b"\x01" * 32

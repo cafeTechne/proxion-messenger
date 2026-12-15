@@ -56,17 +56,6 @@ export function setupCallSettings(main) {
         const photoToggle = document.getElementById('settings-photo-metadata-toggle');
         if (photoToggle) photoToggle.checked = main._photoMetadataStripping();
     }
-    {
-        const row = document.getElementById('settings-desktop-direct-row'), toggle = document.getElementById('settings-desktop-direct-toggle');
-        if (row) row.hidden = main.transport.mode === 'web';
-        if (toggle) toggle.checked = main._desktopDirectEnabled();
-    }
-    attachListener('#settings-desktop-direct-toggle', 'change', (e) => {
-        try { if (e.target.checked) localStorage.removeItem('proxion_desktop_direct_files'); else localStorage.setItem('proxion_desktop_direct_files', '0'); } catch { /* Session only. */ }
-        _syncDesktopDirect();
-        // Peers read file capabilities from the signer document: publish the change.
-        main.crossMode?.republishIdentity?.().catch(() => {});
-    });
     attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
         try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
     });

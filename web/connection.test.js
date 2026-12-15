@@ -73,7 +73,8 @@ describe('connect', () => {
     ws.readyState = FakeWS.OPEN;
     await ws.onopen();
     const register = ws.sent.find(m => m.cmd === 'register');
-    expect(register).toMatchObject({ did: 'did:key:zSelf', x25519_pub: 'MYX25519PUB', native_media_v: 1, native_chunks_v: 1 });
+    expect(register).toMatchObject({ did: 'did:key:zSelf', x25519_pub: 'MYX25519PUB', native_media_v: 1 });
+    expect(register.native_chunks_v).toBeUndefined();
     // Queued command must NOT be sent yet — it would hit the gateway before we're
     // registered and be dropped as "Not registered".
     expect(ws.sent.find(m => m.cmd === 'queued_thing')).toBeFalsy();
@@ -94,7 +95,9 @@ describe('connect', () => {
     if (mode === 'history disabled') store.dmHistoryEnabled = 'false';
     else store.proxion_delegation_cert = JSON.stringify({ account_did: 'did:key:account' });
     const c = make(); c.connect(); const ws = made[0]; ws.readyState = FakeWS.OPEN; await ws.onopen();
-    expect(ws.sent.find(frame => frame.cmd === 'register').native_media_v).toBeUndefined();
+    const frame = ws.sent.find(f => f.cmd === 'register');
+    expect(frame.native_media_v).toBeUndefined();
+    expect(frame.native_chunks_v).toBeUndefined();
   });
   it('ignores messages from a superseded socket', () => {
     const handleEventAsync = vi.fn();
@@ -561,14 +564,13 @@ describe('catchUpUnread (badges do not double on reconnect)', () => {
   });
 });
 
-it('native ciphertext parts and bounded fetches bypass only the general command pacer', () => {
+it('signal commands bypass only the general command pacer', () => {
     const out = [], pacer = createSendPacer({ send: wire => out.push(JSON.parse(wire)), limit: 1,
         schedule: () => 1, cancel: () => {} });
-    pacer.push(JSON.stringify({ cmd: 'native_media_begin', message_id: 'file' }));
-    pacer.push(JSON.stringify({ cmd: 'native_media_part', message_id: 'file', seq: 0, data_b64: 'ciphertext' }));
-    pacer.push(JSON.stringify({ cmd: 'native_media_fetch', message_id: 'file', sequences: [0] }));
+    pacer.push(JSON.stringify({ cmd: 'room_direct_control', room_id: 'r' }));
+    pacer.push(JSON.stringify({ cmd: 'send_dm', content: 'first' }));
     pacer.push(JSON.stringify({ cmd: 'native_media_recover', message_ids: ['file'] }));
-    expect(out.map(frame => frame.cmd)).toEqual(['native_media_begin', 'native_media_part', 'native_media_fetch']);
+    expect(out.map(frame => frame.cmd)).toEqual(['room_direct_control', 'send_dm']);
     expect(pacer.takeHeld().map(wire => JSON.parse(wire).cmd)).toEqual(['native_media_recover']);
 });
 

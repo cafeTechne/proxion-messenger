@@ -21,19 +21,13 @@ class NativeMediaMixin:
                 and not self.__dict__.get("_native_media_stopping", False)
                 and not self._stop_event.is_set())
 
-    async def _native_storage_refusal(self, ws, data, command):
-        """Correlate a storage refusal without acknowledging any custody."""
-        message_id = data.get("message_id")
-        if not isinstance(message_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", message_id):
-            return
-        response = {"type": "error", "message": "native_media_unavailable",
-                    "cmd": command, "message_id": message_id}
-        if command == "native_media_part":
-            seq = data.get("seq")
-            if type(seq) is not int or not 0 <= seq < 400:
-                return
-            response["seq"] = seq
-        await ws.send(json.dumps(response))
+    def _native_chunk_relay_owner(self, sender):
+        owner = self._store.get_relationship_owner(sender) if self._store else None
+        if (not str(owner or '').startswith('did:key:') or sender in self._revoked_dids
+                or self._store.is_revoked(sender) or self._is_blocked_for(owner, sender)
+                or self._is_blocked_for(sender, owner)):
+            return None
+        return owner
 
     def _native_capable(self, ws):
         owner = self._client_webids.get(ws, "")
@@ -139,8 +133,8 @@ class NativeMediaMixin:
         if not latest or latest["queue_id"] != row["queue_id"]:
             return
         row = latest
-        if row["transport"] not in ("inline", "chunks", "edit"):
-            return  # Staged action custody cannot reach unnegotiated browsers.
+        if row["transport"] != "edit":
+            return  # Only edits use gateway custody now; file transfers are device-to-device.
         peer, sender = row["to_webid"], row["from_webid"]
         if (self._is_blocked_for(peer, sender) or self._is_blocked_for(sender, peer)
                 or self._store.is_cert_revoked(f"device:{sender}") or self._store.is_cert_revoked(f"device:{peer}")):
@@ -154,44 +148,7 @@ class NativeMediaMixin:
             return
         if not row["event"]:
             return
-        if row["transport"] == "edit":
-            await self._deliver_native_edit(row)
-            return
-        if row["transport"] == "chunks":
-            await self._deliver_native_chunk_media(row)
-            return
-        # Native base-peer file crypto targets the primary account, not arbitrary
-        # linked devices with independent keys. An unsupported device cannot drain.
-        sockets = [ws for ws in self._device_sockets(peer, peer) if self._native_capable(ws)]
-        if sockets:
-            if ((row["incoming"] or self._auth_enforced())
-                    and self._store.get_relationship_owner(sender) != peer):
-                return
-            if not self._file_delivery_allowed(peer, sender):
-                return
-            event = {**row["event"], "native_commit": {"v": 1, "queue_id": row["queue_id"],
-                                                       "envelope_digest": row["envelope_digest"]}}
-            for ws in sockets:
-                live = self._store.get_native_media(sender, row["message_id"])
-                if not live or not live["event"] or self._is_blocked_for(peer, sender):
-                    break
-                try:
-                    await ws.send(json.dumps(event))
-                except Exception:
-                    pass  # retain custody until client commit
-            return
-        # An incoming foreign envelope stays in local custody while its owner is
-        # offline. Never bounce it back to the sender's gateway.
-        if row["incoming"]:
-            return
-        target = self._resolve_peer_gateway(peer)
-        if not target:
-            return
-        proof = await self._relay_native_media(target, row)
-        if proof and self._native_storage_writable():
-            if self._store.commit_native_media(peer, row["queue_id"], sender, row["message_id"], row["envelope_digest"], forwarded=True):
-                self._store.record_native_peer_progress(sender, row["message_id"], row["media_digest"], row["header_digest"],
-                    header_committed=proof["header_committed"], committed=proof["committed"], declined=proof.get("declined", False))
+        await self._deliver_native_edit(row)
 
     async def _native_exchange(self, target, peer, payload, response_type):
         from .relay import sign_relay_envelope, verify_relay_envelope
@@ -241,50 +198,14 @@ class NativeMediaMixin:
                 and type(proof.get("declined", False)) is bool
                 and (not proof.get("declined", False) or proof["header_committed"] and not proof["committed"]))
 
-    async def _relay_native_media(self, target, row):
-        from .command_validation import sealed_payload
-        event = row["event"]
-        proof = await self._native_exchange(target, row["to_webid"], {
-            "content_type": "native_inline", "message_id": row["message_id"],
-            "media_digest": row["media_digest"], "header_digest": row["header_digest"],
-            "payload": {**sealed_payload(event), "file": event["file"]},
-        }, "native_media_custody")
-        return proof if self._native_progress_valid(proof) else None
-
     async def _query_native_receipt(self, target, row):
         if not row["header_digest"]:
-            return None  # old forwarded records need the exact saved payload, not an invented header
+            return None
         proof = await self._native_exchange(target, row["to_webid"], {
             "content_type": "native_media_query", "operation": "receipt",
             "message_id": row["message_id"], "media_digest": row["media_digest"], "header_digest": row["header_digest"],
         }, "native_media_query_result")
         return proof if self._native_progress_valid(proof) else None
-
-    async def _handle_native_inline_relay(self, data):
-        # The HTTP router verifies the full envelope and requires signer==sender.
-        if not self._native_storage_writable():
-            return "503 Service Unavailable", '{"error":"native_media_unavailable"}'
-        sender = data.get("from_webid", "")
-        owner = self._store.get_relationship_owner(sender) if self._store else None
-        if (not str(owner or "").startswith("did:key:") or data.get("to_webid") != self._own_gateway_did()
-                or self._is_blocked_for(owner, sender) or sender in self._revoked_dids
-                or self._store.is_revoked(sender)):
-            return "200 OK", '{"status":"received"}'  # no receipt, no block reveal
-        # Client-side normalization maps this peer id to the owner's current
-        # sidebar thread; a mutable UI thread must not change retry identity.
-        try:
-            declared_header = self._store._native_header_digest(data.get("payload"))
-        except (KeyError, TypeError, ValueError):
-            return "409 Conflict", '{"error":"native_media_header_mismatch"}'
-        if data.get("header_digest") != declared_header:
-            return "409 Conflict", '{"error":"native_media_header_mismatch"}'
-        row = self._store.accept_native_media(sender, data.get("message_id"), owner, sender,
-                                             data.get("media_digest"), data.get("payload"), incoming=True)
-        if not row:
-            return "503 Service Unavailable", '{"error":"native_media_not_accepted"}'
-        if data.get("header_digest") != row["header_digest"]:
-            return "409 Conflict", '{"error":"native_media_header_mismatch"}'
-        return self._native_response(data, "native_media_custody", header_committed=row["header_committed"], committed=row["committed"], declined=row["declined"])
 
     def _native_direct_capable(self, ws):
         # Device-to-device file transfers: the gateway only answers whether the
@@ -292,13 +213,12 @@ class NativeMediaMixin:
         meta = self._session_meta.get(ws) or {}
         return self._native_capable(ws) and type(meta.get("native_direct_v")) is int and meta["native_direct_v"] == 1
 
-    def _native_ready(self, owner, expected_pub, *, chunks=False, edits=False, direct=False):
+    def _native_ready(self, owner, expected_pub, *, edits=False, direct=False):
         pub = self._store.get_x25519_pub(owner) if self._store else None
         if not isinstance(pub, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", pub):
             return False, None
         sockets = self._device_sockets(owner, owner)
-        capable = (self._native_edits_capable if edits else self._native_chunks_capable if chunks
-                   else self._native_direct_capable if direct else self._native_capable)
+        capable = (self._native_edits_capable if edits else self._native_direct_capable if direct else self._native_capable)
         supported = any(capable(ws) and (self._session_meta.get(ws) or {}).get("native_media_pub") == pub for ws in sockets)
         return supported and pub == expected_pub, pub if supported else None
 
@@ -306,13 +226,10 @@ class NativeMediaMixin:
         if not self._native_capable(ws) or not self._native_storage_writable():
             return
         request_id, expected_pub = data.get("request_id"), data.get("expected_pub")
-        chunks = "native_chunks_v" in data
-        if chunks and (type(data["native_chunks_v"]) is not int or data["native_chunks_v"] != 1 or not self._native_chunks_capable(ws)):
-            return
         direct = "native_direct_v" in data
-        if direct and (chunks or type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1 or not self._native_direct_capable(ws)):
+        if direct and (type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1 or not self._native_direct_capable(ws)):
             return
-        extra = {"native_chunks_v": 1} if chunks else {"native_direct_v": 1} if direct else {}
+        extra = {"native_direct_v": 1} if direct else {}
         if (not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_id)
                 or not isinstance(expected_pub, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", expected_pub)):
             return
@@ -328,7 +245,7 @@ class NativeMediaMixin:
                     # Accounts on one gateway share its DID; direct needs a federated peer.
                     pass
                 elif self._sockets_for_exact(peer):
-                    supported, pub = self._native_ready(peer, expected_pub, chunks=chunks, direct=direct)
+                    supported, pub = self._native_ready(peer, expected_pub, direct=direct)
                 else:
                     target = self._resolve_peer_gateway(peer)
                     if target and self._is_owner_account(ws, owner):
@@ -339,7 +256,6 @@ class NativeMediaMixin:
                             if pub is not None and (not isinstance(pub, str) or not re.fullmatch(r"[A-Za-z0-9_-]{43}", pub)):
                                 pub = None
                             supported = (proof["supported"] and pub == expected_pub
-                                         and (not chunks or type(proof.get("native_chunks_v")) is int and proof["native_chunks_v"] == 1)
                                          and (not direct or type(proof.get("native_direct_v")) is int and proof["native_direct_v"] == 1))
                             if direct and supported:
                                 device = proof.get("peer_device")
@@ -349,7 +265,7 @@ class NativeMediaMixin:
             current_thread = self._native_dm_thread(owner, data.get("cert_id"))
             if (not self._native_storage_writable() or self._store.is_cert_revoked(f"device:{owner}")
                     or self._client_webids.get(ws) != owner or live.get("session_id") != session
-                    or not self._native_capable(ws) or (chunks and not self._native_chunks_capable(ws))
+                    or not self._native_capable(ws)
                     or (direct and not self._native_direct_capable(ws))
                     or not current_thread or current_thread["peer_webid"] != peer):
                 return
@@ -456,12 +372,10 @@ class NativeMediaMixin:
                 return "400 Bad Request", '{"error":"invalid_native_query"}'
             if not owner or self._is_blocked_for(owner, sender) or self._store.is_revoked(sender):
                 return "200 OK", '{"status":"received"}'
-            chunks, direct = "native_chunks_v" in data, "native_direct_v" in data
-            if chunks and (type(data["native_chunks_v"]) is not int or data["native_chunks_v"] != 1):
+            direct = "native_direct_v" in data
+            if direct and (type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1):
                 return "400 Bad Request", '{"error":"invalid_native_query"}'
-            if direct and (chunks or type(data["native_direct_v"]) is not int or data["native_direct_v"] != 1):
-                return "400 Bad Request", '{"error":"invalid_native_query"}'
-            ready, pub = self._native_ready(owner, expected_pub, chunks=chunks, direct=direct)
+            ready, pub = self._native_ready(owner, expected_pub, direct=direct)
             device = {"peer_device": owner} if direct and ready else {}
             return self._native_response(data, "native_media_query_result", header_commit_supported=True, supported=ready, peer_pub=pub, **device)
         if data.get("operation") == "receipt":
@@ -475,7 +389,7 @@ class NativeMediaMixin:
             return self._native_response(data, "native_media_query_result", header_committed=row["header_committed"], committed=row["committed"], declined=row["declined"])
         return "400 Bad Request", '{"error":"invalid_native_query"}'
 
-    async def _handle_native_media_commit(self, ws, data, *, header_only=False, decline=False):
+    async def _handle_native_media_commit(self, ws, data, *, header_only=False):
         owner = self._client_webids.get(ws, "")
         if (not self._native_capable(ws) or not self._native_storage_writable()
                 or type(data.get("v")) is not int or data["v"] != 1):
@@ -490,25 +404,9 @@ class NativeMediaMixin:
                 or not 0 < len(sender) <= 2048 or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", message)):
             return
         row = self._store.get_native_media(sender, message)
-        if (row and row['transport'] == 'chunks'
-                and (not self._native_chunks_capable(ws)
-                     or (self._session_meta.get(ws) or {}).get('native_media_pub') != row['recipient_pub'])):
-            return
         if row and row['transport'] == 'edit' and (not self._native_edits_capable(ws)
                 or type(data.get('native_edit_v')) is not int or data['native_edit_v'] != 1
                 or (self._session_meta.get(ws) or {}).get('native_media_pub') != row['recipient_pub']):
-            return
-        if decline:
-            if not row or row['transport'] != 'chunks':
-                return
-            fields = {"v": 1, "queue_id": data.get("queue_id"), "from_webid": sender, "message_id": message,
-                      "envelope_digest": digest, "receive_id": receive_id}
-            if self._store.decline_native_media(owner, data.get('queue_id'), sender, message, digest,
-                    (self._session_meta.get(ws) or {}).get('native_media_pub')):
-                await ws.send(json.dumps({"type": "native_media_declined", **fields}))
-            elif (row['committed'] and row['to_webid'] == owner and type(data.get('queue_id')) is int
-                    and row['queue_id'] == data['queue_id'] and row['envelope_digest'] == digest):
-                await ws.send(json.dumps({"type": "native_media_decline_refused", "status": "committed", **fields}))
             return
         commit = self._store.commit_native_media_header if header_only else self._store.commit_native_media
         if commit(owner, data.get("queue_id"), sender, message, digest):

@@ -138,10 +138,8 @@ _OPTIONAL_PATH_IDS: dict[str, frozenset] = {
 # and a failed DB integrity check all block these (except TEARDOWN_COMMANDS).
 MUTATING_COMMANDS: frozenset[str] = frozenset({
     # messages and content
-    "send_dm", "send_room", "local_dm", "send_dm_fanout", "dm_receive_commit", "native_media_commit", "native_media_header_commit", "native_media_decline", "native_media_recover", "native_media_begin", "native_media_part", "native_edit_send", "native_ref_send", "native_direct_control", "room_direct_control",
+    "send_dm", "send_room", "local_dm", "send_dm_fanout", "dm_receive_commit", "native_media_commit", "native_media_header_commit", "native_media_recover", "native_edit_send", "native_ref_send", "native_direct_control", "room_direct_control",
     "edit_message", "edit_local_message", "delete_local_message", "forward_message",
-    "send_file", "file_offer", "file_accept", "file_reject", "file_chunk", "file_complete",
-    "file_received",
     "stream_sink_open", "stream_sink_write", "stream_sink_finalize", "stream_sink_abort", "stream_sink_suspend",
     "stream_source_open", "stream_source_close",
     "send_voice_message", "schedule_message", "cancel_scheduled",
@@ -191,7 +189,7 @@ TEARDOWN_COMMANDS: frozenset[str] = frozenset({
 # client needs in order to read (read markers, delivery acks, ratchet session
 # upkeep, typing/screen-share notices inside an existing call or thread).
 READ_ONLY_COMMANDS: frozenset[str] = frozenset({
-    "register", "auth_response", "link_pod", "ping", "list_owner_devices", "dm_receive_recover", "native_media_capability", "native_media_fetch", "native_edit_capability", "native_ref_capability", "stream_source_read", "stream_sink_read",
+    "register", "auth_response", "link_pod", "ping", "list_owner_devices", "dm_receive_recover", "native_media_capability", "native_edit_capability", "native_ref_capability", "stream_source_read", "stream_sink_read",
     "get_rooms", "get_dms", "get_local_history", "get_room_members", "get_message",
     "get_files", "export_ticket",
     "read_dm", "read_room", "search", "get_message_readers",
@@ -241,7 +239,7 @@ AUTH_RATE_COMMANDS: frozenset[str] = frozenset({"register", "auth_response"})
 
 # Commands that count against the heavy rate limit (10 per minute per socket)
 HEAVY_COMMANDS: frozenset[str] = frozenset({
-    "search", "send_file", "send_voice_message", "voice_invite",
+    "search", "send_voice_message", "voice_invite",
     "schedule_message", "restore_contacts",
 })
 

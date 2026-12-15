@@ -28,7 +28,6 @@ from ._gateway_native_media import NativeMediaMixin
 from ._gateway_room_direct import RoomDirectMixin
 from ._gateway_native_edits import NativeEditGatewayMixin
 from ._gateway_native_refs import NativeReferenceGatewayMixin
-from ._gateway_native_chunks import NativeChunkGatewayMixin
 from ._gateway_stream_sink import StreamSinkGatewayMixin
 from ._gateway_auth import AuthHandlerMixin
 from ._gateway_misc import MiscHandlerMixin
@@ -127,7 +126,7 @@ def invite_issuer_did(invite: dict) -> str:
         return ""
 
 
-class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGatewayMixin, NativeEditGatewayMixin, NativeChunkGatewayMixin, NativeMediaMixin, VoiceHandlerMixin, FileTransferMixin, MailboxMixin, PodSyncMixin, RoomHandlerMixin, DmHandlerMixin, AuthHandlerMixin, MiscHandlerMixin, PodBridgeMixin, OwnerMixin, HttpEndpointsMixin):
+class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGatewayMixin, NativeEditGatewayMixin, NativeMediaMixin, VoiceHandlerMixin, FileTransferMixin, MailboxMixin, PodSyncMixin, RoomHandlerMixin, DmHandlerMixin, AuthHandlerMixin, MiscHandlerMixin, PodBridgeMixin, OwnerMixin, HttpEndpointsMixin):
     def __init__(
         self,
         agent: AgentState,
@@ -1303,14 +1302,10 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             if not self._check_signal_rate_limit(websocket):
                 await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited"}))
                 return
-        elif cmd in ("file_chunk", "native_media_part", "native_media_fetch", "stream_sink_write", "stream_sink_read", "stream_source_read"):
+        elif cmd in ("stream_sink_write", "stream_sink_read", "stream_source_read"):
             if not self._check_file_chunk_rate_limit(websocket):
-                if cmd in ("native_media_part", "native_media_fetch", "stream_sink_write", "stream_sink_read", "stream_source_read"):
-                    await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited",
-                        "cmd": cmd, "seq": data.get("seq"), **_mid}))
-                else:
-                    await websocket.send(json.dumps({**_contact, "type": "file_send_failed", "file_id": data.get("file_id", ""),
-                                                     "reason": "rate_limited"}))
+                await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_RATE", "message": "rate_limited",
+                    "cmd": cmd, "seq": data.get("seq"), **_mid}))
                 return
         # Pod bridge: its own budget, enforced in the handlers (_gateway_podbridge),
         # which answer a refused pod_fetch with its req_id so the client fails fast.
@@ -1497,22 +1492,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 await self._handle_get_rooms(websocket, data)
             elif cmd == "get_dms":
                 await self._handle_get_dms(websocket, data)
-            elif cmd == "send_file":
-                await self._handle_send_file(websocket, data)
             elif cmd == "get_files":
                 await self._handle_get_files(websocket, data)
-            elif cmd == "file_offer":
-                await self._handle_file_offer(websocket, data)
-            elif cmd == "file_accept":
-                await self._handle_file_accept(websocket, data)
-            elif cmd == "file_reject":
-                await self._handle_file_reject(websocket, data)
-            elif cmd == "file_chunk":
-                await self._handle_file_chunk(websocket, data)
-            elif cmd == "file_complete":
-                await self._handle_file_complete(websocket, data)
-            elif cmd == "file_received":
-                await self._handle_file_received(websocket, data)
             elif cmd == "auth_response":
                 await self._handle_auth_response(websocket, data)
             elif cmd == "register":
@@ -1600,14 +1581,6 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 await self._handle_native_direct_control(websocket, data)
             elif cmd == "room_direct_control":
                 await self._handle_room_direct_control(websocket, data)
-            elif cmd == "native_media_begin":
-                await self._handle_native_media_begin(websocket, data)
-            elif cmd == "native_media_part":
-                await self._handle_native_media_part(websocket, data)
-            elif cmd == "native_media_fetch":
-                await self._handle_native_media_fetch(websocket, data)
-            elif cmd == "native_media_decline":
-                await self._handle_native_media_commit(websocket, data, decline=True)
             elif cmd == "native_media_header_commit":
                 await self._handle_native_media_commit(websocket, data, header_only=True)
             elif cmd == "native_media_commit":
@@ -1829,11 +1802,6 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 return
             logger.error("Error executing command %s: %s", cmd, exc, exc_info=True)
             try:
-                import sqlite3
-                if isinstance(exc, sqlite3.Error) and (cmd in ("native_media_begin", "native_media_part")
-                        or cmd == "send_file" and data.get("native_media_v") == 1):
-                    await self._native_storage_refusal(websocket, data, cmd)
-                    return
                 await websocket.send(json.dumps({**_contact, "type": "error", "code": "E_INTERNAL", "message": "internal error"}))
             except Exception:
                 pass  # socket may have died between the failure and the reply

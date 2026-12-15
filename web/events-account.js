@@ -2,7 +2,7 @@
 export function createAccountEvents(main) {
     return function handle(event) {
         const {
-            _dmOutbox, _gatewayReceives, _nativeEdits, _nativeMedia, _nativeRefs, _pendingSendsUi,
+            _dmOutbox, _gatewayReceives, _nativeEdits, _nativeRefs, _pendingSendsUi,
             _publishDeviceXwing, _respondToAuthChallenge, _syncNativeDirect, _syncNativeRoomDirect, _updateSettingsPodDot, accountSync,
             accountTransfer, blocks, clearButtonBusy, escHtml, flushPending, formatTimestamp, gatewayUrl,
             getLocale, inlineNotice, invite, obGoto, obReopenStep, onPodLoggedIn, ownerClaim, push,
@@ -32,7 +32,6 @@ export function createAccountEvents(main) {
                 _syncNativeRoomDirect(event.room_direct_v === 1 ? 1 : 0);
                 // The gateway's own STUN responder, if it runs one (calls and direct files).
                 fetch(gatewayUrl('/turn-credentials')).then(r => r.json()).then(body => setGatewayStun(body?.stun_urls)).catch(() => {});
-                _nativeMedia.start(event.native_media_v, event.native_chunks_v, event.native_decline_v);
                 queueMicrotask(() => { if (document.getElementById('settings-modal')?.style.display === 'flex') _pendingSendsUi.refresh(); });
                 _nativeEdits.start(event.native_edit_v);
                 _nativeRefs.start(event.native_ref_v, event.native_action_v);

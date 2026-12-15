@@ -170,11 +170,8 @@ export async function nativeCaptionJourney(options) {
         console.error('caption capability frames: ' + JSON.stringify(frames));
         for (const [label, page] of [['source', options.sender], ['target', options.receiver]]) {
             console.error('caption ' + label + ' pending: ' + JSON.stringify(await page.evaluate(async () => {
-                const e = await import('./e2e.js'), did = localStorage.getItem('proxion_identity_did');
-                const drafts = await (await import('./native-media-drafts.js')).createNativeMediaStore().list(
-                    JSON.stringify(['outgoing', did, did, e.e2eScopedKey('')]));
-                return { files: drafts.map(row => ({ id: row.id, stage: row.stage, name: row.metadata.name,
-                    header: !!row.headerCommitted, full: !!row.committed, peer: row.peer, expectedPub: e.cachedPeerPub(row.peer) })),
+                const e = await import('./e2e.js');
+                return {
                     edits: (await e.listDmSendJobs()).filter(row => row.kind === 'native-edit').map(row => ({ id: row.id,
                         prepared: !!row.payload, header: !!row.headerCommitted, full: !!row.committed })) };
             })));

@@ -46,7 +46,7 @@ try {
     const cdp = await page.createCDPSession(); await cdp.send('Network.enable');
     cdp.on('Network.webSocketFrameSent', event => {
         try { const message = JSON.parse(event.response.payloadData);
-            if (['send_file', 'send_voice_message', 'get_local_history'].includes(message.cmd)) wire.push({ cmd: message.cmd, room: message.room_id, thread: message.thread_id });
+            if (['send_voice_message', 'get_local_history'].includes(message.cmd)) wire.push({ cmd: message.cmd, room: message.room_id, thread: message.thread_id });
         } catch { /* unrelated socket data */ }
     });
     page.on('pageerror', error => errors.push(error.message));
@@ -118,8 +118,11 @@ try {
     ok('a normal voice message sends with real recorded audio');
     step = 'reload'; await page.reload({ waitUntil: 'load' });
     await wait(() => document.querySelector('.dot')?.classList.contains('online')); await open(first);
-    await wait(() => document.querySelector('#message-feed .audio-message audio')?.readyState >= 1
-        && [...document.querySelectorAll('#message-feed .message')].some(el => el.textContent.includes('confirmed.txt')));
+    await wait(() => {
+        const msgs = [...document.querySelectorAll('#message-feed .message')];
+        return msgs.some(el => el.textContent.includes('confirmed.txt'))
+            && msgs.some(el => el.textContent.includes('voice.webm'));
+    });
     ok('file and voice history survive reload');
     if (errors.length) throw Error('Uncaught page errors: ' + errors.join('; '));
     console.log('\nSMOKE PASSED');

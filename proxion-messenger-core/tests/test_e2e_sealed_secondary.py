@@ -268,66 +268,6 @@ FILE_CT = base64.b64encode(bytes(range(17, 250)) * 3).decode()
 
 
 @pytest.mark.asyncio
-async def test_sealed_dm_file_forwarded_as_ciphertext(gw):
-    a, b = _local_dm(gw)
-    await gw._handle_send_file(a, {
-        "cert_id": THREAD, "filename": "file", "mime_type": "application/octet-stream",
-        "data_b64": FILE_CT, "width": 640, "height": 480, "spoiler": True, **SEALED,
-    })
-    ev = _events(b, "message")[-1]
-    assert ev["content"] == CT
-    assert ev["file"]["data_b64"] == FILE_CT
-    assert ev["file"]["filename"] == "file"
-    assert ev["file"]["mime_type"] == "application/octet-stream"
-    # Dimensions and the spoiler flag belong inside the sealed header.
-    assert "width" not in ev["file"] and ev["file"]["spoiler"] is False
-    for k, v in HDR.items():
-        assert ev[k] == v
-    stored = gw._store.get_local_messages(THREAD) if hasattr(gw._store, "get_local_messages") else None
-    if stored:
-        assert stored[-1]["content"] == "📎"
-
-
-@pytest.mark.asyncio
-async def test_sealed_file_overrides_declared_name_and_type(gw):
-    a, b = _local_dm(gw)
-    await gw._handle_send_file(a, {
-        "cert_id": THREAD, "filename": "holiday.jpg", "mime_type": "image/jpeg",
-        "data_b64": FILE_CT, **SEALED,
-    })
-    f = _events(b, "message")[-1]["file"]
-    assert f["filename"] == "file" and f["mime_type"] == "application/octet-stream"
-
-
-@pytest.mark.asyncio
-async def test_plain_octet_stream_file_still_refused(gw):
-    a, b = _local_dm(gw)
-    await gw._handle_send_file(a, {
-        "cert_id": THREAD, "filename": "x.bin", "mime_type": "application/octet-stream",
-        "data_b64": FILE_CT,
-    })
-    assert _events(a, "error")[-1]["message"].startswith("file_type_not_allowed")
-    assert not _events(b, "message")
-
-
-@pytest.mark.asyncio
-async def test_sealed_file_still_checks_executable_magic(gw):
-    a, b = _local_dm(gw)
-    await gw._handle_send_file(a, {
-        "cert_id": THREAD, "data_b64": base64.b64encode(b"MZ" + b"\x00" * 64).decode(), **SEALED,
-    })
-    assert "executable" in _events(a, "error")[-1]["message"]
-
-
-@pytest.mark.asyncio
-async def test_sealed_file_to_room_rejected(gw):
-    a = _connect(gw, ALICE)
-    gw._local_rooms["room-f"] = {"name": "R", "code": "x", "members": {a}}
-    await gw._handle_send_file(a, {"room_id": "room-f", "data_b64": FILE_CT, **SEALED})
-    assert _events(a, "error")[-1]["message"] == "e2e_dm_only"
-
-
-@pytest.mark.asyncio
 async def test_inbound_relay_keeps_sealed_file_header(gw):
     from proxion_messenger_core.relay import sign_relay_message
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -357,43 +297,6 @@ async def test_inbound_relay_keeps_sealed_file_header(gw):
     assert ev["file"]["data_b64"] == FILE_CT
 
 
-# ── chunked files ─────────────────────────────────────────────────────────────
-
-@pytest.mark.asyncio
-async def test_sealed_file_offer_forwarded_with_placeholder_metadata(gw):
-    a, b = _connect(gw, ALICE), _connect(gw, BOB)
-    await gw._handle_file_offer(a, {
-        "to_webid": BOB, "file_id": "f-s", "filename": "secret-plans.pdf",
-        "mime_type": "application/pdf", "size_bytes": 900016, "total_chunks": 14, **SEALED,
-    })
-    ev = _events(b, "file_offer")[-1]
-    assert ev["filename"] == "file" and ev["mime_type"] == "application/octet-stream"
-    assert ev["size_bytes"] == 900016 and ev["total_chunks"] == 14
-    for k, v in SEALED.items():
-        assert ev[k] == v
-
-
-@pytest.mark.asyncio
-async def test_malformed_sealed_offer_rejected(gw):
-    a, b = _connect(gw, ALICE), _connect(gw, BOB)
-    await gw._handle_file_offer(a, {
-        "to_webid": BOB, "file_id": "f-b", "size_bytes": 10, "total_chunks": 1,
-        **SEALED, "msg_num": -4,
-    })
-    assert _events(a, "error")[-1]["message"] == "invalid_e2e_fields"
-    assert not _events(b, "file_offer")
-
-
-@pytest.mark.asyncio
-async def test_plain_offer_still_needs_allowed_type(gw):
-    a, b = _connect(gw, ALICE), _connect(gw, BOB)
-    await gw._handle_file_offer(a, {
-        "to_webid": BOB, "file_id": "f-p", "filename": "x.bin",
-        "mime_type": "application/octet-stream", "size_bytes": 10, "total_chunks": 1,
-    })
-    assert _events(a, "error")[-1]["message"].startswith("file_type_not_allowed")
-
-
 # Through process_command: the command schema (emoji length, content size) and
 # dispatch accept the sealed forms, and the peer gets them unchanged.
 @pytest.mark.asyncio
@@ -405,14 +308,11 @@ async def test_sealed_commands_pass_schema_and_dispatch(gw):
                                  "emoji": TOKEN, **SEALED})
     await gw.process_command(a, {"cmd": "remove_reaction", "cert_id": BOB, "message_id": "m-w1",
                                  "emoji": TOKEN})
-    await gw.process_command(a, {"cmd": "send_file", "cert_id": THREAD, "filename": "file",
-                                 "mime_type": "application/octet-stream", "data_b64": FILE_CT, **SEALED})
     errors = [e for e in _events(a, "error")]
     assert not errors, errors
     assert _events(b, "message_edited")[-1]["new_content"] == CT
     assert _events(b, "reaction_added")[-1]["emoji"] == TOKEN
     assert _events(b, "reaction_removed")[-1]["emoji"] == TOKEN
-    assert _events(b, "message")[-1]["e2e_v"] == 1
 
 
 # The relay endpoint rejects unknown top-level keys before dispatch; handler-level

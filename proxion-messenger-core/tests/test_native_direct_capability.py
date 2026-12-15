@@ -5,7 +5,14 @@ import json
 import pytest
 
 from test_native_media_custody import gateway, socket
-from test_native_chunks_gateway import paired
+
+
+def paired(tmp_path):
+    source, target = gateway(tmp_path, 'source'), gateway(tmp_path, 'target')
+    source_did = source._own_gateway_did()
+    target._store.save_relationship({'certificate_id': 'relationship', 'subject': 'ab' * 32,
+        'created_at': 0, 'expires_at': 2**31-1}, peer_did=source_did, owner_webid='did:key:bob')
+    return source, target
 
 
 @pytest.mark.asyncio
@@ -124,20 +131,19 @@ async def test_direct_capability_crosses_gateways_and_names_the_device(tmp_path,
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize('direct', [None, 1])
-async def test_decline_support_does_not_depend_on_direct_opt_in(tmp_path, monkeypatch, direct):
+async def test_direct_capability_registration(tmp_path, monkeypatch, direct):
     import base64
     from proxion_messenger_core.didkey import pub_key_to_did
     from proxion_messenger_core.persist import AgentState
     monkeypatch.setenv('PROXION_REQUIRE_AUTH', '1')
     gw = gateway(tmp_path, 'register'); client = AgentState.generate(); owner = pub_key_to_did(client.identity_pub_bytes)
     ws = socket(gw, owner, modern=False); ws.remote_address = ('127.0.0.1', 1234)
-    await gw._handle_register(ws, {'did': owner, 'native_media_v': 1, 'native_chunks_v': 1, 'native_direct_v': direct, 'x25519_pub': 'A' * 43})
+    await gw._handle_register(ws, {'did': owner, 'native_media_v': 1, 'native_direct_v': direct, 'x25519_pub': 'A' * 43})
     nonce = gw._pending_auth[ws]['nonce']
     sig = base64.urlsafe_b64encode(client.identity_key.sign(nonce.encode())).rstrip(b'=').decode()
     await gw._handle_auth_response(ws, {'signature': sig})
     registered = next(json.loads(call.args[0]) for call in ws.send.call_args_list
                       if json.loads(call.args[0]).get('type') == 'registered')
-    assert registered.get('native_chunks_v') == 1 and registered.get('native_decline_v') == 1
     assert registered.get('native_direct_v') == direct
     assert ('native_direct_account' in registered) is (direct == 1)
     gw._store.close()

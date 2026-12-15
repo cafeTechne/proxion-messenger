@@ -17,7 +17,6 @@ import {
   dmHistorySetDelivery, dmHistoryUndelivered,
   dmHistorySaveFile,
 } from './dmhistory.js';
-import { createNativeMediaStore } from './native-media-drafts.js';
 
 beforeEach(async () => {
   dmHistorySetEnabled(true);
@@ -174,10 +173,8 @@ describe('delivery flag (undelivered sends survive a reload)', () => {
 });
 
 describe('clear-history acknowledgement', () => {
-  it('keeps native protocol tombstones and prepared media custody when history is cleared', async () => {
-    const media = createNativeMediaStore();
+  it('keeps native protocol tombstones when history is cleared', async () => {
     const id = 'retained-' + crypto.randomUUID();
-    await media.insert({ scope: 'device', id, blob: new Blob(['pending source']) });
     await dmHistorySave({ message_id: 'cache-only', thread_id: 'peer', content: 'cached' });
     const db = await new Promise(resolve => { const request = indexedDB.open('proxion-dm-history'); request.onsuccess = () => resolve(request.result); });
     try {
@@ -192,7 +189,6 @@ describe('clear-history acknowledgement', () => {
         request.onsuccess = () => resolve(request.result);
       });
       expect(retained.deleted).toBe(true);
-      expect((await media.get('device', id)).stage).toBe('source');
       expect(await dmHistoryLoad('peer')).toEqual([]);
     } finally { db.close(); }
   });

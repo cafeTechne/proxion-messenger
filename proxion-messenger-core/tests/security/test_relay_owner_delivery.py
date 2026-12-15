@@ -68,26 +68,3 @@ async def test_voice_signal_delivered_to_relationship_owner_not_wire_target(gate
     ws_owner.send.assert_called_once()
     ws_spoof.send.assert_not_called()
     assert json.loads(ws_owner.send.call_args[0][0])["signal_type"] == "offer"
-
-
-@pytest.mark.asyncio
-async def test_file_relay_delivered_to_relationship_owner_not_wire_target(gateway):
-    owner = "did:key:zUserY"
-    spoof_target = "did:key:zUserZ"
-    contact = "did:key:zBob"
-    _seed_rel(gateway, contact, owner=owner)
-    ws_owner = _ws(); _register(gateway, ws_owner, owner)
-    ws_spoof = _ws(); _register(gateway, ws_spoof, spoof_target)
-
-    status, _ = await gateway._handle_file_relay({
-        "content_type": "file_offer",
-        "to_webid": spoof_target,          # attacker names an unrelated local user
-        "from_webid": contact,
-        "file_id": "f1",
-        "filename": "x.txt",
-    })
-
-    assert status.startswith("200")
-    ws_owner.send.assert_called_once()
-    ws_spoof.send.assert_not_called()
-    assert json.loads(ws_owner.send.call_args[0][0])["type"] == "file_offer"

@@ -158,7 +158,6 @@ class AuthHandlerMixin:
             "delegation_cert": pending.get("delegation_cert"),
             "dm_commit_v": pending.get("dm_commit_v"),
             "native_media_v": pending.get("native_media_v"),
-            "native_chunks_v": pending.get("native_chunks_v"),
             "native_direct_v": pending.get("native_direct_v"),
             "native_edit_v": pending.get("native_edit_v"),
             "native_ref_v": pending.get("native_ref_v"),
@@ -265,7 +264,6 @@ class AuthHandlerMixin:
                 "delegation_cert": data.get("delegation_cert"),
                 "dm_commit_v": data.get("dm_commit_v"),
                 "native_media_v": data.get("native_media_v"),
-                "native_chunks_v": data.get("native_chunks_v"),
                 "native_direct_v": data.get("native_direct_v"),
                 "native_edit_v": data.get("native_edit_v"),
                 "native_ref_v": data.get("native_ref_v"),
@@ -365,7 +363,6 @@ class AuthHandlerMixin:
             self._session_meta[websocket] = {
                 "dm_commit_v": 1 if data.get("dm_commit_v") == 1 else 0,
                 "native_media_v": 1 if type(data.get("native_media_v")) is int and data["native_media_v"] == 1 else 0,
-                "native_chunks_v": 1 if type(data.get("native_chunks_v")) is int and data["native_chunks_v"] == 1 else 0,
                 "native_direct_v": 1 if type(data.get("native_direct_v")) is int and data["native_direct_v"] == 1 else 0,
                 "native_edit_v": 1 if type(data.get("native_edit_v")) is int and data["native_edit_v"] == 1 else 0,
                 "native_ref_v": 1 if type(data.get("native_ref_v")) is int and data["native_ref_v"] == 1 else 0,
@@ -480,9 +477,6 @@ class AuthHandlerMixin:
                 registered_msg["native_media_v"] = 1
                 if self._native_edits_capable(websocket):
                     registered_msg["native_edit_v"] = 1
-                if self._native_chunks_capable(websocket):
-                    registered_msg["native_chunks_v"] = 1
-                    registered_msg["native_decline_v"] = 1
                 if self._native_direct_capable(websocket):
                     registered_msg["native_direct_v"] = 1
                     registered_msg["native_direct_account"] = self._own_gateway_did()

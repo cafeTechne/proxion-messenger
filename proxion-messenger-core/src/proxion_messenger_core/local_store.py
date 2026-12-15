@@ -15,7 +15,6 @@ from ._store.messages import MessageStoreMixin
 from ._store.rooms import RoomStoreMixin
 from ._store.dms import DmStoreMixin
 from ._store.native_media import NativeMediaStoreMixin
-from ._store.native_chunks import NativeChunkStoreMixin
 from ._store.native_edits import NativeEditStoreMixin
 from ._store.federation import FederationStoreMixin
 from ._store.devices import DeviceStoreMixin
@@ -28,7 +27,6 @@ class LocalStore(
     RoomStoreMixin,
     DmStoreMixin,
     NativeMediaStoreMixin,
-    NativeChunkStoreMixin,
     NativeEditStoreMixin,
     FederationStoreMixin,
     DeviceStoreMixin,

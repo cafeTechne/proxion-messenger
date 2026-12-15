@@ -70,7 +70,6 @@ export function setupAccountSettings(main) {
     // Full wipe: clears identity key, all data, and pod credentials.
     // Only used by "Reset Identity" — not by normal pod sign-out.
     async function _resetIdentity() {
-        main._nativeMedia.stop();
         main._nativeEdits.stop();
         main._nativeRefs.stop();
         if (window.__TAURI__?.invoke) {

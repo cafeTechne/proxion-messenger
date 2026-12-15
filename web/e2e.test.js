@@ -13,9 +13,6 @@ import { createWebDm, isDirectFileText } from './webdm.js';
 import { createGatewayDmReceiver, gatewayDmEnvelope } from './gateway-dm-receive.js';
 import { createDmOutbox } from './dm-outbox.js';
 import { createDmReceiptStore, dmEnvelopeFingerprint } from './dm-receipts.js';
-import { createNativeMediaReceiver } from './native-media-receive.js';
-import { createNativeMediaSender, nativeMediaSendIdentity } from './native-media-send.js';
-import { createNativeMediaStore } from './native-media-drafts.js';
 import { createSecondaryCrypto } from './e2e-secondary.js';
 
 // ── Mock localStorage ────────────────────────────────────────────────────────
@@ -975,45 +972,6 @@ describe('native header receive holds on the shared ratchet', () => {
         await initE2E();
         alice = { pubB64u: myX25519PubB64u(), privJwk: JSON.parse(localStorage.getItem('proxion_e2e_x25519_priv_jwk')) };
         bob = await makeX25519Pair(); cachePeerPub('hold-bob', bob.pubB64u);
-    });
-    it('recovers a real native attachment header after corrupt bytes, reload and a later DH turn', async () => {
-        const db = new IDBFactory(), store = createNativeMediaStore(db), wire = [];
-        cachePeerPub('did:key:bob', bob.pubB64u);
-        const sender = createNativeMediaSender({ store,
-            secondary: createSecondaryCrypto({ encrypt: ratchetEncrypt, isKeyed: () => true, isSelf: () => false }),
-            e2e: { releaseDmSendHold, finishDmSend }, getScope: () => 'alice', getPeerPub: () => bob.pubB64u,
-            capability: async () => ({ supported: true, peer_pub: bob.pubB64u }),
-            send: async event => { wire.push(event); return true; }, persistOwnMessage: async () => true });
-        await sender.enqueue(new Blob(['recover this exact file']), { type: 'dm', id: 'thread', peerWebid: 'did:key:bob' },
-            { name: 'private.txt', mime: 'text/plain' }, 'real-file');
-        await sender.retry('real-file');
-        await expect(ratchetEncrypt('did:key:bob', 'later')).rejects.toBeInstanceOf(E2EHeaderPendingError);
-        const packet = wire[0], row = await store.get('alice', 'real-file'), identity = await nativeMediaSendIdentity(row);
-        const event = { ...packet, type: 'message', thread_id: 'thread', from_webid: 'did:key:alice',
-            file: { filename: 'file', mime_type: 'application/octet-stream', size: row.prepared.ct.length, data_b64: packet.data_b64 },
-            native_commit: { v: 1, queue_id: 1, envelope_digest: 'a'.repeat(64) } };
-        await become(bob);
-        const commits = [], messages = [], receipts = createDmReceiptStore(db);
-        const options = { e2e: { ratchetDecrypt, finishDmReceive, pendingDmReceives }, receipts,
-            getScope: () => 'bob', toMessage: ev => ({ message_id: ev.message_id, thread_id: ev.thread_id }),
-            persistMessage: async () => true, handleEvent: async message => { messages.push(message); },
-            sendCommit: async commit => { commits.push(commit); return true; } };
-        const corrupt = Uint8Array.from(atob(event.file.data_b64), c => c.charCodeAt(0)); corrupt[0] ^= 1;
-        await expect(createNativeMediaReceiver(options).receive({ ...event,
-            file: { ...event.file, data_b64: btoa(String.fromCharCode(...corrupt)) } })).rejects.toThrow();
-        expect(commits.map(c => c.cmd)).toEqual(['native_media_header_commit']);
-        expect(await pendingDmReceives()).toEqual([]);
-        expect(await pendingDmReceives({ transport: 'native-media' })).toHaveLength(1);
-        const answer = await ratchetEncrypt('did:key:alice', 'answer');
-        await become(alice); expect(await decrypt('did:key:bob', answer)).toBe('answer');
-        await sender.status({ type: 'native_media_status', v: 1, message_id: 'real-file',
-            media_digest: identity.mediaDigest, header_digest: identity.headerDigest,
-            status: 'forwarded', header_committed: true });
-        const later = await ratchetEncrypt('did:key:bob', 'after saved header');
-        await become(bob); expect(await decrypt('did:key:alice', later)).toBe('after saved header');
-        expect(await createNativeMediaReceiver(options).receive(event)).toBe(true);
-        expect(atob(messages[0].file.data_b64)).toBe('recover this exact file');
-        expect(await pendingDmReceives({ transport: 'native-media' })).toEqual([]);
     });
     it('atomically holds later encryption, preserves exact replay and refuses premature cleanup', async () => {
         const earlier = await ratchetEncrypt('hold-bob', 'earlier', { sendId: other });

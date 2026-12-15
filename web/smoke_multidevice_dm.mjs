@@ -1,15 +1,4 @@
-import { nativeFeedbackJourney } from './scripts/native-feedback-journey.mjs';
 import { dmOutboxJourney } from './scripts/dm-outbox-journey.mjs';
-import { nativeNavigationJourney } from './scripts/native-navigation-journey.mjs';
-import { nativeActionJourney } from './scripts/native-action-journey.mjs';
-import { nativeReactionJourney } from './scripts/native-reaction-journey.mjs';
-import { nativeReplyJourney } from './scripts/native-reply-journey.mjs';
-import { nativeCaptionJourney } from './scripts/native-caption-journey.mjs';
-import { nativeMediaJourney } from './scripts/native-media-journey.mjs';
-import { nativeChunkJourney } from './scripts/native-chunk-journey.mjs';
-import { nativeInlineAdaptationJourney } from './scripts/native-inline-adaptation-journey.mjs';
-import { nativeDeclineJourney } from './scripts/native-decline-journey.mjs';
-import { nativeGifJourney, nativeBlockJourney, auditNativeVoiceHistory } from './scripts/native-policy-route-journey.mjs';
 // Cross-account, multi-device DM smoke (R52 E6) — the "never green-verified"
 // case from memory/multidevice-status.md.
 //
@@ -39,11 +28,11 @@ import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
 
-const nativeTier = process.env.PROXION_NATIVE_TIER || 'combined';
-if (!['references', 'transfers', 'combined'].includes(nativeTier)) throw Error('Invalid PROXION_NATIVE_TIER');
+const nativeTier = process.env.PROXION_NATIVE_TIER || 'references';
+if (!['references'].includes(nativeTier)) throw Error('Invalid PROXION_NATIVE_TIER');
 const focusedRun = ['CAPTION', 'REFERENCE', 'ACTION', 'NAV', 'FEEDBACK'].some(flag => process.env['PROXION_NATIVE_' + flag + '_ONLY']);
 if (process.env.PROXION_NATIVE_TIER && focusedRun) throw Error('A required native tier cannot use focused-run flags');
-const runReferences = nativeTier !== 'transfers', runTransfers = nativeTier !== 'references';
+const runReferences = true;
 
 const CHROME = [
   process.env.PROXION_CHROME,
@@ -139,9 +128,7 @@ async function openClient(ctx, url, label) {
   // Start as an onboarded user. Hiding the onboarding dialog is not enough:
   // the app reopens it on connect, and the page behind an open dialog is inert.
   await page.evaluateOnNewDocument((n) => {
-    // These tiers cover gateway custody of native files, which desktop users reach
-    // only with direct files off (smoke_native_direct_files covers the default).
-    try { localStorage.setItem('proxion_display_name', n); localStorage.setItem('proxion_pod_setup_skipped', '1'); localStorage.setItem('proxion_desktop_direct_files', '0'); } catch { /* storage off */ }
+    try { localStorage.setItem('proxion_display_name', n); localStorage.setItem('proxion_pod_setup_skipped', '1'); } catch { /* storage off */ }
   }, label);
   await page.goto(url, { waitUntil: 'load', timeout: 20000 });
   await page.evaluate(() => { const m = document.getElementById('onboarding-modal'); if (m) m.style.display = 'none'; });
@@ -361,113 +348,6 @@ try {
       console.error(`  · B feed tail: "${bFeed}"`);
     });
   if (process.exitCode) throw new Error('stop');
-
-  // Exercise the real native sealed chunk path, including receiver history.
-  step = 'native-chunk-history';
-  const nativeName = 'native-history-' + Date.now() + '.txt';
-  const nativeHash = await ap.evaluate(async name => {
-    const bytes = new Uint8Array(600 * 1024);
-    for (let index = 0; index < bytes.length; index++) bytes[index] = 65 + index % 26;
-    const data = new DataTransfer(); data.items.add(new File([bytes], name, { type: 'text/plain' }));
-    const input = document.getElementById('file-input'); input.files = data.files;
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-    return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('');
-  }, nativeName);
-  await ap.waitForSelector('#file-confirm-modal', { visible: true, timeout: 10000 });
-  await ap.click('#file-confirm-ok');
-  await b.waitForFunction(async name => (await (await import('./dmhistory.js')).dmHistorySearch(name)).length === 1,
-    { timeout: 30000, polling: 250 }, nativeName);
-  await b.reload({ waitUntil: 'load' }); await online(b); await openFirstDm(b, 'native file history');
-  const restoredFile = await b.evaluate(async name => {
-    const history = await import('./dmhistory.js'), rows = await history.dmHistorySearch(name);
-    const record = rows[0] && await history.dmHistoryGet(rows[0].message_id);
-    const bytes = Uint8Array.from(atob(record?.file?.data_b64 || ''), c => c.charCodeAt(0));
-    return { count: rows.length, bytes: bytes.length,
-      hash: [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('') };
-  }, nativeName);
-  if (restoredFile.count !== 1 || restoredFile.bytes !== 600 * 1024 || restoredFile.hash !== nativeHash) throw Error('native file history lost/corrupted bytes: ' + JSON.stringify(restoredFile));
-  console.log('  ✓ native sealed chunk file commits exact bytes before receipt and survives receiver reload');
-
-  step = 'native-voice-history';
-  await ap.bringToFront();
-  const mic = await ap.$('#voice-record-btn'), micBox = await mic.boundingBox();
-  if (!micBox) throw Error('native voice control unavailable');
-  await ap.mouse.move(micBox.x + micBox.width / 2, micBox.y + micBox.height / 2);
-  await ap.mouse.down(); await sleep(1500); await ap.mouse.up();
-  await b.waitForFunction(async () => (await (await import('./dmhistory.js')).dmHistorySearch('voice.webm')).some(row => row.file?.mime_type === 'audio/webm'),
-    { timeout: 20000, polling: 250 });
-  console.log('  ✓ native DM voice records and sends through the sealed attachment route');
-  if (runTransfers && !process.env.PROXION_NATIVE_CAPTION_ONLY && !focusedRun) {
-    step = 'native-inline-durable-recovery';
-    await nativeMediaJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-      openSender: () => openFirstDm(ap, 'native inline sender'), openReceiver: () => openFirstDm(b, 'native inline recipient'), online });
-  }
-  if (runReferences) {
-  if (process.env.PROXION_NATIVE_FEEDBACK_ONLY) {
-    step = 'native-live-feedback';
-    await nativeFeedbackJourney({ sender: ap, receiver: b, sourceGateway: A,
-      openSender: () => openFirstDm(ap, 'feedback sender'), openReceiver: () => openFirstDm(b, 'feedback recipient'), online });
-  } else if (process.env.PROXION_NATIVE_NAV_ONLY) {
-    step = 'native-reference-navigation';
-    await nativeNavigationJourney({ sender: ap, receiver: b, sourceGateway: A, openSender: () => openFirstDm(ap, 'navigation sender'), online });
-  } else if (process.env.PROXION_NATIVE_ACTION_ONLY) {
-    step = 'native-action-fixtures';
-    await b.bringToFront();
-    await b.evaluate(() => {
-      const transfer = new DataTransfer(); transfer.items.add(new File(['B action original'], 'native-caption-action-fixture.txt', { type: 'text/plain' }));
-      const input = document.getElementById('file-input'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
-    });
-    await b.waitForSelector('#file-confirm-modal', { visible: true }); await b.click('#file-confirm-ok');
-    await ap.bringToFront(); await ap.waitForFunction(async () => (await (await import('./dmhistory.js')).dmHistorySearch('native-caption-action-fixture')).some(row => row.file), { timeout: 30000 });
-    await b.bringToFront(); await b.waitForFunction(async () => (await (await import('./dmhistory.js')).dmHistorySearch('native-caption-action-fixture')).some(row => row.file), { timeout: 30000 });
-    await ap.bringToFront(); await ap.focus('#message-input'); await ap.type('#message-input', 'text-after-native-reaction-fixture-' + Date.now()); await ap.keyboard.press('Enter');
-    step = 'native-delete-pin-references';
-    await nativeActionJourney({ sender: ap, receiver: b, linked: ad, sourceGateway: A, targetGateway: B,
-      openSender: () => openFirstDm(ap, 'action sender'), openReceiver: () => openFirstDm(b, 'action recipient'),
-      openLinked: () => openFirstDm(ad, 'action linked reader'), online });
-  } else {
-  step = 'native-caption-edits';
-  await nativeCaptionJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-    openSender: () => openFirstDm(ap, 'caption sender'), openReceiver: () => openFirstDm(b, 'caption recipient'), online,
-    fixtureQuery: (!runTransfers || process.env.PROXION_NATIVE_CAPTION_ONLY) ? 'native-history-' : 'native-durable-' });
-  if (!process.env.PROXION_NATIVE_CAPTION_ONLY || process.env.PROXION_NATIVE_REFERENCE_ONLY) {
-    step = 'native-reply-references';
-    await nativeReplyJourney({ sender: ap, receiver: b, linked: ad, sourceGateway: A,
-      openSender: () => openFirstDm(ap, 'reply sender'), openReceiver: () => openFirstDm(b, 'reply recipient'), online });
-    step = 'native-reaction-references';
-    await nativeReactionJourney({ sender: ap, receiver: b, linked: ad, sourceGateway: A,
-      openSender: () => openFirstDm(ap, 'reaction sender'), openReceiver: () => openFirstDm(b, 'reaction recipient'), online });
-    step = 'native-delete-pin-references';
-    await nativeActionJourney({ sender: ap, receiver: b, linked: ad, sourceGateway: A, targetGateway: B,
-      openSender: () => openFirstDm(ap, 'action sender'), openReceiver: () => openFirstDm(b, 'action recipient'),
-      openLinked: () => openFirstDm(ad, 'action linked reader'), online });
-    step = 'native-reference-navigation';
-    await nativeNavigationJourney({ sender: ap, receiver: b, sourceGateway: A, openSender: () => openFirstDm(ap, 'navigation sender'), online });
-    step = 'native-live-feedback';
-    await nativeFeedbackJourney({ sender: ap, receiver: b, sourceGateway: A,
-      openSender: () => openFirstDm(ap, 'feedback sender'), openReceiver: () => openFirstDm(b, 'feedback recipient'), online });
-  }
-  }
-  } // Reference tier.
-  if (runTransfers && !process.env.PROXION_NATIVE_CAPTION_ONLY) {
-  step = 'native-accepted-inline-adaptation';
-  await nativeInlineAdaptationJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-    openSender: () => openFirstDm(ap, 'adapted inline sender'), openReceiver: () => openFirstDm(b, 'adapted inline recipient'), online });
-  step = 'native-gif-tray';
-  await nativeGifJourney({ sender: ap, receiver: b, openSender: () => openFirstDm(ap, 'GIF sender'),
-    openReceiver: () => openFirstDm(b, 'GIF recipient'), online });
-  for (const size of [2 * 1024 * 1024, 25 * 1024 * 1024 - 16]) {
-    step = 'native-chunk-resume-' + size;
-    await nativeChunkJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-      openSender: () => openFirstDm(ap, 'native chunk sender'), openReceiver: () => openFirstDm(b, 'native chunk recipient'), online, size });
-  }
-
-
-  step = 'native-recipient-decline';
-  await nativeDeclineJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-    openSender: () => openFirstDm(ap, 'decline sender'), openReceiver: () => openFirstDm(b, 'decline recipient'), online });
-
-  } // Transfer custody/decline tier.
   if (!process.env.PROXION_NATIVE_CAPTION_ONLY) {
   // E5 slice 2: A-primary's SENT message self-synced to A-device. Check A-device's
   // local plaintext store (robust to which thread is active).
@@ -628,15 +508,6 @@ try {
     fail('A-device came back in Linked devices after it was revoked');
   }
 
-  step = 'native-voice-byte-audit';
-  await auditNativeVoiceHistory([ap, b]);
-
-  if (runTransfers) {
-  step = 'native-policy-block';
-  await nativeBlockJourney({ sender: ap, receiver: b, sourceGateway: A, targetGateway: B,
-    openSender: () => openFirstDm(ap, 'blocked sender'), online });
-
-  } // Transfer policy check.
   } // Full acceptance suite; focused caption runs still use both real gateways and primary browsers.
   step = 'done';
   if (pageErrors.length) fail(`uncaught page errors: ${pageErrors.join(' | ')}`);

@@ -81,15 +81,6 @@ def _utc_iso(ts) -> str:
     return dt.astimezone(timezone.utc).isoformat()
 
 
-def _relay_body_is_file_chunk(body: bytes) -> bool:
-    try:
-        d = json.loads(body)
-    except Exception:
-        return False
-    return isinstance(d, dict) and (d.get("content_type") == "file_chunk"
-        or d.get("content_type") == "native_media_chunks" and d.get("operation") == "part")
-
-
 _PREFLIGHT_HEADER_CHARS = frozenset(
     b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_, ")
 
@@ -943,16 +934,10 @@ class HttpEndpointsMixin:
 
         now = time.time()
         self._prune_relay_rate_limiter(now)
-        # File chunks count against their own per-IP bucket (a max-size file is
-        # ~400 of them) plus a per-gateway byte budget once the signer is known.
-        _is_chunk = (isinstance(data, dict) and (data.get("content_type") == "file_chunk"
-            or data.get("content_type") == "native_media_chunks" and data.get("operation") == "part"))
-        _rl_key, _rl_cap = ((client_ip + "|file", FILE_RELAY_CHUNKS_PER_MIN) if _is_chunk
-                            else (client_ip, 60))
-        bucket = self._relay_rate_limiter.setdefault(_rl_key, deque())
+        bucket = self._relay_rate_limiter.setdefault(client_ip, deque())
         while bucket and (now - bucket[0]) >= 60:
             bucket.popleft()
-        if len(bucket) >= _rl_cap:
+        if len(bucket) >= 60:
             return "429 Too Many Requests", '{"error":"rate limit exceeded"}'
         bucket.append(now)
 
@@ -1003,10 +988,8 @@ class HttpEndpointsMixin:
             # the relaying gateway, verified against relay_sig_did over relay_ts.
             "relay_sig_did", "relay_ts",
         })
-        if data.get("content_type") in ("native_inline", "native_media_query"):
-            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"media_digest", "payload", "header_digest", "operation", "request_id", "expected_pub"}
         if data.get("content_type") == "native_media_query":
-            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_chunks_v", "native_direct_v"}
+            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"media_digest", "payload", "header_digest", "operation", "request_id", "expected_pub", "native_direct_v"}
         if data.get("content_type") == "native_direct_control":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_direct_v", "message_id", "to_device_id", "from_device_id", "frame"}
         if data.get("content_type") == "room_direct_control":
@@ -1015,8 +998,6 @@ class HttpEndpointsMixin:
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_ref_v", "native_action_v", "file_id", "author", "parent_header_digest", "operation", "expected_pub", "request_id", "payload", "to_device_id"}
         if data.get("content_type") == "native_edit":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "payload", "media_digest", "header_digest", "operation", "request_id", "expected_pub"}
-        if data.get("content_type") == "native_media_chunks":
-            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"media_digest", "header_digest", "operation", "manifest", "manifest_digest", "seq", "after", "native_chunks_v"}
         _unknown = set(data.keys()) - _ALLOWED_RELAY_KEYS
         if _unknown:
             return "400 Bad Request", '{"error":"unknown_relay_fields"}'
@@ -1043,12 +1024,10 @@ class HttpEndpointsMixin:
         #     participate in the channel, else it could inject a fake peer.
         _SELF_SIGNED_TYPES = (
             "dm_reaction", "dm_edit", "dm_delete", "dm_pin", "dm_disappear_timer",
-            "voice_signal", "contact_removed", "native_inline", "native_media_query", "native_media_chunks", "native_edit", "native_ref", "native_direct_control")
+            "voice_signal", "contact_removed", "native_media_query", "native_edit", "native_ref", "native_direct_control")
         _MEMBER_SIGNED_TYPES = (
             "room_message", "room_reaction", "room_edit", "room_delete", "room_moderation",
             "room_emoji", "room_update", "room_direct_control",
-            "file_offer", "file_accept", "file_reject", "file_chunk", "file_complete",
-            "file_received",
             "voice_channel_join", "voice_channel_leave",
             # presence/typing carry a CONTACT's from_webid (≠ the signing gateway),
             # so bind from_webid→signer like the other member ephemerals; the seed is
@@ -1140,13 +1119,6 @@ class HttpEndpointsMixin:
                 _env_pin = self._store.get_peer_gateway_pin(_signer)
                 if _env_pin and _env_pin.get("pinned_gateway_url") != _env_origin:
                     self._record_peer_gateway(_signer, _env_origin, proven=True)
-            if (_ct == "native_media_chunks" and data.get("operation") == "part"
-                    and not self._native_chunk_relay_owner(_from)):
-                return "200 OK", '{"status":"received"}'
-            if ((_ct == "file_chunk" and not self._file_relay_bytes_ok(_signer, data.get("data"), now))
-                    or (_ct == "native_media_chunks" and data.get("operation") == "part"
-                        and not self._file_relay_bytes_ok(_signer, data.get("data_b64"), now))):
-                return "429 Too Many Requests", '{"error":"rate limit exceeded"}'
 
         # ── Voice signal relay — ephemeral, delivered immediately, not queued ──
         if data.get("content_type") == "voice_signal":
@@ -1210,23 +1182,12 @@ class HttpEndpointsMixin:
             return await self._handle_native_ref_relay(data)
         if data.get("content_type") == "native_edit":
             return await self._handle_native_edit_relay(data)
-        if data.get("content_type") == "native_inline":
-            return await self._handle_native_inline_relay(data)
         if data.get("content_type") == "native_media_query":
             return await self._handle_native_media_query_relay(data)
-        if data.get("content_type") == "native_media_chunks":
-            return await self._handle_native_chunks_relay(data)
         if data.get("content_type") == "native_direct_control":
             return await self._handle_native_direct_relay(data)
         if data.get("content_type") == "room_direct_control":
             return await self._handle_room_direct_relay(data)
-
-        # ── Chunked file transfer relay (cross-gateway) ──
-        if data.get("content_type") in (
-            "file_offer", "file_accept", "file_reject", "file_chunk", "file_complete",
-            "file_received",
-        ):
-            return await self._handle_file_relay(data)
 
         # ── Contact removed us: end the relationship on this side too ──
         if data.get("content_type") == "contact_removed":
@@ -1801,8 +1762,7 @@ class HttpEndpointsMixin:
                     if content_length > 0:
                         body = await _read_http_body(
                             reader, min(content_length, _ENDPOINT_SIZE_LIMITS["/relay"]), 10.0)
-                    _rl_group = "relay_file" if _relay_body_is_file_chunk(body) else "relay"
-                    if _check_http_rate(peer_ip, _rl_group):
+                    if _check_http_rate(peer_ip, "relay"):
                         await _write_429(writer)
                         await writer.drain()
                         return

@@ -50,7 +50,6 @@ import {
     composerEnterAction, isCoarsePointer, supportsFieldSizing, canShareLinks, shareLink,
     gatewayUrl, gatewayHttpBase, readStringListPreference, formatFileSize,
 } from './util.js';
-import { createFileTransfer } from './filetransfer.js';
 import { createSecondaryCrypto, createReactionTokens, isSealedPlain, sealedState, UNDECRYPTABLE, isUndecryptable, SEALED_FIELDS, SEALED_PQ_FIELDS, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES, FILE_MIMES } from './e2e-secondary.js';
 import { createVoice, CallState } from './voice.js';
 import { loadPublicStun, savePublicStun, setGatewayStun } from './connectivity.js';
@@ -85,7 +84,6 @@ import { DIRECT_STREAM_MAX_BYTES, streamStoragePersistedNow, createDiskStreamSin
 import { createDirectFilePanel, directFileReasonKey } from './direct-file-panel.js';
 import { createBrowserRoomDirectRuntime } from './room-direct-file-runtime.js';
 import { createGatewayDmReceiver, isGatewayDmReceive } from './gateway-dm-receive.js';
-import { createNativeMedia } from './native-media.js';
 import { createNativeEdits } from './native-edits.js';
 import { nativeMessageRef, nativeMessageIdForRef } from './native-message-ref.js';
 import { createNativeReactionStore } from './native-reaction-store.js';
@@ -369,14 +367,7 @@ import { setupCallSettings } from './setup-call-settings.js';
         const CMD_ALLOWED_KEYS = {
             connect_css:      new Set(["cmd","css_url","email","password"]),
             create_webhook:   new Set(["cmd","thread_id","direction","url","bot_name"]),
-            send_file:        new Set(["cmd","cert_id","room_id","filename","mime_type","data_b64","spoiler","width","height","native_media_v","message_id","media_digest", ...SEALED_FIELDS, ...SEALED_PQ_FIELDS]),
             schedule_message: new Set(["cmd","thread_id","content","send_at","plaintext_ok","request_id"]),
-            file_offer:       new Set(["cmd","to_webid","file_id","filename","mime_type","size_bytes","total_chunks", ...SEALED_FIELDS, ...SEALED_PQ_FIELDS]),
-            file_accept:      new Set(["cmd","to_webid","file_id"]),
-            file_reject:      new Set(["cmd","to_webid","file_id","reason"]),
-            file_chunk:       new Set(["cmd","to_webid","file_id","seq","data"]),
-            file_complete:    new Set(["cmd","to_webid","file_id"]),
-            file_received:    new Set(["cmd","to_webid","file_id"]),
         };
 
         function sendCmd(cmd, payload) {
@@ -552,7 +543,7 @@ import { setupCallSettings } from './setup-call-settings.js';
 
         let socket = null;
         let activeView = null;
-        let _resetAccountTransfers = () => {}, _resetLegacyTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {}, _resetRoomVoice = () => {};
+        let _resetAccountTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {}, _resetRoomVoice = () => {};
         function _resetTransientOperations() {
             _resetContactEntry(true);
             _resetDirectControls();
@@ -560,7 +551,6 @@ import { setupCallSettings } from './setup-call-settings.js';
             scheduledComposer.reset();
             media.stopVoiceRecording(false);
             _resetAccountTransfers();
-            _resetLegacyTransfers();
             _resetProfile();
             _resetEditing();
             _resetTyping();
@@ -748,9 +738,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (_isPodRoomView(target.view)) return _sendBrowserRoomAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
                 if (_isPodDmView(target.view)) return _sendBrowserDmAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
                 if (_nativeDirectTarget(target.view)) return _sendNativeDirectAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
-                if (['dm', 'local_dm'].includes(target.view.type) && secondary.mustSeal(target.view)) {
-                    return sendAttachmentFile(new File([blob], 'voice.webm', { type: 'audio/webm' }), { target });
-                }
+                if (target.view.type === 'local_room' && transport.mode !== 'web') return _sendNativeRoomAttachment(blob, { name: 'voice.webm', mime: 'audio/webm', kind: 'voice', durationMs }, target);
                 return null;
             },
         });
@@ -1066,49 +1054,6 @@ import { setupCallSettings } from './setup-call-settings.js';
         const _mediaCleanup = new Map();
         const _outgoingGeneration = () => JSON.stringify([authContext().epoch, crossMode?.generation() || 0]);
         const _outgoingScope = () => JSON.stringify(['outgoing', selfWebId || clientDid, clientDid, e2eScopedKey('')]);
-        function _nativeHistoryMessage(message, peer) {
-            const ref = nativeMessageRef(message, { threadId: message.thread_id, selfWebId, peerWebId: peer });
-            return ref ? { ...message, native_ref: ref } : message;
-        }
-        const _nativeMedia = createNativeMedia({ secondary, historyEnabled: dmHistoryEnabled,
-            e2e: { ratchetDecrypt, finishDmReceive, pendingDmReceives, releaseDmSendHold, finishDmSend },
-            receipts: _dmReceipts, getScope: _outgoingScope, getGeneration: _outgoingGeneration,
-            isActive: () => !!clientDid && !accountDid && tabLock.isLeader() && transport.mode !== 'web',
-            getPeerPub: cachedPeerPub, getOwnPub: myX25519PubB64u, send: command => sendCmd(command.cmd, command),
-            persistFile: (message, blob, current) => dmHistoryEnabled() ? dmHistorySaveFile(_nativeHistoryMessage(message, message.from_webid), blob, { current }) : false,
-            isPersistedFile: async (message, meta, current) => {
-                if (!current()) return false;
-                const context = _nativeEditContext({ id: message.thread_id, type: 'dm', peerWebid: message.from_webid });
-                if (context && await _isNativeDeleted(message.message_id, context, current)) return current();
-                const saved = await dmHistoryGet(message.message_id);
-                return current() && saved?.from_webid === message.from_webid && saved.file?.size === meta.size
-                    && typeof saved.file.data_b64 === 'string' && !saved.file.unavailable;
-            },
-            persistMessage: (message, current) => dmHistoryEnabled() ? dmHistorySave(_nativeHistoryMessage(message, message.from_webid), { requireFile: true, current }) : false,
-            handleEvent: _presentNativeFile,
-            toMessage: event => ({ type: 'message', source: 'local_dm', local: true,
-                message_id: 'native:' + event.from_webid + ':' + event.message_id,
-                from_webid: event.from_webid, from_display_name: event.from_display_name,
-                thread_id: peerDidToCertId[event.from_webid] || event.thread_id,
-                timestamp: event.timestamp }),
-            persistOwnMessage: async (row, current) => {
-                if (!dmHistoryEnabled() || !current()) return false;
-                const bytes = new Uint8Array(await row.blob.arrayBuffer());
-                if (!current()) return false;
-                const message = _nativeHistoryMessage({ type: 'message', source: 'local_dm', local: true, own: true, e2e: false,
-                    message_id: 'native:' + selfWebId + ':' + row.id, thread_id: row.view.id,
-                    from_webid: selfWebId, timestamp: row.timestamp, content: '📎 ' + row.metadata.name,
-                    file: { filename: row.metadata.name, mime_type: row.metadata.mime, size: bytes.length,
-                        data_b64: _u8ToB64(bytes), spoiler: row.metadata.spoiler,
-                        ...(row.metadata.width ? { width: row.metadata.width, height: row.metadata.height } : {}) },
-                    _persistDm: true, _dmHistoryManaged: true }, row.peer);
-                const saved = row.blob.size + FILE_TAG_BYTES > 65536
-                    ? await dmHistorySaveFile(message, row.blob, { current })
-                    : await dmHistorySave(message, { requireFile: true, current });
-                if (saved === false || !current()) return false;
-                await _presentNativeFile(message); return true;
-            },
-        });
         function _nativeEditContext(view) {
             if (!view || !['dm', 'local_dm'].includes(view.type)) return null;
             const peer = view.peerWebid || view.peerDid || localDmPeers[view.id]?.peer_webid
@@ -1181,19 +1126,6 @@ import { setupCallSettings } from './setup-call-settings.js';
             if (await dmHistoryApplyNativeAction(body, context, { current }) !== true) return false;
             try { await _presentNativeState(context, current); } catch (_) {}
             return current();
-        }
-        async function _presentNativeFile(message) {
-            const context = _nativeEditContext({ id: message.thread_id, type: 'dm',
-                ...(message.from_webid !== selfWebId ? { peerWebid: message.from_webid } : {}) });
-            const scope = _outgoingScope(), generation = _outgoingGeneration();
-            const current = () => scope === _outgoingScope() && generation === _outgoingGeneration();
-            if (!context) return false;
-            const rows = await dmHistoryNativeState(context, { current });
-            if (!rows || !current()) return false;
-            if (rows.some(row => row.message_id === message.message_id && (row.deletedLocal || row.deletedEveryone))) {
-                _removeNativeRows(rows, context); return true;
-            }
-            handleEvent(message); return true;
         }
         async function _readNativePins(view) {
             const context = _nativeEditContext(view), scope = _outgoingScope(), generation = _outgoingGeneration();
@@ -1386,18 +1318,16 @@ import { setupCallSettings } from './setup-call-settings.js';
             return 'ready';
         }
         const _pendingSendsUi = createDmOutboxUi({ outbox: {
-            inspect: async () => [...await _dmOutbox.inspect(), ...await _nativeMedia.inspect(), ...await _nativeEdits.inspect()],
-            send: id => id.startsWith('native-edit:') ? _nativeEdits.sender.retry(id.slice(12))
-                : id.startsWith('native-in:') ? _nativeMedia.recover()
-                : id.startsWith('native:') ? _nativeMedia.sender.retry(id.slice(7)) : _dmOutbox.send(id),
-            decline: id => _nativeMedia.decline(id),
-            cancel: id => id.startsWith('native:') ? _nativeMedia.cancel(id.slice(7)) : _dmOutbox.cancel(id),
+            inspect: async () => [...await _dmOutbox.inspect(), ...await _nativeEdits.inspect()],
+            send: id => id.startsWith('native-edit:') ? _nativeEdits.sender.retry(id.slice(12)) : _dmOutbox.send(id),
+            decline: () => false,
+            cancel: id => _dmOutbox.cancel(id),
         },
             getScope: () => JSON.stringify([_outgoingScope(), authContext().epoch, crossMode?.generation() || 0]),
             getAccountScope: () => JSON.stringify([_outgoingScope(), authContext().epoch, _boundBridgeWebId || '']),
             isActive: () => tabLock.isLeader() && (!boundWebId() || authContext().authenticated),
             getName: id => resolvePeerName(id) || id,
-            subscribe: callback => _nativeMedia.subscribe(callback),
+            subscribe: () => () => {},
             isVisible: () => document.getElementById('settings-modal')?.style.display === 'flex',
             observeVisibility: callback => {
                 const observer = new MutationObserver(callback);
@@ -1959,7 +1889,7 @@ import { setupCallSettings } from './setup-call-settings.js';
         }
         // Desktop files go device to device by default (no copy on a gateway or pod);
         // only an explicit opt-out ('0') uses pod delivery.
-        const _desktopDirectEnabled = () => { try { return localStorage.getItem('proxion_desktop_direct_files') !== '0'; } catch { return true; } };
+        const _desktopDirectEnabled = () => true;
         // With direct on, a send never falls back to storing a copy: say why it cannot start.
         const _desktopDirectUnready = () => !dmHistoryEnabled() ? 'history_disabled'
             : typeof RTCPeerConnection !== 'function' ? 'unsupported' : 'desktop_not_ready';
@@ -2078,8 +2008,8 @@ import { setupCallSettings } from './setup-call-settings.js';
             wsUrl: WS_URL,
             getSocket: () => socket, setSocket: (s) => {
                 _resetTransientOperations();
-                _dmCommitV = 0; _nativeMedia.stop(); socket = _withPodRooms(s);
-                s?.addEventListener?.('close', () => { if (socket === s) { _nativeMedia.stop(); _resetTransientOperations(); } });
+                _dmCommitV = 0; socket = _withPodRooms(s);
+                s?.addEventListener?.('close', () => { if (socket === s) { _resetTransientOperations(); } });
             },
             getClientDid: () => clientDid,
             generateOrLoadIdentity, handleEventAsync: _handleEventAsync,
@@ -2137,7 +2067,6 @@ import { setupCallSettings } from './setup-call-settings.js';
             _pendingSendsUi.reset();
             _resetReferencePanels();
             _gatewayReceives.stop();
-            _nativeMedia.stop();
             _nativeEdits.stop();
             _nativeRefs.stop();
             _dmOutbox.stop();
@@ -2367,7 +2296,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             if (text.startsWith('[proxion-room-direct-file:v1]') || text.startsWith('[proxion-direct-file:v1]')) return null;
             if (id.startsWith('native:')) {
                 const context = _nativeEditContext(view), ref = context && nativeMessageRef(message, context);
-                return ref && !message.file?.unavailable && dmHistoryEnabled() && _nativeMedia.available()
+                return ref && !message.file?.unavailable && dmHistoryEnabled() && transport.mode !== 'web' && !!_nativeDirect
                     ? { ...base, kind: 'native-file', ref } : null;
             }
             if (message.file || !text.trim() || new TextEncoder().encode(text).length > 16384) return null;
@@ -2446,6 +2375,11 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (result?.ok) onAdmitted();
                 return { queued: !!result?.ok };
             }
+            if (payload?.blob && view.type === 'local_room' && transport.mode !== 'web') {
+                const result = await _sendNativeRoomAttachment(payload.blob, payload.metadata, { view, current });
+                if (result?.ok) onAdmitted();
+                return { queued: !!result?.ok };
+            }
             if (['direct-file', 'room-direct-file', 'direct-stream', 'room-stream'].includes(source.kind)) {
                 if (['dm', 'local_dm'].includes(target.type)) {
                     if (!_directFileProtocolEnabled || (typeof _browserDmFileMode !== 'undefined' && _browserDmFileMode !== 'direct')
@@ -2464,13 +2398,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 }
                 return;
             }
-            if (source.kind === 'native-file') {
-                if (!_nativeEditContext(view) || !dmHistoryEnabled() || !_nativeMedia.available()) return;
-                const row = await _nativeMedia.sender.enqueue(payload.blob, view, payload.metadata, id);
-                onAdmitted();
-                await _nativeMedia.sender.retry(row.id);
-                return { queued: true };
-            }
+            if (source.kind === 'native-file') return;
             if (!['dm', 'local_dm'].includes(target.type)) {
                 return _sendComposed(payload.text, { id, reply: null, current, onAdmitted });
             }
@@ -3638,9 +3566,8 @@ import { setupCallSettings } from './setup-call-settings.js';
                 try {
                     if (_nativeRefs.handleEvent(event)) return;
                     if (await _nativeEdits.handleEvent(event)) return;
-                    if (await _nativeMedia.handleEvent(event)) return;
                 }
-                catch (err) { console.warn('[native-media] recovery pending:', err); return; }
+                catch (err) { console.warn('[native-refs] recovery pending:', err); return; }
             }
             if (!fromPod && transport.mode !== 'web') {
                 event = await _nativeRoomE2e.inbound(event);
@@ -3879,7 +3806,6 @@ import { setupCallSettings } from './setup-call-settings.js';
         function _callFileEvents(event) {
             _callFileEvents.handle ??= createCallFileEvents({
                 get dmFallbackName() { return dmFallbackName; },
-                get fileTransfer() { return fileTransfer; },
                 get handlePeerDiscovered() { return handlePeerDiscovered; },
                 get resolvePeerName() { return resolvePeerName; },
                 get showOsNotification() { return showOsNotification; },
@@ -4028,7 +3954,6 @@ import { setupCallSettings } from './setup-call-settings.js';
                 get _dmOutbox() { return _dmOutbox; },
                 get _gatewayReceives() { return _gatewayReceives; },
                 get _nativeEdits() { return _nativeEdits; },
-                get _nativeMedia() { return _nativeMedia; },
                 get _nativeRefs() { return _nativeRefs; },
                 get _pendingSendsUi() { return _pendingSendsUi; },
                 get _publishDeviceXwing() { return _publishDeviceXwing; },
@@ -6357,22 +6282,6 @@ import { setupCallSettings } from './setup-call-settings.js';
             }
         }
 
-        // Chunked file transfer (R39) lives in filetransfer.js (R40 extraction).
-        const fileTransfer = createFileTransfer({
-            sendCmd, showToast, renderMessage, persistMessage: dmHistorySave,
-            getContext: () => JSON.stringify([selfWebId, clientDid, authContext().epoch, tabLock.isLeader()]),
-            getActiveView: () => activeView,
-            // A chunked file names its sender by did (cross-gateway: the peer's
-            // gateway did, which is what the contact is keyed by).
-            resolveSender: (webid) => {
-                const certId = peerDidToCertId[webid];
-                const peer = Object.values(localDmPeers).find(p => p && p.peer_webid === webid);
-                const contactName = certId && _threadNames[certId] && !_threadNames[certId].endsWith('…') ? _threadNames[certId] : '';
-                return { threadId: certId || '', name: contactName || peer?.display_name || '' };
-            },
-        });
-        _resetLegacyTransfers = () => fileTransfer.reset();
-
         function _roomMediaContext(target = null) {
             target ||= captureMediaTarget({ getSocket: () => socket, getActiveView: () => activeView,
                 getSessionId: _webRoomSessionId, canSend: () => _conversationSupports('files') });
@@ -6668,19 +6577,17 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
             }
-            if (_isPodRoomView(view) && transport.mode === 'web' && _browserRoomFileMode !== 'legacy') {
-                if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
+            if (_isPodRoomView(view)) {
+                if (transport.mode === 'web' && _browserRoomFileMode !== 'legacy') {
+                    if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
+                    if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
+                    return null;
+                }
+                if (file.size > ROOM_FILE_BYTES) return 'file.tooLarge';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
             }
-            if ((mime || sealFile || _isPodRoomView(view)) && !FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
-            const inlineMax = inlineFileLimit(view.type, sealFile ? FILE_TAG_BYTES : 0);
-            if (file.size <= inlineMax) return null;
-            if (file.size > 25 * 1024 * 1024 - (sealFile ? FILE_TAG_BYTES : 0)) return 'file.tooLarge';
-            const isDm = view.type === "dm" || view.type === "local_dm";
-            if (!isDm) return 'file.roomTooLarge';
-            if (!view.peerWebid) return 'file.largeDmOnly';
-            return null;
+            return 'file.sendFailed';
         }
 
         // Single attachment entry point — used by the file picker, clipboard
@@ -6729,82 +6636,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 await _sendNativeRoomAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
-            const sealFile = secondary.mustSeal(view);
-            const inlineMax = inlineFileLimit(view.type, sealFile ? FILE_TAG_BYTES : 0);
-            if (file.size > 25 * 1024 * 1024 - (sealFile ? FILE_TAG_BYTES : 0)) { showToast(t('file.tooLarge')); return; }
-            if (file.size > inlineMax && !(sealFile && _nativeMedia.chunksAvailable())) {
-                const isDm = view.type === "dm" || view.type === "local_dm";
-                const peerWebid = view.peerWebid || "";
-                if (file.size > 25 * 1024 * 1024 - (sealFile ? FILE_TAG_BYTES : 0)) { showToast(t('file.tooLarge')); return; }
-                if (!isDm) { showToast(t('file.roomTooLarge', { mb: ROOM_FILE_MB })); return; }
-                if (!peerWebid) { showToast(t('file.largeDmOnly')); return; }
-                if (sealFile) showToast(t('nativeMedia.legacy'), 'warning');
-                const xferOpts = { isCurrent: target.current, ...(sealFile ? { seal: (u8, meta) => secondary.sealFile(view, u8, meta, { echo: false }) } : {}) };
-                fileTransfer.sendFileChunked(file, peerWebid, xferOpts).catch(err => {
-                    console.warn("chunked send failed", err);
-                    showToast(t('file.sendFailed'));
-                });
-                return;
-            }
-            // Natural size travels with the file so receivers reserve the box.
-            const dims = await measureMedia(file);
-            if (!current()) return;
-            if (sealFile) {
-                if (_nativeMedia.available()) {
-                    if (!dmHistoryEnabled()) { showToast(t('nativeMedia.historyRequired'), 'warning'); return; }
-                    try {
-                        const draft = await _nativeMedia.sender.enqueue(file, view, {
-                            name: file.name, mime: file.type || 'application/octet-stream',
-                            width: dims?.width, height: dims?.height, spoiler: opts.spoiler === true });
-                        if (!current()) return;
-                        showToast(t('nativeMedia.saved'));
-                        await _nativeMedia.sender.retry(draft.id);
-                    } catch (err) { console.warn('[native-media] send pending:', err); showToast(t('file.sendFailed'), 'error'); }
-                    return;
-                }
-                showToast(t('nativeMedia.legacy'), 'warning');
-                if (!socket || socket.readyState !== WebSocket.OPEN) { showToast(t('file.notConnected')); return; }
-                let sealed;
-                try {
-                    const u8 = new Uint8Array(await file.arrayBuffer());
-                    sealed = await secondary.sealFile(view, u8, {
-                        name: file.name, mime: file.type || "application/octet-stream", size: u8.length,
-                        width: dims?.width, height: dims?.height, spoiler: opts.spoiler === true,
-                    });
-                } catch (err) { sealed = null; console.warn('[e2e] file seal failed; not sending:', err); }
-                if (!current()) return;
-                if (!sealed) { showToast(t('file.sendFailed')); return; }
-                // Name, type, size, dimensions and the spoiler flag are inside the
-                // sealed header; the gateway sees only ciphertext.
-                sendCmd("send_file", {
-                    cert_id: view.id, filename: SEALED_FILE_NAME, mime_type: SEALED_FILE_MIME,
-                    data_b64: _u8ToB64(sealed.ct), ...sealed.hdr,
-                });
-                return;
-            }
-            const reader = new FileReader();
-            reader.onerror = () => { if (target.current()) showToast(t('file.sendFailed'), 'error'); };
-            reader.onload = () => {
-                if (!current()) return;
-                const base64 = reader.result.split(',')[1];
-                const payload = {
-                    filename: file.name,
-                    mime_type: file.type || "application/octet-stream",
-                    data_b64: base64,
-                };
-                if (dims) { payload.width = dims.width; payload.height = dims.height; }
-                if (opts.spoiler === true) payload.spoiler = true;   // R60C
-                if (view.type === "dm" || view.type === "local_dm") payload.cert_id = view.id;
-                else payload.room_id = view.id;
-                // sendCmd silently drops when the socket isn't open — for a file
-                // (effortful to re-pick) surface that instead of losing it silently.
-                if (!socket || socket.readyState !== WebSocket.OPEN) {
-                    showToast(t('file.notConnected'));
-                    return;
-                }
-                sendCmd("send_file", payload);
-            };
-            reader.readAsDataURL(file);
+            showToast(t('file.sendFailed'), 'error');
         }
 
         // R60C: one confirm for every attachment entry point (picker, paste,
@@ -7846,7 +7678,6 @@ import { setupCallSettings } from './setup-call-settings.js';
                 get _browserDirectPanel() { return _browserDirectPanel; },
                 set _browserDirectPanel(v) { _browserDirectPanel = v; },
                 get _closeSettings() { return _closeSettings; },
-                get _desktopDirectEnabled() { return _desktopDirectEnabled; },
                 get _photoMetadataStripping() { return _photoMetadataStripping; },
                 get _syncDesktopDirect() { return _syncDesktopDirect; },
                 get attachListener() { return attachListener; },
@@ -8169,7 +8000,6 @@ import { setupCallSettings } from './setup-call-settings.js';
                 set _boundBridgeWebId(v) { _boundBridgeWebId = v; },
                 get _invalidateWebRoomSession() { return _invalidateWebRoomSession; },
                 get _nativeEdits() { return _nativeEdits; },
-                get _nativeMedia() { return _nativeMedia; },
                 get _nativeRefs() { return _nativeRefs; },
                 get _pendingSendsUi() { return _pendingSendsUi; },
                 get _podCapacity() { return _podCapacity; },

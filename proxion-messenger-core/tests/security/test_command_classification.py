@@ -33,7 +33,7 @@ def _dispatched_commands() -> set:
 
 def test_dispatcher_parse_finds_commands():
     cmds = _dispatched_commands()
-    assert len(cmds) > 150
+    assert len(cmds) > 135
     assert {"send_dm", "chat_room_create", "get_rooms"} <= cmds
 
 

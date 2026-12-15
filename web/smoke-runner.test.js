@@ -109,14 +109,14 @@ describe('bounded required native profiles', () => {
     expect(args).toEqual(['smoke_multidevice_dm.mjs']);
     expect(options.env.PROXION_NATIVE_CAPTION_ONLY).toBe('');
     expect(options.env.PROXION_NATIVE_TIER).toBe('references');
-    const partial = childHarness(child => { child.stdout.emit('data', 'SMOKE TIER PASSED: native-transfers\n'); child.emit('close', 0); });
-    const refused = await runSmoke('native-combined', { spawnProcess: partial.spawnProcess });
+    const partial = childHarness(child => { child.stdout.emit('data', 'SMOKE TIER PASSED: other\n'); child.emit('close', 0); });
+    const refused = await runSmoke('native-references', { spawnProcess: partial.spawnProcess });
     expect(refused.status).toBe('failed'); expect(refused.out).toContain('Missing required tier completion marker');
   });
 
   it('fails skips for each native and returning-session group', async () => {
     const run = vi.fn(async file => ({ file, status: 'skipped', secs: 0, out: 'missing prerequisites' }));
-    const result = await runGroups(['native-references', 'native-transfers', 'native-combined', 'pod-session'], { run, write() {} });
+    const result = await runGroups(['native-references', 'pod-session'], { run, write() {} });
     expect(result.exitCode).toBe(1);
     for (const [, options] of run.mock.calls) expect(options.required).toBe(true);
   });

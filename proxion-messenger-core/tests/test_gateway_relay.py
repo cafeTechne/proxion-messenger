@@ -708,40 +708,6 @@ async def test_edit_dm_scoped_to_participants(gateway, two_clients):
     assert any(e.get("type") == "message_edited" for e in bob_events)
 
 
-@pytest.mark.asyncio
-async def test_send_file_cert_dm_relay_fallback(gateway, two_clients):
-    """send_file for an offline cert-DM peer falls back to relay."""
-    alice, _ = two_clients
-    cert_id = "file-relay-cert-001"
-    peer_did = "did:key:offline-bob"
-
-    # Bob is not connected, but his gateway URL is known
-    gateway._peer_gateway_urls[peer_did] = "http://bob-gw:8080"
-    # Store a DM thread so send_file can find the peer webid
-    gateway._store.save_dm_thread(cert_id, peer_did, "OfflineBob",
-                                  owner_webid="did:key:alice")
-
-    import base64 as _b64
-    small_file = b"hello file content"
-    with patch("proxion_messenger_core.relay.post_relay",
-               new_callable=AsyncMock, return_value=False) as mock_relay:
-        await gateway.process_command(alice, {
-            "cmd": "send_file",
-            "cert_id": cert_id,
-            "filename": "hello.txt",
-            "mime_type": "text/plain",
-            "data_b64": _b64.b64encode(small_file).decode(),
-        })
-        mock_relay.assert_called_once()
-
-    # Sender should receive own echo and relay_pending notification
-    sent = [json.loads(c[0][0]) for c in alice.send.call_args_list]
-    own_echo = next((m for m in sent if m.get("own") and m.get("content", "").startswith("📎")), None)
-    assert own_echo is not None, f"Own echo missing; got: {sent}"
-    pending = next((m for m in sent if m.get("type") == "relay_pending"), None)
-    assert pending is not None, f"relay_pending missing; got: {sent}"
-
-
 # ── Round 7: Invite & Contact UX ─────────────────────────────────────────────
 
 @pytest.mark.asyncio

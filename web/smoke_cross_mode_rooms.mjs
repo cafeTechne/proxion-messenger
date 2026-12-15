@@ -506,9 +506,8 @@ try {
 
   step = 'desktop-direct-room-file';
   {
-    // Alice turns on "Send files directly between devices"; Bob offers a file in
-    // his room; Alice's desktop downloads it device to device.
-    await pageA.evaluate(() => { const t = document.getElementById('settings-desktop-direct-toggle'); t.checked = true; t.dispatchEvent(new Event('change')); });
+    // Alice's desktop starts room direct files automatically; Bob offers a file
+    // in his room and Alice's desktop downloads it device to device.
     if (!(await waitFor(pageA, () => !!window.proxionDesktopRoomDirect, undefined, 30000))) throw Error('desktop room direct files did not start');
     let signerA = null;
     for (let i = 0; i < 40 && signerA?.direct_file_pq_v !== 1; i++) {
@@ -542,7 +541,7 @@ try {
     const state = await pageA.evaluate((id) => ({ status: window.proxionDesktopRoomDirect.controller.downloadStatus(id), committed: window.proxionDesktopRoomDirect.lastCommitted }), offered.transferId);
     if (!done || state.committed?.size !== offered.size || !state.committed?.updated) throw Error('desktop room download did not complete: ' + JSON.stringify(state));
     if (!state.status?.quantumSafe) throw Error('desktop room download was not sealed: ' + JSON.stringify(state.status));
-    ok('with the opt-in on, Alice\'s desktop downloads a browser member\'s room file device to device, sealed, into the room message');
+    ok('Alice\'s desktop downloads a browser member\'s room file device to device, sealed, into the room message');
     // The other direction: Alice's desktop offers a file in Bob's room.
     const desktopOffer = await pageA.evaluate(async (roomId) => {
       const blob = new Blob(['desktop offered bytes '.repeat(30)], { type: 'text/plain' });
@@ -554,7 +553,6 @@ try {
       (id) => !!window.proxionRoomDirectFiles?.controller.getOffer(id), desktopOffer.transferId, 30);
     if (!seen) throw Error('Bob never saw the desktop room offer');
     ok('Alice\'s desktop offers a room file that a browser member sees');
-    await pageA.evaluate(() => { const t = document.getElementById('settings-desktop-direct-toggle'); t.checked = false; t.dispatchEvent(new Event('change')); });
   }
 
   step = 'web-room-assets';

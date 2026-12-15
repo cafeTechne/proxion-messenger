@@ -150,96 +150,6 @@ def socket(gw, owner, *, modern=True, device=None):
 
 
 @pytest.mark.asyncio
-async def test_accept_before_write_and_no_legacy_or_sibling_drain(tmp_path):
-    gw = gateway(tmp_path, 'local')
-    alice, bob = 'did:key:alice', 'did:key:bob'
-    sender, receiver = socket(gw, alice), socket(gw, bob, modern=False)
-    sibling = socket(gw, bob, device='did:key:linked')
-    gw._store.save_dm_thread('thread', bob, owner_webid=alice)
-    p = payload()
-    data = {'native_media_v': 1, 'message_id': 'stable', 'cert_id': 'thread',
-            'media_digest': 'A' * 43, 'data_b64': p['file']['data_b64']}
-    before_write = []
-    async def observe(wire):
-        with sqlite3.connect(str(gw._store.db_path)) as external:
-            before_write.append(bool(external.execute('SELECT 1 FROM native_media WHERE from_webid=? AND message_id=?', (alice, 'stable')).fetchone()))
-    sender.send.side_effect = observe
-    await gw.process_command(sender, {**data, 'cmd': 'send_file', 'filename': 'file',
-        'mime_type': 'application/octet-stream', 'from_webid': 'did:key:spoofed',
-        **{k: v for k, v in p.items() if k != 'file'}})
-    assert before_write == [True]
-    await asyncio.gather(*list(gw.__dict__.get("_native_media_tasks", {}).values()))
-    receiver.send.assert_not_called(); sibling.send.assert_not_called()
-    gw._session_meta[receiver]['native_media_v'] = 1
-    await gw._handle_native_media_recover(receiver, {})
-    await asyncio.gather(*list(gw.__dict__.get("_native_media_tasks", {}).values()))
-    event = json.loads(receiver.send.call_args[0][0])
-    assert event['message_id'] == 'stable'
-    ack = {**event['native_commit'], 'from_webid': alice, 'message_id': 'stable', 'receive_id': 'a' * 64}
-    await gw._handle_native_media_commit(sibling, ack)
-    assert gw._store.pending_native_media(bob)
-    await gw._handle_native_media_commit(receiver, ack)
-    assert not gw._store.pending_native_media(bob)
-    assert json.loads(receiver.send.call_args[0][0])['type'] == 'native_media_committed'
-    await gw._handle_native_media_commit(receiver, ack)
-    assert json.loads(receiver.send.call_args[0][0])['type'] == 'native_media_committed'
-    gw._store.close()
-
-
-@pytest.mark.asyncio
-async def test_cross_gateway_custody_requires_signed_exact_request(tmp_path, monkeypatch):
-    source, target = gateway(tmp_path, 'source'), gateway(tmp_path, 'target')
-    source_did, target_did = source._own_gateway_did(), target._own_gateway_did()
-    target._store.save_relationship({'certificate_id': 'contact', 'subject': 'ab' * 32,
-                                    'created_at': 0, 'expires_at': 2**31-1}, peer_did=source_did, owner_webid='did:key:bob')
-    row = accept(source._store, peer=target_did)
-    responses = []
-    async def route(method, url, **kwargs):
-        status, body = await target._handle_relay_post(kwargs['body'], client_ip='127.0.0.1')
-        responses.append(json.loads(body))
-        return int(status.split()[0]), {}, body.encode()
-    monkeypatch.setattr('proxion_messenger_core.network.async_safe_request', route)
-    assert await source._relay_native_media('https://peer.example', row)
-    assert verify_relay_envelope(responses[-1])
-    assert target._store.pending_native_media('did:key:bob')[0]['incoming']
-    assert await source._relay_native_media('https://peer.example', row)  # lost response: exact payload reused
-    assert len(target._store.pending_native_media('did:key:bob')) == 1
-    async def legacy(*args, **kwargs):
-        return 200, {}, b'{"status":"received"}'
-    monkeypatch.setattr('proxion_messenger_core.network.async_safe_request', legacy)
-    assert not await source._relay_native_media('https://legacy.example', row)
-    changed = copy.deepcopy(row); changed['event']['content'] = 'Y2hhbmdlZA'
-    monkeypatch.setattr('proxion_messenger_core.network.async_safe_request', route)
-    assert not await source._relay_native_media('https://peer.example', changed)
-    source._store.close(); target._store.close()
-
-
-@pytest.mark.asyncio
-async def test_relay_limit_and_unsigned_or_foreign_proofs_never_release_source(tmp_path, monkeypatch):
-    from proxion_messenger_core.relay import sign_relay_envelope
-    source, peer, stranger = gateway(tmp_path, 'source'), gateway(tmp_path, 'peer'), gateway(tmp_path, 'stranger')
-    row = accept(source._store, peer=peer._own_gateway_did())
-    calls = []
-    async def forged(method, url, **kwargs):
-        request = json.loads(kwargs['body'])
-        calls.append(request)
-        import hashlib
-        proof = {'v': 1, 'content_type': 'native_media_custody', 'from_webid': peer._own_gateway_did(),
-                 'to_webid': source._own_gateway_did(), 'message_id': row['message_id'],
-                 'media_digest': row['media_digest'], 'request_digest': hashlib.sha256(kwargs['body']).hexdigest(),
-                 'relay_sig_did': stranger._own_gateway_did(), 'relay_ts': request['relay_ts'], 'relay_nonce': 'proof'}
-        proof['signature'] = sign_relay_envelope(stranger.agent.identity_key, proof)
-        return 200, {}, json.dumps(proof).encode()
-    monkeypatch.setattr('proxion_messenger_core.network.async_safe_request', forged)
-    assert not await source._relay_native_media('https://peer.example', row)
-    oversized = copy.deepcopy(row); oversized['event']['file'] = payload(b'x' * (128 * 1024))['file']
-    assert not await source._relay_native_media('https://peer.example', oversized)
-    assert len(calls) == 1  # existing relay body cap applied before network I/O
-    assert source._store.pending_native_media('alice', outgoing=True) == [row]
-    source._store.close(); peer._store.close(); stranger._store.close()
-
-
-@pytest.mark.asyncio
 async def test_policy_change_after_acceptance_prevents_stale_delivery(tmp_path):
     gw = gateway(tmp_path, 'policy')
     sender, receiver = 'did:key:alice', 'did:key:bob'
@@ -249,20 +159,6 @@ async def test_policy_change_after_acceptance_prevents_stale_delivery(tmp_path):
     await gw._deliver_native_media(row)  # caller retained a stale pre-block copy
     ws.send.assert_not_called()
     assert gw._store.get_native_media(sender, 'm')['status'] == 'blocked'
-    gw._store.close()
-
-
-@pytest.mark.asyncio
-async def test_unknown_version_cannot_fall_back_to_legacy_echo(tmp_path):
-    gw = gateway(tmp_path, 'version')
-    ws = socket(gw, 'did:key:alice')
-    for version in (True, 2, None):
-        p = payload()
-        await gw._handle_send_file(ws, {'cert_id': 'thread', 'native_media_v': version,
-            'filename': 'file', 'mime_type': 'application/octet-stream',
-            'data_b64': p['file']['data_b64'], **{k: v for k, v in p.items() if k != 'file'}})
-        assert json.loads(ws.send.call_args[0][0])['message'] == 'native_media_unsupported_version'
-    assert gw._store.pending_native_media('did:key:alice', outgoing=True) == []
     gw._store.close()
 
 
@@ -326,22 +222,6 @@ async def test_relationship_owner_change_cannot_retarget_an_incoming_file(tmp_pa
 
 
 @pytest.mark.asyncio
-async def test_safe_mode_corruption_and_memory_store_cannot_issue_custody(tmp_path, monkeypatch):
-    gw = gateway(tmp_path, 'unavailable')
-    data = {'from_webid': 'did:key:peer', 'to_webid': gw._own_gateway_did(),
-            'message_id': 'm', 'media_digest': 'A' * 43, 'payload': payload()}
-    monkeypatch.setenv('PROXION_SAFE_MODE', '1')
-    assert (await gw._handle_native_inline_relay(data))[0].startswith('503')
-    monkeypatch.delenv('PROXION_SAFE_MODE')
-    gw._store._integrity_ok = False
-    assert (await gw._handle_native_inline_relay(data))[0].startswith('503')
-    gw._store.close()
-    gw._store = LocalStore(':memory:')
-    assert (await gw._handle_native_inline_relay(data))[0].startswith('503')
-    gw._store.close()
-
-
-@pytest.mark.asyncio
 async def test_delivery_attempts_are_globally_bounded_without_releasing_rows(tmp_path, monkeypatch):
     gw = gateway(tmp_path, 'bounded')
     waiting = asyncio.Event()
@@ -400,56 +280,6 @@ def test_header_commit_retains_file_custody_and_requires_exact_primary_receipt(s
     assert received['event'] == row['event']  # no file/history acceptance was implied
     assert store.commit_native_media('bob', *args)
     assert store.get_native_media('alice', 'm')['committed']
-
-
-@pytest.mark.asyncio
-async def test_signed_header_and_file_progress_survive_peer_restart(tmp_path, monkeypatch):
-    source, target = gateway(tmp_path, 'progress-source'), gateway(tmp_path, 'progress-target')
-    source_did, target_did = source._own_gateway_did(), target._own_gateway_did()
-    target._store.save_relationship({'certificate_id': 'contact', 'subject': 'ab' * 32,
-        'created_at': 0, 'expires_at': 2**31-1}, peer_did=source_did, owner_webid='did:key:bob')
-    row = accept(source._store, peer=target_did)
-    wrong_header = {'from_webid': source_did, 'to_webid': target_did, 'message_id': 'm',
-        'media_digest': row['media_digest'], 'header_digest': 'f' * 64,
-        'payload': {key: value for key, value in row['event'].items()
-            if key in ('e2e', 'e2e_v', 'content', 'nonce', 'msg_num', 'pn', 'ratchet_pub', 'file')}}
-    assert (await target._handle_native_inline_relay(wrong_header))[0].startswith('409')
-    assert target._store.get_native_media(source_did, 'm') is None
-    async def route(method, url, **kwargs):
-        status, body = await target._handle_relay_post(kwargs['body'], client_ip='127.0.0.1')
-        return int(status.split()[0]), {}, body.encode()
-    monkeypatch.setattr('proxion_messenger_core.network.async_safe_request', route)
-    proof = await source._relay_native_media('https://peer.example', row)
-    assert proof and not proof['header_committed'] and not proof['committed']
-    assert source._store.commit_native_media(target_did, row['queue_id'], 'alice', 'm', row['envelope_digest'], forwarded=True)
-    forwarded = source._store.get_native_media('alice', 'm')
-    incoming = target._store.get_native_media(source_did, 'm')
-    receiver = socket(target, 'did:key:bob')
-    ack = {'v': 1, 'queue_id': incoming['queue_id'], 'from_webid': source_did,
-        'message_id': 'm', 'envelope_digest': incoming['envelope_digest'], 'receive_id': 'a' * 64}
-    await target._handle_native_media_commit(receiver, ack, header_only=True)
-    assert json.loads(receiver.send.call_args.args[0])['type'] == 'native_media_header_committed'
-    path = str(target._store.db_path); target._store.close(); target._store = LocalStore(path)
-    proof = await source._query_native_receipt('https://peer.example', forwarded)
-    assert proof['header_committed'] and not proof['committed']
-    assert source._store.record_native_peer_progress('alice', 'm', row['media_digest'], row['header_digest'],
-        header_committed=proof['header_committed'], committed=proof['committed'])
-    assert source._store.get_native_media('alice', 'm')['header_committed']
-    assert not source._store.get_native_media('alice', 'm')['committed']
-    assert target._store.pending_native_media('did:key:bob')[0]['event']
-    wrong = {**forwarded, 'header_digest': 'f' * 64}
-    assert not await source._query_native_receipt('https://peer.example', wrong)
-    await target._handle_native_media_commit(receiver, ack)
-    proof = await source._query_native_receipt('https://peer.example', forwarded)
-    assert proof['header_committed'] and proof['committed']
-    assert source._store.record_native_peer_progress('alice', 'm', row['media_digest'], row['header_digest'],
-        header_committed=True, committed=True)
-    assert not source._store.record_native_peer_progress('alice', 'm', row['media_digest'], 'f' * 64,
-        header_committed=True, committed=True)
-    assert source._store.record_native_peer_progress('alice', 'm', row['media_digest'], row['header_digest'],
-        header_committed=False, committed=False)  # stale evidence never clears confirmation
-    assert source._store.get_native_media('alice', 'm')['committed']
-    source._store.close(); target._store.close()
 
 
 def test_schema_68_migration_does_not_invent_header_consumption_for_forwarded_files(tmp_path):

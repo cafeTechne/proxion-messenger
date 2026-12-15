@@ -2,7 +2,7 @@
 export function createCallFileEvents(main) {
     return function handle(event) {
         const {
-            dmFallbackName, fileTransfer, handlePeerDiscovered, resolvePeerName, showOsNotification, t,
+            dmFallbackName, handlePeerDiscovered, resolvePeerName, showOsNotification, t,
             transport, voice,
         } = main;
         switch (event.type) {
@@ -65,16 +65,6 @@ export function createCallFileEvents(main) {
             case "voice_channel_state":
                 voice.setVoiceChannelState(event.room_id, event.participants);
                 break;
-            // R39: chunked file transfer
-            case "file_offer":    fileTransfer.handleFileOffer(event); break;
-            case "file_accept":   fileTransfer.handleFileAccept(event); break;
-            case "file_reject":   fileTransfer.handleFileReject(event); break;
-            case "file_chunk":    fileTransfer.handleFileChunk(event); break;
-            case "file_complete": fileTransfer.handleFileComplete(event); break;
-            case "file_unreachable": fileTransfer.handleFileUnreachable(event); break;
-            case "file_chunk_ack":   fileTransfer.handleFileChunkAck(event); break;
-            case "file_send_failed": fileTransfer.handleFileSendFailed(event); break;
-            case "file_received":    fileTransfer.handleFileReceived(event); break;
             case "peer_discovered":
                 handlePeerDiscovered(event);
                 break;

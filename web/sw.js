@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v472";
+const CACHE = "proxion-shell-v473";
 const SHELL = [
   "./",
   "index.html",
@@ -26,16 +26,7 @@ const SHELL = [
   "locales/id.json",
   "locales/ar.json",
   "util.js",
-  "filetransfer.js",
   "e2e-secondary.js",
-  "native-media.js",
-  "native-media-drafts.js",
-  "native-media-send.js",
-  "native-media-receive.js",
-  "native-media-protocol.js",
-  "native-media-inbox.js",
-  "native-media-chunks-receive.js",
-  "native-media-chunks-send.js",
   "voice.js",
   "call-preview.js",
   "contact-entry.js",

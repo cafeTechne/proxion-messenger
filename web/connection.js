@@ -105,7 +105,7 @@ export function createRateRetry({ send, payloadFor, schedule = setTimeout, maxAt
 // each have their own (gateway.py process_command; a Python test keeps these
 // lists in step with the gateway's). Everything else is paced.
 export const UNPACED_CMDS = new Set([
-    'ping', 'pong', 'file_chunk', 'native_media_part', 'native_media_fetch',
+    'ping', 'pong',
     'ice_candidate', 'voice_invite', 'voice_answer', 'voice_hangup', 'room_direct_control',
     // command_validation.SNAPSHOT_READ_COMMANDS
     'get_rooms', 'get_dms', 'get_local_history', 'get_room_members', 'get_message',
@@ -500,10 +500,8 @@ export function createConnection({
             if (_e2ePub && localStorage.getItem('dmHistoryEnabled') !== 'false') { _regPayload.native_ref_v = 1; _regPayload.native_action_v = 1; }
             if (!_regPayload.delegation_cert && _e2ePub && localStorage.getItem('dmHistoryEnabled') !== 'false') {
                 _regPayload.native_media_v = 1;
-                _regPayload.native_chunks_v = 1;
                 _regPayload.native_edit_v = 1;
-                // Desktop direct files with native contacts (on unless the user opted out).
-                if (typeof RTCPeerConnection === 'function' && localStorage.getItem('proxion_desktop_direct_files') !== '0') _regPayload.native_direct_v = 1;
+                if (typeof RTCPeerConnection === 'function') _regPayload.native_direct_v = 1;
             }
             ws.send(JSON.stringify(_regPayload)); // clientDid always set after generateOrLoadIdentity()
             // All other init commands are deferred to the "registered" event handler so

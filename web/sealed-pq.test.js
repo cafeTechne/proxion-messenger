@@ -1,8 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { sealSecondary, sealedState, sealedHeaderOf, sealedPqValid, sealedDecryptOptions, openSecondary,
     encodeSealedPlain, KIND_EDIT, SEALED_FIELDS } from './e2e-secondary.js';
-import { nativeChunkManifest, NATIVE_CHUNK_BYTES } from './native-media-protocol.js';
-import { nativeMediaSendIdentity } from './native-media-send.js';
 import { createDmOutbox } from './dm-outbox.js';
 
 const PQ = { pq_ct: 'C'.repeat(2220), pq_ref: 'R'.repeat(16) };
@@ -27,19 +25,6 @@ describe('post-quantum chain fields on sealed headers', () => {
         const decrypt = vi.fn(async () => encodeSealedPlain(KIND_EDIT, { id: 'm', text: 'x' }));
         await openSecondary(decrypt, 'bob', { e2e: true, e2e_v: 1, content: 'c', nonce: 'n', msg_num: 0, pn: 0, ratchet_pub: 'r', ...PQ }, KIND_EDIT);
         expect(decrypt.mock.calls[0][6]).toEqual({ pqSteps: true, pqCt: PQ.pq_ct, pqRef: PQ.pq_ref });
-    });
-
-    it('binds them into native media digests and manifests, leaving old digests unchanged', async () => {
-        const hdr = { e2e: true, e2e_v: 1, content: 'Y3Q', nonce: 'bm9uY2Vub25jZTEy', msg_num: 0, pn: 0, ratchet_pub: 'A'.repeat(43) };
-        const row = pq => ({ hdr: { ...hdr, ...pq }, prepared: { ct: new Uint8Array(20) }, scope: 's', id: 'i', peer: 'p', peerPub: 'k' });
-        const before = await nativeMediaSendIdentity(row({}));
-        const after = await nativeMediaSendIdentity(row(PQ));
-        expect(after.headerDigest).not.toBe(before.headerDigest);
-        expect(before.headerDigest).toBe(await nativeMediaSendIdentity(row({})).then(r => r.headerDigest));
-        const base = { ...hdr, size: NATIVE_CHUNK_BYTES + 1, chunk_count: 2, cipher_digest: 'a'.repeat(64), recipient_pub: 'B'.repeat(43) };
-        expect(nativeChunkManifest({ ...base, ...PQ })).toMatchObject(PQ);
-        expect(nativeChunkManifest(base).pq_ct).toBeUndefined();
-        expect(() => nativeChunkManifest({ ...base, pq_ct: PQ.pq_ct })).toThrow('Invalid native chunk manifest');
     });
 });
 

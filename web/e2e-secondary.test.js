@@ -22,7 +22,6 @@ import {
     encryptFile, decryptFile, isReactionToken, SEALED_FILE_NAME, SEALED_FILE_MIME, FILE_TAG_BYTES,
     UNDECRYPTABLE, encodeSealedPlain, prepareSecondaryFile, sealSecondary, fileBody, KIND_FILE,
 } from './e2e-secondary.js';
-import { createFileTransfer } from './filetransfer.js';
 import { createEdit } from './edit.js';
 import { createReactions } from './reactions.js';
 import { applyEditToRecord } from './dmhistory.js';
@@ -219,70 +218,6 @@ describe('inline files', () => {
         const ev = { type: 'message', from_webid: 'carol', content: '📎 a.png', file: { filename: 'a.png', mime_type: 'image/png', data_b64: 'AA==' } };
         expect(sealedState(ev)).toBe('legacy');
         expect(await side('bob').openFileMessage(ev)).toEqual(ev);
-    });
-});
-
-describe('chunked files', () => {
-    it('offer and chunks carry only ciphertext; the receiver reassembles and decrypts', async () => {
-        cachePeerPub('bob', bob.pubB64u);
-        const a = side('alice');
-        globalThis.document = {
-            getElementById: () => null,
-            createElement: () => ({ style: {}, remove() {} }),
-            body: { appendChild() {} },
-        };
-        const plain = new Uint8Array(150 * 1024);
-        for (let i = 0; i < plain.length; i++) plain[i] = (i * 7) & 0xff;
-        plain.set(_enc.encode('%PDF-1.7 board minutes'), 0);
-        const sent = [];
-        // Stand in for the gateway (chunk acks) and Bob (the final receipt).
-        const ftA = createFileTransfer({ sendCmd: (cmd, p) => {
-            sent.push({ cmd, ...p });
-            if (cmd === 'file_chunk') queueMicrotask(() => ftA.handleFileChunkAck({ file_id: p.file_id, seq: p.seq }));
-            if (cmd === 'file_complete') queueMicrotask(() => ftA.handleFileReceived({ from_webid: 'bob', file_id: p.file_id }));
-        }, showToast() {}, renderMessage() {}, getActiveView: () => viewAtAlice });
-        const file = { name: 'minutes.pdf', type: 'application/pdf', arrayBuffer: async () => plain.buffer };
-        const p = ftA.sendFileChunked(file, 'bob', { seal: (u8, meta) => a.sealFile(viewAtAlice, u8, meta, { echo: false }) });
-        for (let i = 0; i < 200 && !sent.some(s => s.cmd === 'file_offer'); i++) await new Promise(r => setTimeout(r, 5));
-        const offer = sent.find(s => s.cmd === 'file_offer');
-        expect(offer.filename).toBe(SEALED_FILE_NAME);
-        expect(offer.mime_type).toBe(SEALED_FILE_MIME);
-        expect(offer.e2e_v).toBe(1);
-        expect(hasPlain(offer, 'minutes')).toBe(false);
-        ftA.handleFileAccept({ from_webid: 'bob', file_id: offer.file_id });
-        await p;
-        const chunks = sent.filter(s => s.cmd === 'file_chunk');
-        expect(chunks.length).toBe(offer.total_chunks);
-        const joined = Buffer.concat(chunks.map(c => Buffer.from(c.data, 'base64')));
-        expect(joined.length).toBe(plain.length + FILE_TAG_BYTES);
-        expect(joined.includes(Buffer.from('%PDF'))).toBe(false);
-
-        await become(bob);
-        const b = side('bob');
-        let rendered = null;
-        const bobSent = [];
-        const ftB = createFileTransfer({ sendCmd: (cmd, p2) => bobSent.push({ cmd, ...p2 }), showToast() {}, renderMessage: (m) => { rendered = m; }, getActiveView: () => null });
-        const offerEv = await b.openFileOffer({ type: 'file_offer', from_webid: 'alice', ...offer });
-        expect(offerEv._sealedFile.filename).toBe('minutes.pdf');
-        ftB.handleFileOffer(offerEv);
-        expect(bobSent[0].cmd).toBe('file_accept');
-        for (const c of chunks) ftB.handleFileChunk({ from_webid: 'alice', file_id: c.file_id, seq: c.seq, data: c.data });
-        await ftB.handleFileComplete({ from_webid: 'alice', file_id: offer.file_id });
-        expect(rendered.file.filename).toBe('minutes.pdf');
-        expect(rendered.file.mime_type).toBe('application/pdf');
-        expect(Buffer.from(rendered.file.data_b64, 'base64').equals(Buffer.from(plain))).toBe(true);
-    });
-
-    it('an offer whose sealed header cannot be opened is refused', async () => {
-        const b = side('bob');
-        const ev = await b.openFileOffer({ type: 'file_offer', from_webid: 'alice', file_id: 'f', e2e: true, e2e_v: 1,
-            content: 'AAAA', nonce: 'AAAAAAAAAAAAAAAA', msg_num: 0, pn: 0, ratchet_pub: 'AAAA' });
-        expect(ev._sealedBad).toBe(true);
-        const sent = [];
-        globalThis.document = { getElementById: () => null, createElement: () => ({ style: {} }), body: { appendChild() {} } };
-        createFileTransfer({ sendCmd: (cmd, p) => sent.push({ cmd, ...p }), showToast() {}, renderMessage() {}, getActiveView: () => null })
-            .handleFileOffer({ ...ev, size_bytes: 10, total_chunks: 1 });
-        expect(sent[0]).toMatchObject({ cmd: 'file_reject', reason: 'bad_offer' });
     });
 });
 

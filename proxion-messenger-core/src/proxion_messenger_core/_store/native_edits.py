@@ -12,6 +12,13 @@ class NativeEditStoreMixin:
     MAX_NATIVE_EDITS = 100  # Existing gateway per-message edit ceiling.
 
     @staticmethod
+    def _native_chunk_policy_blocked(conn, sender, recipient):
+        return (conn.execute('''SELECT 1 FROM blocks WHERE (owner_webid=? AND blocked_webid=?)
+                OR (owner_webid=? AND blocked_webid=?)''', (recipient, sender, sender, recipient)).fetchone()
+            or conn.execute('SELECT 1 FROM revocations WHERE cert_id IN (?,?)',
+                            (f'device:{sender}', f'device:{recipient}')).fetchone())
+
+    @staticmethod
     def _native_edit_id(value):
         return isinstance(value, str) and bool(re.fullmatch(r'[A-Za-z0-9_-]{1,128}', value))
 

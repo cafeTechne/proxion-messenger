@@ -17,7 +17,8 @@ describe('actual source classification adapter', () => {
         return extract('_forwardSource', { messageMap: { [message.message_id]: message }, selfWebId: context.selfWebId,
             selfPubHex: '', isSealedCopy: () => false, isUndecryptable: () => false,
             _isPodDmView: () => false, _isPodRoomView: () => false, nativeMessageRef,
-            _nativeEditContext: () => context, dmHistoryEnabled: () => true, _nativeMedia: { available: () => true },
+            _nativeEditContext: () => context, dmHistoryEnabled: () => true, _nativeDirect: true,
+            transport: { mode: 'desktop' },
             DM_ASSET_PREFIX, ROOM_ASSET_PREFIX, ...overrides });
     }
     const view = { id: 'ab', type: 'dm', peerWebid: 'did:key:bob' };
@@ -77,7 +78,9 @@ describe('actual private destination send adapter', () => {
             _dmOutbox: { queue: vi.fn(async () => {}), send: vi.fn(async () => false) },
             localStorage: { getItem: () => 'Alice' }, sendStatus: { track: vi.fn() }, renderMessage: vi.fn(),
             _nativeEditContext: () => ({ peerWebId: 'did:key:carol' }), dmHistoryEnabled: () => true,
-            _nativeMedia: { available: () => true, sender: { enqueue: vi.fn(async () => ({ id: 'copy' })), retry: vi.fn(async () => true) } },
+            _nativeDirectTarget: () => true,
+            _sendNativeDirectAttachment: vi.fn(async () => ({ ok: true })),
+            transport: { mode: 'desktop' },
             ...overrides };
         return { deps, send: extract('_sendForwardCopy', deps) };
     }
@@ -95,18 +98,19 @@ describe('actual private destination send adapter', () => {
         const h = fixture({ isE2EEnabled: () => false });
         await expect(h.send(request())).rejects.toThrow('requires encryption'); expect(h.deps._dmOutbox.queue).not.toHaveBeenCalled();
     });
-    it('enqueues only original verified Blob bytes and selected metadata under the new copy id', async () => {
+    it('sends native-file bytes device-to-device without touching the DM outbox', async () => {
         const h = fixture(), r = request(); r.source.kind = 'native-file';
         r.payload = { blob: new Blob(['bytes']), metadata: { name: 'file.txt', mime: 'text/plain' } };
         expect(await h.send(r)).toEqual({ queued: true });
-        expect(h.deps._nativeMedia.sender.enqueue).toHaveBeenCalledWith(r.payload.blob, h.deps.activeView, r.payload.metadata, 'copy');
-        expect(r.onAdmitted).toHaveBeenCalledOnce(); expect(h.deps._nativeMedia.sender.retry).toHaveBeenCalledWith('copy');
+        expect(h.deps._sendNativeDirectAttachment).toHaveBeenCalledWith(r.payload.blob, r.payload.metadata,
+            expect.objectContaining({ view: h.deps.activeView }));
+        expect(r.onAdmitted).toHaveBeenCalledOnce();
         expect(h.deps._dmOutbox.queue).not.toHaveBeenCalled();
     });
     it('refuses a mismatched destination before admission or key spend', async () => {
         const h = fixture(), r = request(); r.target.peerWebId = 'did:key:mallory';
         expect(await h.send(r)).toBeUndefined(); expect(h.deps._requireDmKey).not.toHaveBeenCalled();
-        expect(h.deps._dmOutbox.queue).not.toHaveBeenCalled(); expect(h.deps._nativeMedia.sender.enqueue).not.toHaveBeenCalled();
+        expect(h.deps._dmOutbox.queue).not.toHaveBeenCalled(); expect(h.deps._sendNativeDirectAttachment).not.toHaveBeenCalled();
     });
 });
 
@@ -121,7 +125,7 @@ describe('zero-pod-upload room-direct-file and direct-file cross-destination for
         const baseDeps = {
             messageMap: { [msg.message_id]: msg }, selfWebId: 'https://alice.example/#me', selfPubHex: '',
             isSealedCopy: () => false, isUndecryptable: () => false, _isPodDmView: () => false, _isPodRoomView: () => true,
-            nativeMessageRef, _nativeEditContext: () => null, dmHistoryEnabled: () => true, _nativeMedia: { available: () => false },
+            nativeMessageRef, _nativeEditContext: () => null, dmHistoryEnabled: () => true, _nativeDirect: false,
             DM_ASSET_PREFIX, ROOM_ASSET_PREFIX, transport: { mode: 'web' },
             _browserDmFileMode: 'direct', _browserRoomFileMode: 'direct',
             _browserRoomDirect: { hasLocalSource: vi.fn(() => true) },
@@ -176,6 +180,7 @@ describe('zero-pod-upload room-direct-file and direct-file cross-destination for
         const onAdmittedRoom = vi.fn();
         const sendToRoom = extract('_sendForwardCopy', {
             activeView: { id: 'room-b', type: 'local_room' },
+            transport: { mode: 'web' },
             _isPodRoomView: () => true,
             _browserRoomFileMode: 'direct',
             _browserRoomDirect: goodRuntime,

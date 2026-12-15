@@ -5,13 +5,13 @@ import pytest
 
 from proxion_messenger_core.local_store import LocalStore
 from test_native_media_custody import payload
-from test_native_media_parts import begin, put
 
 
 def file_parent(db, *, sender='alice', recipient='bob', incoming=False):
-    raw = b'opaque ciphertext bytes'
-    row = begin(db, raw, sender=sender, recipient=recipient, incoming=incoming)
-    assert put(db, row, 0, raw)
+    row = db.accept_native_media(sender, 'file', recipient, recipient if incoming else 'thread', 'A' * 43, payload(), incoming=incoming)
+    assert row
+    with sqlite3.connect(str(db.db_path)) as conn:
+        conn.execute('UPDATE native_media SET recipient_pub=? WHERE queue_id=?', ('A' * 43, row['queue_id']))
     assert db.commit_native_media(recipient, row['queue_id'], sender, 'file', row['envelope_digest'])
     if not incoming: db.save_dm_thread('thread', recipient, owner_webid=sender)
     return db.get_native_media(sender, 'file')
@@ -98,7 +98,7 @@ def test_policy_cleanup_covers_pending_caption_without_rewriting_completed_file_
 
 def test_schema_71_upgrade_preserves_existing_opaque_file_and_receipt(tmp_path):
     path = str(tmp_path / 'v71.db'); db = LocalStore(path)
-    parent = file_parent(db); pending = begin(db, message='pending'); db.close()
+    parent = file_parent(db); pending = db.accept_native_media('alice', 'pending', 'bob', 'thread', 'A' * 43, payload()); db.close()
     with sqlite3.connect(path) as conn:
         conn.execute('DROP INDEX native_edit_order')
         conn.execute('ALTER TABLE native_media DROP COLUMN native_parent_id')
