@@ -86,6 +86,7 @@ async def test_owner_session_streams_64bit_offsets_and_finalizes_while_guest_rej
         "offset": tail_offset, "data_b64": base64.b64encode(tail).decode("ascii"),
         "block_digest": hash_stream_block(tail),
     })
+    assert owner_ws.sent[-1].get("type") == "stream_sink_written", owner_ws.sent[-1]
     assert owner_ws.sent[-1]["offset"] == tail_offset
 
     await gw._handle_stream_sink_finalize(owner_ws, {
@@ -226,6 +227,7 @@ async def test_owner_stream_source_reads_sparse_2tib_file_and_blocks_executables
         "cmd": "stream_source_read", "req_id": "sr1", "source_id": sid,
         "offset": 0, "length": len(head),
     })
+    assert owner_ws.sent[-1].get("type") == "stream_source_chunk", owner_ws.sent[-1]
     assert base64.b64decode(owner_ws.sent[-1]["data_b64"]) == head
 
     tail_offset = DIRECT_STREAM_MAX_BYTES - len(tail)
@@ -233,6 +235,7 @@ async def test_owner_stream_source_reads_sparse_2tib_file_and_blocks_executables
         "cmd": "stream_source_read", "req_id": "sr2", "source_id": sid,
         "offset": tail_offset, "length": len(tail),
     })
+    assert owner_ws.sent[-1].get("type") == "stream_source_chunk", owner_ws.sent[-1]
     assert owner_ws.sent[-1]["offset"] == tail_offset
     assert base64.b64decode(owner_ws.sent[-1]["data_b64"]) == tail
 
