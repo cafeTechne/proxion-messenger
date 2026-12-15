@@ -147,10 +147,16 @@ def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
             handle.ready.set()                # unblock the waiter; it checks .error
         finally:
             try:
-                pending = asyncio.all_tasks(loop)
-                for task in pending:
-                    task.cancel()
-                if pending:
+                # Cancelling a task can start more (an anyio connect attempt
+                # spawns its per-address tasks, a handler's finally block can
+                # schedule a relay), so repeat until nothing is left. One pass
+                # left a half-open connect attempt behind on slower hosts.
+                for _ in range(10):
+                    pending = asyncio.all_tasks(loop)
+                    if not pending:
+                        break
+                    for task in pending:
+                        task.cancel()
                     loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
                 loop.run_until_complete(loop.shutdown_asyncgens())
             finally:
