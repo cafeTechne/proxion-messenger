@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- **Stronger key sizes.** Key exchange and signatures now use the CNSA 2.0 sizes: ML-KEM-1024
+  with P-384 for room keys, sealed drops, device keys and direct files, and ML-DSA-87 for
+  signatures.
+- **App lock and encryption at rest.** An optional app lock unlocks with your device or a
+  passphrase, relocks when idle, and slows down repeated wrong guesses. When it is on, local
+  message history and other stored data are sealed with its key.
+- **Files go device to device.** The gateway no longer receives or stores file bytes, in DMs or
+  in rooms. The sender's device offers the file and the recipient's device fetches it directly.
+  File bytes already stored on a gateway are deleted when it upgrades.
+- **Files in encrypted native rooms.** Encrypted rooms on the desktop app carry files and voice
+  messages, with only a sealed offer passing through the room.
+- **Same-gateway files.** Two accounts on one gateway, or an account and its linked device,
+  can send each other files directly.
+- **Calls need no outside relay by default.** The free public TURN relay is now opt-in under
+  Settings > Calls. A gateway with an open UDP port can run its own TURN relay
+  (`PROXION_TURN_ENABLED=1`), with per-call and global rate limits, a configurable port range,
+  and refusal to relay to private addresses or to itself.
+- **Linked-device alerts.** Linking a new device to your account now shows an alert on your
+  other devices, and linked devices no longer copy chat history from each other.
+- **Removed.** The Cloudflare tunnel, hole punching, the WireGuard overlay, the `proxion`
+  command line tool (agents run `proxion-mcp init`), the gateway-side DM ratchet, the old
+  Python library API, and the security-operations console.
+
 ## 0.2.6
 
 Private where it counts, and easier on the eyes.
