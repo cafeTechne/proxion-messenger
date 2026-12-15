@@ -26,7 +26,6 @@ import { tmpdir } from 'os';
 import { resolve, join } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
-import { dmMediaJourney } from './scripts/dm-media-journey.mjs';
 import { dmReceiptReconciliationJourney, dmReceiveRecoveryJourney } from './scripts/dm-receipt-journey.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount, makeAuthSession, freePort } from './scripts/css-harness.mjs';
@@ -114,7 +113,7 @@ const waitFor = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, { t
 try {
   step = 'serve';
   // Browser/native payload migration remains a separate compatibility contract.
-  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { legacyDmMedia: true });
+  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'));
   if (!served) { await cleanup(); skipSmoke('could not build/serve over https (openssl?).'); }
 
   step = 'css';
@@ -358,8 +357,69 @@ try {
   else fail('desktop could not decrypt browser asset');
 
   step = 'dm-media-ui';
-  await dmMediaJourney({ sender: pageA, receiver: pageB, openSender: () => openThread(pageA, bob.webId), openReceiver: () => openThread(pageB, alice.webId), label: 'desktop-to-browser' });
-  await dmMediaJourney({ sender: pageB, receiver: pageA, openSender: () => openThread(pageB, alice.webId), openReceiver: () => openThread(pageA, bob.webId), label: 'browser-to-desktop' });
+  for (const acct of [alice, bob]) {
+    let sig = null;
+    for (let i = 0; i < 40 && sig?.direct_file_v !== 1; i++) {
+      sig = await (await fetch(acct.storageRoot + 'proxion/identity/signer.json', { cache: 'no-store' })).json().catch(() => null);
+      if (sig?.direct_file_v !== 1) await sleep(500);
+    }
+    if (sig?.direct_file_v !== 1) throw Error('signer missing direct_file_v=1 for ' + acct.webId + ': ' + JSON.stringify(sig));
+  }
+  async function directDmUi(sender, receiver, openSender, openReceiver, label) {
+    await openSender(); await openReceiver();
+    const name = label + '.txt', text = 'private DM bytes '.repeat(3000);
+    await sender.evaluate(({ name, text }) => {
+      const transfer = new DataTransfer(); transfer.items.add(new File([text], name, { type: 'text/plain' }));
+      const input = document.getElementById('file-input'); input.files = transfer.files;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    }, { name, text });
+    await sender.waitForSelector('#file-confirm-modal', { visible: true }); await sender.click('#file-confirm-ok');
+    await sleep(1500);
+    const earlyToast = await sender.evaluate(() => document.getElementById('toast-container')?.innerText || '');
+    let accepted = false;
+    for (let i = 0; i < 60 && !accepted; i++) {
+      await receiver.evaluate(() => (window.proxionWebDm || window.proxionCrossMode)?.drainOnce()).catch(() => {});
+      accepted = await receiver.evaluate(name => {
+        const card = [...document.querySelectorAll('[data-direct-transfer]')].find(el => el.textContent.includes(name));
+        const btn = card?.querySelector('[data-direct-action="accept"]:not([disabled])');
+        if (btn) { btn.click(); return true; }
+        return false;
+      }, name);
+      if (!accepted) await sleep(500);
+    }
+    if (!accepted) {
+      const diag = await Promise.all([
+        sender.evaluate(p => ({ toasts: document.getElementById('toast-container')?.innerText, ready: window.proxionDesktopDirectFiles?.service.ready() || window.proxionDirectFiles?.ready(), list: (window.proxionDesktopDirectFiles?.service || window.proxionDirectFiles)?.list(p)?.map(i => ({ phase: i.phase, reason: i.reason, name: i.offer?.file?.name })) }), sender === pageA ? bob.webId : alice.webId),
+        receiver.evaluate(p => ({ toasts: document.getElementById('toast-container')?.innerText, cards: document.querySelectorAll('[data-direct-transfer]').length, list: (window.proxionDesktopDirectFiles?.service || window.proxionDirectFiles)?.list(p)?.map(i => ({ phase: i.phase, reason: i.reason, name: i.offer?.file?.name })) }), receiver === pageB ? alice.webId : bob.webId),
+      ]);
+      throw Error('Direct DM offer never arrived for ' + name + ': ' + JSON.stringify({ earlyToast, diag }));
+    }
+    let saved = false;
+    for (let i = 0; i < 120 && !saved; i++) {
+      await sender.evaluate(() => (window.proxionWebDm || window.proxionCrossMode)?.drainOnce()).catch(() => {});
+      await receiver.evaluate(() => (window.proxionWebDm || window.proxionCrossMode)?.drainOnce()).catch(() => {});
+      saved = await receiver.evaluate(async ({ name, peer }) => {
+        const link = document.querySelector(`a[download="${name}"]`);
+        if (link) {
+          try { if (await fetch(link.href).then(r => r.text()) === 'private DM bytes '.repeat(3000)) return true; } catch { /* fall back to service list */ }
+        }
+        const svc = window.proxionDesktopDirectFiles?.service || window.proxionDirectFiles;
+        const item = svc?.list?.(peer)?.find(i => i.offer?.file?.name === name && (i.phase === 'saved' || i.received));
+        return !!item && item.bytes === 51000;
+      }, { name, peer: receiver === pageB ? alice.webId : bob.webId }).catch(() => false);
+      if (!saved) await sleep(500);
+    }
+    if (!saved) {
+      const diag = await Promise.all([
+        sender.evaluate(p => (window.proxionDesktopDirectFiles?.service || window.proxionDirectFiles)?.list?.(p)?.map(i => ({ name: i.offer?.file?.name, phase: i.phase, reason: i.reason, bytes: i.bytes })), sender === pageA ? bob.webId : alice.webId),
+        receiver.evaluate(p => (window.proxionDesktopDirectFiles?.service || window.proxionDirectFiles)?.list?.(p)?.map(i => ({ name: i.offer?.file?.name, phase: i.phase, reason: i.reason, bytes: i.bytes })), receiver === pageB ? alice.webId : bob.webId),
+      ]);
+      throw Error('Direct DM download did not complete for ' + name + ': ' + JSON.stringify(diag));
+    }
+    ok('direct DM UI transfer succeeded: ' + label);
+  }
+  await directDmUi(pageA, pageB, () => openThread(pageA, bob.webId), () => openThread(pageB, alice.webId), 'desktop-to-browser');
+  await directDmUi(pageB, pageA, () => openThread(pageB, alice.webId), () => openThread(pageA, bob.webId), 'browser-to-desktop');
 
   step = 'presence';
   const presA = await waitFor(pageA, () => !!document.querySelector('#message-feed .avatar-presence.online'), undefined, 40000);
