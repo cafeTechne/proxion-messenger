@@ -181,12 +181,14 @@ async def test_turn_auth_allocate_refresh_and_stun_coexistence():
 @pytest.mark.asyncio
 async def test_turn_send_data_and_channel_data_round_trip():
     secret = "relay-roundtrip"
-    relay = TurnRelay(secret, bind_host="127.0.0.1", advertised_ip="127.0.0.1", allow_private=True)
+    # Wildcard bind and no advertised IP leave the self-IP set empty, so the
+    # peer can live on 127.0.0.1 (macOS has no other loopback address).
+    relay = TurnRelay(secret, bind_host="0.0.0.0", allow_private=True)
     tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
     port = tp.get_extra_info("sockname")[1]
     ctp, client = await _udp_endpoint(("127.0.0.1", port))
-    ptp, peer = await _udp_endpoint(local_host="127.0.0.2")
-    peer_addr = ("127.0.0.2", ptp.get_extra_info("sockname")[1])
+    ptp, peer = await _udp_endpoint(local_host="127.0.0.1")
+    peer_addr = ("127.0.0.1", ptp.get_extra_info("sockname")[1])
     try:
         _, cls, tx_a, amap, username, key, nonce = await _allocate(client, secret)
         assert cls == 0x0100
@@ -355,8 +357,7 @@ async def test_turn_rate_limit_drops_over_budget_packets():
     clock = [1000.0]
     relay = TurnRelay(
         secret,
-        bind_host="127.0.0.1",
-        advertised_ip="127.0.0.1",
+        bind_host="0.0.0.0",
         allow_private=True,
         alloc_kbps=8,  # 1024 bytes/s
         alloc_pps=2,
@@ -365,8 +366,8 @@ async def test_turn_rate_limit_drops_over_budget_packets():
     tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
     port = tp.get_extra_info("sockname")[1]
     ctp, client = await _udp_endpoint(("127.0.0.1", port))
-    ptp, peer = await _udp_endpoint(local_host="127.0.0.2")
-    peer_addr = ("127.0.0.2", ptp.get_extra_info("sockname")[1])
+    ptp, peer = await _udp_endpoint(local_host="127.0.0.1")
+    peer_addr = ("127.0.0.1", ptp.get_extra_info("sockname")[1])
     try:
         # Use real time for _allocate username expiry check, then freeze clock.
         clock[0] = time.time()
@@ -507,14 +508,12 @@ async def test_turn_disabled_by_env_flag_and_logs_contain_no_ips(tmp_path, monke
     caplog.set_level(logging.DEBUG, logger="proxion.turn")
     caplog.clear()
     secret = "no-ip-logs"
-    relay = TurnRelay(secret, bind_host="127.0.0.1", advertised_ip="127.0.0.1", allow_private=True)
-    # Remove 127.0.0.1 from _self_ips for this loopback round-trip test.
-    relay._self_ips = frozenset()
+    relay = TurnRelay(secret, bind_host="0.0.0.0", allow_private=True)
     tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
     port = tp.get_extra_info("sockname")[1]
     ctp, client = await _udp_endpoint(("127.0.0.1", port))
-    ptp, peer = await _udp_endpoint(local_host="127.0.0.2")
-    peer_addr = ("127.0.0.2", ptp.get_extra_info("sockname")[1])
+    ptp, peer = await _udp_endpoint(local_host="127.0.0.1")
+    peer_addr = ("127.0.0.1", ptp.get_extra_info("sockname")[1])
     try:
         _, cls, _, _, username, key, nonce = await _allocate(client, secret)
         assert cls == 0x0100
