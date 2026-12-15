@@ -16,9 +16,10 @@
 - **Same-gateway files.** Two accounts on one gateway, or an account and its linked device,
   can send each other files directly.
 - **Calls need no outside relay by default.** The free public TURN relay is now opt-in under
-  Settings > Calls. A gateway with an open UDP port can run its own TURN relay
-  (`PROXION_TURN_ENABLED=1`), with per-call and global rate limits, a configurable port range,
-  and refusal to relay to private addresses or to itself.
+  Settings > Calls. A gateway with an open UDP port runs its own TURN relay: it turns on by
+  itself when the gateway has a STUN port and a public address and no `TURN_URL` is set, and
+  `PROXION_TURN_ENABLED=0` turns it off. It has per-call and global rate limits, a configurable
+  port range, and refuses to relay to private addresses or to itself.
 - **Linked-device alerts.** Linking a new device to your account now shows an alert on your
   other devices, and linked devices no longer copy chat history from each other.
 - **Removed.** The Cloudflare tunnel, hole punching, the WireGuard overlay, the `proxion`
