@@ -7,6 +7,11 @@ import { directFilePrincipal, sameFilePrincipal, directFileScope, directFileConv
     decodeDirectFileControl, encodeDirectFileControl } from './direct-file-protocol.js';
 
 const publicKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value);
+const localSelfPrincipal = (value, self) => self && value?.localWebId && value.localWebId !== self.webId
+    ? directFilePrincipal({ webId: value.localWebId, deviceId: self.deviceId }) : null;
+const selfPrincipals = ctx => ctx.localSelf ? [ctx.self, ctx.localSelf] : [ctx.self];
+const matchesSelf = (principal, ctx) => sameFilePrincipal(principal, ctx.self)
+    || (!!ctx.localSelf && sameFilePrincipal(principal, ctx.localSelf));
 export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, resolvePeer,
     isPeerAllowed = () => true, now = Date.now, onError = () => {},
     // True when controls travel by pod drop, which carries the post-quantum handshake.
@@ -14,13 +19,14 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
     let generation = 0, draining = null, drainAgain = false;
     const active = new Map(), subscribers = new Set(), maintenance = new Map();
     function context(callerCurrent = () => true) {
-        const value = getContext(), self = directFilePrincipal(value?.self), epoch = value?.epoch, pub = value?.pub, version = generation;
+        const value = getContext(), self = directFilePrincipal(value?.self), localSelf = localSelfPrincipal(value, self), epoch = value?.epoch, pub = value?.pub, version = generation;
         if (!value?.ready || !self || !publicKey(pub) || !['number', 'string'].includes(typeof epoch)) return null;
         const scope = JSON.stringify(['proxion-direct-file-controls-v1', self.webId, self.deviceId]);
-        return { self, scope, pub, epoch, current: () => {
-            const live = getContext();
+        return { self, localSelf, scope, pub, epoch, current: () => {
+            const live = getContext(), liveLocal = localSelfPrincipal(live, self);
             return version === generation && callerCurrent() && !!live?.ready && epoch === live.epoch
-                && pub === live.pub && sameFilePrincipal(self, live.self);
+                && pub === live.pub && sameFilePrincipal(self, live.self)
+                && (localSelf ? sameFilePrincipal(localSelf, liveLocal) : !liveLocal);
         } };
     }
     function validJob(job) {
@@ -37,7 +43,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         isActive: () => !!context(), persistMessage: async (_record, current) => current(), clearDelivery: async () => true,
         onError, planStatus: job => {
             const ctx = context();
-            return !ctx || !sameFilePrincipal(ctx.self, { webId: job.actor, deviceId: job.device }) || ctx.pub !== job.pub ? 'account'
+            return !ctx || !matchesSelf({ webId: job.actor, deviceId: job.device }, ctx) || ctx.pub !== job.pub ? 'account'
                 : !validJob(job) || !isPeerAllowed(job.peer) ? 'changed' : 'ready';
         },
         canSend: job => !!active.get(job.id)?.current() && validJob(job) && isPeerAllowed(job.peer),
@@ -57,7 +63,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         const ctx = context(request?.current), control = decodeDirectFileControl(request?.text, { now: now() });
         const refused = () => ({ accepted: false, id: request?.id });
         if (!ctx || !control || request.id !== control.eventId || request.transferId !== control.transferId
-            || !sameFilePrincipal(control.from, ctx.self) || !sameFilePrincipal(request.self, ctx.self)
+            || !matchesSelf(control.from, ctx) || !matchesSelf(request.self, ctx)
             || !sameFilePrincipal(control.to, request.peer) || !isPeerAllowed(control.to.webId) || maintenance.has(control.to.webId)
             || encodeDirectFileControl(control, { now: now() }) !== request.text) return Promise.resolve(refused());
         const key = JSON.stringify([ctx.scope, ctx.epoch, ctx.pub, generation, request.id]), prior = sending.get(key);
@@ -79,11 +85,11 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
                 let job = await outbox.find(control.eventId);
                 if (!current()) return refused();
                 if (job && (!validJob(job) || job.record.content !== text || job.entries[0].pub !== peer.pub || job.pub !== ctx.pub)) return refused();
-                if (!job) job = await outbox.queue({ id: control.eventId, actor: ctx.self.webId, device: ctx.self.deviceId, peer: control.to.webId,
+                if (!job) job = await outbox.queue({ id: control.eventId, actor: control.from.webId, device: ctx.self.deviceId, peer: control.to.webId,
                     pub: ctx.pub, directControl: 1, controlScope: scope, mode: 'single',
                     entries: [{ peerId: control.to.webId, account: control.to.webId, primary: true, pub: peer.pub }],
                     route: { cmd: 'local_dm', target_webid: control.to.webId, x25519_pub: ctx.pub },
-                    record: { message_id: control.eventId, thread_id: control.to.webId, from_webid: ctx.self.webId,
+                    record: { message_id: control.eventId, thread_id: control.to.webId, from_webid: control.from.webId,
                         from_display_name: '', content: text, timestamp: new Date(control.createdAt).toISOString() } });
                 if (!current()) return refused();
                 if (job.peerConfirmed) return { accepted: true, id: control.eventId };
@@ -91,7 +97,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
                 try {
                     await outbox.send(control.eventId);
                     if (!current() || !attempt.accepted) return refused();
-                    const confirmed = await outbox.confirm(control.eventId, { kind: 'pod', from: ctx.self.webId });
+                    const confirmed = await outbox.confirm(control.eventId, { kind: 'pod', from: control.from.webId });
                     return { accepted: confirmed === true && current(), id: control.eventId };
                 } finally { if (active.get(control.eventId) === attempt) active.delete(control.eventId); }
             } catch (error) { try { onError(error); } catch { /* Preserve retry. */ } return refused(); }
@@ -112,31 +118,36 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
             if (!current()) return { ok: false, reason: 'context_changed' };
             const protectedTransfers = new Set(), jobs = await e2e.listDmSendJobs();
             for (const job of jobs.filter(row => row.scope === ctx.scope && row.peer === peerWebId)) {
-                if (!validJob(job) || !sameFilePrincipal(ctx.self, { webId: job.actor, deviceId: job.device })) throw Error('Invalid direct file recovery job');
+                if (!validJob(job) || !matchesSelf({ webId: job.actor, deviceId: job.device }, ctx)) throw Error('Invalid direct file recovery job');
                 const control = decodeDirectFileControl(job.record.content, { now: now(), allowExpired: true });
                 protectedTransfers.add(directJournalKey(job.controlScope, control.transferId));
             }
             // A preparation may survive a crash before its frozen-frame write.
             // Its send ID uses the encrypted outbox's account/device scope.
-            for (const row of await store.outgoingTo(ctx.self, peerWebId, current)) {
-                const sendId = await dmEnvelopeFingerprint({ scope: ctx.scope, message_id: row.id });
-                if (await e2e.hasPendingDmSend(peerWebId, sendId)) protectedTransfers.add(directJournalKey(row.scope, row.transferId));
-                if (!current()) return { ok: false, reason: 'context_changed' };
+            const selves = selfPrincipals(ctx);
+            for (const self of selves) {
+                for (const row of await store.outgoingTo(self, peerWebId, current)) {
+                    const sendId = await dmEnvelopeFingerprint({ scope: ctx.scope, message_id: row.id });
+                    if (await e2e.hasPendingDmSend(peerWebId, sendId)) protectedTransfers.add(directJournalKey(row.scope, row.transferId));
+                    if (!current()) return { ok: false, reason: 'context_changed' };
+                }
             }
-            const result = await store.journal.compact(ctx.self, peerWebId, { protectedTransfers, now: now(), current });
-            return { ok: current(), ...result };
+            const results = [];
+            for (const self of selves) results.push(await store.journal.compact(self, peerWebId, { protectedTransfers, now: now(), current }));
+            if (results.length === 1) return { ok: current(), ...results[0] };
+            return { ok: current(), transfers: results.flatMap(r => r.transfers || []), archived: results.reduce((n, r) => n + (r.archived || 0), 0), deleted: results.reduce((n, r) => n + (r.deleted || 0), 0) };
         } catch (error) { return { ok: false, reason: current() ? error.code === 'archive_full' ? 'archive_full' : 'storage_failed' : 'context_changed' }; }
         finally { if (maintenance.get(peerWebId) === lease) maintenance.delete(peerWebId); }
     }
     async function persist(packet) {
         const ctx = context(packet?.current), control = decodeDirectFileControl(packet?.text, { now: now(), allowExpired: true });
-        if (!ctx || !control || packet.messageId !== control.eventId || !sameFilePrincipal(control.to, ctx.self)
+        if (!ctx || !control || packet.messageId !== control.eventId || !matchesSelf(control.to, ctx)
             || !sameFilePrincipal(control.from, packet.authenticatedFrom) || !isPeerAllowed(control.from.webId)) return false;
         const current = () => ctx.current() && isPeerAllowed(control.from.webId);
         try {
-            if (control.conversationId !== await directFileConversation(control.from, ctx.self) || !current()
+            if (control.conversationId !== await directFileConversation(control.from, control.to) || !current()
                 || encodeDirectFileControl(control, { now: now(), allowExpired: true }) !== packet.text) return false;
-            await store.receiveControl(packet.text, { self: ctx.self, authenticatedFrom: packet.authenticatedFrom, receiveId: packet.receiveId, current, allowExpired: true });
+            await store.receiveControl(packet.text, { self: control.to, authenticatedFrom: packet.authenticatedFrom, receiveId: packet.receiveId, current, allowExpired: true });
             return current();
         } catch { return false; }
     }
@@ -144,8 +155,13 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         const ctx = context(packet?.current), peer = directFilePrincipal(packet?.authenticatedFrom);
         if (!ctx || !peer || !isPeerAllowed(peer.webId)) return false;
         try {
-            const scope = directFileScope(ctx.self, peer), row = await store.incomingControl(scope, packet.messageId, ctx.current);
-            if (!ctx.current()) return false;
+            let scope = null, row = null;
+            for (const self of selfPrincipals(ctx)) {
+                const candidateScope = directFileScope(self, peer);
+                const found = await store.incomingControl(candidateScope, packet.messageId, ctx.current);
+                if (!ctx.current()) return false;
+                if (found) { scope = candidateScope; row = found; break; }
+            }
             if (!row) return true; // An ordinary recovered DM, not a file control.
             if (packet.text ? row.text !== packet.text : row.state === 'pending' && row.receiveId !== packet.receiveId) return false;
             const control = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
@@ -159,7 +175,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
     }
     async function pending() {
         const ctx = context(); if (!ctx) return [];
-        const rows = await store.incoming(ctx.self, ctx.current);
+        const rows = (await Promise.all(selfPrincipals(ctx).map(self => store.incoming(self, ctx.current)))).flat();
         if (!ctx.current()) return [];
         // A ready control already crossed the durable receive/ratchet boundary.
         // Consume aged metadata without asking a new session to apply old SDP.
@@ -170,7 +186,7 @@ export function createDirectFileDmTransport({ getContext, store, e2e, dropDm, re
         if (!ctx.current()) return [];
         return rows.filter(row => row.state === 'ready').flatMap(row => {
             const control = decodeDirectFileControl(row.text, { now: now() });
-            return control && sameFilePrincipal(control.to, ctx.self) && isPeerAllowed(control.from.webId) ? [{ ...row, control }] : [];
+            return control && matchesSelf(control.to, ctx) && isPeerAllowed(control.from.webId) ? [{ ...row, control }] : [];
         }).sort((a, b) => (a.kind === 'offer' ? 0 : 1) - (b.kind === 'offer' ? 0 : 1) || a.control.createdAt - b.control.createdAt || a.id.localeCompare(b.id));
     }
     function drain(handler) {

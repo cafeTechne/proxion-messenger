@@ -79,9 +79,11 @@ export function createNativeDirectFiles({
         ...(history.restoreFile ? { restoreFile: (message, blob, options) => history.restoreFile(toLocal(message), blob, options) } : {}),
     };
     function getContext() {
-        const account = getAccount?.(), did = getClientDid?.(), pub = getMyPub?.();
+        const account = getAccount?.(), did = getClientDid?.(), pub = getMyPub?.(), local = getLocalSelf?.();
         const self = directFileAccount(account) && DID.test(did || '') ? { webId: account, deviceId: did } : null;
-        return { ready: Boolean(isReady() && self && pub), self, pub, epoch: `${epoch}:${account || ''}:${did || ''}`,
+        return { ready: Boolean(isReady() && self && pub), self,
+            ...(DID.test(local || '') && local !== account ? { localWebId: local } : {}),
+            pub, epoch: `${epoch}:${account || ''}:${local || ''}:${did || ''}`,
             historyEnabled: Boolean(historyEnabled()), sendEnabled: Boolean(sendEnabled()) };
     }
     async function resolvePeer(peer) {
@@ -93,7 +95,7 @@ export function createNativeDirectFiles({
             return { version: 0, reason: 'unsupported_peer' };
         }
         return { version: 1, resumeVersion: 1, availabilityVersion: 1, recoveryVersion: 1,
-            streamVersion: streamBridge ? 1 : 0, pqVersion: 1,
+            streamVersion: streamBridge ? 1 : 0, pqVersion: 1, sameGateway: Boolean(answer.same_gateway),
             principal: { webId: peer, deviceId: answer.peer_device }, pub: expected };
     }
     // The outbox's encrypted frame, minus routing and display fields, goes to

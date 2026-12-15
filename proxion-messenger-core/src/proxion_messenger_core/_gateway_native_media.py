@@ -207,11 +207,13 @@ class NativeMediaMixin:
             return
         peer, session = thread["peer_webid"], self._session_meta[ws].get("session_id")
         async def respond():
-            supported, pub, device = False, None, None
+            supported, pub, device, same_gateway = False, None, None, False
             if not self._is_blocked_for(peer, owner) and not self._is_blocked_for(owner, peer):
                 if self._sockets_for_exact(peer) and direct:
-                    # Accounts on one gateway share its DID; direct needs a federated peer.
-                    pass
+                    if peer != owner:
+                        supported, pub = self._native_ready(peer, expected_pub, direct=True)
+                        if supported:
+                            device, same_gateway = peer, True
                 elif self._sockets_for_exact(peer):
                     supported, pub = self._native_ready(peer, expected_pub, direct=direct)
                 else:
@@ -240,7 +242,8 @@ class NativeMediaMixin:
             await ws.send(json.dumps({"type": "native_media_capability_result", "v": 1,
                 "request_id": request_id, "peer_webid": peer, "expected_pub": expected_pub,
                 "supported": bool(supported), "peer_pub": pub, **extra,
-                **({"peer_device": device, "account": self._own_gateway_did()} if direct else {})}))
+                **({"peer_device": device, "account": self._own_gateway_did(),
+                    **({"same_gateway": True} if same_gateway else {})} if direct else {})}))
         if not self._schedule_native_task(("capability", id(ws), request_id), respond):
             await ws.send(json.dumps({"type": "native_media_capability_result", "v": 1,
                 "request_id": request_id, "peer_webid": peer, "expected_pub": expected_pub,
@@ -293,13 +296,26 @@ class NativeMediaMixin:
         peer, session = thread["peer_webid"], (self._session_meta.get(ws) or {}).get("session_id")
         async def relay():
             delivered = False
-            target = None if self._sockets_for_exact(peer) else self._resolve_peer_gateway(peer)
-            if (target and self._is_owner_account(ws, owner) and not self._is_blocked_for(owner, peer)
-                    and not self._is_blocked_for(peer, owner)):
-                proof = await self._native_exchange(target, peer, {"content_type": "native_direct_control", "native_direct_v": 1,
-                    "message_id": message, "to_device_id": data["to_device_id"], "from_device_id": owner, "frame": frame},
-                    "native_direct_control_result")
-                delivered = bool(proof and proof.get("delivered") is True)
+            if self._sockets_for_exact(peer):
+                if (peer != owner and not self._is_blocked_for(owner, peer)
+                        and not self._is_blocked_for(peer, owner) and not self._store.is_revoked(owner)):
+                    event = json.dumps({"type": "native_direct_control", "v": 1, "from_webid": owner,
+                        "from_device_id": owner, "message_id": message, **frame})
+                    for target_ws in self._device_sockets(peer, peer):
+                        if self._native_direct_capable(target_ws) and self._client_webids.get(target_ws) == data["to_device_id"]:
+                            try:
+                                await target_ws.send(event)
+                                delivered = True
+                            except Exception:
+                                pass
+            else:
+                target = self._resolve_peer_gateway(peer)
+                if (target and self._is_owner_account(ws, owner) and not self._is_blocked_for(owner, peer)
+                        and not self._is_blocked_for(peer, owner)):
+                    proof = await self._native_exchange(target, peer, {"content_type": "native_direct_control", "native_direct_v": 1,
+                        "message_id": message, "to_device_id": data["to_device_id"], "from_device_id": owner, "frame": frame},
+                        "native_direct_control_result")
+                    delivered = bool(proof and proof.get("delivered") is True)
             if (self._session_meta.get(ws) or {}).get("session_id") == session and self._client_webids.get(ws) == owner:
                 await reply(delivered)
         if not self._schedule_native_task(("direct-control", id(ws), message), relay):

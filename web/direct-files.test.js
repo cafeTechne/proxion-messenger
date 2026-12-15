@@ -5,11 +5,12 @@ import { createDirectFileStore } from './direct-file-store.js';
 import { encodeDirectFileControl, decodeDirectFileControl, directFileScope, directFileControl, directFileConversation, directStreamManifest } from './direct-file-protocol.js';
 import { canReleaseDirectSource } from './direct-file-sources.js';
 import { encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
+import { ed25519PubToDid } from './callsec.js';
 import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fixtures.mjs';
 
 const live = [];
 afterEach(() => live.splice(0).forEach(service => service.stop()));
-async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer, onChange, createStreamSink } = {}) {
+async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true, resolvePeer, onChange, createStreamSink, localWebId } = {}) {
     const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange }), sessions = [], records = new Map(), callbacks = [], queue = [];
     let epoch = 1, enabled = true, active = true, peerVersion = 1, clock = now, sends = true;
     const sent = [], transport = {
@@ -31,7 +32,7 @@ async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true
             records.set(message.message_id, { ...structuredClone(message), file: { ...message.file, data_b64 }, blob }); return true;
         }) };
     function sessionFactory(options) {
-        const { offer: value } = options, sender = value.from.webId === self.webId;
+        const { offer: value } = options, sender = value.from.webId === self.webId || value.from.webId === localWebId;
         let state = { offer: value, self, peer: sender ? value.to : value.from, role: sender ? 'sender' : 'recipient', phase: 'waiting-peer',
             metadataSubmitted: false, bytes: 0, sessionId: null, delivered: false, received: false, events: [] };
         if (options.resume) state = { ...state, phase: 'connecting', bytes: options.resume.request.bytes, sessionId: options.resume.request.sessionId,
@@ -49,7 +50,7 @@ async function fixture(self = alice, { PC = class {}, isPeerAllowed = () => true
         sessions.push(session); return session;
     }
     const onMessage = vi.fn(), onOffer = vi.fn();
-    const service = createDirectFiles({ getContext: () => ({ ready: active, self, epoch, pub: 'A'.repeat(43), historyEnabled: enabled, sendEnabled: sends }),
+    const service = createDirectFiles({ getContext: () => ({ ready: active, self, ...(localWebId ? { localWebId } : {}), epoch, pub: 'A'.repeat(43), historyEnabled: enabled, sendEnabled: sends }),
         store, transport, history, now: () => clock, PC, sessionFactory, onMessage, onOffer, isPeerAllowed, ...(onChange ? { onChange } : {}), ...(createStreamSink ? { createStreamSink } : {}),
         resolvePeer: resolvePeer || (async peerWebId => ({ version: peerVersion, resumeVersion: 1, availabilityVersion: 1, principal: peerWebId === bob.webId ? bob : alice })) });
     live.push(service);
@@ -700,5 +701,34 @@ describe('application direct-file ownership', () => {
         expect(item.offer).toMatchObject({ v: 4, kind: 'stream-offer' });
         expect(item.offer.file).toMatchObject({ name: 'archive.zip', size: largeBlob.size, blockCount: 3 });
         expect((await h.service.readSource(result.transferId))?.blob).toBe(largeBlob);
+    });
+});
+
+describe('same-gateway dual-identity direct files', () => {
+    it('stamps localWebId when sending to a same-gateway peer and refuses self-send', async () => {
+        const gwSelf = { webId: ed25519PubToDid(new Uint8Array(32).fill(9)), deviceId: alice.deviceId };
+        const h = await fixture(gwSelf, {
+            localWebId: alice.webId,
+            resolvePeer: async peerWebId => ({ version: 1, resumeVersion: 1, availabilityVersion: 1, sameGateway: true,
+                principal: peerWebId === bob.webId ? bob : { webId: alice.webId, deviceId: alice.deviceId } }),
+        });
+        expect(await h.service.send(alice.webId, file(), { name: 'self.txt', mime: 'text/plain' })).toEqual({ ok: false, reason: 'unsupported_peer' });
+        const sent = await h.service.send(bob.webId, file(), { name: 'same-gw.txt', mime: 'text/plain' });
+        expect(sent.ok).toBe(true);
+        const decoded = decodeDirectFileControl(h.sent[0].text);
+        expect(decoded.from).toEqual({ webId: alice.webId, deviceId: alice.deviceId });
+        expect(decoded.to).toEqual(bob);
+        expect(h.service.list(bob.webId)[0]).toMatchObject({ role: 'sender', offer: { transferId: sent.transferId } });
+    });
+
+    it('accepts an incoming same-gateway offer addressed to localWebId', async () => {
+        const gwBob = { webId: ed25519PubToDid(new Uint8Array(32).fill(9)), deviceId: bob.deviceId };
+        const h = await fixture(gwBob, { localWebId: bob.webId });
+        const value = await offer();
+        const row = await h.store.receiveControl(encodeDirectFileControl(value, { now }), { self: bob, authenticatedFrom: alice, receiveId: 'd'.repeat(64) });
+        await h.store.ready(row.scope, row.id);
+        await h.service.restorePeer(alice.webId);
+        expect(h.service.list(alice.webId)).toHaveLength(1);
+        expect(h.service.list(alice.webId)[0]).toMatchObject({ role: 'recipient', offer: { transferId: value.transferId } });
     });
 });

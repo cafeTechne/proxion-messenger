@@ -37,12 +37,21 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
     let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
+    const localSelfPrincipal = (value, self) => self && value?.localWebId && value.localWebId !== self.webId
+        ? directFilePrincipal({ webId: value.localWebId, deviceId: self.deviceId }) : null;
+    const selfPrincipals = ctx => ctx.localSelf ? [ctx.self, ctx.localSelf] : [ctx.self];
+    const matchesSelf = (principal, ctx) => sameFilePrincipal(principal, ctx.self)
+        || (!!ctx.localSelf && sameFilePrincipal(principal, ctx.localSelf));
+    const ctxForOffer = (ctx, offer) => ctx.localSelf
+        && (sameFilePrincipal(ctx.localSelf, offer.from) || sameFilePrincipal(ctx.localSelf, offer.to))
+        ? { ...ctx, self: ctx.localSelf } : ctx;
     function context() {
-        const value = getContext(), self = directFilePrincipal(value?.self), epoch = value?.epoch, pub = value?.pub, version = generation;
+        const value = getContext(), self = directFilePrincipal(value?.self), localSelf = localSelfPrincipal(value, self), epoch = value?.epoch, pub = value?.pub, version = generation;
         if (!value?.ready || !self || !['string', 'number'].includes(typeof epoch)) return null;
-        return { self, epoch, pub, current: () => {
-            const live = getContext();
-            return version === generation && !!live?.ready && live.epoch === epoch && live.pub === pub && sameFilePrincipal(live.self, self);
+        return { self, localSelf, epoch, pub, current: () => {
+            const live = getContext(), liveLocal = localSelfPrincipal(live, self);
+            return version === generation && !!live?.ready && live.epoch === epoch && live.pub === pub && sameFilePrincipal(live.self, self)
+                && (localSelf ? sameFilePrincipal(localSelf, liveLocal) : !liveLocal);
         } };
     }
     const validEntry = entry => entry?.ctx.current() && isPeerAllowed(entry.peer.webId);
@@ -216,7 +225,8 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         return entry.state?.metadataSubmitted === true || entry.ownControls.some(row => row.scope === entry.scope && ['offer', 'stream-offer'].includes(row.kind)
             && row.id === entry.offer.eventId && row.state === 'submitted' && row.text === encodeDirectFileControl(entry.offer, { allowExpired: true }));
     }
-    async function restoreOffer(offer, ctx, outgoing, incoming, archived = false) {
+    async function restoreOffer(offer, rawCtx, outgoing, incoming, archived = false) {
+        const ctx = ctxForOffer(rawCtx, offer);
         if (!ctx.current() || entries.has(offer.transferId)) return;
         const isStream = offer.kind === 'stream-offer';
         const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from, scope = directFileScope(ctx.self, peer);
@@ -263,22 +273,28 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     }
     async function restoreArchive(archive, ctx, peerWebId) {
         const offer = decodeDirectFileControl(archive?.offerText, { now: now(), allowExpired: true });
-        if (!['offer', 'stream-offer'].includes(offer?.kind) || !(sameFilePrincipal(offer.from, ctx.self) && offer.to.webId === peerWebId
-            || sameFilePrincipal(offer.to, ctx.self) && offer.from.webId === peerWebId) || !Array.isArray(archive.records) || archive.records.length > 16) return false;
+        if (!['offer', 'stream-offer'].includes(offer?.kind) || !(matchesSelf(offer.from, ctx) && offer.to.webId === peerWebId
+            || matchesSelf(offer.to, ctx) && offer.from.webId === peerWebId) || !Array.isArray(archive.records) || archive.records.length > 16) return false;
         await restoreOffer(offer, ctx, archive.records.filter(row => row.direction === 'out'), archive.records.filter(row => row.direction === 'in'), true);
         return ctx.current() && entries.has(offer.transferId);
     }
     async function restorePeer(peerWebId) {
         const ctx = context(); if (!ctx) return false;
-        const jobKey = JSON.stringify([ctx.self, ctx.epoch, peerWebId]);
+        const jobKey = JSON.stringify([ctx.self, ctx.localSelf, ctx.epoch, peerWebId]);
         if (restores.has(jobKey)) return restores.get(jobKey);
         const run = (async () => {
-            const [outgoing, incoming, archives, retained] = await Promise.all([store.outgoingTo(ctx.self, peerWebId, ctx.current), store.incoming(ctx.self, ctx.current),
-                store.journal.recent(ctx.self, peerWebId, ctx.current), store.retainedTo(ctx.self, peerWebId, ctx.current)]);
+            const selves = selfPrincipals(ctx);
+            const [outgoingLists, incomingLists, archiveLists, retainedLists] = await Promise.all([
+                Promise.all(selves.map(s => store.outgoingTo(s, peerWebId, ctx.current))),
+                Promise.all(selves.map(s => store.incoming(s, ctx.current))),
+                Promise.all(selves.map(s => store.journal.recent(s, peerWebId, ctx.current))),
+                Promise.all(selves.map(s => store.retainedTo(s, peerWebId, ctx.current))),
+            ]);
+            const outgoing = outgoingLists.flat(), incoming = incomingLists.flat(), archives = archiveLists.flat(), retained = retainedLists.flat();
             if (!ctx.current()) return false;
             const offers = [...outgoing, ...incoming].flatMap(row => {
                 const offer = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
-                return ['offer', 'stream-offer'].includes(offer?.kind) && (sameFilePrincipal(offer.from, ctx.self) ? offer.to.webId === peerWebId : sameFilePrincipal(offer.to, ctx.self) && offer.from.webId === peerWebId) ? [offer] : [];
+                return ['offer', 'stream-offer'].includes(offer?.kind) && (matchesSelf(offer.from, ctx) ? offer.to.webId === peerWebId : matchesSelf(offer.to, ctx) && offer.from.webId === peerWebId) ? [offer] : [];
             });
             for (const offer of offers) {
                 if (!ctx.current()) return false;
@@ -290,19 +306,26 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             for (const source of retained) {
                 if (!ctx.current()) return false;
                 if (entries.has(source.id)) continue;
-                const archive = await store.journal.lookup(ctx.self, peerWebId, source.id, ctx.current);
-                if (archive?.scope === source.scope) await restoreArchive(archive, ctx, peerWebId);
+                for (const s of selves) {
+                    const archive = await store.journal.lookup(s, peerWebId, source.id, ctx.current);
+                    if (archive?.scope === source.scope) { await restoreArchive(archive, ctx, peerWebId); break; }
+                }
             }
             // Recovery controls have a fresh transfer ID. Their original card
             // must stay reachable even after it leaves the recent archive window.
             const recoveryOwners = new Set([...outgoing, ...incoming].flatMap(row => {
                 const value = decodeDirectFileControl(row.text, { now: now(), allowExpired: true });
-                return value?.v === 3 && (sameFilePrincipal(value.from, ctx.self) && value.to.webId === peerWebId
-                    || sameFilePrincipal(value.to, ctx.self) && value.from.webId === peerWebId) ? [value.originalTransferId] : [];
+                return value?.v === 3 && (matchesSelf(value.from, ctx) && value.to.webId === peerWebId
+                    || matchesSelf(value.to, ctx) && value.from.webId === peerWebId) ? [value.originalTransferId] : [];
             }));
             for (const id of recoveryOwners) {
                 if (!ctx.current()) return false;
-                if (!entries.has(id)) await restoreArchive(await store.journal.lookup(ctx.self, peerWebId, id, ctx.current), ctx, peerWebId);
+                if (!entries.has(id)) {
+                    for (const s of selves) {
+                        const archive = await store.journal.lookup(s, peerWebId, id, ctx.current);
+                        if (archive) { await restoreArchive(archive, ctx, peerWebId); break; }
+                    }
+                }
             }
             notify(); return ctx.current();
         })().catch(() => false).finally(() => { if (restores.get(jobKey) === run) restores.delete(jobKey); });
@@ -328,7 +351,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         let entry = entries.get(control.transferId);
         if (!entry) {
             await restorePeer(from.webId); entry = entries.get(control.transferId);
-            if (!entry && ['offer', 'stream-offer'].includes(control.kind) && ctx.current()) entry = createEntry(control, ctx);
+            if (!entry && ['offer', 'stream-offer'].includes(control.kind) && ctx.current()) entry = createEntry(control, ctxForOffer(ctx, control));
             if (entry && ['offer', 'stream-offer'].includes(control.kind)) { try { onOffer(control); } catch { /* The offer is already durable. */ } }
         }
         if (!entry || !validEntry(entry) || !sameFilePrincipal(entry.peer, from)) return false;
@@ -344,11 +367,11 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         if (entry.session) await entry.session.receive(control, from);
         else {
             const prior = entry.state, current = () => validEntry(entry) && entry.state === prior;
-            const [outgoing, incoming, copies] = await Promise.all([store.outgoingTo(ctx.self, entry.peer.webId, current),
-                store.incoming(ctx.self, current), localCopies(entry.offer, ctx.self, entry.scope, current)]);
+            const [outgoing, incoming, copies] = await Promise.all([store.outgoingTo(entry.ctx.self, entry.peer.webId, current),
+                store.incoming(entry.ctx.self, current), localCopies(entry.offer, entry.ctx.self, entry.scope, current)]);
             const available = !!copies.blob;
             if (!current()) return false;
-            const recovered = recoverDirectFileRecord(entry.offer, ctx.self, { outgoing, incoming, history: copies.history, source: available, now: now() });
+            const recovered = recoverDirectFileRecord(entry.offer, entry.ctx.self, { outgoing, incoming, history: copies.history, source: available, now: now() });
             if (!recovered) return false;
             entry.state = recovered; entry.historySaved = recovered.historySaved; entry.sourceAvailable = available; entry.retainedSource = copies.retained; entry.ownControls = outgoing;
             if (recovered.delivered && !entry.historySaved && available) finishHistory(entry);
@@ -394,7 +417,8 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             if (!ctx.current() || !callerCurrent() || getContext()?.sendEnabled === false) return fail('context_changed');
             if (!isPeerAllowed(peerWebId)) return fail('peer_blocked');
             if (destination?.reason === 'peer_unavailable') return fail('peer_unavailable');
-            if (destination?.version !== 1 || !peer || peer.webId !== peerWebId || peer.webId === ctx.self.webId) return fail('unsupported_peer');
+            if (destination?.version !== 1 || !peer || peer.webId !== peerWebId || matchesSelf(peer, ctx)) return fail('unsupported_peer');
+            const entryCtx = destination.sameGateway && ctx.localSelf ? { ...ctx, self: ctx.localSelf } : ctx;
             if (blob.size > DIRECT_FILE_BYTES) {
                 if (destination.streamVersion !== 1) return fail('stream_unsupported_peer');
                 const hashed = await hashFileStream(blob, { current: () => current() && callerCurrent() });
@@ -407,14 +431,14 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
                 if (!file) return fail('file_invalid');
                 const stamp = now(), offer = directFileControl({
                     v: 4, kind: 'stream-offer', eventId: crypto.randomUUID(), transferId,
-                    from: ctx.self, to: peer, conversationId: await directFileConversation(ctx.self, peer),
+                    from: entryCtx.self, to: peer, conversationId: await directFileConversation(entryCtx.self, peer),
                     createdAt: stamp, expiresAt: stamp + 7 * 86400000, file,
                 }, { now: stamp });
                 if (!offer || !current()) return fail('context_changed');
-                const scope = directFileScope(ctx.self, peer);
+                const scope = directFileScope(entryCtx.self, peer);
                 await store.putControl(scope, encodeDirectFileControl(offer, { now: now() }), current);
                 streamSources.set(offer.transferId, { source: blob, manifest: hashed });
-                const entry = createEntry(offer, ctx); entry.sourceAvailable = true; journalRevision++; notify();
+                const entry = createEntry(offer, entryCtx); entry.sourceAvailable = true; journalRevision++; notify();
                 try { onAdmitted(offer.transferId); } catch { /* The durable offer already owns this intent. */ }
                 if (!current() || !callerCurrent()) return { ...fail('context_changed'), transferId: offer.transferId };
                 const sent = await entry.session.announce();
@@ -427,13 +451,13 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
                 ...(metadata.kind === 'voice' ? { durationMs: metadata.durationMs } : {}) });
             if (!file) return fail('file_invalid');
             const stamp = now(), offer = directFileControl({ v: 1, kind: 'offer', eventId: crypto.randomUUID(), transferId,
-                from: ctx.self, to: peer, conversationId: await directFileConversation(ctx.self, peer), createdAt: stamp, expiresAt: stamp + 7 * 86400000, file }, { now: stamp });
+                from: entryCtx.self, to: peer, conversationId: await directFileConversation(entryCtx.self, peer), createdAt: stamp, expiresAt: stamp + 7 * 86400000, file }, { now: stamp });
             if (!offer || !current()) return fail('context_changed');
-            const scope = directFileScope(ctx.self, peer);
+            const scope = directFileScope(entryCtx.self, peer);
             // Atomically retain both. A refused control journal must not leak a
             // source slot, and a colliding ID must not delete an earlier source.
             await store.admitOffer(scope, encodeDirectFileControl(offer, { now: now() }), blob, current);
-            const entry = createEntry(offer, ctx); entry.sourceAvailable = true; entry.retainedSource = true; journalRevision++; notify();
+            const entry = createEntry(offer, entryCtx); entry.sourceAvailable = true; entry.retainedSource = true; journalRevision++; notify();
             try { onAdmitted(offer.transferId); } catch { /* The durable offer already owns this intent. */ }
             if (!current() || !callerCurrent()) return { ...fail('context_changed'), transferId: offer.transferId };
             const sent = await entry.session.announce();
@@ -680,13 +704,18 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         if (!ctx || !callerCurrent() || !store.journal?.peers || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) return { ok: false, reason: 'context_changed' };
         const current = () => ctx.current() && callerCurrent();
         try {
-            for (const peer of await store.journal.peers(ctx.self, current)) {
+            const selves = selfPrincipals(ctx), peers = new Set();
+            for (const self of selves) for (const peer of await store.journal.peers(self, current)) peers.add(peer);
+            for (const peer of peers) {
                 if (!current()) return { ok: false, reason: 'context_changed' };
                 await compact(peer, { current });
             }
-            const cutoff = now() - maxAgeMs, result = await store.journal.purge(ctx.self, { cutoff, now: now(), current });
-            if (!current()) return { ok: false, reason: 'context_changed' };
-            const removed = new Set(result.removed);
+            const cutoff = now() - maxAgeMs, removed = new Set();
+            for (const self of selves) {
+                const result = await store.journal.purge(self, { cutoff, now: now(), current });
+                if (!current()) return { ok: false, reason: 'context_changed' };
+                for (const key of result.removed) removed.add(key);
+            }
             for (const key of removed) {
                 const [scope, transferId] = JSON.parse(key);
                 await store.removeSource(scope, transferId, current).catch(() => {});

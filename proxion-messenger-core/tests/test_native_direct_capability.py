@@ -16,7 +16,7 @@ def paired(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_direct_capability_needs_opt_in_and_a_federated_peer(tmp_path):
+async def test_direct_capability_needs_opt_in_and_allows_same_gateway_peer(tmp_path):
     gw = gateway(tmp_path, 'direct-capability')
     caller, receiver = socket(gw, 'did:key:alice'), socket(gw, 'did:key:bob')
     pub = 'A' * 43
@@ -34,8 +34,16 @@ async def test_direct_capability_needs_opt_in_and_a_federated_peer(tmp_path):
     await gw._handle_native_media_capability(caller, data)
     await asyncio.gather(*list(gw._native_media_tasks.values()))
     result = json.loads(caller.send.call_args.args[0])
-    # Accounts on one gateway share its DID, so direct needs a federated peer.
-    assert not result['supported'] and result['native_direct_v'] == 1 and result['peer_device'] is None
+    assert result['supported'] is True and result['native_direct_v'] == 1
+    assert result['peer_device'] == 'did:key:bob' and result['same_gateway'] is True
+    # Self-transfer on the same gateway is refused.
+    gw._store.save_dm_thread('self-thread', 'did:key:alice', owner_webid='did:key:alice')
+    gw._store.save_x25519_pub('did:key:alice', pub)
+    gw._session_meta[caller]['native_media_pub'] = pub
+    await gw._handle_native_media_capability(caller, {**data, 'cert_id': 'self-thread'})
+    await asyncio.gather(*list(gw._native_media_tasks.values()))
+    self_result = json.loads(caller.send.call_args.args[0])
+    assert not self_result['supported'] and self_result['peer_device'] is None
     caller.send.reset_mock()
     for bad in ({**data, 'native_direct_v': 2}, {**data, 'native_direct_v': True}):
         await gw._handle_native_media_capability(caller, bad)
@@ -147,3 +155,23 @@ async def test_direct_capability_registration(tmp_path, monkeypatch, direct):
     assert registered.get('native_direct_v') == direct
     assert ('native_direct_account' in registered) is (direct == 1)
     gw._store.close()
+
+
+@pytest.mark.asyncio
+async def test_same_gateway_sealed_control_reaches_only_named_device_and_respects_blocks(tmp_path, monkeypatch):
+    gw = gateway(tmp_path, 'same-gw-control')
+    caller, receiver, other = socket(gw, ALICE), socket(gw, BOB), socket(gw, BOB)
+    gw._session_meta[caller]['native_direct_v'] = 1
+    gw._session_meta[receiver]['native_direct_v'] = 1
+    gw._store.save_dm_thread('thread', BOB, owner_webid=ALICE)
+    result = await control(gw, caller)
+    assert result == {'type': 'native_direct_control_result', 'v': 1, 'message_id': 'evt-1', 'delivered': True}
+    event = json.loads(receiver.send.call_args.args[0])
+    assert event['type'] == 'native_direct_control' and event['from_webid'] == ALICE
+    assert event['from_device_id'] == ALICE and event['content'] == 'c' * 200 and event['msg_num'] == 3
+    other.send.assert_not_called()
+    receiver.send.reset_mock()
+    monkeypatch.setattr(gw, '_is_blocked_for', lambda owner, peer: True)
+    assert (await control(gw, caller, message_id='evt-2'))['delivered'] is False
+    receiver.send.assert_not_called()
+    await gw._stop_native_media(); gw._store.close()

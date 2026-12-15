@@ -54,7 +54,9 @@ describe('native direct-files adapter', () => {
     });
     it('names the peer device the gateway reported and refuses unknown or unkeyed peers', async () => {
         const { files, link } = adapter();
-        expect(await files.resolvePeer(PEER)).toMatchObject({ version: 1, pqVersion: 1, pub: PEER_PUB, principal: { webId: PEER, deviceId: PEER_DEVICE } });
+        expect(await files.resolvePeer(PEER)).toMatchObject({ version: 1, pqVersion: 1, sameGateway: false, pub: PEER_PUB, principal: { webId: PEER, deviceId: PEER_DEVICE } });
+        link.capability.mockResolvedValueOnce({ supported: true, peer_pub: PEER_PUB, peer_device: PEER_DEVICE, same_gateway: true });
+        expect(await files.resolvePeer(PEER)).toMatchObject({ version: 1, sameGateway: true, principal: { webId: PEER, deviceId: PEER_DEVICE } });
         expect(link.capability).toHaveBeenCalledWith('thread-1', PEER_PUB);
         expect(await files.resolvePeer(did(9))).toEqual({ version: 0, reason: 'unsupported_peer' });
         link.capability.mockResolvedValueOnce(null);
