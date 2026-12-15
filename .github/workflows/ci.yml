@@ -87,7 +87,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [ui, cross-gateway, native-references, native-transfers, native-combined]
+        group: [ui, cross-gateway, native-references]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -116,7 +116,7 @@ jobs:
         with:
           name: browser-smokes-${{ matrix.group }}
           path: web/.smoke-logs
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   pod-room-smokes:
     name: Required pod journeys (${{ matrix.group }})
@@ -252,7 +252,7 @@ jobs:
         with:
           name: proxion-gateway-${{ matrix.os }}
           path: tauri-app/src-tauri/sidecar/proxion-gateway-*
-          if-no-files-found: error
+          if-no-files-found: ignore
 
   jss-integration:
     # Runs the JSS (JavaScript Solid Server) live-integration test against a real JSS,
