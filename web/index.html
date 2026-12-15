@@ -939,10 +939,10 @@
                 </div>
                 <p id="calls-test-result" role="status" aria-live="polite" class="settings-result" style="display:none;"></p>
                 <label class="settings-check">
-                  <input type="checkbox" id="calls-default-relay-toggle" checked>
-                  <span data-i18n="conn.relay.useDefault">Use a free public relay so calls connect on restrictive networks (recommended)</span>
+                  <input type="checkbox" id="calls-default-relay-toggle">
+                  <span data-i18n="conn.relay.useDefault">Use a free public relay so calls connect on restrictive networks</span>
                 </label>
-                <p class="settings-hint settings-hint--block" data-i18n="conn.relay.defaultHint">Only calls with no direct path use it, and media stays end-to-end encrypted. Turn it off to use no third-party relay, or add your own below.</p>
+                <p class="settings-hint settings-hint--block" data-i18n="conn.relay.defaultHint">Off by default. When on, the third-party relay sees your IP address and call timing while media stays end-to-end encrypted. Add your own relay below for full privacy.</p>
                 <label class="settings-check">
                   <input type="checkbox" id="calls-public-stun-toggle">
                   <span data-i18n="conn.stun.usePublic">Use Google's public STUN servers to help direct connections through home routers</span>

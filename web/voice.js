@@ -785,7 +785,7 @@ export function createVoice(deps) {
                 stun: [...new Set([...currentStun({ turn: userRelay }),
                     ...(state._turnIceServer ? relayStunUrls({ raw: [state._turnIceServer] }) : [])])],
                 turn: userRelay,
-                includeDefaultRelay: getUseDefaultRelay ? getUseDefaultRelay() : true,
+                includeDefaultRelay: getUseDefaultRelay ? getUseDefaultRelay() : false,
             });
             if (state._turnIceServer) {
                 iceServers.push(state._turnIceServer);

@@ -807,10 +807,10 @@ import { setupCallSettings } from './setup-call-settings.js';
                 try { const r = localStorage.getItem('proxion_user_relay'); return r ? JSON.parse(r) : null; }
                 catch { return null; }
             },
-            // R91: the free default public relay is on unless the user opted out (privacy).
+            // Default third-party public relay is off unless the user explicitly opts in.
             getUseDefaultRelay: () => {
-                try { return localStorage.getItem('proxion_no_default_relay') !== '1'; }
-                catch { return true; }
+                try { return localStorage.getItem('proxion_default_relay') === '1'; }
+                catch { return false; }
             },
             getLocalDmPeers: () => localDmPeers, getCurrentRoomMembers: () => currentRoomMembers, getIsSharing: () => media.state.isSharing,
             getScreenStream: () => media.state.screenStream,
@@ -3077,7 +3077,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (_un) _un.value = _r.username || "";
                 if (_pw) _pw.value = _r.password || "";
                 const _tog = document.getElementById("calls-default-relay-toggle");
-                if (_tog) _tog.checked = localStorage.getItem("proxion_no_default_relay") !== "1";
+                if (_tog) _tog.checked = localStorage.getItem("proxion_default_relay") === "1";
                 const _stunTog = document.getElementById("calls-public-stun-toggle");
                 if (_stunTog) _stunTog.checked = loadPublicStun();
                 const _res = document.getElementById("calls-test-result");

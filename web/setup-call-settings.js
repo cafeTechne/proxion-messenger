@@ -88,8 +88,8 @@ export function setupCallSettings(main) {
     attachListener('#calls-public-stun-toggle', 'change', (e) => savePublicStun(e.target.checked));
     attachListener('#calls-default-relay-toggle', 'change', (e) => {
         try {
-            if (e.target.checked) localStorage.removeItem('proxion_no_default_relay');
-            else localStorage.setItem('proxion_no_default_relay', '1');
+            if (e.target.checked) localStorage.setItem('proxion_default_relay', '1');
+            else localStorage.removeItem('proxion_default_relay');
         } catch (_) {}
     });
 

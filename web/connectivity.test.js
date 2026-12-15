@@ -25,13 +25,13 @@ describe('buildIceServers', () => {
         } finally { setGatewayStun([]); }
     });
 
-    it('includes the free default relay by default, and omits it when disabled', () => {
-        const withRelay = buildIceServers();
+    it('omits the free default relay by default, and includes it only when opted in', () => {
+        const defaultOff = buildIceServers();
+        expect(defaultOff.some((x) => /^turns?:/.test(Array.isArray(x.urls) ? x.urls[0] : x.urls))).toBe(false);
+        const withRelay = buildIceServers({ includeDefaultRelay: true });
         for (const d of DEFAULT_TURN) {
             expect(withRelay).toContainEqual({ ...d });
         }
-        const without = buildIceServers({ includeDefaultRelay: false });
-        expect(without.some((x) => /^turns?:/.test(Array.isArray(x.urls) ? x.urls[0] : x.urls))).toBe(false);
     });
 
     it('normalizes a long-term credential TURN server', () => {
@@ -63,8 +63,8 @@ describe('buildIceServers', () => {
         expect(buildIceServers({ stun: ['stun:ok:3478', 'ftp:bad'], ...NO_DEFAULT })).toEqual([{ urls: 'stun:ok:3478' }]);
     });
 
-    it('a user relay is added ALONGSIDE the default relay (both offered)', () => {
-        const s = buildIceServers({ stun: [], turn: { url: 'turns:mine:5349', username: 'u', password: 'p' } });
+    it('a user relay is added ALONGSIDE the default relay only when opted in', () => {
+        const s = buildIceServers({ stun: [], turn: { url: 'turns:mine:5349', username: 'u', password: 'p' }, includeDefaultRelay: true });
         expect(s).toContainEqual({ urls: 'turns:mine:5349', username: 'u', credential: 'p' });
         expect(s).toContainEqual({ ...DEFAULT_TURN[0] });
     });

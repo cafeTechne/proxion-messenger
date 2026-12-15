@@ -152,7 +152,7 @@ export function inspectSelectedRoute(stats) {
  * Bad schemes are dropped. coturn shared-secret (HMAC) creds are time-limited and derived
  * at call time, so those stay in the caller (voice.js _getIceServers), not here.
  */
-export function buildIceServers({ stun, turn = null, includeDefaultRelay = true } = {}) {
+export function buildIceServers({ stun, turn = null, includeDefaultRelay = false } = {}) {
     const servers = [];
     for (const u of stun ?? currentStun({ turn })) {
         if (_isStun(u)) servers.push({ urls: u });

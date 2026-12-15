@@ -267,11 +267,11 @@ describe('createTransport', () => {
 describe('conversation capabilities', () => {
     const gateway = createGatewayTransport({ connection: { socketSendOrQueue() {} } });
     it('turns off what would leave an encrypted native room in plain text', () => {
-        for (const feature of ['voice-messages', 'schedule']) {
+        for (const feature of ['schedule']) {
             expect(supportsConversationFeature(gateway, feature)).toBe(true);
             expect(supportsConversationFeature(gateway, feature, { sealedRoom: true })).toBe(false);
         }
-        for (const feature of ['edit', 'reactions', 'pins', 'polls', 'files']) {
+        for (const feature of ['edit', 'reactions', 'pins', 'polls', 'files', 'voice-messages']) {
             expect(supportsConversationFeature(gateway, feature, { sealedRoom: true })).toBe(true);
         }
     });

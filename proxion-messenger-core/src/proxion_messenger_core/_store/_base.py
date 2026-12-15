@@ -248,7 +248,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 79
+    _SCHEMA_VERSION = 80
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1788,6 +1788,15 @@ class _StoreBase(object):
             # republish 1665 B MLKEM1024-P384 keys cleanly.
             [
                 "UPDATE device_e2e_keys SET xwing_pub = '', xwing_sig = '' WHERE length(xwing_pub) > 0 AND length(xwing_pub) != 2220",
+            ],
+            # 80: purge stored gateway file bytes so existing databases retain
+            # zero file payloads after gateway file custody removal.
+            [
+                "DROP TRIGGER IF EXISTS native_media_clear_parts",
+                "DROP TRIGGER IF EXISTS native_media_delete_parts",
+                "DROP TABLE IF EXISTS native_media_parts",
+                "UPDATE native_media SET event_json = NULL, byte_count = 0 WHERE transport != 'edit'",
+                "DELETE FROM message_files",
             ],
         ]
 

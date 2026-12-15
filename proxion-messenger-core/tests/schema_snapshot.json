@@ -1,5 +1,5 @@
 {
- "db_version": 79,
+ "db_version": 80,
  "indexes": {
   "idx_contacts_owner": "contacts(owner_webid)",
   "idx_device_registrations_owner": "device_registrations(owner_webid)",
@@ -42,7 +42,7 @@
   "native_media_sender_pending": "native_media(from_webid, queue_id)",
   "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
  },
- "schema_version": 79,
+ "schema_version": 80,
  "tables": {
   "account_sync": [
    "owner_webid TEXT NOT NULL PK",
@@ -293,12 +293,6 @@
    "chunk_identity_digest TEXT",
    "native_parent_id TEXT",
    "native_sequence INTEGER NOT NULL"
-  ],
-  "native_media_parts": [
-   "queue_id INTEGER NOT NULL PK",
-   "seq INTEGER NOT NULL PK",
-   "data BLOB NOT NULL",
-   "digest TEXT NOT NULL"
   ],
   "operation_budgets": [
    "op_type TEXT NOT NULL PK",
@@ -592,8 +586,6 @@
  "triggers": [
   "messages_ad",
   "messages_ai",
-  "messages_au",
-  "native_media_clear_parts",
-  "native_media_delete_parts"
+  "messages_au"
  ]
 }

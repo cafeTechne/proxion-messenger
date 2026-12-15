@@ -279,7 +279,7 @@ def test_schema_68_migration_does_not_invent_header_consumption_for_forwarded_fi
         assert not migrated.get_native_media('alice', 'forwarded')['header_committed']
         assert migrated.get_native_media('alice', 'forwarded')['header_digest'] is None
         assert migrated.get_native_media('alice', 'committed')['header_committed']
-        assert migrated.get_native_media('alice', 'pending')['event'] == pending['event']
+        assert migrated.get_native_media('alice', 'pending')['event'] is None
         repaired = accept(migrated, 'forwarded')  # only exact original bytes can backfill its digest
         assert repaired['header_digest'] == forwarded['header_digest']
         assert not repaired['header_committed']

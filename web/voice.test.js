@@ -77,8 +77,8 @@ function makeVoice(over = {}) {
     getPeerBindsCalls: () => over.peerBindsCalls ?? false,
     onPeerVerified: over.onPeerVerified ?? (() => {}),
     getUserRelay: () => over.userRelay ?? null,
-    // Default relay is on unless a test opts out (to exercise the STUN-only path).
-    getUseDefaultRelay: () => over.useDefaultRelay ?? true,
+    // Default relay is off unless a test opts in.
+    getUseDefaultRelay: () => over.useDefaultRelay ?? false,
     joinRoomChannel: over.joinRoomChannel, leaveRoomChannel: over.leaveRoomChannel,
     onRoomChannelReady: over.onRoomChannelReady,
   });
@@ -605,12 +605,15 @@ describe('_getIceServers records whether a relay is available', () => {
     global.fetch = savedFetch;
   });
 
-  it('the free default relay alone makes _turnConfigured true (R91)', async () => {
+  it('the free default relay is off by default and makes _turnConfigured true only when opted in', async () => {
     const savedFetch = global.fetch;
     global.fetch = undefined;                        // no gateway/client TURN
-    const { voice } = makeVoice();                   // default relay ON
-    await voice._getIceServers();
-    expect(voice.state._turnConfigured).toBe(true);
+    const { voice: offVoice } = makeVoice();
+    await offVoice._getIceServers();
+    expect(offVoice.state._turnConfigured).toBe(false);
+    const { voice: onVoice } = makeVoice({ useDefaultRelay: true });
+    await onVoice._getIceServers();
+    expect(onVoice.state._turnConfigured).toBe(true);
     global.fetch = savedFetch;
   });
 });

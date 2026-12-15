@@ -107,7 +107,7 @@ def test_schema_71_upgrade_preserves_existing_opaque_file_and_receipt(tmp_path):
     upgraded = LocalStore(path)
     try:
         assert upgraded.get_native_media('alice', 'file') == parent
-        assert upgraded.get_native_media('alice', 'pending') == pending
+        assert upgraded.get_native_media('alice', 'pending') == {**pending, 'event': None}
         assert edit(upgraded, parent)
     finally:
         upgraded.close()
@@ -124,3 +124,27 @@ async def test_staged_caption_rows_never_reach_an_unnegotiated_file_browser(tmp_
     ws.send.assert_not_called()
     assert gw._store.get_native_media('did:key:alice', action['message_id']) == action
     gw._store.close()
+
+
+def test_schema_80_migration_purges_gateway_file_bytes(tmp_path):
+    path = str(tmp_path / 'v79.db')
+    db = LocalStore(path)
+    parent = file_parent(db)
+    action = edit(db, parent)
+    db.save_message('file-1', 'room-1', 'room', 'did:key:alice', 'Alice', '📎 pic.png', '2026-01-01T00:00:00Z')
+    db.save_message_file('file-1', 'room-1', 'pic.png', 'image/png', b'\x89PNG\r\n\x1a\nhello')
+    db.close()
+    with sqlite3.connect(path) as conn:
+        conn.execute('CREATE TABLE IF NOT EXISTS native_media_parts (queue_id INTEGER NOT NULL, seq INTEGER NOT NULL, data BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(queue_id,seq))')
+        conn.execute('INSERT INTO native_media_parts VALUES (?,?,?,?)', (parent['queue_id'], 0, b'secret file bytes', 'a' * 64))
+        conn.execute('UPDATE schema_version SET version=79')
+    upgraded = LocalStore(path)
+    try:
+        with sqlite3.connect(path) as conn:
+            assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='native_media_parts'").fetchone() is None
+            assert conn.execute('SELECT COUNT(*) FROM message_files').fetchone()[0] == 0
+            row = conn.execute("SELECT event_json, byte_count FROM native_media WHERE message_id='file'").fetchone()
+            assert row == (None, 0)
+        assert upgraded.get_native_media('alice', action['message_id'])['event'] == action['event']
+    finally:
+        upgraded.close()

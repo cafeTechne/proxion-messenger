@@ -237,10 +237,11 @@ const _GATEWAY_MESSAGE_FEATURES = new Set([
     'disappear', 'schedule', 'polls', 'room-admin', 'owner-leave', 'room-voice',
 ]);
 
-// An end-to-end encrypted native room has no sealed form for these yet: they
-// would reach the gateway in plain text, so they are off there. Files go
-// device to device, with only a sealed offer in the room.
-const _SEALED_ROOM_OFF = new Set(['voice-messages', 'schedule']);
+// An end-to-end encrypted native room has no sealed form for scheduled
+// messages yet: they would reach the gateway in plain text, so schedule is off
+// there. Files and voice messages go device to device, with only a sealed offer
+// in the room.
+const _SEALED_ROOM_OFF = new Set(['schedule']);
 export function supportsConversationFeature(transport, feature, { podRoom = false, crossMode = false, sealedRoom = false } = {}) {
     if (sealedRoom && _SEALED_ROOM_OFF.has(feature)) return false;
     if (feature === 'room-voice' && podRoom) return transport?.mode === 'web' && !crossMode;
