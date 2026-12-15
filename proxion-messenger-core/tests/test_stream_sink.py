@@ -1,13 +1,28 @@
 from __future__ import annotations
 
+import errno
+
 import pytest
 
 from proxion_messenger_core.stream_sink import DIRECT_STREAM_MAX_BYTES, NativeStreamSink, NativeStreamSource, hash_stream_block
 
 
+def _require_sparse_2tib(tmp_path):
+    probe = tmp_path / ".sparse-probe"
+    try:
+        with open(probe, "wb") as fh:
+            fh.seek(DIRECT_STREAM_MAX_BYTES - 1)
+            fh.write(b"\x00")
+    except OSError as exc:
+        if exc.errno == errno.ENOSPC:
+            pytest.skip("Filesystem does not support 2 TiB sparse files")
+        raise
+    finally:
+        probe.unlink(missing_ok=True)
 
 
 def test_sparse_2tib_boundary_64bit_offsets_without_overflow(tmp_path):
+    _require_sparse_2tib(tmp_path)
     # Exercise exact 2 TiB (2 * 1024**4) 64-bit file offsets using OS sparse seeks
     # so the test takes milliseconds and near-zero disk blocks.
     tail = b"Z" * 4096

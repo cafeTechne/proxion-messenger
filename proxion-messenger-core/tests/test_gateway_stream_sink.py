@@ -25,8 +25,24 @@ def _make_gateway(tmp_path) -> ProxionGateway:
     return ProxionGateway(agent, [], [], config=cfg)
 
 
+def _require_sparse_2tib(tmp_path):
+    import errno
+    probe = tmp_path / ".sparse-probe"
+    try:
+        with open(probe, "wb") as fh:
+            fh.seek(DIRECT_STREAM_MAX_BYTES - 1)
+            fh.write(b"\x00")
+    except OSError as exc:
+        if exc.errno == errno.ENOSPC:
+            pytest.skip("Filesystem does not support 2 TiB sparse files")
+        raise
+    finally:
+        probe.unlink(missing_ok=True)
+
+
 @pytest.mark.asyncio
 async def test_owner_session_streams_64bit_offsets_and_finalizes_while_guest_rejected(tmp_path):
+    _require_sparse_2tib(tmp_path)
     gw = _make_gateway(tmp_path)
     owner_ws = DummySocket()
     guest_ws = DummySocket()
@@ -157,6 +173,7 @@ async def test_failed_write_closes_and_removes_the_sink(tmp_path):
 
 @pytest.mark.asyncio
 async def test_owner_stream_source_reads_sparse_2tib_file_and_blocks_executables_and_guests(tmp_path):
+    _require_sparse_2tib(tmp_path)
     gw = _make_gateway(tmp_path)
     owner_ws = DummySocket()
     guest_ws = DummySocket()
