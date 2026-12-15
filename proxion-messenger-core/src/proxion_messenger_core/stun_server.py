@@ -74,14 +74,27 @@ class _RateLimit:
 
 
 class StunProtocol(asyncio.DatagramProtocol):
-    def __init__(self, rate: int = 20):
+    def __init__(self, rate: int = 20, turn_relay=None):
         self.transport = None
         self._limit = _RateLimit(rate)
+        self._turn = turn_relay
+        self._turn_tasks: set[asyncio.Task] = set()
 
     def connection_made(self, transport):
         self.transport = transport
+        if self._turn is not None:
+            self._turn.attach(transport)
 
     def datagram_received(self, data, addr):
+        if self._turn is not None:
+            from .turn_server import is_channel_data, is_turn_packet
+            if is_channel_data(data) or is_turn_packet(data):
+                if not is_channel_data(data) and not self._limit.allow(str(addr[0])):
+                    return
+                task = asyncio.ensure_future(self._turn.handle_datagram(data, addr))
+                self._turn_tasks.add(task)
+                task.add_done_callback(self._turn_tasks.discard)
+                return
         reply = binding_response(data, addr)
         if reply is not None and self.transport is not None and self._limit.allow(str(addr[0])):
             self.transport.sendto(reply, addr)
@@ -89,14 +102,24 @@ class StunProtocol(asyncio.DatagramProtocol):
     def error_received(self, exc):
         logger.debug("stun: %s", exc)
 
+    def connection_lost(self, exc):
+        for task in list(self._turn_tasks):
+            task.cancel()
+        self._turn_tasks.clear()
+        if self._turn is not None:
+            self._turn.close()
 
-async def start_stun_server(host: str, port: int):
+
+async def start_stun_server(host: str, port: int, *, turn_relay=None):
     """Bind the responder; returns the transport, or None when the port is unavailable."""
     loop = asyncio.get_running_loop()
     try:
-        transport, _ = await loop.create_datagram_endpoint(StunProtocol, local_addr=(host, port))
+        transport, _ = await loop.create_datagram_endpoint(
+            lambda: StunProtocol(turn_relay=turn_relay),
+            local_addr=(host, port),
+        )
     except OSError as exc:
         logger.warning("STUN responder not started on UDP port %s: %s", port, exc)
         return None
-    logger.info("STUN responder listening on UDP port %s", port)
+    logger.info("STUN%s responder listening on UDP port %s", "+TURN" if turn_relay else "", port)
     return transport

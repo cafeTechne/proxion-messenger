@@ -293,42 +293,68 @@ class PodSyncMixin:
         else:
             self._peer_gateway_urls[did] = gateway_url
 
+    def _stun_public_host(self) -> str:
+        import ipaddress
+        from urllib.parse import urlparse
+        host = urlparse(self._gateway_http_url()).hostname or ""
+        try:
+            ip = ipaddress.ip_address(host)
+            if ip.is_loopback or ip.is_unspecified:
+                return ""
+        except ValueError:
+            if not host or host == "localhost":
+                return ""
+        return host
+
     async def _start_stun(self) -> None:
-        """Answer STUN on PROXION_STUN_PORT (UDP) so clients need no public STUN.
+        """Answer STUN (and optional first-party TURN) on PROXION_STUN_PORT (UDP).
 
         Off unless set: tunnels and UPnP forward only the HTTP port, so only a
-        gateway with a reachable UDP port is useful as a STUN server.
+        gateway with a reachable UDP port is useful as a STUN/TURN server.
         """
+        import os
+        import secrets
         from .gateway import _stun_port_setting
+        turn_flag = os.environ.get("PROXION_TURN_ENABLED", "").strip()
         port = _stun_port_setting()
+        if not port and turn_flag == "1":
+            port = 3478
         if not port:
             return
-        import os
         from .stun_server import start_stun_server
         # Peers reach it over the network, not loopback: all interfaces unless set.
         host = os.environ.get("PROXION_STUN_HOST", "").strip() or "0.0.0.0"
-        self._stun_transport = await start_stun_server(host, port)
+        pub_host = self._stun_public_host()
+        want_turn = turn_flag == "1" or (turn_flag != "0" and not self.config.turn_url and bool(pub_host))
+        turn_relay = None
+        if want_turn:
+            from .turn_server import TurnRelay
+            if not self.config.turn_secret:
+                self.config.turn_secret = secrets.token_urlsafe(32)
+            advertised = os.environ.get("PROXION_TURN_ADVERTISED_IP", "").strip() or None
+            turn_relay = TurnRelay(self.config.turn_secret, bind_host=host, advertised_ip=advertised)
+        self._stun_transport = await start_stun_server(host, port, turn_relay=turn_relay)
+        if self._stun_transport is not None and turn_relay is not None and not self.config.turn_url:
+            sockname = self._stun_transport.get_extra_info("sockname")
+            actual_port = int(sockname[1]) if sockname else port
+            turn_host = pub_host or ("127.0.0.1" if host == "0.0.0.0" else host)
+            self.config.turn_url = f"turn:{turn_host}:{actual_port}"
+        elif self._stun_transport is None and turn_relay is not None:
+            turn_relay.close()
 
     def _stun_urls(self) -> list[str]:
         """STUN URLs for this gateway's own clients: PROXION_STUN_URL, or the
         public host with PROXION_STUN_PORT once the responder is running."""
-        import ipaddress
         import os
-        from urllib.parse import urlparse
         explicit = [u.strip() for u in os.environ.get("PROXION_STUN_URL", "").split(",") if u.strip()]
         if explicit:
             return [u for u in explicit if u.startswith(("stun:", "stuns:"))][:4]
         if getattr(self, "_stun_transport", None) is None:
             return []
         from .gateway import _stun_port_setting
-        host = urlparse(self._gateway_http_url()).hostname or ""
-        try:
-            ip = ipaddress.ip_address(host)
-            if ip.is_loopback or ip.is_unspecified:
-                return []
-        except ValueError:
-            if not host or host == "localhost":
-                return []
+        host = self._stun_public_host()
+        if not host:
+            return []
         return [f"stun:{host}:{_stun_port_setting()}"]
 
     def _note_peer_pq_fields(self, did: str) -> None:
