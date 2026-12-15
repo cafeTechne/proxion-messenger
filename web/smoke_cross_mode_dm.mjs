@@ -400,12 +400,21 @@ try {
       await receiver.evaluate(() => (window.proxionWebDm || window.proxionCrossMode)?.drainOnce()).catch(() => {});
       saved = await receiver.evaluate(async ({ name, peer }) => {
         const link = document.querySelector(`a[download="${name}"]`);
-        if (link) {
-          try { if (await fetch(link.href).then(r => r.text()) === 'private DM bytes '.repeat(3000)) return true; } catch { /* fall back to service list */ }
+        if (!link) return false;
+        const expected = 'private DM bytes '.repeat(3000);
+        const href = link.href;
+        let text;
+        if (href.startsWith('data:')) {
+          // CSP blocks fetch of data: URLs, so decode the payload directly.
+          const comma = href.indexOf(',');
+          const head = href.slice(0, comma), body = href.slice(comma + 1);
+          text = /;base64$/i.test(head)
+            ? new TextDecoder().decode(Uint8Array.from(atob(body), c => c.charCodeAt(0)))
+            : decodeURIComponent(body);
+        } else {
+          text = await fetch(href).then(r => r.text());
         }
-        const svc = window.proxionDesktopDirectFiles?.service || window.proxionDirectFiles;
-        const item = svc?.list?.(peer)?.find(i => i.offer?.file?.name === name && (i.phase === 'saved' || i.received));
-        return !!item && item.bytes === 51000;
+        return text === expected;
       }, { name, peer: receiver === pageB ? alice.webId : bob.webId }).catch(() => false);
       if (!saved) await sleep(500);
     }
