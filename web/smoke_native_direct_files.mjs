@@ -14,7 +14,8 @@ let browser, step = 'start'; const gateways = [], errors = [];
 const ok = text => console.log('  ✓ ' + text);
 async function client(gateway, label) {
     const page = await (await browser.createBrowserContext()).newPage();
-    page.on('pageerror', error => errors.push(label + ': ' + error.message));
+    page.on('pageerror', error => errors.push(label + ': ' + (error.stack || error.message)));
+    page.on('console', msg => { if (msg.type() === 'error') errors.push(label + ' console: ' + msg.text() + ' @ ' + JSON.stringify(msg.location())); });
     await page.evaluateOnNewDocument(label => {
         localStorage.setItem('proxion_display_name', label); localStorage.setItem('proxion_pod_setup_skipped', '1');
         window.__frames = []; window.__events = [];
@@ -41,6 +42,7 @@ async function befriend(sender, receiver) {
     const address = await receiver.evaluate(() => localStorage.getItem('proxion_my_address'));
     await receiver.click('#settings-cancel-btn');
     await sender.bringToFront(); await sender.click('#add-peer-btn'); await sender.waitForSelector('#add-peer-input', { visible: true });
+    await sender.evaluate(() => { document.getElementById('add-peer-input').value = ''; });
     await sender.type('#add-peer-input', address); await sender.click('#add-peer-submit-btn');
     await receiver.bringToFront(); await receiver.waitForSelector('[data-fr-action="accept"]', { visible: true });
     await receiver.click('[data-fr-action="accept"]');
@@ -143,12 +145,69 @@ try {
         ok('a file chosen in the composer is offered directly too');
     } finally { rmSync(pickerDir, { recursive: true, force: true }); }
 
+    step = 'same-gateway';
+    const c = await client(gateways[0], 'Direct C');
+    const c2 = await (await browser.createBrowserContext()).newPage();
+    c2.on('pageerror', error => errors.push('Direct C2: ' + error.message));
+    await c2.goto(gateways[0].url, { waitUntil: 'load' });
+    await wait(c2, () => document.querySelector('.dot')?.classList.contains('online'));
+    await c.bringToFront(); await c.evaluate(() => document.getElementById('link-device-btn').click());
+    await wait(c, () => (document.getElementById('device-link-code')?.textContent || '').trim().length > 0);
+    const linkCode = await c.evaluate(() => document.getElementById('device-link-code').textContent.trim());
+    await c2.bringToFront();
+    await c2.evaluate(code => {
+        document.getElementById('ob-link-device').click();
+        document.getElementById('pair-code-input').value = code;
+        document.getElementById('pair-device-submit').click();
+    }, linkCode);
+    await c.bringToFront();
+    await wait(c, () => getComputedStyle(document.getElementById('device-link-approve-row')).display !== 'none');
+    await c.evaluate(() => document.getElementById('device-link-approve').click());
+    await wait(c2, () => !!localStorage.getItem('proxion_delegation_cert'));
+    await c.bringToFront(); await c.click('#device-link-close').catch(() => {});
+    await c2.reload({ waitUntil: 'load' });
+    await wait(c2, () => document.querySelector('.dot')?.classList.contains('online'));
+
+    // Start a single same-gateway DM thread between Direct A and Direct C on gateways[0].
+    const didA_local = await a.evaluate(() => localStorage.getItem('proxion_identity_did'));
+    const didC = await c.evaluate(() => localStorage.getItem('proxion_identity_did'));
+    await a.evaluate(peer => window.__ws.send(JSON.stringify({
+        cmd: 'local_dm', target_webid: peer, message_id: 'sg-init-ac',
+        content: 'same-gw-init-ac', timestamp: new Date().toISOString(),
+    })), didC);
+    const ac = didC, ca = didC;
+    await wait(c, id => !!document.getElementById('nav-' + id), ca);
+    await open(c, ca); await sendText(c, 'same-gw-hello-a');
+    await c.waitForSelector('#confirm-ok', { visible: true, timeout: 2000 }).then(() => c.click('#confirm-ok')).catch(() => {});
+    await wait(a, id => !!document.getElementById('nav-' + id), ac);
+    await open(a, ac); await sendText(a, 'same-gw-hello-c');
+    await a.waitForSelector('#confirm-ok', { visible: true, timeout: 2000 }).then(() => a.click('#confirm-ok')).catch(() => {});
+    await wait(a, () => document.getElementById('message-feed')?.innerText.includes('same-gw-hello-a'));
+    await wait(c, () => document.getElementById('message-feed')?.innerText.includes('same-gw-hello-c'));
+    await wait(c, () => window.proxionNativeDirectFiles?.service.ready());
+    const sgBytes = Array.from({ length: 65536 }, (_, i) => (i * 17 + 3) & 255), sgName = 'same-gw-' + Date.now() + '.pdf';
+    await open(a, ac);
+    const sgSent = await a.evaluate(async ({ peer, bytes, name }) => window.proxionNativeDirectFiles.service.send(peer,
+        new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }), { name, mime: 'application/pdf' }), { peer: didC, bytes: sgBytes, name: sgName });
+    if (!sgSent?.ok) throw Error('same-gateway send refused: ' + JSON.stringify(sgSent));
+    await open(c, ca);
+    await wait(c, ({ peer, id }) => window.proxionNativeDirectFiles.service.list(peer).some(item => item.offer.transferId === id), { peer: didA_local, id: sgSent.transferId }, 60000);
+    const sgAcc = await c.evaluate(id => window.proxionNativeDirectFiles.service.action(id, 'accept'), sgSent.transferId);
+    if (!sgAcc?.ok) throw Error('same-gateway accept failed: ' + JSON.stringify(sgAcc));
+    await wait(c, ({ peer, id }) => window.proxionNativeDirectFiles.service.list(peer).some(item => item.offer.transferId === id && item.received), { peer: didA_local, id: sgSent.transferId }, 90000);
+    const sgGot = await c.evaluate(async id => {
+        const source = await window.proxionNativeDirectFiles.service.readSource(id);
+        return source ? Array.from(new Uint8Array(await source.blob.arrayBuffer())) : null;
+    }, sgSent.transferId);
+    if (!sgGot || sgGot.length !== sgBytes.length || sgGot.some((v, i) => v !== sgBytes[i])) throw Error('same-gateway received bytes differ');
+    ok('two native accounts on the same gateway (with a linked second device on the receiver) exchanged a file directly');
+
     step = 'audit';
-    for (const [page, label] of [[a, 'A'], [b, 'B']]) {
+    for (const [page, label] of [[a, 'A'], [b, 'B'], [c, 'C']]) {
         const frames = await page.evaluate(() => window.__frames);
-        const custody = frames.filter(f => ['native_media_begin', 'native_media_part', 'native_media_commit', 'send_file'].includes(f.cmd));
+        const custody = frames.filter(f => ['native_media_begin', 'native_media_part', 'native_media_commit', 'send_file'].includes(f.cmd) || /^file_/.test(f.cmd || ''));
         if (custody.length) throw Error(label + ' used gateway custody: ' + custody.map(f => f.cmd).join(','));
-        if (frames.some(f => JSON.stringify(f).includes(name) || JSON.stringify(f).includes(pickerName))) throw Error(label + ' sent a file name to its gateway in plaintext');
+        if (frames.some(f => JSON.stringify(f).includes(name) || JSON.stringify(f).includes(pickerName) || JSON.stringify(f).includes(sgName))) throw Error(label + ' sent a file name to its gateway in plaintext');
         const controls = frames.filter(f => f.cmd === 'native_direct_control');
         if (!controls.length || controls.some(f => f.frame?.e2e !== true)) throw Error(label + ' sent no sealed controls');
         if (frames.some(f => f.cmd === 'local_dm' && typeof f.content === 'string' && f.content.startsWith('[proxion-direct-file:'))) throw Error(label + ' sent a control as a chat DM');
@@ -158,11 +217,13 @@ try {
     console.log('NATIVE DIRECT FILES SMOKE PASSED');
 } catch (error) {
     console.error(`  ✗ [${step}] ${error.stack}`);
+    if (errors.length) console.error('errors', errors);
     for (const page of await browser?.pages() || []) console.error('diag', JSON.stringify(await page.evaluate(() => ({
-        sent: window.__frames?.filter(f => /native_direct|native_media_capability/.test(f.cmd || '')).map(f => ({ cmd: f.cmd, id: f.message_id || f.request_id, to: f.to_device_id, direct: f.native_direct_v })),
-        got: window.__events?.map(e => ({ type: e.type, id: e.message_id || e.request_id, supported: e.supported, delivered: e.delivered, device: e.peer_device })),
-        account: window.proxionNativeDirectFiles && 'ready=' + window.proxionNativeDirectFiles.service.ready(),
-
+        did: localStorage.getItem('proxion_identity_did'),
+        dmItems: [...document.querySelectorAll('#dm-list li.dm-item')].map(r => ({ id: r.id, active: r.classList.contains('active'), title: r.querySelector('.dm-item-label')?.getAttribute('title') })),
+        feed: document.getElementById('message-feed')?.innerText?.slice(0, 200),
+        sent: window.__frames?.filter(f => /native_direct|local_dm/.test(f.cmd || '')).slice(-6).map(f => ({ cmd: f.cmd, id: f.message_id || f.request_id, to: f.to_device_id || f.target_webid })),
+        got: window.__events?.slice(-6).map(e => ({ type: e.type, id: e.message_id || e.request_id, delivered: e.delivered })),
     })).catch(e => e.message)).slice(0, 3000));
     process.exitCode = 1;
 } finally { if (browser) await browser.close(); for (const gateway of gateways.reverse()) await gateway.stop(); }

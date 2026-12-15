@@ -1599,6 +1599,7 @@ import { setupCallSettings } from './setup-call-settings.js';
         function _nativeThreadFor(peer) {
             if (typeof peerDidToCertId[peer] === 'string') return peerDidToCertId[peer];
             for (const [id, row] of Object.entries(localDmPeers)) if (row?.peer_webid === peer && id !== peer) return id;
+            if (localDmPeers[peer]?.peer_webid === peer) return peer;
             return null;
         }
         function _ensureDesktopFilePanel() {
