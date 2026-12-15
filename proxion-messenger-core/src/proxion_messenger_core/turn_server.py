@@ -17,7 +17,7 @@ import secrets
 import socket
 import struct
 import time
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 logger = logging.getLogger("proxion.turn")
 
@@ -101,10 +101,11 @@ def parse_port_range(raw: Optional[str]) -> Optional[tuple[int, int]]:
 def _resolve_self_ips(
     bind_host: str,
     advertised_ip: Optional[str],
-    public_host: Optional[str],
+    resolved_ips: Iterable[str] = (),
 ) -> frozenset[str]:
+    """Addresses the relay must never connect to. Pure: no network calls."""
     ips: set[str] = set()
-    for candidate in (bind_host, advertised_ip):
+    for candidate in (bind_host, advertised_ip, *resolved_ips):
         if not candidate:
             continue
         try:
@@ -113,13 +114,24 @@ def _resolve_self_ips(
                 ips.add(str(ip))
         except ValueError:
             pass
-    if public_host:
-        try:
-            for family, _socktype, _proto, _canon, sockaddr in socket.getaddrinfo(public_host, None):
-                if family in (socket.AF_INET, socket.AF_INET6) and sockaddr:
-                    ips.add(str(ipaddress.ip_address(sockaddr[0])))
-        except OSError:
-            pass
+    return frozenset(ips)
+
+
+async def resolve_host_ips(host: Optional[str]) -> frozenset[str]:
+    """Resolve a public host name to its IPs without blocking the event loop."""
+    if not host:
+        return frozenset()
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, None)
+    except OSError:
+        return frozenset()
+    ips: set[str] = set()
+    for family, _socktype, _proto, _canon, sockaddr in infos:
+        if family in (socket.AF_INET, socket.AF_INET6) and sockaddr:
+            try:
+                ips.add(str(ipaddress.ip_address(sockaddr[0])))
+            except ValueError:
+                pass
     return frozenset(ips)
 
 
@@ -355,7 +367,7 @@ class TurnRelay:
         realm: str = REALM_DEFAULT,
         bind_host: str = "0.0.0.0",
         advertised_ip: Optional[str] = None,
-        public_host: Optional[str] = None,
+        resolved_ips: Iterable[str] = (),
         allow_private: Optional[bool] = None,
         port_range: Optional[tuple[int, int]] = None,
         alloc_kbps: Optional[int] = None,
@@ -371,7 +383,7 @@ class TurnRelay:
             (os.environ.get("PROXION_TURN_ALLOW_PRIVATE", "").strip() == "1")
             if allow_private is None else allow_private
         )
-        self._self_ips = _resolve_self_ips(bind_host, advertised_ip, public_host)
+        self._self_ips = _resolve_self_ips(bind_host, advertised_ip, resolved_ips)
         self._port_range = port_range if port_range is not None else parse_port_range(os.environ.get("PROXION_TURN_PORTS"))
         self._used_ports: set[int] = set()
         kbps = alloc_kbps if alloc_kbps is not None else _env_positive_int("PROXION_TURN_KBPS", DEFAULT_TURN_KBPS)

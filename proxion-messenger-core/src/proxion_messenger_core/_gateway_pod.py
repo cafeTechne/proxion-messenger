@@ -328,11 +328,12 @@ class PodSyncMixin:
         want_turn = turn_flag == "1" or (turn_flag != "0" and not self.config.turn_url and bool(pub_host))
         turn_relay = None
         if want_turn:
-            from .turn_server import TurnRelay
+            from .turn_server import TurnRelay, resolve_host_ips
             if not self.config.turn_secret:
                 self.config.turn_secret = secrets.token_urlsafe(32)
             advertised = os.environ.get("PROXION_TURN_ADVERTISED_IP", "").strip() or None
-            turn_relay = TurnRelay(self.config.turn_secret, bind_host=host, advertised_ip=advertised, public_host=pub_host or None)
+            turn_relay = TurnRelay(self.config.turn_secret, bind_host=host, advertised_ip=advertised,
+                                   resolved_ips=await resolve_host_ips(pub_host))
         self._stun_transport = await start_stun_server(host, port, turn_relay=turn_relay)
         if self._stun_transport is not None and turn_relay is not None and not self.config.turn_url:
             sockname = self._stun_transport.get_extra_info("sockname")

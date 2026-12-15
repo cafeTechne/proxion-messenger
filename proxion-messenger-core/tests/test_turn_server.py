@@ -6,6 +6,7 @@ import base64
 import hashlib
 import hmac
 import secrets
+import socket
 import struct
 import time
 
@@ -35,6 +36,7 @@ from proxion_messenger_core.turn_server import (
     REALM_DEFAULT,
     TRANSPORT_UDP,
     TurnRelay,
+    resolve_host_ips,
     _build_stun,
     _long_term_key,
     _pack_xor_addr,
@@ -400,6 +402,14 @@ async def test_turn_rate_limit_drops_over_budget_packets():
         tp.close()
 
 
+def test_turn_constructor_makes_no_dns_call(monkeypatch):
+    def boom(*_a, **_k):
+        raise AssertionError("constructor must not resolve names")
+    monkeypatch.setattr(socket, "getaddrinfo", boom)
+    relay = TurnRelay("no-dns", bind_host="127.0.0.1", advertised_ip="203.0.113.10", allow_private=True)
+    assert relay._self_ips == frozenset({"127.0.0.1", "203.0.113.10"})
+
+
 @pytest.mark.asyncio
 async def test_turn_refuses_gateway_self_ips_even_when_allow_private():
     secret = "self-ip"
@@ -407,7 +417,7 @@ async def test_turn_refuses_gateway_self_ips_even_when_allow_private():
         secret,
         bind_host="127.0.0.1",
         advertised_ip="203.0.113.10",
-        public_host="localhost",
+        resolved_ips=await resolve_host_ips("localhost"),
         allow_private=True,
     )
     tp = await start_stun_server("127.0.0.1", 0, turn_relay=relay)
