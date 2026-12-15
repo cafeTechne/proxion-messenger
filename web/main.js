@@ -6596,7 +6596,7 @@ import { setupCallSettings } from './setup-call-settings.js';
         // R59B: oversized still images headed to a ROOM are downscaled to fit
         // the room cap (2 MB) instead of being refused outright.
         async function sendAttachmentFile(file, opts = {}) {
-            if (!file || !socket || !activeView) return;
+            if (!file || !activeView || (transport.mode !== 'web' && !socket)) return;
             const target = opts.target || captureMediaTarget({ getSocket: () => socket, getActiveView: () => activeView,
                 getSessionId: _webRoomSessionId, canSend: () => _conversationSupports('files') });
             const current = () => {

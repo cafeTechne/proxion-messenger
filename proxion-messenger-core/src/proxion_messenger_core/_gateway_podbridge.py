@@ -241,7 +241,7 @@ class PodBridgeMixin:
         Returns a refusal reason, or ''."""
         if method not in ("PUT", "POST") or decision.kind in ("acl", "marker", "joined", "room_index", "typeindex"):
             return ""
-        if decision.kind == "dm_assets":
+        if decision.kind in ("dm_assets", "room_voice_dir"):
             return "" if not body else "bad_body"
         if decision.kind == "dm_asset_acl":
             container = decision.url.rsplit(".", 1)[0]

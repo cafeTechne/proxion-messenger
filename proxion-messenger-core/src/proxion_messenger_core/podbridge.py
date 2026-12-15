@@ -105,6 +105,8 @@ _OWN_RULES = [
     # The owner can also recover descriptors whose type-index write failed.
     (r"rooms/", {"GET", "HEAD"}, "owned_rooms", MAX_LISTING_RESPONSE),
     (rf"rooms/({_ROOM_ID})/room\.json", {"GET", "HEAD", "PUT", "DELETE"}, "descriptor", MAX_SMALL_RESPONSE),
+    (rf"rooms/({_ROOM_ID})/voice\.json", {"GET", "HEAD", "PUT"}, "room_roster", 64 * 1024),
+    (rf"rooms/({_ROOM_ID})/voice\.json{_ACL_SUFFIX}", {"GET", "HEAD", "PUT"}, "acl", MAX_LISTING_RESPONSE),
     (rf"rooms/({_ROOM_ID})/", {"HEAD"}, "room_meta", MAX_SMALL_RESPONSE),
     (rf"rooms/({_ROOM_ID})/{_ACL_SUFFIX}", {"GET", "HEAD", "PUT"}, "acl", MAX_LISTING_RESPONSE),
     (rf"proxion/rooms/({_ROOM_ID})/", {"GET", "HEAD", "POST"}, "room_container", MAX_LISTING_RESPONSE),
@@ -115,6 +117,8 @@ _OWN_RULES = [
     (rf"proxion/rooms/({_ROOM_ID})/pins\.json", {"GET", "HEAD", "PUT"}, "room_pins", MAX_SMALL_RESPONSE),
     (rf"proxion/rooms/({_ROOM_ID})/{_ROOM_KEYS}", {"GET", "HEAD", "PUT"}, "room_keys", MAX_LISTING_RESPONSE),
     (rf"proxion/rooms/({_ROOM_ID})/members\.jsonld", {"GET", "HEAD", "PUT"}, "room_members", MAX_SMALL_RESPONSE),
+    (rf"proxion/rooms/({_ROOM_ID})/voice/", {"GET", "HEAD", "PUT"}, "room_voice_dir", MAX_LISTING_RESPONSE),
+    (rf"proxion/rooms/({_ROOM_ID})/voice/{_ACL_SUFFIX}", {"GET", "HEAD", "PUT"}, "acl", MAX_LISTING_RESPONSE),
     (r"settings/publicTypeIndex\.ttl", {"GET", "HEAD", "PUT", "PATCH"}, "typeindex", MAX_LISTING_RESPONSE),
     (rf"settings/publicTypeIndex\.ttl{_ACL_SUFFIX}", {"GET", "HEAD", "PUT"}, "acl", MAX_LISTING_RESPONSE),
     (r"profile/card", {"GET", "HEAD", "PATCH"}, "own_profile", MAX_LISTING_RESPONSE),

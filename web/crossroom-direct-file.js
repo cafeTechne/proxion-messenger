@@ -4,6 +4,7 @@
 // `createRoomDirectFileIo` + `createRoomDirectFiles`, enabling desktop members of
 // Solid Long Chat rooms to offer and download <= 2 MiB inline and > 2 MiB up to
 // 2 TiB streaming files device-to-device without pod payload uploads.
+import { pqPeers } from './pq-peers.js';
 import { createRoomVoiceIo } from './room-voice-io.js';
 import { createRoomDirectFileIo } from './room-direct-file-io.js';
 import { createRoomDirectFiles } from './room-direct-files.js';
@@ -87,6 +88,7 @@ export function createCrossRoomDirectFiles({
         sendPeerControl: roomIo.sendPeerControl,
         commitInlineFile,
         openStreamSink: streamBridge ? openStreamSink : null,
+        pqPeer: principal => pqPeers.supports(principal),
         onChange,
         PC,
         rtcConfiguration,
@@ -97,7 +99,17 @@ export function createCrossRoomDirectFiles({
     roomIo.bindController(controller);
 
     async function offerRoomFile(roomId, blobOrSource, metadata = {}) {
-        const prep = await roomIo.prepareOffer(roomId);
+        let prep = await roomIo.prepareOffer(roomId);
+        if (!prep.ok) {
+            const rec = crossRooms.room(roomId);
+            if (rec && rec.owner === crossMode.state().webid) {
+                const desc = await crossRooms.io.podReadRoomDescriptor(roomId).catch(() => null);
+                const members = Array.isArray(desc?.members) && desc.members.length ? desc.members : [{ webid: rec.owner }];
+                if (await voiceIo.provision({ room_id: roomId, owner: rec.owner, members }).catch(() => false)) {
+                    prep = await roomIo.prepareOffer(roomId);
+                }
+            }
+        }
         if (!prep.ok) return prep;
         return controller.offerFile(roomId, blobOrSource, metadata);
     }
