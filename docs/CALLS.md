@@ -57,15 +57,18 @@ reach that forwards the encrypted packets between them (the media stays end-to-e
 encrypted, so a relay only ever carries ciphertext).
 
 Proxion tries, in order:
-1. **STUN** for a direct path, from the user's own infrastructure: the gateway's STUN
-   responder (`PROXION_STUN_PORT`, see [CONFIGURATION.md](CONFIGURATION.md)) and the
-   host of any relay the user added (TURN servers answer STUN too). Google's public STUN
-   servers are used only when the user turns on Settings > Calls > "Use Google's public
-   STUN servers". Without any STUN, devices on the same network or with a public address
-   still connect directly; others need a relay.
-2. **A free default public TURN relay**, so a call still connects on a restrictive network
-   without anyone configuring anything. Proxion does not run this relay; see the runbook
-   below. Users can disable it in Settings > Calls (privacy) or it can be turned off.
+1. **STUN and built-in TURN** from the user's own infrastructure: the gateway's STUN
+   responder (`PROXION_STUN_PORT`, see [CONFIGURATION.md](CONFIGURATION.md)), its
+   built-in first-party TURN relay when enabled (`PROXION_TURN_ENABLED=1`, configured
+   with `PROXION_TURN_ADVERTISED_IP`, `PROXION_TURN_PORTS`, `PROXION_TURN_KBPS`,
+   `PROXION_TURN_PPS`, and `PROXION_TURN_GLOBAL_KBPS`), and the host of any relay the
+   user added (TURN servers answer STUN too). Google's public STUN servers are used only
+   when the user turns on Settings > Calls > "Use Google's public STUN servers". Without
+   any STUN, devices on the same network or with a public address still connect directly;
+   others need a relay.
+2. **A free default public TURN relay** (off by default; users can opt in via Settings >
+   Calls when no first-party relay is configured). Proxion does not run this relay; see
+   the runbook below.
 3. **A relay the user added** in Settings > Calls (their provider's TURN, or their own),
    and any relay a self-hosted gateway configures with `TURN_URL` + `TURN_SECRET` (coturn
    shared secret; `docker-compose.full.yml` bundles one, see [SELF_HOSTING.md](SELF_HOSTING.md)).

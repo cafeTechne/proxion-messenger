@@ -275,6 +275,16 @@ so browser DM schemas and recovery tables stay immutable:
   whole-room delivery. Mode-scoped routing and gateway-vs-recipient custody
   boundaries are enforced by `web/native-direct-file-policy.js`.
 
+### Same-gateway native transfers
+
+When two native accounts (or a sender and a linked device on the same gateway)
+exchange files directly, capability negotiation (`native_media_capability`) sets
+`localWebId` to the account's local DID when it differs from the federated account
+address, and the gateway sets `same_gateway: true` on
+`native_media_capability_result` and forwards `native_direct_control` envelopes
+directly to the target account's active device sockets without external HTTP
+federation.
+
 ### Native gateway rooms
 
 Native rooms use the same offers and controls with the gateway as the room

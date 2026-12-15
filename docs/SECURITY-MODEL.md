@@ -62,6 +62,13 @@ access to their inbox.
 1:1 call media is DTLS-SRTP encrypted end to end; the gateway relays only signaling and a
 TURN relay sees only ciphertext. See `docs/CALLS.md` for the full description.
 
+- **Built-in TURN relay visibility.** When `PROXION_TURN_ENABLED=1` is set on the
+  gateway, the built-in first-party TURN relay sees both peers' IP addresses, packet
+  timing, and packet sizes while forwarding allocations; it never sees call media
+  plaintext (which remains DTLS-SRTP encrypted end to end). It refuses loopback,
+  private, link-local, and its own gateway IPs by default, and enforces per-allocation
+  and global rate limits.
+
 - **Media authentication.** Each peer signs its DTLS fingerprint with its Ed25519
   identity key, bound to the role, and the other peer verifies it against every
   fingerprint in the SDP it received (a swapped or split fingerprint fails to verify).
