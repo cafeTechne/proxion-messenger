@@ -27,12 +27,12 @@ decisions; earlier acceptance records remain historical evidence.
 
 ## Mode contract
 
-A new static build emits `proxion-direct-files=1` for direct or `0` for paused.
-The feature manifest identifies browser-DM attachment mode and policy version.
-Desktop/gateway mode retains its current routing. In browser mode, absent,
-malformed or conflicting metadata means paused, unless an explicit legacy-media
-development fixture marker is present. That marker is inserted only by the test
-harness after building and must be absent from real artifacts.
+A new static build emits `proxion-direct-files=1` and
+`proxion-room-direct-files=1` for direct, or `0` for paused.
+The feature manifest identifies both `browserDmAttachments` and
+`browserRoomAttachments` modes and policy versions.
+Desktop/gateway mode routes all DM and room files directly too. In browser mode,
+absent, malformed or conflicting metadata fails closed to paused.
 
 Paused means no new outgoing original offer, including Forward/Send again.
 Previously admitted work, incoming offers, protocol controls and local custody
@@ -40,11 +40,13 @@ remain available. Capability describes supported receive/control protocol, not
 permission to create an outgoing offer. This distinction avoids stranding existing
 negotiations on rollback.
 
-The default mode applies to new supported browser DM files, voice notes and GIFs.
-An older peer or unsupported mode gets an explicit explanation. Stored pod-backed
-files remain readable; already prepared legacy sends retain their existing retry
-contract. The local legacy fixture deliberately tests those paths and cannot
-replace the independent default-composer acceptance.
+The default mode applies to new supported browser DM and room files, voice notes
+and GIFs. Because bytes travel device to device rather than through a pod or
+gateway, downloading a direct file needs the sender or a member who already has
+a copy to be online. An older peer or unsupported mode gets an explicit
+explanation. Previously received pod-backed files remain readable and
+downloadable; old unsent draft stores (`proxion-dm-media-v1`,
+`proxion-room-media-v1`) are removed on startup.
 
 ## Release sequence and authorization
 
@@ -208,3 +210,14 @@ ships X-Wing, ML-KEM-768 or ML-DSA-65. The wire names `xwing_pub` and
 `device_xwing` are kept and carry MLKEM1024-P384 keys. The known-answer vectors
 in `web/test-vectors/` now cover ML-KEM-1024 and ML-DSA-87 from the same NIST
 ACVP files; see `docs/CRYPTO_INVENTORY.md` for current sizes.
+
+## Browser rooms direct by default, December 16, 2026
+
+Browser files in Solid pod rooms now go device to device by default, matching
+browser DMs and desktop rooms. `PROXION_ROOM_DIRECT_FILES` unset or `1` selects
+`direct`; `0` keeps the operator kill switch (`paused`) for new outgoing room
+offers, and `legacy` is no longer a valid build mode. The room pod-upload send
+path and drafts panel are removed, and `proxion-room-media-v1` is deleted once
+on startup without prompting. Received pod room files keep rendering and
+downloading. Because file bytes are no longer uploaded to pods, a direct file
+needs the sender or a member who already has a copy to be online.

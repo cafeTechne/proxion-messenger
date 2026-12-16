@@ -8,9 +8,11 @@
 - **App lock and encryption at rest.** An optional app lock unlocks with your device or a
   passphrase, relocks when idle, and slows down repeated wrong guesses. When it is on, local
   message history and other stored data are sealed with its key.
-- **Files go device to device.** The gateway no longer receives or stores file bytes, in DMs or
-  in rooms. The sender's device offers the file and the recipient's device fetches it directly.
-  File bytes already stored on a gateway are deleted when it upgrades.
+- **Files go device to device.** Gateways and Solid pods no longer store new file bytes, in DMs
+  or in rooms (desktop or browser). The sender's device offers the file and the recipient's device
+  fetches it directly, so downloading a direct file needs the sender or a member who already has a
+  copy to be online. File bytes already stored on a gateway and old unsent browser drafts are
+  removed on upgrade, while previously received pod files remain readable.
 - **Files in encrypted native rooms.** Encrypted rooms on the desktop app carry files and voice
   messages, with only a sealed offer passing through the room.
 - **Same-gateway files.** Two accounts on one gateway, or an account and its linked device,

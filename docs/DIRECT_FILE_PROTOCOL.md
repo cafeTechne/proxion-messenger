@@ -1,12 +1,13 @@
 # Direct-file control protocol, version 1
 
-Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md), opt-in
+Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md),
 [browser composer](DIRECT_FILE_UI.md) and [local recovery](DIRECT_FILE_RECOVERY.md)
-implemented. The version-1 wire schema remains unchanged; explicit missing-tail
-resume uses the version-2 extension below. Normal release builds still use the
-legacy byte routes. Confirmed journal compaction is implemented in local recovery;
-original-sender availability uses the existing lease schema. Recipient serving
-and alternate sources remain milestone 3 of the [roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md).
+implemented. Normal release builds send both DM and room files device to device
+by default, with no pod payload uploads; a direct file needs the sender or a
+member who already has a copy to be online. The version-1 wire schema remains
+unchanged; explicit missing-tail resume uses the version-2 extension below.
+Confirmed journal compaction is implemented in local recovery; original-sender
+availability uses the existing lease schema.
 
 Source updates additionally require the peer's advertised
 `direct_file_availability_v: 1`, accepted only with `direct_file_v: 1`. The flag
@@ -17,8 +18,8 @@ It does not change the version-1 control schema or imply source availability.
 
 | Producer or consumer | Current byte path | Migration requirement |
 | --- | --- | --- |
-| [Room attachments](../web/room-attachments.js), [room drafts](../web/room-media.js) | JSON/base64 chunks posted to the room owner's pod | Replace new uploads with retained sources and device transfers |
-| [WebID DM attachments](../web/dm-attachments.js), [DM drafts](../web/dm-media.js) | Prepared encrypted chunks PUT on the sender's pod; protected manifest sent as a DM | Keep offer metadata protected and move all ciphertext/file chunks off pods |
+| [Room attachments](../web/room-attachments.js), [room drafts](../web/room-media.js) | Read/download of older received pod room attachments only; legacy draft store deleted on startup; new room sends use direct offers and device transfers | Keep old received attachment reads and explicit cleanup |
+| [WebID DM attachments](../web/dm-attachments.js), [DM drafts](../web/dm-media.js) | Read/download and forward of older received pod DM attachments only; legacy draft store deleted on startup; new DM sends use direct offers and device transfers | Keep old received attachment reads and forwarding |
 | [GIF favorite synchronization](../web/pod.js), [GIF tray](../web/gifs.js) | `podSyncGifFavorite` PUTs image bytes plus a metadata pointer for legacy favorites; direct DM (`_directHash`) and direct room (`_roomDirectId`) favorites persist with `localOnly: true` | Guarded: `localOnly: true` favorites stay in local IndexedDB and skip `podSyncGifFavorite`, `pushAllGifsToPod`, and `podSyncRemoveGifFavorite` |
 | [Profile storage](../web/pod.js) | `podWriteProfile` can PUT an avatar image | Separate existing binary producer. Resolve profile-media policy before claiming globally binary-free pod traffic |
 | [Local DM history](../web/dmhistory.js), [media drafts](../web/native-media-drafts.js) | IndexedDB blobs or local byte records | Retain endpoint custody; linked descriptions and metadata are not copies of bytes |

@@ -1,7 +1,9 @@
 # Direct file transfer with pod rendezvous
 
 Design of the direct-transfer path: pods hold bounded metadata, devices hold and
-send the bytes. Implemented for browser DMs (default), Solid rooms and desktop.
+send the bytes. Implemented and enabled by default for browser DMs, Solid rooms
+and desktop. Because bytes are not uploaded to pods or gateways, downloading a
+direct file needs the sender or a member who already has a copy to be online.
 Specifications: [protocol](DIRECT_FILE_PROTOCOL.md), [session](DIRECT_FILE_SESSION.md),
 [DM adapter](DIRECT_FILE_DM.md), [UI](DIRECT_FILE_UI.md),
 [recovery](DIRECT_FILE_RECOVERY.md). Branch state: [handoff](DIRECT_FILE_ROLLOUT_HANDOFF.md).
@@ -24,8 +26,8 @@ existing text-message storage model is a separate concern.
 
 | Path | Current behavior | Planned role |
 | --- | --- | --- |
-| `web/room-attachments.js`, `web/room-media.js` | Shared chunks are posted to the room owner's pod | Versioned room offers and direct device transfers |
-| `web/dm-attachments.js`, `web/dm-media.js` | Encrypted chunks are stored on the sender's pod | Protected offer/key metadata and direct delivery |
+| `web/room-attachments.js`, `web/room-media.js` | Read/download of older received pod room files; legacy draft store deleted on startup | Legacy read compatibility only; new sends use `room-direct-files.js` |
+| `web/dm-attachments.js`, `web/dm-media.js` | Read/download and forward of older received pod DM files; legacy draft store deleted on startup | Legacy read compatibility only; new sends use `direct-files.js` |
 | `web/dm-outbox.js` | Prepared DM sends, gateway edit custody, receipts and recovery | Reuse proven ownership and receipt contracts where compatible; gateway file custody is removed |
 | `web/voice.js`, `web/webcalls.js`, `web/callsec.js`, `web/connectivity.js` | WebRTC media, verified signaling and ICE configuration | Shared primitives for a separate data-only connection |
 | `web/asset-inventory*.js`, `web/asset-cleanup.js` | Review and cleanup of stored room files | Legacy management during and after migration |
