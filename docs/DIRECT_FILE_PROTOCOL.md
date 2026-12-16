@@ -1,337 +1,319 @@
-# Direct-file control protocol, version 1
+# Direct file transfer protocol
 
-Status: foundation, [protected DM adapter](DIRECT_FILE_DM.md),
-[browser composer](DIRECT_FILE_UI.md) and [local recovery](DIRECT_FILE_RECOVERY.md)
-implemented. Normal release builds send both DM and room files device to device
-by default, with no pod payload uploads; a direct file needs the sender or a
-member who already has a copy to be online. The version-1 wire schema remains
-unchanged; explicit missing-tail resume uses the version-2 extension below.
-Confirmed journal compaction is implemented in local recovery; original-sender
-availability uses the existing lease schema.
+Every file transfer in Proxion Messenger (WebID DMs, Solid rooms, native gateway
+DMs and native gateway rooms) moves attachment bytes device to device over a
+data-only WebRTC `RTCPeerConnection`. Solid pods and gateways carry only bounded
+control metadata, never file bytes. Because no server or pod holds a copy,
+downloading a file requires the sender or a room member who holds a copy to be
+online.
 
-Source updates additionally require the peer's advertised
-`direct_file_availability_v: 1`, accepted only with `direct_file_v: 1`. The flag
-keeps partial older lease UIs from receiving reports they cannot expire correctly.
-It does not change the version-1 control schema or imply source availability.
+## Design choices
 
-## Payload route audit
+- **No pod or gateway payload copy.** Control metadata is bounded to 16 KiB and
+  validated against strict field lists. Failures explain the reason and keep
+  local state intact instead of falling back to pod or gateway uploads.
+  Previously received pod-backed files remain readable and downloadable; legacy
+  unsent draft databases (`proxion-dm-media-v1`, `proxion-room-media-v1`) are
+  deleted on startup.
+- **Opt-in serving by members with a copy.** In rooms, a member who downloaded a
+  file can opt in to serve it for 30 minutes; availability is pull-based
+  (`room-source-query`), never broadcast, so neither the room nor pod hosts
+  learn who holds a file unless a member asks. In DMs, a sender who lost local
+  bytes can request explicit, per-request recovery from the original recipient
+  under a two-minute grant.
+- **Paused mode as operator kill switch.** Setting `PROXION_DIRECT_FILES=0` or
+  `PROXION_ROOM_DIRECT_FILES=0` at build time pauses new outgoing offers
+  (including Forward and Send again) without re-enabling pod uploads. Incoming
+  offers, downloads, admitted metadata retries and local save recovery keep
+  working. Absent or malformed runtime markers fail closed to paused.
+- **Two transfer tiers.** Files up to 2 MiB (`DIRECT_FILE_BYTES`) use inline
+  transfers (v1 to v3) backed by IndexedDB. Files above 2 MiB up to 2 TiB
+  (`DIRECT_STREAM_MAX_BYTES`) use v4 streaming disk to disk with Merkle block
+  verification and O(blockSize) memory.
+- **Direct-only networking by default.** File transfers reuse `connectivity.js`
+  and stay isolated from default call TURN relays. Relay candidates require
+  explicit file relay permission. Selected-route labels (`direct`, `relayed`,
+  `unknown`) come from generation-fenced `getStats()`.
 
-| Producer or consumer | Current byte path | Migration requirement |
-| --- | --- | --- |
-| [Room attachments](../web/room-attachments.js), [room drafts](../web/room-media.js) | Read/download of older received pod room attachments only; legacy draft store deleted on startup; new room sends use direct offers and device transfers | Keep old received attachment reads and explicit cleanup |
-| [WebID DM attachments](../web/dm-attachments.js), [DM drafts](../web/dm-media.js) | Read/download and forward of older received pod DM attachments only; legacy draft store deleted on startup; new DM sends use direct offers and device transfers | Keep old received attachment reads and forwarding |
-| [GIF favorite synchronization](../web/pod.js), [GIF tray](../web/gifs.js) | `podSyncGifFavorite` PUTs image bytes plus a metadata pointer for legacy favorites; direct DM (`_directHash`) and direct room (`_roomDirectId`) favorites persist with `localOnly: true` | Guarded: `localOnly: true` favorites stay in local IndexedDB and skip `podSyncGifFavorite`, `pushAllGifsToPod`, and `podSyncRemoveGifFavorite` |
-| [Profile storage](../web/pod.js) | `podWriteProfile` can PUT an avatar image | Separate existing binary producer. Resolve profile-media policy before claiming globally binary-free pod traffic |
-| [Local DM history](../web/dmhistory.js), [media drafts](../web/native-media-drafts.js) | IndexedDB blobs or local byte records | Retain endpoint custody; linked descriptions and metadata are not copies of bytes |
-| [Transcript export](../web/history-settings.js) | Local plaintext text/descriptions, with no attachment bytes | Preserve the distinction between transcript portability and file backup |
-| [Legacy file cleanup](../web/asset-cleanup.js) | Selected pod file downloaded to the device, then optionally removed | Preserve old file reads and explicit cleanup during migration |
+## Wire envelope (v1 to v4)
 
-Files, voice notes, GIFs, forwarding and derived previews must all use the same
-new byte boundary when enabled. Source inspection and protocol invariants do not
-yet prove that every current application route is metadata-only.
+Controls are serialized as a version prefix followed by canonical sorted-key
+JSON (`web/direct-file-protocol.js`):
 
-## Wire envelope
+- `[proxion-direct-file:v1]`: base offer, acceptance, signaling, leases, receipt
+- `[proxion-direct-file:v2]`: missing-tail reconnect for an accepted v1 transfer
+- `[proxion-direct-file:v3]`: recipient-approved recovery of a completed v1 file
+- `[proxion-direct-file:v4]`: large-file streaming (above 2 MiB up to 2 TiB)
 
-The serialized prefix is `[proxion-direct-file:v1]`, followed by canonical JSON.
-Objects have explicit field lists. Arrays, blobs, typed arrays, inherited fields,
-accessors, hidden serializers and unknown fields are rejected. Keys are sorted
-for stable retries; the validated snapshot is detached and immutable.
+All encoded controls are capped at 16 KiB (`DIRECT_CONTROL_BYTES`). Plain
+objects with explicit field lists are enforced; unknown fields, inherited
+properties, blobs and typed arrays are rejected.
 
-Every control includes:
+Every DM control carries:
 
 | Field | Meaning |
 | --- | --- |
-| `v`, `kind` | Version 1 and one of the control kinds below |
-| `eventId` | Immutable UUIDv4 for this exact control body |
-| `transferId` | UUIDv4 identifying the retained file/offer lifecycle |
-| `conversationId` | SHA-256 of the domain-separated, sorted pair of WebIDs |
-| `from`, `to` | Exact `{webId, deviceId}` principals; device IDs use Ed25519 `did:key` form |
-| `createdAt`, `expiresAt` | Integer Unix milliseconds, bounded lifetime and 30-second future-clock tolerance |
+| `v`, `kind` | Protocol version (1 to 4) and control kind |
+| `eventId` | Immutable UUIDv4 for this control body |
+| `transferId` | UUIDv4 identifying the transfer or repair request lifecycle |
+| `conversationId` | SHA-256 of `["proxion-direct-file-dm-v1", sorted(a.webId, b.webId)]` |
+| `from`, `to` | `{webId, deviceId}` principals (`webId` is a Solid WebID or gateway `did:key`; `deviceId` is an Ed25519 `did:key`) |
+| `createdAt`, `expiresAt` | Integer Unix milliseconds with 30-second future-clock tolerance |
 
-V1 is for two distinct WebID accounts. Conversation identity is symmetric; local
-storage scope additionally binds the direction and both device keys. Same-account
-linked-device transfer and room distribution require later adapters and admission
-rules rather than reusing this DM scope by assumption.
+### Inline v1 controls
 
 | Kind | Additional fields | Maximum lifetime |
 | --- | --- | --- |
 | `offer` | `file` | 7 days |
 | `accept` | `offerEventId`, `sessionId` | 7 days |
-| `decline`, `cancel` | `offerEventId`, enumerated `reason` | 7 days |
+| `decline`, `cancel` | `offerEventId`, `reason` | 7 days |
 | `lease` | `offerEventId`, `available`, `leaseUntil` | 60 seconds |
-| `signal` | `offerEventId`, `sessionId`, typed `signal` | 2 minutes |
-| `receipt` | `offerEventId`, `sessionId`, exact `digest`, `size`, `status: committed` | 7 days |
+| `signal` | `offerEventId`, `sessionId`, `signal` | 2 minutes |
+| `receipt` | `offerEventId`, `sessionId`, `digest`, `size`, `status: "committed"` | 7 days |
 
-An available lease must still be live. Expired records can be inspected locally
-but cannot be retried as live outgoing controls. Source leases are hints and do
-not interrupt a working channel or establish possession/delivery.
+An inline `file` manifest carries `name`, `mime`, `size` (0 to 2 MiB), plaintext
+SHA-256 `digest`, `kind` (`file` or `voice`) and `spoiler`; voice notes require
+`mime: "audio/webm"`, non-zero size and `durationMs` between 500 and 60,000 ms.
+There is no file data, preview or chunk list in the control envelope.
 
-The manifest contains `name`, `mime`, `size`, plaintext SHA-256 `digest`, `kind`
-and `spoiler`; voice notes also require `durationMs`. It preserves the existing
-2 MiB browser file cap and MIME/filename rules. Voice duration is 500 to 60,000 ms.
-There is no file data, ciphertext body, preview, chunk list, data URL or file key
-field. The planned byte transport uses authenticated DTLS; a separate file
-encryption/key format is not introduced by this control codec.
+Data-only SDP descriptions are capped at 8 KiB, allow one `m=application` media
+line and one distinct SHA-256 DTLS fingerprint, and permit only whitelisted
+session and connection attributes. ICE candidates are bounded to 1 KiB with a
+typed schema.
 
-All encoded control text is capped at 16 KiB. Data-only SDP is capped at 8 KiB,
-uses one application media line and one distinct SHA-256 DTLS fingerprint, and
-permits only the supported connection attributes. Candidates have a typed,
-bounded schema. There is no arbitrary application-content attribute in SDP.
+### Reconnect extension (v2)
 
-## Version-2 reconnect extension
+When both devices advertise `direct_file_resume_v: 1` alongside
+`direct_file_v: 1`, the original recipient can request a fresh connection for
+the missing tail of an accepted v1 transfer:
 
-The prefix `[proxion-direct-file:v2]` is reserved for reconnect controls referencing
-an existing v1 offer and accepted session. A v2 offer, acceptance or receipt is
-invalid. A v1 envelope cannot carry a reconnect control. Every common principal,
-conversation, event, lifetime and metadata-size rule still applies. Both devices
-must explicitly advertise `direct_file_resume_v: 1` alongside file version 1.
+- Kinds: `resume`, `resume-accept`, `resume-refuse`, `resume-signal` (2-minute
+  maximum lifetime, capped by the original offer expiry).
+- `bytes` must align to the 16,372-byte chunk boundary or equal the full file
+  size; `prefixDigest` is SHA-256 over that retained prefix.
+- Up to 4 attempts per transfer (`DIRECT_RESUME_ATTEMPTS`). The request event ID
+  and acknowledgement event ID act as fresh challenges bound into signaling, the
+  channel label and the v2 end frame. Consumed attempts cannot be reopened after
+  reload.
+- Completion still emits a v1 `receipt` bound to the original accepted session
+  and full-file digest.
 
-| Kind | Additional fields beyond the common envelope | Lifetime |
-| --- | --- | --- |
-| `resume` | `offerEventId`, `sessionId`, `attempt`, `bytes`, `prefixDigest` | At most 2 minutes and original offer expiry |
-| `resume-accept` | Same session/attempt/prefix, plus `resumeEventId` | At most the request's expiry |
-| `resume-refuse` | Same session/attempt, `resumeEventId`, enumerated `reason` | At most the request's expiry |
-| `resume-signal` | `offerEventId`, `sessionId`, `resumeEventId`, `ackEventId`, typed `signal` | At most 2 minutes |
+### Recipient recovery extension (v3)
 
-Only the original recipient requests resume. Its retained size must be aligned to
-the 16,372-byte payload boundary or equal the entire file size. `prefixDigest` is
-SHA-256 over that prefix; the original full manifest remains authoritative. The
-source independently verifies its complete file and requested prefix before
-acknowledging. Refusal reasons are `source_missing`, `prefix_changed`, `unsupported`
-and `storage_full`; refusal is neither cancellation nor delivery.
+When both devices advertise `direct_file_recovery_v: 1` alongside
+`direct_file_v: 1`, the original sender of a completed file whose local copies
+are missing can request bytes back from the original recipient:
 
-`attempt` is an integer from 1 through 4. Durable per-transfer journals refuse
-duplicate-attempt substitutions and lower generations. The request event ID and
-source acknowledgement event ID are separate fresh challenges. Both appear in
-signaling and the v2 end frame. The channel label binds the acknowledgement ID too.
-The source remains the sole offerer. The receiver freezes old checkpoint writes
-when reserving a request and binds future writes to the authenticated pair before
-opening a connection. A consumed pair cannot be reopened after reload.
+- Kinds: `repair-request`, `repair-grant`, `repair-refuse`, `repair-cancel`,
+  `repair-signal`, `repair-complete` (2-minute maximum lifetime).
+- Each request uses a fresh `transferId` and binds `originalTransferId`,
+  `offerEventId` and `receiptEventId`. The completed original journal stays
+  closed, and no replacement offer or chat message is created.
+- Up to 4 requests per original file/device pair (`DIRECT_RECOVERY_ATTEMPTS`).
+  Permission requires explicit confirmation on the recipient device, expires
+  within two minutes, and is consumed before the connection opens. Interrupted
+  recovery keeps its verified prefix and resumes the missing tail under a new
+  request and grant.
 
-The v1 completion receipt still binds the original accepted session and full file.
-Prepared controls retain exact ciphertext across retry. Obsolete controls cannot
-authorize a fresh connection. Pending cryptographic jobs exclude their whole
-transfer from the [journal retirement](DIRECT_FILE_RECOVERY.md) transaction.
+### Streaming extension (v4)
 
-## Identity and confidentiality boundary
+Files above 2 MiB up to 2 TiB use v4 controls and the `proxion-direct-file-v4`
+data channel (`web/direct-file-stream.js`), negotiated when both peers publish
+`direct_file_stream_v: 1`:
 
-The codec checks structure and bindings; it does not prove that a device speaks
-for a WebID. The application adapter must verify the current published signer,
-authenticate and decrypt incoming DM envelopes, and pass the independently
-verified principal into the transfer model. A claim in an appendable pod record
-does not satisfy that requirement.
-
-The outgoing adapter must use the existing protected DM transport and be
-idempotent by event ID and exact control text. If an acknowledgement is lost,
-it must retain/reuse the original encrypted envelope without advancing the ratchet
-again. The new outbox's injected adapter contract is tested with controlled
-doubles; production encryption/signaling integration remains milestone 2.
-
-Require an explicit peer protocol version before publishing an offer. Host
-readiness also requires the current identity, permission and conversation context.
-Session-specific controls default to denied until the host supplies an admission
-decision. Verify SDP/candidates against the accepted session before feeding them
-to a peer connection. An unconfigured adapter has no raw HTTP or legacy fallback.
-
-For room distribution, use per-recipient protected controls and independently
-authenticated DTLS sessions. This avoids putting a shared file key on the pod.
-Admission must bind each recipient to the signed room identity, current membership
-revision, sender device and transfer. Recheck future serving when membership
-changes; friendship alone is neither sufficient nor required. The actual room
-admission adapter, key discovery and late-join policy remain milestone 4 work.
-
-## Local custody and publication ordering
-
-[The local store](../web/direct-file-store.js) separates `sources` and `controls`
-in `proxion-direct-files-v1`, with additive receive checkpoint tables in schema
-version 4, including the reconnect attempt journal. The source store verifies actual size, digest and
-existing file-signature restrictions before its IndexedDB transaction commits.
-Source manifests are immutable per transfer ID; exact reselection can repair
-damaged cached bytes. Each transfer also binds one immutable
-offer event; competing offer IDs are refused atomically. Metadata has its own
-immutable event ID. Admission reads use a scope index rather than loading other
-accounts or conversations.
-
-[The outbox](../web/direct-file-outbox.js) follows this order:
-
-1. Capture exact account/device/peer/epoch ownership and peer protocol support.
-2. Require a committed local source for an offer or live source advertisement.
-3. Persist the canonical pending control before handing it to the protected route.
-4. Accept only the matching event acknowledgement. Persist `submitted` afterwards.
-5. Retain pending metadata after refusal or a failed status write. Retry the same
-   event and exact text; stop after account, device, epoch or capability changes.
-
-`submitted` means metadata transport submission only. It is not a file receipt.
-The initial limits are 10 retained sources and 128 controls per local scope.
-Original-sender availability has an additional 16-report limit per transfer,
-enforced atomically before control admission. An unchanged fresh report coalesces;
-lease expiry never renews itself.
-Admission is atomic and refuses new records at the limit without evicting old
-pending work. The prototype supports confirmed source-copy removal, exact-file
-reselection and visible quota refusals. Receive checkpoints reserve at most two
-slots per scope and eight per account/device. Partial bytes are not verified files;
-full-file save recovery still requires the original accepted session and complete
-digest verification. Confirmed progress removal preserves control records.
-Explicit missing-tail resume preserves the same file identity. Confirmed journal
-reclamation archives settled authority without touching pending work or file
-bytes. Sparse-range negotiation remains open.
-
-Full local reset now includes the new store and the previously omitted room/DM
-media-draft databases. It avoids creating absent databases and removes existing empty owned shells so
-first-use schema initialization can run. It preserves other applications on the
-same origin. It is
-intentional erasure, not a recovery action. Browser eviction and device loss remain
-the separate [GAP-06](OPEN_GAPS.md#gap-06) design boundary.
-
-## Completion state model
-
-[The pure model](../web/direct-file-state.js) separates metadata submission,
-acceptance, channel opening, byte progress, verification, local storage failure,
-recipient commit and sender delivery. An authenticated receipt must match the
-accepted session, offer, transfer, conversation, recipient device, digest and size.
-
-Only the endpoint persistence/history adapter may produce a local receive-commit
-event, after verifying and committing the complete file. That event is not a wire
-control and cannot be decoded from pod metadata. The model itself performs no
-storage or authentication effects; integration must maintain this trust boundary.
-Cancelled/declined/completed work cannot be revived by delayed controls. Accepted
-session identity and duplicate-event tracking survive serialized state restoration.
-
-## Evidence and remaining integration
-
-The protocol/store/outbox/model tests cover file-body rejection, bounded metadata,
-identity/time checks, account changes, local quota/refusal, exact retries,
-transaction admission, source substitution, acknowledgement mismatch, missing
-sources, completion rules and full local reset with real IndexedDB behavior.
-
-`npm run smoke:direct-file-protocol` is a real two-context browser interoperability
-probe. It validates browser-generated SDP/candidates with this codec and transfers
-an exact file over a data-only channel into local IndexedDB, without capture or
-HTTP attachment writes. It is not the application's authenticated DM/file journey.
-
-The [per-transfer session controller](DIRECT_FILE_SESSION.md) now implements
-bounded framing, explicit acceptance, byte verification and receipt ordering.
-The protected DM transport and opt-in composer have signed-in Solid journeys
-without pod payload writes, including explicit missing-tail resume after both
-endpoints reload, confirmed journal compaction and archived replay suppression.
-Explicit original-sender availability is implemented; recipient serving and
-alternate-source recovery remain open.
-
-For a Chrome-to-Firefox probe, set `PROXION_DIRECT_FILE_FIREFOX` to the Firefox
-executable before running the smoke. Firefox data-only `sendrecv` SDP attributes
-are supported; audio/video media lines remain refused.
-
-Milestone 1 local verification is recorded in the
-December 2 acceptance record (archived under the `docs-archive-2026-12-13` tag),
-including source hashes, final test counts, both browser probe variants and the
-remaining application integration boundaries.
-
-## Version 4 streaming extension (`[proxion-direct-file:v4]`)
-
-Files larger than `DIRECT_FILE_BYTES` (2 MiB) up to `DIRECT_STREAM_MAX_BYTES`
-(2 TiB) use version 4 controls and a dedicated `proxion-direct-file-v4`
-data channel (`web/direct-file-stream.js`) over the shared session controller
-(`web/direct-file-session.js`), negotiated when both peers publish
-`direct_file_stream_v: 1` in `signer.json`:
-
-- Controls: `stream-offer` (carries `{ name, mime, size, blockSize, blockCount, rootDigest, kind, spoiler }`),
-  `stream-accept` (`startBlock: 0`), `stream-resume` (`startBlock`, `attempt`),
-  `stream-signal`, `stream-complete` (`rootDigest`, `size`), and `stream-cancel`.
+- Controls: `stream-offer` (`{name, mime, size, blockSize, blockCount, rootDigest, kind, spoiler}`),
+  `stream-accept` (`startBlock`), `stream-resume` (`startBlock`, `attempt`),
+  `stream-signal`, `stream-complete` (`rootDigest`, `size`) and `stream-cancel`.
 - Block verification: 1 MiB blocks up to 2 GiB and 4 MiB blocks above 2 GiB up
   to 2 TiB, hashed with domain-separated SHA-256 (`0x00 || block` leaves,
   `0x01 || left || right` internal nodes) into `rootDigest`.
-- Wire frames: `PXFM` (`0x5058464d`) transmits packed 32-byte block digests
-  verified against `rootDigest` before any data frame is accepted; `PXFS`
-  (`0x50584653`) transmits `(blockIndex, offsetInBlock, payloadLength)` slices.
-  Senders send messages of at most 64 KiB whatever SCTP `maxMessageSize` the
-  peer advertises (Chromium stalls on a stream of 256 KiB messages); receivers
-  accept frames up to 256 KiB. Optional final-frame padding (`padToBytes`)
-  applies on the direct path; `stream-end` JSON confirms completion.
-- Custody: sender streams directly from `File.slice` or `NativeStreamSource`
-  (`stream_source_*`) without copying file bytes into IndexedDB. Browser
-  recipients write verified blocks to the OPFS file `<transferId>-<name>` after
-  an upfront `navigator.storage.estimate()` headroom check: in place through a
-  worker-held `FileSystemSyncAccessHandle` where available, otherwise through a
-  writable. The user saves a copy with Download. Native recipients use the
-  owner-gated 64-bit disk sink (`stream_sink_*` via
-  `web/gateway-stream-bridge.js`). IndexedDB schema v6 retains only compact
-  block cursors and completion markers (`store.streams`).
+- Wire frames: `PXFM` (`0x5058464d`) sends packed 32-byte block digests verified
+  against `rootDigest` before any data frame is accepted; `PXFS` (`0x50584653`)
+  sends `(blockIndex, offsetInBlock, payloadLength)` slices. Senders cap each
+  SCTP message at 64 KiB (`DIRECT_STREAM_SEND_MESSAGE_BYTES`); receivers accept
+  up to 256 KiB. `stream-end` JSON confirms completion.
+- Custody: senders stream from `File.slice` or `NativeStreamSource`
+  (`stream_source_*`) without copying bytes into IndexedDB. Browser recipients
+  write verified blocks to OPFS after a `navigator.storage.estimate()` headroom
+  check (in place via a worker `FileSystemSyncAccessHandle` where supported,
+  otherwise via a writable) with per-file AES-256-GCM 64 KiB chunk encryption
+  (`proxion-opfs-chunk-v1`). Native recipients use the owner-gated 64-bit disk
+  sink (`stream_sink_*` via `web/gateway-stream-bridge.js`).
 
-## Solid room direct-transfer extension (`[proxion-room-direct-file:v1]`)
+## Data channel and post-quantum layer
 
-Solid room offers and per-device sessions use a separate protocol domain
-(`web/room-direct-file.js`, `web/room-direct-files.js`, `web/room-direct-file-io.js`)
-so browser DM schemas and recovery tables stay immutable:
+`web/direct-file-session.js` owns one offer, one accepted recipient device and
+one ordered, reliable data-only `RTCPeerConnection`. The sender creates the SDP
+offer; the recipient creates the answer. Transfers never call capture APIs or
+share a voice/video peer connection.
 
-- Long Chat messages carry only validated `room-offer` metadata (`inline` up to
-  2 MiB or `stream` above 2 MiB up to 2 TiB). Legacy `[proxion-attachment:v1]`
-  room manifests remain readable without rewriting signed messages.
-- Ephemeral peer controls (`room-request`, `room-grant`, `room-refuse`,
-  `room-signal`, `room-complete`, `room-revoke`) use Ed25519 proofs under domain
-  `proxion-room-direct-file-v1`, verified against each member's live published
-  pod signer DID and the room owner's signed roster resource outside the
-  append-writable chat container.
-- Fair per-member fanout bounds concurrent sender uploads (default 3) and tracks
-  verified completion per recipient device; one member's receipt never implies
-  whole-room delivery. Mode-scoped routing and gateway-vs-recipient custody
-  boundaries are enforced by `web/native-direct-file-policy.js`.
+Inline transfers (`web/direct-file-frames.js`) use 16,384-byte frames (`PXF1`
+magic `0x50584631`, 4-byte sequence index, 4-byte length, up to 16,372 bytes of
+payload) on `proxion-direct-file-v1` (or `proxion-direct-file-v2` on resume),
+followed by a JSON end frame binding the transfer, session, size, digest and
+(for v2) reconnect IDs. Bounds: 64 KiB send buffer ceiling (`DIRECT_BUFFER_BYTES`),
+32 ICE candidates per side (`DIRECT_CANDIDATE_LIMIT`), and 64 queued session
+actions (`DIRECT_SESSION_QUEUE_LIMIT`). Recipients verify size, blocked file
+signatures and full SHA-256 before committing locally and emitting a receipt.
 
-### Same-gateway native transfers
+### Post-quantum channel layer (`+pq1`)
 
-When two native accounts (or a sender and a linked device on the same gateway)
-exchange files directly, capability negotiation (`native_media_capability`) sets
-`localWebId` to the account's local DID when it differs from the federated account
-address, and the gateway sets `same_gateway: true` on
-`native_media_capability_result` and forwards `native_direct_control` envelopes
-directly to the target account's active device sockets without external HTTP
-federation.
+WebRTC DTLS uses a browser-chosen classical key exchange. Devices advertising
+`direct_file_pq_v: 1` add a second key agreement inside the data channel
+(`web/pq-channel.js`), used across DM inline, v4 stream, recovery and room
+transfers:
 
-### Native gateway rooms
+- **Negotiation.** The file holder appends `+pq1` to the channel protocol when
+  the downloader has advertised `direct_file_pq_v: 1`. A downloader always
+  accepts a sealed channel and refuses an unsealed one from a peer recorded in
+  `pq-peers.js` (sticky, preventing downgrade from a failed lookup).
+- **Handshake.** The downloader sends `PXQ1 || pk` with a fresh
+  `MLKEM1024-P384` public key (1,665 B); the holder answers `PXQ2 || ct`
+  (1,665 B). Both derive per-direction AES-256-GCM keys via HKDF-SHA-384 over
+  the shared secret, salted with `SHA-384(binding || pk || ct)`.
+- **Frames.** Every inner frame is sent as `PXE1 || AES-GCM(type || data)` with
+  a 64-bit per-direction counter nonce and direction AAD. Out-of-order,
+  tampered or replayed frames close the channel.
 
-Native rooms use the same offers and controls with the gateway as the room
-authority (`web/native-room-direct-io.js`, `_gateway_room_direct.py`):
-
-- The offer is an ordinary room message, sealed with the room key in an
-  encrypted room, so the gateway sees neither the file nor its name.
-- Controls travel as the `room_direct_control` command. The gateway checks that
-  sender and target are room members, stamps the sender's account and device,
-  and passes the control to that one device: directly, or through the room's
-  host to the target's gateway. It stores and queues nothing.
-- Each control carries an Ed25519 proof by the sending device over a
-  `native_room_direct_control` envelope; the receiver accepts it only when the
-  signer is the device the gateway named, and only from a current member.
-- Gateways advertise support with `room_direct_v: 1` in `registered`.
-
-## Post-quantum channel layer (`+pq1`)
-
-WebRTC encrypts data channels with DTLS, whose key exchange the browser chooses
-and which is classical today. Recorded transfers would become readable once
-large quantum computers exist. Devices that advertise `direct_file_pq_v: 1` in
-their signer document therefore add a second key agreement inside the channel
-(`pq-channel.js`), used by DM (inline and v4 streams), recipient recovery and
-room transfers alike.
-
-- **Negotiation.** The device holding the file creates the channel with the
-  usual protocol plus the suffix `+pq1` when the downloading device has
-  advertised the capability. A downloader always accepts a sealed channel and
-  refuses an unsealed one from a device that has advertised it. The record of
-  which devices advertised it (`pq-peers.js`) is sticky, so a failed or
-  suppressed signer lookup cannot downgrade a later transfer.
-- **Handshake.** The downloader sends `PXQ1 || pk` with a fresh `MLKEM1024-P384`
-  (ML-KEM-1024 + P-384, 1665 B) public key; the holder answers `PXQ2 || ct` (1665 B).
-  Both derive two AES-256-GCM keys, one per direction, with HKDF-SHA-384 over the
-  `MLKEM1024-P384` shared secret, salted with SHA-384(channel label and protocol || pk || ct).
-- **Frames.** Every existing frame (chunks, manifests, end frames, text) is
-  sent as `PXE1 || AES-GCM(type || data)`, nonce = a 64-bit per-direction
-  counter, associated data = the direction. Frames must arrive in counter order;
-  any failure (tamper, replay, reorder, wrong binding) closes the channel, and
-  the session fails as it would for a broken connection. Block verification
-  against the Merkle root still runs on the decrypted frames.
-- **What it covers.** File contents and frame metadata are unreadable to a
-  recording of the channel unless ML-KEM-1024 and P-384 are both broken. IP addresses,
-  timing and sizes remain visible to the network, as before. Signaling and
-  offers travel in the existing protected controls.
-
-The `MLKEM1024-P384` implementation (browser `pq-kem.js` over the pinned `pq.bundle.js`,
-plus `proxion_messenger_core/pq_kem.py`) matches cross-language vectors and NIST ML-KEM
+The `MLKEM1024-P384` implementation (`web/pq-kem.js` and
+`proxion_messenger_core/pq_kem.py`) matches the NIST ML-KEM-1024 and hybrid
 vectors in `web/test-vectors/pq-kem.json`.
+
+## DM transports
+
+### Solid WebID DMs
+
+`web/podio.js` publishes capability flags on the owner's `signer.json`:
+`direct_file_v: 1` plus optional `direct_file_resume_v: 1`,
+`direct_file_availability_v: 1`, `direct_file_recovery_v: 1`,
+`direct_file_stream_v: 1` and `direct_file_pq_v: 1`. Capability reads bypass
+the HTTP cache (`cache: "no-store"`).
+
+`web/direct-file-dm.js` sends controls through `createDmOutbox` in a dedicated
+account/device scope. Only signed, encrypted control envelopes enter the pod DM
+inbox, with frozen ciphertext across retries and lost acknowledgements.
+`createWebDm` reserves the direct-file namespace so controls never appear as
+chat messages, history or notifications. Incoming controls pass through three
+local journal stages: Pending (durable authenticated metadata), Ready (exact
+envelope receipt and ratchet recovery committed) and Applied (processed by the
+transfer owner).
+
+### Native gateway DMs and same-gateway transfers
+
+Desktop clients register `native_direct_v: 1`, query `native_media_capability`
+and exchange ratchet-encrypted controls via `native_direct_control`
+(`web/native-direct-files.js`, `_gateway_native_media.py`). Gateways relay
+controls only to the named opted-in device and store or queue nothing; offline
+devices trigger sender outbox retries. Native contacts without a published key
+are refused (`native_unkeyed`).
+
+When both accounts (or linked devices) share a gateway,
+`native_media_capability_result` sets `same_gateway: true` and the gateway
+forwards `native_direct_control` directly to the target's active socket without
+external HTTP federation.
+
+## Room transfers
+
+Room transfers use a separate protocol domain with prefix
+`[proxion-room-direct-file:v1]` (`web/room-direct-file.js`,
+`web/room-direct-files.js`) so DM schemas and recovery tables stay independent.
+
+Controls: `room-offer` (inline up to 2 MiB or stream up to 2 TiB, with optional
+`paddedSize`, `offerSalt` and `offerCommitment`), `room-request`, `room-grant`,
+`room-refuse`, `room-signal`, `room-complete`, `room-revoke`,
+`room-source-lease` and `room-source-query`.
+
+- **Solid pod rooms (`web/room-direct-file-io.js`).** Long Chat messages carry
+  only validated `room-offer` metadata (older `[proxion-attachment:v1]` room
+  manifests remain readable). Ephemeral peer controls carry Ed25519 proofs under
+  domain `proxion-room-direct-file-v1`, verified against each member's live pod
+  signer DID and the room owner's signed roster.
+- **Native gateway rooms (`web/native-room-direct-io.js`, `_gateway_room_direct.py`).**
+  The offer is an ordinary room message, sealed with the room key in encrypted
+  rooms. Controls travel as `room_direct_control` with Ed25519 proofs over a
+  `native_room_direct_control` envelope. Gateways verify membership, stamp
+  sender identity and relay without storing or queuing. Gateways advertise
+  support with `room_direct_v: 1` in `registered`.
+- **Fanout and member sharing.** Fair per-member fanout bounds concurrent sender
+  uploads to 3 (`MAX_ROOM_UPLOAD_FANOUT`), 2 queued per member
+  (`MAX_ROOM_QUEUE_PER_MEMBER`) and 32 total queued (`MAX_ROOM_TOTAL_QUEUED`).
+  Completion is tracked per recipient device. A member who downloaded a file can
+  opt in to share that copy for 30 minutes (`shareCopy`); peers discover shared
+  copies privately via `room-source-query` (blocked members are never asked).
+
+## Local storage, recovery and retention
+
+`web/direct-file-db.js` maintains `proxion-direct-files-v1` (IndexedDB schema
+version 6) with object stores `sources`, `controls`, `inbox`, `checkpoints`,
+`checkpoint_chunks`, `reconnects`, `archives`, `replays`, `repairs`,
+`repair_checkpoints` and `repair_chunks`. Admission is atomic and refuses new
+work at capacity rather than silently evicting pending transfers:
+
+| Resource | Limit |
+| --- | --- |
+| Retained inline sources | 10 per device-pair scope |
+| Outgoing controls | 128 per device-pair scope (at most 16 `lease` reports per transfer) |
+| Incoming controls | 256 per account/device |
+| Receive checkpoints | 2 per device-pair scope, 8 per account/device |
+| Stream cursors | 4 per scope, 16 per account/device |
+| Archived summaries / replay fingerprints | 1,024 summaries / 4,096 live fingerprints per account/device |
+| Recipient recovery | 2 active slots, 8 checkpoints, 4,096 descriptors per account/device |
+
+### Recovery actions
+
+- **Verified history reuse.** Download and Forward can read verified bytes from
+  local DM history without allocating an extra source-cache slot.
+- **Locate original file.** Re-selects a missing or damaged source file by
+  matching exact size and SHA-256 digest without publishing a new offer.
+- **Finish saving.** Commits a complete verified checkpoint to local history
+  and sends the original session's receipt after a reload or storage failure.
+- **Resume download.** Starts a v2 missing-tail reconnect (inline) or
+  block-aligned `stream-resume` (v4) from retained verified progress.
+- **Update source availability.** Sends an explicit 60-second v1 `lease` after
+  re-verifying local bytes; expiry returns status to unknown.
+- **Recover file / Allow recovery.** Runs v3 recipient-approved recovery and
+  restores bytes onto the original message record while preserving its ID,
+  author, caption and edits.
+- **Cleanup.** **Remove transfer copy**, **Discard retained progress** and
+  **Compact transfer journal** each require confirmation and preserve pending
+  sends, active transfers and cryptographic state.
+
+### Retention and reset
+
+Settings > Calls > **Forget finished transfers after**
+(`proxion_transfer_retention`: 1 hour, 1 day default, 1 week) periodically
+compacts settled transfers and deletes archived offer metadata, anchors and
+sender cache copies older than the setting. Saved chat files stay. Until the
+original offer expires, a minimal tombstone (offer event ID, conversation ID
+and expiry) blocks replayed controls from reviving the transfer.
+
+Full local reset clears `proxion-direct-files-v1` and other owned Proxion
+databases while preserving unrelated applications on the same origin.
+
+## Build switch and user flow
+
+Static browser builds (`web/scripts/build-web.mjs`, `web/browser-dm-file-policy.mjs`)
+read `PROXION_DIRECT_FILES` and `PROXION_ROOM_DIRECT_FILES`:
+
+- Unset or `1`: `direct` mode (emits `proxion-direct-files=1` and
+  `proxion-room-direct-files=1` meta tags).
+- `0`: `paused` mode (pauses new outgoing offers while keeping receive, download,
+  retry and save recovery active).
+- Any other value fails the build. `build-info.json` records the active modes
+  and policy version.
+
+The file picker, voice recorder, local GIF tray and message forwarding all route
+through direct offers. Direct DM (`_directHash`) and direct room
+(`_roomDirectId`) GIF favorites save with `localOnly: true` in local IndexedDB
+and skip pod GIF sync.
+
+## Not done
+
+- Sparse-range negotiation (resume currently transfers contiguous missing tails
+  for inline files and block-aligned restarts for v4 streams).
+- Complete device-loss recovery and browser key/media backup
+  ([GAP-06](OPEN_GAPS.md#gap-06)).
+- Physical iOS, macOS and Linux browser checks and separate-network direct/relay
+  sign-off ([GAP-02](OPEN_GAPS.md#gap-02), [GAP-03](OPEN_GAPS.md#gap-03)).
+- Profile avatar uploads (`podWriteProfile` in `web/pod.js`) and legacy GIF
+  favorite sync remain separate pod binary writers outside this protocol.

@@ -4,31 +4,14 @@ This is the maintained feature boundary. Work that local tests cannot close is i
 [open gaps](OPEN_GAPS.md). A locally tested path does not establish
 deployment, provider, physical-device or packaged-release signoff.
 
-Browser DM attachments default to direct device-to-device transfers in static
-builds, using Solid pods only for bounded encrypted control metadata while
-endpoint devices retain and transfer file bytes. See the
-[direct-transfer roadmap](DIRECT_FILE_TRANSFER_ROADMAP.md),
-[protocol foundations](DIRECT_FILE_PROTOCOL.md),
-[session controller](DIRECT_FILE_SESSION.md),
-[protected DM adapter](DIRECT_FILE_DM.md), and
-[browser composer](DIRECT_FILE_UI.md). Explicit `PROXION_DIRECT_FILES=0` builds
-pause creation of new outgoing offers without re-enabling pod payload uploads.
-Solid rooms and gateway/native modes retain their separate transfer contracts
-below.
-
-Browser DM transfers also include [local recovery](DIRECT_FILE_RECOVERY.md):
-verified history reuse, exact-file reselection, explicit transfer-cache cleanup
-and durable received progress. Complete verified downloads can finish saving
-after reload without retransmission. Partial bytes stay visibly unfinished and
-can be discarded with confirmation. The recipient can explicitly resume the
-missing tail after both endpoints reload, using fresh authenticated connection
-identities and the original accepted session. Explicit journal compaction
-preserves completed authority and prepared sends. Source owners can publish
-short-lived verified availability. A completed original can be recovered from
-its original recipient after explicit per-request permission, including
-missing-tail recovery after both endpoints reload. The original message and
-delivery record stay fixed. Room/native routing and physical-device/network
-acceptance retain their separate gates.
+All file transfers (WebID DMs, Solid rooms, native gateway DMs and native
+gateway rooms) move bytes device to device over WebRTC data channels. Solid pods
+and gateways carry only bounded control metadata, never file bytes; downloading
+a direct file requires the sender or a room member who already has a copy to be
+online. See [DIRECT_FILE_PROTOCOL.md](DIRECT_FILE_PROTOCOL.md) for the wire
+protocol, session bounds, post-quantum channel layer, recovery, retention and
+the `PROXION_DIRECT_FILES=0` / `PROXION_ROOM_DIRECT_FILES=0` outgoing pause
+switches.
 
 | Feature | Solid browser rooms | WebID direct messages | Gateway rooms and native DMs |
 | --- | --- | --- | --- |
@@ -36,7 +19,7 @@ acceptance retain their separate gates.
 | Privacy | Pod access controls; authorized participants and apps can read room text | End-to-end encryption | Native DMs use end-to-end encryption; room text uses room access controls |
 | Friends and messaging | Member/message menus can request friendship and open a DM | Friend requests and encrypted exchange | Gateway contacts and signed exchange |
 | Edit, delete, reactions, pins, polls | Signed room operations supported | These operations remain unavailable for WebID DMs | Supported for compatible native conversations; cross-mode DMs have WebID limits |
-| Attachments and voice notes | Direct device-to-device room offers (`<= 2 MiB` inline, `> 2 MiB` up to `2 TiB` streaming) with per-device receipts alongside read-only legacy pod files | Direct device-to-device transfers (`<= 2 MiB` inline cached, `> 2 MiB` up to `2 TiB` disk streaming when both peers advertise `direct_file_stream_v: 1`) | Encrypted gateway custody up to 25 MiB (distinct from recipient delivery). The gateway's 2 TiB disk-streaming commands exist, but desktop mode does not use direct transfers yet |
+| Attachments and voice notes | Direct device-to-device room offers (`<= 2 MiB` inline, `> 2 MiB` up to `2 TiB` streaming) with per-device receipts alongside read-only legacy pod files | Direct device-to-device transfers (`<= 2 MiB` inline cached, `> 2 MiB` up to `2 TiB` disk streaming when both peers advertise `direct_file_stream_v: 1`) | Direct device-to-device transfers for native DMs and native rooms (`<= 2 MiB` inline, `> 2 MiB` up to `2 TiB` disk streaming via `stream_source_*` / `stream_sink_*`); gateway file custody is removed |
 | Scheduled/disappearing messages | Unavailable | Unavailable | Supported for compatible gateway conversations |
 | Room administration | Owner approval, participant leave/removal and room closure | Not applicable | Broader gateway administration; pod room ownership transfer and bans remain unavailable |
 | Calls | Drop-in room voice for up to eight browser participants, mute, camera and screen sharing where supported; one-to-one calls through DMs | Voice/video signaling with WebRTC media | Native and cross-mode one-to-one calls; native room voice. Solid room group voice currently requires browser mode |
