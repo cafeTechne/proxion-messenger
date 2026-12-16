@@ -40,6 +40,10 @@ asyncio_default_fixture_loop_scope = "function"
 filterwarnings = [
     "error::RuntimeWarning",
     "error::pytest.PytestUnraisableExceptionWarning",
+    # anyio's happy-eyeballs connect can be cancelled before an attempt starts,
+    # leaving that one coroutine unawaited (seen on Windows); nothing of ours leaks.
+    "ignore:coroutine 'connect_tcp\\.<locals>\\.try_connect' was never awaited:RuntimeWarning",
+    "ignore:Exception ignored in. <coroutine object connect_tcp\\.<locals>\\.try_connect:pytest.PytestUnraisableExceptionWarning",
 ]
 markers = [
     "integration: requires running external services (CSS pod, etc.)",

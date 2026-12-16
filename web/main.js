@@ -675,8 +675,8 @@ import { setupCallSettings } from './setup-call-settings.js';
                 }
                 const selfCopy = fanout && event.from_webid === selfWebId;
                 const threadId = fanout ? (selfCopy
-                    ? (p.thread_id || peerDidToCertId[p.thread_peer] || p.thread_peer)
-                    : (peerDidToCertId[event.from_webid] || event.from_webid)) : event.thread_id;
+                    ? (p.thread_id || _threadForPeer(p.thread_peer))
+                    : _threadForPeer(event.from_webid)) : event.thread_id;
                 return normalizeRelayThreadId({
                     type: 'message', message_id: event.message_id, thread_id: threadId,
                     from_webid: event.from_webid,
@@ -3778,6 +3778,15 @@ import { setupCallSettings } from './setup-call-settings.js';
                 const rec = (await dmHistoryLoad(threadId)).find((m) => m.message_id === messageId);
                 return rec ? rec.content : null;
             } catch (_) { return null; }
+        }
+
+        // The thread this device already keeps with a peer. A same-gateway DM
+        // thread is named by whoever wrote first, so it need not be the peer's
+        // DID; a device-fanout message must land there and not open a second one.
+        function _threadForPeer(did) {
+            if (peerDidToCertId[did]) return peerDidToCertId[did];
+            if (!did || localDmPeers[did]) return did;
+            return Object.keys(localDmPeers).find(id => localDmPeers[id]?.peer_webid === did) || did;
         }
 
         function normalizeRelayThreadId(event) {

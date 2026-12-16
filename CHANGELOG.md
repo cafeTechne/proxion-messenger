@@ -25,7 +25,9 @@ Files and calls without a middleman, and stronger post-quantum keys.
   `PROXION_TURN_ENABLED=0` turns it off. It has per-call and global rate limits, a configurable
   port range, and refuses to relay to private addresses or to itself.
 - **Linked-device alerts.** Linking a new device to your account now shows an alert on your
-  other devices, and linked devices no longer copy chat history from each other.
+  other devices, and linked devices no longer copy chat history from each other. A message
+  from someone on your gateway after you link a device stays in your existing conversation
+  with them instead of opening a second one.
 - **Desktop app on Tauri 2.** The desktop shell moves to Tauri 2, which drops old GTK and
   WebKit bindings and the crates with open advisories behind them. Web code in the app may
   call only the plugin commands it uses. Existing installs keep their data and update in place.
