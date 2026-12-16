@@ -877,10 +877,8 @@ try {
     if (read.status !== 403 || write.status !== 403) throw new Error(`deleted participant access: GET ${read.status}, PATCH ${write.status}`);
     const listing = await ownerSession.fetch(container, { headers: { Accept: 'application/ld+json' } });
     const asset = parseInboxListing(await listing.json(), container).find(url => /\/asset-[\w-]+\.json$/.test(url));
-    if (!asset) throw Error('No retained attachment fixture');
-    if ((await peerSession.fetch(asset)).status !== 403) throw Error('Deleted participant retained attachment read access');
+    if (asset) throw Error('Unexpected pod attachment chunk uploaded: ' + asset);
     if ((await peerSession.fetch(container, { method: 'POST', headers: { 'Content-Type': 'application/json', Slug: 'asset-denied-0.json' }, body: '{}' })).status !== 403) throw Error('Deleted participant retained upload access');
-    if (!(await ownerSession.fetch(asset)).ok) throw Error('Owner lost retained attachment bytes');
     const history = await ownerSession.fetch(dayUrl);
     if (!history.ok) throw new Error('owner lost retained history: ' + history.status);
     const closed = await (await ownerSession.fetch(`${flow.owner.storageRoot}rooms/${flow.id}/room.json`)).json();
