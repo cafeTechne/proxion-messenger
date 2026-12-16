@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <path d="M512 40 L940 286 L940 740 L512 986 L84 740 L84 286 Z" fill="#0f1f30" stroke="#0f1f30" stroke-width="24" stroke-linejoin="round"/>
+  <g fill="none" stroke="#1ad8e0" stroke-width="19" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M512 175 V855"/>
+    <path d="M275 305 V730 M749 305 V730"/>
+    <path d="M275 305 L512 175 L749 305"/>
+    <path d="M275 305 L512 425 L749 305"/>
+    <path d="M275 525 L512 425 L749 525"/>
+    <path d="M275 525 L512 640 L749 525"/>
+    <path d="M275 730 L512 640 L749 730"/>
+    <path d="M275 730 L512 855 L749 730"/>
+    <path d="M275 305 L165 365 V468 L275 525 L165 582 V680 L275 730"/>
+    <path d="M749 305 L859 365 V468 L749 525 L859 582 V680 L749 730"/>
+  </g>
+  <g fill="#1ad8e0">
+    <circle cx="512" cy="175" r="45"/><circle cx="512" cy="425" r="45"/>
+    <circle cx="512" cy="640" r="45"/><circle cx="512" cy="855" r="45"/>
+    <circle cx="275" cy="305" r="42"/><circle cx="749" cy="305" r="42"/>
+    <circle cx="275" cy="525" r="42"/><circle cx="749" cy="525" r="42"/>
+    <circle cx="275" cy="730" r="42"/><circle cx="749" cy="730" r="42"/>
+  </g>
+</svg>

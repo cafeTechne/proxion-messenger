@@ -179,8 +179,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             }
         });
     if let Some(icon) = app.default_window_icon() {
-        // Drawn as a template so macOS tints it for light and dark menu bars.
-        tray = tray.icon_templated(icon.clone());
+        // Full color everywhere: a macOS template icon keeps only the alpha
+        // channel, which would flatten the logo into a solid hexagon.
+        tray = tray.icon(icon.clone());
     }
     tray.build(app)?;
     Ok(())
