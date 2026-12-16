@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
+
+Files and calls without a middleman, and stronger post-quantum keys.
 
 - **Stronger key sizes.** Key exchange and signatures now use the CNSA 2.0 sizes: ML-KEM-1024
   with P-384 for room keys, sealed drops, device keys and direct files, and ML-DSA-87 for
