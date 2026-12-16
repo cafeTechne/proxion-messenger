@@ -38,7 +38,9 @@ describe('injectWebHead', () => {
     it('defaults browser attachments to direct and uses explicit zero for outgoing pause', () => {
         const html = '<head></head>';
         expect(injectWebHead(html)).toContain('<meta name="proxion-direct-files" content="1">');
+        expect(injectWebHead(html)).toContain('<meta name="proxion-room-direct-files" content="1">');
         expect(injectWebHead(html, { directFiles: false })).toContain('<meta name="proxion-direct-files" content="0">');
+        expect(injectWebHead(html, { roomDirectFiles: false })).toContain('<meta name="proxion-room-direct-files" content="0">');
         expect(injectWebHead(injectWebHead(html))).toBe(injectWebHead(html));
     });
 
@@ -62,13 +64,15 @@ describe('static build output', () => {
         const root = mkdtempSync(join(tmpdir(), 'proxion-file-build-')), src = join(root, 'src'), out = join(root, 'out');
         try {
             mkdirSync(src); writeFileSync(join(src, 'index.html'), '<head></head><body></body>');
-            const env = { ...process.env }; delete env.PROXION_DIRECT_FILES;
-            if (setting !== undefined) env.PROXION_DIRECT_FILES = setting;
+            const env = { ...process.env }; delete env.PROXION_DIRECT_FILES; delete env.PROXION_ROOM_DIRECT_FILES;
+            if (setting !== undefined) { env.PROXION_DIRECT_FILES = setting; env.PROXION_ROOM_DIRECT_FILES = setting; }
             execFileSync(process.execPath, [fileURLToPath(new URL('./scripts/build-web.mjs', import.meta.url)), src, out], { env });
             const html = readFileSync(join(out, 'index.html'), 'utf8'), info = JSON.parse(readFileSync(join(out, 'build-info.json'), 'utf8'));
             expect(html).toContain('name="proxion-direct-files" content="' + (setting === '0' ? '0' : '1') + '"');
+            expect(html).toContain('name="proxion-room-direct-files" content="' + (setting === '0' ? '0' : '1') + '"');
             expect(html).not.toContain('name="proxion-legacy-dm-media-fixture"');
             expect(info.features.browserDmAttachments).toEqual({ policyVersion: 1, mode: setting === '0' ? 'paused' : 'direct' });
+            expect(info.features.browserRoomAttachments).toEqual({ policyVersion: 1, mode: setting === '0' ? 'paused' : 'direct' });
             expect(info.assets['index.html']).toBe(createHash('sha256').update(html).digest('hex'));
         } finally { rmSync(root, { recursive: true, force: true }); }
     });

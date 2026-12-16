@@ -157,12 +157,15 @@ async function accessible(page) {
 }
 try {
     delete process.env.PROXION_DIRECT_FILES;
+    delete process.env.PROXION_ROOM_DIRECT_FILES;
     served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true });
     if (!served) skipSmoke('Local HTTPS build unavailable.');
     const build = JSON.parse(readFileSync(join(served.buildDir, 'build-info.json'), 'utf8'));
     assert.deepEqual(build.features.browserDmAttachments, { policyVersion: 1, mode: 'direct' });
+    assert.deepEqual(build.features.browserRoomAttachments, { policyVersion: 1, mode: 'direct' });
     const html = readFileSync(join(served.buildDir, 'index.html'), 'utf8');
     assert.ok(html.includes('<meta name="proxion-direct-files" content="1">'));
+    assert.ok(html.includes('<meta name="proxion-room-direct-files" content="1">'));
     assert.ok(!html.includes('name="proxion-legacy-dm-media-fixture"'));
     css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
     if (!css) skipSmoke('Local Solid server unavailable.');

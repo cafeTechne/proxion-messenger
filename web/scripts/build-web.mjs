@@ -61,13 +61,13 @@ export function clientDocumentForHost(template, appUrl) {
 
 // Pure: inject the web-mode meta, CSP, and frame-bust guard right after <head>.
 // Idempotent — if the mode meta is already present the html is returned unchanged.
-export function injectWebHead(html, { csp = WEB_CSP, directFiles = true, roomDirectFiles } = {}) {
+export function injectWebHead(html, { csp = WEB_CSP, directFiles = true, roomDirectFiles = true } = {}) {
     if (typeof directFiles !== 'boolean') throw Error('Direct-file build policy must be explicit');
-    if (roomDirectFiles !== undefined && typeof roomDirectFiles !== 'boolean') throw Error('Room direct-file build policy must be boolean when provided');
+    if (typeof roomDirectFiles !== 'boolean') throw Error('Room direct-file build policy must be explicit');
     // Rebuilds reconcile the policy marker.
     html = html.replace(/\s*<meta\b(?=[^>]*\bname\s*=\s*["'](?:proxion-direct-files|proxion-room-direct-files)["'])[^>]*>/gi, '');
     const fileMeta = '<meta name="proxion-direct-files" content="' + (directFiles ? '1' : '0') + '">'
-        + (typeof roomDirectFiles === 'boolean' ? '\n    <meta name="proxion-room-direct-files" content="' + (roomDirectFiles ? '1' : '0') + '">' : '');
+        + '\n    <meta name="proxion-room-direct-files" content="' + (roomDirectFiles ? '1' : '0') + '">';
     const mode = /<meta\b(?=[^>]*\bname\s*=\s*["']proxion-mode["'])[^>]*>/i;
     if (mode.test(html)) return html.replace(mode, tag => tag + '\n    ' + fileMeta);
     const inject =
@@ -114,7 +114,7 @@ async function main() {
     const html = await readFile(idxPath, 'utf8');
     await writeFile(idxPath, injectWebHead(html, {
         directFiles: fileMode === 'direct',
-        ...(roomFileMode !== 'legacy' ? { roomDirectFiles: roomFileMode === 'direct' } : {}),
+        roomDirectFiles: roomFileMode === 'direct',
     }), 'utf8');
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
@@ -122,7 +122,10 @@ async function main() {
     for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'native-room-direct-io.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'pq.bundle.js', 'clientid.jsonld']) {
         if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
     }
-    const features = { browserDmAttachments: { policyVersion: BROWSER_DM_FILE_POLICY_VERSION, mode: fileMode } };
+    const features = {
+        browserDmAttachments: { policyVersion: BROWSER_DM_FILE_POLICY_VERSION, mode: fileMode },
+        browserRoomAttachments: { policyVersion: BROWSER_DM_FILE_POLICY_VERSION, mode: roomFileMode },
+    };
     await writeFile(join(outDir, 'build-info.json'), JSON.stringify({ schema: 1, revision, assets, features }, null, 2) + '\n');
     console.log(`Built Proxion Web -> ${outDir} (web mode + CSP injected)`);
 }

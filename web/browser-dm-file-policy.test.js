@@ -42,22 +42,23 @@ describe('browser DM attachment rollout policy', () => {
 describe('independent Solid room direct-transfer composer policy (R562-02)', () => {
     const doc = values => ({ querySelectorAll: selector => (values[selector] || []).map(content => ({ getAttribute: () => content })) });
 
-    it('keeps Solid room mode strictly separate from browser-DM direct mode', () => {
-        expect(browserRoomFileBuildMode()).toBe('legacy');
+    it('makes Solid room direct the default while keeping DM and room controls independent', () => {
+        expect(browserRoomFileBuildMode()).toBe('direct');
         expect(browserRoomFileBuildMode('1')).toBe('direct');
         expect(browserRoomFileBuildMode('0')).toBe('paused');
-        expect(() => browserRoomFileBuildMode('true')).toThrow('PROXION_ROOM_DIRECT_FILES');
+        for (const bad of ['', 'true', 'false', 'legacy', ' 1', '1 ', '2', null, false, 1]) {
+            expect(() => browserRoomFileBuildMode(bad)).toThrow('PROXION_ROOM_DIRECT_FILES');
+        }
 
-        expect(parseBrowserRoomFileMode([])).toBe('legacy');
         expect(parseBrowserRoomFileMode(['1'])).toBe('direct');
         expect(parseBrowserRoomFileMode(['0'])).toBe('paused');
-        for (const bad of [[''], [null], ['legacy'], ['1', '1'], ['1', '0'], undefined, null]) {
+        for (const bad of [[], [''], [null], ['legacy'], ['1', '1'], ['1', '0'], undefined, null]) {
             expect(parseBrowserRoomFileMode(bad)).toBe('paused');
         }
 
         const dmDirectOnly = doc({ 'meta[name="proxion-direct-files"]': ['1'] });
         expect(browserDmFileMode(dmDirectOnly)).toBe('direct');
-        expect(browserRoomFileMode(dmDirectOnly)).toBe('legacy');
+        expect(browserRoomFileMode(dmDirectOnly)).toBe('paused');
 
         const roomDirectDmPaused = doc({
             'meta[name="proxion-direct-files"]': ['0'],
@@ -67,12 +68,10 @@ describe('independent Solid room direct-transfer composer policy (R562-02)', () 
         expect(browserRoomFileMode(roomDirectDmPaused)).toBe('direct');
     });
 
-    it('reconciles optional room direct-file meta tags idempotently in injectWebHead', () => {
+    it('reconciles room direct-file meta tags idempotently in injectWebHead', () => {
         const base = injectWebHead('<head><title>Room Files</title></head>');
-        expect(base).not.toContain('proxion-room-direct-files');
-        const roomDirect = injectWebHead(base, { roomDirectFiles: true });
-        expect(roomDirect).toContain('name="proxion-room-direct-files" content="1"');
-        const roomPaused = injectWebHead(roomDirect, { roomDirectFiles: false });
+        expect(base).toContain('name="proxion-room-direct-files" content="1"');
+        const roomPaused = injectWebHead(base, { roomDirectFiles: false });
         expect(roomPaused.match(/name="proxion-room-direct-files"/g)).toHaveLength(1);
         expect(roomPaused).toContain('name="proxion-room-direct-files" content="0"');
         expect(injectWebHead(roomPaused)).toBe(base);
