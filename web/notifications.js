@@ -27,7 +27,7 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         return type === "error" || type === "success" || type === "warning" ? type : "info";
     }
 
-    const anchorIds = ['reply-bar', 'voice-recording-bar', 'message-form', 'room-media-drafts', 'dm-media-drafts'];
+    const anchorIds = ['reply-bar', 'voice-recording-bar', 'message-form', 'room-media-drafts'];
     function positionToasts() {
         const container = document.getElementById('toast-container');
         if (!container) return;

@@ -78,17 +78,17 @@ it('does not send a media envelope under a replacement pod account', () => {
     expect(inspect({ media: { actor: 'original-pod' }, entries: [] })).toBe('account');
 });
 
-it('releases accepted media only when its draft is gone and the original account is still current', async () => {
-    let exists = true, authEpoch = 1, resolve;
+it('releases accepted media only when the original account is still current', async () => {
+    let authEpoch = 1;
     const releaseMedia = vi.fn(async () => true), pending = new Map();
     const deps = { _mediaCleanup: pending, _outgoingScope: () => 'alice/device', authContext: () => ({ epoch: authEpoch }),
         crossMode: null, transport: { mode: 'web' }, selfWebId: 'alice-pod', tabLock: { isLeader: () => true },
-        _dmMediaStore: { has: vi.fn(async () => exists) }, _dmOutbox: { releaseMedia } };
+        _dmOutbox: { releaseMedia } };
     const release = handler('_releaseCompletedMedia', deps), job = { id: 'media', media: { actor: 'alice-pod', draftKey: 'draft' } };
-    release(job); await Promise.all([...pending.values()]); expect(releaseMedia).not.toHaveBeenCalled();
-    exists = false; release(job); await Promise.all([...pending.values()]); expect(releaseMedia).toHaveBeenCalledOnce();
-    releaseMedia.mockClear(); deps._dmMediaStore.has.mockImplementationOnce(() => new Promise(done => { resolve = done; }));
-    release(job); authEpoch++; resolve(false); await Promise.all([...pending.values()]); expect(releaseMedia).not.toHaveBeenCalled();
+    release(job); await Promise.all([...pending.values()]); expect(releaseMedia).toHaveBeenCalledOnce();
+    releaseMedia.mockClear(); authEpoch++;
+    release({ id: 'media-2', media: { actor: 'other-pod', draftKey: 'draft' } }); await Promise.all([...pending.values()]);
+    expect(releaseMedia).not.toHaveBeenCalled();
 });
 
 it('freezes bridge text to its active or previously bound account, retaining the source across an offline reload', () => {

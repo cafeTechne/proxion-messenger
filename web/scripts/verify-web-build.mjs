@@ -19,13 +19,10 @@ export async function verifyWebBuild(outDir, { expectMode = 'direct', expectRevi
         throw Error(`Expected revision ${expectRevision}, got ${info.revision}`);
     }
     const html = await readFile(join(outDir, 'index.html'), 'utf8');
-    if (/name\s*=\s*["']proxion-legacy-dm-media-fixture["']/i.test(html)) {
-        throw Error('Legacy media development fixture marker must not ship in real build');
-    }
     const markers = [...html.matchAll(/<meta\b[^>]*\bname\s*=\s*["']proxion-direct-files["'][^>]*>/gi)]
         .map(m => (/\bcontent\s*=\s*["']([^"']*)["']/i.exec(m[0]) || [])[1]);
     if (markers.length !== 1) throw Error('Expected exactly one proxion-direct-files meta marker, got ' + markers.length);
-    const parsed = parseBrowserDmFileMode(markers, false);
+    const parsed = parseBrowserDmFileMode(markers);
     if (parsed !== expectMode) throw Error(`HTML marker resolved to ${parsed}, expected ${expectMode}`);
     const assets = info.assets || {};
     const names = Object.keys(assets);

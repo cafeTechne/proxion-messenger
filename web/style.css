@@ -1015,20 +1015,20 @@ main { background: var(--surface-0); }
     align-items: center;
     background: var(--surface-0);
 }
-:is(#room-media-drafts, #dm-media-drafts) {
+#room-media-drafts {
     flex-shrink: 0;
     max-height: 30vh;
     overflow-y: auto;
     padding-inline: var(--space-3);
 }
-:is(#room-media-drafts, #dm-media-drafts) > div {
+#room-media-drafts > div {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
     padding-block: var(--space-1);
 }
-:is(#room-media-drafts, #dm-media-drafts) > div > span {
+#room-media-drafts > div > span {
     flex: 1 1 100%;
     overflow-wrap: anywhere;
 }

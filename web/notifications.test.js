@@ -92,7 +92,7 @@ describe('showToast', () => {
     try {
       const byId = { 'toast-container': container,
         'message-form': { getBoundingClientRect: () => ({ top: 740, height: 60 }) },
-        'dm-media-drafts': { getBoundingClientRect: () => ({ top, height: 740 - top }) } };
+        'room-media-drafts': { getBoundingClientRect: () => ({ top, height: 740 - top }) } };
       global.document.getElementById = id => byId[id] || null;
       global.window = { innerHeight: 800 };
       make().showToast('upload failed', 'error');

@@ -5,17 +5,16 @@ export function browserDmFileBuildMode(setting) {
     if (setting === '0') return 'paused';
     throw Error('PROXION_DIRECT_FILES must be unset, 1 (direct), or 0 (pause new outgoing offers)');
 }
-export function parseBrowserDmFileMode(markers, legacyFixture = false) {
+export function parseBrowserDmFileMode(markers) {
     if (Array.isArray(markers) && markers.length === 1) {
         if (markers[0] === '1') return 'direct';
         if (markers[0] === '0') return 'paused';
     }
-    return Array.isArray(markers) && markers.length === 0 && legacyFixture === true ? 'legacy' : 'paused';
+    return 'paused';
 }
 export function browserDmFileMode(doc) {
-    const values = name => [...doc.querySelectorAll('meta[name="' + name + '"]')].map(node => node.getAttribute('content'));
-    const fixture = values('proxion-legacy-dm-media-fixture');
-    return parseBrowserDmFileMode(values('proxion-direct-files'), fixture.length === 1 && fixture[0] === '1');
+    const values = [...doc.querySelectorAll('meta[name="proxion-direct-files"]')].map(node => node.getAttribute('content'));
+    return parseBrowserDmFileMode(values);
 }
 export function browserRoomFileBuildMode(setting) {
     if (setting === undefined) return 'legacy';

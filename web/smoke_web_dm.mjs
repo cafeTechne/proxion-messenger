@@ -19,7 +19,6 @@ import { existsSync } from 'fs';
 import { resolve, join } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
-import { dmMediaJourney } from './scripts/dm-media-journey.mjs';
 import { dmReceiptReconciliationJourney, dmReceiveRecoveryJourney } from './scripts/dm-receipt-journey.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount, makeAuthSession } from './scripts/css-harness.mjs';
@@ -86,9 +85,7 @@ async function send(page, text) {
 
 try {
   step = 'serve';
-  // Preserve the old admitted-media/outbox contract independently of the
-  // production-default composer journey in smoke_direct_file_ui.mjs.
-  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { keepLocalPodCsp: true, legacyDmMedia: true });
+  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { keepLocalPodCsp: true });
   if (!served) { await cleanup(); skipSmoke('could not build/serve over https (openssl?).'); }
   ok('built + serving the web app over https');
 
@@ -228,9 +225,6 @@ try {
   step = 'durable-text-outbox';
   await dmOutboxJourney({ sender: pageA, receiver: pageB, openSender: () => openThread(pageA, bob.webId),
     openReceiver: () => openThread(pageB, alice.webId), label: 'browser text outbox' });
-
-  step = 'dm-media-ui';
-  await dmMediaJourney({ sender: pageA, receiver: pageB, openSender: () => openThread(pageA, bob.webId), openReceiver: () => openThread(pageB, alice.webId), label: 'browser-dm' });
 
   // ── Reload both: the thread and its history stay ──
   step = 'reload';

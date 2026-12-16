@@ -64,9 +64,8 @@ export function clientDocumentForHost(template, appUrl) {
 export function injectWebHead(html, { csp = WEB_CSP, directFiles = true, roomDirectFiles } = {}) {
     if (typeof directFiles !== 'boolean') throw Error('Direct-file build policy must be explicit');
     if (roomDirectFiles !== undefined && typeof roomDirectFiles !== 'boolean') throw Error('Room direct-file build policy must be boolean when provided');
-    // Rebuilds reconcile the policy marker. Development fixture markers never
-    // survive a production build, even when its input was a prepared index.
-    html = html.replace(/\s*<meta\b(?=[^>]*\bname\s*=\s*["'](?:proxion-direct-files|proxion-room-direct-files|proxion-legacy-dm-media-fixture)["'])[^>]*>/gi, '');
+    // Rebuilds reconcile the policy marker.
+    html = html.replace(/\s*<meta\b(?=[^>]*\bname\s*=\s*["'](?:proxion-direct-files|proxion-room-direct-files)["'])[^>]*>/gi, '');
     const fileMeta = '<meta name="proxion-direct-files" content="' + (directFiles ? '1' : '0') + '">'
         + (typeof roomDirectFiles === 'boolean' ? '\n    <meta name="proxion-room-direct-files" content="' + (roomDirectFiles ? '1' : '0') + '">' : '');
     const mode = /<meta\b(?=[^>]*\bname\s*=\s*["']proxion-mode["'])[^>]*>/i;

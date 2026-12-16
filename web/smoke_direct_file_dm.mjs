@@ -16,8 +16,7 @@ const browsers = [], errors = [], writes = [], fixtureWarnings = [];
 let css, served, pages, auditing = false, step = 'build';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 try {
-    // The probe below owns its sessions; do not compete with the real app owner.
-    served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true, legacyDmMedia: true });
+    served = await buildAndServeHttps(HERE, join(HERE, 'scripts/build-web.mjs'), { keepLocalPodCsp: true });
     if (!served) skipSmoke('Local HTTPS build unavailable.');
     css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
     if (!css) skipSmoke('Local Solid server unavailable.');
@@ -70,6 +69,7 @@ try {
     async function identity(page) {
         await page.waitForFunction(() => !!window.proxionDirectFileControls);
         return page.evaluate(async () => {
+            window.proxionDirectFiles?.stop();
             const { solidSession } = await import('./auth.js'), { peerPodRootFromWebId } = await import('./webdm.js');
             const { podFetchPeerSigner, podPublishSigner } = await import('./pod.js');
             if (!window.directPodAudit) {
@@ -94,6 +94,7 @@ try {
     const identities = await Promise.all(pages.map(identity)); auditing = true;
     async function install(page, self, peer, offer = null, refuseStorage = false, resumeOnly = false) {
         await page.evaluate(async (self, peer, value, refuseStorage, resumeOnly) => {
+            window.proxionDirectFiles?.stop();
             window.dmFileProbe?.session?.dispose();
             const protocol = await import('./direct-file-protocol.js'), { createDirectFileStore } = await import('./direct-file-store.js');
             const { createDirectFileOutbox } = await import('./direct-file-outbox.js'), { createDirectFileSession } = await import('./direct-file-session.js');

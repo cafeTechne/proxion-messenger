@@ -63,8 +63,8 @@ import { createPins } from './pins.js';
 import { createMedia, captureMediaTarget } from './media.js';
 import { createRoomAttachments, parseRoomAttachment, ROOM_ASSET_PREFIX } from './room-attachments.js';
 import { createRoomMedia } from './room-media.js';
-import { createDmAttachments, parseDmAttachment, DM_ASSET_MAX, DM_ASSET_PREFIX } from './dm-attachments.js';
-import { createDmMedia, createDmMediaStore, deliverDmMedia, forwardDmMedia } from './dm-media.js';
+import { createDmAttachments, parseDmAttachment, DM_ASSET_PREFIX } from './dm-attachments.js';
+import { dropLegacyDmMediaDrafts, forwardDmMedia } from './dm-media.js';
 import { createDmReceiptStore } from './dm-receipts.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { inPlaceStreamSupported, streamStorageUsage, sweepOrphanStreamFiles } from './opfs-stream-sink.js';
@@ -690,7 +690,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 });
             },
         });
-        let _roomMedia = null, _dmMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
+        let _roomMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
         let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null;
         // Signers whose identity document published an ML-DSA key; sticky, per account.
         const _pqSignerRecord = {
@@ -1050,7 +1050,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             onPodRetry: () => flushPodQueue(),
         });
         _resetSendStatus = () => sendStatus.isUndelivered('');
-        const _dmMediaStore = createDmMediaStore();
+        dropLegacyDmMediaDrafts();
         const _mediaCleanup = new Map();
         const _outgoingGeneration = () => JSON.stringify([authContext().epoch, crossMode?.generation() || 0]);
         const _outgoingScope = () => JSON.stringify(['outgoing', selfWebId || clientDid, clientDid, e2eScopedKey('')]);
@@ -1230,7 +1230,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             clearDelivery: id => dmHistorySetDelivery(id, null),
             onPending: job => {
                 if (job.nativeControl) return;
-                if (job.media) { _dmMedia?.refresh(); return; }
+                if (job.media) return;
                 _undeliveredDms.set(job.id, { ...job.record, outbox_id: job.id });
                 sendStatus.track(job.id, () => _dmOutbox.send(job.id));
                 renderMessage({ ...job.record, local: true }, { live: false });
@@ -1238,7 +1238,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             onConfirmed: (id, job) => {
                 if (job?.nativeControl) return;
                 _undeliveredDms.delete(id); sendStatus.confirm(id, { known: true });
-                if (job?.media) { _dmMedia?.refresh(); if (!job.mediaReleased) _releaseCompletedMedia(job); }
+                if (job?.media) { if (!job.mediaReleased) _releaseCompletedMedia(job); }
             },
         });
         async function _queueNativeControl(encoded, context, current, kind) {
@@ -1276,10 +1276,9 @@ import { setupCallSettings } from './setup-call-settings.js';
                 && bridgeEpoch === (crossMode?.generation() || 0) && tabLock.isLeader()
                 && job.media.actor === (transport.mode === 'web' ? selfWebId : crossMode?.state().webid);
             const run = (async () => {
-                // Removing a journalled draft follows durable acceptance and
-                // history completion. A crash in the final release gap is safe.
-                const exists = await _dmMediaStore.has(job.media.draftKey);
-                if (current() && !exists) await _dmOutbox.releaseMedia(job.id);
+                // Legacy DM media drafts are removed on startup; release any
+                // remaining accepted outbox media record for this account.
+                if (current()) await _dmOutbox.releaseMedia(job.id);
             })().catch(error => console.warn('[dm-media] completion cleanup pending:', error));
             _mediaCleanup.set(job.id, run);
             run.finally(() => { if (_mediaCleanup.get(job.id) === run) _mediaCleanup.delete(job.id); });
@@ -1338,7 +1337,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             getLegacy: () => [..._undeliveredDms.values()].filter(record => !record.outbox_id && record.from_webid === selfWebId),
             reviewLegacy: id => _resendStoredDm(_undeliveredDms.get(id)),
             reviewUnknown: id => { const record = _dmOutbox.record(id); if (record) _resendStoredDm(record, 'outbox.actorReviewConfirm'); },
-            reviewMedia: id => { const record = _dmOutbox.record(id); if (record) { _closeSettings(); _navigateToThread(record.thread_id); _dmMedia?.refresh(); } },
+            reviewMedia: id => { const record = _dmOutbox.record(id); if (record) { _closeSettings(); _navigateToThread(record.thread_id); } },
         });
         window.addEventListener('pagehide', () => { _pendingSendsUi.reset(); _resetTransientOperations(); });
         for (const event of ['login', 'logout', 'sessionExpired', 'sessionRestore']) {
@@ -5530,7 +5529,6 @@ import { setupCallSettings } from './setup-call-settings.js';
         // and the header subtitle. Called by view.js whenever a thread opens.
         function _onViewOpened() {
             _roomMedia?.refresh();
-            _dmMedia?.refresh();
             _browserDirectPanel?.changed().catch(() => {});
             _browserRoomDirect?.onViewChange();
             _desktopDirect?.roomPanel?.changed();
@@ -6377,7 +6375,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (!result.ok) _directFileError(result.reason);
                 return result;
             }
-            if (transport.mode !== 'web' || !_directFileProtocolEnabled) return _dmMedia.send(blob, metadata, target);
+            if (transport.mode !== 'web') { _directFileError('context_changed'); return { ok: false, reason: 'context_changed' }; }
             const ctx = _dmMediaContext(target);
             if (!ctx || !_browserDirectFiles) { _directFileError('context_changed'); return { ok: false }; }
             const result = await _browserDirectFiles.send(ctx.peerWebId, blob, metadata, { current: ctx.current });
@@ -6401,35 +6399,6 @@ import { setupCallSettings } from './setup-call-settings.js';
             if (!result.ok) _directFileError(result.reason);
             return result;
         }
-        _dmMedia = createDmMedia({
-            getContext: _dmMediaContext, showToast, store: _dmMediaStore,
-            isDelivered: row => _dmOutbox.peerConfirmed(row.id),
-            afterDelivery: (row, ctx) => ctx.current() && _dmOutbox.releaseMedia(row.id),
-            confirmResend: () => new Promise(resolve => showConfirm(t('dmMedia.legacyConfirm'), () => resolve(true), () => resolve(false))),
-            confirmCleanup: () => new Promise(resolve => showConfirm(t('dmMedia.cleanupConfirm'), () => resolve(true), () => resolve(false),
-                { title: t('dmMedia.removeUnused'), confirmLabel: t('dmMedia.removeUnused'), danger: true })),
-            post: async (draft, ctx, current) => {
-                if (!clientDid || !current()) return { ok: false };
-                if (!(transport.mode === 'web' ? _podDmEngine : crossMode)) return { ok: false };
-                const accepted = draft.delivered || await deliverDmMedia(draft, ctx, {
-                    outbox: _dmOutbox, current, obtainKey: _obtainPeerKey, hasKey: isE2EEnabled, getPeerPub: cachedPeerPub,
-                    getPeerDevices: () => transport.mode === 'web' ? identity.devicesForPeer(ctx.peerWebId) : [],
-                    getOwnDevices: () => transport.mode === 'web' ? identity.ownOtherDevices() : [],
-                    getDeviceId: () => clientDid, getPub: myX25519PubB64u,
-                });
-                if (!accepted) return { ok: false };
-                const message = draft.delivered || {
-                    message_id: draft.id, thread_id: ctx.threadId, from_webid: ctx.selfId,
-                    from_display_name: draft.senderName, content: draft.content, timestamp: draft.timestamp,
-                    sender_verified: true, own: true, local: true,
-                };
-                if (!current()) return { ok: true, message, historySaved: false };
-                const historySaved = await dmHistorySave(message);
-                if (transport.mode === 'web') _podUpdateDmIndex(ctx.threadId, true).catch(() => {});
-                return { ok: true, message, historySaved };
-            },
-            onMessage: (message, ctx) => _handleEventAsync({ ...message, type: 'message', source: 'local_dm', thread_id: ctx.threadId, local: true, own: true }, true),
-        });
 
         async function _forwardPrivateMedia(id, destination, modalCurrent) {
             const source = _dmMediaContext(), message = messageMap[id];
@@ -6568,8 +6537,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             // goes out as application/octet-stream, which is not allowed.
             const mime = (file.type || '').toLowerCase().split(';')[0].trim();
             if (_isPodDmView(view)) {
-                const podDmMax = (transport.mode === 'web' && _directFileProtocolEnabled) ? DIRECT_STREAM_MAX_BYTES : DM_ASSET_MAX;
-                if (file.size > podDmMax) return 'file.podDmTooLarge';
+                if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.podDmTooLarge';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
             }
