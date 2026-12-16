@@ -169,8 +169,8 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         if (socket && socket.readyState === WebSocket.OPEN)
             socket.send(JSON.stringify({ cmd: "set_presence", status: "online" }));
         // R18.1.2: enable autostart the first time setup completes
-        if (window.__TAURI__?.invoke && !localStorage.getItem('proxion_wizard_done')) {
-            window.__TAURI__.invoke('plugin:autostart|enable').catch(() => {});
+        if (window.__TAURI__?.core?.invoke && !localStorage.getItem('proxion_wizard_done')) {
+            window.__TAURI__.core.invoke('plugin:autostart|enable').catch(() => {});
         }
         localStorage.setItem('proxion_wizard_done', '1');
         localStorage.removeItem(OB_AFTER_SKIP_KEY);
@@ -263,8 +263,8 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
                 statusEl.style.color = "var(--color-success-soft)";
                 contBtn.disabled = false;
                 // R16.3.2: persist to OS keychain if running in Tauri
-                if (window.__TAURI__?.invoke) {
-                    window.__TAURI__.invoke('store_pod_credentials', { cssUrl, email, password }).catch(() => {});
+                if (window.__TAURI__?.core?.invoke) {
+                    window.__TAURI__.core.invoke('store_pod_credentials', { cssUrl, email, password }).catch(() => {});
                 }
             } else {
                 statusEl.textContent = data.message || t('onboarding.connectionFailed');

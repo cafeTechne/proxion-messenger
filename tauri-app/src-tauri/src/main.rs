@@ -4,16 +4,19 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use tauri::{
-    AppHandle, CustomMenuItem, Manager, State, SystemTray, SystemTrayEvent,
-    SystemTrayMenu, SystemTrayMenuItem,
-};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, State, Wry};
 use tauri_plugin_autostart::MacosLauncher;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_notification::NotificationExt;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri_plugin_shell::ShellExt;
 use serde::{Deserialize, Serialize};
 
 // ── Shared state ─────────────────────────────────────────────────────────────
 
-struct GatewayChild(Mutex<Option<tauri::api::process::CommandChild>>);
+struct GatewayChild(Mutex<Option<CommandChild>>);
 
 #[derive(Default)]
 struct GatewayFlags {
@@ -64,7 +67,7 @@ fn kread(key: &str) -> Option<String> {
 // native yes from the user. Async so the blocking dialog is off the main thread.
 #[tauri::command]
 async fn store_pod_credentials(
-    window: tauri::Window,
+    app: AppHandle,
     css_url: String,
     email: String,
     password: String,
@@ -75,7 +78,15 @@ async fn store_pod_credentials(
         let msg = format!(
             "Save the sign-in for {email} on {css_url}? Proxion will connect to this pod each time it starts."
         );
-        if !tauri::api::dialog::blocking::ask(Some(&window), "Save pod sign-in", msg) {
+        let mut ask = app
+            .dialog()
+            .message(msg)
+            .title("Save pod sign-in")
+            .buttons(MessageDialogButtons::OkCancel);
+        if let Some(win) = app.get_webview_window("main") {
+            ask = ask.parent(&win);
+        }
+        if !ask.blocking_show() {
             return Err("declined".into());
         }
     }
@@ -100,25 +111,23 @@ fn clear_pod_credentials() -> Result<(), String> {
 // ── Notifications ─────────────────────────────────────────────────────────────
 
 #[tauri::command]
-fn show_notification(title: String, body: String) {
-    tauri::api::notification::Notification::new("dev.proxion.app")
-        .title(&title)
-        .body(&body)
-        .show()
-        .ok();
+fn show_notification(app: AppHandle, title: String, body: String) {
+    app.notification().builder().title(&title).body(&body).show().ok();
 }
 
 // ── Tray ──────────────────────────────────────────────────────────────────────
 
-fn build_tray_menu(unread: &[UnreadContact]) -> SystemTrayMenu {
-    let mut menu = SystemTrayMenu::new();
+const TRAY_ID: &str = "main";
+
+fn build_tray_menu(app: &AppHandle, unread: &[UnreadContact]) -> tauri::Result<Menu<Wry>> {
+    let menu = Menu::new(app)?;
     for contact in unread.iter().take(3) {
         let label = format!("{} ({})", contact.name, contact.count);
         let id = format!("unread:{}", contact.thread_id);
-        menu = menu.add_item(CustomMenuItem::new(id, label));
+        menu.append(&MenuItem::with_id(app, id, label, true, None::<&str>)?)?;
     }
     if !unread.is_empty() {
-        menu = menu.add_native_item(SystemTrayMenuItem::Separator);
+        menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     let total: u32 = unread.iter().map(|c| c.count).sum();
     let open_label = if total > 0 {
@@ -126,31 +135,75 @@ fn build_tray_menu(unread: &[UnreadContact]) -> SystemTrayMenu {
     } else {
         "Open Proxion".to_string()
     };
-    menu.add_item(CustomMenuItem::new("open", open_label))
-        .add_native_item(SystemTrayMenuItem::Separator)
-        .add_item(CustomMenuItem::new("quit", "Quit Proxion"))
+    menu.append(&MenuItem::with_id(app, "open", open_label, true, None::<&str>)?)?;
+    menu.append(&PredefinedMenuItem::separator(app)?)?;
+    menu.append(&MenuItem::with_id(app, "quit", "Quit Proxion", true, None::<&str>)?)?;
+    Ok(menu)
 }
 
-fn build_tray() -> SystemTray {
-    SystemTray::new().with_menu(build_tray_menu(&[]))
+fn show_main_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        win.show().ok();
+        win.set_focus().ok();
+    }
+}
+
+fn build_tray(app: &AppHandle) -> tauri::Result<()> {
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+        .menu(&build_tray_menu(app, &[])?)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "open" => show_main_window(app),
+            "quit" => {
+                hide_main_window(app);
+                shutdown_gateway(app);
+                app.exit(0);
+            }
+            id if id.starts_with("unread:") => {
+                let thread_id = id.strip_prefix("unread:").unwrap_or("");
+                show_main_window(app);
+                if let Some(win) = app.get_webview_window("main") {
+                    win.emit("navigate-to-thread", thread_id).ok();
+                }
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                show_main_window(tray.app_handle());
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        // Drawn as a template so macOS tints it for light and dark menu bars.
+        tray = tray.icon_templated(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
 }
 
 #[tauri::command]
 fn update_tray_unread(
     app: AppHandle,
     contacts: Vec<UnreadContact>,
-    state: State<TrayUnreadState>,
+    state: State<'_, TrayUnreadState>,
 ) -> Result<(), String> {
     *state.0.lock().unwrap() = contacts.clone();
-    app.tray_handle()
-        .set_menu(build_tray_menu(&contacts))
-        .map_err(|e| e.to_string())
+    let menu = build_tray_menu(&app, &contacts).map_err(|e| e.to_string())?;
+    match app.tray_by_id(TRAY_ID) {
+        Some(tray) => tray.set_menu(Some(menu)).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
 }
 
 // ── Deep link ─────────────────────────────────────────────────────────────────
 
 #[tauri::command]
-fn consume_pending_deep_link(state: State<PendingDeepLink>) -> Option<String> {
+fn consume_pending_deep_link(state: State<'_, PendingDeepLink>) -> Option<String> {
     state.0.lock().unwrap().take()
 }
 
@@ -187,7 +240,7 @@ where
 }
 
 fn focus_main_window(app: &AppHandle) {
-    if let Some(win) = app.get_window("main") {
+    if let Some(win) = app.get_webview_window("main") {
         win.show().ok();
         win.unminimize().ok();
         win.set_focus().ok();
@@ -196,10 +249,10 @@ fn focus_main_window(app: &AppHandle) {
 
 // ── Install kind + updater target ───────────────────────────────────────────
 
-/// How this copy was installed. The Tauri v1 updater only knows the OS and
-/// arch, so on its own it hands every Windows install the manifest's default
-/// artifact (an NSIS user gets the MSI, a second install behind a UAC prompt)
-/// and offers deb/rpm installs an update it cannot apply.
+/// How this copy was installed. Keyed only by OS and arch, the updater would
+/// hand every Windows install the manifest's default artifact (an NSIS user
+/// gets the MSI, a second install behind a UAC prompt) and offer deb/rpm
+/// installs an update it cannot apply.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum InstallKind {
     WindowsNsis,
@@ -237,6 +290,24 @@ fn current_install_kind() -> InstallKind {
     )
 }
 
+/// The updater's default latest.json key, "<os>-<arch>".
+fn updater_base_target(os: &str, arch: &str) -> Option<String> {
+    let os = match os {
+        "linux" => "linux",
+        "macos" => "darwin",
+        "windows" => "windows",
+        _ => return None,
+    };
+    let arch = match arch {
+        "x86_64" => "x86_64",
+        "aarch64" => "aarch64",
+        "x86" => "i686",
+        "arm" => "armv7",
+        _ => return None,
+    };
+    Some(format!("{os}-{arch}"))
+}
+
 /// The latest.json platform key for this install ("windows-x86_64-nsis"), from
 /// the updater's default "<os>-<arch>". None keeps the default key.
 fn updater_target_for(kind: InstallKind, base: Option<String>) -> Option<String> {
@@ -258,11 +329,20 @@ fn updates_supported() -> bool {
     self_update_supported(current_install_kind())
 }
 
+/// The manifest key the web code passes to the updater's check.
+#[tauri::command]
+fn updater_target() -> Option<String> {
+    updater_target_for(
+        current_install_kind(),
+        updater_base_target(std::env::consts::OS, std::env::consts::ARCH),
+    )
+}
+
 // ── proxion:// registration ───────────────────────────────────────────────────
 
 const URL_SCHEME: &str = "proxion";
 
-/// Tauri v1 cannot register a URL scheme at install time on Windows or Linux,
+/// The scheme is not registered at install time on Windows or Linux,
 /// so the app points the scheme at its own executable on every launch. That
 /// also follows the app when an update or reinstall moves it.
 #[cfg(any(target_os = "windows", test))]
@@ -380,7 +460,7 @@ fn register_url_scheme() {}
 struct IsAutostartLaunch(bool);
 
 #[tauri::command]
-fn is_autostart_launch(state: State<IsAutostartLaunch>) -> bool {
+fn is_autostart_launch(state: State<'_, IsAutostartLaunch>) -> bool {
     state.0
 }
 
@@ -443,7 +523,7 @@ fn tray_available() -> bool {
 }
 
 fn hide_main_window(app: &AppHandle) {
-    if let Some(win) = app.get_window("main") {
+    if let Some(win) = app.get_webview_window("main") {
         win.hide().ok();
     }
 }
@@ -479,18 +559,13 @@ fn main() {
     let pending_link = parse_deep_link(std::env::args().skip(1));
     let is_autostart = std::env::args().any(|a| a == AUTOSTART_FLAG);
 
-    let mut builder = tauri::Builder::default();
-    if let Some(target) = updater_target_for(current_install_kind(), tauri::updater::target()) {
-        builder = builder.updater_target(target);
-    }
-
-    builder
+    tauri::Builder::default()
         // Registered first: a second launch forwards its argv here and exits during
         // plugin setup, before our setup could spawn another gateway sidecar.
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             focus_main_window(app);
             if let Some(url) = parse_deep_link(argv.into_iter().skip(1)) {
-                if let Some(win) = app.get_window("main") {
+                if let Some(win) = app.get_webview_window("main") {
                     win.emit("deep-link-invoke", &url).ok();
                 }
             }
@@ -499,60 +574,33 @@ fn main() {
             MacosLauncher::LaunchAgent,
             Some(vec![AUTOSTART_FLAG]),
         ))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(GatewayChild(Mutex::new(None)))
         .manage(GatewayFlags::default())
         .manage(PendingDeepLink(Mutex::new(pending_link)))
         .manage(TrayUnreadState(Mutex::new(vec![])))
         .manage(IsAutostartLaunch(is_autostart))
-        .system_tray(build_tray())
         // The close button hides the window and the app keeps running in the tray,
         // so messages and calls still arrive. Quit in the tray menu stops it and
         // the gateway; launching Proxion again brings the window back. With no
         // tray to come back from (Linux without a StatusNotifierWatcher) the
         // close button quits.
-        .on_window_event(|event| {
-            if let tauri::WindowEvent::CloseRequested { api, .. } = event.event() {
-                if event.window().label() == "main" {
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
                     api.prevent_close();
-                    event.window().hide().ok();
+                    window.hide().ok();
                     if !tray_available() {
-                        let app = event.window().app_handle();
-                        shutdown_gateway(&app);
+                        let app = window.app_handle();
+                        shutdown_gateway(app);
                         app.exit(0);
                     }
                 }
             }
-        })
-        .on_system_tray_event(|app, event| match event {
-            SystemTrayEvent::MenuItemClick { id, .. } => match id.as_str() {
-                "open" => {
-                    if let Some(win) = app.get_window("main") {
-                        win.show().ok();
-                        win.set_focus().ok();
-                    }
-                }
-                "quit" => {
-                    hide_main_window(app);
-                    shutdown_gateway(app);
-                    app.exit(0);
-                }
-                id if id.starts_with("unread:") => {
-                    let thread_id = id.strip_prefix("unread:").unwrap_or("");
-                    if let Some(win) = app.get_window("main") {
-                        win.show().ok();
-                        win.set_focus().ok();
-                        win.emit("navigate-to-thread", thread_id).ok();
-                    }
-                }
-                _ => {}
-            },
-            SystemTrayEvent::LeftClick { .. } => {
-                if let Some(win) = app.get_window("main") {
-                    win.show().ok();
-                    win.set_focus().ok();
-                }
-            }
-            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             show_notification,
@@ -564,13 +612,13 @@ fn main() {
             quit_app,
             stop_gateway,
             updates_supported,
+            updater_target,
         ])
         .setup(|app| {
-            let app_data_dir = app
-                .path_resolver()
-                .app_data_dir()
-                .expect("no app data dir available");
+            let app_data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&app_data_dir).ok();
+
+            build_tray(app.handle())?;
 
             // Off the main thread: on Windows this shells out to reg.exe.
             if !cfg!(debug_assertions) {
@@ -580,7 +628,7 @@ fn main() {
             // Launched with --autostart: start in the tray, or minimized when
             // there is no tray to open it from.
             if app.state::<IsAutostartLaunch>().0 {
-                if let Some(win) = app.get_window("main") {
+                if let Some(win) = app.get_webview_window("main") {
                     if tray_available() {
                         win.hide().ok();
                     } else {
@@ -589,7 +637,7 @@ fn main() {
                 }
             }
 
-            spawn_gateway(&app.handle());
+            spawn_gateway(app.handle());
 
             Ok(())
         })
@@ -608,10 +656,10 @@ fn main() {
 // to MAX_RESTARTS per RESTART_WINDOW; past that the webview gets
 // `gateway-crashed` so it stops promising delivery.
 fn spawn_gateway(app_handle: &AppHandle) {
-    let app_data_dir = match app_handle.path_resolver().app_data_dir() {
-        Some(d) => d,
-        None => {
-            eprintln!("[gateway] no app data dir available");
+    let app_data_dir = match app_handle.path().app_data_dir() {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("[gateway] no app data dir available: {e}");
             return;
         }
     };
@@ -620,13 +668,12 @@ fn spawn_gateway(app_handle: &AppHandle) {
     let pod_email = kread("pod_email");
     let pod_pw = kread("pod_password");
 
-    match tauri::api::process::Command::new_sidecar("proxion-gateway") {
+    match app_handle.shell().sidecar("proxion-gateway") {
         Err(e) => {
             eprintln!("[gateway] sidecar not found: {e}");
-            app_handle.emit_all("gateway-missing", ()).ok();
+            app_handle.emit("gateway-missing", ()).ok();
         }
         Ok(cmd) => {
-            // tauri 1.x Command has no per-var .env(); only .envs(HashMap).
             let mut env: std::collections::HashMap<String, String> =
                 std::collections::HashMap::new();
             env.insert("PROXION_HTTP_PORT".into(), "8080".into());
@@ -653,7 +700,7 @@ fn spawn_gateway(app_handle: &AppHandle) {
                 Ok(pair) => pair,
                 Err(e) => {
                     eprintln!("[gateway] failed to spawn sidecar: {e}");
-                    app_handle.emit_all("gateway-crashed", ()).ok();
+                    app_handle.emit("gateway-crashed", ()).ok();
                     return;
                 }
             };
@@ -667,13 +714,15 @@ fn spawn_gateway(app_handle: &AppHandle) {
                 let mut reported = false;
                 while let Some(event) = rx.recv().await {
                     match event {
-                        tauri::api::process::CommandEvent::Stdout(line) => {
-                            if let Some(err) = parse_gateway_error(&line) {
+                        CommandEvent::Stdout(bytes) => {
+                            let line = String::from_utf8_lossy(&bytes);
+                            let line = line.trim_end_matches(['\r', '\n']);
+                            if let Some(err) = parse_gateway_error(line) {
                                 reported = true;
-                                app_handle2.emit_all("gateway-error", err).ok();
+                                app_handle2.emit("gateway-error", err).ok();
                             }
                             if line.contains("PROXION_GATEWAY_READY") {
-                                app_handle2.emit_all("gateway-ready", ()).ok();
+                                app_handle2.emit("gateway-ready", ()).ok();
                                 // Deliver cold-start deep link now that gateway is up
                                 let link = app_handle2
                                     .state::<PendingDeepLink>()
@@ -681,15 +730,16 @@ fn spawn_gateway(app_handle: &AppHandle) {
                                     .unwrap()
                                     .clone();
                                 if let Some(url) = link {
-                                    app_handle2.emit_all("deep-link-invoke", &url).ok();
+                                    app_handle2.emit("deep-link-invoke", &url).ok();
                                 }
                             }
                             println!("[gateway] {line}");
                         }
-                        tauri::api::process::CommandEvent::Stderr(line) => {
-                            eprintln!("[gateway] ERR: {line}");
+                        CommandEvent::Stderr(bytes) => {
+                            let line = String::from_utf8_lossy(&bytes);
+                            eprintln!("[gateway] ERR: {}", line.trim_end_matches(['\r', '\n']));
                         }
-                        tauri::api::process::CommandEvent::Terminated(payload) => {
+                        CommandEvent::Terminated(payload) => {
                             eprintln!("[gateway] exited: {:?}", payload.code);
                             let flags = app_handle2.state::<GatewayFlags>();
                             flags.running.store(false, Ordering::SeqCst);
@@ -706,7 +756,7 @@ fn spawn_gateway(app_handle: &AppHandle) {
                                         }
                                     });
                                 } else {
-                                    app_handle2.emit_all("gateway-crashed", ()).ok();
+                                    app_handle2.emit("gateway-crashed", ()).ok();
                                 }
                             }
                         }
@@ -724,7 +774,7 @@ fn spawn_gateway(app_handle: &AppHandle) {
 mod tests {
     use super::{
         allow_restart, desktop_exec_quote, desktop_handler_entry, install_kind, name_has_owner_reply, parse_deep_link,
-        parse_gateway_error, self_update_supported, updater_target_for,
+        parse_gateway_error, self_update_supported, updater_base_target, updater_target_for,
         windows_scheme_command, InstallKind,
     };
     use std::ffi::OsStr;
@@ -797,6 +847,14 @@ mod tests {
         );
         assert_eq!(updater_target_for(InstallKind::Other, Some("darwin-aarch64".into())), None);
         assert_eq!(updater_target_for(InstallKind::WindowsNsis, None), None);
+    }
+
+    #[test]
+    fn base_target_matches_the_manifest_keys() {
+        assert_eq!(updater_base_target("windows", "x86_64").as_deref(), Some("windows-x86_64"));
+        assert_eq!(updater_base_target("macos", "aarch64").as_deref(), Some("darwin-aarch64"));
+        assert_eq!(updater_base_target("linux", "x86_64").as_deref(), Some("linux-x86_64"));
+        assert_eq!(updater_base_target("freebsd", "x86_64"), None);
     }
 
     #[test]

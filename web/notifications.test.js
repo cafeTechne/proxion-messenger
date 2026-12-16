@@ -189,7 +189,7 @@ describe('showToast', () => {
 describe('showOsNotification', () => {
   it('prefers the Tauri invoke bridge when present', () => {
     const invoke = vi.fn(() => Promise.resolve());
-    global.window = { __TAURI__: { invoke } };
+    global.window = { __TAURI__: { core: { invoke } } };
     const { showOsNotification } = make();
     showOsNotification('Title', 'Body', 't1');
     expect(invoke).toHaveBeenCalledWith('show_notification', { title: 'Title', body: 'Body' });
@@ -217,7 +217,7 @@ describe('showOsNotification', () => {
   });
   it('suppresses the Tauri bridge when desktop notifications are OFF', () => {
     const invoke = vi.fn(() => Promise.resolve());
-    global.window = { __TAURI__: { invoke } };
+    global.window = { __TAURI__: { core: { invoke } } };
     const { showOsNotification } = make(true, false);
     showOsNotification('Title', 'Body', 't1');
     expect(invoke).not.toHaveBeenCalled();

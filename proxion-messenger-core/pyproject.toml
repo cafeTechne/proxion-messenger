@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "proxion-messenger-core"
-version = "0.3.0"
+version = "0.3.1"
 description = "Gateway server and MCP server for Proxion Messenger"
 readme = "README.md"
 requires-python = ">=3.12"

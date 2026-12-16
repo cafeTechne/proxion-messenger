@@ -156,7 +156,7 @@ def test_webview_default_ws_url_matches_sidecar_env():
 def test_tauri_csp_allows_loopback_http_and_ws():
     import json
     conf = json.loads((REPO / "tauri-app" / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
-    csp = conf["tauri"]["security"]["csp"]
+    csp = conf["app"]["security"]["csp"]
     connect = next(p.split()[1:] for p in csp.split(";") if p.split()[:1] == ["connect-src"])
     assert "ws://127.0.0.1:*" in connect
     assert "http://127.0.0.1:*" in connect

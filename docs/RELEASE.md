@@ -30,8 +30,8 @@ One-time setup:
 
 ## Sovereign auto-update (free, no vendor) is ACTIVE
 
-The updater is turned ON: `tauri.conf.json` has `updater.active = true` and a
-committed `updater.pubkey`, so running installs check the endpoint, verify a new
+The updater is turned ON: `tauri.conf.json` has a committed
+`plugins.updater.pubkey`, so running installs check the endpoint, verify a new
 version against that public key, and update, with no Apple/Microsoft involved.
 
 Because the updater is active, `tauri build` must SIGN the update artifacts. The
@@ -43,7 +43,8 @@ signing private key is not in the repo; it is provided to CI as repo secrets:
 
 Add them under repo Settings > Secrets and variables > Actions. If they are
 absent, the Release workflow fails to sign and no `latest.json` is produced.
-(`release.yml` already wires these env vars into tauri-action and sets
+(`release.yml` passes them to tauri-action as `TAURI_SIGNING_PRIVATE_KEY` and
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` and sets
 `includeUpdaterJson: true`, so once the secrets exist, the next tag ships a
 signed release plus the update manifest automatically.)
 
@@ -52,7 +53,7 @@ OUTSIDE the repo and back it up. If it is ever lost, running installs can no
 longer verify updates and users must reinstall once from GitHub with a new key.
 
 The app shows a custom in-app banner (localized "A new version is ready, Restart
-& update") instead of Tauri's native dialog (`updater.dialog` is `false`), and
+& update") instead of a native dialog, and
 Settings > App > Check for updates runs the same check on demand and reports
 "you are on the latest version". Both are wired in `web/main.js`
 (`_showUpdateBanner` / `_manualCheckForUpdates`) and stay dormant in the browser.
@@ -138,7 +139,7 @@ entries. `proxion-messenger-core/tests/test_updater_manifest.py` validates the s
   in-app update banner + Settings > App > Check for updates.
 - ✅ `REPO` set to `cafeTechne/proxion-messenger` in the landing page and the
   updater endpoint; repo pushed; Pages enabled.
-- ✅ Auto-update ON: `updater.active = true` with a committed `pubkey`
+- ✅ Auto-update ON: `plugins.updater.pubkey` committed
   (key ID `529EEA89E67E1E6E`).
 - ✅ `TAURI_PRIVATE_KEY` / `TAURI_KEY_PASSWORD` repo secrets set; releases ship a
   signed `latest.json`.
@@ -148,8 +149,7 @@ entries. `proxion-messenger-core/tests/test_updater_manifest.py` validates the s
 Before native publication, the release workflow records installed Python and
 locked Rust advisory inputs with `scripts/audit_dependency_inputs.py`. Lookup
 failures and advisory records fail the job before release assets are published.
-The last input review (archived under the `docs-archive-2026-12-13` tag) included
-unresolved Rust records. Resolve applicability and supported upgrades with build/installer
-validation before the next native release; a browser Pages build does not clear
-this gate. Per-platform binary SBOM, updater signatures, rollback, keychain and
+RustSec notices that only mark a crate unmaintained have no fixed version, so
+they are listed in the job log and the retained report without failing it. A
+browser Pages build does not clear this gate. Per-platform binary SBOM, updater signatures, rollback, keychain and
 physical OS permission checks are separate acceptance evidence.

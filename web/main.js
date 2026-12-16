@@ -3134,13 +3134,13 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (_swe) _swe.textContent = localStorage.getItem('proxion_pod_webid') || '';
             }
             // R18.1.3 + R18.3.3: show Tauri-only section when running as desktop app
-            if (window.__TAURI__?.invoke) {
+            if (window.__TAURI__?.core?.invoke) {
                 const tauriSection = document.getElementById('settings-tauri-section');
                 if (tauriSection) tauriSection.style.display = '';
                 const updatesBtn = document.getElementById('check-updates-btn');
                 if (updatesBtn) updatesBtn.style.display = '';
                 // Load autostart state
-                window.__TAURI__.invoke('plugin:autostart|is_enabled').then(enabled => {
+                window.__TAURI__.core.invoke('plugin:autostart|is_enabled').then(enabled => {
                     const toggle = document.getElementById('settings-autostart-toggle');
                     if (toggle) toggle.checked = !!enabled;
                 }).catch(() => {});
@@ -3275,12 +3275,12 @@ import { setupCallSettings } from './setup-call-settings.js';
         // _updateSettingsPodDot: moved to status-banners.js (createStatusBanners).
 
         function _syncTrayUnread() {
-            if (!window.__TAURI__?.invoke) return;
+            if (!window.__TAURI__?.core?.invoke) return;
             const contacts = Object.entries(unreadCounts)
                 .filter(([, c]) => c > 0)
                 .map(([id, count]) => ({ name: _threadNames[id] || id.slice(0, 12), count, thread_id: id }))
                 .sort((a, b) => b.count - a.count);
-            window.__TAURI__.invoke('update_tray_unread', { contacts }).catch(() => {});
+            window.__TAURI__.core.invoke('update_tray_unread', { contacts }).catch(() => {});
         }
 
         // renderContacts: moved to view.js (createView).
@@ -8135,14 +8135,14 @@ import { setupCallSettings } from './setup-call-settings.js';
             });
             // R17.4.4: fallback — consume pending link in case event fired before listeners were ready
             window.__TAURI__.event.listen("gateway-ready", () => {
-                window.__TAURI__.invoke('consume_pending_deep_link').then(url => {
+                window.__TAURI__.core.invoke('consume_pending_deep_link').then(url => {
                     if (url) _handleDeepLinkUrl(url);
                 }).catch(() => {});
             });
         }
         // R18.2.3: first-autostart notification
-        if (window.__TAURI__?.invoke) {
-            window.__TAURI__.invoke('is_autostart_launch').then(isAutostart => {
+        if (window.__TAURI__?.core?.invoke) {
+            window.__TAURI__.core.invoke('is_autostart_launch').then(isAutostart => {
                 if (isAutostart && !localStorage.getItem('proxion_autostart_notified')) {
                     localStorage.setItem('proxion_autostart_notified', '1');
                     showOsNotification(t('app.runningTitle'), t('app.runningBody'));
@@ -8272,10 +8272,9 @@ import { setupCallSettings } from './setup-call-settings.js';
             // and while the updater is inactive). The launch check shows a banner when an
             // update is ready; Settings > App > Check for updates runs the same check on
             // demand and reports "up to date" when there is nothing new.
-            function _showUpdateBanner(info) {
-                const updater = window.__TAURI__ && window.__TAURI__.updater;
-                if (!updater || document.getElementById("update-banner")) return;
-                const ver = (info && info.manifest && info.manifest.version) || "";
+            function _showUpdateBanner(update) {
+                if (!update || document.getElementById("update-banner")) return;
+                const ver = update.version || "";
                 const banner = document.createElement("div");
                 banner.id = "update-banner";
                 banner.className = "update-banner";
@@ -8295,11 +8294,11 @@ import { setupCallSettings } from './setup-call-settings.js';
                     // update, so stop it first; a failed update relaunches to restart it.
                     let _gwStopped = false;
                     try {
-                        if (window.__TAURI__?.invoke) {
-                            await window.__TAURI__.invoke('stop_gateway');
+                        if (window.__TAURI__?.core?.invoke) {
+                            await window.__TAURI__.core.invoke('stop_gateway');
                             _gwStopped = true;
                         }
-                        await updater.installUpdate();
+                        await update.downloadAndInstall();
                         if (window.__TAURI__.process && window.__TAURI__.process.relaunch) {
                             await window.__TAURI__.process.relaunch();
                         } else {
@@ -8320,37 +8319,40 @@ import { setupCallSettings } from './setup-call-settings.js';
             // deb/rpm installs update through the system package manager; the
             // desktop shell says so and the in-app updater stays out of the way.
             async function _selfUpdateSupported() {
-                try { return (await window.__TAURI__.invoke('updates_supported')) !== false; }
+                try { return (await window.__TAURI__.core.invoke('updates_supported')) !== false; }
                 catch (_) { return true; }
             }
+            // Each install kind (NSIS, MSI, AppImage) has its own manifest key.
+            async function _checkUpdate() {
+                const target = await window.__TAURI__.core.invoke('updater_target').catch(() => null);
+                return window.__TAURI__.updater.check(target ? { target } : {});
+            }
             async function _manualCheckForUpdates() {
-                const updater = window.__TAURI__ && window.__TAURI__.updater;
                 const res = document.getElementById("update-check-result");
-                if (!updater || typeof updater.checkUpdate !== "function") return;
+                if (typeof window.__TAURI__?.updater?.check !== "function") return;
                 if (!(await _selfUpdateSupported())) {
                     if (res) { res.style.display = ""; res.style.color = "var(--text-secondary)"; res.textContent = t('update.packageManaged'); }
                     return;
                 }
                 if (res) { res.style.display = ""; res.style.color = "var(--text-secondary)"; res.textContent = t('update.checking'); }
-                let info;
-                try { info = await updater.checkUpdate(); }
+                let update;
+                try { update = await _checkUpdate(); }
                 catch (_) { if (res) { res.style.color = "var(--color-danger-soft)"; res.textContent = t('common.updateFailed'); } return; }
-                if (info && info.shouldUpdate) {
+                if (update) {
                     if (res) { res.style.color = "var(--color-success-soft)"; res.textContent = t('update.available'); }
-                    _showUpdateBanner(info);
+                    _showUpdateBanner(update);
                 } else if (res) {
                     res.style.color = "var(--text-secondary)"; res.textContent = t('update.upToDate');
                 }
             }
             document.getElementById("check-updates-btn")?.addEventListener("click", _manualCheckForUpdates);
             (function _checkForUpdatesOnLaunch() {
-                const updater = window.__TAURI__ && window.__TAURI__.updater;
-                if (!updater || typeof updater.checkUpdate !== "function") return;
+                if (typeof window.__TAURI__?.updater?.check !== "function") return;
                 setTimeout(async () => {
                     if (!(await _selfUpdateSupported())) return;
-                    let info;
-                    try { info = await updater.checkUpdate(); } catch (_) { return; } // inactive / offline — stay quiet
-                    if (info && info.shouldUpdate) _showUpdateBanner(info);
+                    let update;
+                    try { update = await _checkUpdate(); } catch (_) { return; } // inactive / offline: stay quiet
+                    if (update) _showUpdateBanner(update);
                 }, 8000);
             })();
 

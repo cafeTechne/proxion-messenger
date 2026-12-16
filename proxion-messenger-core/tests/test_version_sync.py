@@ -31,7 +31,7 @@ def test_cargo_version_and_lock():
 def test_tauri_json_versions():
     tauri = REPO / "tauri-app"
     conf = json.loads((tauri / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
-    assert conf["package"]["version"] == VERSION
+    assert conf["version"] == VERSION
     assert json.loads((tauri / "package.json").read_text(encoding="utf-8"))["version"] == VERSION
     lock = json.loads((tauri / "package-lock.json").read_text(encoding="utf-8"))
     assert lock["version"] == VERSION

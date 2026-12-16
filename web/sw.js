@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v476";
+const CACHE = "proxion-shell-v477";
 const SHELL = [
   "./",
   "index.html",

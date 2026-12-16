@@ -11,7 +11,7 @@ name: Release
 # RECOMMENDED (free, sovereign — enables auto-update, no Apple/Microsoft):
 #   TAURI_PRIVATE_KEY   — Tauri updater private key (from `tauri signer generate`)
 #   TAURI_KEY_PASSWORD  — password for that key
-#   (also set tauri.conf.json updater.active=true with the matching pubkey)
+#   (the matching pubkey is plugins.updater.pubkey in tauri.conf.json)
 #
 # OPTIONAL (paid, removes the OS caution prompt — only if you choose to):
 #   WINDOWS_CERTIFICATE / WINDOWS_CERTIFICATE_PASSWORD          — Authenticode
@@ -36,8 +36,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # ubuntu-22.04, not -latest: Tauri v1 needs libwebkit2gtk-4.0, which
-        # Ubuntu 24.04 no longer ships.
+        # ubuntu-22.04, not -latest: the AppImage and .deb link against this
+        # image's glibc, so the oldest image keeps them running on older distros.
         # macos-latest = Apple Silicon; macos-15-intel = the last free x86_64
         # image (available until Aug 2027) so Intel Macs get a native .dmg too.
         os: [ubuntu-22.04, windows-latest, macos-latest, macos-15-intel]
@@ -133,7 +133,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.0-dev libappindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
 
       - name: Install Tauri CLI deps
         working-directory: tauri-app
@@ -145,8 +145,8 @@ jobs:
           # Required for creating the release and uploading assets.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Updater signing (empty until provisioned → unsigned, no auto-update)
-          TAURI_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
-          TAURI_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_KEY_PASSWORD }}
           # NOTE: when provisioning OS code-signing later, add the secret env
           # lines back HERE (WINDOWS_CERTIFICATE*, APPLE_*). They must be
           # OMITTED while unset: GitHub passes undefined secrets as empty

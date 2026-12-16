@@ -1,6 +1,8 @@
 """Query public OSV records for this interpreter and a locked Rust graph.
 
 This inventories inputs, not a packaged binary. It never installs dependencies.
+Any advisory fails, except RustSec notices that only mark a crate unmaintained:
+those are recorded in the report and printed, since no fixed version exists.
 """
 import argparse
 import datetime
@@ -10,6 +12,12 @@ import json
 from pathlib import Path
 import tomllib
 import urllib.request
+
+
+def informational(record):
+    """The RustSec informational kind ('unmaintained', 'unsound', ...), or None for a vulnerability."""
+    kinds = {(affected.get('database_specific') or {}).get('informational') for affected in record.get('affected', [])}
+    return kinds.pop() if len(kinds) == 1 else None
 
 
 def main():
@@ -46,13 +54,26 @@ def main():
                 row = {**query, 'advisories': result.get('vulns', []), 'complete': not result.get('next_page_token')}
                 report['packages'].append(row)
                 if not row['complete']: report['errors'].append(f"Pagination required: {query['package']['name']}")
+        details = {}
+        for package in report['packages']:
+            for advisory in package['advisories']:
+                if advisory['id'] not in details:
+                    with urllib.request.urlopen(f"https://api.osv.dev/v1/vulns/{advisory['id']}", timeout=45) as response:
+                        details[advisory['id']] = json.load(response)
+                advisory['informational'] = informational(details[advisory['id']])
         report['complete'] = not report['errors']
     except Exception as error:
         report['errors'].append(str(error))
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, indent=2) + '\n')
-    affected = sum(bool(package['advisories']) for package in report['packages'])
-    print(f"Queried {len(report['packages'])}/{len(queries)} packages; {affected} have advisory records; complete={report['complete']}.")
+    affected = [package for package in report['packages']
+        if any(advisory.get('informational') != 'unmaintained' for advisory in package['advisories'])]
+    unmaintained = [package for package in report['packages'] if package['advisories'] and package not in affected]
+    print(f"Queried {len(report['packages'])}/{len(queries)} packages; {len(affected)} have advisory records; "
+        f"{len(unmaintained)} are only marked unmaintained; complete={report['complete']}.")
+    for package in affected + unmaintained:
+        ids = ', '.join(advisory['id'] for advisory in package['advisories'])
+        print(f"  {package['package']['name']} {package['version']}: {ids}")
     if not report['complete']: raise SystemExit(2)
     if affected: raise SystemExit(1)
 

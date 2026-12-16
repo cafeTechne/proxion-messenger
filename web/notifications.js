@@ -199,8 +199,8 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         const safeTitle = String(title || "").slice(0, 80);
         const safeBody = String(body || "").slice(0, 80);
         if (!desktopOn()) return;
-        if (window.__TAURI__?.invoke) {
-            try { Promise.resolve(window.__TAURI__.invoke("show_notification", { title: safeTitle, body: safeBody })).catch(() => {}); } catch { /* unavailable bridge */ }
+        if (window.__TAURI__?.core?.invoke) {
+            try { Promise.resolve(window.__TAURI__.core.invoke("show_notification", { title: safeTitle, body: safeBody })).catch(() => {}); } catch { /* unavailable bridge */ }
             return;
         }
         if (!("Notification" in window)) return;

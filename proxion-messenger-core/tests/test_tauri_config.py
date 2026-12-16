@@ -1,7 +1,7 @@
-"""Static checks on the Tauri wrapper's IPC surface, allowlist and CSP.
+"""Static checks on the Tauri wrapper's IPC surface, permissions and CSP.
 
 Plain file reads only: keeps the desktop shell's exposed commands in sync with
-what the web client actually calls, and pins the allowlist/CSP hardening.
+what the web client actually calls, and pins the permission/CSP hardening.
 """
 import json
 import os
@@ -13,6 +13,7 @@ _WEB = os.path.join(_ROOT, "web")
 _TAURI = os.path.join(_ROOT, "tauri-app", "src-tauri")
 _MAIN_RS = os.path.join(_TAURI, "src", "main.rs")
 _CONF = os.path.join(_TAURI, "tauri.conf.json")
+_CAPS = os.path.join(_TAURI, "capabilities")
 
 _REPO_URL_RE = r"^https://github\.com/cafeTechne/proxion-messenger"
 
@@ -87,44 +88,41 @@ def test_no_pod_credential_readback():
     assert "load_pod_credentials" not in src
 
 
-def _walk_all_flags(node, path="allowlist"):
-    if isinstance(node, dict):
-        for k, v in node.items():
-            sub = f"{path}.{k}"
-            if k == "all":
-                yield sub, v
-            yield from _walk_all_flags(v, sub)
-
-
-def test_allowlist_is_minimal():
-    allow = _conf()["tauri"]["allowlist"]
-    assert allow["all"] is False
-    for path, val in _walk_all_flags(allow):
-        if path == "allowlist.notification.all":
-            assert val is True
-        else:
-            assert val is False, f"{path} must be false"
-
-    shell = allow["shell"]
-    assert shell.get("sidecar") is False
-    assert isinstance(shell.get("open"), str), "shell.open must be a scoped regex"
-    assert shell["open"].startswith(_REPO_URL_RE)
-    assert allow["process"] == {"relaunch": True}
-
-    # Nothing else may be switched on.
-    expected = {"all", "notification", "process", "shell"}
-    assert set(allow) == expected, f"unexpected allowlist keys: {set(allow) - expected}"
-    assert set(shell) <= {"all", "sidecar", "open"}
+def test_capabilities_are_minimal():
+    """The web code may reach only these plugin commands; the app's own
+    commands are checked against web/ above."""
+    assert sorted(os.listdir(_CAPS)) == ["default.json"]
+    cap = json.loads(_read(os.path.join(_CAPS, "default.json")))
+    assert cap["windows"] == ["main"]
+    assert "remote" not in cap, "no remote origin may call into the app"
+    assert cap["permissions"] == [
+        "core:event:default",
+        "autostart:allow-enable",
+        "autostart:allow-disable",
+        "autostart:allow-is-enabled",
+        "process:allow-restart",
+        "updater:allow-check",
+        "updater:allow-download-and-install",
+        "shell:allow-open",
+    ]
 
 
 def test_about_url_matches_shell_open_scope():
-    scope = _conf()["tauri"]["allowlist"]["shell"]["open"]
+    scope = _conf()["plugins"]["shell"]["open"]
+    assert isinstance(scope, str) and scope.startswith(_REPO_URL_RE)
     url = _about_url()
     assert re.match(scope, url), f"{url!r} not allowed by shell.open {scope!r}"
 
 
+def test_webview_origin_is_unchanged():
+    """Windows served the app from https://tauri.localhost; keeping that origin
+    keeps existing local data and the gateway's origin check."""
+    (win,) = _conf()["app"]["windows"]
+    assert win["label"] == "main" and win["useHttpsScheme"] is True
+
+
 def test_csp_script_src_and_frame_ancestors():
-    csp = _conf()["tauri"]["security"]["csp"]
+    csp = _conf()["app"]["security"]["csp"]
     directives = {}
     for part in csp.split(";"):
         tokens = part.split()
@@ -151,7 +149,7 @@ def test_csp_allows_inline_media_like_the_gateway():
     # Voice messages play from data: URLs and video attachments are probed
     # through blob: URLs; without media-src the webview falls back to
     # default-src 'self' and blocks both.
-    d = _csp_directives(_conf()["tauri"]["security"]["csp"])
+    d = _csp_directives(_conf()["app"]["security"]["csp"])
     for directive in ("img-src", "media-src"):
         assert directive in d, f"Tauri CSP has no {directive}"
         for src in ("'self'", "data:", "blob:"):
@@ -178,7 +176,7 @@ def test_close_quits_on_linux_without_a_tray():
     src = _read(_MAIN_RS)
     m = re.search(r"\.on_window_event\(.*?\n        \}\)", src, re.S)
     assert m and "if !tray_available()" in m.group(0)
-    assert "shutdown_gateway(&app)" in m.group(0) and "app.exit(0)" in m.group(0)
+    assert "shutdown_gateway(app)" in m.group(0) and "app.exit(0)" in m.group(0)
     linux = re.search(r'#\[cfg\(target_os = "linux"\)\]\s*fn tray_available\(\).*?\n\}', src, re.S)
     assert linux and "org.kde.StatusNotifierWatcher" in linux.group(0)
     # Autostart without a tray starts minimized, not hidden.
@@ -188,7 +186,9 @@ def test_close_quits_on_linux_without_a_tray():
 
 def test_updater_picks_the_installed_artifact():
     src = _read(_MAIN_RS)
-    assert ".updater_target(" in src, "updater uses the manifest default for every install"
+    main_js = _read(os.path.join(_WEB, "main.js"))
+    assert "invoke('updater_target')" in main_js and "check(target ? { target } : {})" in main_js, \
+        "updater uses the manifest default for every install"
     for suffix in ('"{base}-nsis"', '"{base}-msi"', '"{base}-appimage"'):
         assert suffix in src
     # Old clients without a per-install key read the plain key: NSIS is the
@@ -196,6 +196,8 @@ def test_updater_picks_the_installed_artifact():
     wf = _read(os.path.join(_ROOT, ".github", "workflows", "release.yml"))
     assert re.search(r"^\s*updaterJsonPreferNsis:\s*true\s*$", wf, re.M)
     assert re.search(r"^\s*includeUpdaterJson:\s*true\s*$", wf, re.M)
+    # Installs still on the previous major version update from the same files.
+    assert _conf()["bundle"]["createUpdaterArtifacts"] == "v1Compatible"
 
 
 def test_package_manager_installs_skip_the_updater():

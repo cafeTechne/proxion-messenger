@@ -29,8 +29,8 @@ export function setupAccountSettings(main) {
             window.location.reload();
             return;
         }
-        if (window.__TAURI__?.invoke) {
-            window.__TAURI__.invoke('clear_pod_credentials').catch(() => {});
+        if (window.__TAURI__?.core?.invoke) {
+            window.__TAURI__.core.invoke('clear_pod_credentials').catch(() => {});
         }
         // Tell the gateway to drop the pod credentials. Over a shared link
         // the HTTP endpoint answers 403 (it does not throw), so fall back to
@@ -72,8 +72,8 @@ export function setupAccountSettings(main) {
     async function _resetIdentity() {
         main._nativeEdits.stop();
         main._nativeRefs.stop();
-        if (window.__TAURI__?.invoke) {
-            window.__TAURI__.invoke('clear_pod_credentials').catch(() => {});
+        if (window.__TAURI__?.core?.invoke) {
+            window.__TAURI__.core.invoke('clear_pod_credentials').catch(() => {});
         }
         // Erase this account on the gateway too (its DMs, contacts, keys
         // and room memberships). A linked device only wipes itself. The
@@ -107,9 +107,9 @@ export function setupAccountSettings(main) {
     });
     // R18.1.3: autostart toggle
     attachListener('#settings-autostart-toggle', 'change', (e) => {
-        if (!window.__TAURI__?.invoke) return;
+        if (!window.__TAURI__?.core?.invoke) return;
         const cmd = e.target.checked ? 'plugin:autostart|enable' : 'plugin:autostart|disable';
-        window.__TAURI__.invoke(cmd).catch(() => {});
+        window.__TAURI__.core.invoke(cmd).catch(() => {});
     });
     // R18.3.3: about website
     attachListener('#settings-about-website-btn', 'click', () => {

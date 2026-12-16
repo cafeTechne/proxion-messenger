@@ -111,7 +111,6 @@ HIDDEN_IMPORTS = [
     "proxion_messenger_core.blocklist",
     "proxion_messenger_core.msgcrypto",
     "proxion_messenger_core.linkpreview",
-    "proxion_messenger_core.files",
     "proxion_messenger_core.receipts",
     "proxion_messenger_core.outbox",
     "proxion_messenger_core.solid_client",

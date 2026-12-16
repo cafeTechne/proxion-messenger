@@ -1,78 +1,65 @@
 {
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Proxion",
+  "version": "0.3.1",
+  "identifier": "dev.proxion.app",
   "build": {
     "beforeDevCommand": "",
     "beforeBuildCommand": "",
-    "devPath": "http://localhost:8080",
-    "distDir": "../../web",
-    "withGlobalTauri": true
+    "devUrl": "http://localhost:8080",
+    "frontendDist": "../../web"
   },
-  "package": {
-    "productName": "Proxion",
-    "version": "0.3.0"
-  },
-  "tauri": {
-    "systemTray": {
-      "iconPath": "icons/icon.ico",
-      "iconAsTemplate": true
-    },
-    "allowlist": {
-      "all": false,
-      "notification": {
-        "all": true
-      },
-      "process": {
-        "relaunch": true
-      },
-      "shell": {
-        "all": false,
-        "sidecar": false,
-        "open": "^https://github\\.com/cafeTechne/proxion-messenger"
-      }
-    },
-    "bundle": {
-      "active": true,
-      "targets": "all",
-      "identifier": "dev.proxion.app",
-      "icon": [
-        "icons/32x32.png",
-        "icons/128x128.png",
-        "icons/128x128@2x.png",
-        "icons/icon.icns",
-        "icons/icon.ico"
-      ],
-      "externalBin": [
-        "sidecar/proxion-gateway"
-      ],
-      "windows": {
-        "nsis": {
-          "installMode": "currentUser"
-        },
-        "allowDowngrades": false
-      },
-      "macOS": {
-        "entitlements": "entitlements.plist",
-        "minimumSystemVersion": "10.15"
-      }
-    },
-    "updater": {
-      "active": true,
-      "endpoints": [
-        "https://github.com/cafeTechne/proxion-messenger/releases/latest/download/latest.json"
-      ],
-      "dialog": false,
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUyOUVFQTg5RTY3RTFFNkUKUldSdUhuN21pZXFlVXU2ckNNVFprVjRCaFhjdkhPMmtoY2I2em9LSWlMVEkwdE5XaG5XN08zNFYK"
-    },
-    "security": {
-      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none';"
-    },
+  "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
-        "fullscreen": false,
+        "label": "main",
+        "title": "Proxion",
+        "width": 1200,
         "height": 800,
         "resizable": true,
-        "title": "Proxion",
-        "width": 1200
+        "fullscreen": false,
+        "useHttpsScheme": true
       }
-    ]
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* wss://127.0.0.1:* https:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; object-src 'none'; frame-ancestors 'none';"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "externalBin": [
+      "sidecar/proxion-gateway"
+    ],
+    "createUpdaterArtifacts": "v1Compatible",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      },
+      "allowDowngrades": false
+    },
+    "macOS": {
+      "entitlements": "entitlements.plist",
+      "minimumSystemVersion": "10.15"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDUyOUVFQTg5RTY3RTFFNkUKUldSdUhuN21pZXFlVXU2ckNNVFprVjRCaFhjdkhPMmtoY2I2em9LSWlMVEkwdE5XaG5XN08zNFYK",
+      "endpoints": [
+        "https://github.com/cafeTechne/proxion-messenger/releases/latest/download/latest.json"
+      ]
+    },
+    "shell": {
+      "open": "^https://github\\.com/cafeTechne/proxion-messenger"
+    }
   }
 }
