@@ -4,7 +4,6 @@ import { createDirectFileStore, DIRECT_INBOX_LIMIT, DIRECT_OUTBOX_LIMIT, DIRECT_
 import { DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION, DIRECT_SOURCE_REPORT_LIMIT } from './direct-file-db.js';
 import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
 import { resetLocalData } from './local-data.js';
-import { createRoomMediaStore } from './room-media.js';
 import { alice, bob, now, uuid, offer, control } from './scripts/direct-file-fixtures.mjs';
 const scope = directFileScope(alice, bob), blob = () => new Blob(['direct bytes stay local']);
 
@@ -146,9 +145,6 @@ describe('local direct-file sources and metadata outbox', () => {
         const store = createDirectFileStore({ dbApi }), value = await offer();
         await store.retainSource(scope, value.transferId, value.file, blob());
         expect(await (await store.source(scope, value.transferId)).blob.text()).toBe('direct bytes stay local');
-        const drafts = createRoomMediaStore(dbApi);
-        await drafts.put({ key: 'draft', actor: alice.webId, blob: blob() });
-        expect(await drafts.list(alice.webId)).toHaveLength(1);
     });
     it('full reset clears direct sources, controls and old media drafts while preserving another app', async () => {
         const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi }), value = await offer();

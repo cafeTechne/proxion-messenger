@@ -129,7 +129,6 @@
   "gif.pauseAll": "Wstrzymaj GIF-y",
   "ui.gifTray": "Taca GIF",
   "file.tooLarge": "Plik za duży, maks. 25 MB",
-  "file.roomTooLarge": "Pliki w pokojach mogą mieć do {mb} MB. Większe pliki wyślij w wiadomości prywatnej.",
   "file.sendFailed": "Wysyłanie pliku nie powiodło się",
   "invite.shortLinkCopied": "Krótki link skopiowany!",
   "app.gatewayCrashed": "Brama uległa awarii, uruchom ponownie aplikację",

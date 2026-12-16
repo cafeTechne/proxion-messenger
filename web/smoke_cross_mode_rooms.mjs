@@ -179,17 +179,6 @@ async function expectPoll(page, roomId, id, counts, own, refresh, question = nul
   throw Error('Poll did not reach expected counts/selection: ' + JSON.stringify({ id, counts, own, question, actual }));
 }
 
-async function transferPodAsset(sender, receiver, name) {
-  await sender.evaluate(name => {
-    const input = document.getElementById('file-input'), transfer = new DataTransfer();
-    transfer.items.add(new File(['cross-mode asset'.repeat(2500)], name, { type: 'text/plain' }));
-    input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
-  }, name);
-  await sender.waitForSelector('#file-confirm-modal', { visible: true }); await sender.click('#file-confirm-ok');
-  if (!(await waitFor(receiver, name => [...document.querySelectorAll('[data-room-asset]:not([disabled])')].some(button => button.parentElement.textContent.includes(name)), name, 45000))) throw Error('Missing asset ' + name);
-  await receiver.evaluate(name => [...document.querySelectorAll('[data-room-asset]:not([disabled])')].find(button => button.parentElement.textContent.includes(name)).click(), name);
-  if (!(await waitFor(receiver, name => document.querySelector(`a[download="${name}"]`)?.href === 'data:application/octet-stream;base64,' + btoa('cross-mode asset'.repeat(2500)), name, 45000))) throw Error('Asset bytes mismatch ' + name);
-}
 async function transferDirectAsset(sender, receiver, name) {
   await sender.bringToFront();
   await sender.evaluate(name => {
@@ -210,24 +199,18 @@ async function transferDirectAsset(sender, receiver, name) {
   for (let i = 0; i < 90 && !downloaded; i++) {
     await sender.evaluate(() => (window.proxionWebRooms || window.proxionCrossRooms)?.refresh(document.querySelector('#room-list li.active')?.id?.slice(4))).catch(() => {});
     await receiver.evaluate(() => (window.proxionWebRooms || window.proxionCrossRooms)?.refresh(document.querySelector('#room-list li.active')?.id?.slice(4))).catch(() => {});
-    downloaded = await receiver.evaluate(async name => {
+    downloaded = await receiver.evaluate(name => {
       const link = document.querySelector(`a[download="${name}"]`);
-      return !!link && await fetch(link.href).then(r => r.text()) === 'cross-mode asset'.repeat(2500);
+      return !!link && link.href === 'data:application/octet-stream;base64,' + btoa('cross-mode asset'.repeat(2500));
     }, name).catch(() => false);
     if (!downloaded) await sleep(500);
   }
   if (!downloaded) throw Error('Asset bytes mismatch ' + name);
 }
-async function transferVoice(sender, receiver, { direct = true } = {}) {
+async function transferVoice(sender, receiver) {
   await sender.click('#voice-record-btn');
   await sender.waitForFunction(() => document.getElementById('voice-recording-bar').classList.contains('active'));
   await sleep(800); await sender.click('#voice-record-btn');
-  if (!direct) {
-    if (!(await waitFor(receiver, () => [...document.querySelectorAll('[data-room-asset]')].some(button => button.parentElement.textContent.includes('voice.webm')), null, 45000))) throw Error('Voice note missing');
-    await receiver.evaluate(() => [...document.querySelectorAll('[data-room-asset]')].find(button => button.parentElement.textContent.includes('voice.webm')).click());
-    if (!(await waitFor(receiver, () => document.querySelector('.msg-audio-preview')?.readyState >= 1, null, 45000))) throw Error('Voice note did not decode');
-    return;
-  }
   const seen = await drainUntil(receiver, () => (window.proxionWebRooms || window.proxionCrossRooms)?.refresh(document.querySelector('#room-list li.active')?.id?.slice(4)),
     () => [...document.querySelectorAll('[data-room-direct-transfer]')].some(el => el.textContent.includes('voice.webm') && el.querySelector('[data-room-direct-action="download"]:not([disabled])')), null, 45);
   if (!seen) throw Error('Voice note direct offer missing');
@@ -602,7 +585,7 @@ try {
   await pageA.evaluate(() => window.proxionCrossMode?.setCallActive?.(true)).catch(() => {});
   try {
     await transferDirectAsset(pageA, pageB, 'desktop-member.txt');
-    await transferPodAsset(pageB, pageA, 'browser-owner.txt');
+    await transferDirectAsset(pageB, pageA, 'browser-owner.txt');
     await transferVoice(pageA, pageB);
   } finally { await pageA.evaluate(() => window.proxionCrossMode?.setCallActive?.(false)).catch(() => {}); }
   ok('browser-owned room shares verified multi-chunk files both ways and a desktop-recorded voice note');
@@ -741,8 +724,8 @@ try {
   await pageA.evaluate(() => window.proxionCrossMode?.setCallActive?.(true)).catch(() => {});
   try {
     await transferDirectAsset(pageA, pageB, 'desktop-owner.txt');
-    await transferPodAsset(pageB, pageA, 'browser-member.txt');
-    await transferVoice(pageB, pageA, { direct: false });
+    await transferDirectAsset(pageB, pageA, 'browser-member.txt');
+    await transferVoice(pageB, pageA);
   } finally { await pageA.evaluate(() => window.proxionCrossMode?.setCallActive?.(false)).catch(() => {}); }
   ok('desktop-owned room shares verified multi-chunk files both ways and a browser-recorded voice note');
 

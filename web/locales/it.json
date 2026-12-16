@@ -125,7 +125,6 @@
   "gif.pauseAll": "Metti in pausa le GIF",
   "ui.gifTray": "Vassoio GIF",
   "file.tooLarge": "File troppo grande, max 25 MB",
-  "file.roomTooLarge": "I file nelle stanze possono arrivare a {mb} MB. Invia i file più grandi in un messaggio diretto.",
   "file.sendFailed": "Invio del file non riuscito",
   "invite.shortLinkCopied": "Link breve copiato!",
   "app.gatewayCrashed": "Il gateway è andato in crash, riavvia l'app",

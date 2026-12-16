@@ -11,7 +11,7 @@ function fixture(overrides = {}) {
     let session = 'one';
     const deps = {
         activeView: { type: 'local_room', id: 'first' }, socket: { readyState: 1 },
-        _isPodRoomView: () => false, _isSealedNativeRoom: () => false, _roomMedia: { send: vi.fn() },
+        _isPodRoomView: () => false, _isSealedNativeRoom: () => false,
         _isPodDmView: () => false,
         dmHistoryEnabled: () => true,
         _webRoomSessionId: () => session, _conversationSupports: () => true,

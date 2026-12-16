@@ -125,7 +125,6 @@
   "gif.pauseAll": "GIF'leri duraklat",
   "ui.gifTray": "GIF tepsisi",
   "file.tooLarge": "Dosya çok büyük, en fazla 25 MB",
-  "file.roomTooLarge": "Oda dosyaları en fazla {mb} MB olabilir. Daha büyük dosyaları doğrudan mesajla gönderin.",
   "file.sendFailed": "Dosya gönderme başarısız oldu",
   "invite.shortLinkCopied": "Kısa bağlantı kopyalandı!",
   "app.gatewayCrashed": "Ağ geçidi çöktü, lütfen uygulamayı yeniden başlatın",

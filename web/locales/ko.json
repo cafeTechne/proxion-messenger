@@ -125,7 +125,6 @@
   "gif.pauseAll": "GIF 일시정지",
   "ui.gifTray": "GIF 트레이",
   "file.tooLarge": "파일이 너무 큽니다. 최대 25MB",
-  "file.roomTooLarge": "방 파일은 최대 {mb}MB까지 가능합니다. 더 큰 파일은 DM으로 보내세요.",
   "file.sendFailed": "파일 보내기 실패",
   "invite.shortLinkCopied": "짧은 링크를 복사했습니다!",
   "app.gatewayCrashed": "게이트웨이가 충돌했습니다. 앱을 다시 시작하세요",

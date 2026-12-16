@@ -221,38 +221,52 @@ try {
   else fail('the joiner never saw the owner\'s message');
 
   step = 'pod-room-file';
-  let rejectAsset = true;
-  await joiner.setRequestInterception(true);
-  joiner.on('request', request => {
-    if (rejectAsset && request.method() === 'POST' && request.url() === `${alice.storageRoot}proxion/rooms/${roomId}/`) {
-      rejectAsset = false; request.abort('failed').catch(() => {});
-    } else request.continue().catch(() => {});
-  });
   await joiner.evaluate(() => {
     const transfer = new DataTransfer(); transfer.items.add(new File(['shared room bytes'.repeat(2300)], 'shared.txt', { type: 'text/plain' }));
     const input = document.getElementById('file-input'); input.files = transfer.files; input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await joiner.waitForSelector('#file-confirm-modal', { visible: true }); await joiner.click('#file-confirm-ok');
-  await joiner.waitForSelector('[data-room-media-retry]:not([disabled])', { timeout: 20000 });
-  await reload(joiner); await openRoom(joiner, roomId);
-  await joiner.waitForSelector('[data-room-media-retry]:not([disabled])', { timeout: 20000 });
-  await joiner.click('[data-room-media-retry]');
-  if (!(await waitFor(pageA, () => [...document.querySelectorAll('#message-feed [data-room-asset]')].some(button => button.parentElement.textContent.includes('shared.txt')), null, 30000))) throw Error('Shared attachment message did not arrive');
-  await pageA.evaluate(() => [...document.querySelectorAll('#message-feed [data-room-asset]')].find(button => button.parentElement.textContent.includes('shared.txt')).click());
-  if (!(await waitFor(pageA, () => document.querySelector('a[download="shared.txt"]')?.href === 'data:application/octet-stream;base64,' + btoa('shared room bytes'.repeat(2300)), null, 20000))) throw Error('Shared file bytes were not verified');
-  await reload(pageA); await openRoom(pageA, roomId);
-  await pageA.waitForSelector('[data-room-asset]', { timeout: 20000 });
-  await pageA.evaluate(() => [...document.querySelectorAll('#message-feed [data-room-asset]')].find(button => button.parentElement.textContent.includes('shared.txt')).click());
-  if (!(await waitFor(pageA, () => !!document.querySelector('a[download="shared.txt"]'), null, 20000))) throw Error('Attachment did not restore after reload');
-  ok('member uploads a shared attachment; owner verifies exact bytes before and after reload');
+  let sawFileOffer = false;
+  for (let i = 0; i < 60 && !sawFileOffer; i++) {
+    await pageA.evaluate(id => window.proxionWebRooms?.refresh(id), roomId).catch(() => {});
+    sawFileOffer = await pageA.evaluate(() => [...document.querySelectorAll('[data-room-direct-transfer]')].some(el => el.textContent.includes('shared.txt') && el.querySelector('[data-room-direct-action="download"]:not([disabled])'))).catch(() => false);
+    if (!sawFileOffer) await sleep(500);
+  }
+  if (!sawFileOffer) throw Error('Shared direct room file offer did not arrive');
+  await pageA.evaluate(() => [...document.querySelectorAll('[data-room-direct-transfer]')].find(el => el.textContent.includes('shared.txt')).querySelector('[data-room-direct-action="download"]').click());
+  let verifiedFile = false;
+  for (let i = 0; i < 90 && !verifiedFile; i++) {
+    await joiner.evaluate(id => window.proxionWebRooms?.refresh(id), roomId).catch(() => {});
+    await pageA.evaluate(id => window.proxionWebRooms?.refresh(id), roomId).catch(() => {});
+    verifiedFile = await pageA.evaluate(async () => {
+      const link = document.querySelector('a[download="shared.txt"]');
+      return !!link && await fetch(link.href).then(r => r.text()) === 'shared room bytes'.repeat(2300);
+    }).catch(() => false);
+    if (!verifiedFile) await sleep(500);
+  }
+  if (!verifiedFile) throw Error('Shared direct room file bytes were not verified');
+  ok('member sends a direct room file; owner downloads and verifies exact bytes');
   step = 'pod-room-voice';
   await joiner.click('#voice-record-btn');
   await joiner.waitForFunction(() => document.getElementById('voice-recording-bar').classList.contains('active'));
   await sleep(800); await joiner.click('#voice-record-btn');
-  if (!(await waitFor(pageA, () => [...document.querySelectorAll('#message-feed [data-room-asset]')].some(button => button.parentElement.textContent.includes('voice.webm')), null, 30000))) throw Error('Pod voice note did not arrive');
-  await pageA.evaluate(() => [...document.querySelectorAll('#message-feed [data-room-asset]')].find(button => button.parentElement.textContent.includes('voice.webm')).click());
-  if (!(await waitFor(pageA, () => document.querySelector('.msg-audio-preview')?.readyState >= 1, null, 20000))) throw Error('Pod voice note did not decode');
-  ok('member records a pod-room voice note; owner verifies and plays it');
+  let sawVoiceOffer = false;
+  for (let i = 0; i < 60 && !sawVoiceOffer; i++) {
+    await pageA.evaluate(id => window.proxionWebRooms?.refresh(id), roomId).catch(() => {});
+    sawVoiceOffer = await pageA.evaluate(() => [...document.querySelectorAll('[data-room-direct-transfer]')].some(el => el.textContent.includes('voice.webm') && el.querySelector('[data-room-direct-action="download"]:not([disabled])'))).catch(() => false);
+    if (!sawVoiceOffer) await sleep(500);
+  }
+  if (!sawVoiceOffer) throw Error('Direct room voice note offer did not arrive');
+  await pageA.evaluate(() => [...document.querySelectorAll('[data-room-direct-transfer]')].find(el => el.textContent.includes('voice.webm')).querySelector('[data-room-direct-action="download"]').click());
+  let decodedVoice = false;
+  for (let i = 0; i < 90 && !decodedVoice; i++) {
+    await joiner.evaluate(id => window.proxionWebRooms?.refresh(id), roomId).catch(() => {});
+    await pageA.evaluate(id => window.proxionWebRooms?.refresh(id), roomId).catch(() => {});
+    decodedVoice = await pageA.evaluate(() => document.querySelector('.msg-audio-preview')?.readyState >= 1).catch(() => false);
+    if (!decodedVoice) await sleep(500);
+  }
+  if (!decodedVoice) throw Error('Direct room voice note did not decode');
+  ok('member records a direct room voice note; owner downloads and plays it');
 
   // Search the messages this device loaded, and state that scope explicitly.
   step = 'local-search';

@@ -125,7 +125,6 @@
   "gif.pauseAll": "暂停 GIF",
   "ui.gifTray": "GIF 收藏",
   "file.tooLarge": "文件过大，最大 25 MB",
-  "file.roomTooLarge": "房间文件最大 {mb} MB。更大的文件请通过私信发送。",
   "file.sendFailed": "文件发送失败",
   "invite.shortLinkCopied": "短链接已复制！",
   "app.gatewayCrashed": "网关已崩溃，请重启应用",

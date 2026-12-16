@@ -125,7 +125,6 @@
   "gif.pauseAll": "GIFを一時停止",
   "ui.gifTray": "GIF トレイ",
   "file.tooLarge": "ファイルが大きすぎます。最大 25 MB です",
-  "file.roomTooLarge": "ルームのファイルは最大 {mb} MB です。大きなファイルは DM で送ってください。",
   "file.sendFailed": "ファイルの送信に失敗しました",
   "invite.shortLinkCopied": "短縮リンクをコピーしました！",
   "app.gatewayCrashed": "ゲートウェイがクラッシュしました。アプリを再起動してください",

@@ -86,13 +86,13 @@ describe('showToast', () => {
     expect(container.style.bottom).toBe('');
   });
 
-  it('keeps toasts above media draft controls as pending panels change height', () => {
+  it('keeps toasts above composer bars as pending panels change height', () => {
     let resize, top = 650;
     vi.stubGlobal('ResizeObserver', class { constructor(callback) { resize = callback; } observe() {} });
     try {
       const byId = { 'toast-container': container,
         'message-form': { getBoundingClientRect: () => ({ top: 740, height: 60 }) },
-        'room-media-drafts': { getBoundingClientRect: () => ({ top, height: 740 - top }) } };
+        'voice-recording-bar': { getBoundingClientRect: () => ({ top, height: 740 - top }) } };
       global.document.getElementById = id => byId[id] || null;
       global.window = { innerHeight: 800 };
       make().showToast('upload failed', 'error');

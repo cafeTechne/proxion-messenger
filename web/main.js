@@ -62,7 +62,7 @@ import { createReactions } from './reactions.js';
 import { createPins } from './pins.js';
 import { createMedia, captureMediaTarget } from './media.js';
 import { createRoomAttachments, parseRoomAttachment, ROOM_ASSET_PREFIX } from './room-attachments.js';
-import { createRoomMedia } from './room-media.js';
+import { dropLegacyRoomMediaDrafts } from './room-media.js';
 import { createDmAttachments, parseDmAttachment, DM_ASSET_PREFIX } from './dm-attachments.js';
 import { dropLegacyDmMediaDrafts, forwardDmMedia } from './dm-media.js';
 import { createDmReceiptStore } from './dm-receipts.js';
@@ -690,7 +690,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 });
             },
         });
-        let _roomMedia = null, _podDmEngine = null, _assetInventory = null, _podCapacity = null;
+        let _podDmEngine = null, _assetInventory = null, _podCapacity = null;
         let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null;
         // Signers whose identity document published an ML-DSA key; sticky, per account.
         const _pqSignerRecord = {
@@ -1051,6 +1051,7 @@ import { setupCallSettings } from './setup-call-settings.js';
         });
         _resetSendStatus = () => sendStatus.isUndelivered('');
         dropLegacyDmMediaDrafts();
+        dropLegacyRoomMediaDrafts();
         const _mediaCleanup = new Map();
         const _outgoingGeneration = () => JSON.stringify([authContext().epoch, crossMode?.generation() || 0]);
         const _outgoingScope = () => JSON.stringify(['outgoing', selfWebId || clientDid, clientDid, e2eScopedKey('')]);
@@ -5528,7 +5529,6 @@ import { setupCallSettings } from './setup-call-settings.js';
         // Per-conversation placeholder ("Message #general" / "Message Alice")
         // and the header subtitle. Called by view.js whenever a thread opens.
         function _onViewOpened() {
-            _roomMedia?.refresh();
             _browserDirectPanel?.changed().catch(() => {});
             _browserRoomDirect?.onViewChange();
             _desktopDirect?.roomPanel?.changed();
@@ -6293,32 +6293,6 @@ import { setupCallSettings } from './setup-call-settings.js';
                 current: () => target.current() && actor === (transport.mode === 'web' ? selfWebId : crossMode?.state().webid),
                 fetch: (url, options) => transport.mode === 'web' ? solidSession.fetch(url, options) : crossMode.bridge.fetch(url, options) };
         }
-        _roomMedia = createRoomMedia({ getContext: _roomMediaContext, showToast,
-            post: async (draft, ctx, current) => {
-                if (!_identityPrivKey || !clientDid) return { ok: false };
-                const io = crossRooms?.isPodRoom(ctx.roomId) ? crossRooms.io : null;
-                const read = () => io ? io.podReadChatDayAt(ctx.container, draft.timestamp, ctx.roomId, ctx.owner)
-                    : podReadChatDayAt(ctx.container, draft.timestamp, ctx.roomId, ctx.owner);
-                let message = (await read()).find(candidate => candidate.message_id === draft.id);
-                if (!current()) return { ok: false };
-                if (!message) {
-                    if (ctx.actor === ctx.owner) {
-                        const descriptor = io ? await io.podReadRoomDescriptor(ctx.roomId) : await podReadRoomDescriptor(ctx.roomId);
-                        if (!current() || !descriptor || descriptor.closed) return { ok: false };
-                    }
-                    const msg = { content: draft.content, timestamp: draft.timestamp, from_webid: ctx.actor,
-                        from_display_name: draft.senderName || '', room_owner: ctx.owner };
-                    const saved = io ? await io.podWriteChatMessageAtResult(ctx.container, draft.id, msg)
-                        : await podWriteChatMessageAtResult(ctx.container, draft.id, msg);
-                    if (!current()) return { ok: false };
-                    // A lost response can still have committed the append.
-                    message = (await read()).find(candidate => candidate.message_id === draft.id);
-                    if (!saved.ok && !message) return { ok: false };
-                }
-                return { ok: !!(current() && message?.sender_verified && message.from_webid === ctx.actor && message.content === draft.content), message };
-            },
-            onMessage: (message, ctx) => renderMessage({ ...message, thread_id: ctx.roomId, local: true, own: true, from_webid: selfWebId }),
-        });
 
         function _dmMediaContext(target = null) {
             target ||= captureMediaTarget({ getSocket: () => socket, getActiveView: () => activeView,
@@ -6360,7 +6334,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 if (!result.ok) _directFileError(result.reason);
                 return result;
             }
-            if (transport.mode !== 'web' || _browserRoomFileMode === 'legacy') return _roomMedia.send(blob, metadata, target);
+            if (transport.mode !== 'web') { _directFileError('context_changed'); return { ok: false, reason: 'context_changed' }; }
             if (_browserRoomFileMode !== 'direct') { _directFileError('file_sends_paused'); return { ok: false, reason: 'file_sends_paused' }; }
             const ctx = _roomMediaContext(target);
             if (!ctx || !_browserRoomDirect || !ctx.current()) { _directFileError('context_changed'); return { ok: false, reason: 'context_changed' }; }
@@ -6547,12 +6521,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 return null;
             }
             if (_isPodRoomView(view)) {
-                if (transport.mode === 'web' && _browserRoomFileMode !== 'legacy') {
-                    if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
-                    if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
-                    return null;
-                }
-                if (file.size > ROOM_FILE_BYTES) return 'file.tooLarge';
+                if (file.size > DIRECT_STREAM_MAX_BYTES) return 'file.tooLarge';
                 if (!FILE_MIMES.has(mime)) return 'error.file_type_not_allowed';
                 return null;
             }
@@ -6574,9 +6543,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             };
             if (!current()) return;
             const view = target.view;
-            const roomDirectCapable = _isPodRoomView(view) && typeof transport !== 'undefined' && transport.mode === 'web'
-                && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode !== 'legacy'
-                || view.type === 'local_room' && transport.mode !== 'web';
+            const roomDirectCapable = _isPodRoomView(view) || view.type === 'local_room' && transport.mode !== 'web';
             if (!roomDirectCapable && needsDownscale(file, view.type)) {
                 try {
                     file = await downscaleImage(file);
@@ -6588,8 +6555,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             // DM to a keyed peer: the file is encrypted end to end, which adds
             // the AES-GCM tag to what the inline cap has to hold.
             if (_isPodRoomView(view)) {
-                const sendRoom = typeof _sendBrowserRoomAttachment === 'function' ? _sendBrowserRoomAttachment : _roomMedia.send;
-                await sendRoom(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
+                await _sendBrowserRoomAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
             if (_isPodDmView(view)) {
@@ -6643,9 +6609,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             if (!target) return;
             // Downscale first, so the confirm shows the file that will be sent
             // and a photo that cannot be made to fit is refused before it.
-            const roomDirectCapable = activeView && (_isPodRoomView(activeView) && typeof transport !== 'undefined' && transport.mode === 'web'
-                && typeof _browserRoomFileMode !== 'undefined' && _browserRoomFileMode !== 'legacy'
-                || activeView.type === 'local_room' && transport.mode !== 'web');
+            const roomDirectCapable = activeView && (_isPodRoomView(activeView) || activeView.type === 'local_room' && transport.mode !== 'web');
             if (activeView && !roomDirectCapable && needsDownscale(file, activeView.type)) {
                 try {
                     file = await downscaleImage(file);

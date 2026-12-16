@@ -125,7 +125,6 @@
   "gif.pauseAll": "Pausar GIFs",
   "ui.gifTray": "Bandeja de GIFs",
   "file.tooLarge": "Arquivo muito grande, máx. 25 MB",
-  "file.roomTooLarge": "Arquivos em salas podem ter até {mb} MB. Envie arquivos maiores por mensagem direta.",
   "file.sendFailed": "Falha ao enviar o arquivo",
   "invite.shortLinkCopied": "Link curto copiado!",
   "app.gatewayCrashed": "O gateway travou, reinicie o aplicativo",

@@ -125,7 +125,6 @@
   "gif.pauseAll": "Jeda GIF",
   "ui.gifTray": "Baki GIF",
   "file.tooLarge": "Berkas terlalu besar, maks. 25 MB",
-  "file.roomTooLarge": "File di ruang bisa sampai {mb} MB. Kirim file yang lebih besar lewat pesan langsung.",
   "file.sendFailed": "Pengiriman berkas gagal",
   "invite.shortLinkCopied": "Tautan pendek disalin!",
   "app.gatewayCrashed": "Gateway mogok, silakan mulai ulang aplikasi",

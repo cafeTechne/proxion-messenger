@@ -96,7 +96,6 @@ describe('independent Solid room direct-transfer composer policy (R562-02)', () 
                 _isPodDmView: () => false,
                 _roomMediaContext: () => ({ roomId: 'room-solid', current: () => true }),
                 _browserRoomDirect: { offerFile: vi.fn(async () => ({ ok: true, transferId: 'tx-1' })) },
-                _roomMedia: { send: vi.fn(async () => ({ ok: true })) },
                 _directFileError: vi.fn(),
                 _nativeDirectTarget: () => false,
                 dmHistoryEnabled: () => true,
@@ -147,18 +146,10 @@ describe('independent Solid room direct-transfer composer policy (R562-02)', () 
             { name: 'poster.png', mime: 'image/png', spoiler: true },
             expect.objectContaining({ current: expect.any(Function) }),
         );
-        expect(direct.deps._roomMedia.send).not.toHaveBeenCalled();
 
         const paused = makeComposer('paused');
         await paused.app.sendAttachmentFile(hiResPng);
         expect(paused.deps._directFileError).toHaveBeenCalledWith('file_sends_paused');
         expect(paused.deps._browserRoomDirect.offerFile).not.toHaveBeenCalled();
-        expect(paused.deps._roomMedia.send).not.toHaveBeenCalled();
-
-        const legacy = makeComposer('legacy');
-        expect(legacy.app.attachmentBlockReason(twoGiB)).toBe('file.tooLarge');
-        await legacy.app.sendAttachmentFile({ name: 'small.png', type: 'image/png', size: 1024 });
-        expect(legacy.deps._roomMedia.send).toHaveBeenCalledTimes(1);
-        expect(legacy.deps._browserRoomDirect.offerFile).not.toHaveBeenCalled();
     });
 });

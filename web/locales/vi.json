@@ -125,7 +125,6 @@
   "gif.pauseAll": "Tạm dừng các GIF",
   "ui.gifTray": "Khay GIF",
   "file.tooLarge": "Tệp quá lớn, tối đa 25 MB",
-  "file.roomTooLarge": "Tệp trong phòng có thể tối đa {mb} MB. Gửi tệp lớn hơn qua tin nhắn riêng.",
   "file.sendFailed": "Gửi tệp thất bại",
   "invite.shortLinkCopied": "Đã sao chép liên kết ngắn!",
   "app.gatewayCrashed": "Cổng đã gặp sự cố, vui lòng khởi động lại ứng dụng",
