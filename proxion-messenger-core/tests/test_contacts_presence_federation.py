@@ -13,7 +13,7 @@ import pytest
 pytest.importorskip("websockets")
 import websockets
 
-from gwharness import free_port, start_gateway
+from gwharness import start_gateway
 
 _TIMEOUT = 15.0
 
@@ -28,14 +28,13 @@ def _gateway(tmp_path, name):
     from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
     from proxion_messenger_core.persist import AgentState
     from proxion_messenger_core.readstate import ReadState
-    ws_port, http_port = free_port(), free_port()
-    cfg = GatewayConfig(host="127.0.0.1", port=ws_port, http_port=http_port,
-                        public_url=f"ws://127.0.0.1:{ws_port}",
+    cfg = GatewayConfig(host="127.0.0.1", port=0, http_port=0,
                         db_path=str(tmp_path / f"{name}.db"))
     agent = AgentState.generate()
     gw = ProxionGateway(agent, {}, {}, cfg, ReadState())
-    start_gateway(gw, ws_port, http_port)
-    return gw, agent, ws_port, f"http://127.0.0.1:{http_port}"
+    handle = start_gateway(gw, 0, 0)
+    cfg.public_url = f"ws://127.0.0.1:{handle.ws_port}"
+    return gw, agent, handle.ws_port, f"http://127.0.0.1:{handle.http_port}"
 
 
 def _client_did():

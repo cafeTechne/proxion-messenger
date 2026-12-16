@@ -85,3 +85,50 @@ def test_shutdown_all_stops_threads_and_frees_the_port(tmp_path):
 def test_registry_is_drained_between_tests():
     """The autouse conftest fixture leaves no gateways registered."""
     assert gwharness._REGISTRY == []
+
+
+def test_http_port_zero_binds_os_assigned_port(tmp_path):
+    """Passing ws_port=0 and http_port=0 binds OS-assigned ports without TOCTOU."""
+    from proxion_messenger_core.persist import AgentState
+    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
+    from proxion_messenger_core.readstate import ReadState
+
+    cfg = GatewayConfig(
+        host="127.0.0.1", port=0, http_port=0, db_path=str(tmp_path / "gw0.db"),
+    )
+    gw = ProxionGateway(agent=AgentState.generate(), dm_clients={},
+                        room_memberships={}, config=cfg, read_state=ReadState())
+    handle = gwharness.serve_gateway(gw, 0, 0)
+    assert handle.ws_port > 0
+    assert handle.http_port > 0
+    assert handle.ws_port != handle.http_port
+    assert cfg.port == handle.ws_port
+    assert cfg.http_port == handle.http_port
+    assert gwharness._port_accepts(handle.http_port)
+
+
+def test_http_bind_failure_raises_immediately(tmp_path):
+    """An occupied HTTP port fails startup immediately instead of waiting for timeout."""
+    import time
+    from proxion_messenger_core.persist import AgentState
+    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
+    from proxion_messenger_core.readstate import ReadState
+
+    blocker = socket.socket()
+    blocker.bind(("127.0.0.1", 0))
+    blocker.listen(1)
+    taken_port = blocker.getsockname()[1]
+    try:
+        cfg = GatewayConfig(
+            host="127.0.0.1", port=0, http_port=taken_port,
+            db_path=str(tmp_path / "gw_taken.db"),
+        )
+        gw = ProxionGateway(agent=AgentState.generate(), dm_clients={},
+                            room_memberships={}, config=cfg, read_state=ReadState())
+        t0 = time.monotonic()
+        with pytest.raises(RuntimeError, match="failed to start"):
+            gwharness.serve_gateway(gw, 0, taken_port, timeout=15.0)
+        assert time.monotonic() - t0 < 5.0
+    finally:
+        blocker.close()
+        gwharness.shutdown_all()

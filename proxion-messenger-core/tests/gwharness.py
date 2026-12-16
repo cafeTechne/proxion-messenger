@@ -47,10 +47,9 @@ STARTUP_TIMEOUT = 15.0
 def free_port() -> int:
     """Return a currently-free localhost TCP port.
 
-    Inherently racy: the port is released before the caller binds it. For the
-    WebSocket port prefer ``ws_port=0`` to serve_gateway, which binds an
-    OS-assigned port and reports it on the handle. The HTTP port still needs
-    this, because the gateway builds its own URLs from config.http_port.
+    Inherently racy: the port is released before the caller binds it. Prefer
+    ``ws_port=0`` and ``http_port=0`` to serve_gateway, which bind OS-assigned
+    ports and report them on the handle (and gw.config when those were 0 too).
     """
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -131,7 +130,20 @@ def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
                         gw.config.port = handle.ws_port
                 http_task = None
                 if serve_http:
+                    gw._http_bound = loop.create_future()
                     http_task = asyncio.create_task(gw._serve_http(web_dir, http_port))
+                    await asyncio.wait({http_task, gw._http_bound},
+                                       return_when=asyncio.FIRST_COMPLETED)
+                    if http_task.done():
+                        exc = http_task.exception() if not http_task.cancelled() else None
+                        raise exc or RuntimeError(
+                            f"gateway HTTP server exited before binding port {http_port}"
+                        )
+                    bound_port = gw._http_bound.result()
+                    if http_port == 0 and isinstance(bound_port, int) and bound_port > 0:
+                        handle.http_port = bound_port
+                        if getattr(getattr(gw, "config", None), "http_port", None) == 0:
+                            gw.config.http_port = bound_port
                 handle.ready.set()
                 try:
                     await stop.wait()
@@ -174,21 +186,20 @@ def serve_gateway(gw, ws_port: int, http_port: int, *, serve_http: bool = True,
         handle.stop()
         raise RuntimeError(f"gateway failed to start: {handle.error!r}") from handle.error
 
-    # ready fires when _serve_http is *scheduled*, not bound. Poll until the port
-    # really accepts, so callers never race a not-yet-listening server.
+    # Poll until the bound HTTP port accepts a connection.
     if serve_http and wait_http:
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             if handle.error is not None:
                 handle.stop()
                 raise RuntimeError(f"gateway failed to start: {handle.error!r}")
-            if _port_accepts(http_port):
+            if _port_accepts(handle.http_port):
                 break
             time.sleep(0.02)
         else:
             handle.stop()
             raise RuntimeError(
-                f"gateway HTTP port {http_port} never accepted a connection "
+                f"gateway HTTP port {handle.http_port} never accepted a connection "
                 f"within {timeout}s"
             )
     return handle

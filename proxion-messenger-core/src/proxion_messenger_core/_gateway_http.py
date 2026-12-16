@@ -3421,12 +3421,15 @@ class HttpEndpointsMixin:
         except OSError as exc:
             from .lifecycle import GatewayBindError
             raise GatewayBindError(self.config.host, http_port, exc) from exc
+        actual_port = server.sockets[0].getsockname()[1] if server.sockets else http_port
+        if http_port == 0 and getattr(self.config, "http_port", None) == 0:
+            self.config.http_port = actual_port
         _bound = getattr(self, "_http_bound", None)
         if _bound is not None and not _bound.done():
-            _bound.set_result(True)
+            _bound.set_result(actual_port)
         scheme = "https" if ssl_ctx_http else "http"
         host_display = self.config.host if self.config.host != "0.0.0.0" else "localhost"
-        logger.info(f"Web UI available at {scheme}://{host_display}:{http_port}")
+        logger.info(f"Web UI available at {scheme}://{host_display}:{actual_port}")
         async with server:
             await server.serve_forever()
 
