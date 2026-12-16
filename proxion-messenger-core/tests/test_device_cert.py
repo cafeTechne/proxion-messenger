@@ -132,5 +132,6 @@ def test_device_cert_verifies_hybrid_mldsa87_when_present():
     cert["pq_pub"] = base64.urlsafe_b64encode(pq_priv.public_key().public_bytes_raw()).rstrip(b"=").decode()
     cert["pq_sig"] = base64.urlsafe_b64encode(pq_priv.sign(canon, b"proxion-device-cert-v1")).rstrip(b"=").decode()
     assert verify_device_cert(cert, now=1700000001) == cert["account_did"]
-    assert verify_device_cert({**cert, "pq_sig": "A" + cert["pq_sig"][1:]}, now=1700000001) is None
+    flipped = ("B" if cert["pq_sig"][0] == "A" else "A") + cert["pq_sig"][1:]
+    assert verify_device_cert({**cert, "pq_sig": flipped}, now=1700000001) is None
     assert verify_device_cert({**cert, "pq_pub": None}, now=1700000001) is None

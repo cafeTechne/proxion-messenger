@@ -168,6 +168,6 @@ it('attaches and verifies hybrid ML-DSA-87 signatures on device certs', async ()
     expect(cert.pq_pub).toBe(b64u(publicKey));
     expect(cert.pq_sig).toBeTruthy();
     expect(await verifyDeviceCert(cert, { now: VEC.issued_at + 1, requirePq: true })).toBe(VEC.account_did);
-    expect(await verifyDeviceCert({ ...cert, pq_sig: 'A' + cert.pq_sig.slice(1) }, { now: VEC.issued_at + 1 })).toBeNull();
+    expect(await verifyDeviceCert({ ...cert, pq_sig: (cert.pq_sig[0] === 'A' ? 'B' : 'A') + cert.pq_sig.slice(1) }, { now: VEC.issued_at + 1 })).toBeNull();
     expect(await verifyDeviceCert({ ...cert, pq_pub: undefined }, { now: VEC.issued_at + 1 })).toBeNull();
 });

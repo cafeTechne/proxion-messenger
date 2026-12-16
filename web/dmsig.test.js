@@ -336,7 +336,7 @@ describe('hybrid ML-DSA envelope signatures', () => {
         const pq_sig = await signRoomKeysPq(rec, bytes => b64u(mldsa87Sign(secretKey, bytes, ROOM_KEYS_PQ_CONTEXT)));
         const signed = { ...rec, proof, pq_pub: b64u(publicKey), pq_sig };
         expect(await verifyRoomKeys(signed, { requirePq: true })).toBe(did);
-        expect(await verifyRoomKeys({ ...signed, pq_sig: 'A' + pq_sig.slice(1) })).toBeNull();
+        expect(await verifyRoomKeys({ ...signed, pq_sig: (pq_sig[0] === 'A' ? 'B' : 'A') + pq_sig.slice(1) })).toBeNull();
         expect(await verifyRoomKeys({ ...signed, epoch: 1 })).toBeNull();
     });
 });
