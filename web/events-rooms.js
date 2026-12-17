@@ -104,10 +104,16 @@ export function createRoomEvents(main) {
                             document.getElementById("room-create-done-btn")?.focus();
                         }
                     }
-                    setTimeout(() => {
+                    // A room list that was already in flight can rebuild the
+                    // sidebar just after this, briefly dropping the new row;
+                    // wait for it rather than leave the user on the welcome pane.
+                    let _tries = 0;
+                    const _openNew = () => {
                         const li = document.getElementById(`nav-${event.room_id}`);
                         if (li) li.click();
-                    }, 50);
+                        else if (++_tries < 40) setTimeout(_openNew, 50);
+                    };
+                    setTimeout(_openNew, 50);
                 }
                 break;
             case "join_request_sent":
