@@ -241,7 +241,7 @@ jobs:
 
       - name: Build sidecar (Catalina-compatible)
         if: matrix.os == 'macos-15-intel'
-        run: scripts/build_sidecar_macos_intel.sh
+        run: bash scripts/build_sidecar_macos_intel.sh
 
       - name: Verify binary exists (Linux/macOS)
         if: runner.os != 'Windows'

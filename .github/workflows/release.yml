@@ -61,7 +61,7 @@ jobs:
       # 10.15); the script explains what that takes. CI runs the same script.
       - name: Build gateway sidecar (Catalina-compatible)
         if: matrix.os == 'macos-15-intel'
-        run: scripts/build_sidecar_macos_intel.sh
+        run: bash scripts/build_sidecar_macos_intel.sh
 
       # Audit the installed inputs for this platform before publishing anything.
       # Unknown/incomplete results and advisory records fail this gate.
