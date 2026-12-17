@@ -1,6 +1,6 @@
 [package]
 name = "proxion-app"
-version = "0.3.1"
+version = "0.3.2"
 description = "Proxion Desktop Shell"
 authors = ["Proxion Team"]
 edition = "2021"

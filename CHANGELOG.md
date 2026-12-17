@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.1
+## 0.3.2
 
 Files and calls without a middleman, and stronger post-quantum keys.
 
@@ -31,6 +31,8 @@ Files and calls without a middleman, and stronger post-quantum keys.
 - **Desktop app on Tauri 2.** The desktop shell moves to Tauri 2, which drops old GTK and
   WebKit bindings and the crates with open advisories behind them. Web code in the app may
   call only the plugin commands it uses. Existing installs keep their data and update in place.
+- **New icon.** The app, tray, installers and web app use the Proxion logo.
+- **Fixed.** A newly created room now opens right away on slower machines too.
 - **Removed.** The Cloudflare tunnel, hole punching, the WireGuard overlay, the `proxion`
   command line tool (agents run `proxion-mcp init`), the gateway-side DM ratchet, the old
   Python library API, and the security-operations console.

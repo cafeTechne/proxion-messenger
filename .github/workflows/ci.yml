@@ -218,22 +218,30 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macos-15-intel builds the release's Catalina-compatible sidecar.
+        os: [ubuntu-latest, windows-latest, macos-latest, macos-15-intel]
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Python 3.12
+        if: matrix.os != 'macos-15-intel'
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
       - name: Install dependencies
+        if: matrix.os != 'macos-15-intel'
         run: pip install pyinstaller==6.19.0 && pip install -e "./proxion-messenger-core[gateway]"
 
       - name: Build sidecar
+        if: matrix.os != 'macos-15-intel'
         run: python build_sidecar.py
+
+      - name: Build sidecar (Catalina-compatible)
+        if: matrix.os == 'macos-15-intel'
+        run: scripts/build_sidecar_macos_intel.sh
 
       - name: Verify binary exists (Linux/macOS)
         if: runner.os != 'Windows'
@@ -245,7 +253,12 @@ jobs:
         shell: pwsh
 
       - name: Check the sidecar starts
+        if: matrix.os != 'macos-15-intel'
         run: python scripts/check_sidecar.py
+
+      - name: Check the sidecar starts (Catalina-compatible)
+        if: matrix.os == 'macos-15-intel'
+        run: python3 scripts/check_sidecar.py
 
       - name: Upload sidecar artifact
         uses: actions/upload-artifact@v4
