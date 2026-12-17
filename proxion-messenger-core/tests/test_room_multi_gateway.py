@@ -8,7 +8,7 @@ import time
 import pytest
 
 websockets = pytest.importorskip("websockets")
-from gwharness import start_gateway, free_port
+from gwharness import start_gateway
 
 
 @pytest.fixture(autouse=True)
@@ -24,17 +24,21 @@ class GW:
         from proxion_messenger_core.persist import AgentState
         self.name, self.tmp_path = name, tmp_path
         self.agent = agent or AgentState.generate()
-        self.ws_port, self.http_port = free_port(), free_port()
+        # The OS picks both ports on first start, so nothing can take them
+        # between picking and binding; a restart reuses them so peers that
+        # stored this gateway's URL still reach it.
+        self.ws_port, self.http_port = 0, 0
         self.start()
 
     def start(self):
         from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
         from proxion_messenger_core.readstate import ReadState
         cfg = GatewayConfig(host="127.0.0.1", port=self.ws_port, http_port=self.http_port,
-                            public_url=f"ws://127.0.0.1:{self.ws_port}",
                             db_path=str(self.tmp_path / f"{self.name}.db"))
         self.gw = ProxionGateway(self.agent, {}, {}, cfg, ReadState())
         self.handle = start_gateway(self.gw, self.ws_port, self.http_port)
+        self.ws_port, self.http_port = self.handle.ws_port, self.handle.http_port
+        cfg.public_url = f"ws://127.0.0.1:{self.ws_port}"
 
     def restart(self):
         self.handle.stop()
