@@ -79,6 +79,9 @@ jobs:
           node web/scripts/verify-web-build.mjs "$RUNNER_TEMP/proxion-web-direct" --expect-mode=direct --expect-room-mode=direct --expect-revision="$PROXION_BUILD_REVISION"
           PROXION_DIRECT_FILES=0 PROXION_ROOM_DIRECT_FILES=0 node web/scripts/build-web.mjs web "$RUNNER_TEMP/proxion-web-paused"
           node web/scripts/verify-web-build.mjs "$RUNNER_TEMP/proxion-web-paused" --expect-mode=paused --expect-room-mode=paused --expect-revision="$PROXION_BUILD_REVISION"
+          node web/scripts/bundle-web.mjs web "$RUNNER_TEMP/proxion-web-bundle"
+          node web/scripts/build-web.mjs "$RUNNER_TEMP/proxion-web-bundle" "$RUNNER_TEMP/proxion-web-bundled"
+          node web/scripts/verify-web-build.mjs "$RUNNER_TEMP/proxion-web-bundled" --expect-mode=direct --expect-room-mode=direct --expect-revision="$PROXION_BUILD_REVISION"
 
   browser-smokes:
     name: Browser smokes (${{ matrix.group }})
@@ -250,6 +253,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+
+      # build_sidecar.py bundles the web client (web/dist) with esbuild.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install web deps
+        working-directory: web
+        run: npm ci --no-audit --no-fund
 
       # The sidecar is built with Python 3.14: its Windows and macOS builds
       # bundle OpenSSL 3.5, which hybrid post-quantum TLS needs (the frozen TLS

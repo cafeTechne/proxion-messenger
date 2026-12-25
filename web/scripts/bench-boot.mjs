@@ -1,8 +1,9 @@
 // Boot benchmark for the static web app, printed as JSON.
 //
-//   PROXION_CHROME=/path/to/chrome node scripts/bench-boot.mjs [--runs N] [--cpu 4] [--rtt 50] [--mbit 20]
+//   PROXION_CHROME=/path/to/chrome node scripts/bench-boot.mjs [--runs N] [--cpu 4] [--rtt 50] [--mbit 20] [--bundle]
 //
-// Builds the web app, serves it with no-store headers, and measures under CPU
+// Builds the web app (with --bundle, from the esbuild bundle of
+// scripts/bundle-web.mjs), serves it with no-store headers, and measures under CPU
 // throttling and network emulation (CDP):
 //   setupInteractiveMs  cold load of a fresh profile until the App Lock setup
 //                       passphrase input is visible and focused
@@ -11,6 +12,9 @@
 //                       cache off, until the lock passphrase input is focused
 //   lockWarmMs          reload through the service worker, same measure
 //   unlockMs            submit the passphrase until the app boots
+//   lockWarmReadyMs     as lockColdReadyMs, through the service worker
+//   lockColdReadyMs     cold reload, passphrase typed and submitted as soon as
+//                       the input is focused, until the app boots (from navigation)
 //   requests / bytes    page request count and encoded bytes of the cold load
 //   installRequests / installBytes  all server traffic until the service worker
 //                       has installed (page plus precache, uncompressed)
@@ -28,6 +32,7 @@ const arg = (name, fallback) => {
     const i = process.argv.indexOf('--' + name);
     return i > 0 ? Number(process.argv[i + 1]) : fallback;
 };
+const BUNDLE = process.argv.includes('--bundle');
 const RUNS = arg('runs', 3), CPU = arg('cpu', 4), RTT = arg('rtt', 50), MBIT = arg('mbit', 20);
 const PASS = 'proxion-bench-passphrase';
 const chrome = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].find(p => p && existsSync(p));
@@ -104,6 +109,15 @@ async function oneRun(browser, origin) {
     out.lockColdMs = round(await ready());
     await page.waitForNetworkIdle?.({ idleTime: 500, timeout: 60000 }).catch(() => {});
 
+    // Same cold reload, but the passphrase goes in the moment the input is ready.
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready();
+    await page.type('#app-lock-passphrase', PASS);
+    await page.click('#app-lock-submit');
+    await page.waitForFunction(booted, { timeout: 90000, polling: 50 });
+    out.lockColdReadyMs = round(await page.evaluate(() => performance.now()));
+    await page.waitForNetworkIdle?.({ idleTime: 500, timeout: 60000 }).catch(() => {});
+
     await cdp.send('Network.setBypassServiceWorker', { bypass: false });
     await page.reload({ waitUntil: 'domcontentloaded' });
     out.lockWarmMs = round(await ready());
@@ -114,14 +128,27 @@ async function oneRun(browser, origin) {
     await page.click('#app-lock-submit');
     await page.waitForFunction(booted, { timeout: 90000, polling: 50 });
     out.unlockMs = Date.now() - t0;
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready();
+    await page.type('#app-lock-passphrase', PASS);
+    await page.click('#app-lock-submit');
+    await page.waitForFunction(booted, { timeout: 90000, polling: 50 });
+    out.lockWarmReadyMs = round(await page.evaluate(() => performance.now()));
     await context.close();
     return out;
 }
 
-const build = mkdtempSync(join(tmpdir(), 'proxion-bench-boot-'));
+const work = mkdtempSync(join(tmpdir(), 'proxion-bench-boot-'));
+const build = join(work, 'site');
 let browser, server;
 try {
-    execFileSync(process.execPath, [join(HERE, 'scripts/build-web.mjs'), HERE, build], { stdio: 'pipe' });
+    let src = HERE;
+    if (BUNDLE) {
+        src = join(work, 'bundle');
+        execFileSync(process.execPath, [join(HERE, 'scripts/bundle-web.mjs'), HERE, src], { stdio: 'pipe' });
+    }
+    execFileSync(process.execPath, [join(HERE, 'scripts/build-web.mjs'), src, build], { stdio: 'pipe' });
     server = createServer((request, response) => {
         const path = resolve(build, '.' + new URL(request.url, 'http://fixture/').pathname.replace(/\/$/, '/index.html'));
         if (!path.startsWith(build + sep) || !existsSync(path) || !statSync(path).isFile()) { response.writeHead(404).end(); return; }
@@ -137,9 +164,9 @@ try {
     for (let i = 0; i < RUNS; i++) runs.push(await oneRun(browser, origin));
     const summary = {};
     for (const key of Object.keys(runs[0])) summary[key] = median(runs.map(r => r[key]));
-    console.log(JSON.stringify({ conditions: { cpuThrottle: CPU, rttMs: RTT, mbit: MBIT, runs: RUNS }, median: summary, runs }, null, 2));
+    console.log(JSON.stringify({ conditions: { cpuThrottle: CPU, rttMs: RTT, mbit: MBIT, runs: RUNS, bundle: BUNDLE }, median: summary, runs }, null, 2));
 } finally {
     await browser?.close();
     if (server) await new Promise(r => server.close(r));
-    rmSync(build, { recursive: true, force: true });
+    rmSync(work, { recursive: true, force: true });
 }

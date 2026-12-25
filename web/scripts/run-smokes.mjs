@@ -20,7 +20,7 @@ export const GROUPS = {
   // i18n, first-run setup and settings, the service worker deploy check, and
   // claiming a gateway that requires sign-in.
   ui: ['smoke_browser.mjs', 'smoke_direct_file_protocol.mjs', 'smoke_direct_file_session.mjs', 'smoke_stream_reload.mjs', 'smoke_room_share.mjs', 'smoke_photo_metadata.mjs', 'smoke_stun.mjs', 'smoke_turn.mjs', 'smoke_webrtc.mjs', 'smoke_journey.mjs', 'smoke_rooms.mjs', 'smoke_members_scope.mjs', 'smoke_voice_channel.mjs', 'smoke_media_context.mjs', 'smoke_reference_controls.mjs', 'smoke_a11y.mjs', 'smoke_mobile.mjs',
-       'smoke_applock.mjs', 'smoke_keyboard.mjs', 'smoke_pseudo.mjs', 'smoke_firstrun.mjs', 'smoke_recovery.mjs', 'smoke_sw_update.mjs', 'smoke_shell_offline.mjs', 'smoke_notification_navigation.mjs', 'smoke_owner_claim.mjs'],
+       'smoke_applock.mjs', 'smoke_keyboard.mjs', 'smoke_pseudo.mjs', 'smoke_firstrun.mjs', 'smoke_recovery.mjs', 'smoke_sw_update.mjs', 'smoke_shell_offline.mjs', 'shell-offline-bundle', 'smoke_notification_navigation.mjs', 'smoke_owner_claim.mjs'],
   // Two gateways talking to each other: friend requests, E2E DMs, reactions,
   // linked devices, calls, two tabs of one account.
   'cross-gateway': ['smoke_federation.mjs', 'smoke_contact_entry.mjs', 'smoke_dm_history.mjs', 'smoke_dm_reaction.mjs',
@@ -56,6 +56,10 @@ export const SMOKE_PROFILES = Object.fromEntries([
   marker: 'SMOKE TIER PASSED: native-' + tier,
   env: { PROXION_NATIVE_TIER: tier, ...Object.fromEntries(focusedFlags.map(flag => ['PROXION_NATIVE_' + flag + '_ONLY', ''])) },
 }]));
+// The offline shell check, run on the production bundle.
+SMOKE_PROFILES['shell-offline-bundle'] = { file: 'smoke_shell_offline.mjs', timeoutMs: 5 * 60000,
+  marker: 'SMOKE PASSED: production bundle boots offline in en and de with production CSP and HTTP cache disabled',
+  env: { PROXION_SHELL_BUNDLE: '1' } };
 
 const TIMEOUT_MS = 10 * 60 * 1000;   // the two-direction pod room smoke alone runs about 6 minutes
 export function classifySmokeResult({ code, out = '', timedOut = false, error = null, signal = null }) {

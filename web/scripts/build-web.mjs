@@ -83,12 +83,12 @@ export function injectWebHead(html, { csp = WEB_CSP, directFiles = true, roomDir
 const DENY = new Set([
     'node_modules', 'scripts', 'visual-baseline', 'vendor-src',
     'package.json', 'package-lock.json', 'eslint.config.mjs', 'vitest.config.js', 'vitest.config.mjs',
-    'README.md', 'solid-authn.provenance.json', 'pq.provenance.json', 'test-vectors',
+    'README.md', 'solid-authn.provenance.json', 'pq.provenance.json', 'test-vectors', 'dist',
 ]);
-function _skip(src) {
+export function skipBuildFile(src) {
     const base = src.replace(/\\/g, '/').split('/').pop();
     if (DENY.has(base)) return true;
-    if (base.endsWith('.test.js')) return true;
+    if (base.endsWith('.test.js') || base.endsWith('.test-helper.js')) return true;
     if (base.startsWith('smoke_')) return true;
     return false;
 }
@@ -104,7 +104,7 @@ async function main() {
     if (existsSync(join(srcDir, 'solid-authn.bundle.js'))) await verifyAuthBundleFiles(srcDir);
     if (existsSync(join(srcDir, 'pq.bundle.js'))) await verifyPqBundleFiles(srcDir);
     await mkdir(outDir, { recursive: true });
-    await cp(srcDir, outDir, { recursive: true, filter: (s) => !_skip(s) });
+    await cp(srcDir, outDir, { recursive: true, filter: (s) => !skipBuildFile(s) });
     if (existsSync(join(srcDir, 'clientid.jsonld'))) {
         const template = JSON.parse(await readFile(join(srcDir, 'clientid.jsonld'), 'utf8'));
         const client = clientDocumentForHost(template, process.env.PROXION_PUBLIC_APP_URL || template.client_uri);
@@ -119,7 +119,7 @@ async function main() {
     const revision = process.env.PROXION_BUILD_REVISION || null;
     if (revision !== null && !/^[a-f0-9]{40}$/.test(revision)) throw Error('Invalid build revision');
     const assets = {};
-    for (const name of ['index.html', 'sw.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'native-room-direct-io.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'pq.bundle.js', 'clientid.jsonld']) {
+    for (const name of ['index.html', 'sw.js', 'boot.js', 'applock-gate.js', 'main.js', 'browser-dm-file-policy.mjs', 'connectivity.js', 'direct-file-stream.js', 'gateway-stream-bridge.js', 'room-direct-file.js', 'room-direct-files.js', 'room-direct-file-io.js', 'room-direct-file-panel.js', 'room-direct-file-runtime.js', 'native-direct-file-policy.js', 'crossmode-direct-file.js', 'crossroom-direct-file.js', 'native-room-direct-io.js', 'legacy-attachment-reshare.js', 'solid-authn.bundle.js', 'pq.bundle.js', 'clientid.jsonld']) {
         if (existsSync(join(outDir, name))) assets[name] = createHash('sha256').update(await readFile(join(outDir, name))).digest('hex');
     }
     const features = {

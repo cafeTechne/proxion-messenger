@@ -47,8 +47,12 @@ deep link) that resolves to that address.
 ### Code map
 - `web/`: vanilla-JS SPA (ES modules; `main.js` is the composition root, with
   feature modules: `connection.js`, `rendering.js`, `view.js`, `voice.js`,
-  `e2e.js`, `pod.js`, …). Served by the gateway (HTTPS when run with
-  `run_gateway.py`; plain loopback HTTP inside the desktop app).
+  `e2e.js`, `pod.js`, …). The page entry is `boot.js`: it opens the App Lock
+  screen with only `applock-gate.js` and its imports, then loads `main.js`.
+  Served by the gateway (HTTPS when run with `run_gateway.py`; plain loopback
+  HTTP inside the desktop app). Releases serve `web/dist`, the same files with
+  the modules bundled by esbuild (`npm run build`, `web/scripts/bundle-web.mjs`);
+  development serves `web/` unbundled.
 - `proxion-messenger-core/src/proxion_messenger_core/`
   - `gateway.py`: `ProxionGateway`, the WS command `switch` + connection state,
     composed from mixins.
@@ -207,7 +211,8 @@ logging. The heavyweight assurance subsystem is opt-in (see
 ## 9. Distribution
 
 Native executables via PyInstaller (`build_sidecar.py` → per-triple
-`proxion-gateway`) + Tauri packaging. Auto-updates are signed with the updater
+`proxion-gateway`, which first bundles the web client into `web/dist`) + Tauri
+packaging (`frontendDist` is `web/dist`). Auto-updates are signed with the updater
 key ([RELEASE.md](RELEASE.md)); installers are not OS-code-signed. No
 Docker dependency at runtime.
 

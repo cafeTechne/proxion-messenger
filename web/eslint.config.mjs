@@ -10,7 +10,7 @@ const lintFiles = pkg.scripts.lint.replace(/^eslint\s+/, "").split(/\s+/).filter
 export default [
   // Vendored build of the Solid auth library; its own eslint-disable comments
   // name typescript-eslint rules this config does not load.
-  { ignores: ["solid-authn.bundle.js", "pq.bundle.js"] },
+  { ignores: ["solid-authn.bundle.js", "pq.bundle.js", "dist/**"] },
   {
     files: lintFiles,
     languageOptions: {

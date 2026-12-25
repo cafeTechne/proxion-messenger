@@ -8,6 +8,7 @@ Usage (from the Proxion repo root):
 Requires:
     pip install pyinstaller
     pip install -e proxion-messenger-core/[gateway]
+    Node.js and `npm ci` in web/ (the web client is bundled into web/dist first)
 
 Output:
     tauri-app/src-tauri/sidecar/proxion-gateway-{triple}[.exe]
@@ -39,6 +40,7 @@ ROOT        = Path(__file__).resolve().parent
 ENTRY       = ROOT / "run_gateway.py"
 PROXION_SRC = ROOT / "proxion-messenger-core" / "src"
 WEB_DIR     = ROOT / "web"
+WEB_DIST    = WEB_DIR / "dist"
 SIDECAR_DIR = ROOT / "tauri-app" / "src-tauri" / "sidecar"
 BUILD_DIR   = ROOT / "build"
 DIST_DIR    = BUILD_DIR / "pyinstaller"
@@ -164,6 +166,15 @@ HIDDEN_IMPORTS = [
 ]
 
 
+def build_web() -> Path:
+    """Bundle the web client into web/dist (web/scripts/bundle-web.mjs)."""
+    node = shutil.which("node")
+    if not node:
+        raise SystemExit("node not found: the web client is bundled with esbuild (npm ci in web/)")
+    subprocess.run([node, str(WEB_DIR / "scripts" / "bundle-web.mjs"), str(WEB_DIR), str(WEB_DIST)], check=True)
+    return WEB_DIST
+
+
 def build() -> None:
     triple = get_triple()
     is_windows = platform.system() == "Windows"
@@ -185,11 +196,9 @@ def build() -> None:
         "--paths", str(PROXION_SRC),
     ]
 
-    # Bundle the web UI so the gateway can serve it standalone / in Tauri dev mode
-    if WEB_DIR.exists():
-        cmd += ["--add-data", f"{WEB_DIR}{sep}web"]
-    else:
-        print(f"[warn] {WEB_DIR} not found — gateway won't serve web UI from bundle")
+    # Bundle the web UI so the gateway can serve it standalone / in Tauri dev
+    # mode: the production build in web/dist, served as web/.
+    cmd += ["--add-data", f"{build_web()}{sep}web"]
 
     # R18.3.4: embed version.txt so gateway_version is available at runtime
     version_file = ROOT / "version.txt"

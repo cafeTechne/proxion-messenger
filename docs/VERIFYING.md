@@ -69,6 +69,9 @@ same toolchain produces a byte-for-byte identical binary. Measure it yourself:
 python scripts/check_reproducible.py
 ```
 
+The bundled web client it serves is reproducible too: `web/bundle-web.test.js`
+builds it twice and compares every file.
+
 It builds the sidecar twice and compares the two binaries. CI runs the same
 check on every change and publishes the result to the run summary.
 

@@ -63,7 +63,9 @@ jobs:
         run: |
           mkdir -p _site
           cp -r landing/. _site/
-          node web/scripts/build-web.mjs web _site/app
+          (cd web && npm ci --no-audit --no-fund)
+          node web/scripts/bundle-web.mjs web "$RUNNER_TEMP/proxion-web-bundle"
+          node web/scripts/build-web.mjs "$RUNNER_TEMP/proxion-web-bundle" _site/app
           node web/scripts/verify-web-build.mjs _site/app --expect-mode=direct --expect-revision="$PROXION_BUILD_REVISION"
       - uses: actions/configure-pages@v5
         if: steps.current.outputs.deploy == 'true'
