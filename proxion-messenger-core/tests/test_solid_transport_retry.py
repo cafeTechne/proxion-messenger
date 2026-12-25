@@ -106,3 +106,63 @@ def test_patches_that_match_or_delete_are_not_replayed(body, ctype):
     with pytest.raises(SolidError):
         client(handle).request('PATCH', URL, body, {'Content-Type': ctype})
     assert len(calls) == 1
+
+
+DATA_ONLY = [
+    b'DELETE DATA {\n  <https://pod.example/i#r> <https://ns.example/p> <https://pod.example/c/> .\n}\n',
+    b'insert data { <https://pod.example/i#r> <https://ns.example/p> <https://pod.example/c/> . }',
+]
+
+
+@pytest.mark.parametrize('body', DATA_ONLY)
+def test_data_only_sparql_update_is_replayed_once(body):
+    seen = []
+    def handle(request):
+        seen.append(request)
+        if len(seen) == 1:
+            raise httpx.RemoteProtocolError('stale connection')
+        return httpx.Response(205)
+    assert client(handle).request('PATCH', URL, body, {'Content-Type': 'application/sparql-update'})[0] == 205
+    assert len(seen) == 2 and seen[0].content == seen[1].content == body
+
+
+@pytest.mark.parametrize('body', [
+    b'DELETE { <#a> <#b> ?o } INSERT { <#a> <#b> <#c> } WHERE { <#a> <#b> ?o }',
+    b'DELETE DATA { <#a> <#b> <#c> } ; INSERT DATA { <#a> <#b> <#d> }',
+    b'INSERT DATA { <#a> <#b> "text with } brace" }',
+    b'DELETE WHERE { <#a> <#b> ?o }',
+])
+def test_sparql_updates_that_match_or_hold_literals_are_not_replayed(body):
+    calls = []
+    def handle(request):
+        calls.append(request)
+        raise httpx.RemoteProtocolError('ambiguous delivery')
+    with pytest.raises(SolidError):
+        client(handle).request('PATCH', URL, body, {'Content-Type': 'application/sparql-update'})
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize('method,replays', [('PUT', True), ('DELETE', True), ('POST', False), ('PATCH', False)])
+def test_caller_declared_idempotent_write_is_replayed_once(method, replays):
+    calls = []
+    def handle(request):
+        calls.append(request)
+        if len(calls) == 1:
+            raise httpx.RemoteProtocolError('stale connection')
+        return httpx.Response(205)
+    c = client(handle)
+    if replays:
+        assert c.request(method, URL, b'{}', {}, idempotent=True)[0] == 205
+        assert len(calls) == 2
+    else:
+        with pytest.raises(SolidError):
+            c.request(method, URL, b'{}', {}, idempotent=True)
+        assert len(calls) == 1
+
+
+def test_owned_session_expires_idle_connections_before_node_servers_do():
+    c = SolidClient(SolidResolver('https://pod.example/alice/'))
+    try:
+        assert c._session._transport._pool._keepalive_expiry < 5.0
+    finally:
+        c.close()

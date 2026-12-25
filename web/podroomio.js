@@ -118,7 +118,23 @@ export function patchFormatFor(acceptPatch) {
 // localized notice in its place (the same marker DMs use, see e2e-secondary.js).
 export const ROOM_UNDECRYPTABLE = '[could not decrypt]';
 
-export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSigner = () => null, fetchPeerSigner, roomCrypto = null }) {
+export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSigner = () => null, fetchPeerSigner, roomCrypto = null, transientRetryMs = [250, 1000] }) {
+    // Writes that are safe to repeat (a whole-document rewrite, an exact
+    // DELETE DATA) are retried after a gateway or pod 502/503/504 or a network
+    // error, a bounded number of times, so one dropped connection does not
+    // leave a room deletion half done.
+    async function _retryTransient(send) {
+        for (let attempt = 0; ; attempt++) {
+            let res = null, error = null;
+            try { res = await send(); } catch (err) { error = err; }
+            const transient = error || (res && [502, 503, 504].includes(res.status));
+            if (!transient || attempt >= transientRetryMs.length) {
+                if (error) throw error;
+                return res;
+            }
+            await new Promise(resolve => setTimeout(resolve, transientRetryMs[attempt]));
+        }
+    }
     // The owner of a room container: the caller's when given, ours for a room in our pod.
     const roomOwner = (containerUrl, owner) => owner || (_root() && String(containerUrl).startsWith(_root()) ? webId() : null);
     async function sealRoomText(containerUrl, owner, messageId, text) {
@@ -277,11 +293,11 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         const indexUrl = (await podReadPublicTypeIndexUrlFor(webId())) || (_root() && `${_root()}settings/publicTypeIndex.ttl`);
         if (!indexUrl) return true;   // no pod index to update
         try {
-            const res = await fetch(indexUrl, {
+            const res = await _retryTransient(() => fetch(indexUrl, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/sparql-update' },
                 body: buildDeregisterPatch({ indexUrl, containerUrl }),
-            });
+            }));
             return !!(res && (res.ok || res.status === 404));
         } catch (err) {
             console.warn('[pod] podDeregisterChat failed:', err);
@@ -803,17 +819,18 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         const root = _root();
         if (!root || !_loggedIn() || !SAFE_ID_RE.test(roomId)) return false;
         try {
-            const res = await fetch(`${root}proxion/rooms/${roomId}/members.jsonld`, {
+            const body = JSON.stringify({
+                '@context': { px: 'https://proxion.dev/vocab/v1#' },
+                '@type': 'px:MemberList',
+                'px:roomId': roomId,
+                'px:members': members,
+                'px:updatedAt': new Date().toISOString(),
+            });
+            const res = await _retryTransient(() => fetch(`${root}proxion/rooms/${roomId}/members.jsonld`, {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    '@context': { px: 'https://proxion.dev/vocab/v1#' },
-                    '@type': 'px:MemberList',
-                    'px:roomId': roomId,
-                    'px:members': members,
-                    'px:updatedAt': new Date().toISOString(),
-                }),
-            });
+                body,
+            }));
             return !!(res && res.ok);
         } catch (err) {
             console.warn('[pod] podWriteRoomMembers failed:', err);

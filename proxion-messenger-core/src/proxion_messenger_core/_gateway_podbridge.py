@@ -133,13 +133,15 @@ class PodBridgeMixin:
                 "auth": auth, "reason": reason}
 
     async def _pb_request_own(self, method: str, url: str, body: Optional[bytes] = None,
-                              headers: Optional[dict] = None, max_bytes: int = _pbp.MAX_SMALL_RESPONSE):
+                              headers: Optional[dict] = None, max_bytes: int = _pbp.MAX_SMALL_RESPONSE,
+                              idempotent: bool = False):
         client = self._pod_client()
         if client is None:
             raise RuntimeError("no pod")
+        kwargs = {"max_bytes": max_bytes, **({"idempotent": True} if idempotent else {})}
         loop = asyncio.get_event_loop()
         return await asyncio.wait_for(loop.run_in_executor(
-            None, lambda: client.request(method, url, body, headers or {}, max_bytes=max_bytes)),
+            None, lambda: client.request(method, url, body, headers or {}, **kwargs)),
             timeout=self._POD_REQUEST_TIMEOUT + 5)
 
     async def _pb_request_room(self, method: str, url: str, body: Optional[bytes] = None,
@@ -394,7 +396,12 @@ class PodBridgeMixin:
                 return
         try:
             if decision.own:
-                code, rh, rbody = await self._pb_request_own(method, url, body or None, headers, decision.max_bytes)
+                # A room's member list is display data the owner rewrites whole
+                # from the versioned descriptor after every change, so replaying
+                # a PUT whose reply was lost cannot undo a newer membership.
+                code, rh, rbody = await self._pb_request_own(
+                    method, url, body or None, headers, decision.max_bytes,
+                    idempotent=decision.kind == "room_members" and method == "PUT")
             elif decision.auth:
                 code, rh, rbody = await self._pb_request_room(method, url, body or None, headers, decision.max_bytes)
             else:
@@ -404,7 +411,8 @@ class PodBridgeMixin:
                     timeout=self._POD_REQUEST_TIMEOUT, max_bytes=decision.max_bytes)
         except Exception as exc:
             msg = str(exc)
-            logger.warning("Pod bridge request failed: %s", type(exc.__cause__ or exc).__name__)
+            logger.warning("Pod bridge request failed: %s (%s %s)", type(exc.__cause__ or exc).__name__,
+                           method, decision.kind)
             await self._pod_fetch_reply(websocket, req_id, 502,
                                         error="too_large" if "too large" in msg or "exceeds" in msg else "upstream")
             return

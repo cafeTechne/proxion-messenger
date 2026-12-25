@@ -179,9 +179,11 @@ describe('room restoration session boundaries', () => {
 });
 
 describe('desktop room deletion', () => {
-    async function ownedRoom() {
+    async function ownedRoom(fault = () => null) {
         let descriptor = null;
         const routes = (method, url, msg) => {
+            const injected = fault(method, url);
+            if (injected) return injected;
             if (url === ROOT + 'rooms/' && method === 'GET') return { status: 200, body: JSON.stringify({
                 '@id': url, 'http://www.w3.org/ns/ldp#contains': descriptor
                     ? [{ '@id': ROOT + `rooms/${descriptor.room_id}/` }] : [],
@@ -215,6 +217,38 @@ describe('desktop room deletion', () => {
         expect(descriptor()).toMatchObject({ closed: true, deletion_complete: true });
         expect(fetches(h, 'DELETE').filter(m => m.url.endsWith('/room.json'))).toEqual([]);
     });
+
+    it('completes deletion when the bridge drops one member-list write and one index write', async () => {
+        const failing = new Set();
+        const { h, id, descriptor } = await ownedRoom((method, url) => {
+            const key = method + ' ' + url.split('/').pop();
+            if (!failing.delete(key)) return null;
+            return { status: 502, error: 'upstream' };
+        });
+        failing.add('PUT members.jsonld').add('PATCH publicTypeIndex.ttl');
+        h.cr.route({ cmd: 'delete_room', room_id: id });
+        expect(await until(() => h.events.some(e => e.type === 'room_deleted'), 5000)).toBe(true);
+        expect(failing.size).toBe(0);
+        expect(h.events.some(e => e.type === 'error' && e.cmd === 'delete_room')).toBe(false);
+        expect(h.cr.isPodRoom(id)).toBe(false);
+        expect(descriptor()).toMatchObject({ closed: true, deletion_complete: true });
+    });
+
+    it('reports a retryable error when the bridge keeps failing a deletion write', async () => {
+        let down = false;
+        const { h, id, descriptor } = await ownedRoom((method, url) =>
+            down && method === 'PATCH' && url.endsWith('/publicTypeIndex.ttl') ? { status: 503, error: 'not_ready' } : null);
+        down = true;
+        h.cr.route({ cmd: 'delete_room', room_id: id });
+        expect(await until(() => h.events.some(e => e.type === 'error' && e.cmd === 'delete_room'), 5000)).toBe(true);
+        expect(fetches(h, 'PATCH').filter(m => m.url.endsWith('/publicTypeIndex.ttl') && m.body.startsWith('DELETE DATA'))).toHaveLength(3);
+        expect(h.cr.isPodRoom(id)).toBe(true);
+        expect(descriptor()).toMatchObject({ closed: true, deletion_complete: false });
+        down = false;
+        h.cr.route({ cmd: 'delete_room', room_id: id });
+        expect(await until(() => h.events.some(e => e.type === 'room_deleted'), 5000)).toBe(true);
+        expect(descriptor()).toMatchObject({ closed: true, deletion_complete: true });
+    }, 15000);
 
     it('finishes a pending deletion from the descriptor after reload', async () => {
         const { h, id, routes, descriptor } = await ownedRoom();

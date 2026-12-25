@@ -24,7 +24,7 @@ class FakePod:
         self.calls = []
         self.routes = {}
 
-    def request(self, method, url, body=None, headers=None, max_bytes=0):
+    def request(self, method, url, body=None, headers=None, max_bytes=0, **_kw):
         self.calls.append((method, url, body, dict(headers or {})))
         r = self.routes.get((method, url))
         if callable(r):

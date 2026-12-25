@@ -89,7 +89,10 @@ class SolidClient:
         if self._owns_session:
             if not _HTTPX_AVAILABLE:
                 raise ImportError("httpx is required for SolidClient")
-            self._session = httpx.Client()
+            # Node servers (CSS, JSS) close idle keep-alive sockets after 5 s,
+            # httpx's default expiry. Equal timers race: a request sent as the
+            # server closes fails before any reply. Expire ours first.
+            self._session = httpx.Client(limits=httpx.Limits(keepalive_expiry=4.0))
 
     def __enter__(self):
         return self
@@ -425,6 +428,7 @@ class SolidClient:
         headers: Optional[dict] = None,
         *,
         max_bytes: int = 524_288,
+        idempotent: bool = False,
     ) -> tuple[int, dict, bytes]:
         """One authenticated request to an absolute pod URL, returned as data.
 
@@ -433,8 +437,10 @@ class SolidClient:
         RESPONSE_HEADERS. Redirects are not followed. The body is streamed and
         capped at *max_bytes* (SolidError past it). Retries once on 401 after
         refreshing auth, and once on a transport failure for reads, conditional
-        PUTs and insert-only N3 patches. Each attempt regenerates authentication
-        headers. Credentials come from
+        PUTs, insert-only N3 patches and data-only SPARQL updates. A caller sets
+        *idempotent* for a write whose replay cannot undo another writer's change
+        (a document it always rewrites whole from a versioned source). Each attempt
+        regenerates authentication headers. Credentials come from
         _dynamic_headers, so a DPoP client withholds them off the pod's origin.
         """
         method = (method or "").upper()
@@ -460,7 +466,17 @@ class SolidClient:
             text = bytes(body).decode("utf-8", "replace")
             insert_only_patch = (ctype == "text/n3" and "solid:inserts" in text
                                  and "solid:deletes" not in text and "solid:where" not in text)
-        replayable = method in ("GET", "HEAD") or bool(conditional_put) or insert_only_patch
+        # A SPARQL INSERT DATA or DELETE DATA names exact triples and has no
+        # WHERE: applying it twice leaves the same set. Literals are excluded so
+        # the check never has to parse quoted text.
+        data_only_sparql = False
+        if method == "PATCH" and isinstance(body, (bytes, bytearray)) and len(body) <= 1_048_576:
+            ctype = str(conditions.get("content-type", "")).split(";")[0].strip().lower()
+            data_only_sparql = ctype == "application/sparql-update" and bool(re.fullmatch(
+                r"\s*(?:INSERT|DELETE)\s+DATA\s*\{[^{}\"']*\}\s*", bytes(body).decode("utf-8", "replace"),
+                re.IGNORECASE))
+        replayable = (method in ("GET", "HEAD") or bool(conditional_put) or insert_only_patch
+                      or data_only_sparql or (idempotent and method in ("PUT", "DELETE")))
         auth_retried = transport_retried = False
         try:
             for _attempt in range(3):

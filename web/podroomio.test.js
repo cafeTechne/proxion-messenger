@@ -199,3 +199,42 @@ describe('versioned owner descriptors', () => {
         }
     });
 });
+
+describe('transient failures on idempotent room writes', () => {
+    function flaky(statuses) {
+        const seen = [];
+        const fetch = vi.fn(async (url, opts = {}) => {
+            if (opts.method !== 'PUT' && opts.method !== 'PATCH') return response(404, null);
+            seen.push(opts.method + ' ' + url);
+            const next = statuses.shift();
+            if (next instanceof Error) throw next;
+            return response(next ?? 205, null);
+        });
+        const io = createPodRoomIo({ fetch, isLoggedIn: () => true, storageRoot: () => ROOT, webId: () => ME, transientRetryMs: [1, 1] });
+        return { io, seen };
+    }
+
+    it.each([[502], [503], [504], [new TypeError('pod bridge connection lost')]])('retries the member list after %s', async (first) => {
+        const h = flaky([first]);
+        expect(await h.io.podWriteRoomMembers('empty-room', [{ webid: ME, role: 'admin' }])).toBe(true);
+        expect(h.seen).toEqual([`PUT ${CONTAINER}members.jsonld`, `PUT ${CONTAINER}members.jsonld`]);
+    });
+
+    it('retries the type index deregistration after a gateway 502', async () => {
+        const h = flaky([502]);
+        expect(await h.io.podDeregisterChat(CONTAINER)).toBe(true);
+        expect(h.seen).toEqual([`PATCH ${INDEX}`, `PATCH ${INDEX}`]);
+    });
+
+    it('gives up after a bounded number of attempts', async () => {
+        const h = flaky([502, 503, 504, 205]);
+        expect(await h.io.podDeregisterChat(CONTAINER)).toBe(false);
+        expect(h.seen).toHaveLength(3);
+    });
+
+    it.each([400, 403, 409, 412, 500])('does not retry a %s', async (status) => {
+        const h = flaky([status]);
+        expect(await h.io.podWriteRoomMembers('empty-room', [])).toBe(false);
+        expect(h.seen).toHaveLength(1);
+    });
+});
