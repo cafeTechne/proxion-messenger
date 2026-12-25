@@ -6,3 +6,5 @@ web/*.html text eol=lf
 web/scripts/*.mjs text eol=lf
 web/vendor-src/*.js text eol=lf
 web/locales/*.json text eol=lf
+web/*.wasm binary
+web/*.sha256 text eol=lf

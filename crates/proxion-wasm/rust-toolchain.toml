@@ -1,0 +1,7 @@
+# web/argon2.wasm is rebuilt in CI and must match byte for byte, so the
+# compiler is pinned exactly.
+[toolchain]
+channel = "1.100.1"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"
+components = ["clippy"]

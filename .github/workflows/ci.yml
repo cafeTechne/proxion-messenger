@@ -435,6 +435,40 @@ jobs:
           PROXION_RUST_COMPAT="$GITHUB_WORKSPACE/crates/proxion-core/target/release/examples/compat" \
             pytest -q tests/test_rust_core_compat.py
 
+  argon2-wasm:
+    # crates/proxion-wasm: App Lock's Argon2id for the web client. Rebuilds
+    # web/argon2.wasm with the pinned toolchain and fails unless it matches the
+    # committed binary byte for byte.
+    name: Argon2 wasm (reproducible build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: crates/proxion-wasm
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87  # stable (2026-09-03)
+        with:
+          toolchain: "1.100.1"
+          targets: wasm32-unknown-unknown
+          components: clippy
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: cargo test
+        run: cargo test --locked --release
+
+      - name: cargo clippy
+        run: |
+          cargo clippy --locked --release --all-targets -- -D warnings
+          cargo clippy --locked --release --lib --target wasm32-unknown-unknown -- -D warnings
+
+      - name: Rebuild argon2.wasm and compare
+        run: node ../../web/scripts/build-argon2-wasm.mjs --check
+
   desktop-linux:
     # The desktop app's Linux-only code (proxion:// registration, the tray
     # check behind the close button) is not compiled by any other job, and a

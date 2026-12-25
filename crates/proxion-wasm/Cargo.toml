@@ -1,0 +1,29 @@
+[package]
+name = "proxion-wasm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+license = "AGPL-3.0-or-later"
+description = "Argon2id for the web client's App Lock, built for wasm32 with a raw C ABI"
+publish = false
+
+[lib]
+name = "proxion_wasm"
+path = "src/lib.rs"
+# cdylib is the wasm module; rlib lets the native tests call the same code.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# RustCrypto Argon2 without the PHC string, getrandom or alloc features: only
+# the raw KDF over caller-provided memory blocks.
+argon2 = { version = "=0.6.0", default-features = false, features = ["zeroize"] }
+zeroize = { version = "=1.9.2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+incremental = false
