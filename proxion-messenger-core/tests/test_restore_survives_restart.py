@@ -116,6 +116,17 @@ class _GatewayProcess:
                 return line.split("Address :", 1)[1].strip()
         return None
 
+    def wait_for(self, marker: str, timeout: float = 30) -> None:
+        """Wait for a log line, e.g. the spool drain that rewrites the vault after start."""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if any(marker in line for line in list(self.log)):
+                return
+            if self.proc.poll() is not None:
+                break
+            time.sleep(0.1)
+        raise AssertionError(f"no {marker!r} line:\n" + "".join(self.log))
+
     def post_restore(self, kit: bytes, headers: dict) -> tuple[int, bytes]:
         h = {"Content-Type": "application/json", "Origin": f"https://127.0.0.1:{self.http_port}"}
         h.update(headers)
@@ -261,14 +272,21 @@ def _restore_and_restart_vaulted(gateways, tmp_path, kit: bytes, headers: dict, 
     old_did = pub_key_to_did(b_agent.identity_pub_bytes)
     new_did = pub_key_to_did(expected.identity_pub_bytes)
 
+    # Once listening, an unlocked gateway drains its spool and rotates the
+    # spool key, which rewrites the vault. stop() on Windows is TerminateProcess,
+    # so let that write finish first (a kill mid-write is swept at next start).
+    # A temporary left by a write that a hard stop cut short is swept at start.
+    (data_b / ".gateway-vault.json.0123456789abcdef.tmp").write_bytes(b"half")
     b = gateways(data_b, tls, _unlock_line())
     assert b.address().startswith(old_did)
+    b.wait_for("PROXION_SPOOL_DRAINED")
     status, body = b.post_restore(kit, headers)
     assert status == 200, body
     b.stop()
 
     b2 = gateways(data_b, tls, _unlock_line())
     assert b2.address().startswith(new_did), b2.address()
+    b2.wait_for("PROXION_SPOOL_DRAINED")
     b2.stop()
 
     for name, label, key in (("identity.key", "identity", expected.identity_key),

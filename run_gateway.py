@@ -210,6 +210,12 @@ async def main(argv=()):
     from proxion_messenger_core import fsperm
     fsperm.harden_process()
     fsperm.tighten_tree(data_dir)
+    # A hard stop (Windows TerminateProcess, power loss) between writing a
+    # temporary file and renaming it leaves the temporary behind; the target
+    # is intact, so drop the leftovers before anything writes.
+    from proxion_messenger_core.gateway_vault import remove_stale_temps
+    for _dir in (data_dir, data_dir / "spool"):
+        remove_stale_temps(_dir)
 
     from proxion_messenger_core.vault_unlock import vault_mode
     from proxion_messenger_core import vault_migrate

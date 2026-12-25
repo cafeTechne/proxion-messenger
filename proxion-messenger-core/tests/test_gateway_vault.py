@@ -427,3 +427,81 @@ def test_zeroize():
 def test_slotspec_repr_hides_secrets():
     assert "\\x01" not in repr(gv.device2_slot(_kek(1)))
     assert "hunter2" not in repr(gv.passphrase_slot("hunter2"))
+
+
+# ── atomic write on Windows-like sharing violations ────────────────────────
+
+
+def _flaky(monkeypatch, name, failures):
+    real = getattr(os, name)
+    calls = {"n": 0}
+
+    def op(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] <= failures:
+            raise PermissionError(13, "sharing violation")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(gv.os, name, op)
+    return calls
+
+
+def _temps(directory):
+    return [p.name for p in directory.iterdir() if p.suffix == ".tmp"]
+
+
+def test_atomic_write_retries_a_replace_refused_once(vpath, monkeypatch):
+    vpath.write_bytes(b"old")
+    monkeypatch.setattr(gv, "_SHARING_RETRY", True)
+    monkeypatch.setattr(gv.time, "sleep", lambda _s: None)
+    calls = _flaky(monkeypatch, "replace", 1)
+    gv._atomic_write(vpath, b"new")
+    assert calls["n"] == 2
+    assert vpath.read_bytes() == b"new"
+    assert _temps(vpath.parent) == []
+
+
+def test_atomic_write_refused_replace_keeps_old_file_and_no_temp(vpath, monkeypatch):
+    vpath.write_bytes(b"old")
+    monkeypatch.setattr(gv, "_SHARING_RETRY", True)
+    monkeypatch.setattr(gv.time, "sleep", lambda _s: None)
+    _flaky(monkeypatch, "replace", 10**6)
+    with pytest.raises(PermissionError):
+        gv._atomic_write(vpath, b"new")
+    assert vpath.read_bytes() == b"old"
+    assert _temps(vpath.parent) == []
+
+
+def test_atomic_write_cleans_temp_when_unlink_is_refused_once(vpath, monkeypatch):
+    vpath.write_bytes(b"old")
+    monkeypatch.setattr(gv, "_SHARING_RETRY", True)
+    monkeypatch.setattr(gv.time, "sleep", lambda _s: None)
+    _flaky(monkeypatch, "replace", 10**6)
+    unlinks = _flaky(monkeypatch, "unlink", 1)
+    with pytest.raises(PermissionError):
+        gv._atomic_write(vpath, b"new")
+    assert unlinks["n"] == 2
+    assert vpath.read_bytes() == b"old"
+    assert _temps(vpath.parent) == []
+
+
+def test_atomic_write_posix_does_not_retry(vpath, monkeypatch):
+    vpath.write_bytes(b"old")
+    monkeypatch.setattr(gv, "_SHARING_RETRY", False)
+    calls = _flaky(monkeypatch, "replace", 1)
+    with pytest.raises(PermissionError):
+        gv._atomic_write(vpath, b"new")
+    assert calls["n"] == 1
+    assert vpath.read_bytes() == b"old"
+    assert _temps(vpath.parent) == []
+
+
+def test_remove_stale_temps_only_takes_atomic_write_leftovers(tmp_path):
+    left = tmp_path / f".{gv.VAULT_FILE}.0123456789abcdef.tmp"
+    left.write_bytes(b"half")
+    keep = [tmp_path / gv.VAULT_FILE, tmp_path / "notes.tmp", tmp_path / ".x.short.tmp"]
+    for p in keep:
+        p.write_bytes(b"keep")
+    assert gv.remove_stale_temps(tmp_path) == [left.name]
+    assert not left.exists() and all(p.exists() for p in keep)
+    assert gv.remove_stale_temps(tmp_path / "missing") == []

@@ -203,8 +203,64 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
+# On Windows another handle on the target or the new file (a reader without
+# FILE_SHARE_DELETE, an antivirus or indexer scan) makes a rename or delete
+# fail with a sharing violation for a moment. Retry briefly before giving up.
+_WIN_RETRY_DELAYS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5)
+_SHARING_RETRY = os.name == "nt"
+_TMP_RE = re.compile(r"\A\..+\.[0-9a-f]{16}\.tmp\Z")
+
+
+def _retry_sharing(op, *args) -> None:
+    for delay in (*_WIN_RETRY_DELAYS, None) if _SHARING_RETRY else (None,):
+        try:
+            op(*args)
+            return
+        except PermissionError:
+            if delay is None:
+                raise
+            time.sleep(delay)
+
+
+def _discard(tmp: Path) -> None:
+    try:
+        _retry_sharing(os.unlink, tmp)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        pass  # swept by remove_stale_temps at the next start
+
+
+def remove_stale_temps(directory: str | os.PathLike) -> list[str]:
+    """Delete temporary files left by an :func:`_atomic_write` that never finished.
+
+    A process killed between writing the temporary file and the rename (a hard
+    stop, a power loss) leaves ``.<name>.<16 hex>.tmp`` behind. The target file
+    is untouched in that case, so the leftover is never needed. Call it at
+    start, before this process writes anything. Returns the names removed.
+    """
+    removed = []
+    try:
+        entries = list(os.scandir(directory))
+    except OSError:
+        return removed
+    for entry in entries:
+        if _TMP_RE.match(entry.name) and entry.is_file(follow_symlinks=False):
+            try:
+                _retry_sharing(os.unlink, entry.path)
+                removed.append(entry.name)
+            except OSError:
+                pass
+    return removed
+
+
 def _atomic_write(path: Path, data: bytes) -> None:
-    """Write ``data`` to ``path`` atomically, owner-only, fully flushed."""
+    """Write ``data`` to ``path`` atomically, owner-only, fully flushed.
+
+    The target is only ever changed by one ``os.replace``: if anything fails
+    before or during it, the old file stays whole and the temporary file is
+    removed.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.{secrets.token_hex(8)}.tmp")
@@ -221,12 +277,9 @@ def _atomic_write(path: Path, data: bytes) -> None:
             os.close(fd)
         if os.name != "nt":
             os.chmod(tmp, 0o600)
-        os.replace(tmp, path)
+        _retry_sharing(os.replace, tmp, path)
     except BaseException:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
+        _discard(tmp)
         raise
     _fsync_dir(path.parent)
 
@@ -887,5 +940,5 @@ __all__ = [
     "new_dek", "new_vault_id", "create_vault", "open_vault", "open_vault_slot", "read_vault", "parse_vault",
     "add_slot", "remove_slot", "consume_transfer_slot", "rekey", "seal_bytes", "open_bytes",
     "seal_file", "open_file", "zeroize", "SpoolBinding", "spool_binding_ok",
-    "verified_spool_public_key", "set_spool_public_key",
+    "verified_spool_public_key", "set_spool_public_key", "remove_stale_temps",
 ]
