@@ -3793,6 +3793,12 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 .gateway-change-bar__row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: baseline; }
 .gateway-change-bar__label { min-width: 6em; }
 .gateway-change-bar__url { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.pq-key-bar__title { margin: 0; font-weight: var(--weight-semibold); display: flex; align-items: center; gap: var(--space-2); }
+.pq-key-bar__icon { display: inline-flex; flex-shrink: 0; }
+.pq-key-bar__row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: baseline; }
+.pq-key-bar__warning { margin: 0; }
+.pq-key-bar__fingerprint { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.pq-key-bar__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .gateway-change-bar__actions { display: flex; gap: var(--space-2); }
 #fingerprint-verify-btn.is-verified { background: var(--color-success-tint); color: var(--color-success-soft); opacity: 1; }
 

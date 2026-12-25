@@ -194,6 +194,7 @@ import { podEnsureFriendInbox, podDropFriend, podReadFriendDrops, podDeleteFrien
 import { createCallFileEvents } from './events-calls-files.js';
 import { createRoomEvents } from './events-rooms.js';
 import { createContactEvents } from './events-contacts.js';
+import { createPqKeyNotice } from './pq-key-notice.js';
 import { createAccountEvents } from './events-account.js';
 import { createMessageEvents } from './events-messages.js';
 import { setupDelegatedHandlers } from './setup-delegation.js';
@@ -350,6 +351,11 @@ import { appStorage } from './sealed-local.js';
                 if (key && name && st.phase !== 'ready') name.textContent = t(key);
                 if (st.error) showToast(t(key), 'error');
                 if (st.fdeOff && !_gatewayFdeNoted) { _gatewayFdeNoted = true; showToast(t('gateway.fdeOff')); }
+                // Same warning the web sign-in shows: the delivery key was swapped while locked.
+                if (Number.isInteger(st.spoolTampered) && !_spoolTamperedShown) {
+                    _spoolTamperedShown = true;
+                    showToast(t('security.spoolTampered', { count: st.spoolTampered }), 'warning');
+                }
             },
         });
         if (_gatewayUnlock.available()) {
@@ -545,6 +551,8 @@ import { appStorage } from './sealed-local.js';
 
         let socket = null;
         let activeView = null;
+        // The locked-delivery key warning shows once per page, whichever of the sign-in event or the desktop app reports it first.
+        let _spoolTamperedShown = false;
         let _resetAccountTransfers = () => {}, _resetProfile = () => {}, _resetEditing = () => {}, _resetTyping = () => {}, _resetReactions = () => {}, _closeReactionPicker = () => {}, _resetImageTools = () => {}, _closeImageTools = () => {}, _resetGatewayReviews = () => {}, _resetConnectivityStatus = () => {}, _resetPairing = () => {}, _resetMessageRequests = () => {}, _resetAddress = () => {}, _resetProfileSavers = () => {}, _resetNotifications = () => {}, _resetOwnerClaim = () => {}, _resetBlocks = () => {}, _resetSendStatus = () => {}, _resetRoomVoice = () => {};
         function _resetTransientOperations() {
             _resetContactEntry(true);
@@ -559,6 +567,7 @@ import { appStorage } from './sealed-local.js';
             _resetReactions();
             _resetImageTools();
             _resetGatewayReviews();
+            pqKeyNotice.reset();
             _resetConnectivityStatus();
             _resetPairing();
             _resetMessageRequests();
@@ -1369,6 +1378,15 @@ import { appStorage } from './sealed-local.js';
                 ? (activeView.peerWebid || activeView.peerDid || null) : null,
         });
         _resetGatewayReviews = () => gatewayChanges.reset();
+        // A contact's post-quantum signing key changed: sealing to them is paused
+        // until the user accepts it (after comparing the safety number).
+        const pqKeyNotice = createPqKeyNotice({
+            getSocket: () => socket, getScope: () => _referenceScope(), showConfirm, showToast,
+            getActivePeer: () => (activeView && (activeView.type === "dm" || activeView.type === "local_dm"))
+                ? (activeView.peerWebid || activeView.peerDid || null) : null,
+            resolveName: (did) => resolvePeerName(did),
+            compareSafetyNumber: (did) => _openVerifyModal(did),
+        });
         // Solid conversations: cross-app shared chats (SolidOS / POD-CHAT). A
         // distinct plaintext mode, separate from E2E DMs and gateway rooms.
         const solidChat = createSolidChat({ showToast });
@@ -3964,6 +3982,7 @@ import { appStorage } from './sealed-local.js';
                 get dmHistoryDeleteThread() { return dmHistoryDeleteThread; },
                 get dmThreadIdForPeer() { return dmThreadIdForPeer; },
                 get gatewayChanges() { return gatewayChanges; },
+                get pqKeyNotice() { return pqKeyNotice; },
                 get gatewayUrl() { return gatewayUrl; },
                 get hasSentRequest() { return hasSentRequest; },
                 get localDmPeers() { return localDmPeers; },
@@ -4007,6 +4026,8 @@ import { appStorage } from './sealed-local.js';
 
         function _accountEvents(event) {
             _accountEvents.handle ??= createAccountEvents({
+                get _spoolTamperedShown() { return _spoolTamperedShown; },
+                set _spoolTamperedShown(v) { _spoolTamperedShown = v; },
                 get _dmOutbox() { return _dmOutbox; },
                 get _gatewayReceives() { return _gatewayReceives; },
                 get _nativeEdits() { return _nativeEdits; },
@@ -5615,6 +5636,8 @@ import { appStorage } from './sealed-local.js';
             if (hdr) hdr.title = hdr.textContent || "";
             _updateHeaderSubtitle();
             gatewayChanges.renderBar((activeView?.type === "dm" || activeView?.type === "local_dm")
+                ? (activeView.peerWebid || activeView.peerDid || null) : null);
+            pqKeyNotice.renderBar((activeView?.type === "dm" || activeView?.type === "local_dm")
                 ? (activeView.peerWebid || activeView.peerDid || null) : null);
             _closeRoomOptionsMenu();
             _syncDisappearOption();

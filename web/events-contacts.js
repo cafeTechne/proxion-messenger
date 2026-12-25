@@ -6,7 +6,7 @@ export function createContactEvents(main) {
             _clearUnread, _mergeContactsIntoDms, _showNatWarning, _showThreadClosed, blocks, cachePeerPub,
             catchUpUnread, contactEntry, dmFallbackName, dmHistoryDeleteThread, dmThreadIdForPeer,
             gatewayChanges, gatewayUrl, hasSentRequest, localDmPeers, markAcceptancePending, markSentDelivered,
-            openContactThread, openLocalDmThread, peerDidToCertId, podDeleteContact, podDeleteInvite,
+            openContactThread, openLocalDmThread, peerDidToCertId, podDeleteContact, pqKeyNotice, podDeleteInvite,
             podSetContainerAcl, podWriteContact, podWriteInvite, refreshFriendRequestsBadge, removeSentRequest,
             renderContacts, renderDmSidebar, renderPendingInvite, renderSentRequest, resolvePeerName,
             setSentRequests, showToast, solidSession, t, tn, unreadCounts, updateMyAddressBar, updatePageTitle,
@@ -22,6 +22,12 @@ export function createContactEvents(main) {
             case "peer_gateway_change_approved":
             case "peer_gateway_change_rejected":
                 gatewayChanges.handleResult(event);
+                break;
+            case "peer_pq_key_changed":
+                pqKeyNotice.handleChanged(event);
+                break;
+            case "peer_pq_key_accepted":
+                pqKeyNotice.handleAccepted(event);
                 break;
             case "did_resolved": {
                 const peerDid = event.did;
