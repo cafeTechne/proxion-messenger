@@ -8,7 +8,8 @@ has two phases: the launcher prints PROXION_GATEWAY_LOCKED, opens nothing but
 the vault file and waits for the secret on stdin, a terminal prompt or
 ``--unlock-fd N``. See proxion_messenger_core/vault_unlock.py for the protocol.
 A data dir left by an unvaulted gateway is converted by the init command
-(proxion_messenger_core/vault_migrate.py).
+(proxion_messenger_core/vault_migrate.py). Moving a data dir to a new machine
+(export, import, the pending gate) is proxion_messenger_core/vault_transfer.py.
 """
 import asyncio
 import os
@@ -49,6 +50,9 @@ def _data_dir() -> Path:
 # Exit status when a port cannot be bound (the desktop app reports it).
 EXIT_BIND_FAILED = 3
 EXIT_BAD_CONFIG = 2
+# An export was accepted, the gateway stopped, and writing the bundle failed:
+# the data dir is unchanged and the next start runs normally.
+EXIT_EXPORT_FAILED = 4
 
 
 def _parse_unlock_fd(argv) -> int | None:
@@ -113,11 +117,15 @@ async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str)
             # The init command below converts the folder (vault_migrate).
             _migration_notice(leftovers)
 
+    from proxion_messenger_core.vault_transfer import has_pending
     gate = LockedGate(data_dir)
     # A locked gateway still receives: deliveries are sealed to the vault's
-    # spool key and drained after unlock (docs/AT_REST_SPOOL.md).
+    # spool key and drained after unlock (docs/AT_REST_SPOOL.md). Not an
+    # imported data dir that waits for its transfer to finish: it stays off
+    # the network until then.
     spool = LockedDeliverySpool(data_dir, **_locked_listen_config(data_dir))
-    await spool.start()
+    if not has_pending(data_dir):
+        await spool.start()
     gate.announce()
     _logging.getLogger("proxion.gateway").info("gateway locked; waiting for the vault secret")
 
@@ -241,6 +249,22 @@ async def main(argv=()):
     for _dir in (data_dir, data_dir / "spool", data_dir / "tls"):
         remove_stale_temps(_dir)
 
+    # A data dir import that a crash interrupted: finish a committed one,
+    # drop an uncommitted one (the data dir is fresh again).
+    from proxion_messenger_core import vault_transfer
+    try:
+        vault_transfer.recover_import(data_dir)
+    except (vault_transfer.ImportIncompleteError, OSError) as exc:
+        print(f"Proxion gateway could not start: finishing the data folder import failed ({exc})."
+              " It is retried on the next start.", file=sys.stderr, flush=True)
+        print("PROXION_GATEWAY_ERROR import_incomplete", flush=True)
+        return EXIT_BAD_CONFIG
+    if vault_transfer.is_moved_out(data_dir):
+        print("Proxion gateway could not start: this data folder was moved to another machine."
+              " It is not used here any more.", file=sys.stderr, flush=True)
+        print("PROXION_GATEWAY_ERROR moved_out", flush=True)
+        return EXIT_BAD_CONFIG
+
     from proxion_messenger_core.vault_unlock import vault_mode
     from proxion_messenger_core import vault_migrate
     dek = None
@@ -276,6 +300,15 @@ async def main(argv=()):
                   f" ({exc}). It is retried on the next start.", file=sys.stderr, flush=True)
             print("PROXION_GATEWAY_ERROR rekey_incomplete", flush=True)
             return EXIT_BAD_CONFIG
+        # An imported data dir stays offline until the app confirms the
+        # security key credential is deleted (vault_transfer).
+        if vault_transfer.has_pending(data_dir):
+            gated = await _transfer_gate(data_dir, channel)
+            if gated is not None:
+                from proxion_messenger_core.gateway_vault import zeroize
+                zeroize(dek)
+                await spool.stop()
+                return gated
     elif data_dir.exists():
         # A conversion that crashed before its commit: the plaintext layout is
         # still the live one, the stage is dropped.
@@ -292,6 +325,37 @@ async def main(argv=()):
         if dek is not None:
             from proxion_messenger_core.gateway_vault import zeroize
             zeroize(dek)
+
+
+async def _transfer_gate(data_dir: Path, channel):
+    """Wait for ``transfer-confirm-deleted <bundle_id>``. None once it came, else an exit status.
+
+    There is no other way past: an imported data dir whose security key
+    credential cannot be deleted never goes online (wipe it to start fresh).
+    """
+    from proxion_messenger_core import vault_transfer as vt
+    import logging as _logging
+    log = _logging.getLogger("proxion.gateway")
+    pending = vt.read_pending(data_dir)
+    if pending is None:
+        return None
+    print(f"{vt.PENDING_LINE} {pending['bundle_id'] or '-'}", flush=True)
+    log.info("imported data folder waits for the transfer credential to be deleted")
+    if channel is None:
+        print("Proxion gateway could not start: this imported data folder waits for the desktop app"
+              " to confirm that the security key credential was deleted.", file=sys.stderr, flush=True)
+        print("PROXION_GATEWAY_ERROR transfer_pending", flush=True)
+        return EXIT_BAD_CONFIG
+    while True:
+        kind, line = await channel.queue.get()
+        if kind == "stop":
+            return 0
+        bundle_id = vt.parse_confirm(line)
+        del line
+        if bundle_id is not None and await asyncio.to_thread(vt.confirm_deleted, data_dir, bundle_id):
+            print(vt.CONFIRMED_LINE, flush=True)
+            return None
+        print(vt.CONFIRM_FAILED_LINE, flush=True)
 
 
 async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str, _log_level: str,
@@ -458,13 +522,58 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         except RuntimeError:
             pass  # loop already closed: the gateway is exiting anyway
 
+    # Moving this data dir to another machine (vault_transfer): accepted only
+    # from the desktop app on stdin, only with a vault, never over HTTP.
+    export = {"cmd": None, "out": None}
+
+    async def _begin_export(line: str) -> None:
+        from proxion_messenger_core import vault_transfer as vt
+        cmd = vt.parse_export(line)
+        del line
+        if cmd is None:
+            print(f"{vt.EXPORT_FAILED_LINE} bad_command", flush=True)
+            return
+        reason = None
+        if dek is None:
+            reason = "no_vault"
+        elif export["cmd"] is not None:
+            reason = "busy"
+        elif _drain_task is None and spool is not None:
+            reason = "spool_not_drained"  # not listening yet
+        elif _drain_task is not None and not _drain_task.done():
+            reason = "spool_not_drained"
+        if reason is None:
+            try:
+                export["out"] = await asyncio.to_thread(vt.check_export, data_dir, dek, cmd)
+            except vt.TransferRefused as exc:
+                reason = exc.reason
+        if reason is not None:
+            cmd.wipe()
+            print(f"{vt.EXPORT_FAILED_LINE} {reason}", flush=True)
+            return
+        export["cmd"] = cmd
+        import logging as _logging
+        _logging.getLogger("proxion.gateway").info("moving the data folder: stopping the gateway")
+        gw._stop_event.set()
+
+    def _on_command(line: str) -> None:
+        from proxion_messenger_core.vault_transfer import is_export_line
+        if is_export_line(line):
+            try:
+                asyncio.run_coroutine_threadsafe(_begin_export(line), _loop)
+            except RuntimeError:
+                pass
+
     if channel is not None:
         # The locked phase already reads stdin; keep that one reader.
-        channel.unlocked(_request_stop, eof_stops=_eof_stops)
+        channel.unlocked(_request_stop, eof_stops=_eof_stops, command_cb=_on_command)
     elif _eof_stops and sys.stdin is not None:
         watch_stdin_for_shutdown(sys.stdin, _request_stop)
     try:
         await gw.run()
+        if export["cmd"] is not None:
+            return await _finish_export(data_dir, dek, export["cmd"], export["out"],
+                                        (_snapshot_task, _drain_task))
     except GatewayBindError as exc:
         import logging as _logging
         hint = (" Another Proxion (or another program) is using it; close it or pick"
@@ -475,6 +584,30 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         kind = "port_in_use" if exc.in_use else "bind_failed"
         print(f"PROXION_GATEWAY_ERROR {kind} {exc.port}", flush=True)
         return EXIT_BIND_FAILED
+    return 0
+
+
+async def _finish_export(data_dir: Path, dek, cmd, out_path, tasks) -> int:
+    """The gateway has stopped: write the moved-out marker and the bundle, then exit."""
+    from proxion_messenger_core import vault_transfer as vt
+    import logging as _logging
+    for t in tasks:
+        if t is not None and not t.done():
+            t.cancel()
+    await asyncio.gather(*(t for t in tasks if t is not None), return_exceptions=True)
+    try:
+        result = await asyncio.to_thread(vt.export_data_dir, data_dir, dek, cmd, out_path)
+    except vt.TransferRefused as exc:
+        print(f"Proxion: the data folder could not be exported ({exc}). Nothing was changed.",
+              file=sys.stderr, flush=True)
+        print(f"{vt.EXPORT_FAILED_LINE} {exc.reason}", flush=True)
+        return EXIT_EXPORT_FAILED
+    finally:
+        cmd.wipe()
+    _logging.getLogger("proxion.gateway").info(
+        "data folder exported: %d files; this data folder is not used here any more", len(result.files))
+    from proxion_messenger_core.gateway_vault import _b64u
+    print(f"{vt.EXPORTED_LINE} {_b64u(result.header.bundle_id)}", flush=True)
     return 0
 
 

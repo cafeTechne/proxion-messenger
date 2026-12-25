@@ -17,7 +17,13 @@ Unlock protocol, one command per line on stdin (or one line from
     init-passphrase <b64u utf-8>       first run: create a vault with a passphrase slot
     pod-password <b64u utf-8>          Solid pod password for the unlocked gateway
                                        (instead of PROXION_CSS_PASSWORD); not an attempt
+    import-transfer <path> <tk> <kek>  first run: import a moved data dir instead of an
+                                       init (``vault_transfer``)
     shutdown                           stop without unlocking
+
+After unlock the only commands are ``export-transfer`` and, while an
+imported data dir waits for its security key credential to be deleted,
+``transfer-confirm-deleted`` (see :mod:`vault_transfer`).
 
 Status lines on stdout:
 
@@ -273,7 +279,8 @@ class StdinCommands:
     While locked, commands, ``shutdown`` and EOF go to :attr:`queue`. After
     :meth:`unlocked`, ``shutdown`` stops the gateway, EOF stops it only when
     asked to (the desktop app sets ``PROXION_SHUTDOWN_ON_STDIN_EOF=1``), and
-    further commands are ignored.
+    further commands go to the ``command_cb`` given there (the launcher
+    accepts ``export-transfer`` only), or are ignored.
     """
 
     STOP = ("stop", None)
@@ -286,6 +293,7 @@ class StdinCommands:
         self._stop_cb: Optional[Callable[[], None]] = None
         self._eof_stops = False
         self._pending_stop = False  # stop seen while switching phases
+        self._command_cb: Optional[Callable[[str], None]] = None
 
     def start(self, stream) -> threading.Thread:
         from .lifecycle import watch_stdin_commands
@@ -302,6 +310,10 @@ class StdinCommands:
         with self._lock:
             if self._locked:
                 self._put(("cmd", line))
+                return
+            cb = self._command_cb
+        if cb is not None:
+            cb(line)
 
     def _stop_after_unlock(self, *, eof: bool) -> None:
         with self._lock:
@@ -319,13 +331,29 @@ class StdinCommands:
     def _on_eof(self) -> None:
         self._stop_after_unlock(eof=True)
 
-    def unlocked(self, stop_cb: Callable[[], None], *, eof_stops: bool) -> None:
-        """Switch to the running phase. A stop that raced the switch is honoured."""
+    def unlocked(self, stop_cb: Callable[[], None], *, eof_stops: bool,
+                 command_cb: Optional[Callable[[str], None]] = None) -> None:
+        """Switch to the running phase. A stop that raced the switch is honoured.
+
+        Lines still queued from the locked phase go to ``command_cb``.
+        """
         with self._lock:
             self._locked = False
             self._stop_cb = stop_cb
             self._eof_stops = eof_stops
+            self._command_cb = command_cb
             pending = self._pending_stop
+            queued = []
+            while True:
+                try:
+                    kind, line = self.queue.get_nowait()
+                except asyncio.QueueEmpty:
+                    break
+                if kind == "cmd":
+                    queued.append(line)
+        if command_cb is not None:
+            for line in queued:
+                command_cb(line)
         if pending:
             stop_cb()
 
@@ -365,6 +393,7 @@ class LockedGate:
         # Chosen once: an init after a failed one must use the id announced.
         self.init_vault_id: bytes = gv.new_vault_id()
         self.pod_password: str | None = None
+        self.imported: str | None = None  # bundle id of an import done here
 
     @property
     def needs_init(self) -> bool:
@@ -388,15 +417,24 @@ class LockedGate:
         return True
 
     def drain_queued(self, channel: "StdinCommands") -> None:
-        """Take pod passwords still queued after an unlock that did not read stdin."""
+        """Take pod passwords still queued after the unlock; keep other lines queued.
+
+        Other lines (a transfer confirmation, an export) and a stop are put
+        back in order for whoever reads the channel next.
+        """
+        keep = []
         while True:
             try:
-                kind, line = channel.queue.get_nowait()
+                item = channel.queue.get_nowait()
             except asyncio.QueueEmpty:
-                return
-            if kind == "cmd":
-                self.take_pod_password(line)
+                break
+            kind, line = item
+            if kind == "cmd" and self.take_pod_password(line):
+                continue
+            keep.append(item)
             del line
+        for item in keep:
+            channel.queue.put_nowait(item)
 
     async def _attempt(self, cmd: UnlockCommand | None) -> bytearray | None:
         dek = None
@@ -414,6 +452,39 @@ class LockedGate:
 
     async def attempt_line(self, line: str) -> bytearray | None:
         return await self._attempt(parse_command(line))
+
+    async def import_line(self, line: str) -> bytearray | None:
+        """An ``import-transfer`` line: import a moved data dir into this fresh one.
+
+        Prints ``PROXION_IMPORTING``, then ``PROXION_IMPORTED <bundle_id>`` or
+        ``PROXION_IMPORT_FAILED <reason>``. A failure counts like a failed
+        unlock (the next attempt waits). Returns the new DEK.
+        """
+        from . import vault_transfer as vt
+        if not self.needs_init:
+            self._emit(f"{vt.IMPORT_FAILED_LINE} not_fresh")
+            return None
+        cmd = vt.parse_import(line)
+        if cmd is None:
+            self._emit(f"{vt.IMPORT_FAILED_LINE} bad_command")
+            return None
+        self._emit(vt.IMPORTING_LINE)
+        try:
+            result = await asyncio.to_thread(vt.import_bundle, self.data_dir, cmd,
+                                             vault_id=self.init_vault_id)
+        except vt.TransferRefused as exc:
+            _log.warning("import refused: %s", exc.reason)
+            self.failures += 1
+            self._emit(f"{vt.IMPORT_FAILED_LINE} {exc.reason}")
+            await self._sleep(backoff_delay(self.failures))
+            return None
+        finally:
+            cmd.wipe()
+        self.failures = 0
+        self.imported = result.bundle_id
+        _log.info("imported a moved data folder: %d files", result.files)
+        self._emit(f"{vt.IMPORTED_LINE} {result.bundle_id}")
+        return result.dek
 
     async def from_fd(self, fd: int) -> bytearray | None:
         """One attempt from an inherited fd (``--unlock-fd N``)."""
@@ -437,8 +508,12 @@ class LockedGate:
             if self.take_pod_password(line):
                 del line
                 continue
+            from .vault_transfer import is_import_line
             try:
-                dek = await self.attempt_line(line)
+                if is_import_line(line):
+                    dek = await self.import_line(line)
+                else:
+                    dek = await self.attempt_line(line)
             finally:
                 del line
             if dek is not None:

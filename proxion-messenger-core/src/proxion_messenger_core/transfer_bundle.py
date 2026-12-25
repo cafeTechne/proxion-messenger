@@ -127,8 +127,11 @@ EXCLUDED_DIRS = frozenset({"tls", "uploads", "spool", "spool.tampered", "downloa
 EXCLUDED_FILES = frozenset({
     gv.VAULT_FILE, "spool.key", "spool.key.next", *vm.DB_SIDECARS,
     vm.JOURNAL_FILE, vr.JOURNAL_FILE,
+    # vault_transfer's own state: the old machine's moved-out marker, the new
+    # machine's pending gate and an unfinished import.
+    "moved-out", "transfer-pending.json", "import.journal",
 })
-_EXCLUDED_ROOT = EXCLUDED_DIRS | EXCLUDED_FILES | {vm.STAGE_DIR, vr.STAGE_DIR}
+_EXCLUDED_ROOT = EXCLUDED_DIRS | EXCLUDED_FILES | {vm.STAGE_DIR, vr.STAGE_DIR, ".import"}
 
 _FAILED = "transfer bundle cannot be opened"
 

@@ -8,7 +8,7 @@ Running it on a server that a person unlocks after each boot: [HEADLESS_GATEWAY.
 
 Code: `gateway_vault.py`, `data_seal.py`, `sealed_part.py`, `_store/_sqlcipher.py`,
 `_store/_sqlite.py`, `vault_unlock.py`, `vault_migrate.py`, `vault_rekey.py`, `locked_spool.py`,
-`fsperm.py`, `run_gateway.py` (all under `proxion-messenger-core/src/proxion_messenger_core/`
+`vault_transfer.py`, `transfer_bundle.py`, `fsperm.py`, `run_gateway.py` (all under `proxion-messenger-core/src/proxion_messenger_core/`
 except the launcher).
 
 ## Key hierarchy
@@ -117,7 +117,11 @@ it is not in the sidecar's environment.
 | `init-kek <b64u 32 bytes>` | First run: create a vault with a `device2` slot |
 | `init-passphrase <b64u utf-8>` | First run: create a vault with a `passphrase` slot |
 | `pod-password <b64u utf-8>` | Solid pod password for the unlocked gateway, used instead of `PROXION_CSS_PASSWORD`. Not an unlock attempt (no failure, no backoff, no status line) and never logged. Send it before the unlock command |
+| `import-transfer <b64u path> <b64u transfer KEK> <b64u device2 KEK>` | First run: import a moved data dir instead of an init (see Moving to a new machine) |
 | `shutdown` | Stop without unlocking |
+
+After unlock the gateway takes `export-transfer` and, while an imported
+data dir waits, `transfer-confirm-deleted`; other lines are ignored.
 
 | Line printed | Meaning |
 | --- | --- |
@@ -130,6 +134,12 @@ it is not in the sidecar's environment.
 | `PROXION_SPOOL_DRAINED <n>` | Deliveries received while locked were handled |
 | `PROXION_GATEWAY_READY` | Unlocked and listening |
 | `PROXION_GATEWAY_ERROR needs_migration` / `migration_incomplete` | Plaintext files next to a vault with no conversion journal (never adopted), or a conversion that failed and retries next start |
+| `PROXION_IMPORTING`, `PROXION_IMPORTED <bundle_id>`, `PROXION_IMPORT_FAILED <reason>` | An `import-transfer` started, committed, or was refused (`bad_command`, `not_fresh`, `bundle`, `expired`, `failed`); a refusal delays the next attempt like a failed unlock |
+| `PROXION_TRANSFER_PENDING <bundle_id>` | An imported data dir waits for `transfer-confirm-deleted <bundle_id>`; it does not go online |
+| `PROXION_TRANSFER_CONFIRMED` / `PROXION_TRANSFER_CONFIRM_FAILED` | The confirmation matched (the start goes on) or did not |
+| `PROXION_EXPORTED <bundle_id>` / `PROXION_EXPORT_FAILED <reason>` | The bundle was written and the gateway exits, or the export was refused (`bad_command`, `wrong_key`, `bad_header`, `out_path`, `busy`, `spool_not_drained`, `failed`) |
+| `PROXION_GATEWAY_ERROR moved_out` | This data dir was exported; it never starts again |
+| `PROXION_GATEWAY_ERROR import_incomplete` / `transfer_pending` | A committed import could not be finished (retried next start), or a pending import has no stdin to confirm on |
 | `PROXION_GATEWAY_ERROR rekey_incomplete` | A committed data key rotation could not be finished (its journal does not open, or a file operation failed); retried next start, the data is not opened |
 
 Stdin EOF before unlock exits cleanly with status 0.
@@ -196,6 +206,47 @@ Old files are unlinked, not overwritten: they are ciphertext under the old
 DEK, and an overwrite does not reach old blocks on an SSD or a copy-on-write
 filesystem anyway. Someone who kept the old DEK and a copy of those blocks
 can still read them. Full-disk encryption covers that.
+
+## Moving to a new machine
+
+A data dir moves once, authenticated by a security key (`vault_transfer.py`,
+bundle format in `transfer_bundle.py`). The desktop app does the security
+key work (`fob.rs`, `transfer.rs`, `transfer_flow.rs`) and drives the
+gateway on stdin only.
+
+Old machine, unlocked: `export-transfer <device2 KEK> <transfer KEK> <header>
+[<out path>]`. The app made a resident credential for this move, asked the
+key for an hmac-secret output with the PIN and derived the transfer KEK over
+the header's vault id and bundle id. The gateway checks that the device2 KEK
+opens the vault to the DEK it runs with (App Lock and keychain both
+present), that the header names this vault and was made within the hour,
+that the spool is drained and no conversion or rotation is pending. Then it
+stops (listeners closed, database checkpointed and closed), writes a
+sealed `moved-out` marker, writes the bundle (no logs, no finished or
+partial downloads, no TLS, no spool) and exits after `PROXION_EXPORTED`.
+The marker comes first, so a crash during the export fails closed; a clean
+failure removes it. A data dir with the marker refuses to start.
+
+New machine, fresh data dir announcing `LOCKED init <vault_id>`:
+`import-transfer <bundle path> <transfer KEK> <device2 KEK>`, the device2
+KEK derived over the announced id. The bundle opens into `.import/`, is
+re-encrypted there under a fresh DEK with one `device2` slot and the
+announced vault id, and gets `transfer-pending.json` (bundle id, credential
+id, relying party id; nothing secret). A plaintext `import.journal` lists
+the staged entries; renaming the staged vault into the data dir commits;
+the entries are moved in after. At every start `recover_import` drops an
+uncommitted stage (the data dir is fresh again) or finishes a committed
+one before anything else runs. The old DEK opens nothing in the new data
+dir.
+
+While `transfer-pending.json` exists the gateway binds no port, not even the
+locked listener. After unlock it prints `PROXION_TRANSFER_PENDING` and waits
+for `transfer-confirm-deleted <bundle_id>`, which the app sends only after
+deleting the credential from the security key and checking twice (silent
+assertion and credential listing) that it is gone, on a key where it was
+present first. There is no bypass command. If the security key is lost or
+reset before that, the import cannot finish: wipe the data dir (delete the
+folder) and start fresh. A damaged pending file blocks the same way.
 
 ## File permissions
 
