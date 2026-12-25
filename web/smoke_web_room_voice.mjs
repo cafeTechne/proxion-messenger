@@ -17,7 +17,19 @@ if (!chrome) skipSmoke('Set PROXION_CHROME to a browser executable.');
 const wait = (page, fn, arg, timeout = 40000) => page.waitForFunction(fn, { polling: 250, timeout }, arg);
 const click = (page, id) => page.evaluate(id => document.getElementById(id).click(), id);
 let css, served, browser, step = 'setup';
-const pages = [], errors = [];
+const pages = [], errors = [], traces = [];
+// Bounded per-page console and request history, printed only on failure, so a
+// timeout says which pod request or app warning the waiting step was stuck on.
+function trace(page, name) {
+    const started = Date.now(), log = [], failed = [], pending = new Map(), at = () => ((Date.now() - started) / 1000).toFixed(1);
+    const keep = (line, bad = false) => { for (const list of bad ? [log, failed] : [log]) { list.push(line); if (list.length > 80) list.shift(); } };
+    const short = url => url.replace(/^https?:\/\/[^/]+/, '');
+    page.on('console', msg => { if (['warn', 'error'].includes(msg.type())) keep(`${at()} [${step}] console.${msg.type()} ${msg.text()}`); });
+    page.on('request', req => { if (!req.url().startsWith('data:') && req.method() !== 'OPTIONS') pending.set(req, `${at()} [${step}] ${req.method()} ${short(req.url())}`); });
+    page.on('requestfinished', req => { const line = pending.get(req); pending.delete(req); if (line) keep(`${line} -> ${req.response()?.status()} @${at()}`, !(req.response()?.status() < 400)); });
+    page.on('requestfailed', req => { const line = pending.get(req); pending.delete(req); if (line) keep(`${line} -> ${req.failure()?.errorText} @${at()}`, true); });
+    traces.push({ name, dump: () => ({ log, failed, pending: [...pending.values()] }) });
+}
 try {
     served = await buildAndServeHttps(HERE, resolve(HERE, 'scripts/build-web.mjs')).catch(() => null);
     if (!served) throw Error('HTTPS fixture unavailable');
@@ -30,13 +42,17 @@ try {
         const account = await provisionAccount(css.url, { email: `room-voice-${name}-${Date.now()}@test.example`, password: 'fixture-password-123', label: name });
         accounts.push(account);
         const page = await (await browser.createBrowserContext()).newPage(); pages.push(page);
-        page.on('pageerror', error => errors.push(name + ': ' + error.message));
+        page.on('pageerror', error => errors.push(name + ': ' + error.message)); trace(page, name);
         if (process.env.PROXION_SMOKE_DEBUG) page.on('console', msg => { if (['warn', 'error'].includes(msg.type())) console.error(name + ': ' + msg.text()); });
         await signIn(page, { appOrigin: served.origin, cssUrl: css.url, cookies: account.cookies });
         // Retain references to capture and peer connections so cleanup is
         // verified independently of the app's own state flags.
         await page.evaluate(() => {
-            window.__voiceTracks = []; window.__voicePcs = [];
+            window.__voiceTracks = []; window.__voicePcs = []; window.__toastLog = [];
+            // Toasts expire before a 40 s wait fails; keep their text for diagnostics.
+            new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(node => {
+                if (node.classList?.contains('toast')) window.__toastLog.push(`${new Date().toISOString().slice(11, 23)} ${node.textContent}`);
+            }))).observe(document.body, { childList: true, subtree: true });
             const capture = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
             navigator.mediaDevices.getUserMedia = async opts => {
                 // Chromium's fake-media UI bypasses permission overrides. Inject
@@ -141,23 +157,34 @@ try {
     for (const page of pages) await receivesTwo(page);
     console.log('  ✓ desktop and phone-width members exchange text while three-way voice stays connected');
     step = 'delayed-old-poll-rejoin';
-    let held, releaseCapture;
+    let held, releaseCapture, leaveWrite, rejoinWrite, conflict = false;
     const captured = new Promise(resolve => { releaseCapture = resolve; });
+    const beaconSlot = accounts[0].storageRoot + `proxion/rooms/${roomId}/voice/`;
+    const settled = request => request === leaveWrite && rejoinWrite && !rejoinWrite.isInterceptResolutionHandled() && rejoinWrite.continue().catch(() => {});
     const intercept = request => {
+        const beaconPut = request.method() === 'PUT' && request.url().startsWith(beaconSlot);
         if (!held && request.method() === 'GET' && request.url() === accounts[0].storageRoot + 'proxion/identity/signer.json') {
             held = request; releaseCapture();
+        } else if (held && !leaveWrite && beaconPut && request.postData()?.includes('"active":false')) {
+            // Force the leave's final beacon to land after the rejoin read the
+            // slot and before the rejoin writes it, as a slow pod can.
+            leaveWrite = request;
+        } else if (leaveWrite && !rejoinWrite && beaconPut && request.url() === leaveWrite.url()) {
+            rejoinWrite = request; conflict = true; leaveWrite.continue().catch(() => {});
         } else request.continue().catch(() => {});
     };
+    a.on('requestfinished', settled); a.on('requestfailed', settled);
     await a.setRequestInterception(true); a.on('request', intercept);
     try {
         await a.evaluate(() => { void window.proxionRoomVoice.poll(); });
         await Promise.race([captured, new Promise((_, reject) => setTimeout(() => reject(Error('Old poll was not held')), 15000))]);
         await click(a, 'leave-voice-channel-btn'); await click(a, 'join-voice-btn'); await joined(a);
+        assert(conflict, 'the leave beacon was written between the rejoin read and write');
         for (const page of pages) await receivesTwo(page);
-        console.log('  ✓ leave/rejoin restores the mesh while the previous session request is still held');
+        console.log('  ✓ leave/rejoin restores the mesh while the previous session request and leave beacon are delayed');
     } finally {
-        if (held && !held.isInterceptResolutionHandled()) await held.continue().catch(() => {});
-        a.off('request', intercept); await a.setRequestInterception(false);
+        for (const request of [held, leaveWrite, rejoinWrite]) if (request && !request.isInterceptResolutionHandled()) await request.continue().catch(() => {});
+        a.off('request', intercept); a.off('requestfinished', settled); a.off('requestfailed', settled); await a.setRequestInterception(false);
     }
     step = 'reconnect';
     await b.evaluate(() => {
@@ -253,7 +280,9 @@ try {
 } catch (error) {
     console.error(`SMOKE FAILED [${step}]: ${error.stack}`);
     for (const [n, page] of pages.entries()) {
-        try { console.error(n, await page.evaluate(() => ({ state: window.proxionRoomVoice?.state(), toasts: [...document.querySelectorAll('.toast')].map(e => e.textContent), audio: [...document.querySelectorAll('audio[data-vc-webid]')].map(el => ({ paused: el.paused, time: el.currentTime, muted: el.muted })), peers: window.__voicePcs?.map(pc => ({ connection: pc.connectionState, ice: pc.iceConnectionState, local: pc.localDescription?.type, remote: pc.remoteDescription?.type })) }))); } catch { /* page closed */ }
+        const { log, failed, pending } = traces[n].dump(), list = lines => lines.join('\n  ') || '(none)';
+        console.error(`${n} ${traces[n].name} recent:\n  ${list(log.slice(-40))}\n${n} unsuccessful:\n  ${list(failed.slice(-30))}\n${n} pending:\n  ${list(pending)}`);
+        try { console.error(n, await page.evaluate(() => ({ state: window.proxionRoomVoice?.state(), join: ((b, l) => ({ disabled: b?.disabled, shown: b?.style.display, leave: l?.style.display }))(document.getElementById('join-voice-btn'), document.getElementById('leave-voice-channel-btn')), toasts: [...document.querySelectorAll('.toast')].map(e => e.textContent), toastLog: window.__toastLog?.slice(-10), audio: [...document.querySelectorAll('audio[data-vc-webid]')].map(el => ({ paused: el.paused, time: el.currentTime, muted: el.muted })), peers: window.__voicePcs?.map(pc => ({ connection: pc.connectionState, ice: pc.iceConnectionState, local: pc.localDescription?.type, remote: pc.remoteDescription?.type })) }))); } catch { /* page closed */ }
     }
     process.exitCode = 1;
 } finally { await browser?.close(); served?.server.close(); css?.stop(); }

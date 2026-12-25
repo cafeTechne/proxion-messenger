@@ -147,18 +147,25 @@ export function createRoomVoiceIo({ fetch, getSession, getSigner, fetchPeerSigne
             if (!current(s) || published?.signer !== getSigner()?.signerDid) return false;
             const signed = await sign(doc, s); if (!signed) return false;
             const url = roomVoiceUrls(room).beacons + await sha256Hex(s.webId) + '.json';
-            const previous = await readJson(url, s);
-            const headers = { 'Content-Type': 'application/json' };
-            if (previous.status === 404) headers['If-None-Match'] = '*';
-            else if (previous.ok && isStrongEtag(previous.etag)) {
-                const other = previous.doc;
-                // A delayed heartbeat or leave cannot overwrite a newer
-                // device session. Conditional replacement closes the read race.
-                if (other?.session !== doc.session && (doc.active === false
-                    || other?.active === true && other.started >= doc.started)) return false;
-                headers['If-Match'] = previous.etag;
-            } else return false;
-            return (await request(url, { method: 'PUT', headers, body: JSON.stringify(signed) }, s)).ok;
+            // A leave's final beacon can land between a rejoin's read and its
+            // write. On a conflict, read again and reapply the same rules
+            // instead of failing the join.
+            for (let attempt = 0; attempt < 3; attempt++) {
+                const previous = await readJson(url, s);
+                const headers = { 'Content-Type': 'application/json' };
+                if (previous.status === 404) headers['If-None-Match'] = '*';
+                else if (previous.ok && isStrongEtag(previous.etag)) {
+                    const other = previous.doc;
+                    // A delayed heartbeat or leave cannot overwrite a newer
+                    // device session. Conditional replacement closes the read race.
+                    if (other?.session !== doc.session && (doc.active === false
+                        || other?.active === true && other.started >= doc.started)) return false;
+                    headers['If-Match'] = previous.etag;
+                } else return false;
+                const saved = await request(url, { method: 'PUT', headers, body: JSON.stringify(signed) }, s);
+                if (saved.status !== 412) return saved.ok;
+            }
+            return false;
         } catch { return false; }
     }
     async function readPeers(room, roster) {

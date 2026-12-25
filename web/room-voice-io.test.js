@@ -79,6 +79,26 @@ it('uses conditional creation and replacement and preserves a conflicting newer 
     expect(await h.io.writePresence(room, doc)).toBe(false);
     expect(h.fetch.mock.calls.at(-1)[1].headers['If-Match']).toBe('"before"');
 });
+it('rejoins over a leave beacon that lands between its read and write', async () => {
+    const h = await storageFixture(), old = beacon(), next = { ...old, session: 'second', started: old.started + 1, updated: old.started + 1 };
+    let stored = { doc: old, etag: '"live"' };
+    h.fetch.mockImplementation(async (_url, opts) => {
+        if (opts.method !== 'PUT') {
+            const seen = response(stored.doc, 200, stored.etag);
+            // The old session's leave is saved right after this read.
+            if (stored.etag === '"live"') stored = { doc: { ...old, active: false }, etag: '"left"' };
+            return seen;
+        }
+        if (opts.headers['If-Match'] !== stored.etag) return response({}, 412);
+        stored = { doc: JSON.parse(opts.body), etag: '"joined"' }; return response({}, 200);
+    });
+    expect(await h.io.writePresence(room, next)).toBe(true);
+    expect(stored.doc.session).toBe('second');
+    expect(h.fetch.mock.calls.filter(([, opts]) => opts.method === 'PUT').map(([, opts]) => opts.headers['If-Match'])).toEqual(['"live"', '"left"']);
+    // The leave that lost the race re-reads and leaves the new session alone.
+    expect(await h.io.writePresence(room, { ...old, active: false })).toBe(false);
+    expect(stored.doc.session).toBe('second');
+});
 it('derives only the expected owner room URLs', () => {
     expect(roomVoiceUrls(room)).toEqual({ roster: 'https://alice.example/rooms/games/voice.json', beacons: room.container + 'voice/' });
     expect(roomVoiceUrls({ ...room, roomId: '../other' })).toBeNull();
