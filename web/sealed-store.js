@@ -72,7 +72,11 @@ export function createSealedIo(db, {
     }
 
     async function decodeAll(rows) {
-        return (await Promise.all((rows || []).map(decode))).filter(Boolean);
+        const list = rows || [], out = (await Promise.all(list.map(decode))).filter(Boolean);
+        // Rows that do not open are left out; say so (a count, never content) so a
+        // sealing fault never looks like an empty store.
+        if (out.length < list.length) console.warn(`sealed store ${store}: ${list.length - out.length} row(s) could not be opened`);
+        return out;
     }
 
     async function write(ops, { rethrow = false } = {}) {

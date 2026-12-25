@@ -177,3 +177,23 @@ describe('podQueueAdd size cap (refuse-new)', () => {
         expect((await podQueueList()).map(row => row.message_id)).toEqual(['blocked']);
     });
 });
+
+describe('podQueueList when rows cannot be opened', () => {
+    it('warns instead of silently reporting an empty backlog', async () => {
+        const { createRecordSealer } = await import('./applock-vault.js');
+        const { podQueueSetSealer } = await import('./podqueue.js');
+        podQueueSetSealer(await createRecordSealer(new Uint8Array(32).fill(0x11)));
+        await podQueueAdd(entry('a', { queued_at: 1 }));
+        podQueueSetSealer(await createRecordSealer(new Uint8Array(32).fill(0x22)));
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            expect(await podQueueList()).toEqual([]);
+            expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be opened'));
+            expect(JSON.stringify(warn.mock.calls)).not.toContain('c-a');
+        } finally {
+            warn.mockRestore();
+            podQueueSetSealer(null, { required: false });
+            await podQueueClear();
+        }
+    });
+});

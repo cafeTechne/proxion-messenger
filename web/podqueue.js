@@ -101,7 +101,12 @@ export async function podQueueList() {
         const rows = await _withQueue(io => io.all());
         rows.sort((a, b) => (a.queued_at || 0) - (b.queued_at || 0));
         return rows;
-    } catch (_) { return []; }
+    } catch (e) {
+        // Still empty for callers, but never silent: a sealed row that fails to
+        // open would otherwise look like an empty backlog.
+        console.warn('pod queue unreadable:', e?.name || 'Error', e?.message || '');
+        return [];
+    }
 }
 
 export async function podQueueCount() {
