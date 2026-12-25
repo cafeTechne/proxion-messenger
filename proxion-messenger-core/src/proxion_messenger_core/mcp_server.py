@@ -184,13 +184,25 @@ def init_identity(argv: list[str] | None = None, *, prompt=None) -> int:
     ask = prompt or getpass.getpass
     passphrase = os.environ.get("PROXION_AGENT_PASSPHRASE")
     if passphrase is None:
-        passphrase = ask("New passphrase (empty for none): ")
+        passphrase = ask("New passphrase (empty to keep the key in the OS keychain): ")
         if passphrase != ask("Confirm passphrase: "):
             _log("passphrases do not match")
             return 1
+    from .keychain_store import is_keychain_available
+    from .persist import PersistError
+    if not passphrase and not is_keychain_available():
+        _log("no OS keychain is available; set a passphrase of at least 12 characters")
+        return 1
     path.parent.mkdir(parents=True, exist_ok=True)
     agent = AgentState.generate()
-    agent.save(path, passphrase.encode() if passphrase else None)
+    try:
+        if passphrase:
+            agent.save(path, passphrase.encode())
+        else:
+            agent.save(path, unlock_mode="keychain")
+    except PersistError as e:
+        _log(f"could not write {path}: {e}")
+        return 1
     _log(f"agent identity written to {path}")
     _log(f"identity public key: {agent.identity_pub_bytes.hex()}")
     return 0

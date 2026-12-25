@@ -28,7 +28,9 @@ The agent registers a `did:key` derived from an Ed25519 identity key.
 
 Generate a reusable identity (prompts for a passphrase unless
 `PROXION_AGENT_PASSPHRASE` is set; writes `$PROXION_AGENT_STATE` or
-`~/.proxion/agent.json` unless `--state` is given):
+`~/.proxion/agent.json` unless `--state` is given). A passphrase needs at least
+12 characters. Leave it empty to keep the key in the OS keychain instead; with no
+keychain available, `init` stops and asks for a passphrase:
 
 ```
 pip install -e "./proxion-messenger-core[mcp]"

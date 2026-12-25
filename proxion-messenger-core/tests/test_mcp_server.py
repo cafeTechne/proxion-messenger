@@ -120,3 +120,20 @@ def test_init_writes_a_persistent_identity_the_server_loads(tmp_path, monkeypatc
     mismatch = iter(["a", "b"])
     assert mcp_server.init_identity(["--state", str(tmp_path / "b.json")], prompt=lambda _p: next(mismatch)) == 1
     assert not (tmp_path / "b.json").exists()
+
+
+def test_init_without_a_passphrase_needs_a_keychain(tmp_path, monkeypatch):
+    from proxion_messenger_core import keychain_store
+    monkeypatch.delenv("PROXION_AGENT_PASSPHRASE", raising=False)
+    monkeypatch.setattr(keychain_store, "is_keychain_available", lambda: False)
+    path = tmp_path / "agent.json"
+    assert mcp_server.init_identity(["--state", str(path)], prompt=lambda _p: "") == 1
+    assert not path.exists()
+
+
+def test_init_reports_a_weak_passphrase_instead_of_crashing(tmp_path, monkeypatch):
+    monkeypatch.delenv("PROXION_AGENT_PASSPHRASE", raising=False)
+    monkeypatch.delenv("PROXION_ALLOW_WEAK_PASSPHRASE", raising=False)
+    path = tmp_path / "agent.json"
+    assert mcp_server.init_identity(["--state", str(path)], prompt=lambda _p: "short") == 1
+    assert not path.exists()
