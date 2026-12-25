@@ -205,15 +205,11 @@ def test_well_known_conditionally_includes_display_name(tmp_path):
 
 
 pytest.importorskip("websockets")
-import socket as _socket
 import httpx as _httpx
 from gwharness import start_gateway as _serve_gw
 
 
-def _free_port_disc():
-    with _socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+from gwharness import free_port as _free_port_disc
 
 
 def _start_http_gateway(agent, ws_port, http_port):

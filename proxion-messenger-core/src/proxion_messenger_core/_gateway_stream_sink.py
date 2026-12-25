@@ -10,6 +10,7 @@ import logging
 import os
 from pathlib import Path
 
+from .sealed_part import SealedPartError
 from .stream_sink import (
     DIRECT_STREAM_MAX_BYTES,
     DIRECT_STREAM_MAX_SLICE_BYTES,
@@ -136,9 +137,11 @@ class StreamSinkGatewayMixin:
                     raise PermissionError("Transfer already owned by another session")
                 sink = sinks[transfer_id]["sink"]
             else:
-                sink = NativeStreamSink(self._stream_downloads_dir(), filename, transfer_id, expected_size)
+                _sealer = getattr(self, "_sealer", None)
+                sink = NativeStreamSink(self._stream_downloads_dir(), filename, transfer_id, expected_size,
+                                        dek=_sealer.dek if _sealer is not None else None)
                 sinks[transfer_id] = {"ws": websocket, "sink": sink}
-        except (ValueError, PermissionError, OSError) as exc:
+        except (ValueError, PermissionError, OSError, SealedPartError) as exc:
             await self._send_stream_sink_reply(websocket, {
                 "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id,
                 "code": "E_INVALID", "message": str(exc),
@@ -176,7 +179,7 @@ class StreamSinkGatewayMixin:
         try:
             raw = base64.b64decode(data_b64, validate=True)
             written = entry["sink"].write(offset, raw, expected_block_digest=digest if isinstance(digest, str) else None)
-        except (binascii.Error, ValueError, PermissionError, RuntimeError, OSError) as exc:
+        except (binascii.Error, ValueError, PermissionError, RuntimeError, OSError, SealedPartError) as exc:
             sinks.pop(transfer_id, None)
             try:
                 entry["sink"].abort()
@@ -205,7 +208,7 @@ class StreamSinkGatewayMixin:
         try:
             final_path = entry["sink"].finalize()
             sinks.pop(transfer_id, None)
-        except (ValueError, PermissionError, RuntimeError, OSError) as exc:
+        except (ValueError, PermissionError, RuntimeError, OSError, SealedPartError) as exc:
             await self._send_stream_sink_reply(websocket, {
                 "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id,
                 "code": "E_FINALIZE", "message": str(exc),
@@ -241,7 +244,7 @@ class StreamSinkGatewayMixin:
             return
         try:
             chunk = entry["sink"].read(offset, length)
-        except (ValueError, RuntimeError, OSError) as exc:
+        except (ValueError, RuntimeError, OSError, SealedPartError) as exc:
             await self._send_stream_sink_reply(websocket, {
                 "type": "stream_sink_error", "req_id": req_id, "transfer_id": transfer_id,
                 "code": "E_READ", "message": str(exc),

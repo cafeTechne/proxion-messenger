@@ -37,8 +37,13 @@ class OutboxItem:
 class Outbox:
     """Manages persistence and retrieval of unsent messages."""
     
-    def __init__(self, storage_dir: str):
+    LABEL = "outbox"
+
+    def __init__(self, storage_dir: str, sealer=None):
         self.storage_dir = storage_dir
+        # A DataSealer seals every item; plaintext items are then refused, so
+        # a planted file cannot make the gateway send a message.
+        self._sealer = sealer
         os.makedirs(self.storage_dir, exist_ok=True)
 
     def enqueue(self, message: Message, target_cert_id: Optional[str] = None, room_id: Optional[str] = None):
@@ -50,8 +55,11 @@ class Outbox:
             "room_id": room_id,
             "message": message.to_dict()
         }
-        with open(path, "w") as f:
-            json.dump(data, f)
+        if self._sealer is not None:
+            self._sealer.write(path, json.dumps(data).encode("utf-8"), self.LABEL)
+        else:
+            with open(path, "w") as f:
+                json.dump(data, f)
         logger.info(f"Enqueued message {item_id} to outbox")
 
     def get_items(self) -> List[OutboxItem]:
@@ -64,8 +72,11 @@ class Outbox:
             if filename.endswith(".json"):
                 path = os.path.join(self.storage_dir, filename)
                 try:
-                    with open(path, "r") as f:
-                        data = json.load(f)
+                    if self._sealer is not None:
+                        data = json.loads(self._sealer.read(path, self.LABEL))
+                    else:
+                        with open(path, "r") as f:
+                            data = json.load(f)
                     items.append(OutboxItem(
                         item_id=filename[:-5],
                         message=Message.from_dict(data["message"]),

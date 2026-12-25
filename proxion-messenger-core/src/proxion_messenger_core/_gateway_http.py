@@ -2821,8 +2821,9 @@ class HttpEndpointsMixin:
                             if self.config.db_path:
                                 from pathlib import Path as _P
                                 from .keyfiles import persist_restored_keys
-                                persist_restored_keys(_P(self.config.db_path).parent, new_agent, self._store)
-                            elif self._store is not None:
+                                persist_restored_keys(_P(self.config.db_path).parent, new_agent, self._store,
+                                                      vault_dek=self.config.vault_dek)
+                            elif self._store is not None and not self.config.vault_dek:
                                 self._store.rewrap_secrets(new_agent.db_wrap_key())
                             self.agent = new_agent
                             self._identity_replaced()

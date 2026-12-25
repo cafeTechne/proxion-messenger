@@ -115,16 +115,12 @@ def test_import_data_display_names(store, tmp_path):
 # ── R14.1.3: GET /export uses chunked transfer encoding ────────────────────
 
 pytest.importorskip("websockets")
-import socket as _socket
 import asyncio as _asyncio
 import httpx as _httpx
 from gwharness import start_gateway as _serve_gw
 
 
-def _free_port_exp():
-    with _socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+from gwharness import free_port as _free_port_exp
 
 
 def _start_export_gateway(db_path, ws_port, http_port):

@@ -122,7 +122,7 @@ def _fsync_dir(path: Path) -> None:
         os.close(fd)
 
 
-_PART_NAME_RE = re.compile(r"^\..+\.[a-f0-9-]{8,64}\.part$")
+_PART_NAME_RE = re.compile(r"^\..+\.[a-f0-9-]{8,64}\.(part|dec)$")
 
 
 def sweep_stale_parts(
@@ -172,7 +172,11 @@ class NativeStreamSink:
         filename: str,
         transfer_id: str,
         expected_size: int,
+        dek: bytes | bytearray | None = None,
     ) -> None:
+        """With ``dek`` (a gateway vault key) the part file is sealed in
+        64 KiB AES-256-GCM chunks (:mod:`sealed_part`); the finished file is
+        plaintext, as the user asked for the download."""
         if not isinstance(transfer_id, str) or not _TRANSFER_ID_RE.match(transfer_id):
             raise ValueError("Invalid transfer_id")
         if not isinstance(expected_size, int) or isinstance(expected_size, bool):
@@ -188,6 +192,12 @@ class NativeStreamSink:
         self.expected_size = expected_size
         self._closed = False
         self._aborted = False
+        self._sealed = None
+        if dek is not None:
+            from .sealed_part import SealedPartFile
+            self._sealed = SealedPartFile(self._part, dek, expected_size)
+            self._fh = self._sealed
+            return
         mode = "r+b" if self._part.exists() else "w+b"
         self._fh = open(self._part, mode)
 
@@ -224,6 +234,8 @@ class NativeStreamSink:
                 self.abort()
                 raise ValueError("Block SHA-256 digest mismatch")
 
+        if self._sealed is not None:
+            return self._sealed.write(offset, raw)
         self._fh.seek(offset)
         written = self._fh.write(raw)
         # Hand verified bytes to the OS so a page reload can resume from them.
@@ -234,6 +246,8 @@ class NativeStreamSink:
         """Current length of the part file."""
         if self._closed or self._aborted:
             raise RuntimeError("Stream sink is closed")
+        if self._sealed is not None:
+            return self._sealed.size()
         self._fh.flush()
         return os.fstat(self._fh.fileno()).st_size
 
@@ -245,6 +259,8 @@ class NativeStreamSink:
             raise ValueError("Invalid read range")
         if length > DIRECT_STREAM_MAX_SLICE_BYTES:
             raise ValueError("Read length out of bounds")
+        if self._sealed is not None:
+            return self._sealed.read(offset, length)
         self._fh.flush()
         self._fh.seek(offset)
         return self._fh.read(length)
@@ -255,14 +271,45 @@ class NativeStreamSink:
             return
         self._closed = True
         try:
-            self._fh.flush()
-            os.fsync(self._fh.fileno())
+            if self._sealed is not None:
+                self._sealed.flush_sync()
+            else:
+                self._fh.flush()
+                os.fsync(self._fh.fileno())
         finally:
             self._fh.close()
+
+    def _finalize_sealed(self) -> Path:
+        sealed = self._sealed
+        if sealed.size() != self.expected_size:
+            raise ValueError(f"Incomplete stream file: {sealed.size()} != {self.expected_size}")
+        # Decrypted next to the part file, then moved to its name like a
+        # plaintext part; a crash leaves a .dec file the sweep removes.
+        dec = self._part.with_name(self._part.name[:-len(".part")] + ".dec")
+        try:
+            if dec.exists() or dec.is_symlink():
+                dec.unlink()
+            sealed.decrypt_to(dec)
+        finally:
+            sealed.close()
+            self._closed = True
+        try:
+            self._target = _claim_free_name(dec, self._target)
+        except BaseException:
+            try:
+                dec.unlink()
+            except OSError:
+                pass
+            raise
+        self._unlink_part()
+        _fsync_dir(self._base)
+        return self._target
 
     def finalize(self) -> Path:
         if self._closed or self._aborted:
             raise RuntimeError("Stream sink cannot be finalized")
+        if self._sealed is not None:
+            return self._finalize_sealed()
         self._fh.flush()
         if self.expected_size == 0:
             self._fh.truncate(0)

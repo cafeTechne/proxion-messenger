@@ -72,6 +72,9 @@ def _derive_cred_key(identity_key) -> bytes:
     ).derive(raw_priv)
 
 
+POD_CREDS_LABEL = "pod-creds"
+
+
 def _encrypt_creds(identity_key, plaintext: bytes) -> str:
     """Encrypt *plaintext* with a Fernet key derived from the identity key."""
     import base64
@@ -524,16 +527,25 @@ class PodSyncMixin:
                     "pod_url": pod_url,
                     "webid": webid,
                 }).encode()
-                enc_token = _encrypt_creds(self.agent.identity_key, plaintext)
-                cred_path.write_text(json.dumps({"v": 2, "enc": enc_token}))
-                import stat as _stat
-                try:
-                    cred_path.chmod(_stat.S_IRUSR | _stat.S_IWUSR)
-                except OSError:
-                    pass  # Windows — chmod not supported
+                self._write_pod_creds(cred_path, plaintext)
             self._rehydrate_relationships(client)
 
         return creds, pod_url, webid
+
+    def _write_pod_creds(self, cred_path, plaintext: bytes) -> None:
+        """Persist pod credentials: sealed under the vault DEK when there is one,
+        else Fernet under a key derived from identity.key (v2)."""
+        sealer = getattr(self, "_sealer", None)
+        if sealer is not None:
+            sealer.write(cred_path, plaintext, POD_CREDS_LABEL)
+            return
+        enc_token = _encrypt_creds(self.agent.identity_key, plaintext)
+        cred_path.write_text(json.dumps({"v": 2, "enc": enc_token}))
+        import stat as _stat
+        try:
+            cred_path.chmod(_stat.S_IRUSR | _stat.S_IWUSR)
+        except OSError:
+            pass  # Windows: chmod not supported
 
     def _reconnect_stored_pod_sync(self) -> Optional[tuple]:
         """Load saved pod credentials from disk and reconnect without password."""
@@ -543,21 +555,28 @@ class PodSyncMixin:
         cred_path = Path(self.config.db_path).parent / "pod_creds.json"
         if not cred_path.exists():
             return None
-        raw = json.loads(cred_path.read_text())
-        if raw.get("v") == 2:
-            data = json.loads(_decrypt_creds(self.agent.identity_key, raw["enc"]))
+        sealer = getattr(self, "_sealer", None)
+        from .data_seal import is_sealed_file
+        if sealer is not None and is_sealed_file(cred_path):
+            data = json.loads(sealer.read(cred_path, POD_CREDS_LABEL))
         else:
-            data = raw  # v1 plaintext — migrate immediately
-            _v1_keys = ("css_url", "client_id", "client_secret", "pod_url", "webid")
-            plaintext = json.dumps({k: data[k] for k in _v1_keys if k in data}).encode()
-            enc_token = _encrypt_creds(self.agent.identity_key, plaintext)
-            cred_path.write_text(json.dumps({"v": 2, "enc": enc_token}))
-            import stat as _stat
-            try:
-                cred_path.chmod(_stat.S_IRUSR | _stat.S_IWUSR)
-            except OSError:
-                pass
-            logger.info("Migrated pod_creds.json v1→v2 (encrypted)")
+            raw = json.loads(cred_path.read_text())
+            if raw.get("v") == 2:
+                data = json.loads(_decrypt_creds(self.agent.identity_key, raw["enc"]))
+                if sealer is not None:
+                    # identity.key is sealed too, so the v2 file was authentic;
+                    # move it to the DEK.
+                    self._write_pod_creds(cred_path, json.dumps(data).encode())
+                    logger.info("Sealed pod_creds.json under the vault key")
+            elif sealer is not None:
+                # Plaintext credentials are not trusted once the data dir is sealed.
+                raise ValueError("unsealed pod_creds.json refused")
+            else:
+                data = raw  # v1 plaintext: migrate immediately
+                _v1_keys = ("css_url", "client_id", "client_secret", "pod_url", "webid")
+                plaintext = json.dumps({k: data[k] for k in _v1_keys if k in data}).encode()
+                self._write_pod_creds(cred_path, plaintext)
+                logger.info("Migrated pod_creds.json v1→v2 (encrypted)")
         from .css_setup import build_dpop_client
         from .css_auth import CssClientCredentials
         creds = CssClientCredentials(

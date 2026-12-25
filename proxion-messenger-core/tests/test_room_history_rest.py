@@ -1,7 +1,6 @@
 """Tests: GET /room-history/{room_id} REST endpoint."""
 from __future__ import annotations
 import asyncio
-import socket
 import pytest
 from datetime import datetime, timezone
 import httpx
@@ -12,12 +11,7 @@ from proxion_messenger_core.readstate import ReadState
 from proxion_messenger_core.local_store import LocalStore
 
 
-def _free_port() -> int:
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
+from gwharness import free_port as _free_port
 
 
 @pytest.fixture

@@ -8,7 +8,6 @@ just the first account's row.
 """
 import json
 import re
-import socket
 from proxion_messenger_core._store import _sqlite
 from unittest.mock import AsyncMock
 
@@ -223,10 +222,7 @@ def test_import_does_not_join_another_pairs_thread(tmp_path):
     assert dst.get_dm_threads(owner_webid="did:key:zEve") == []
 
 
-def _free_port():
-    with socket.socket() as sk:
-        sk.bind(("127.0.0.1", 0))
-        return sk.getsockname()[1]
+from gwharness import free_port as _free_port
 
 
 @pytest.mark.asyncio

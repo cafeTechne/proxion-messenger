@@ -53,23 +53,33 @@ class ReadState:
         # ... existing ...
         return self._marks.get(thread_id)
     
-    def save(self, path: Path) -> None:
-        """Save read state to a JSON file."""
+    LABEL = "readstate"
+
+    def save(self, path: Path, sealer=None) -> None:
+        """Save read state to a JSON file (sealed when ``sealer`` is given)."""
+        path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         data = {
             "marks": self._marks,
             "seen": list(self._seen),
             "last_poll": self._last_poll
         }
+        if sealer is not None:
+            sealer.write(path, json.dumps(data).encode("utf-8"), self.LABEL)
+            return
         path.write_text(json.dumps(data, indent=2))
-    
+
     @classmethod
-    def load(cls, path: Path) -> ReadState:
-        """Load read state from a JSON file."""
+    def load(cls, path: Path, sealer=None) -> ReadState:
+        """Load read state from a JSON file. With ``sealer`` the file must be sealed."""
+        path = Path(path)
         if not path.exists():
             return cls()
-        
-        data = json.loads(path.read_text())
+
+        if sealer is not None:
+            data = json.loads(sealer.read(path, cls.LABEL))
+        else:
+            data = json.loads(path.read_text())
         if "marks" in data:
             return cls(
                 _marks=data["marks"],

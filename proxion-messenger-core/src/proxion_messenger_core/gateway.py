@@ -79,6 +79,11 @@ class GatewayConfig:
     db_path: Optional[str] = None     # if set, persist rooms/messages/names here
     # SQLCipher key (32 bytes) for the store at db_path; None keeps plain SQLite.
     db_key: Optional[bytes] = field(default=None, repr=False)
+    # Gateway vault data key (32 bytes). When set, every file the gateway
+    # writes under its data dir is sealed, the SQLCipher key defaults to
+    # subkey(vault_dek, "sqlcipher") and LocalStore secrets are wrapped with a
+    # DEK subkey instead of one derived from identity.key. None: unchanged.
+    vault_dek: Optional[bytes] = field(default=None, repr=False)
     ssl_certfile: Optional[str] = field(default_factory=lambda: os.environ.get("PROXION_SSL_CERT"))
     ssl_keyfile:  Optional[str] = field(default_factory=lambda: os.environ.get("PROXION_SSL_KEY"))
     public_url:   Optional[str] = field(default_factory=lambda: os.environ.get("PROXION_PUBLIC_URL"))
@@ -184,8 +189,11 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             os.makedirs(_data_dir, exist_ok=True)
         except Exception:
             pass
+        from .data_seal import DataSealer
+        # None unless a vault DEK was supplied; then side files are sealed.
+        self._sealer = DataSealer.maybe(config.vault_dek)
         outbox_dir = os.path.join(_data_dir, "outbox")
-        self.outbox = Outbox(outbox_dir)
+        self.outbox = Outbox(outbox_dir, sealer=self._sealer)
 
         blocklist_path = os.path.join(_data_dir, "blocklist.json")
         # One-time migration from the former shared ~/.proxion location so a user's
@@ -197,10 +205,22 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 and _legacy_bl != blocklist_path
                 and os.path.exists(_legacy_bl) and not os.path.exists(blocklist_path)):
             try:
-                shutil.copy2(_legacy_bl, blocklist_path)
+                if self._sealer is not None:
+                    # Read the plaintext legacy copy once, keep it only sealed.
+                    _legacy_blocks = Blocklist(_legacy_bl)
+                    _sealed_bl = Blocklist(blocklist_path, sealer=self._sealer)
+                    _sealed_bl.blocked_webids |= _legacy_blocks.blocked_webids
+                    _sealed_bl.save()
+                    os.remove(_legacy_bl)
+                    for _ext in (".bak", ".tmp"):
+                        _side = os.path.splitext(_legacy_bl)[0] + _ext
+                        if os.path.exists(_side):
+                            os.remove(_side)
+                else:
+                    shutil.copy2(_legacy_bl, blocklist_path)
             except Exception:
                 pass
-        self.blocklist = Blocklist(blocklist_path)
+        self.blocklist = Blocklist(blocklist_path, sealer=self._sealer)
         self._rate_counters = {}       # websocket -> [count, window_start]  (global 30/10s)
         self._rate_auth_counters = {}  # websocket -> [count, window_start]  (auth 5/min)
         self._rate_heavy_counters = {} # websocket -> [count, window_start]  (heavy 10/min)
@@ -222,12 +242,16 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 and _legacy_stash.resolve() != stash_dir.resolve()
                 and _legacy_stash.is_dir() and not stash_dir.exists()):
             try:
-                shutil.copytree(_legacy_stash, stash_dir)
+                if self._sealer is not None:
+                    from .stash import migrate_plaintext_stash
+                    migrate_plaintext_stash(_legacy_stash, stash_dir, self._sealer)
+                else:
+                    shutil.copytree(_legacy_stash, stash_dir)
             except Exception:
                 pass
         stash_dir.mkdir(parents=True, exist_ok=True)
         from .stash import SimpleStash
-        self.stash = SimpleStash(stash_dir)
+        self.stash = SimpleStash(stash_dir, sealer=self._sealer)
 
         # Voice session tracking for direct WS relay
         self._voice_sessions = {}   # session_id -> {"caller_ws": ws, "callee_ws": ws|None}
@@ -343,15 +367,18 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         self._store = None
         if config.db_path:
             from .local_store import LocalStore
-            self._store = LocalStore(
-                config.db_path,
-                db_wrap_key=(
+            if config.vault_dek:
+                from .data_seal import localstore_wrap_key, sqlcipher_key
+                _wrap = localstore_wrap_key(config.vault_dek)
+                _db_key = config.db_key if config.db_key is not None else sqlcipher_key(config.vault_dek)
+            else:
+                _wrap = (
                     self.agent.db_wrap_key()
                     if getattr(self, "agent", None) and getattr(self.agent, "identity_key", None)
                     else None
-                ),
-                db_key=config.db_key,
-            )
+                )
+                _db_key = config.db_key
+            self._store = LocalStore(config.db_path, db_wrap_key=_wrap, db_key=_db_key)
             self._hydrate_from_store()
             self._peer_gateway_urls.update(self._store.get_all_peer_gateways())
             self._load_owner_dids()

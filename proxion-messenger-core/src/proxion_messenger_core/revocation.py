@@ -245,10 +245,15 @@ class RevocationList:
                 rl._entries[rev_id] = RevocationEntry(revoked_until=until)
         return rl
 
-    def save(self, path: str) -> None:
-        """Write to a JSON file atomically."""
+    LABEL = "revocation"
+
+    def save(self, path: str, sealer=None) -> None:
+        """Write to a JSON file atomically (sealed when ``sealer`` is given)."""
         import json, os, tempfile
         data = self.to_dict()
+        if sealer is not None:
+            sealer.write(path, json.dumps(data).encode("utf-8"), self.LABEL)
+            return
         dir_ = os.path.dirname(os.path.abspath(path)) or "."
         fd, tmp = tempfile.mkstemp(dir=dir_, suffix=".tmp")
         try:
@@ -263,10 +268,15 @@ class RevocationList:
             raise
 
     @classmethod
-    def load(cls, path: str) -> "RevocationList":
-        """Load from a JSON file.  Returns empty list if file missing."""
+    def load(cls, path: str, sealer=None) -> "RevocationList":
+        """Load from a JSON file.  Returns empty list if file missing.
+
+        With ``sealer`` the file must be sealed (VaultError otherwise).
+        """
         import json, os
         if not os.path.exists(path):
             return cls()
+        if sealer is not None:
+            return cls.from_dict(json.loads(sealer.read(path, cls.LABEL)))
         with open(path) as fh:
             return cls.from_dict(json.load(fh))

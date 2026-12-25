@@ -1,16 +1,12 @@
 """Round 4: HTTP payload size limits and Content-Type enforcement."""
 import asyncio
-import socket
 import pytest
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.readstate import ReadState
 
 
-def _free_port():
-    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+from gwharness import free_port as _free_port
 
 
 async def _raw_post(host, port, path, body, content_type="application/json"):
