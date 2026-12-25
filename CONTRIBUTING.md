@@ -2,7 +2,8 @@
 
 Thanks for helping build a messenger that keeps people's data theirs. This
 guide covers setup, the test gates every change must pass, and how to send a
-good PR.
+good PR. [AGENTS.md](AGENTS.md) is the short version, with the rules that are
+easy to miss.
 
 ## Development setup
 
@@ -62,8 +63,8 @@ pseudo-locale regeneration).
 
 ## Guardrails
 
-A few project decisions that PRs should not relitigate casually (see
-`docs/ROADMAP_2.md` (historical: `docs/ROADMAP_2.md` at `3cfba51`) for the reasoning):
+A few project decisions that PRs should not relitigate casually (the reasoning
+is in `git show 3cfba51:docs/ROADMAP_2.md`):
 
 - **No frontend framework.** Vanilla JS + modules is deliberate.
 - **No central services**: no SFU, no directory server, no telemetry. The
