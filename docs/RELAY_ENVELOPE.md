@@ -469,6 +469,8 @@ who that sender is.
   deterministic and must reproduce `box` exactly.
 - `descriptor`: a signed descriptor for epoch 7, its canonical JSON and signed
   message, and a `now` inside its window.
+- `admission`: an admission key, the epoch, the SHA-384 of the named
+  envelope's box, the HMAC message and the resulting `adm`.
 
 Ed25519 signatures are deterministic and are compared byte for byte. ML-DSA-87
 signatures are randomised and are checked by verification.

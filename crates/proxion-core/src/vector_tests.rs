@@ -6,7 +6,9 @@ use serde_json::Value;
 use crate::descriptor::{
     bind_message, descriptor_message, verify_descriptor, verify_pq_sig_binding, GatewaySigner,
 };
-use crate::envelope::{encode_inner, open_envelope, seal_with, InboundKey};
+use crate::envelope::{
+    admission_tag, encode_inner, open_envelope, parse_outer, seal_with, InboundKey,
+};
 use crate::{b64, json, mldsa, pq_kem, vault};
 
 fn hex(s: &str) -> Vec<u8> {
@@ -89,6 +91,38 @@ fn identity_vectors() {
         &id["pq_sig_pub"],
         &no_v
     ));
+}
+
+#[test]
+fn admission_vectors() {
+    let v = vectors("relay_envelope.json");
+    let a = &v["admission"];
+    let e = v["envelopes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["name"] == a["envelope"])
+        .unwrap();
+    let outer = parse_outer(&e["outer"]).unwrap();
+    let epoch = a["epoch"].as_u64().unwrap() as u32;
+    assert_eq!(epoch, outer.epoch);
+    assert_eq!(
+        to_hex(&crate::prim::sha384(&outer.sealed)),
+        s(a, "box_sha384")
+    );
+    let mut msg = b"PXE1-adm".to_vec();
+    msg.extend_from_slice(&epoch.to_be_bytes());
+    msg.extend_from_slice(&hex(s(a, "box_sha384")));
+    assert_eq!(to_hex(&msg), s(a, "message"));
+    let key: [u8; 32] = hex(s(a, "key")).try_into().unwrap();
+    let tag = admission_tag(&key, epoch, &outer.sealed);
+    assert_eq!(b64::encode(&tag), s(a, "adm"));
+    // Bound to the key, the epoch and every byte of the box.
+    assert_ne!(admission_tag(&[0u8; 32], epoch, &outer.sealed), tag);
+    assert_ne!(admission_tag(&key, epoch + 1, &outer.sealed), tag);
+    let mut other = outer.sealed.clone();
+    *other.last_mut().unwrap() ^= 1;
+    assert_ne!(admission_tag(&key, epoch, &other), tag);
 }
 
 #[test]

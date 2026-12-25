@@ -6,6 +6,7 @@
 //! 0x80 marker and zero padding up to the smallest bucket that fits. Every
 //! failure is the single opaque [`EnvelopeError`].
 
+use aws_lc_rs::hmac;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
@@ -25,6 +26,8 @@ pub const MAX_INNER_BYTES: usize = 128 * 1024 - 1;
 const BOX_FIXED: usize = 4 + 4 + MLKEM1024_P384_CT_BYTES + NONCE_BYTES + TAG_BYTES;
 pub const MAX_BOX_CHARS: usize = ((BOX_FIXED + 128 * 1024) * 4).div_ceil(3);
 pub const ADM_BYTES: usize = 16;
+pub const ADM_KEY_BYTES: usize = 32;
+pub const ADM_LABEL: &[u8] = b"PXE1-adm";
 pub const MAX_INNER_DEPTH: usize = 32;
 pub const ROUTES: [&str; 5] = [
     "/relay",
@@ -205,6 +208,23 @@ pub fn seal(
     }
     outer.insert("box".to_owned(), Value::String(b64::encode(&sealed)));
     Ok(Value::Object(outer))
+}
+
+/// The admission tag of a sealed box for `epoch`:
+/// `HMAC-SHA-384(key, "PXE1-adm" || u32 BE epoch || SHA-384(box))[:16]`.
+/// `sealed_box` is the decoded `box` member.
+pub fn admission_tag(key: &[u8; ADM_KEY_BYTES], epoch: u32, sealed_box: &[u8]) -> [u8; ADM_BYTES] {
+    let digest = prim::sha384(sealed_box);
+    let mut ctx = hmac::Context::with_key(&hmac::Key::new(hmac::HMAC_SHA384, key));
+    ctx.update(ADM_LABEL);
+    ctx.update(&epoch.to_be_bytes());
+    ctx.update(&digest);
+    let tag = ctx.sign();
+    let mut out = [0u8; ADM_BYTES];
+    for (o, t) in out.iter_mut().zip(tag.as_ref()) {
+        *o = *t;
+    }
+    out
 }
 
 /// The checked outer object of an envelope.

@@ -8,7 +8,7 @@
 use std::io::{self, BufRead, Write};
 
 use proxion_core::descriptor::{verify_descriptor, verify_pq_sig_binding, GatewaySigner};
-use proxion_core::envelope::{open_envelope, seal, InboundKey};
+use proxion_core::envelope::{admission_tag, open_envelope, seal, InboundKey};
 use proxion_core::{b64, json, pq_kem, vault};
 use serde_json::{json, Value};
 
@@ -141,6 +141,11 @@ fn handle(req: &Value) -> Option<Value> {
             )
             .ok()?;
             Some(json!({ "epoch": epoch, "pub": to_hex(&public) }))
+        }
+        "admission_tag" => {
+            let key: [u8; 32] = hex(&req["key"])?.try_into().ok()?;
+            let epoch = u32::try_from(req["epoch"].as_u64()?).ok()?;
+            Some(json!({ "adm": to_hex(&admission_tag(&key, epoch, &hex(&req["box"])?)) }))
         }
         "verify_binding" => Some(json!({
             "ok": verify_pq_sig_binding(req["did"].as_str()?, &req["pq_sig_pub"], &req["pq_sig_bind"])

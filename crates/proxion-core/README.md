@@ -7,7 +7,8 @@ byte for byte:
 - `pq_kem`: the MLKEM1024-P384 hybrid KEM (keys from a 32-byte seed).
 - `vault`: the `device2` and transfer KEKs, DEK subkeys, PXS1 sealed data and
   name-bound sealed files.
-- `envelope`: the PXE1 relay envelope (seal, open, the strict outer parse).
+- `envelope`: the PXE1 relay envelope (seal, open, the strict outer parse)
+  and the per-contact admission tag.
 - `descriptor`: signed inbound key descriptors (version 2) and the ML-DSA-87
   key binding (version 2).
 

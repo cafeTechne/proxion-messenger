@@ -314,6 +314,14 @@ def test_identity_matches(rust):
     assert rust("verify_binding", did=DID, pq_sig_pub=re_.b64u(PQ_PUB), pq_sig_bind=no_v)["ok"] is False
 
 
+def test_admission_tags_match(rust):
+    rng = random.Random(11)
+    for n in (0, 1, 48, 1105, 4177):
+        key, box = rng.randbytes(32), rng.randbytes(n)
+        epoch = rng.choice((0, 1, 8, 2**32 - 1))
+        assert rust("admission_tag", key=key.hex(), epoch=epoch, box=box.hex())["adm"] == \
+            re_.admission_tag(key, epoch, box).hex()
+
 
 def test_descriptors_both_ways(rust):
     nb, na = NOW - 3600, NOW + 86400
