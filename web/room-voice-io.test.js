@@ -99,6 +99,12 @@ it('rejoins over a leave beacon that lands between its read and write', async ()
     expect(await h.io.writePresence(room, { ...old, active: false })).toBe(false);
     expect(stored.doc.session).toBe('second');
 });
+it('a delayed heartbeat does not revive its own session after leaving', async () => {
+    const h = await storageFixture(), doc = beacon();
+    h.fetch.mockImplementation(async (_url, opts) => opts.method === 'PUT' ? response({}, 200) : response({ ...doc, active: false }));
+    expect(await h.io.writePresence(room, doc)).toBe(false);
+    expect(h.fetch.mock.calls.every(([, opts]) => opts.method !== 'PUT')).toBe(true);
+});
 it('derives only the expected owner room URLs', () => {
     expect(roomVoiceUrls(room)).toEqual({ roster: 'https://alice.example/rooms/games/voice.json', beacons: room.container + 'voice/' });
     expect(roomVoiceUrls({ ...room, roomId: '../other' })).toBeNull();

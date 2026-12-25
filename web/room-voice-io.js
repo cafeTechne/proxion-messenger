@@ -160,6 +160,8 @@ export function createRoomVoiceIo({ fetch, getSession, getSigner, fetchPeerSigne
                     // device session. Conditional replacement closes the read race.
                     if (other?.session !== doc.session && (doc.active === false
                         || other?.active === true && other.started >= doc.started)) return false;
+                    // A heartbeat still in flight never revives a session that left.
+                    if (other?.session === doc.session && other.active === false && doc.active) return false;
                     headers['If-Match'] = previous.etag;
                 } else return false;
                 const saved = await request(url, { method: 'PUT', headers, body: JSON.stringify(signed) }, s);
