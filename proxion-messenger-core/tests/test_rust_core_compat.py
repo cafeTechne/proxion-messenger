@@ -11,6 +11,7 @@ match byte for byte, and both sides must refuse the same malformed input.
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import random
@@ -374,25 +375,30 @@ import { createPqEngine } from './pq-worker.js';
 const hex = s => Uint8Array.from(s.match(/../g).map(b => parseInt(b, 16)));
 const toHex = u => Buffer.from(u).toString('hex');
 const engine = await createPqEngine(readFileSync('./pq.wasm'), { p384: noble.p384 });
-const [dsaSeed, msg, kemPub, kemSeed, ct] = process.argv.slice(1);
+const [dsaSeed, msg, kemPub, kemSeed, ct, seeds] = process.argv.slice(1);
 const { handle } = await engine.run('dsa.load', { seed: hex(dsaSeed) });
 const sig = await engine.run('dsa.sign', { handle, message: hex(msg), ctx: '' });
 const enc = await engine.run('kem.encaps', { publicKey: hex(kemPub) });
 const dec = await engine.run('kem.decaps', { seed: hex(kemSeed), cipherText: hex(ct) });
-console.log(JSON.stringify({ sig: toHex(sig), ct: toHex(enc.cipherText), ss: toHex(enc.sharedSecret), dec: toHex(dec) }));
+const pubs = [];
+for (const s of seeds.split(',')) pubs.push(toHex(await engine.run('kem.keygen', { seed: hex(s) })));
+console.log(JSON.stringify({ sig: toHex(sig), ct: toHex(enc.cipherText), ss: toHex(enc.sharedSecret), dec: toHex(dec), pubs }));
 """
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_wasm_signatures_and_kem_cross_the_native_core(rust):
     # Deterministic ML-DSA-87 from the wasm verifies natively (empty context,
-    # as the gateway signs), and the hybrid KEM crosses both ways.
+    # as the gateway signs), the hybrid KEM crosses both ways, and hybrid keys
+    # from a seed (the wasm derives the P-384 point too) match the native ones.
     web = Path(__file__).resolve().parents[2] / "web"
     seed = re_.derive_mldsa87_seed(ED_SEED)
     msg = re_._bind_message(DID, PQ_PUB)
     r = rust("kem_encap", pub=PUB.hex())
     native_ct, native_ss = r["ct"], r["ss"]
-    out = subprocess.run(["node", "--input-type=module", "-e", _WASM_JS, seed.hex(), msg.hex(), PUB.hex(), SEED.hex(), native_ct],
+    seeds = [SEED] + [hashlib.sha256(b"wasm-keygen-%d" % i).digest() for i in range(8)]
+    out = subprocess.run(["node", "--input-type=module", "-e", _WASM_JS, seed.hex(), msg.hex(), PUB.hex(), SEED.hex(), native_ct,
+                          ",".join(s.hex() for s in seeds)],
                          cwd=web, capture_output=True, text=True, timeout=60, check=True)
     data = json.loads(out.stdout.strip().splitlines()[-1])
     binding = {**re_.build_pq_sig_binding(DID, ED, PQ), "mldsa87": re_.b64u(bytes.fromhex(data["sig"]))}
@@ -400,3 +406,5 @@ def test_wasm_signatures_and_kem_cross_the_native_core(rust):
     assert re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), binding) is True
     assert data["dec"] == native_ss
     assert rust("kem_decap", ct=data["ct"], seed=SEED.hex())["ss"] == data["ss"]
+    assert data["pubs"] == [rust("kem_keypair", seed=s.hex())["pub"] for s in seeds]
+    assert data["pubs"][0] == PUB.hex()

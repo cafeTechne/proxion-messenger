@@ -324,6 +324,67 @@ fn hybrid_seed_expansion_refuses_zero_and_out_of_range_scalars() {
     assert_ne!(scalar[..], [0u8; 48]);
 }
 
+// Generator multiples, -G and the RFC 6979 A.2.6 key; points from OpenSSL.
+const P384_POINTS: [(&str, &str); 4] = [
+    ("000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001",
+     "04aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab73617de4a96262c6f5d9e98bf9292dc29f8f41dbd289a147ce9da3113b5f0b8c00a60b1ce1d7e819d7a431d7c90ea0e5f"),
+    ("000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002",
+     "0408d999057ba3d2d969260045c55b97f089025959a6f434d651d207d19fb96e9e4fe0e86ebe0e64f85b96a9c75295df618e80f1fa5b1b3cedb7bfe8dffd6dba74b275d875bc6cc43e904e505f256ab4255ffd43e94d39e22d61501e700a940e80"),
+    ("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52972",
+     "04aa87ca22be8b05378eb1c71ef320ad746e1d3b628ba79b9859f741e082542a385502f25dbf55296c3a545e3872760ab7c9e821b569d9d390a26167406d6d23d6070be242d765eb831625ceec4a0f473ef59f4e30e2817e6285bce2846f15f1a0"),
+    ("6b9d3dad2e1b8c1c05b19875b6659f4de23c3b667bf297ba9aa47740787137d896d5724e4c70a825f872c9ea60d2edf5",
+     "04ec3a4e415b4e19a4568618029f427fa5da9a8bc4ae92e02e06aae5286b300c64def8f0ea9055866064a254515480bc138015d9b72d7d57244ea8ef9ac0c621896708a59367f9dfb9f54ca84b3f1c9db1288b231c3ae0d4fe7344fd2533264720"),
+];
+
+#[test]
+fn p384_public_points_match_openssl() {
+    for (scalar, point) in P384_POINTS {
+        assert_eq!(
+            p384_public(&arr(&hex(scalar))).unwrap().to_vec(),
+            hex(point),
+            "{scalar}"
+        );
+    }
+    let mut n = [0u8; 48];
+    n.copy_from_slice(&hex("ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973"));
+    for bad in [[0u8; 48], n, [0xff; 48]] {
+        assert_eq!(p384_public(&bad).unwrap_err(), Status::BadKey);
+    }
+}
+
+#[test]
+fn abi_hybrid_outputs_the_scalar_point() {
+    unsafe {
+        let (_, scalar) = hybrid_seeds(&[0x40; 32]).unwrap();
+        let want = p384_public(&scalar).unwrap();
+        let seed = buf(&[0x40; 32]);
+        let (ek, sc, pt) = (
+            buf(&[0; MLKEM_EK]),
+            buf(&[0; EC_SCALAR]),
+            buf(&[0; EC_POINT]),
+        );
+        assert_eq!(hybrid_expand(seed, ek, sc, pt), 0);
+        assert_eq!(read(sc, EC_SCALAR), scalar.to_vec());
+        assert_eq!(read(pt, EC_POINT), want.to_vec());
+        let one = buf(&hex(P384_POINTS[0].0));
+        assert_eq!(p384_public_point(one, pt), 0);
+        assert_eq!(read(pt, EC_POINT), hex(P384_POINTS[0].1));
+        let zero = buf(&[0; EC_SCALAR]);
+        assert_eq!(p384_public_point(zero, pt), Status::BadKey as i32);
+        assert_eq!(read(pt, EC_POINT), vec![0u8; EC_POINT], "zeroed on failure");
+        for (p, n) in [
+            (seed, 32),
+            (ek, MLKEM_EK),
+            (sc, EC_SCALAR),
+            (pt, EC_POINT),
+            (one, EC_SCALAR),
+            (zero, EC_SCALAR),
+        ] {
+            free_buf(p, n);
+        }
+    }
+}
+
 // ── C ABI ───────────────────────────────────────────────────────────────────
 
 unsafe fn buf(bytes: &[u8]) -> *mut u8 {

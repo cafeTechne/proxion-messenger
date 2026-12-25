@@ -1,6 +1,7 @@
 // Long-lived dedicated module Worker for the web client's post-quantum
 // operations: ML-KEM-1024 and ML-DSA-87 in WebAssembly (pq.wasm, built from
-// crates/proxion-pq-wasm), the P-384 half of MLKEM1024-P384 in WebCrypto.
+// crates/proxion-pq-wasm, with the public point of each P-384 scalar), the
+// P-384 ECDH of MLKEM1024-P384 in WebCrypto.
 // pq-wasm.js starts it once and keeps it: a DM signs and verifies on every
 // message, so a Worker per call would cost more than the operation.
 //
@@ -56,9 +57,9 @@ export function p384Pkcs8(scalar, point) {
 }
 
 /**
- * The operations over one pq.wasm instance. `p384` is noble's curve (public
- * point of a seed-derived scalar, and the ECDH fallback); `subtle` does the
- * ECDH when it supports P-384. Exported for the tests, which run it in node.
+ * The operations over one pq.wasm instance. `subtle` does the P-384 ECDH when
+ * it supports P-384; `p384` (noble's curve) does it otherwise. Public points
+ * come from the wasm. Exported for the tests, which run it in node.
  */
 export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.crypto?.subtle, random = n => crypto.getRandomValues(new Uint8Array(n)) } = {}) {
     if (!p384) throw Error('PQ engine needs P-384');
@@ -84,7 +85,11 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
 
     // ── P-384: WebCrypto where it works, noble otherwise ─────────────────────
     let webEc = !!subtle;
-    const pointOf = scalar => p384.getPublicKey(scalar, false);
+    const pointOf = scalar => call(io => {
+        const pt = io.out(SIZES.ecPoint);
+        io.check(x.p384_public_point(io.put(scalar), pt));
+        return io.read(pt, SIZES.ecPoint);
+    });
     async function ecPrivate(scalar, point) {
         if (!webEc) return { scalar: scalar.slice() };
         const der = p384Pkcs8(scalar, point);
@@ -114,16 +119,15 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
 
     function expand(seed) {
         return call(io => {
-            const ek = io.out(SIZES.mlkemEk), sc = io.out(SIZES.ecScalar);
-            io.check(x.hybrid_expand(io.put(bytes(seed, SIZES.hybridSeed, 'MLKEM1024-P384 seed')), ek, sc));
-            return { ek: io.read(ek, SIZES.mlkemEk), scalar: io.read(sc, SIZES.ecScalar) };
+            const ek = io.out(SIZES.mlkemEk), sc = io.out(SIZES.ecScalar), pt = io.out(SIZES.ecPoint);
+            io.check(x.hybrid_expand(io.put(bytes(seed, SIZES.hybridSeed, 'MLKEM1024-P384 seed')), ek, sc, pt));
+            return { ek: io.read(ek, SIZES.mlkemEk), scalar: io.read(sc, SIZES.ecScalar), point: io.read(pt, SIZES.ecPoint) };
         });
     }
 
     function kemKeygen(seed) {
-        const { ek, scalar } = expand(seed);
+        const { ek, scalar, point } = expand(seed);
         try {
-            const point = pointOf(scalar);
             const publicKey = new Uint8Array(SIZES.hybridPub);
             publicKey.set(ek); publicKey.set(point, SIZES.mlkemEk);
             return { publicKey, point, scalar: scalar.slice() };

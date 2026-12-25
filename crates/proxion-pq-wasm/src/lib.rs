@@ -3,7 +3,8 @@
 //!
 //! The page never instantiates this module: `web/pq-worker.js` runs it in one
 //! long-lived dedicated Worker, which also does the P-384 half of the
-//! MLKEM1024-P384 hybrid with WebCrypto. ML-DSA signing keys are loaded once
+//! MLKEM1024-P384 hybrid with WebCrypto (the ECDH; the public point of a
+//! seed-derived scalar is computed here with RustCrypto `p384`). ML-DSA signing keys are loaded once
 //! into a handle table here and signed with by handle, so their expanded form
 //! never exists in JavaScript memory. Every buffer freed through `free_buf`
 //! and every key dropped from the table is zeroed first.
@@ -19,10 +20,13 @@
 //! - `mlkem1024_keygen(seed64, ek_out1568)`
 //! - `mlkem1024_encaps(ek1568, m32, ct_out1568, ss_out32)`
 //! - `mlkem1024_decaps(seed64, ct1568, ss_out32)`
-//! - `hybrid_expand(seed32, mlkem_ek_out1568, ec_scalar_out48)`: SHAKE256 of
-//!   the hybrid seed, split into the ML-KEM seed and the P-384 scalar (zero or
-//!   >= n is refused, as noble, Python and the native core do).
+//! - `hybrid_expand(seed32, mlkem_ek_out1568, ec_scalar_out48, ec_point_out97)`:
+//!   SHAKE256 of the hybrid seed, split into the ML-KEM seed and the P-384
+//!   scalar (zero or >= n is refused, as noble, Python and the native core
+//!   do), and the scalar's uncompressed public point.
 //! - `hybrid_decaps(seed32, ct_pq1568, ss_pq_out32, ec_scalar_out48)`
+//! - `p384_public_point(ec_scalar48, ec_point_out97)`: the uncompressed public point
+//!   of a scalar in [1, n).
 //! - `hybrid_combine(ss_pq32, ss_ec48, ct_ec97, pk_ec97, out32)`:
 //!   `SHA3-256(ss_pq || ss_ec || ct_ec || pk_ec || "MLKEM1024-P384")`.
 //! - `mldsa87_keygen(seed32, pk_out2592)`
@@ -39,6 +43,7 @@ use core::cell::RefCell;
 use ml_dsa::{EncodedVerifyingKey, MlDsa87, Signature, SigningKey, VerifyingKey};
 use ml_kem::array::Array;
 use ml_kem::{ml_kem_1024, Decapsulate, KeyExport};
+use p384::elliptic_curve::sec1::ToSec1Point;
 use sha3::{Digest, Sha3_256};
 use shake::{ExtendableOutput, Shake256, Update, XofReader};
 use std::alloc::{alloc_zeroed, dealloc, Layout};
@@ -116,6 +121,16 @@ pub fn hybrid_seeds(seed: &[u8; HYBRID_SEED]) -> Result<HybridSeeds, Status> {
         return Err(Status::BadKey);
     }
     Ok((mlkem, scalar))
+}
+
+/// The uncompressed SEC1 public point of a P-384 scalar in [1, n).
+pub fn p384_public(scalar: &[u8; EC_SCALAR]) -> Result<[u8; EC_POINT], Status> {
+    // SecretKey refuses zero and >= n, and zeroes itself on drop.
+    let key = p384::SecretKey::from_slice(scalar).map_err(|_| Status::BadKey)?;
+    let point = key.public_key().to_uncompressed_point();
+    let mut out = [0u8; EC_POINT];
+    out.copy_from_slice(&point);
+    Ok(out)
 }
 
 pub fn hybrid_combine(
@@ -335,9 +350,16 @@ pub unsafe extern "C" fn hybrid_expand(
     seed: *const u8,
     ek_out: *mut u8,
     scalar_out: *mut u8,
+    point_out: *mut u8,
 ) -> i32 {
-    with_outputs(&[(ek_out, MLKEM_EK), (scalar_out, EC_SCALAR)], || {
+    let outs = [
+        (ek_out, MLKEM_EK),
+        (scalar_out, EC_SCALAR),
+        (point_out, EC_POINT),
+    ];
+    with_outputs(&outs, || {
         let (mlkem, scalar) = hybrid_seeds(fixed::<HYBRID_SEED>(seed)?)?;
+        write(point_out, &p384_public(&scalar)?);
         write(ek_out, &mlkem_keygen(&mlkem));
         write(scalar_out, &scalar[..]);
         Ok(())
@@ -358,6 +380,16 @@ pub unsafe extern "C" fn hybrid_decaps(
         let ss = mlkem_decaps(&mlkem, fixed::<MLKEM_CT>(ct_pq)?);
         write(ss_out, &ss[..]);
         write(scalar_out, &scalar[..]);
+        Ok(())
+    })
+}
+
+/// # Safety
+/// Pointers address their fixed sizes of memory from `alloc_buf`.
+#[no_mangle]
+pub unsafe extern "C" fn p384_public_point(scalar: *const u8, point_out: *mut u8) -> i32 {
+    with_outputs(&[(point_out, EC_POINT)], || {
+        write(point_out, &p384_public(fixed::<EC_SCALAR>(scalar)?)?);
         Ok(())
     })
 }

@@ -53,7 +53,7 @@ describe('pq.wasm', () => {
         expect(WebAssembly.Module.exports(mod).map(e => e.name).sort()).toEqual([
             'alloc_buf', 'free_buf', 'hybrid_combine_ss', 'hybrid_decaps', 'hybrid_expand', 'key_free', 'memory',
             'mldsa87_keygen', 'mldsa87_load', 'mldsa87_public', 'mldsa87_sign', 'mldsa87_verify', 'mldsa87_vk_load',
-            'mlkem1024_decaps', 'mlkem1024_encaps', 'mlkem1024_keygen',
+            'mlkem1024_decaps', 'mlkem1024_encaps', 'mlkem1024_keygen', 'p384_public_point',
         ]);
     });
 });
@@ -234,6 +234,24 @@ describe('MLKEM1024-P384 in the Worker engine', () => {
         await run('kem.decaps', { seed: c, cipherText });
         expect([a, b, c].every(s => s.every(v => v === 0))).toBe(true);
         await run('release', { handle });
+    });
+
+    it('derives the same P-384 public points as noble, and refuses scalars outside [1, n)', () => {
+        const n = hex('ffffffffffffffffffffffffffffffffffffffffffffffffc7634d81f4372ddf581a0db248b0a77aecec196accc52973');
+        const point = (scalar) => raw(({ put, out, read }) => {
+            const pt = out(97);
+            return { status: x.p384_public_point(put(scalar), pt), point: read(pt, 97) };
+        });
+        const nMinus1 = n.slice(); nMinus1[47] -= 1;
+        for (const scalar of [fill(48, 1), fill(48, 200), nMinus1, Uint8Array.from({ length: 48 }, (_, i) => (i === 47 ? 1 : 0)),
+            ...Array.from({ length: 16 }, () => noble.p384.utils.randomSecretKey())]) {
+            const got = point(scalar);
+            expect(got.status).toBe(0);
+            expect(toHex(got.point)).toBe(toHex(noble.p384.getPublicKey(scalar, false)));
+        }
+        for (const bad of [new Uint8Array(48), n, new Uint8Array(48).fill(0xff)]) {
+            expect(point(bad)).toEqual({ status: 2, point: new Uint8Array(97) });
+        }
     });
 
     it('builds a PKCS #8 P-384 key WebCrypto imports, with the point it names', async () => {

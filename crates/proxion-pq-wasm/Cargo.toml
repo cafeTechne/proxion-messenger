@@ -22,6 +22,12 @@ ml-dsa = { version = "=0.1.3", default-features = false, features = ["alloc", "z
 sha3 = { version = "=0.12.0", default-features = false }
 shake = { version = "=0.1.0", default-features = false, features = ["zeroize"] }
 zeroize = { version = "=1.9.2" }
+# P-384 point arithmetic only: the public point of the hybrid key's scalar
+# (the ECDH itself stays in WebCrypto). The precomputed base point table makes
+# that several times faster; it is built on first use, which needs
+# primeorder's `std` (p384's own `std` would add getrandom).
+p384 = { version = "=0.14.0", default-features = false, features = ["arithmetic", "precomputed-tables"] }
+primeorder = { version = "=0.14.0", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = 3
