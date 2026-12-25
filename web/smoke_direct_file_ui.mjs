@@ -183,6 +183,9 @@ try {
         // layer), so chunk indices are read from the plaintext the layer encrypts:
         // the holder's frames carry a one-byte associated-data tag of 1.
         await page.evaluateOnNewDocument(() => {
+            // Steps call proxionForgetTransfers() themselves; the app's own cleanup
+            // timer would otherwise fire 60 s after each reload, mid-step.
+            window.__proxionNoTransferCleanupTimer = true;
             const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
             crypto.subtle.encrypt = (algorithm, key, data) => {
                 try {

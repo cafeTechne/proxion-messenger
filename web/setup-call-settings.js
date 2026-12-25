@@ -70,8 +70,10 @@ export function setupCallSettings(main) {
         return result;
     }
     window.proxionForgetTransfers = _forgetFinishedTransfers;   // for smokes
-    setTimeout(() => _forgetFinishedTransfers(), 60000);
-    setInterval(() => _forgetFinishedTransfers(), 10 * 60000);
+    if (!window.__proxionNoTransferCleanupTimer) {   // smokes drive cleanup themselves
+        setTimeout(() => _forgetFinishedTransfers(), 60000);
+        setInterval(() => _forgetFinishedTransfers(), 10 * 60000);
+    }
     {
         const retention = document.getElementById('files-retention-select');
         if (retention) retention.value = loadTransferRetention();
