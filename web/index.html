@@ -723,6 +723,13 @@
                 </div>
                 <div id="settings-proxion-address" class="settings-readout settings-readout--small"></div>
               </div>
+              <div id="settings-install-row" hidden>
+                <div class="settings-field-label" data-i18n="settings.install.label">Install app</div>
+                <div class="settings-actions">
+                  <button type="button" id="settings-install-btn" hidden class="btn btn--outline" data-i18n="settings.install.button">Install app</button>
+                </div>
+                <p id="settings-install-ios" hidden class="settings-hint settings-hint--block" data-i18n="settings.install.iosHint">In Safari, tap Share, then Add to Home Screen. Installing enables notifications and keeps stored data.</p>
+              </div>
             </section>
 
             <!-- R10.3: Privacy toggles -->
@@ -885,6 +892,13 @@
 
             <section id="settings-sec-backup" class="settings-section" aria-labelledby="settings-h-backup" tabindex="-1">
               <h4 id="settings-h-backup" class="section-label" data-i18n="section.backupRecovery">Backup &amp; recovery</h4>
+              <div id="settings-storage-row" hidden>
+                <p id="settings-storage-status" class="settings-hint settings-hint--block" role="status"></p>
+                <p id="settings-storage-detail" hidden class="settings-hint settings-hint--block"></p>
+                <div class="settings-actions">
+                  <button type="button" id="settings-storage-backup-link" hidden class="btn btn--outline btn--sm" data-i18n="settings.storage.openBackup">See backup options</button>
+                </div>
+              </div>
               <p id="settings-backup-hint" class="settings-hint settings-hint--block" data-i18n="settings.backup.hint">Your identity keys live on this device. Keep a backup so you can restore them if the device is lost.</p>
               <p id="settings-browser-recovery-hint" hidden class="settings-hint settings-hint--block" data-i18n="settings.backup.browserHint">Your pod stores room data. Encryption keys and some DM history remain in this browser. Browser key backup and restore are not available yet. Keep this browser's data to retain access to encrypted history.</p>
               <div id="settings-backup-actions" class="settings-actions">

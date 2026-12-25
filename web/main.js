@@ -97,6 +97,8 @@ import { createDmOutboxUi } from './dm-outbox-ui.js';
 import { createAssetInventoryUi } from './asset-inventory-ui.js';
 import { createPodCapacityUi } from './pod-capacity-ui.js';
 import { createPodStorage } from './pod-storage.js';
+import { requestPersistentStorage, renderStorageRow } from './storage-persist.js';
+import { createInstallController, initInstallRow } from './install-prompt.js';
 import { createForwarding } from './forwarding.js';
 import { createLegacyAttachmentReshare } from './legacy-attachment-reshare.js';
 import { loadFileRoute, saveFileRoute, fileTransferIce, TRANSFER_RETENTION, loadTransferRetention, saveTransferRetention } from './file-route.js';
@@ -3093,6 +3095,7 @@ import { closeDrawer } from './drawer.js';
             document.getElementById("settings-advanced").style.display = "none";
             document.getElementById("settings-advanced-toggle").setAttribute("aria-expanded", "false");
             _settingsNav.reset();
+            renderStorageRow(document, t).catch(() => {});
             _syncGwApplyBtn();
             _setProfileSaveStatus("");
             // R33: Fetch connectivity + health for settings federation panel.
@@ -3223,6 +3226,8 @@ import { closeDrawer } from './drawer.js';
             document.getElementById("settings-modal").style.display = "none";
         }
         const _settingsNav = initSettingsNav(document);
+        initInstallRow(document, createInstallController());
+        document.getElementById('settings-storage-backup-link')?.addEventListener('click', () => _settingsNav.showSection('settings-sec-backup'));
         function _savedGwUrl() {
             return localStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
         }
@@ -7400,6 +7405,7 @@ import { closeDrawer } from './drawer.js';
                 for (const id of Object.keys(_remoteRooms)) delete _remoteRooms[id];
                 for (const id of Object.keys(_webRoomCache)) delete _webRoomCache[id];
             }
+            requestPersistentStorage().catch(() => {});
             localStorage.setItem('proxion_pod_webid', webId);
             selfWebId = webId;
             setPodBanner(false);
@@ -8219,6 +8225,7 @@ import { closeDrawer } from './drawer.js';
             // device's own did when it is neither pod-backed nor account-linked.
             if (!podWebId) selfWebId = accountDid || clientDid;
             await initE2E().catch(() => {});
+            requestPersistentStorage().catch(() => {});
 
             // The safety-number bar and the Verify dialog show the same number and
             // set the same mark (isPeerVerified), so both refresh together.

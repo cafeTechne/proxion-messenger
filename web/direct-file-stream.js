@@ -7,6 +7,7 @@ import { isBlockedMagic } from './e2e-secondary.js';
 import { directFileTransaction } from './direct-file-db.js';
 import { createOpfsStreamSink, inPlaceStreamSupported } from './opfs-stream-sink.js';
 import { b64u, unb64u } from './applock-vault.js';
+import { askPersistence } from './storage-persist.js';
 
 export const DIRECT_STREAM_MAX_BYTES = 2 * 1024 * 1024 * 1024 * 1024; // 2 TiB (< Number.MAX_SAFE_INTEGER)
 export const DIRECT_STREAM_2GIB = 2 * 1024 * 1024 * 1024;
@@ -376,11 +377,9 @@ export async function requestStreamStoragePersistence({ storage = globalThis.nav
     if (reset) { persistenceAsked = null; persistenceState = null; }
     if (persistenceAsked) return persistenceAsked;
     persistenceAsked = (async () => {
-        if (!storage || typeof storage.persist !== 'function') return null;
-        try {
-            if (typeof storage.persisted === 'function' && await storage.persisted()) return (persistenceState = true);
-            return (persistenceState = (await storage.persist()) === true);
-        } catch { return null; }
+        const granted = await askPersistence(storage);
+        if (granted !== null) persistenceState = granted;
+        return granted;
     })();
     return persistenceAsked;
 }
