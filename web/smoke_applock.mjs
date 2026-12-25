@@ -423,6 +423,9 @@ async function main() {
       const sv = await saved.listSaved();
       const pq = await import('./podqueue.js');
       const gifs = await import('./gifs.js');
+      // Unlock reseals stores in the background; the sealed queue can read empty
+      // for a moment on a slow runner. Wait for it, never for longer than 15s.
+      for (let i = 0; i < 60 && !(await pq.podQueueList()).length; i++) await new Promise(r => setTimeout(r, 250));
       return { dm: dm.map(m => m.content), fileB64: nativeFile?.file?.data_b64 || '', sv: sv.map(r => r.content),
         pq: (await pq.podQueueList()).map(r => r.msg?.content), gifs: (await gifs.listFavorites()).map(r => r.filename) };
     });

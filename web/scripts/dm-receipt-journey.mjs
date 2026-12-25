@@ -28,16 +28,18 @@ export async function dmReceiptReconciliationJourney({ sender, receiver, send, o
     }
     if (desktop) for (const url of await receiver.evaluate(() => window.__receiptBlockedUrls)) blocked.add(url);
     if (!blocked.size) throw Error('receipt probe did not retain a drop');
+    // Rows are sealed under App Lock: open them with a second lock instance on the
+    // same vault, unlocked with the smoke passphrase, and the module's own listing.
     const readEvidence = async urls => receiver.evaluate(async urls => {
-        const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open('proxion-dm-receipts-v1'); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-        });
+        const { createAppLock } = await import('./applock.js');
+        const { createDmReceiptStore } = await import('./dm-receipts.js');
+        const lock = createAppLock();
         try {
-            const rows = await new Promise((resolve, reject) => {
-                const request = db.transaction('receipts').objectStore('receipts').getAll(); request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
-            });
-            return rows.filter(row => urls.includes(row.url)).map(({ key, acknowledged }) => ({ key, acknowledged }));
-        } finally { db.close(); }
+            if (lock.state().enabled) await lock.unlockPassphrase(window.__proxionAppLockTestPassphrase);
+            const store = createDmReceiptStore();
+            if (lock.sealer()) store.setSealer(lock.sealer());
+            return (await store.listForUrls(urls)).map(({ fingerprint, acknowledged }) => ({ key: fingerprint, acknowledged }));
+        } finally { lock.lock?.(); }
     }, urls);
     const before = await readEvidence([...blocked]);
     if (!before.length || before.some(row => row.acknowledged)) throw Error('pending receipt evidence missing');

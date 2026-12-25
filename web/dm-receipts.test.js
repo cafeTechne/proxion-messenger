@@ -14,6 +14,23 @@ describe('content-free durable DM receipts', () => {
         }
         await expect(dmEnvelopeFingerprint({ content: 'x'.repeat(131073) })).rejects.toThrow();
     });
+    it('lists receipts by drop URL through the sealer, pending then acknowledged', async () => {
+        const { createRecordSealer } = await import('./applock-vault.js');
+        const sealer = await createRecordSealer(crypto.getRandomValues(new Uint8Array(32)));
+        const db = new IDBFactory(), store = createDmReceiptStore(db);
+        store.setSealer(sealer);
+        const url = 'https://pod.example/alice/proxion/dm-inbox/drop1', other = 'https://pod.example/alice/proxion/dm-inbox/drop2';
+        await store.remember('alice/device1', 'a'.repeat(64), url);
+        await store.remember('alice/device1', 'b'.repeat(64), other);
+        expect(await store.listForUrls([url])).toEqual([{ fingerprint: 'a'.repeat(64), url, acknowledged: false }]);
+        expect(await store.listForUrls([])).toEqual([]);
+        await store.acknowledgeMissing('alice/device1', 'a'.repeat(64), url);
+        expect(await store.listForUrls([url, other])).toHaveLength(2);
+        expect((await store.listForUrls([url]))[0].acknowledged).toBe(true);
+        const locked = createDmReceiptStore(db);
+        locked.setSealer(null, { required: true });
+        await expect(locked.listForUrls([url])).rejects.toThrow('locked');
+    });
     it('persists hashes across reopen, isolates scopes and evicts only acknowledged receipts', async () => {
         const db = new IDBFactory(), store = createDmReceiptStore(db, { max: 2 });
         expect(await store.remember('alice/device1', 'a'.repeat(64))).toBe(true);

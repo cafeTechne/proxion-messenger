@@ -128,6 +128,15 @@ export function createDmReceiptStore(dbApi = globalThis.indexedDB, { max = MAX_D
                 });
             });
         },
+        /** Read-only: every receipt (acknowledged or not, any scope) whose drop URL is listed. */
+        listForUrls: async urls => {
+            const wanted = new Set(urls), s = codec();
+            if (!wanted.size) return [];
+            const all = await operation('all', 'readonly', (store, done) => { const r = store.getAll(); r.onsuccess = () => done(r.result); });
+            const opened = await Promise.all(all.map(async row => ({ row, inner: await openRow(s, row) })));
+            return opened.filter(({ inner }) => inner && wanted.has(inner.url))
+                .map(({ row, inner }) => ({ fingerprint: inner.fingerprint, url: inner.url, acknowledged: !!row.acknowledged }));
+        },
         pendingCommits: async scope => (await openedUnacknowledged(scope)).filter(row => row.commit).map(row => row.commit),
         confirmCommit: async (scope, fingerprint, event) => {
             const s = codec(), rowKey = await tagKey(s, scope, fingerprint);
