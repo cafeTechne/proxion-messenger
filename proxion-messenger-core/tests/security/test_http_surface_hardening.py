@@ -207,6 +207,37 @@ def test_webhook_rate_limited(tmp_path, monkeypatch):
     assert saw_429
 
 
+def test_rate_limited_post_discards_body_before_429(tmp_path, monkeypatch):
+    """A 429 for a POST must not leave the body unread, or Windows resets the socket."""
+    import socket
+    monkeypatch.setattr(
+        "proxion_messenger_core._gateway_http._http_rate_now", lambda: 1000.0
+    )
+    ws_port, http_port = free_port(), free_port()
+    gw = _make_gateway(tmp_path, ws_port, http_port)
+    start_gateway(gw, ws_port, http_port)
+    for _ in range(61):
+        _post(http_port, "/webhook/nonexistent-token")
+    body = b'{"pad":"' + b"x" * 30000 + b'"}'
+    s = socket.create_connection(("127.0.0.1", http_port), timeout=10)
+    try:
+        s.sendall(
+            b"POST /webhook/nonexistent-token HTTP/1.1\r\nHost: x\r\n"
+            b"Content-Type: application/json\r\nContent-Length: "
+            + str(len(body)).encode() + b"\r\n\r\n" + body
+        )
+        data = s.recv(4096)
+        assert data.startswith(b"HTTP/1.1 429")
+        # Body fully consumed: the server closes cleanly, no unread bytes left.
+        s.settimeout(3)
+        while True:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+    finally:
+        s.close()
+
+
 # ── F4: rate-map pruning ──────────────────────────────────────────────────────
 
 def test_prune_invite_enum_counters_drops_stale_only(tmp_path):

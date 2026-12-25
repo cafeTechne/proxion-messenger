@@ -1672,7 +1672,12 @@ class HttpEndpointsMixin:
                     return False
 
                 _429_BODY = b'{"error":"rate_limit_exceeded","retry_after":60}'
-                def _write_429(writer):
+                async def _write_429(writer, body_read=False):
+                    # Discard the unread request body first. Closing a socket with
+                    # unread data makes Windows send a reset that can destroy the 429
+                    # before the client reads it.
+                    if not body_read and method == "POST" and content_length > 0:
+                        await _read_http_body(reader, min(content_length, 65536), 2.0)
                     writer.write(
                         b"HTTP/1.1 429 Too Many Requests\r\nContent-Type: application/json\r\n"
                         b"Retry-After: 60\r\n"
@@ -1764,7 +1769,7 @@ class HttpEndpointsMixin:
                         body = await _read_http_body(
                             reader, min(content_length, _ENDPOINT_SIZE_LIMITS["/relay"]), 10.0)
                     if _check_http_rate(peer_ip, "relay"):
-                        await _write_429(writer)
+                        await _write_429(writer, body_read=True)
                         await writer.drain()
                         return
                     peer = writer.get_extra_info("peername")
