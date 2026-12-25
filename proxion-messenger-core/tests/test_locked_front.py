@@ -6,6 +6,7 @@ import base64
 import json
 import socket
 import ssl
+import sys
 import time
 import uuid
 from datetime import datetime, timezone
@@ -88,6 +89,9 @@ def _probes(did_gw: str) -> dict:
         "no_ext": _req("GET", "/settings"),
         "traversal": _req("GET", "/../../etc/passwd"),
         "health": _req("GET", "/health"),
+        # The same bytes in both phases, across a restart: the binding and the
+        # inbound key descriptors are signed once and stored (inbound_keys.py).
+        "discovery": _req("GET", "/.well-known/proxion"),
         "connectivity": _req("GET", "/connectivity"),
         "turn": _req("GET", "/turn-credentials"),
         "profile": _req("GET", f"/profile/{did}"),
@@ -363,7 +367,8 @@ def test_launcher_locked_and_unlocked_look_the_same(tmp_path):
         assert g.stop() == 0
         first_cert = (data / "tls" / "cert.pem").read_bytes()
         assert lf.read_snapshot(data) is not None
-        assert oct((data / lf.SNAPSHOT_FILE).stat().st_mode & 0o777) == "0o600"
+        if sys.platform != "win32":  # Windows has no POSIX file modes
+            assert oct((data / lf.SNAPSHOT_FILE).stat().st_mode & 0o777) == "0o600"
 
         g = Gateway(data, env_extra=env)
         started.append(g)

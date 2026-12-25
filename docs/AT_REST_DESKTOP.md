@@ -27,7 +27,7 @@ after unlock; on disk it is wrapped by one or more vault slots.
 
 Sealed file labels: `identity`, `store`, `restore-commit`, `outbox`, `stash`,
 `blocklist`, `revocation`, `readstate`, `pod-creds`, `log`, `spool-key`,
-`vault-migration`, `vault-rekey`. A label is also the AES-GCM associated data, and each
+`inbound-keys`, `vault-migration`, `vault-rekey`. A label is also the AES-GCM associated data, and each
 sealed payload starts with a binding name (normally the file name) that is
 checked on open, so a sealed file cannot be swapped for another of the same
 kind.
@@ -57,7 +57,7 @@ be removed. Writes are atomic (temp file, fsync, rename, directory fsync).
 | `proxion.db` and its WAL | SQLCipher, see below |
 | Secret columns in the database | `localstore-wrap-v1` envelope inside SQLCipher |
 | `identity.key`, `store.key` and their `.restore` side files, `restore.commit` | `PXS1 \|\| nonce \|\| AES-256-GCM`, key `file:<label>` |
-| Outbox items, stash entries, blocklist, revocations, read state, pod credentials | same |
+| Outbox items, stash entries, blocklist, revocations, read state, pod credentials, inbound keys (`inbound.keys`, see RELAY_ENVELOPE.md) | same |
 | Log (`logs/proxion.log.sealed`) | One sealed record per line with a session id and sequence number; a torn tail is truncated on open |
 | Partial downloads (`downloads/.name.id.part`) | `PXP1`: 64 KiB AES-256-GCM chunks, per-file key, chunk index and final flag in the AAD |
 | Locked-period deliveries (`spool/`, `spool.key`) | MLKEM1024-P384 and AES-256-GCM, see AT_REST_SPOOL.md |
@@ -71,7 +71,7 @@ an edited header fails before any chunk is trusted.
 | --- | --- |
 | `gateway-vault.json` | It has to be readable to unlock. It holds wrapped keys, slot parameters and the spool public key |
 | `tls/key.pem`, `tls/cert.pem` | The locked listener serves TLS before unlock. With auto TLS a vaulted gateway makes a new self-signed key and cert (0600) at every start, used by both phases of that run, so a copy taken from the disk stops working at the next start (`PROXION_TLS_ROTATE=0` keeps them). A user-supplied `PROXION_SSL_CERT`/`PROXION_SSL_KEY` is used as is. Not an identity key |
-| `public.json` | The answers an unlocked gateway gives any caller (discovery document, pod status in the WebSocket greeting, advertised URLs) and SHA-256 hashes of open invitation ids, so the locked gateway can give the same answers. Only on a vaulted gateway bound beyond loopback; see AT_REST_SPOOL.md |
+| `public.json` | The answers an unlocked gateway gives any caller (discovery document, pod status in the WebSocket greeting, advertised URLs), the signed inbound key descriptors and SHA-256 hashes of open invitation ids, so the locked gateway can give the same answers. Only on a vaulted gateway bound beyond loopback; see AT_REST_SPOOL.md |
 | Finished downloads | The user asked for the file; it is written decrypted (a `.dec` file is renamed into place) so other programs can open it. Protect the folder with full-disk encryption |
 | `uploads/` | Staging for files the user chose to send |
 | Directory names, file counts, sizes, timestamps | Visible to anyone with the disk |

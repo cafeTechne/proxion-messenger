@@ -740,6 +740,10 @@ class HttpEndpointsMixin:
             # the owner chose to add this person again, so lift the revocation.
             self._lift_revocation_on_readd(acceptor_did)
             self._save_peer_name_if_unknown(acceptor_did, data.get("from_display_name"))
+            # Pin their ML-DSA-87 key from the acceptance (its binding is signed
+            # by the acceptor's identity), not from a later discovery.
+            self._pin_peer_pq_sig(acceptor_did, data.get("from_pq_sig_pub"),
+                                  data.get("from_pq_sig_bind"), "invite")
             asyncio.create_task(self._sync_cert_to_pod(cert.to_dict()))
             if invitation_id:
                 self._store.mark_invite_status(invitation_id, "accepted")

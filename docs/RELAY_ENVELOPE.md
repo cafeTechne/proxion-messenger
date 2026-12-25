@@ -17,9 +17,10 @@ The reference implementation is
 vectors are in `proxion-messenger-core/tests/vectors/relay_envelope.json` and
 are reproduced by `tests/test_relay_envelope.py`.
 
-Status: format, descriptor and gateway ML-DSA-87 key are implemented and
-tested. Sending and receiving, the inbound key schedule, admission tags and the
-pinning rules are specified here and not wired yet.
+Status: format, descriptor, gateway ML-DSA-87 key, the inbound key schedule
+(`inbound_keys.py`) and the per-peer pins (ML-DSA-87 key, highest epoch, PXE
+flag) are implemented and tested. Sending and receiving, admission tags and
+the downgrade rules are specified here and not wired yet.
 
 ## Notation
 
@@ -217,9 +218,10 @@ mldsa87 = ML-DSA-87.Sign(mldsa_key, m, context = "proxion-pq-sig-bind-v1")
 
 A verifier that holds the did checks both signatures. The Ed25519 signature
 ties the ML-DSA key to the did; the ML-DSA signature shows the publisher holds
-the ML-DSA private key. ML-DSA signing is randomised, so the gateway signs the
-binding once per start and discovery stays byte-identical between requests
-and between the locked and unlocked states.
+the ML-DSA private key. ML-DSA signing is randomised, so a gateway with a data
+key signs the binding once, keeps it in `inbound.keys` beside the inbound keys
+and reuses it, and discovery stays byte-identical between requests, across
+restarts and between the locked and unlocked states.
 
 ## Inbound key schedule
 
@@ -227,10 +229,17 @@ and between the locked and unlocked states.
   covers Unix time `[n * 86400, (n + 1) * 86400)`, and its descriptor has
   exactly that `not_before` and `not_after`. Rotation is driven by the date, so
   it never reveals when the owner unlocked.
-- At every unlock the gateway makes sure keys exist for the current epoch and
-  the next 30, generating what is missing. The private keys (32-byte KEM seeds)
-  are sealed under the data key; the signed descriptors are published in
-  discovery and in `public.json`, so a locked gateway serves the same set.
+- At every unlock, and every hour while it runs, the gateway makes sure keys
+  exist for the current epoch and the next 30, generating what is missing. Each
+  descriptor is signed once, when its key is made, and stored. The private keys
+  (32-byte KEM seeds) are sealed under the data key in `inbound.keys` (label
+  `inbound-keys`).
+- Discovery carries `"inbound_keys": [current, next]`: the stored descriptor
+  for the clock's epoch and the one after it. This is a function of the stored
+  set and the date only; topping up adds epochs far ahead, so nothing visible
+  changes at the moment of an unlock. `public.json` keeps every stored
+  descriptor, and a locked gateway applies the same rule by its own clock.
+  Past the last stored epoch the last descriptor stays current, alone.
 - A private key is kept until 2 days after its epoch ends, so an envelope that
   was sealed late in its epoch, or waited in a sender's queue, still opens.
   Older keys are deleted.
@@ -272,11 +281,16 @@ without learning which contact sent one.
 - **Pinning the ML-DSA key.** A sender pins a peer's `pq_sig_pub` the first
   time it sees a valid `pq_sig_bind` for the peer's did (trust on first use).
   For existing contacts that happens on the first discovery after either side
-  upgrades. New contacts pin at first contact, as they pin the did.
+  upgrades. New contacts pin at first contact, as they pin the did: the
+  friend request carries `pq_sig_pub` and `pq_sig_bind` in its signed `issuer`
+  object, and the acceptance carries them as `from_pq_sig_pub` and
+  `from_pq_sig_bind`. Peers that send neither are pinned later from discovery.
 - **A changed pinned key.** If discovery later shows a different `pq_sig_pub`
   for a pinned did, even with a valid binding, the sender stops sealing to that
-  peer, logs a security event and warns the user. Nothing is sent to the peer
-  until the user accepts the new key.
+  peer, logs a security event (`peer_pq_sig_key_changed`) and warns the user
+  with a `peer_pq_key_changed` gateway event, once per new key. Nothing is sent
+  to the peer until the user accepts the new key. A different key whose binding
+  does not verify is ignored.
 - **No downgrade.** Once a peer has served a verified descriptor with
   `caps.pxe = 1`, the sender records the peer as PXE-capable and never sends it
   anything but PXE1 again. A descriptor that is missing, expired or fails to

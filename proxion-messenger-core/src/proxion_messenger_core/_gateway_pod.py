@@ -364,6 +364,97 @@ class PodSyncMixin:
             return []
         return [f"stun:{host}:{_stun_port_setting()}"]
 
+    # The gateway event the web UI shows when a contact's pinned ML-DSA-87 key
+    # changes (docs/RELAY_ENVELOPE.md, "A changed pinned key").
+    PQ_KEY_CHANGED_EVENT = "peer_pq_key_changed"
+
+    def _pin_peer_pq_sig(self, peer_did: str, pq_sig_pub, binding, source: str) -> Optional[str]:
+        """Pin *peer_did*'s ML-DSA-87 key when its binding to the did verifies.
+
+        Returns the store's outcome (``pinned``, ``same``, ``changed``,
+        ``still_changed``), or None when nothing valid was offered. A changed
+        key stops sealing to the peer (``peer_pq_seal_blocked``), is logged as
+        a security event and is shown to the owner, once per new key.
+        """
+        if not self._store or not isinstance(pq_sig_pub, str) or not pq_sig_pub or binding is None:
+            return None
+        pin = self._store.get_peer_pq_pin(peer_did)
+        if pin and pin["pq_sig_pub"] == pq_sig_pub:
+            return "same"
+        from .relay_envelope import verify_pq_sig_binding
+        if not verify_pq_sig_binding(peer_did, pq_sig_pub, binding):
+            logger.debug("ignored an ML-DSA-87 key whose binding to %s does not verify", peer_did)
+            return None
+        outcome = self._store.pin_peer_pq_sig(peer_did, pq_sig_pub, source)
+        if outcome == "changed":
+            logger.warning("the pinned ML-DSA-87 key of %s changed; sealing to it is stopped", peer_did)
+            self._store.save_security_event(
+                "peer_pq_sig_key_changed", "critical",
+                details=f"peer_did={peer_did} source={source}",
+            )
+            self._emit_peer_pq_key_changed(peer_did, pq_sig_pub)
+        return outcome
+
+    def _emit_peer_pq_key_changed(self, peer_did: str, pq_sig_pub: str) -> None:
+        import hashlib
+        event = json.dumps({
+            "type": self.PQ_KEY_CHANGED_EVENT,
+            "peer_did": peer_did,
+            "pq_sig_pub": pq_sig_pub,
+            "fingerprint": hashlib.sha256(pq_sig_pub.encode("ascii")).hexdigest()[:32],
+        })
+        try:
+            owners = set(self._store.relationship_owners(peer_did)) if self._store else set()
+        except Exception:
+            owners = set()
+        owners = owners or {self._own_gateway_did()}
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        for owner in owners:
+            loop.create_task(self._send_to_identity(owner, event))
+
+    def _note_peer_pq_discovery(self, did: str, result: dict) -> list:
+        """Pin from a discovery document (trust on first use) and verify its
+        inbound key descriptors against the pins.
+
+        Returns the descriptors that verified as ``(epoch, inbound_pub, not_after)``
+        and records the highest epoch and the sticky PXE flag. Nothing verifies
+        for a peer whose pinned key changed.
+        """
+        if not self._store:
+            return []
+        self._pin_peer_pq_sig(did, result.get("pq_sig_pub"), result.get("pq_sig_bind"), "tofu")
+        descs = result.get("inbound_keys")
+        if not isinstance(descs, list) or not descs:
+            return []
+        pin = self._store.get_peer_pq_pin(did)
+        if not pin or pin["key_changed"]:
+            return []
+        from . import inbound_keys as _ik
+        from . import relay_envelope as _re
+        try:
+            pq_pub = _re.unb64u(pin["pq_sig_pub"], 4 * _re.MLDSA87_PUB_BYTES)
+        except _re.EnvelopeError:
+            return []
+        last = pin["max_epoch"] if pin["max_epoch"] >= 0 else None
+        now = _ik.now()
+        verified = []
+        for d in descs[:4]:
+            try:
+                epoch, pub = _re.verify_descriptor(d, did, pq_pub, now, last)
+            except _re.EnvelopeError:
+                continue
+            verified.append((epoch, pub, d["not_after"]))
+        if verified:
+            self._store.note_peer_inbound_key(did, max(v[0] for v in verified), True)
+        cache = self.__dict__.setdefault("_peer_inbound_keys", {})
+        if len(cache) >= 4096 and did not in cache:
+            cache.pop(next(iter(cache)))
+        cache[did] = verified
+        return verified
+
     def _note_peer_pq_fields(self, did: str) -> None:
         """Remember that *did*'s gateway forwards the post-quantum ratchet fields."""
         known = self.__dict__.setdefault("_peer_pq_relay", {})
@@ -472,6 +563,10 @@ class PodSyncMixin:
                 self._store.save_gateway_seal_key(discovered_did, result["x25519_pub"])
         if result.get("pq_dm_fields") == 1:
             self._note_peer_pq_fields(discovered_did)
+        try:
+            self._note_peer_pq_discovery(discovered_did, result)
+        except Exception:
+            logger.warning("peer key pins could not be updated for %s", discovered_did, exc_info=True)
 
         return result
 

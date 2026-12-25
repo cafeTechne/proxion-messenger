@@ -5,7 +5,7 @@ test_vault_migrate (an unvaulted gateway run through gwharness, with room
 messages, an owner device, outbox, blocklist, stash, pod credentials, read
 state, revocations) converted by vault_migrate, then used under the vault:
 a sealed partial download, a sealed log with a rotation, a spool key bound
-in the vault, a quarantined spool key, a sealed blocklist backup, a sealed
+in the vault, a quarantined spool key, the inbound keys, a sealed blocklist backup, a sealed
 stash entry that does not open and a file the rotation does not know.
 """
 from __future__ import annotations
@@ -20,6 +20,8 @@ from pathlib import Path
 import pytest
 
 from proxion_messenger_core import gateway_vault as gv
+from proxion_messenger_core import inbound_keys as ik
+from proxion_messenger_core import relay_envelope as rel
 from proxion_messenger_core import locked_spool as ls
 from proxion_messenger_core import vault_migrate as vm
 from proxion_messenger_core import vault_rekey as vr
@@ -28,6 +30,7 @@ from proxion_messenger_core._gateway_pod import POD_CREDS_LABEL
 from proxion_messenger_core._store import _sqlcipher, _sqlite
 from proxion_messenger_core.blocklist import Blocklist
 from proxion_messenger_core.data_seal import DataSealer, is_sealed_file, localstore_wrap_key, sqlcipher_key
+from proxion_messenger_core.didkey import pub_key_to_did
 from proxion_messenger_core.keyfiles import load_or_create_agent_keys
 from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core.logging_config import SEALED_LOG_FILE, SealedLogHandler, read_sealed_log
@@ -53,7 +56,8 @@ PAYLOAD = (MARK_B * 9000)[:200_000]   # four chunks, the last one short
 BLOCKED_LATE = "https://late.example/" + MARK
 LOG_LINES = [f"rotated record {i} {MARK}" for i in range(3)] + [f"live record {MARK}"]
 SEALED_LABELS = ("identity", "store", "pod-creds", "blocklist", "readstate", "revocation",
-                 "outbox", "stash", "spool-key", "log", "restore-commit", vr.JOURNAL_LABEL)
+                 "outbox", "stash", "spool-key", "log", "restore-commit", ik.LABEL, vr.JOURNAL_LABEL)
+IK_SEED = bytes(range(100, 132))   # the Ed25519 seed behind the inbound keys
 
 
 class Crash(BaseException):
@@ -114,10 +118,21 @@ def _build_vaulted(base: Path) -> dict:
         assert is_sealed_file(data / "blocklist.bak")
         (data / "stash" / "broken.bin").write_bytes(gv.SEALED_MAGIC + b"\x00" * 40)
         (data / "notes.txt").write_bytes(b"not ours")
+        ed, pq, did = _ik_identity()
+        inbound = ik.InboundKeys.open(data, sealer, did, ed, pq)
+        inbound.ensure()
+        ik_epochs, ik_keys, ik_bind = inbound.epochs(), inbound.keys_by_epoch(), inbound.bind
+        inbound.close()
     finally:
         sealer.close()
-    info.update(dek=bytes(dek), qpub=qpub)
+    info.update(dek=bytes(dek), qpub=qpub, ik_epochs=ik_epochs, ik_keys=ik_keys, ik_bind=ik_bind)
     return info
+
+
+def _ik_identity():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    ed = Ed25519PrivateKey.from_private_bytes(IK_SEED)
+    return ed, rel.derive_mldsa87_key(IK_SEED), pub_key_to_did(ed.public_key().public_bytes_raw())
 
 
 _TEMPLATE: dict = {}
@@ -182,6 +197,16 @@ def _assert_opens(data: Path, dek, info: dict) -> None:
         q = data / ls.QUARANTINE_DIR / "00ff00ff00ff00ff" / ls.SPOOL_KEY_FILE
         got_q = ls._read_key(sealer, q)
         assert got_q is not None and got_q[1] == info["qpub"]
+        # The inbound keys open as they were: same seeds, same stored binding.
+        ed, pq, did = _ik_identity()
+        inbound = ik.InboundKeys.open(data, sealer, did, ed, pq)
+        try:
+            assert not inbound.reset
+            assert inbound.epochs() == info["ik_epochs"]
+            assert inbound.keys_by_epoch() == info["ik_keys"]
+            assert inbound.bind == info["ik_bind"]
+        finally:
+            inbound.close()
     finally:
         sealer.close()
     part = SealedPartFile(data / "downloads" / PART_NAME, dek, len(PAYLOAD) + 7)
@@ -245,8 +270,8 @@ def test_rotation_round_trip(vaulted):
     assert bytes(new) != old
     assert result.tables >= 5 and result.wrapped_secrets == 1
     # identity, store, pod creds, blocklist and backup, read state,
-    # revocations, outbox item, stash entry, quarantined spool key.
-    assert result.files == 10
+    # revocations, inbound keys, outbox item, stash entry, quarantined spool key.
+    assert result.files == 11
     assert result.log_records == 4 and result.parts == 1
     assert result.dropped == ["stash/broken.bin"]
     assert result.unknown == ["notes.txt"]

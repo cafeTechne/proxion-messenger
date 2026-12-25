@@ -13,7 +13,8 @@ and commits in one step:
   ``application_id`` as the source, and no wrapped secret may still open
   under the old wrap key.
 * Every ``PXS1`` sealed file: the key files, pod credentials, blocklist (and
-  its ``.bak``), read state, revocations, outbox items, stash entries and the
+  its ``.bak``), read state, revocations, the inbound keys
+  (``inbound.keys``), outbox items, stash entries and the
   private keys of quarantined spools (``spool.tampered/*``). Each is opened
   under the old DEK and sealed again under the new one with the same label;
   the binding name inside the payload is carried as it is.
@@ -108,6 +109,7 @@ _ROOT_SEALED = (
     ("blocklist.bak", "blocklist", False),
     ("readstate.json", "readstate", False),
     ("revocation.json", "revocation", False),
+    ("inbound.keys", "inbound-keys", False),
 )
 
 # Root entries the rotation knows. Anything else is reported, not touched.

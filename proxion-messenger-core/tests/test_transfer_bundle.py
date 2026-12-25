@@ -171,6 +171,7 @@ def test_round_trip(bundle, tmp_path):
     out, kek, result, data, info = bundle
     assert result.header.expires - result.header.created == 7 * 24 * 3600
     assert "proxion.db" in result.files and "identity.key" in result.files
+    assert "inbound.keys" in result.files  # sealed under the DEK: it moves with the bundle
     assert "notes.txt" in result.skipped
     for rel in result.files:
         top = rel.split("/")[0]

@@ -575,3 +575,88 @@ class FederationStoreMixin(object):
                 """,
                 (time.time(), relay_id),
             )
+
+    # ── peer pins for sealed relay envelopes (docs/RELAY_ENVELOPE.md) ──────
+    #
+    # One row per peer gateway did: the ML-DSA-87 key pinned for it (from a
+    # signed invite or acceptance, else trust on first use from discovery),
+    # the highest inbound key epoch accepted from it, and whether it ever
+    # served a verified descriptor with caps.pxe = 1 (sticky: never cleared).
+    # A different key for a pinned did sets key_changed; sealing to that peer
+    # stops until the owner accepts the new key.
+
+    def get_peer_pq_pin(self, peer_did: str) -> Optional[dict]:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT * FROM peer_pq_pins WHERE peer_did = ?", (peer_did,)
+            ).fetchone()
+            return dict(row) if row else None
+
+    def pin_peer_pq_sig(self, peer_did: str, pq_sig_pub: str, source: str = "tofu") -> str:
+        """Pin *pq_sig_pub* for *peer_did* unless another key is pinned.
+
+        The caller has verified the binding to the did. Returns ``"pinned"``
+        (first pin), ``"same"`` (already pinned), ``"changed"`` (a different key
+        is pinned: the row is flagged, newly or for another key than last time)
+        or ``"still_changed"`` (already flagged for this same key).
+        """
+        now = time.time()
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT pq_sig_pub, key_changed, changed_pq_sig_pub FROM peer_pq_pins WHERE peer_did = ?",
+                (peer_did,),
+            ).fetchone()
+            if row is None:
+                conn.execute(
+                    "INSERT INTO peer_pq_pins (peer_did, pq_sig_pub, source, pinned_at) VALUES (?, ?, ?, ?)",
+                    (peer_did, pq_sig_pub, source, now),
+                )
+                return "pinned"
+            if row["pq_sig_pub"] == pq_sig_pub:
+                return "same"
+            if row["key_changed"] and row["changed_pq_sig_pub"] == pq_sig_pub:
+                return "still_changed"
+            conn.execute(
+                "UPDATE peer_pq_pins SET key_changed = 1, changed_pq_sig_pub = ?, changed_at = ? WHERE peer_did = ?",
+                (pq_sig_pub, now, peer_did),
+            )
+            return "changed"
+
+    def peer_pq_seal_blocked(self, peer_did: str) -> bool:
+        """Whether sealing to *peer_did* is stopped because its pinned key changed."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT key_changed FROM peer_pq_pins WHERE peer_did = ?", (peer_did,)
+            ).fetchone()
+            return bool(row and row["key_changed"])
+
+    def accept_peer_pq_key_change(self, peer_did: str, expected_pq_sig_pub: str) -> bool:
+        """The owner accepted the new key: pin it and clear the flag. Only the key
+        the row was flagged for is accepted, so a stale prompt cannot pin another."""
+        with self._conn() as conn:
+            cur = conn.execute(
+                """UPDATE peer_pq_pins
+                   SET pq_sig_pub = changed_pq_sig_pub, source = 'accepted', pinned_at = ?,
+                       key_changed = 0, changed_pq_sig_pub = '', changed_at = NULL
+                   WHERE peer_did = ? AND key_changed = 1 AND changed_pq_sig_pub = ?""",
+                (time.time(), peer_did, expected_pq_sig_pub),
+            )
+            return cur.rowcount > 0
+
+    def note_peer_inbound_key(self, peer_did: str, epoch: int, pxe: bool) -> None:
+        """Record a verified inbound key descriptor: raise the highest epoch, set
+        the PXE flag when *pxe* (a missing capability never clears it)."""
+        with self._conn() as conn:
+            conn.execute(
+                """UPDATE peer_pq_pins
+                   SET max_epoch = MAX(max_epoch, ?), pxe_capable = MAX(pxe_capable, ?)
+                   WHERE peer_did = ?""",
+                (int(epoch), 1 if pxe else 0, peer_did),
+            )
+
+    def peer_pxe_capable(self, peer_did: str) -> bool:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT pxe_capable FROM peer_pq_pins WHERE peer_did = ?", (peer_did,)
+            ).fetchone()
+            return bool(row and row["pxe_capable"])

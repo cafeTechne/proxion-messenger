@@ -60,7 +60,9 @@ the locked listener runs the unlocked gateway's own HTTP handler
   unlocked gateway keeps a copy in `public.json` (0600, outside the vault) and
   the locked one serves it. It is kept only by a gateway bound beyond
   loopback (one that requires sign-in); a loopback gateway has no network
-  prober and keeps nothing. It also holds SHA-256 hashes of open invitation
+  prober and keeps nothing. It also holds every signed inbound key descriptor
+  (RELAY_ENVELOPE.md), from which the locked gateway publishes the current and
+  next ones by its own clock, and SHA-256 hashes of open invitation
   ids, so the acceptor of our own friend request is asked to retry while a
   made-up id gets the usual "no matching pending invite".
 - Per-process values a prober can see (the ephemeral push key, the short

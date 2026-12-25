@@ -1,5 +1,5 @@
 {
- "db_version": 80,
+ "db_version": 81,
  "indexes": {
   "idx_contacts_owner": "contacts(owner_webid)",
   "idx_device_registrations_owner": "device_registrations(owner_webid)",
@@ -42,7 +42,7 @@
   "native_media_sender_pending": "native_media(from_webid, queue_id)",
   "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
  },
- "schema_version": 80,
+ "schema_version": 81,
  "tables": {
   "account_sync": [
    "owner_webid TEXT NOT NULL PK",
@@ -317,6 +317,17 @@
    "did TEXT PK",
    "gateway_url TEXT NOT NULL",
    "updated_at REAL NOT NULL"
+  ],
+  "peer_pq_pins": [
+   "peer_did TEXT PK",
+   "pq_sig_pub TEXT NOT NULL",
+   "source TEXT NOT NULL",
+   "pinned_at REAL NOT NULL",
+   "max_epoch INTEGER NOT NULL",
+   "pxe_capable INTEGER NOT NULL",
+   "key_changed INTEGER NOT NULL",
+   "changed_pq_sig_pub TEXT NOT NULL",
+   "changed_at REAL"
   ],
   "pending_device_fanout": [
    "queue_id INTEGER PK",

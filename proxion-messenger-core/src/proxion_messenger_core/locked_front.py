@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Optional
 
 from . import gateway_vault as gv
+from . import inbound_keys
 from . import locked_spool as ls
 from .gateway import GatewayConfig, ProxionGateway
 
@@ -40,7 +41,8 @@ _log = logging.getLogger(__name__)
 
 SNAPSHOT_FILE = "public.json"
 SNAPSHOT_VERSION = 1
-_MAX_SNAPSHOT_BYTES = 256 * 1024
+_MAX_SNAPSHOT_BYTES = 1024 * 1024  # 31 signed inbound key descriptors are ~270 KB
+_MAX_SNAPSHOT_DESCRIPTORS = 64
 
 # Answers a busy unlocked gateway gives; senders keep the item and retry.
 _RELAY_BUSY = ("429 Too Many Requests", '{"error":"rate limit exceeded"}')
@@ -88,9 +90,13 @@ def build_snapshot(gw) -> dict:
             invites = sorted(_invite_hash(i) for i in store.pending_invitation_ids())
         except Exception:
             invites = []
+    ks = getattr(gw, "_inbound_keys", None)
     return {
         "v": SNAPSHOT_VERSION,
         "discovery": gw._build_discovery_data(),
+        # Every stored inbound key descriptor (public, signed at generation),
+        # so the locked gateway publishes [current, next] by its own clock.
+        "inbound_keys": ks.descriptors() if ks is not None else [],
         "ws_url": gw._ws_public_url(),
         "pod_url": gw._pod_url or "",
         "pod_webid": gw._pod_webid or "",
@@ -125,6 +131,10 @@ def read_snapshot(data_dir: os.PathLike | str) -> Optional[dict]:
             return None
     if not isinstance(snap.get("stun_urls", []), list) or not isinstance(snap.get("invites", []), list):
         return None
+    ik = snap.get("inbound_keys", [])
+    if (not isinstance(ik, list) or len(ik) > _MAX_SNAPSHOT_DESCRIPTORS
+            or not all(isinstance(d, dict) for d in ik)):
+        return None
     return snap
 
 
@@ -142,7 +152,9 @@ class SnapshotKeeper:
                     ls._unlink(self.path)
                     self._last = None
                 return
-            blob = json.dumps(build_snapshot(gw), sort_keys=True).encode()
+            # Insertion order is kept (no sort_keys): the locked gateway serves
+            # the discovery document in the order the unlocked one builds it.
+            blob = json.dumps(build_snapshot(gw)).encode()
             if blob == self._last:
                 return
             gv._atomic_write(self.path, blob)
@@ -285,7 +297,13 @@ class LockedGatewayFace(ProxionGateway):
         disc = self._snap.get("discovery")
         if not disc:
             raise LookupError("no public snapshot")  # the handler then closes the connection
-        return dict(disc)
+        disc = dict(disc)
+        if "inbound_keys" in disc:
+            # The unlocked gateway's choice by date, from the same stored set;
+            # past the last stored epoch the last key stays current.
+            disc["inbound_keys"] = inbound_keys.published(self._snap.get("inbound_keys") or [],
+                                                          inbound_keys.now())
+        return disc
 
     def _stun_urls(self) -> list[str]:
         return [u for u in self._snap.get("stun_urls", []) if isinstance(u, str)]

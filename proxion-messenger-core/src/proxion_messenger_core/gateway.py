@@ -196,6 +196,7 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             os.makedirs(_data_dir, exist_ok=True)
         except Exception:
             pass
+        self._data_dir = _data_dir
         from .data_seal import DataSealer
         # None unless a vault DEK was supplied; then side files are sealed.
         self._sealer = DataSealer.maybe(config.vault_dek)
@@ -462,10 +463,69 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             _did = pub_key_to_did(self.agent.identity_pub_bytes)
             self._own_pq_sig_priv = _priv
             self._own_pq_sig_pub_b64 = _re.b64u(_priv.public_key().public_bytes_raw())
-            # ML-DSA signing is randomised: sign once so discovery stays stable.
-            self._own_pq_sig_bind = _re.build_pq_sig_binding(_did, self.agent.identity_key, _priv)
+            self._open_inbound_keys(_did, _priv)
+            if self._own_pq_sig_bind is None:
+                # No data key, so nothing is kept: sign once for this run.
+                # ML-DSA signing is randomised; discovery stays stable per run.
+                self._own_pq_sig_bind = _re.build_pq_sig_binding(_did, self.agent.identity_key, _priv)
         except Exception as _e:
             logger.debug("ML-DSA-87 key derivation failed: %s", _e)
+
+    def _open_inbound_keys(self, did: str, pq_priv) -> None:
+        """Load the inbound keys sealed under the data key and top them up
+        (inbound_keys.py). The stored pq_sig_bind is reused, so discovery is
+        the same across restarts and unlocks. Without a data key: none."""
+        old = getattr(self, "_inbound_keys", None)
+        self._inbound_keys = None
+        if old is not None:
+            old.close()
+        sealer = getattr(self, "_sealer", None)
+        data_dir = getattr(self, "_data_dir", None)
+        if sealer is None or not data_dir:
+            return
+        from . import inbound_keys as _ik
+        try:
+            ks = _ik.InboundKeys.open(data_dir, sealer, did, self.agent.identity_key, pq_priv)
+            ks.ensure()
+        except Exception:
+            logger.warning("the inbound keys could not be prepared", exc_info=True)
+            return
+        self._inbound_keys = ks
+        self._own_pq_sig_bind = dict(ks.bind)
+
+    def _top_up_inbound_keys(self) -> bool:
+        """Prune and top up the inbound keys; True when the stored set changed."""
+        ks = getattr(self, "_inbound_keys", None)
+        if ks is None:
+            return False
+        try:
+            return ks.ensure()
+        except Exception:
+            logger.warning("the inbound keys could not be topped up", exc_info=True)
+            return False
+
+    _INBOUND_TOPUP_INTERVAL = 3600
+
+    async def _inbound_keys_loop(self) -> None:
+        """Keep the inbound keys topped up while the gateway runs unlocked.
+        What discovery shows depends only on the stored set and the date, so
+        the timing of this loop is not visible."""
+        while True:
+            await asyncio.sleep(self._INBOUND_TOPUP_INTERVAL)
+            changed = await asyncio.get_running_loop().run_in_executor(None, self._top_up_inbound_keys)
+            if changed and self.on_public_change is not None:
+                self.on_public_change()
+
+    def _own_pq_sig_for_invite(self) -> Optional[tuple]:
+        """``(pq_sig_pub, pq_sig_bind)`` for a signed invite, or None."""
+        bind = getattr(self, "_own_pq_sig_bind", None)
+        return (self._own_pq_sig_pub_b64, dict(bind)) if bind else None
+
+    def _own_pq_sig_for_acceptance(self) -> dict:
+        """The acceptance members that carry our ML-DSA-87 key and binding (the
+        binding is signed by our identity, so it stands on its own)."""
+        pair = self._own_pq_sig_for_invite()
+        return {"from_pq_sig_pub": pair[0], "from_pq_sig_bind": pair[1]} if pair else {}
 
     def _identity_replaced(self) -> None:
         """Re-derive everything computed from the identity key after /restore
@@ -1928,6 +1988,7 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             endpoint_hints=[my_http_url],
             display_name=sender_dn or None,
             e2e_pub=self._store.get_peer_browser_e2e_key(self._client_webids.get(websocket, "")) if self._store else None,
+            pq_sig=self._own_pq_sig_for_invite(),
         )
 
         # POST invite to target gateway — accept both http:// and ws:// target URLs
@@ -2179,6 +2240,7 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 "from_gateway_http_url": self._gateway_http_url(),
                 "from_e2e_key": self._store.get_peer_browser_e2e_key(owner) or "",
                 "from_display_name": self._display_names.get(websocket) or self._store.get_display_name(owner) or "",
+                **self._own_pq_sig_for_acceptance(),
             },
         }
         try:
@@ -2243,6 +2305,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             issuer = payload['invite'].get('issuer') or {}
             if issuer.get('e2e_key'):
                 self._store.save_e2e_key(peer_did, issuer['e2e_key'])
+            # Pin their ML-DSA-87 key from the invite they signed.
+            self._pin_peer_pq_sig(peer_did, issuer.get('pq_sig_pub'), issuer.get('pq_sig_bind'), "invite")
             self._save_peer_name_if_unknown(peer_did, issuer.get('display_name'))
             self._record_peer_gateway(peer_did, payload['gateway'])
             asyncio.create_task(self._sync_cert_to_pod(cert_dict))
@@ -2673,6 +2737,10 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         if getattr(self, "_own_pq_sig_bind", None):
             data["pq_sig_pub"] = self._own_pq_sig_pub_b64
             data["pq_sig_bind"] = dict(self._own_pq_sig_bind)
+        _ik_store = getattr(self, "_inbound_keys", None)
+        if _ik_store is not None:
+            # [current, next]: a function of the stored set and the date only.
+            data["inbound_keys"] = _ik_store.published()
         # This gateway accepts and forwards the post-quantum ratchet fields.
         data["pq_dm_fields"] = 1
         return data
@@ -4146,6 +4214,7 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 asyncio.create_task(self._supervised(self._checksum_maintenance_loop)),
                 asyncio.create_task(self._supervised(self._read_position_flush_loop)),
                 asyncio.create_task(self._supervised(self._owner_claim_loop)),
+                asyncio.create_task(self._supervised(self._inbound_keys_loop)),
                 # Desktop <-> browser-build interop: drop-box watches, setup, push.
                 asyncio.create_task(self._supervised(self._pod_bridge_loop)),
             ]

@@ -146,6 +146,7 @@ def create_invite(
     certificate_id: Optional[str] = None,
     display_name: Optional[str] = None,
     e2e_pub: Optional[str] = None,
+    pq_sig: Optional[tuple] = None,
 ) -> FederationInvite:
     """Build and sign a :class:`~proxion_messenger_core.federation.FederationInvite`.
 
@@ -181,6 +182,11 @@ def create_invite(
         # Browser-level E2E key (separate from store_key, which is the gateway key
         # used for sealing) so the acceptor can encrypt the first DM to the right key.
         issuer_dict["e2e_key"] = e2e_pub
+    if pq_sig and pq_sig[0] and pq_sig[1]:
+        # The issuing gateway's ML-DSA-87 key and its binding to the did, so the
+        # acceptor pins it from this signed invite instead of trusting first use.
+        issuer_dict["pq_sig_pub"] = pq_sig[0]
+        issuer_dict["pq_sig_bind"] = dict(pq_sig[1])
     invite = FederationInvite(
         issuer=issuer_dict,
         endpoint_hints=endpoint_hints or [],

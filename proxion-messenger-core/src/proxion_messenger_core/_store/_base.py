@@ -253,7 +253,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 80
+    _SCHEMA_VERSION = 81
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1802,6 +1802,22 @@ class _StoreBase(object):
                 "DROP TABLE IF EXISTS native_media_parts",
                 "UPDATE native_media SET event_json = NULL, byte_count = 0 WHERE transport != 'edit'",
                 "DELETE FROM message_files",
+            ],
+            # 81: per-peer pins for sealed relay envelopes (docs/RELAY_ENVELOPE.md):
+            # the peer gateway's ML-DSA-87 key, the highest inbound key epoch
+            # accepted, and the sticky PXE capability flag.
+            [
+                """CREATE TABLE IF NOT EXISTS peer_pq_pins (
+                    peer_did TEXT PRIMARY KEY,
+                    pq_sig_pub TEXT NOT NULL,
+                    source TEXT NOT NULL DEFAULT 'tofu',
+                    pinned_at REAL NOT NULL,
+                    max_epoch INTEGER NOT NULL DEFAULT -1,
+                    pxe_capable INTEGER NOT NULL DEFAULT 0,
+                    key_changed INTEGER NOT NULL DEFAULT 0,
+                    changed_pq_sig_pub TEXT NOT NULL DEFAULT '',
+                    changed_at REAL
+                )""",
             ],
         ]
 

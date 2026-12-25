@@ -46,4 +46,4 @@ def test_schema_version_intact():
     from proxion_messenger_core._store import _sqlite
     s = _store()
     v = _sqlite.connect(s.db_path).execute("SELECT version FROM schema_version").fetchone()[0]
-    assert v == LocalStore._SCHEMA_VERSION == 80  # 80 = purge stored gateway file bytes
+    assert v == LocalStore._SCHEMA_VERSION == 81  # 81 = per-peer pins for sealed relay envelopes
