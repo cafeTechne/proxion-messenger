@@ -202,7 +202,34 @@ try {
                 return magic === 0x50585131 || magic === 0x50585132 ? 'handshake' : magic === 0x50584531 ? 'sealed' : 'chunk';
             };
             window.plainChunk = plain => plain[0] === 0 && plain.length >= 13 ? { index: new DataView(plain.buffer, plain.byteOffset + 1).getUint32(4), bytes: plain.length - 13 } : null;
+            // Failure report only: what each peer connection did, in order.
+            const RealPC = window.RTCPeerConnection;
+            if (typeof RealPC === 'function') {
+                const trace = window.rtcTrace = [];
+                const log = (...entry) => { trace.push([Math.round(performance.now()), ...entry]); if (trace.length > 160) trace.shift(); };
+                const short = sdp => typeof sdp === 'string' ? sdp.length + ':' + (sdp.match(/a=ice-ufrag:(\S+)/)?.[1] || '') : '';
+                let count = 0;
+                window.RTCPeerConnection = new Proxy(RealPC, { construct(Target, args) {
+                    const pc = new Target(...args), id = ++count; log(id, 'new');
+                    pc.addEventListener('connectionstatechange', () => log(id, 'conn', pc.connectionState));
+                    pc.addEventListener('iceconnectionstatechange', () => log(id, 'ice', pc.iceConnectionState));
+                    pc.addEventListener('signalingstatechange', () => log(id, 'sig', pc.signalingState));
+                    pc.addEventListener('datachannel', event => log(id, 'datachannel', event.channel.label.slice(0, 60), event.channel.protocol));
+                    for (const name of ['createDataChannel', 'setRemoteDescription', 'setLocalDescription', 'addIceCandidate', 'close']) {
+                        const call = pc[name].bind(pc);
+                        pc[name] = (...callArgs) => {
+                            const first = callArgs[0];
+                            log(id, name, typeof first === 'string' ? first.slice(0, 60) : first?.type || (first?.candidate ? 'candidate' : ''), short(first?.sdp));
+                            const result = call(...callArgs);
+                            if (result && typeof result.catch === 'function') result.catch(error => log(id, name + ' rejected', String(error?.message || error).slice(0, 120)));
+                            return result;
+                        };
+                    }
+                    return pc;
+                } });
+            }
         });
+        page.on('console', message => { if (['warning', 'error'].includes(message.type())) (page.consoleTail ||= []).push(message.text().slice(0, 240)); });
         page.on('pageerror', error => errors.push(error.message));
         page.on('response', response => {
             if (/\/proxion\/identity\/(?:signer|x25519-pub)\.json$/.test(response.url()))
@@ -381,14 +408,22 @@ try {
     await traceChunks(4, 'proxion-direct-file-v1'); await clickAction(b, resumed.transferId, 'accept');
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.checkpointBytes === 4 * 16372);
     const acceptedSession = (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).sessionId;
+    // A's signer lookups after this reload never finish before it goes offline,
+    // so A answers the resume knowing B's post-quantum advertisement only from
+    // its stored record (read after App Lock opens, not at module load).
+    let blockSigner = true;
+    const signerGate = request => { if (request.isInterceptResolutionHandled()) return;
+        if (blockSigner && /\/proxion\/identity\/signer\.json$/.test(request.url())) request.abort(); else request.continue(); };
+    await a.setRequestInterception(true); a.on('request', signerGate);
     await reloadTransfer(); await traceChunks(3, 'proxion-direct-file-v2'); await a.setOfflineMode(true);
     await clickAction(b, resumed.transferId, 'resume');
     await b.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
         .some(item => item.offer.transferId === id && item.phase === 'waiting-reconnect' && !item.busy), {}, resumed.transferId);
     assert.equal((await b.evaluate(id => window.proxionDirectFiles.action(id, 'checkpoint'), resumed.transferId)).reason, 'unavailable');
     assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).reconnectWaiting, true);
-    await a.setOfflineMode(false);
+    blockSigner = false; await a.setOfflineMode(false);
     await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.checkpointBytes === 7 * 16372);
+    a.off('request', signerGate); await a.setRequestInterception(false);
     assert.deepEqual((await a.evaluate(() => window.resumeTrace)).indices, [4, 5, 6]);
     assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).received, false);
     await reloadTransfer(); await traceChunks(1000, 'proxion-direct-file-v2'); await clickAction(b, resumed.transferId, 'resume');
@@ -755,6 +790,8 @@ try {
                 checkpointBytes: item.checkpointBytes, connection: item.connection })),
             controls: ['attach-btn', 'voice-record-btn', 'message-form'].map(id => { const el = document.getElementById(id), rect = el?.getBoundingClientRect();
                 return { id, inline: el?.style.cssText, display: el && getComputedStyle(el).display, rect: rect?.toJSON() }; }) })), null, 2));
+            console.error('RTC trace', index, JSON.stringify(await page.evaluate(() => window.rtcTrace || [])));
+            console.error('Console tail', index, JSON.stringify((page.consoleTail || []).slice(-30)));
         } catch { /* Closed page. */ }
     }
     console.error('Latest identity metadata responses:', JSON.stringify(identityReads.slice(-24)));

@@ -17,6 +17,20 @@ describe('post-quantum peer record', () => {
         expect(createPqPeers({ storage }).supports(device)).toBe(true);
         expect(peers.supports({ ...device, deviceId: 'did:key:z6MkOther' })).toBe(false);
     });
+    it('reads storage that opens after the module loaded, and keeps every other record', () => {
+        // Like App Lock: nothing is readable until unlock, which comes after import.
+        const opened = memory(), other = { ...device, deviceId: 'did:key:z6MkOther' };
+        createPqPeers({ storage: opened }).observe(device, 1);
+        createPqPeers({ storage: opened }).observe(other, 1);
+        let unlocked = false;
+        const storage = { getItem: k => unlocked ? opened.getItem(k) : null, setItem: (k, v) => opened.setItem(k, v) };
+        const peers = createPqPeers({ storage });
+        unlocked = true;
+        expect(peers.supports(device)).toBe(true);
+        peers.observe({ ...device, deviceId: 'did:key:z6MkThird' }, 1);
+        expect(createPqPeers({ storage: opened }).supports(other)).toBe(true);
+        expect(createPqPeers({ storage: opened }).supports(device)).toBe(true);
+    });
     it('ignores malformed input and survives unusable storage', () => {
         const peers = createPqPeers({ storage: { getItem: () => '{oops', setItem: () => { throw Error('full'); } } });
         peers.observe(null, 1); peers.observe({ webId: 'x' }, 1); peers.observe(device, 2);
