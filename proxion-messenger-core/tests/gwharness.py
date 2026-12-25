@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import random
 import socket
 import threading
 import time
@@ -44,6 +45,9 @@ _REGISTRY: list["GatewayHandle"] = []
 STARTUP_TIMEOUT = 15.0
 
 
+_HANDED_OUT: set[int] = set()
+
+
 def free_port() -> int:
     """Return a currently-free localhost TCP port.
 
@@ -51,6 +55,20 @@ def free_port() -> int:
     ``ws_port=0`` and ``http_port=0`` to serve_gateway, which bind OS-assigned
     ports and report them on the handle (and gw.config when those were 0 too).
     """
+    # Ports from bind(0) come from the OS ephemeral range, which outgoing
+    # connections also use, so they are often retaken before the gateway
+    # binds them. Pick below every OS's ephemeral range instead.
+    for _ in range(50):
+        port = random.randint(20000, 32000)
+        if port in _HANDED_OUT:
+            continue
+        with socket.socket() as s:
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+        _HANDED_OUT.add(port)
+        return port
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
