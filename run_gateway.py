@@ -50,7 +50,7 @@ EXIT_BAD_CONFIG = 2
 
 
 def _parse_unlock_fd(argv) -> int | None:
-    """``--unlock-fd N`` or ``--unlock-fd=N``: read one unlock line from fd N."""
+    """``--unlock-fd N`` or ``--unlock-fd=N``: read one unlock line from fd N (POSIX only)."""
     argv = list(argv)
     for i, arg in enumerate(argv):
         val = None
@@ -59,6 +59,10 @@ def _parse_unlock_fd(argv) -> int | None:
         elif arg.startswith("--unlock-fd="):
             val = arg.split("=", 1)[1]
         if val is not None:
+            if os.name == "nt":
+                # Windows has no inheritable numbered descriptors to pass a pipe
+                # this way; use stdin or the terminal prompt there.
+                raise SystemExit("--unlock-fd is not supported on Windows; send the unlock line on stdin")
             try:
                 fd = int(val)
             except ValueError:
@@ -99,8 +103,9 @@ async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str)
             return EXIT_BAD_CONFIG
 
     gate = LockedGate(data_dir)
-    # D11 fills this in so a locked gateway can still receive.
-    spool = LockedDeliverySpool(data_dir)
+    # A locked gateway still receives: deliveries are sealed to the vault's
+    # spool key and drained after unlock (docs/AT_REST_SPOOL.md).
+    spool = LockedDeliverySpool(data_dir, **_locked_listen_config(data_dir))
     await spool.start()
     gate.announce()
     _logging.getLogger("proxion.gateway").info("gateway locked; waiting for the vault secret")
@@ -129,6 +134,42 @@ async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str)
         _logging.getLogger("proxion.gateway").info("stopped while locked")
         return 0
     return dek, ring, channel, spool
+
+
+def _web_dir() -> str | None:
+    """Env var > bundled web/ > None (Tauri serves its own assets in production)."""
+    bundled_web = _base_dir() / "web"
+    return os.environ.get("PROXION_WEB_DIR") or (str(bundled_web) if bundled_web.exists() else None)
+
+
+def _locked_listen_config(data_dir: Path) -> dict:
+    """Where the locked delivery listener binds: the HTTP port the unlocked
+    gateway will use, with the same TLS files, and only if it serves HTTP."""
+    port_str = os.environ.get("PROXION_HTTP_PORT", "8080")
+    try:
+        port = int(port_str) if port_str else 8080
+    except ValueError:
+        return {}
+    if not port or not _web_dir():
+        return {}
+    cert, key = os.environ.get("PROXION_SSL_CERT"), os.environ.get("PROXION_SSL_KEY")
+    if not (cert and key) and _auto_tls_enabled():
+        tls_dir = data_dir / "tls"
+        if (tls_dir / "cert.pem").exists() and (tls_dir / "key.pem").exists():
+            cert, key = str(tls_dir / "cert.pem"), str(tls_dir / "key.pem")
+        else:
+            # The unlocked gateway will make a cert and serve HTTPS: peers would
+            # not reach a plain listener anyway.
+            return {}
+    ssl_context = None
+    if cert and key:
+        try:
+            from proxion_messenger_core.network import make_server_tls_context
+            ssl_context = make_server_tls_context(cert, key)
+        except Exception:
+            return {}
+    return {"host": os.environ.get("PROXION_HOST", "0.0.0.0"), "port": port,
+            "ssl_context": ssl_context}
 
 
 def _auto_tls_enabled() -> bool:
@@ -185,7 +226,6 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         from proxion_messenger_core.logging_config import replay_into_sealed
         replay_into_sealed(ring)
 
-    base = _base_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
 
     # identity.key / store.key (sealed under the DEK with a vault). Also
@@ -232,9 +272,7 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         except Exception:
             pass
 
-    # Web dir: env var > bundled web/ > None (Tauri serves its own assets in production)
-    bundled_web = base / "web"
-    web_dir = os.environ.get("PROXION_WEB_DIR") or (str(bundled_web) if bundled_web.exists() else None)
+    web_dir = _web_dir()
 
     config = GatewayConfig(
         http_port=http_port,
@@ -275,11 +313,18 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         if _claim:
             print(f"  Claim   : {_claim}", flush=True)
 
-    gw.on_listening = _announce_ready
+    _drain_task = None
     if spool is not None:
-        # TODO(D11): this runs before the ports are bound; deliveries spooled
-        # while locked should be fed in once the gateway is serving.
-        await spool.drain(gw, dek)
+        # Check the spool key before serving; drain once the gateway listens.
+        spool.prepare(dek)
+
+        def _ready_then_drain():
+            nonlocal _drain_task
+            _announce_ready()
+            _drain_task = asyncio.get_running_loop().create_task(_drain_spool(spool, gw, dek))
+        gw.on_listening = _ready_then_drain
+    else:
+        gw.on_listening = _announce_ready
 
     # Remove UPnP mapping cleanly on shutdown
     if _upnp_mapped_port:
@@ -318,6 +363,17 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         print(f"PROXION_GATEWAY_ERROR {kind} {exc.port}", flush=True)
         return EXIT_BIND_FAILED
     return 0
+
+
+async def _drain_spool(spool, gw, dek) -> None:
+    import logging as _logging
+    try:
+        n = await spool.drain(gw, dek)
+        print(f"PROXION_SPOOL_DRAINED {n}", flush=True)
+    except Exception:
+        _logging.getLogger("proxion.gateway").warning("spool drain failed; deliveries kept for the next unlock")
+    finally:
+        spool.close()
 
 
 def _self_test_sqlcipher() -> int:

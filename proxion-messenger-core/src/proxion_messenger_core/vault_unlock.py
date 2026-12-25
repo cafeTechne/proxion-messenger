@@ -2,11 +2,14 @@
 
 When the data dir holds ``gateway-vault.json`` (or ``PROXION_REQUIRE_VAULT=1``)
 the launcher reads only the vault file, prints ``PROXION_GATEWAY_LOCKED`` and
-waits. Until unlock it opens no database, binds no port and writes no log
-file (log records are kept in memory and go to the sealed log afterwards).
+waits. Until unlock it opens no database and writes no log file (log records
+are kept in memory and go to the sealed log afterwards). It binds no port,
+except that a vault with a spool key gets a delivery-only listener whose
+items are sealed to that key (:class:`LockedDeliverySpool`,
+``docs/AT_REST_SPOOL.md``).
 
 Unlock protocol, one command per line on stdin (or one line from
-``--unlock-fd N``)::
+``--unlock-fd N``, POSIX only)::
 
     unlock-kek <b64u 32 bytes>         open a device2 slot (desktop app)
     unlock-passphrase <b64u utf-8>     open a passphrase slot
@@ -384,38 +387,99 @@ class LockedGate:
                 return dek
 
 
-# ── D11 hook ───────────────────────────────────────────────────────────────
+# ── receiving while locked (D11) ───────────────────────────────────────────
 
 
 class LockedDeliverySpool:
-    """Where a locked gateway will accept deliveries (D11, not implemented).
+    """Accept peer deliveries while locked; feed them in after unlock.
 
-    TODO(D11): while locked, listen for peer deliveries and write each one
-    sealed to an ML-KEM-1024 + P-384 public key stored next to the vault, so
-    receiving does not depend on (and does not reveal) when the device is
-    unlocked. The private key lives only under the DEK; :meth:`drain` runs
-    after unlock and feeds the spooled items into the unlocked gateway.
-
-    The launcher already calls :meth:`start` before waiting for the secret
-    and :meth:`drain` right after unlock, so D11 only has to fill these in.
-    Until then a locked gateway binds no port and accepts nothing.
+    :meth:`start` binds the gateway's HTTP port for delivery POSTs only, when
+    the vault carries a spool public key and a listen address was given.
+    Each accepted delivery is sealed to that key (``locked_spool``). After
+    unlock :meth:`prepare` checks the key's MAC under the DEK (and creates a
+    key for a vault that has none), and :meth:`drain` hands the items to the
+    unlocked gateway. See ``docs/AT_REST_SPOOL.md``.
     """
 
-    def __init__(self, data_dir: os.PathLike | str):
+    def __init__(self, data_dir: os.PathLike | str, *, host: Optional[str] = None,
+                 port: Optional[int] = None, ssl_context=None, limits: Optional[dict] = None):
         self.data_dir = Path(data_dir)
+        self.host = host
+        self.port = port
+        self.ssl_context = ssl_context
+        self.limits = dict(limits or {})
         self.enabled = False
+        self.listener = None
+        self.keys = None
 
     async def start(self) -> None:
-        """Begin accepting sealed deliveries while locked. No-op until D11."""
-        return None
+        """Begin accepting sealed deliveries while locked (if the vault allows)."""
+        from . import locked_spool as ls
+        if self.host is None or self.port is None or not ls.spool_enabled():
+            return
+        try:
+            vault = gv.read_vault(vault_path(self.data_dir))
+        except gv.VaultError:
+            return
+        if vault.spool is None:
+            return
+        writer = ls.SpoolWriter(self.data_dir, vault.spool.pub, **self.limits)
+        listener = ls.LockedListener(writer, self.host, self.port, self.ssl_context)
+        try:
+            await listener.start()
+        except OSError:
+            _log.warning("locked delivery listener could not bind its port; not receiving until unlock")
+            return
+        self.listener = listener
+        self.enabled = True
+        _log.info("receiving sealed deliveries while locked")
 
     async def stop(self) -> None:
         """Stop accepting deliveries (before the unlocked gateway binds its ports)."""
-        return None
+        if self.listener is None:
+            return
+        await self.listener.stop()
+        w = self.listener.writer
+        _log.info("locked delivery listener stopped: %d accepted, %d refused", w.accepted, w.refused)
+        self.listener = None
+
+    def prepare(self, dek: bytearray) -> None:
+        """After unlock: verify (or create) the spool key under the DEK."""
+        from . import locked_spool as ls
+        if self.keys is not None:
+            return
+        try:
+            self.keys = ls.prepare_keys(self.data_dir, dek)
+        except (gv.VaultError, gv.VaultPolicyError, OSError, ValueError):
+            _log.warning("locked delivery key could not be prepared; spooled deliveries wait")
+            self.keys = ls.SpoolKeys(seed=None, pub=None)
 
     async def drain(self, gateway, dek: bytearray) -> int:
-        """Hand spooled deliveries to the unlocked gateway. Returns the count."""
-        return 0
+        """Hand spooled deliveries to the unlocked gateway. Returns the count delivered."""
+        from . import locked_spool as ls
+        self.prepare(dek)
+        keys = self.keys
+        if keys is None or keys.seed is None:
+            if keys is not None and keys.tampered and getattr(gateway, "_store", None) is not None:
+                try:
+                    gateway._store.save_security_event("spool_key_tampered", "critical")
+                except Exception:
+                    pass
+            return 0
+        result = await ls.drain(gateway, self.data_dir, keys.seed)
+        if result.delivered or result.dropped or result.duplicates:
+            _log.info("spool drained: %d delivered, %d duplicate, %d dropped, %d kept",
+                      result.delivered, result.duplicates, result.dropped, result.kept)
+        if result.empty:
+            try:
+                await asyncio.to_thread(ls.rotate_keys, self.data_dir, dek, keys)
+            except (gv.VaultError, gv.VaultPolicyError, OSError):
+                _log.warning("spool key was not rotated")
+        return result.delivered
+
+    def close(self) -> None:
+        if self.keys is not None:
+            self.keys.wipe()
 
 
 __all__ = [

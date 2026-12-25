@@ -509,7 +509,8 @@ class HttpEndpointsMixin:
             sent = _dt.fromisoformat(ts.replace("Z", "+00:00"))
             if sent.tzinfo is None:
                 sent = sent.replace(tzinfo=_tz.utc)
-            if abs((_dt.now(_tz.utc) - sent).total_seconds()) > 86400:
+            from .relay import _verify_now
+            if abs((_verify_now() - sent).total_seconds()) > 86400:
                 return None, None, ("400 Bad Request", '{"error":"stale"}')
             raw_sig = _b64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
             Ed25519PublicKey.from_public_bytes(did_to_pub_key(from_did)).verify(

@@ -270,6 +270,7 @@ def test_require_vault_refuses_plaintext_data_dir(gateways, tmp_path):
     assert sorted(p.name for p in data.iterdir()) == ["identity.key"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="pass_fds is POSIX only")
 def test_unlock_fd(gateways, tmp_path):
     _sqlcipher_or_skip()
     data = tmp_path / "gw"
@@ -495,8 +496,8 @@ def test_memory_ring_replays_into_sealed_log(tmp_path):
         root.setLevel(saved[1])
 
 
-def test_d11_spool_hook_is_inert(tmp_path):
-    spool = vu.LockedDeliverySpool(tmp_path)
+def test_spool_hook_is_inert_without_a_vault(tmp_path):
+    spool = vu.LockedDeliverySpool(tmp_path, host="127.0.0.1", port=0)
 
     async def run():
         await spool.start()

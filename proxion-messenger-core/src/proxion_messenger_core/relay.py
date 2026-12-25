@@ -19,6 +19,8 @@ Protocol:
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone, timedelta
 from typing import TYPE_CHECKING, Optional
 
@@ -26,6 +28,39 @@ from .network import _resolve_safe_ip, async_safe_post as _async_safe_post
 
 if TYPE_CHECKING:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+
+# ── Verification clock ────────────────────────────────────────────────────────
+#
+# Signature freshness is checked against "now". A delivery that a locked
+# gateway spooled (locked_spool.py) was checked against its arrival time and is
+# handled after unlock, maybe hours later; the drain sets the arrival time here
+# so the same checks run as they would have on arrival. The value is a mutable
+# holder so a task spawned during the drain (which copies the context) stops
+# seeing the override as soon as the drain clears it.
+
+_VERIFY_AT: ContextVar[Optional[list]] = ContextVar("proxion_relay_verify_at", default=None)
+
+
+def _verify_now() -> datetime:
+    holder = _VERIFY_AT.get()
+    if holder and holder[0] is not None:
+        return holder[0]
+    return datetime.now(timezone.utc)
+
+
+@contextmanager
+def verification_clock(at: datetime):
+    """Check relay signature freshness against ``at`` instead of the current time."""
+    if at.tzinfo is None:
+        raise ValueError("verification time needs a timezone")
+    holder = [at]
+    token = _VERIFY_AT.set(holder)
+    try:
+        yield
+    finally:
+        holder[0] = None
+        _VERIFY_AT.reset(token)
 
 
 # ── Canonical message string ──────────────────────────────────────────────────
@@ -266,7 +301,7 @@ def verify_relay_message(
             fresh_ts = _parse(relay_ts) if relay_ts else msg_ts
         except Exception:
             return False  # malformed or naive timestamp → fail closed
-        now = datetime.now(timezone.utc)
+        now = _verify_now()
         if abs(now - fresh_ts) > _window:
             return False
         if relay_ts and (msg_ts - now > _window or now - msg_ts > QUEUED_RELAY_MAX_AGE):
@@ -347,7 +382,7 @@ def verify_relay_envelope(payload: dict,
             return False
         if msg_ts.tzinfo is None:
             return False
-        if abs(datetime.now(timezone.utc) - msg_ts) > _window:
+        if abs(_verify_now() - msg_ts) > _window:
             return False
         return True
     except Exception:
@@ -388,7 +423,7 @@ def verify_gateway_url_claim(did: str, url: str, payload: dict) -> bool:
         if not (did and url and ts and sig) or not did.startswith("did:key:"):
             return False
         msg_ts = datetime.fromisoformat(ts.replace("Z", "+00:00"))
-        if msg_ts.tzinfo is None or abs(datetime.now(timezone.utc) - msg_ts) > _URL_CLAIM_WINDOW:
+        if msg_ts.tzinfo is None or abs(_verify_now() - msg_ts) > _URL_CLAIM_WINDOW:
             return False
         raw = base64.urlsafe_b64decode(sig + "=" * (-len(sig) % 4))
         Ed25519PublicKey.from_public_bytes(did_to_pub_key(did)).verify(

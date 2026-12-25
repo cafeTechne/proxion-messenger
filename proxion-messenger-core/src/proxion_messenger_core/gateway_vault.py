@@ -27,6 +27,11 @@ Slot kinds:
     (unix seconds). After a successful import the caller removes it with
     :func:`consume_transfer_slot`, so a copied bundle opens only once.
 
+An optional ``spool`` field holds the public key a locked gateway seals
+incoming deliveries to, with an HMAC-SHA-384 under a DEK subkey that is
+checked after unlock (:func:`verified_spool_public_key`, see
+``docs/AT_REST_SPOOL.md``).
+
 Every failure to open (missing file, bad JSON, unknown field, wrong secret,
 tampering, expiry) raises the same :class:`VaultError` with the same message,
 so the error is not an oracle. Management refusals that do not reveal
@@ -75,6 +80,14 @@ KIND_DEVICE2 = "device2"
 KIND_PASSPHRASE = "passphrase"
 KIND_TRANSFER = "transfer"
 KINDS = (KIND_DEVICE2, KIND_PASSPHRASE, KIND_TRANSFER)
+
+# Optional public key a locked gateway seals incoming deliveries to (see
+# docs/AT_REST_SPOOL.md). Bound to the DEK by a MAC that is checked after unlock.
+SPOOL_ALG = "MLKEM1024-P384"
+SPOOL_PUB_LEN = 1665
+SPOOL_MAC_LEN = 48
+SPOOL_MAC_SUBKEY = "spool-pub-mac-v1"
+SPOOL_MAC_DOMAIN = "proxion-gateway-spool-v1"
 
 KEY_LEN = 32
 NONCE_LEN = 12
@@ -330,13 +343,28 @@ class Slot:
 
 
 @dataclass(frozen=True)
+class SpoolBinding:
+    """The locked-delivery spool public key and its MAC under the DEK."""
+
+    pub: bytes
+    mac: bytes
+    alg: str = SPOOL_ALG
+
+    def to_json(self) -> dict:
+        return {"alg": self.alg, "pub": _b64u(self.pub), "mac": _b64u(self.mac)}
+
+
+@dataclass(frozen=True)
 class Vault:
     vault_id: str
     slots: tuple[Slot, ...]
+    spool: SpoolBinding | None = None
 
     def to_bytes(self) -> bytes:
         doc = {"@type": VAULT_TYPE, "v": VAULT_VERSION, "vault_id": self.vault_id,
                "slots": [s.to_json() for s in self.slots]}
+        if self.spool is not None:
+            doc["spool"] = self.spool.to_json()
         return json.dumps(doc, sort_keys=True, indent=1, ensure_ascii=True,
                           allow_nan=False).encode("ascii") + b"\n"
 
@@ -449,7 +477,8 @@ def parse_vault(data: bytes) -> Vault:
                          parse_constant=_reject_constant)
     except (ValueError, UnicodeDecodeError, RecursionError):
         raise VaultError(_OPEN_FAILED) from None
-    if type(doc) is not dict or set(doc) != {"@type", "v", "vault_id", "slots"}:
+    if type(doc) is not dict or not ({"@type", "v", "vault_id", "slots"} <= set(doc)
+                                      <= {"@type", "v", "vault_id", "slots", "spool"}):
         raise VaultError(_OPEN_FAILED)
     if doc["@type"] != VAULT_TYPE or type(doc["v"]) is not int or doc["v"] != VAULT_VERSION:
         raise VaultError(_OPEN_FAILED)
@@ -463,7 +492,16 @@ def parse_vault(data: bytes) -> Vault:
         raise VaultError(_OPEN_FAILED)
     if not any(s.kind != KIND_TRANSFER for s in slots):
         raise VaultError(_OPEN_FAILED)
-    return Vault(vault_id=vault_id, slots=slots)
+    spool = _parse_spool(doc["spool"]) if "spool" in doc else None
+    return Vault(vault_id=vault_id, slots=slots, spool=spool)
+
+
+def _parse_spool(obj: object) -> SpoolBinding:
+    if type(obj) is not dict or set(obj) != {"alg", "pub", "mac"} or obj["alg"] != SPOOL_ALG:
+        raise VaultError(_OPEN_FAILED)
+    pub = _unb64u(obj["pub"], min_len=SPOOL_PUB_LEN, max_len=SPOOL_PUB_LEN)
+    mac = _unb64u(obj["mac"], min_len=SPOOL_MAC_LEN, max_len=SPOOL_MAC_LEN)
+    return SpoolBinding(pub=pub, mac=mac)
 
 
 def read_vault(path: str | os.PathLike) -> Vault:
@@ -720,11 +758,69 @@ def rekey(path: str | os.PathLike, old_dek: bytes | bytearray,
         dek = _fresh_dek()
     try:
         new_vault = _build(vault.vault_id, specs, dek)
+        if vault.spool is not None and spool_binding_ok(vault, old_dek):
+            # Carried over, re-bound to the new DEK. A binding whose MAC does
+            # not hold under the old DEK is dropped, never re-blessed.
+            new_vault = replace(new_vault, spool=_bind_spool(vault.vault_id, vault.spool.pub, dek))
         _atomic_write(Path(path), new_vault.to_bytes())
     except BaseException:
         zeroize(dek)
         raise
     return dek
+
+
+# ── spool public key binding ───────────────────────────────────────────────
+
+
+def _spool_mac(vault_id: str, pub: bytes, dek: bytes | bytearray) -> bytes:
+    key = subkey(dek, SPOOL_MAC_SUBKEY)
+    try:
+        msg = _canonical([SPOOL_MAC_DOMAIN, vault_id, SPOOL_ALG, _b64u(pub)])
+        return hmac.new(bytes(key), msg, "sha384").digest()
+    finally:
+        zeroize(key)
+
+
+def _bind_spool(vault_id: str, pub: bytes, dek: bytes | bytearray) -> SpoolBinding:
+    if not isinstance(pub, (bytes, bytearray)) or len(pub) != SPOOL_PUB_LEN:
+        raise VaultPolicyError(f"spool public key must be {SPOOL_PUB_LEN} bytes")
+    return SpoolBinding(pub=bytes(pub), mac=_spool_mac(vault_id, bytes(pub), dek))
+
+
+def spool_binding_ok(vault: Vault, dek: bytes | bytearray) -> bool:
+    """Whether the vault's spool key carries a valid MAC under ``dek``."""
+    _check_key(dek, "dek")
+    if vault.spool is None:
+        return False
+    want = _spool_mac(vault.vault_id, vault.spool.pub, dek)
+    return hmac.compare_digest(want, vault.spool.mac)
+
+
+def verified_spool_public_key(path: str | os.PathLike, dek: bytes | bytearray) -> bytes | None:
+    """The spool public key after checking its MAC under ``dek``.
+
+    Returns None when the vault has no spool key. Raises :class:`VaultError`
+    when the key or its MAC was changed (or ``dek`` is not this vault's DEK).
+    """
+    vault = read_vault(path)
+    if vault.spool is None:
+        return None
+    if not spool_binding_ok(vault, dek):
+        raise VaultError(_OPEN_FAILED)
+    return vault.spool.pub
+
+
+def set_spool_public_key(path: str | os.PathLike, dek: bytes | bytearray,
+                         pub: bytes | None) -> None:
+    """Bind ``pub`` (or remove the binding with None) under ``dek``. Atomic.
+
+    The caller must hold this vault's DEK: a binding made with another key
+    fails :func:`verified_spool_public_key` at the next unlock.
+    """
+    _check_key(dek, "dek")
+    vault = read_vault(path)
+    spool = None if pub is None else _bind_spool(vault.vault_id, pub, dek)
+    _atomic_write(Path(path), replace(vault, spool=spool).to_bytes())
 
 
 # ── sealed files ───────────────────────────────────────────────────────────
@@ -778,5 +874,6 @@ __all__ = [
     "device2_slot", "passphrase_slot", "transfer_slot", "derive_device2_kek", "subkey",
     "new_dek", "create_vault", "open_vault", "open_vault_slot", "read_vault", "parse_vault",
     "add_slot", "remove_slot", "consume_transfer_slot", "rekey", "seal_bytes", "open_bytes",
-    "seal_file", "open_file", "zeroize",
+    "seal_file", "open_file", "zeroize", "SpoolBinding", "spool_binding_ok",
+    "verified_spool_public_key", "set_spool_public_key",
 ]
