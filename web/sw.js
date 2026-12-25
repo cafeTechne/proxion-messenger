@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v497";
+const CACHE = "proxion-shell-v498";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -174,6 +174,7 @@ const SHELL = [
   "reference-navigation.js",
   "blocks.js",
   "gateway-change.js",
+  "pq-key-notice.js",
   "send-status.js",
   "podhealth.js",
   "sendqueue.js",
