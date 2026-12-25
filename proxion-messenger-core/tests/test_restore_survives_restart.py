@@ -51,7 +51,7 @@ from gwharness import free_port as _free_port
 class _GatewayProcess:
     """One run_gateway.py process on a temp data dir, pod disabled."""
 
-    def __init__(self, data_dir: Path, tls_dir: Path):
+    def __init__(self, data_dir: Path, tls_dir: Path, unlock_line: str | None = None):
         from proxion_messenger_core.tls import ensure_self_signed_cert
 
         cert, key = ensure_self_signed_cert(tls_dir)
@@ -76,12 +76,18 @@ class _GatewayProcess:
             PYTHONPATH=str(SRC),
         )
         self.log: list[str] = []
+        env.pop("PROXION_REQUIRE_VAULT", None)
         self.proc = subprocess.Popen(
             [sys.executable, str(REPO / "run_gateway.py")],
             cwd=str(REPO), env=env,
+            stdin=subprocess.PIPE if unlock_line else subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace",
         )
+        if unlock_line:
+            # A vaulted data dir starts locked; the line waits in the pipe.
+            self.proc.stdin.write(unlock_line + "\n")
+            self.proc.stdin.flush()
         threading.Thread(target=self._pump, daemon=True).start()
         deadline = time.monotonic() + 60
         while time.monotonic() < deadline:
@@ -136,8 +142,8 @@ class _GatewayProcess:
 def gateways():
     started: list[_GatewayProcess] = []
 
-    def _start(data_dir: Path, tls_dir: Path) -> _GatewayProcess:
-        gp = _GatewayProcess(data_dir, tls_dir)
+    def _start(data_dir: Path, tls_dir: Path, unlock_line: str | None = None) -> _GatewayProcess:
+        gp = _GatewayProcess(data_dir, tls_dir, unlock_line)
         started.append(gp)
         return gp
 
@@ -200,7 +206,7 @@ def _restore_and_restart(gateways, tmp_path, kit: bytes, headers: dict, expected
     _assert_secrets_readable(data_b / "proxion.db", expected_agent.db_wrap_key(), seeded["secrets"])
 
 
-@pytest.mark.skipif(os.environ.get("PROXION_TEST_DB_KEY") == "1", reason="run_gateway.py in a subprocess opens a plain store until it is given the key")
+@pytest.mark.skipif(os.environ.get("PROXION_TEST_DB_KEY") == "1", reason="checks the unvaulted layout; the subprocess cannot share the suite's test key (the vaulted variants below cover the encrypted store)")
 def test_passphrase_restore_survives_restart(gateways, tmp_path):
     a_agent = AgentState.generate()
     kit = a_agent.export_backup(passphrase=PASSPHRASE.encode())
@@ -209,7 +215,7 @@ def test_passphrase_restore_survives_restart(gateways, tmp_path):
     )
 
 
-@pytest.mark.skipif(os.environ.get("PROXION_TEST_DB_KEY") == "1", reason="run_gateway.py in a subprocess opens a plain store until it is given the key")
+@pytest.mark.skipif(os.environ.get("PROXION_TEST_DB_KEY") == "1", reason="checks the unvaulted layout; the subprocess cannot share the suite's test key (the vaulted variants below cover the encrypted store)")
 def test_recipient_key_restore_survives_restart(gateways, tmp_path):
     a_agent = AgentState.generate()
     escrow = X25519PrivateKey.generate()
@@ -217,6 +223,79 @@ def test_recipient_key_restore_survives_restart(gateways, tmp_path):
     kit = a_agent.export_backup(recipient_pubkey_hex=escrow_pub.hex())
     assert json.loads(kit)["backup_mode"] == "recipient_key"
     _restore_and_restart(
+        gateways, tmp_path, kit, {"x-proxion-recipient-privkey": _raw(escrow).hex()}, a_agent,
+    )
+
+
+# ---------------------------------------------------------------------------
+# The same restore on a vaulted data dir (two-phase start, sealed key files)
+# ---------------------------------------------------------------------------
+
+def _unlock_line() -> str:
+    return "unlock-passphrase " + base64.urlsafe_b64encode(PASSPHRASE.encode()).rstrip(b"=").decode()
+
+
+def _seed_vaulted_gateway_b(data_dir: Path):
+    from proxion_messenger_core import gateway_vault as gv
+    from proxion_messenger_core.data_seal import localstore_wrap_key, sqlcipher_key
+
+    data_dir.mkdir(parents=True, exist_ok=True)
+    _vault, dek = gv.create_vault(data_dir / gv.VAULT_FILE, gv.passphrase_slot(PASSPHRASE))
+    identity, store_key = load_or_create_agent_keys(data_dir, vault_dek=dek)
+    store = LocalStore(str(data_dir / "proxion.db"), db_wrap_key=localstore_wrap_key(dek),
+                       db_key=sqlcipher_key(dek))
+    secrets = {"owner": "did:key:zowner" + _b64(8).rstrip("=")}
+    store.add_owner_device(secrets["owner"], "local")
+    store.close()
+    return AgentState(identity_key=identity, store_key=store_key), dek, secrets
+
+
+def _restore_and_restart_vaulted(gateways, tmp_path, kit: bytes, headers: dict, expected: AgentState):
+    pytest.importorskip("sqlcipher3")
+    from proxion_messenger_core.data_seal import is_sealed_file, localstore_wrap_key, sqlcipher_key
+    from proxion_messenger_core.gateway_vault import open_file
+
+    data_b = tmp_path / "gw-b"
+    tls = tmp_path / "tls"
+    b_agent, dek, secrets = _seed_vaulted_gateway_b(data_b)
+    old_did = pub_key_to_did(b_agent.identity_pub_bytes)
+    new_did = pub_key_to_did(expected.identity_pub_bytes)
+
+    b = gateways(data_b, tls, _unlock_line())
+    assert b.address().startswith(old_did)
+    status, body = b.post_restore(kit, headers)
+    assert status == 200, body
+    b.stop()
+
+    b2 = gateways(data_b, tls, _unlock_line())
+    assert b2.address().startswith(new_did), b2.address()
+    b2.stop()
+
+    for name, label, key in (("identity.key", "identity", expected.identity_key),
+                             ("store.key", "store", expected.store_key)):
+        assert is_sealed_file(data_b / name)
+        assert open_file(data_b / name, dek, label) == _raw(key)
+    assert not [p.name for p in data_b.iterdir()
+                if ".restore" in p.name or p.suffix == ".tmp" or p.name == "restore.commit"]
+    with open(data_b / "proxion.db", "rb") as fh:
+        assert fh.read(16) != b"SQLite format 3\x00"
+    store = LocalStore(str(data_b / "proxion.db"), db_wrap_key=localstore_wrap_key(dek),
+                       db_key=sqlcipher_key(dek))
+    assert [d["did"] for d in store.list_owner_devices()] == [secrets["owner"]]
+
+
+def test_passphrase_restore_survives_restart_vaulted(gateways, tmp_path):
+    a_agent = AgentState.generate()
+    kit = a_agent.export_backup(passphrase=PASSPHRASE.encode())
+    _restore_and_restart_vaulted(gateways, tmp_path, kit, {"x-proxion-passphrase": PASSPHRASE}, a_agent)
+
+
+def test_recipient_key_restore_survives_restart_vaulted(gateways, tmp_path):
+    a_agent = AgentState.generate()
+    escrow = X25519PrivateKey.generate()
+    escrow_pub = escrow.public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
+    kit = a_agent.export_backup(recipient_pubkey_hex=escrow_pub.hex())
+    _restore_and_restart_vaulted(
         gateways, tmp_path, kit, {"x-proxion-recipient-privkey": _raw(escrow).hex()}, a_agent,
     )
 

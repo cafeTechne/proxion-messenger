@@ -213,3 +213,51 @@ def configure_logging(
     logging.getLogger("websockets.server").setLevel(logging.CRITICAL)
     logging.getLogger("httpx").setLevel(logging.WARNING)
     logging.getLogger("httpcore").setLevel(logging.WARNING)
+
+
+class MemoryRingHandler(logging.Handler):
+    """Keeps the last ``capacity`` records in memory and writes nothing to disk.
+
+    Used while the gateway is locked: there is no key for the sealed log yet
+    and a plaintext log file would leak. :func:`replay_into_sealed` hands the
+    records to the sealed log after unlock.
+    """
+
+    def __init__(self, capacity: int = 2000):
+        super().__init__()
+        from collections import deque
+        self.records: "deque[logging.LogRecord]" = deque(maxlen=capacity)
+
+    def emit(self, record: logging.LogRecord) -> None:
+        # Resolve the message now so later changes to args cannot alter it.
+        try:
+            record.msg = record.getMessage()
+            record.args = None
+        except Exception:
+            pass
+        self.records.append(record)
+
+
+def configure_locked_logging(json_output: bool = False, log_level: str = "INFO") -> MemoryRingHandler:
+    """Console logging plus an in-memory ring; no log file is opened."""
+    configure_logging(json_output=json_output, log_level=log_level, log_dir=None)
+    ring = MemoryRingHandler()
+    logging.getLogger().addHandler(ring)
+    return ring
+
+
+def replay_into_sealed(ring: MemoryRingHandler) -> int:
+    """Write the ring's records to the installed sealed log handler(s), then clear it.
+
+    Returns the number of records written. The console already showed them,
+    so they are not repeated there.
+    """
+    sealed = [h for h in logging.getLogger().handlers if isinstance(h, SealedLogHandler)]
+    n = 0
+    if sealed:
+        for record in list(ring.records):
+            for h in sealed:
+                h.handle(record)
+            n += 1
+    ring.records.clear()
+    return n

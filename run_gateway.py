@@ -2,6 +2,11 @@
 
 Reads all configuration from environment variables. Generates or loads
 Ed25519 identity key and X25519 store key from the data directory (raw bytes).
+
+With a gateway vault in the data dir (or PROXION_REQUIRE_VAULT=1) the start
+has two phases: the launcher prints PROXION_GATEWAY_LOCKED, opens nothing but
+the vault file and waits for the secret on stdin, a terminal prompt or
+``--unlock-fd N``. See proxion_messenger_core/vault_unlock.py for the protocol.
 """
 import asyncio
 import os
@@ -44,16 +49,93 @@ EXIT_BIND_FAILED = 3
 EXIT_BAD_CONFIG = 2
 
 
+def _parse_unlock_fd(argv) -> int | None:
+    """``--unlock-fd N`` or ``--unlock-fd=N``: read one unlock line from fd N."""
+    argv = list(argv)
+    for i, arg in enumerate(argv):
+        val = None
+        if arg == "--unlock-fd" and i + 1 < len(argv):
+            val = argv[i + 1]
+        elif arg.startswith("--unlock-fd="):
+            val = arg.split("=", 1)[1]
+        if val is not None:
+            try:
+                fd = int(val)
+            except ValueError:
+                raise SystemExit("--unlock-fd needs a file descriptor number")
+            if fd < 0:
+                raise SystemExit("--unlock-fd needs a file descriptor number")
+            return fd
+    return None
+
+
+def _needs_migration(names) -> None:
+    # TODO(D8): convert an unvaulted data dir instead of refusing.
+    print("Proxion gateway could not start: this data folder holds unencrypted data from an"
+          f" earlier version ({', '.join(names)}). Converting it to an encrypted vault is the"
+          " migration step, which is not available yet. Start with an empty data folder, or"
+          " unset PROXION_REQUIRE_VAULT to keep running unencrypted.", file=sys.stderr, flush=True)
+    print("PROXION_GATEWAY_ERROR needs_migration", flush=True)
+
+
+async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str):
+    """Wait, locked, for the vault secret.
+
+    Returns an exit status, or (dek, ring, channel) once the vault is open.
+    Nothing but the vault file is read or written before then: no database,
+    no port, no log file (records stay in a memory ring).
+    """
+    from proxion_messenger_core.logging_config import configure_locked_logging
+    from proxion_messenger_core.vault_unlock import (
+        LockedDeliverySpool, LockedGate, StdinCommands, plaintext_leftovers, vault_path,
+    )
+    import logging as _logging
+
+    ring = configure_locked_logging(json_output=(log_fmt.lower() == "json"), log_level=log_level)
+    if not vault_path(data_dir).exists():
+        leftovers = plaintext_leftovers(data_dir)
+        if leftovers:
+            _needs_migration(leftovers)
+            return EXIT_BAD_CONFIG
+
+    gate = LockedGate(data_dir)
+    # D11 fills this in so a locked gateway can still receive.
+    spool = LockedDeliverySpool(data_dir)
+    await spool.start()
+    gate.announce()
+    _logging.getLogger("proxion.gateway").info("gateway locked; waiting for the vault secret")
+
+    stdin = sys.stdin
+    tty = False
+    try:
+        tty = stdin is not None and stdin.isatty()
+    except (ValueError, OSError):
+        stdin = None
+    channel = None
+    if stdin is not None and not tty:
+        channel = StdinCommands(asyncio.get_running_loop())
+        channel.start(stdin)
+
+    dek = None
+    if unlock_fd is not None:
+        dek = await gate.from_fd(unlock_fd)
+    if dek is None:
+        if tty:
+            dek = await gate.from_tty()
+        elif channel is not None:
+            dek = await gate.from_stdin(channel)
+    await spool.stop()
+    if dek is None:
+        _logging.getLogger("proxion.gateway").info("stopped while locked")
+        return 0
+    return dek, ring, channel, spool
+
+
 def _auto_tls_enabled() -> bool:
     return os.environ.get("PROXION_AUTO_TLS", "1").strip().lower() not in ("0", "false", "no", "off")
 
 
-async def main():
-    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
-    from proxion_messenger_core.persist import AgentState
-    from proxion_messenger_core.readstate import ReadState
-    from proxion_messenger_core.logging_config import configure_logging
-
+async def main(argv=()):
     from proxion_messenger_core.lifecycle import check_numeric_env
     _env_problems = check_numeric_env()
     if _env_problems:
@@ -65,21 +147,57 @@ async def main():
 
     _log_fmt = os.environ.get("PROXION_LOG_FORMAT", "text")
     _log_level = os.environ.get("PROXION_LOG_LEVEL", "INFO")
-    _base_for_log = _data_dir()
+    data_dir = _data_dir()
+    unlock_fd = _parse_unlock_fd(argv)
+
+    from proxion_messenger_core.vault_unlock import vault_mode
+    dek = None
+    ring = channel = spool = None
+    if vault_mode(data_dir):
+        locked = await _locked_phase(data_dir, unlock_fd, _log_fmt, _log_level)
+        if isinstance(locked, int):
+            return locked
+        dek, ring, channel, spool = locked
+    try:
+        return await _run_unlocked(data_dir, dek, ring, channel, spool, _log_fmt, _log_level)
+    finally:
+        if dek is not None:
+            from proxion_messenger_core.gateway_vault import zeroize
+            zeroize(dek)
+
+
+async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str, _log_level: str):
+    """Start the gateway. ``dek`` is the open vault's data key, or None unvaulted."""
+    from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
+    from proxion_messenger_core.persist import AgentState
+    from proxion_messenger_core.readstate import ReadState
+    from proxion_messenger_core.logging_config import configure_logging
+
+    # With a vault the file log is sealed under the DEK; the records kept in
+    # memory while locked go into it first.
     configure_logging(
         json_output=(_log_fmt.lower() == "json"),
         log_level=_log_level,
-        log_dir=str(_base_for_log / "logs"),
+        log_dir=str(data_dir / "logs"),
+        log_dek=dek,
     )
+    if ring is not None:
+        from proxion_messenger_core.logging_config import replay_into_sealed
+        replay_into_sealed(ring)
 
     base = _base_dir()
-    data_dir = _data_dir()
     data_dir.mkdir(parents=True, exist_ok=True)
 
-    # Raw identity.key / store.key. Also finishes (or rolls back) an identity
-    # restore that was interrupted between its database and key-file steps.
-    from proxion_messenger_core.keyfiles import load_or_create_agent_keys
-    identity_key, store_key = load_or_create_agent_keys(data_dir, data_dir / "proxion.db")
+    # identity.key / store.key (sealed under the DEK with a vault). Also
+    # finishes (or rolls back) an identity restore that was interrupted
+    # between its database and key-file steps.
+    from proxion_messenger_core.keyfiles import UnsealedKeyFileError, load_or_create_agent_keys
+    try:
+        identity_key, store_key = load_or_create_agent_keys(
+            data_dir, data_dir / "proxion.db", vault_dek=dek)
+    except UnsealedKeyFileError:
+        _needs_migration(["identity.key", "store.key"])
+        return EXIT_BAD_CONFIG
 
     agent = AgentState(identity_key=identity_key, store_key=store_key)
 
@@ -122,6 +240,7 @@ async def main():
         http_port=http_port,
         web_dir=web_dir,
         db_path=str(data_dir / "proxion.db"),
+        vault_dek=dek,
     )
 
     gw = ProxionGateway(
@@ -157,6 +276,10 @@ async def main():
             print(f"  Claim   : {_claim}", flush=True)
 
     gw.on_listening = _announce_ready
+    if spool is not None:
+        # TODO(D11): this runs before the ports are bound; deliveries spooled
+        # while locked should be fed in once the gateway is serving.
+        await spool.drain(gw, dek)
 
     # Remove UPnP mapping cleanly on shutdown
     if _upnp_mapped_port:
@@ -168,15 +291,19 @@ async def main():
     # Desktop sidecar: the app holds our stdin open. "shutdown", or EOF when the
     # app exits for any reason (quit, relaunch, update, crash), stops the gateway
     # cleanly so it is never orphaned.
-    if os.environ.get("PROXION_SHUTDOWN_ON_STDIN_EOF") == "1" and sys.stdin is not None:
-        _loop = asyncio.get_running_loop()
+    _eof_stops = os.environ.get("PROXION_SHUTDOWN_ON_STDIN_EOF") == "1"
+    _loop = asyncio.get_running_loop()
 
-        def _request_stop():
-            try:
-                _loop.call_soon_threadsafe(gw._stop_event.set)
-            except RuntimeError:
-                pass  # loop already closed: the gateway is exiting anyway
+    def _request_stop():
+        try:
+            _loop.call_soon_threadsafe(gw._stop_event.set)
+        except RuntimeError:
+            pass  # loop already closed: the gateway is exiting anyway
 
+    if channel is not None:
+        # The locked phase already reads stdin; keep that one reader.
+        channel.unlocked(_request_stop, eof_stops=_eof_stops)
+    elif _eof_stops and sys.stdin is not None:
         watch_stdin_for_shutdown(sys.stdin, _request_stop)
     try:
         await gw.run()
@@ -227,4 +354,4 @@ def _self_test_sqlcipher() -> int:
 if __name__ == "__main__":
     if "--self-test-sqlcipher" in sys.argv[1:]:
         sys.exit(_self_test_sqlcipher())
-    sys.exit(asyncio.run(main()))
+    sys.exit(asyncio.run(main(sys.argv[1:])))

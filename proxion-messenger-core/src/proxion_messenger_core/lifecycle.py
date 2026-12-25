@@ -73,31 +73,58 @@ async def wait_for_free_ports(host: str, ports: Iterable[int], timeout: float) -
         await asyncio.sleep(0.25)
 
 
-def watch_stdin_for_shutdown(stream, on_shutdown: Callable[[], None]) -> threading.Thread:
-    """Call *on_shutdown* once when *stream* sends ``shutdown`` or reaches EOF.
+def watch_stdin_commands(stream, on_shutdown: Callable[[], None],
+                         on_command: Optional[Callable[[str], None]] = None,
+                         on_eof: Optional[Callable[[], None]] = None) -> threading.Thread:
+    """Read line commands from *stream* in a daemon thread.
 
-    Runs in a daemon thread because a blocking read of a pipe is the only
-    portable way to notice the parent going away (asyncio cannot add a pipe
-    reader on the Windows selector loop).
+    ``shutdown`` calls *on_shutdown*; end-of-file calls *on_eof* (default
+    *on_shutdown*). Either ends the reader. Any other non-blank line goes to
+    *on_command* with surrounding whitespace removed. Lines can carry
+    secrets (the vault unlock commands), so they are never logged.
+
+    A blocking read of a pipe is the only portable way to notice the parent
+    going away (asyncio cannot add a pipe reader on the Windows selector
+    loop), hence the thread.
     """
+    eof_cb = on_eof if on_eof is not None else on_shutdown
+
     def _run():
+        at_eof = False
         try:
             while True:
                 raw = stream.readline()
                 line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else raw
                 if not line:
-                    _log.info("desktop app closed the gateway's stdin; shutting down")
+                    _log.info("desktop app closed the gateway's stdin")
+                    at_eof = True
                     break
-                if line.strip().lower() == "shutdown":
+                text = line.strip()
+                if text.lower() == "shutdown":
                     _log.info("shutdown requested by the desktop app")
                     break
+                if text and on_command is not None:
+                    try:
+                        on_command(text)
+                    except Exception:  # a handler bug must not stop the reader
+                        _log.exception("stdin command handler failed")
+                del line, raw, text
         except Exception as exc:  # stream closed under us
-            _log.info("stdin watcher stopped: %s", exc)
-        on_shutdown()
+            _log.info("stdin watcher stopped: %s", type(exc).__name__)
+            at_eof = True
+        (eof_cb if at_eof else on_shutdown)()
 
     t = threading.Thread(target=_run, name="proxion-stdin-watch", daemon=True)
     t.start()
     return t
+
+
+def watch_stdin_for_shutdown(stream, on_shutdown: Callable[[], None]) -> threading.Thread:
+    """Call *on_shutdown* once when *stream* sends ``shutdown`` or reaches EOF.
+
+    Other lines are ignored. See :func:`watch_stdin_commands`.
+    """
+    return watch_stdin_commands(stream, on_shutdown)
 
 
 # Numeric settings read from the environment, as (kind, min, max, empty_ok).

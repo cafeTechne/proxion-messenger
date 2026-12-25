@@ -1,0 +1,426 @@
+"""Two-phase gateway start: stay locked until the vault secret is supplied.
+
+When the data dir holds ``gateway-vault.json`` (or ``PROXION_REQUIRE_VAULT=1``)
+the launcher reads only the vault file, prints ``PROXION_GATEWAY_LOCKED`` and
+waits. Until unlock it opens no database, binds no port and writes no log
+file (log records are kept in memory and go to the sealed log afterwards).
+
+Unlock protocol, one command per line on stdin (or one line from
+``--unlock-fd N``)::
+
+    unlock-kek <b64u 32 bytes>         open a device2 slot (desktop app)
+    unlock-passphrase <b64u utf-8>     open a passphrase slot
+    init-kek <b64u 32 bytes>           first run: create a vault with a device2 slot
+    init-passphrase <b64u utf-8>       first run: create a vault with a passphrase slot
+    shutdown                           stop without unlocking
+
+Status lines on stdout:
+
+``PROXION_GATEWAY_LOCKED``
+    a vault exists; send an ``unlock-*`` command.
+``PROXION_GATEWAY_LOCKED init``
+    no vault yet and one is required; send an ``init-*`` command.
+``PROXION_UNLOCK_FAILED``
+    the attempt did not open the vault. No reason is given. The next
+    attempt is accepted only after a delay of 1, 2, 4 ... seconds (capped at
+    60) that doubles with each consecutive failure.
+``PROXION_GATEWAY_READY``
+    printed by the launcher once the unlocked gateway listens, as before.
+
+On a terminal the launcher prompts for the passphrase instead. No
+environment variable or file carries the secret.
+
+Zeroing secrets in Python is best effort: decoded secrets are kept in
+``bytearray`` objects and wiped after use, but the interpreter, the
+``cryptography`` backend and the input line strings may keep copies.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import logging
+import os
+import threading
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Callable, Optional
+
+from . import gateway_vault as gv
+
+_log = logging.getLogger(__name__)
+
+LOCKED_LINE = "PROXION_GATEWAY_LOCKED"
+LOCKED_INIT_LINE = "PROXION_GATEWAY_LOCKED init"
+UNLOCK_FAILED_LINE = "PROXION_UNLOCK_FAILED"
+REQUIRE_VAULT_ENV = "PROXION_REQUIRE_VAULT"
+BACKOFF_CAP_S = 60.0
+
+VERB_UNLOCK_KEK = "unlock-kek"
+VERB_UNLOCK_PASSPHRASE = "unlock-passphrase"
+VERB_INIT_KEK = "init-kek"
+VERB_INIT_PASSPHRASE = "init-passphrase"
+VERBS = (VERB_UNLOCK_KEK, VERB_UNLOCK_PASSPHRASE, VERB_INIT_KEK, VERB_INIT_PASSPHRASE)
+
+# Files and folders an unvaulted gateway leaves behind. Any of them means the
+# data dir is not fresh, and creating a vault next to it would leave that
+# plaintext in place.
+PLAINTEXT_ENTRIES = (
+    "identity.key", "store.key", "identity.key.restore", "store.key.restore",
+    "proxion.db", "proxion.db-wal", "outbox", "stash", "blocklist.json",
+)
+
+# Longest accepted command line: a 4096-byte passphrase in b64u plus the verb.
+_MAX_LINE = 6000
+
+
+def vault_path(data_dir: os.PathLike | str) -> Path:
+    return Path(data_dir) / gv.VAULT_FILE
+
+
+def vault_required(environ=None) -> bool:
+    env = os.environ if environ is None else environ
+    return (env.get(REQUIRE_VAULT_ENV) or "").strip() == "1"
+
+
+def vault_mode(data_dir: os.PathLike | str, environ=None) -> bool:
+    """Whether the launcher must start locked."""
+    return vault_path(data_dir).exists() or vault_required(environ)
+
+
+def plaintext_leftovers(data_dir: os.PathLike | str) -> list[str]:
+    """Names of unvaulted gateway files present in *data_dir*."""
+    d = Path(data_dir)
+    return [name for name in PLAINTEXT_ENTRIES if (d / name).exists()]
+
+
+def backoff_delay(failures: int) -> float:
+    """Seconds to wait after *failures* consecutive failed attempts."""
+    if failures <= 0:
+        return 0.0
+    return min(BACKOFF_CAP_S, float(2 ** min(failures - 1, 16)))
+
+
+# ── commands ───────────────────────────────────────────────────────────────
+
+
+@dataclass
+class UnlockCommand:
+    verb: str
+    secret: bytearray = field(repr=False)
+
+    @property
+    def is_init(self) -> bool:
+        return self.verb.startswith("init-")
+
+    @property
+    def is_kek(self) -> bool:
+        return self.verb.endswith("-kek")
+
+    def wipe(self) -> None:
+        gv.zeroize(self.secret)
+
+
+def _b64u_decode(text: str) -> bytearray | None:
+    if not text or len(text) > _MAX_LINE:
+        return None
+    pad = "=" * (-len(text) % 4)
+    try:
+        return bytearray(base64.urlsafe_b64decode(text + pad))
+    except (binascii.Error, ValueError):
+        return None
+
+
+def parse_command(line: str) -> UnlockCommand | None:
+    """Parse one unlock or init line; None when it is not a valid command."""
+    if not isinstance(line, str) or len(line) > _MAX_LINE:
+        return None
+    parts = line.strip().split()
+    if len(parts) != 2 or parts[0] not in VERBS:
+        return None
+    verb, arg = parts
+    secret = _b64u_decode(arg)
+    if secret is None:
+        return None
+    if verb.endswith("-kek"):
+        ok = len(secret) == gv.KEY_LEN
+    else:
+        ok = 1 <= len(secret) <= gv.MAX_PASSPHRASE_BYTES
+        if ok:
+            try:
+                bytes(secret).decode("utf-8")
+            except UnicodeDecodeError:
+                ok = False
+    if not ok:
+        gv.zeroize(secret)
+        return None
+    return UnlockCommand(verb, secret)
+
+
+def _passphrase_arg(secret: bytearray):
+    """The passphrase as the vault expects it.
+
+    The vault NFC-normalises ``str`` passphrases but not bytes, so a typed
+    passphrase and a b64u one must meet in the same form. ASCII is already
+    NFC and is passed as the wipeable buffer; anything else goes as ``str``.
+    """
+    if all(b < 0x80 for b in secret):
+        return secret
+    return bytes(secret).decode("utf-8")
+
+
+def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand) -> bytearray | None:
+    """Run one command. Returns the DEK, or None on any failure. Wipes the secret."""
+    path = vault_path(data_dir)
+    try:
+        if cmd.is_init:
+            if path.exists() or plaintext_leftovers(data_dir):
+                return None
+            spec = gv.device2_slot(cmd.secret) if cmd.is_kek else gv.passphrase_slot(_passphrase_arg(cmd.secret))
+            Path(data_dir).mkdir(parents=True, exist_ok=True)
+            try:
+                os.chmod(data_dir, 0o700)
+            except OSError:
+                pass
+            _vault, dek = gv.create_vault(path, spec)
+            _log.info("gateway vault created")
+            return dek
+        if cmd.is_kek:
+            return gv.open_vault(path, kek=cmd.secret, kind=gv.KIND_DEVICE2)
+        return gv.open_vault(path, passphrase=_passphrase_arg(cmd.secret), kind=gv.KIND_PASSPHRASE)
+    except (gv.VaultError, gv.VaultPolicyError, OSError, ValueError):
+        return None
+    finally:
+        cmd.wipe()
+
+
+# ── stdin channel ──────────────────────────────────────────────────────────
+
+
+class StdinCommands:
+    """One reader of the launcher's stdin for both phases.
+
+    While locked, commands, ``shutdown`` and EOF go to :attr:`queue`. After
+    :meth:`unlocked`, ``shutdown`` stops the gateway, EOF stops it only when
+    asked to (the desktop app sets ``PROXION_SHUTDOWN_ON_STDIN_EOF=1``), and
+    further commands are ignored.
+    """
+
+    STOP = ("stop", None)
+
+    def __init__(self, loop: asyncio.AbstractEventLoop):
+        self._loop = loop
+        self.queue: asyncio.Queue = asyncio.Queue()
+        self._lock = threading.Lock()
+        self._locked = True
+        self._stop_cb: Optional[Callable[[], None]] = None
+        self._eof_stops = False
+        self._pending_stop = False  # stop seen while switching phases
+
+    def start(self, stream) -> threading.Thread:
+        from .lifecycle import watch_stdin_commands
+        return watch_stdin_commands(stream, on_shutdown=self._on_shutdown,
+                                    on_command=self._on_command, on_eof=self._on_eof)
+
+    def _put(self, item) -> None:
+        try:
+            self._loop.call_soon_threadsafe(self.queue.put_nowait, item)
+        except RuntimeError:
+            pass  # loop closed: the process is exiting
+
+    def _on_command(self, line: str) -> None:
+        with self._lock:
+            if self._locked:
+                self._put(("cmd", line))
+
+    def _stop_after_unlock(self, *, eof: bool) -> None:
+        with self._lock:
+            if self._locked:
+                self._pending_stop = True
+                self._put(self.STOP)
+                return
+            cb = self._stop_cb if (not eof or self._eof_stops) else None
+        if cb is not None:
+            cb()
+
+    def _on_shutdown(self) -> None:
+        self._stop_after_unlock(eof=False)
+
+    def _on_eof(self) -> None:
+        self._stop_after_unlock(eof=True)
+
+    def unlocked(self, stop_cb: Callable[[], None], *, eof_stops: bool) -> None:
+        """Switch to the running phase. A stop that raced the switch is honoured."""
+        with self._lock:
+            self._locked = False
+            self._stop_cb = stop_cb
+            self._eof_stops = eof_stops
+            pending = self._pending_stop
+        if pending:
+            stop_cb()
+
+
+# ── the locked phase ───────────────────────────────────────────────────────
+
+
+def _emit(line: str) -> None:
+    print(line, flush=True)
+
+
+async def _read_fd_line(fd: int) -> str:
+    def _read() -> str:
+        try:
+            with os.fdopen(fd, "rb", closefd=True) as fh:
+                raw = fh.readline(_MAX_LINE + 2)
+        except OSError:
+            return ""
+        try:
+            return raw.decode("utf-8", "replace")
+        finally:
+            del raw
+    return await asyncio.to_thread(_read)
+
+
+class LockedGate:
+    """Waits for a secret that opens (or, on first run, creates) the vault."""
+
+    def __init__(self, data_dir: os.PathLike | str, *, emit: Callable[[str], None] = _emit,
+                 sleep=asyncio.sleep, getpass_fn=None, tty_out=None):
+        self.data_dir = Path(data_dir)
+        self.failures = 0
+        self._emit = emit
+        self._sleep = sleep
+        self._getpass = getpass_fn
+        self._tty_out = tty_out
+
+    @property
+    def needs_init(self) -> bool:
+        return not vault_path(self.data_dir).exists()
+
+    def announce(self) -> None:
+        self._emit(LOCKED_INIT_LINE if self.needs_init else LOCKED_LINE)
+
+    async def _attempt(self, cmd: UnlockCommand | None) -> bytearray | None:
+        dek = None
+        if cmd is not None:
+            # Argon2id takes a moment and lots of memory: keep the loop free.
+            dek = await asyncio.to_thread(try_command, self.data_dir, cmd)
+        if dek is not None:
+            self.failures = 0
+            return dek
+        self.failures += 1
+        self._emit(UNLOCK_FAILED_LINE)
+        await self._sleep(backoff_delay(self.failures))
+        return None
+
+    async def attempt_line(self, line: str) -> bytearray | None:
+        return await self._attempt(parse_command(line))
+
+    async def from_fd(self, fd: int) -> bytearray | None:
+        """One attempt from an inherited fd (``--unlock-fd N``)."""
+        line = await _read_fd_line(fd)
+        try:
+            return await self.attempt_line(line.strip())
+        finally:
+            del line
+
+    async def from_stdin(self, channel: StdinCommands) -> bytearray | None:
+        """Process commands from the stdin channel until one opens the vault.
+
+        Returns None on ``shutdown`` or EOF. Attempts are handled one at a
+        time and each failure delays the next, so queued lines cannot get
+        around the backoff.
+        """
+        while True:
+            kind, line = await channel.queue.get()
+            if kind == "stop":
+                return None
+            try:
+                dek = await self.attempt_line(line)
+            finally:
+                del line
+            if dek is not None:
+                return dek
+
+    async def from_tty(self) -> bytearray | None:
+        """Prompt on the terminal. Returns None when the terminal sends EOF."""
+        import getpass as _gp
+        ask = self._getpass or _gp.getpass
+
+        def _prompt(text: str):
+            try:
+                return ask(text) if self._tty_out is None else ask(text, stream=self._tty_out)
+            except EOFError:
+                return None
+
+        while True:
+            if self.needs_init:
+                first = await asyncio.to_thread(_prompt, "New gateway passphrase: ")
+                if first is None:
+                    return None
+                second = await asyncio.to_thread(_prompt, "Repeat the passphrase: ")
+                if second is None:
+                    return None
+                if not first or first != second:
+                    print("The passphrases are empty or do not match. Try again.", flush=True)
+                    continue
+                verb = VERB_INIT_PASSPHRASE
+                pw = first
+                del second
+            else:
+                pw = await asyncio.to_thread(_prompt, "Gateway passphrase: ")
+                if pw is None:
+                    return None
+                verb = VERB_UNLOCK_PASSPHRASE
+            import unicodedata
+            raw = bytearray(unicodedata.normalize("NFC", pw).encode("utf-8"))
+            del pw
+            cmd = (UnlockCommand(verb, raw)
+                   if 1 <= len(raw) <= gv.MAX_PASSPHRASE_BYTES else None)
+            if cmd is None:
+                gv.zeroize(raw)
+            dek = await self._attempt(cmd)
+            if dek is not None:
+                return dek
+
+
+# ── D11 hook ───────────────────────────────────────────────────────────────
+
+
+class LockedDeliverySpool:
+    """Where a locked gateway will accept deliveries (D11, not implemented).
+
+    TODO(D11): while locked, listen for peer deliveries and write each one
+    sealed to an ML-KEM-1024 + P-384 public key stored next to the vault, so
+    receiving does not depend on (and does not reveal) when the device is
+    unlocked. The private key lives only under the DEK; :meth:`drain` runs
+    after unlock and feeds the spooled items into the unlocked gateway.
+
+    The launcher already calls :meth:`start` before waiting for the secret
+    and :meth:`drain` right after unlock, so D11 only has to fill these in.
+    Until then a locked gateway binds no port and accepts nothing.
+    """
+
+    def __init__(self, data_dir: os.PathLike | str):
+        self.data_dir = Path(data_dir)
+        self.enabled = False
+
+    async def start(self) -> None:
+        """Begin accepting sealed deliveries while locked. No-op until D11."""
+        return None
+
+    async def stop(self) -> None:
+        """Stop accepting deliveries (before the unlocked gateway binds its ports)."""
+        return None
+
+    async def drain(self, gateway, dek: bytearray) -> int:
+        """Hand spooled deliveries to the unlocked gateway. Returns the count."""
+        return 0
+
+
+__all__ = [
+    "LOCKED_LINE", "LOCKED_INIT_LINE", "UNLOCK_FAILED_LINE", "REQUIRE_VAULT_ENV",
+    "UnlockCommand", "parse_command", "try_command", "backoff_delay",
+    "vault_path", "vault_required", "vault_mode", "plaintext_leftovers",
+    "StdinCommands", "LockedGate", "LockedDeliverySpool",
+]
