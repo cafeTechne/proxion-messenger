@@ -1,5 +1,6 @@
 """Round 8: DB integrity startup guard tests."""
 import pytest
+from gwharness import run_async
 
 from proxion_messenger_core.local_store import LocalStore
 
@@ -53,7 +54,7 @@ def test_mutating_ws_commands_blocked_when_db_integrity_failed(tmp_path, monkeyp
     async def run():
         await gw.process_command(ws, {"cmd": "send_dm", "cert_id": "x", "content": "hi"})
 
-    asyncio.get_event_loop().run_until_complete(run())
+    run_async(run())
     assert any(m.get("code") == "E_DB_INTEGRITY" for m in sent), f"Expected E_DB_INTEGRITY, got: {sent}"
 
 

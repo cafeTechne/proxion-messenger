@@ -269,3 +269,17 @@ async def register(conn, did: str, timeout: float = REGISTER_TIMEOUT, **fields) 
             return msg
         if msg.get("type") in ("auth_challenge", "error"):
             raise AssertionError(f"register for {did} got {msg!r} instead of 'registered'")
+
+
+def run_async(coro):
+    """Run *coro* to completion on a private loop.
+
+    Replaces ``run_async(...)``, which raises on
+    Python 3.14 when the thread has no current loop. A private loop also leaves the
+    thread's current loop untouched for other tests.
+    """
+    loop = asyncio.new_event_loop()
+    try:
+        return loop.run_until_complete(coro)
+    finally:
+        loop.close()

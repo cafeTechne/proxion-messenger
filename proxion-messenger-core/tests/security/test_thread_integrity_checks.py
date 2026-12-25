@@ -1,5 +1,6 @@
 """Tests for R7 thread integrity checks on get_local_history and get_message."""
 import asyncio
+from gwharness import run_async
 import json
 import pytest
 from unittest.mock import MagicMock, AsyncMock
@@ -32,7 +33,7 @@ def make_ws(webid="did:key:z6MkTest"):
 
 
 def run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return run_async(coro)
 
 
 class TestThreadIntegrityChecks:

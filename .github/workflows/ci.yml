@@ -177,7 +177,7 @@ jobs:
           if-no-files-found: ignore
 
   test:
-    name: Python tests (${{ matrix.os }})
+    name: Python tests (${{ matrix.os }}, ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
     needs: check-solid-sdk
     strategy:
@@ -185,6 +185,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
         python-version: ["3.12"]
+        include:
+          # The shipped gateway is built on 3.14, so run the suite there too.
+          - os: ubuntu-latest
+            python-version: "3.14"
 
     steps:
       - uses: actions/checkout@v4

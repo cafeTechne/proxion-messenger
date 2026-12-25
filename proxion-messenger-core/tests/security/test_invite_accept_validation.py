@@ -4,6 +4,7 @@ import json
 import time
 
 import pytest
+from gwharness import run_async
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
@@ -132,7 +133,7 @@ class TestInviteAcceptValidation:
 class TestInviteAcceptCertVerification:
     def _post_accept(self, gw, body_dict):
         import asyncio
-        return asyncio.get_event_loop().run_until_complete(
+        return run_async(
             gw._handle_invite_accept_post(json.dumps(body_dict).encode())
         )
 

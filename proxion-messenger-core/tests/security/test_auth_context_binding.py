@@ -1,5 +1,6 @@
 """Tests for R7 session-bound auth context hash in _gateway_auth.py."""
 import asyncio
+from gwharness import run_async
 import json
 import pytest
 from unittest.mock import MagicMock, AsyncMock
@@ -29,7 +30,7 @@ def make_ws(ip="1.2.3.4", ua_hash="abc123"):
 
 
 def run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return run_async(coro)
 
 
 class TestAuthContextBinding:

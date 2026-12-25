@@ -1,5 +1,6 @@
 """Tests for R7 PROXION_SINGLE_SESSION=1 — single-session enforcement."""
 import asyncio
+from gwharness import run_async
 import json
 import pytest
 from unittest.mock import MagicMock, AsyncMock
@@ -25,7 +26,7 @@ def make_ws():
 
 
 def run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return run_async(coro)
 
 
 class TestSingleSessionMode:

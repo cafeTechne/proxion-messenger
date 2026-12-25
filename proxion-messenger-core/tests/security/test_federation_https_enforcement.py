@@ -1,5 +1,6 @@
 """Tests for R7 HTTPS enforcement on federation endpoints."""
 import asyncio
+from gwharness import run_async
 import json
 import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
@@ -25,7 +26,7 @@ def make_ws():
 
 
 def run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return run_async(coro)
 
 
 class TestFederationHttpsEnforcement:
@@ -109,7 +110,7 @@ class TestFederationHttpsEnforcement:
         invite.sign(key)
         body = json.dumps(invite.to_dict()).encode()
         import asyncio
-        status, response = asyncio.get_event_loop().run_until_complete(
+        status, response = run_async(
             gateway._handle_invite_post(body)
         )
         assert status.startswith("400")

@@ -1,5 +1,6 @@
 """Tests for R7 per-webhook circuit breaker in _fire_outgoing_webhook."""
 import asyncio
+from gwharness import run_async
 import pytest
 import time
 
@@ -16,7 +17,7 @@ def gateway(tmp_path):
 
 
 def run(coro):
-    return asyncio.get_event_loop().run_until_complete(coro)
+    return run_async(coro)
 
 
 class TestWebhookCircuitBreaker:
