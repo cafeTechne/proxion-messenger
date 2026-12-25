@@ -6,6 +6,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { buildAndServeHttps } from './scripts/e2e-signin.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 

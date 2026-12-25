@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { extname, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 
 const HERE = fileURLToPath(new URL('.', import.meta.url));

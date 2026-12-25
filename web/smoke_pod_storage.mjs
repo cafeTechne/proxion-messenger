@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { startCss, provisionAccount, makeAuthSession } from './scripts/css-harness.mjs';
 import { buildAndServeHttps, signIn } from './scripts/e2e-signin.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';

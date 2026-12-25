@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createAppLock, wipeThisDevice, APPLOCK_STORAGE_KEY } from './applock.js';
+import { createAppLock, wipeThisDevice, passphraseProblem, APPLOCK_STORAGE_KEY, MIN_PASSPHRASE_CHARS } from './applock.js';
 import { addPassphraseSlot, unlockWithPassphrase } from './applock-vault.js';
 
 const kdf = async (pw, salt) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...pw, ...salt])));
@@ -24,7 +24,7 @@ describe('app lock controller', () => {
     it('locks, forgets the key, and reopens sealed data with the passphrase', async () => {
         const storage = memStorage(), t = timers();
         const lock = createAppLock({ storage, vaultOps, setTimer: t.set, clearTimer: t.clear });
-        await lock.enable('north gate');
+        await lock.enable('north gate extra');
         const sealed = await lock.sealer().seal('secret', 'dm', 'x');
         lock.lock();
         expect(lock.sealer()).toBeNull();
@@ -32,7 +32,7 @@ describe('app lock controller', () => {
         // A new page load reads the same vault.
         const again = createAppLock({ storage, vaultOps, setTimer: t.set, clearTimer: t.clear });
         expect(await again.unlockPassphrase('wrong')).toBe(false);
-        expect(await again.unlockPassphrase('north gate')).toBe(true);
+        expect(await again.unlockPassphrase('north gate extra')).toBe(true);
         expect(await again.sealer().open(sealed, 'dm', 'x')).toBe('secret');
     });
 
@@ -41,7 +41,7 @@ describe('app lock controller', () => {
         const lock = createAppLock({ storage, vaultOps, setTimer: t.set, clearTimer: t.clear });
         const seen = [];
         lock.onChange(s => seen.push(s.unlocked));
-        await lock.enable('pw');
+        await lock.enable('pass-word extra');
         lock.setIdleMs(1000);
         expect(t.fns.size).toBe(1);
         lock.touch();
@@ -50,20 +50,20 @@ describe('app lock controller', () => {
         expect(lock.sealer()).toBeNull();
         expect(seen).toEqual([true, false]);
         lock.setIdleMs(0);
-        await lock.unlockPassphrase('pw');
+        await lock.unlockPassphrase('pass-word extra');
         expect(t.fns.size).toBe(0);
     });
 
     it('slows guessing after five wrong passphrases', async () => {
         let clock = 1000;
         const lock = createAppLock({ storage: memStorage(), vaultOps, now: () => clock, setTimer: () => 0, clearTimer: () => {} });
-        await lock.enable('pw');
+        await lock.enable('pass-word extra');
         lock.lock();
-        for (let i = 0; i < 5; i++) expect(await lock.unlockPassphrase('no')).toBe(false);
+        for (let i = 0; i < 5; i++) expect(await lock.unlockPassphrase('no-no-no')).toBe(false);
         expect(lock.state().retryAt).toBe(2000);
-        expect(await lock.unlockPassphrase('pw')).toBe(false);
+        expect(await lock.unlockPassphrase('pass-word extra')).toBe(false);
         clock = 2000;
-        expect(await lock.unlockPassphrase('pw')).toBe(true);
+        expect(await lock.unlockPassphrase('pass-word extra')).toBe(true);
     });
 
     it('adds the device unlock and opens with it; the passphrase fallback cannot be removed', async () => {
@@ -71,7 +71,7 @@ describe('app lock controller', () => {
         const device = { enroll: async ({ vaultId }) => ({ credentialId: 'c1', salt: new Uint8Array(48).fill(1), prfOutput: prf, vaultId }),
             evaluate: async ({ credentialId }) => (credentialId === 'c1' ? prf : null) };
         const lock = createAppLock({ storage: memStorage(), vaultOps, device, setTimer: () => 0, clearTimer: () => {} });
-        await lock.enable('pw');
+        await lock.enable('pass-word extra');
         expect(await lock.addDeviceUnlock()).toBe(true);
         expect(lock.state().methods.map(m => m.kind).sort()).toEqual(['passphrase', 'prf']);
         expect(() => lock.removeMethod(lock.state().methods.find(m => m.kind === 'passphrase').id)).toThrow();
@@ -82,11 +82,51 @@ describe('app lock controller', () => {
         expect(await lock.unlockDevice()).toBe(false);
     });
 
+    it('refuses short passphrases and has no way to turn the lock off', async () => {
+        expect(MIN_PASSPHRASE_CHARS).toBe(12);
+        expect(passphraseProblem('')).toBe('applock.passphraseRequired');
+        expect(passphraseProblem('12345678901')).toBe('applock.passphraseTooShort');
+        expect(passphraseProblem('123456789012')).toBeNull();
+        const storage = memStorage();
+        const lock = createAppLock({ storage, vaultOps, setTimer: () => 0, clearTimer: () => {} });
+        await expect(lock.enable('short')).rejects.toThrow('applock.passphraseTooShort');
+        expect(storage.m.has(APPLOCK_STORAGE_KEY)).toBe(false);
+        await lock.enable('pass-word extra');
+        await expect(lock.changePassphrase('short')).rejects.toThrow('applock.passphraseTooShort');
+        expect(lock.disable).toBeUndefined();
+        await expect(lock.enable('pass-word-2 extra')).rejects.toThrow();
+    });
+
+    it('sets up with the device unlock alone and never removes the last method', async () => {
+        const prf = new Uint8Array(32).fill(4);
+        const device = { enroll: async () => ({ credentialId: 'c9', salt: new Uint8Array(48).fill(2), prfOutput: prf }),
+            evaluate: async ({ credentialId }) => (credentialId === 'c9' ? prf : null) };
+        const storage = memStorage();
+        const lock = createAppLock({ storage, vaultOps, device, setTimer: () => 0, clearTimer: () => {} });
+        expect(await lock.enableWithDevice()).toBe(true);
+        expect(lock.state()).toMatchObject({ enabled: true, unlocked: true });
+        expect(lock.state().methods.map(m => m.kind)).toEqual(['prf']);
+        const sealed = await lock.sealer().seal('kept', 'dm', '1');
+        expect(() => lock.removeMethod(lock.state().methods[0].id)).toThrow();
+        lock.lock();
+        expect(await lock.unlockPassphrase('anything-at-all')).toBe(false);
+        expect(await lock.unlockDevice()).toBe(true);
+        expect(await lock.sealer().open(sealed, 'dm', '1')).toBe('kept');
+        // A passphrase can be added later.
+        await lock.changePassphrase('added-later-on');
+        lock.lock();
+        expect(await lock.unlockPassphrase('added-later-on')).toBe(true);
+
+        const unsupported = createAppLock({ storage: memStorage(), vaultOps, device: { enroll: async () => null, evaluate: async () => null }, setTimer: () => 0, clearTimer: () => {} });
+        expect(await unsupported.enableWithDevice()).toBe(false);
+        expect(unsupported.state().enabled).toBe(false);
+    });
+
     it('wipe erases the device and the vault', async () => {
         const storage = memStorage();
         let wiped = 0;
         const lock = createAppLock({ storage, vaultOps, wipeDevice: async () => { wiped++; }, setTimer: () => 0, clearTimer: () => {} });
-        await lock.enable('pw');
+        await lock.enable('pass-word extra');
         await lock.wipe();
         expect(wiped).toBe(1);
         expect(storage.m.has(APPLOCK_STORAGE_KEY)).toBe(false);

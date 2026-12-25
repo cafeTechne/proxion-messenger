@@ -23,6 +23,7 @@ import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { PNG } from 'pngjs';
 import pixelmatch from 'pixelmatch';
 import { freePort } from './scripts/ports.mjs';

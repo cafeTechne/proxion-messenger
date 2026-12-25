@@ -1,9 +1,28 @@
 // App lock UI, boot gate, settings panel, and idle/visibility relock controller.
+//
+// Every account has an app lock. At boot, before any store, socket or database
+// opens, the gate shows the setup screen when this device has no lock yet, or
+// the lock screen when it is locked. Neither can be dismissed.
+import { passphraseProblem, MIN_PASSPHRASE_CHARS } from './applock.js';
+
+const isLoopback = host => host === 'localhost' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host || '');
+
+/**
+ * Test-only: browser smokes inject window.__proxionAppLockTestPassphrase from an
+ * init script so a fresh profile sets up (and reloads unlock) with a fixed
+ * passphrase. Honoured only on a loopback page; nothing in the app sets it.
+ */
+export function appLockTestPassphrase(win) {
+    const value = win?.__proxionAppLockTestPassphrase;
+    return typeof value === 'string' && value && isLoopback(win.location?.hostname) ? value : '';
+}
 
 export function createAppLockUi({
     appLock,
     setAllSealers,
-    resealAll,
+    // Seals records that are still stored plain (written before this device had
+    // a lock); called with the open sealer before the stores get it.
+    sealLeftovers = async () => {},
     clearCaches = () => {},
     showConfirm,
     showToast,
@@ -16,6 +35,7 @@ export function createAppLockUi({
     clearTimer = id => clearTimeout(id),
 }) {
     let screenWired = false;
+    let setupWired = false;
     let retryTimer = null;
     let hiddenTimer = null;
     let hiddenAt = 0;
@@ -48,16 +68,104 @@ export function createAppLockUi({
         if (!screen) return;
         const st = appLock.state();
         const hasDevice = st.methods.some(m => m.kind === 'prf');
+        const hasPassphrase = st.methods.some(m => m.kind === 'passphrase');
         const devBtn = el('app-lock-device-btn');
         const passInput = el('app-lock-passphrase');
         const errEl = el('app-lock-error');
         if (devBtn) devBtn.hidden = !hasDevice;
+        const form = el('app-lock-form');
+        if (form) form.hidden = !hasPassphrase;
         if (passInput) passInput.value = '';
         if (errEl) errEl.textContent = '';
         screen.style.display = 'flex';
         updateRetryUi();
         if (hasDevice && devBtn) devBtn.focus();
         else passInput?.focus();
+    }
+
+    function setupError(text) {
+        const errEl = el('app-lock-setup-error');
+        if (errEl) errEl.textContent = text || '';
+    }
+
+    function showSetupScreen() {
+        const screen = el('app-lock-setup-screen');
+        if (!screen) return;
+        const rule = el('app-lock-setup-rule');
+        if (rule) rule.textContent = t('applock.passphraseRule', { min: MIN_PASSPHRASE_CHARS });
+        const devBtn = el('app-lock-setup-device-btn');
+        if (devBtn) devBtn.hidden = typeof win.PublicKeyCredential === 'undefined';
+        setupError('');
+        screen.style.display = 'flex';
+        el('app-lock-setup-passphrase')?.focus();
+    }
+
+    function hideSetupScreen() {
+        const screen = el('app-lock-setup-screen');
+        for (const id of ['app-lock-setup-passphrase', 'app-lock-setup-confirm']) {
+            const input = el(id);
+            if (input) input.value = '';
+        }
+        setupError('');
+        if (screen) screen.style.display = 'none';
+    }
+
+    function setSetupBusy(busy) {
+        for (const id of ['app-lock-setup-submit', 'app-lock-setup-device-btn']) {
+            const btn = el(id);
+            if (btn) btn.disabled = busy;
+        }
+        el('app-lock-setup-form')?.setAttribute?.('aria-busy', busy ? 'true' : 'false');
+    }
+
+    // Creates the lock (`start` resolves true once the vault exists and is
+    // open), seals what is already stored, then lets the boot continue.
+    async function finishSetup(start) {
+        setSetupBusy(true);
+        try {
+            let ok = false;
+            // A vault made by an attempt whose later steps failed is reused.
+            try { ok = appLock.state().unlocked || await start(); }
+            catch (err) {
+                const key = String(err?.message || '');
+                setupError(t(key.startsWith('applock.') ? key : 'common.updateFailed'));
+                return false;
+            }
+            if (!ok) { setupError(t('applock.deviceSetupUnsupported')); return false; }
+            try { await completeUnlock(); }
+            catch { setupError(t('common.updateFailed')); return false; }
+            return true;
+        } finally {
+            setSetupBusy(false);
+        }
+    }
+
+    function wireSetupScreen() {
+        if (setupWired) return;
+        setupWired = true;
+        const form = el('app-lock-setup-form');
+        const pass = el('app-lock-setup-passphrase');
+        const confirm = el('app-lock-setup-confirm');
+        pass?.addEventListener('input', () => setupError(''));
+        confirm?.addEventListener('input', () => setupError(''));
+        form?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const p1 = pass?.value || '';
+            const p2 = confirm?.value || '';
+            const problem = passphraseProblem(p1);
+            if (problem) {
+                setupError(t(problem, { min: MIN_PASSPHRASE_CHARS }));
+                pass?.focus();
+                return;
+            }
+            if (p1 !== p2) {
+                setupError(t('applock.passphraseMismatch'));
+                confirm?.focus();
+                return;
+            }
+            await finishSetup(() => appLock.enable(p1));
+        });
+        el('app-lock-setup-device-btn')?.addEventListener('click', () => finishSetup(() => appLock.enableWithDevice()));
     }
 
     function hideLockScreen() {
@@ -71,8 +179,11 @@ export function createAppLockUi({
     }
 
     async function completeUnlock() {
-        await setAllSealers(appLock.sealer(), { required: true });
+        const sealer = appLock.sealer();
+        try { await sealLeftovers(sealer); } catch { /* retried at the next unlock */ }
+        await setAllSealers(sealer, { required: true });
         hideLockScreen();
+        hideSetupScreen();
         renderSettings();
         if (bootResolve) {
             const done = bootResolve;
@@ -137,26 +248,29 @@ export function createAppLockUi({
 
     async function requireUnlockAtBoot() {
         wireLockScreen();
-        const st = appLock.state();
-        if (!st.enabled) {
-            await setAllSealers(null, { required: false });
-            return true;
-        }
+        wireSetupScreen();
         await setAllSealers(null, { required: true });
-        if (st.unlocked) {
+        const st = appLock.state();
+        if (st.enabled && st.unlocked) {
             await completeUnlock();
             return true;
         }
-        showLockScreen();
-        return new Promise(resolve => { bootResolve = resolve; });
+        const booted = new Promise(resolve => { bootResolve = resolve; });
+        const testPass = appLockTestPassphrase(win);
+        if (!st.enabled) {
+            if (testPass && await finishSetup(async () => { const ok = await appLock.enable(testPass); appLock.setIdleMs(0); return ok; })) return booted;
+            showSetupScreen();
+        } else {
+            if (testPass && await appLock.unlockPassphrase(testPass)) await completeUnlock();
+            else showLockScreen();
+        }
+        return booted;
     }
 
     function renderSettings() {
-        const offPanel = el('applock-enable-form');
         const onPanel = el('applock-on-panel');
-        if (!offPanel || !onPanel) return;
+        if (!onPanel) return;
         const st = appLock.state();
-        offPanel.hidden = st.enabled;
         onPanel.hidden = !st.enabled;
         if (!st.enabled) return;
 
@@ -167,6 +281,8 @@ export function createAppLockUi({
         if (slotsEl) {
             const prfSlots = st.methods.filter(m => m.kind === 'prf');
             slotsEl.replaceChildren();
+            // The last unlock method stays: without one nothing on this device opens.
+            const removable = st.methods.length > 1;
             for (const slot of prfSlots) {
                 const row = doc.createElement('div');
                 row.className = 'settings-actions';
@@ -182,7 +298,7 @@ export function createAppLockUi({
                     catch { showToast(t('common.updateFailed'), 'error'); }
                 });
                 row.appendChild(label);
-                row.appendChild(rm);
+                if (removable) row.appendChild(rm);
                 slotsEl.appendChild(row);
             }
         }
@@ -190,35 +306,6 @@ export function createAppLockUi({
 
     function wireSettings() {
         renderSettings();
-
-        const enableForm = el('applock-enable-form');
-        const enableErr = el('applock-enable-error');
-        enableForm?.addEventListener('submit', async e => {
-            e.preventDefault();
-            if (enableErr) enableErr.textContent = '';
-            const p1 = el('applock-enable-passphrase')?.value || '';
-            const p2 = el('applock-enable-confirm')?.value || '';
-            if (!p1) { if (enableErr) enableErr.textContent = t('applock.passphraseRequired'); return; }
-            if (p1 !== p2) { if (enableErr) enableErr.textContent = t('applock.passphraseMismatch'); return; }
-            try {
-                await appLock.enable(p1);
-                await resealAll(null, appLock.sealer());
-                await setAllSealers(appLock.sealer(), { required: true });
-                if (el('applock-enable-passphrase')) el('applock-enable-passphrase').value = '';
-                if (el('applock-enable-confirm')) el('applock-enable-confirm').value = '';
-                renderSettings();
-                showToast(t('applock.enabled'));
-            } catch {
-                try {
-                    if (appLock.state().enabled && appLock.sealer()) {
-                        await resealAll(appLock.sealer(), null).catch(() => {});
-                        appLock.disable();
-                    }
-                    await setAllSealers(null, { required: false });
-                } catch { /* best-effort rollback */ }
-                showToast(t('common.updateFailed'), 'error');
-            }
-        });
 
         el('applock-lock-now-btn')?.addEventListener('click', () => {
             appLock.lock();
@@ -246,7 +333,8 @@ export function createAppLockUi({
             if (changeErr) changeErr.textContent = '';
             const p1 = el('applock-change-passphrase')?.value || '';
             const p2 = el('applock-change-confirm')?.value || '';
-            if (!p1) { if (changeErr) changeErr.textContent = t('applock.passphraseRequired'); return; }
+            const problem = passphraseProblem(p1);
+            if (problem) { if (changeErr) changeErr.textContent = t(problem, { min: MIN_PASSPHRASE_CHARS }); return; }
             if (p1 !== p2) { if (changeErr) changeErr.textContent = t('applock.passphraseMismatch'); return; }
             try {
                 await appLock.changePassphrase(p1);
@@ -256,24 +344,6 @@ export function createAppLockUi({
             } catch {
                 showToast(t('common.updateFailed'), 'error');
             }
-        });
-
-        el('applock-disable-btn')?.addEventListener('click', () => {
-            showConfirm(t('applock.disableBody'), async () => {
-                try {
-                    await resealAll(appLock.sealer(), null);
-                    await setAllSealers(null, { required: false });
-                    appLock.disable();
-                    renderSettings();
-                    showToast(t('applock.disabled'));
-                } catch {
-                    showToast(t('common.updateFailed'), 'error');
-                }
-            }, null, {
-                title: t('applock.disableTitle'),
-                confirmLabel: t('applock.disableBtn'),
-                danger: true,
-            });
         });
     }
 
@@ -315,5 +385,6 @@ export function createAppLockUi({
         renderSettings,
         showLockScreen,
         hideLockScreen,
+        showSetupScreen,
     };
 }

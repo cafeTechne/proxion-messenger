@@ -6,6 +6,7 @@ import { existsSync } from 'fs';
 import { createSocket } from 'dgram';
 import { networkInterfaces } from 'os';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 
 const CHROME = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(p => existsSync(p));

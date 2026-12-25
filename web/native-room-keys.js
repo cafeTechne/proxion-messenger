@@ -260,8 +260,11 @@ export function createNativeRoomKeys({ getDevice, getSigner, getPqSigner = null,
         }
     }
 
+    // With the same sealer for both, only room states still stored plain are
+    // sealed, and the cache is reloaded so they are found.
     async function reseal(from, to) {
         if (!storage) return true;
+        const leftovers = !!from && from === to;
         const lsKeys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean);
         const items = [];
         for (const k of lsKeys) {
@@ -272,6 +275,7 @@ export function createNativeRoomKeys({ getDevice, getSigner, getPqSigner = null,
                 if (!state || typeof state !== 'object') throw Error('native-room-keys-reseal-unreadable');
                 items.push({ oldKey: k, roomId, state });
             } else if (k.startsWith(SEALED_PREFIX)) {
+                if (leftovers) continue;
                 if (!from) throw Error('native-room-keys-reseal-locked');
                 const tag = k.slice(SEALED_PREFIX.length);
                 const opened = await from.open(storage.getItem(k), 'native-room-keys', tag);
@@ -290,6 +294,9 @@ export function createNativeRoomKeys({ getDevice, getSigner, getPqSigner = null,
                 storage.setItem(nextKey, JSON.stringify(state));
                 if (oldKey !== nextKey) storage.removeItem(oldKey);
             }
+        }
+        if (leftovers && items.length && _sealer === to) {
+            for (const { roomId, state } of items) if (!cache.has(roomId)) cache.set(roomId, state);
         }
         return true;
     }

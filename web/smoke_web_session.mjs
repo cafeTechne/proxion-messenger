@@ -14,6 +14,7 @@ import { existsSync } from 'fs';
 import { resolve, join } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
 import { buildAndServeHttps, signIn, settleName, consentClick } from './scripts/e2e-signin.mjs';

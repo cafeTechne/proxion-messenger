@@ -94,17 +94,32 @@ TURN relay sees only ciphertext. See `docs/CALLS.md` for the full description.
 An attacker who seizes a powered-off device or copies the browser profile directory
 can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
 
-- **Key hierarchy (`web/applock-vault.js`, `web/applock.js`).** Enabling App Lock
+- **App Lock is required (`web/applock.js`, `web/applock-ui.js`).** Every account
+  has an App Lock: a passphrase of at least 8 characters, a WebAuthn PRF device
+  unlock (passkey), or both. A new device sets it up on its first start, before
+  the web client creates its identity keys. An existing profile without one is
+  shown the same setup screen at its next start and cannot be used until it is
+  set. No setting turns App Lock off, and the last unlock method cannot be
+  removed. There is no reset or recovery for it: losing every unlock method
+  means erasing local data on this device and starting a new account.
+- **Key hierarchy (`web/applock-vault.js`, `web/applock.js`).** Setting up App Lock
   generates a random 256-bit data key held only in memory while unlocked. On disk,
   the data key is stored wrapped inside `proxion_applock_vault` by an Argon2id
-  passphrase slot (`64 MiB`, `t = 3`, `p = 1`) and optional WebAuthn PRF device
-  unlock slots. From the raw data key, HKDF-SHA-384 derives separate keys for
+  passphrase slot (`64 MiB`, `t = 3`, `p = 1`) and WebAuthn PRF device unlock
+  slots. From the raw data key, HKDF-SHA-384 derives separate keys for
   AES-256-GCM record encryption and HMAC-SHA-384 index tags.
-- **Boot and relock (`web/applock-ui.js`).** When a vault is present at startup,
-  `requireUnlockAtBoot()` locks all stores before authentication, sockets, or
-  databases open. Inactivity or hiding the tab past the configured idle timeout
+- **Boot and relock (`web/applock-ui.js`).** At startup `requireUnlockAtBoot()`
+  locks all stores before authentication, sockets, or databases open, then shows
+  the setup screen (no vault yet) or the lock screen (vault present). Neither can
+  be dismissed. Inactivity or hiding the tab past the configured idle timeout
   zeroes the in-memory data key, clears decrypted message/room caches, and
   re-locks all stores.
+- **Data stored before App Lock (`web/main.js` `_sealAppLockLeftovers`).** After
+  setup or unlock, and again once the signed-in account is known, each sealed
+  store is swept with the open data key: records still stored in plain form are
+  sealed, records already sealed are left as they are. Account-scoped databases
+  are swept once per account, and the sweep marks are HMAC tags that name no
+  account. A store that fails is retried at the next unlock.
 - **Sealed stores.** DM history and cached native files (`web/dmhistory.js`),
   saved bookmarks (`web/saved.js`), offline send queue (`web/sendqueue.js`),
   native reactions (`web/native-reaction-store.js`), Solid and native room E2E

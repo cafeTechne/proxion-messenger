@@ -772,17 +772,6 @@
                 <h5 class="settings-subhead" data-i18n="applock.title">App lock</h5>
                 <p class="settings-hint" data-i18n="applock.hint">Encrypts local messages, keys, bookmarks, and downloaded files on this device with a key only your passphrase or device unlock can open.</p>
 
-                <form id="applock-enable-form">
-                  <label class="field-label" for="applock-enable-passphrase" data-i18n="applock.newPassphrase">New passphrase</label>
-                  <input type="password" id="applock-enable-passphrase" class="input mb-2" autocomplete="new-password">
-                  <label class="field-label" for="applock-enable-confirm" data-i18n="applock.confirmPassphrase">Confirm passphrase</label>
-                  <input type="password" id="applock-enable-confirm" class="input" autocomplete="new-password">
-                  <p id="applock-enable-error" class="field-error" role="alert"></p>
-                  <div class="settings-actions">
-                    <button type="submit" id="applock-enable-btn" class="btn btn--accent" data-i18n="applock.enableBtn">Turn on app lock</button>
-                  </div>
-                </form>
-
                 <div id="applock-on-panel" hidden>
                   <p class="settings-readout mb-2" id="applock-status-text" data-i18n="applock.statusUnlocked">Status: unlocked</p>
                   <div class="settings-actions">
@@ -808,7 +797,6 @@
                     <p id="applock-change-error" class="field-error" role="alert"></p>
                     <div class="settings-actions">
                       <button type="submit" id="applock-change-btn" class="btn btn--slate" data-i18n="applock.changePassphrase">Change passphrase</button>
-                      <button type="button" id="applock-disable-btn" class="btn btn--ghost btn--danger-text" data-i18n="applock.disableBtn">Turn off app lock</button>
                     </div>
                   </form>
                 </div>
@@ -1537,8 +1525,27 @@
       </div>
     </div>
 
-    <!-- App lock screen (shown before any store opens when vault exists) -->
-    <div id="app-lock-screen" class="modal" role="dialog" aria-modal="true" aria-labelledby="app-lock-title" style="display:none;">
+    <!-- App lock setup (shown before any store opens when this device has no lock yet; required) -->
+    <div id="app-lock-setup-screen" class="modal" role="dialog" aria-modal="true" aria-labelledby="app-lock-setup-title" aria-describedby="app-lock-setup-hint app-lock-setup-loss" data-modal-persistent style="display:none;">
+      <div class="modal__panel modal__panel--sm">
+        <h3 id="app-lock-setup-title" class="modal__title" data-i18n="applock.setupTitle">Set an app lock</h3>
+        <p id="app-lock-setup-hint" class="modal__desc mb-2" data-i18n="applock.setupHint">Proxion encrypts the messages, keys, and files it keeps on this device. Only your app lock opens them.</p>
+        <p id="app-lock-setup-loss" class="modal__desc mb-4" data-i18n="applock.setupLoss">There is no reset. If you lose the passphrase and device unlock, you erase this device and start a new account.</p>
+        <form id="app-lock-setup-form" novalidate>
+          <label class="field-label" for="app-lock-setup-passphrase" data-i18n="applock.newPassphrase">New passphrase</label>
+          <input type="password" id="app-lock-setup-passphrase" class="input mb-2" autocomplete="new-password" aria-describedby="app-lock-setup-rule app-lock-setup-error" required>
+          <p id="app-lock-setup-rule" class="settings-hint"></p>
+          <label class="field-label" for="app-lock-setup-confirm" data-i18n="applock.confirmPassphrase">Confirm passphrase</label>
+          <input type="password" id="app-lock-setup-confirm" class="input" autocomplete="new-password" aria-describedby="app-lock-setup-error" required>
+          <p id="app-lock-setup-error" class="field-error" role="alert"></p>
+          <button type="submit" id="app-lock-setup-submit" class="btn btn--accent btn--block" data-i18n="applock.setupBtn">Set app lock</button>
+        </form>
+        <button type="button" id="app-lock-setup-device-btn" class="btn btn--outline btn--block mt-3" hidden data-i18n="applock.setupDevice">Use device unlock instead</button>
+      </div>
+    </div>
+
+    <!-- App lock screen (shown before any store opens when this device is locked) -->
+    <div id="app-lock-screen" class="modal" role="dialog" aria-modal="true" aria-labelledby="app-lock-title" data-modal-persistent style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <h3 id="app-lock-title" class="modal__title" data-i18n="applock.screenTitle">Proxion is locked</h3>
         <p class="modal__desc mb-4" data-i18n="applock.screenHint">Unlock this device to decrypt your local messages, keys, and saved files.</p>

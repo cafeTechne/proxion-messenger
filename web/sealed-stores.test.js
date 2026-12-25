@@ -311,4 +311,106 @@ describe('at-rest sealing for stores, keyrings, E2E state and OPFS streams', () 
         cursors.setSealer(null, { required: true });
         await expect(cursors.load({ offer, self: offer.to })).rejects.toMatchObject({ code: 'stream_locked' });
     });
+    // With App Lock required, the boot gate passes the same open sealer as
+    // `from` and `to`: records written plain before the lock existed get
+    // sealed, records already sealed are left alone.
+    describe('sealing leftovers with the open sealer (from === to)', () => {
+        it('saved.js: plain rows written before the lock are sealed, sealed rows stay readable', async () => {
+            const sealer = await createRecordSealer(keyA);
+            await toggleSaved({ id: 'old', thread_id: 'old-room', from_name: 'Alice', content: 'written before the lock' });
+            savedSetSealer(sealer);
+            await toggleSaved({ id: 'new', thread_id: 'new-room', from_name: 'Bob', content: 'written after the lock' });
+            expect(JSON.stringify(await rawIdbAll(`proxion-saved-messages::${acct.id}`, 'saved'))).toContain('written before the lock');
+
+            await savedReseal(sealer, sealer);
+            const disk = JSON.stringify(await rawIdbAll(`proxion-saved-messages::${acct.id}`, 'saved'));
+            for (const text of ['written before the lock', 'written after the lock', 'old-room', 'Alice']) expect(disk).not.toContain(text);
+            expect((await listSaved()).map(r => r.content).sort()).toEqual(['written after the lock', 'written before the lock']);
+        });
+
+        it('room keyrings: plain markers and room states are sealed, and native room keys become findable', async () => {
+            const sealer = await createRecordSealer(keyA);
+            const ls = globalThis.localStorage;
+            const roomKeys = createRoomKeyring({
+                fetch: async () => ({ status: 404, ok: false }), getWebId: () => 'https://alice.example/#me', getSigner: () => ({}),
+                fetchPeerSigner: async () => null, peerPodRoot: () => 'https://pod.example/', peerXwing: async () => null,
+                myXwingPub: async () => null, openWrap: async () => null, storage: ls,
+            });
+            const before = 'https://pod.example/rooms/before-lock/', after = 'https://pod.example/rooms/after-lock/';
+            ls.setItem('proxion_room_e2e:' + before, '1');
+            await roomKeys.reseal(null, sealer);
+            const sealedAfter = [...acct.ls.entries()];
+            ls.setItem('proxion_room_e2e:' + after, '1');
+            await roomKeys.reseal(sealer, sealer);
+            // The earlier sealed marker is untouched.
+            for (const [k, v] of sealedAfter) expect(ls.getItem(k)).toBe(v);
+            expect(JSON.stringify([...acct.ls.entries()])).not.toContain('rooms/');
+            roomKeys.setSealer(sealer);
+            expect((await roomKeys.status(after, 'https://alice.example/#me')).e2e).toBe(true);
+
+            const nKeys = createNativeRoomKeys({
+                getDevice: () => 'did:key:alice-dev', getSigner: () => null, myXwingPub: async () => null,
+                openWrap: async () => null, send: async () => {}, storage: ls,
+            });
+            await nKeys.setSealer(sealer);
+            ls.setItem('proxion_nroom_e2e:plain-native-room', JSON.stringify({ e2e: 1, owner: 'did:key:owner', epoch: 2, wraps: {} }));
+            // Sealed mode reads only sealed entries: the plain one is invisible until swept.
+            expect(nKeys.status('plain-native-room')).toEqual({ e2e: false });
+            await nKeys.reseal(sealer, sealer);
+            expect(JSON.stringify([...acct.ls.entries()])).not.toContain('plain-native-room');
+            expect(nKeys.status('plain-native-room')).toMatchObject({ e2e: true, epoch: 2, owner: 'did:key:owner' });
+        });
+
+        it('e2e.js: plain ratchet state is sealed, a concurrent write is not overwritten', async () => {
+            const base = await createRecordSealer(keyA);
+            await initE2E();
+            await saveRatchetState('did:key:bob', { rootKey: [1], sendMsgNum: 3 });
+            await saveRatchetState('did:key:carol', { rootKey: [2], sendMsgNum: 4 });
+            const plainKeys = [...acct.ls.keys()].filter(k => k.startsWith('proxion_e2e_state_'));
+            expect(plainKeys).toHaveLength(2);
+            const carolKey = plainKeys.find(k => k.includes('carol'));
+            // A ratchet step for carol lands while the sweep is sealing.
+            let stepped = null;
+            const sealer = { ...base, async seal(value, purpose, id) {
+                const out = await base.seal(value, purpose, id);
+                if (id.includes('carol') && !stepped) { stepped = await base.seal(value, purpose, id); acct.ls.set(carolKey, stepped); }
+                return out;
+            } };
+            e2eSetSealer(sealer);
+            await e2eReseal(sealer, sealer);
+            for (const k of plainKeys) expect(acct.ls.get(k).startsWith('pxl1.')).toBe(true);
+            expect((await loadRatchetState('did:key:bob')).sendMsgNum).toBe(3);
+            expect(acct.ls.get(carolKey)).toBe(stepped);
+            const seeds = await rawIdbAll('proxion-e2e-keys', 'keys');
+            expect(seeds.filter(r => r && typeof r === 'object' && 'sealed' in r).length).toBeGreaterThanOrEqual(2);
+        });
+
+        it('direct file stream cursors: a plain file key and name are sealed', async () => {
+            const sealer = await createRecordSealer(keyA);
+            const offer = {
+                transferId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+                from: { webId: 'https://alice.example/#me', deviceId: 'did:key:a' },
+                to: { webId: 'https://bob.example/#me', deviceId: 'did:key:b' },
+                file: { name: 'before-lock.bin', size: 10, blockSize: 1024 * 1024, blockCount: 1, rootDigest: '0'.repeat(64) },
+            };
+            const cursors = createDirectStreamCursors();
+            const begun = await cursors.begin({ offer, self: offer.to, sessionId: 'sess-2', sinkMode: 'opfs', fileName: 'before-lock.bin' });
+            const plainRow = (await rawIdbAll('proxion-direct-files-v1', 'checkpoints')).find(r => r.transferId === offer.transferId);
+            expect(plainRow.fileName).toBe('before-lock.bin');
+
+            cursors.setSealer(sealer);
+            await cursors.reseal(sealer, sealer);
+            const row = (await rawIdbAll('proxion-direct-files-v1', 'checkpoints')).find(r => r.transferId === offer.transferId);
+            expect(row.plainFileKey).toBeUndefined();
+            if (plainRow.plainFileKey) expect(row.sealedFileKey).toMatch(/^pxl1\./);
+            expect(row.sealedFileName).toMatch(/^pxl1\./);
+            expect(row.fileName).toBe(offer.transferId);
+            const loaded = await cursors.load({ offer, self: offer.to });
+            expect(loaded.fileName).toBe('before-lock.bin');
+            if (begun.fileKey) expect(loaded.fileKey).toEqual(begun.fileKey);
+            // A second sweep leaves the sealed row as it is.
+            await cursors.reseal(sealer, sealer);
+            expect((await rawIdbAll('proxion-direct-files-v1', 'checkpoints')).find(r => r.transferId === offer.transferId)).toEqual(row);
+        });
+    });
 });

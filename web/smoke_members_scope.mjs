@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { smokeGateway } from './scripts/gw-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 

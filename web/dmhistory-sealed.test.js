@@ -99,6 +99,23 @@ describe('DM history sealed by the app lock', () => {
         expect(await history.dmHistoryGet('a')).toBeNull();
     });
 
+    it('seals history written before the lock with the open sealer, keeping later sealed rows', async () => {
+        const file = msg('native:did:key:alice:f2', { content: '📎 old.txt', file: { filename: 'old.txt', mime_type: 'text/plain', size: MARK.length } });
+        await history.dmHistorySave(msg('before'));
+        await history.dmHistorySaveFile(file, new Blob([MARK]));
+        const on = await sealer();
+        history.dmHistorySetSealer(on);
+        await history.dmHistorySave(msg('after'));
+        // Plain rows are on disk and, keyed by the plain thread id, not found by thread.
+        expect(await diskText()).toContain(MARK + ' before');
+        expect((await history.dmHistoryLoad(THREAD)).map(row => row.message_id)).toEqual(['after']);
+        await history.dmHistoryReseal(on, on);
+        expect(await diskText()).not.toContain(MARK);
+        expect(await diskText()).not.toContain(PEER);
+        expect((await history.dmHistoryLoad(THREAD)).map(row => row.message_id).sort()).toEqual(['after', 'before', file.message_id].sort());
+        expect(atob((await history.dmHistoryGet(file.message_id)).file.data_b64)).toBe(MARK);
+    });
+
     it('reseals everything when the lock is turned on and back off', async () => {
         const file = msg('native:did:key:alice:f1', { content: '📎 plan.txt', file: { filename: 'plan.txt', mime_type: 'text/plain', size: MARK.length } });
         await history.dmHistorySave(msg('a'));

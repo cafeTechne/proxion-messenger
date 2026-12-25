@@ -27,6 +27,7 @@ import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { freePort } from './scripts/ports.mjs';
 
 const nativeTier = process.env.PROXION_NATIVE_TIER || 'references';

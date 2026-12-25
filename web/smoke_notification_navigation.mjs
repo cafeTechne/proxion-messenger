@@ -5,6 +5,7 @@ import { existsSync } from 'node:fs';
 import { createServer, request as httpRequest } from 'node:http';
 import { connect } from 'node:net';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { federatedGateway } from './scripts/federated-gateway-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 const chrome = [process.env.PROXION_CHROME, '/usr/bin/chromium', '/usr/bin/google-chrome'].find(path => path && existsSync(path));

@@ -1664,22 +1664,42 @@ import { closeDrawer } from './drawer.js';
         await _nativeRoomKeys.setSealer(sealer, { required });
         _streamCursors?.setSealer(sealer, { required });
     }
-    async function _resealAllAppLockStores(from, to) {
-        await dmHistoryReseal(from, to);
-        await savedReseal(from, to);
-        await sendQueueReseal(from, to);
-        await e2eReseal(from, to);
-        await _nativeReactionStore.reseal(from, to);
-        await podRoomKeys.reseal(from, to);
-        await _nativeRoomKeys.reseal(from, to);
-        if (_streamCursors) await _streamCursors.reseal(from, to);
+    // Records stored plain before this device had an app lock (or under an
+    // account scope the last sweep did not cover) are sealed once per scope.
+    // The sweep marks are HMAC tags under the lock's own key, so they name no
+    // account. A store that fails is retried at the next unlock.
+    const _APPLOCK_SWEPT_KEY = 'proxion_applock_swept';
+    async function _sweepAppLock(scope, jobs, sealer = _appLock.sealer()) {
+        if (!sealer) return false;
+        const tag = await sealer.tag('applock-sweep:' + scope);
+        let swept = [];
+        try { swept = JSON.parse(localStorage.getItem(_APPLOCK_SWEPT_KEY) || '[]'); } catch { swept = []; }
+        if (!Array.isArray(swept)) swept = [];
+        if (swept.includes(tag)) return true;
+        let ok = true;
+        for (const job of jobs) {
+            try { await job(sealer, sealer); } catch { ok = false; }
+        }
+        if (ok && sealer === _appLock.sealer()) {
+            try { localStorage.setItem(_APPLOCK_SWEPT_KEY, JSON.stringify([...swept, tag].slice(-64))); } catch { /* storage off */ }
+        }
+        return ok;
+    }
+    function _sealAppLockLeftovers(sealer = _appLock.sealer()) {
+        return _sweepAppLock('scope:' + (boundWebId() || ''), [
+            dmHistoryReseal, savedReseal, sendQueueReseal, e2eReseal,
+            (from, to) => _nativeReactionStore.reseal(from, to),
+            (from, to) => podRoomKeys.reseal(from, to),
+            (from, to) => _nativeRoomKeys.reseal(from, to),
+        ], sealer);
     }
     const _appLock = createAppLock({ wipeDevice: () => wipeThisDevice() });
-    if (_appLock.state().enabled) _setAllAppLockSealers(null, { required: true }).catch(() => {});
+    // App lock is required: nothing opens a store until the boot gate unlocks.
+    _setAllAppLockSealers(null, { required: true }).catch(() => {});
     const _appLockUi = createAppLockUi({
         appLock: _appLock,
         setAllSealers: _setAllAppLockSealers,
-        resealAll: _resealAllAppLockStores,
+        sealLeftovers: _sealAppLockLeftovers,
         clearCaches: () => {
             allMessages = [];
             messageMap = {};
@@ -8204,6 +8224,9 @@ import { closeDrawer } from './drawer.js';
             hideTabNotice();
             await _appLockUi.requireUnlockAtBoot();
             const podWebId = await initSolidAuth();
+            // The signed-in account's stores are named after it, so its own
+            // plain leftovers can only be found now, before anything reads them.
+            await _sealAppLockLeftovers().catch(() => {});
             if (podWebId) await onPodLoggedIn(podWebId);
             else initPodSettingsPanel(); // re-sync now that auth state is known
             // Returning from the in-wizard "Sign in to your pod" OIDC redirect: the
@@ -8508,7 +8531,8 @@ import { closeDrawer } from './drawer.js';
                     _browserDirectControls?.stop();
                     const directStore = createDirectFileStore();
                     _streamCursors = directStore.streams;
-                    _streamCursors.setSealer(_appLock.sealer(), { required: _appLock.state().enabled });
+                    _streamCursors.setSealer(_appLock.sealer(), { required: true });
+                    _sweepAppLock('streams', [(from, to) => directStore.streams.reseal(from, to)]).catch(() => {});
                     // Large received files live in OPFS; drop ones no transfer record
                     // describes (in-use files are skipped by the worker).
                     const streamFilesReady = inPlaceStreamSupported();

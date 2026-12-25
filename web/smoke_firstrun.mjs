@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'fs';
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { smokeGateway } from './scripts/gw-harness.mjs';
 
 setTimeout(() => { console.error('HARD TIMEOUT'); process.exit(3); }, 150000);

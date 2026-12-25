@@ -12,6 +12,7 @@
 // Exit 0 = every assertion held, non-zero = one failed.
 import { existsSync } from 'fs';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { smokeGateway } from './scripts/gw-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 

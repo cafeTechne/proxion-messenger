@@ -977,9 +977,11 @@ export function removeDmSendJob(id, current = () => true) {
 
 /**
  * Re-wraps ratchet state, DM send jobs, and PQ seeds between `from` and `to` app-lock sealers.
+ * With the same sealer for both, only records still stored plain are sealed.
  * Non-extractable WebCrypto identity CryptoKeys in IndexedDB remain unchanged.
  */
 export async function e2eReseal(from, to) {
+    const leftovers = !!from && from === to;
     const webId = _currentWebId();
     const suffix = webId ? '::' + webId : '';
     const matchScoped = (key, prefix) => key?.startsWith(prefix) && (suffix ? key.endsWith(suffix) : !key.includes('::'));
@@ -997,11 +999,14 @@ export async function e2eReseal(from, to) {
         if (!val) continue;
         let inner = val;
         if (isSealedRecord(val)) {
+            if (leftovers) continue;
             if (!from) throw new E2EDecryptError('E2E state locked');
             inner = await from.open(val, purpose, id);
             if (typeof inner !== 'string') throw new E2EDecryptError('E2E state unreadable');
         }
-        localStorage.setItem(key, to ? await to.seal(inner, purpose, id) : inner);
+        const next = to ? await to.seal(inner, purpose, id) : inner;
+        // A ratchet step that wrote meanwhile already used the current sealer.
+        if (localStorage.getItem(key) === val) localStorage.setItem(key, next);
     }
     try {
         const db = await _openKeyDb();
@@ -1017,17 +1022,21 @@ export async function e2eReseal(from, to) {
             if (!record) continue;
             let inner = record;
             if (record.sealed !== undefined) {
+                if (leftovers) continue;
                 if (!from) throw new E2EDecryptError('E2E state locked');
                 inner = await from.open(record.sealed, 'e2e-seed', recKey);
                 if (!inner || !inner.iv || !inner.ct) throw new E2EDecryptError('E2E seed unreadable');
             }
             const next = to ? { v: 2, sealed: await to.seal(inner, 'e2e-seed', recKey) } : inner;
-            updates.push({ recKey, next });
+            updates.push({ recKey, next, prev: JSON.stringify(record) });
         }
         if (updates.length) {
             await new Promise((resolve, reject) => {
                 const tx = db.transaction(_KEY_STORE, 'readwrite'), store = tx.objectStore(_KEY_STORE);
-                for (const { recKey, next } of updates) store.put(next, recKey);
+                for (const { recKey, next, prev } of updates) {
+                    const r = store.get(recKey);
+                    r.onsuccess = () => { if (JSON.stringify(r.result) === prev) store.put(next, recKey); };
+                }
                 tx.oncomplete = () => resolve();
                 tx.onabort = tx.onerror = () => reject(tx.error || Error('Key storage failed'));
             });

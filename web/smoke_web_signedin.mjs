@@ -23,6 +23,7 @@ import { join, extname, normalize, resolve } from 'path';
 import * as nodeTls from 'node:tls';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
 import { settleName, consentClick } from './scripts/e2e-signin.mjs';

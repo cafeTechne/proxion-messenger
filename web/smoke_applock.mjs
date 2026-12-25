@@ -1,11 +1,15 @@
-// App lock smoke: enable -> raw IndexedDB scan (zero plaintext) -> reload ->
-// locked -> wrong passphrase -> unlock -> data intact -> wipe.
+// App lock smoke. App Lock is required: an existing profile with plain data and
+// no lock boots to the setup screen (keyboard only, axe-checked) -> setup seals
+// what was stored (raw IndexedDB/localStorage/OPFS scan finds zero plaintext) ->
+// Settings has no way to turn it off -> reload -> locked -> wrong passphrase ->
+// unlock -> data intact -> wipe -> the setup screen again.
+// It does not load scripts/smoke-applock-hook.mjs: it drives the real screens.
 // Self-spawns an isolated gateway like the other UI smokes.
 //
 //   node web/smoke_applock.mjs
 //   PROXION_SMOKE_URL=http://127.0.0.1:PORT/ node web/smoke_applock.mjs
 
-import { existsSync, mkdtempSync, rmSync } from 'fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'fs';
 import { spawn } from 'child_process';
 import { connect } from 'net';
 import { tmpdir } from 'os';
@@ -29,6 +33,19 @@ const REPO = resolve(process.cwd(), '..');
 const WEB = resolve(REPO, 'web');
 const MARKER = 'applock-secret-' + Math.random().toString(36).slice(2, 10);
 const PASSPHRASE = 'correct horse battery staple';
+const AXE_PATH = resolve(WEB, 'node_modules', 'axe-core', 'axe.min.js');
+const AXE_SRC = existsSync(AXE_PATH) ? readFileSync(AXE_PATH, 'utf8') : '';
+const AA_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+async function axeDialog(page, selector) {
+  if (!AXE_SRC) { console.log('  · axe-core not installed; dialog a11y check skipped'); return; }
+  await sleep(600); // let the dialog's open transition finish
+  await page.evaluate(AXE_SRC);
+  const violations = await page.evaluate(async (sel, tags) => (await axe.run(document.querySelector(sel), { runOnly: { type: 'tag', values: tags } })).violations
+    .map(v => `${v.id}: ${v.nodes.map(n => n.target.join(' ')).join(', ')}`), selector, AA_TAGS);
+  assert(violations.length === 0, `axe violations in ${selector}: ${violations.join('; ')}`);
+}
+const shown = id => page => page.evaluate(i => document.getElementById(i)?.style.display === 'flex', id);
 
 const waitForPort = (port, ms) => new Promise((res, rej) => {
   const deadline = Date.now() + ms;
@@ -152,13 +169,14 @@ async function main() {
       localStorage.setItem('proxion_display_name', 'AppLock Tester');
       localStorage.setItem('proxion_pod_setup_skipped', '1');
     });
-    await page.goto(url, { waitUntil: 'load' });
-    await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'), { timeout: 15000 });
 
-    // Seed local DM history, a native file Blob, and a saved bookmark with MARKER
+    // An existing profile from before App Lock was required: plain DM history,
+    // a native file Blob, a saved bookmark and room keyrings, and no vault.
+    // Seeded from a same-origin page that is not the app, so nothing locks them.
+    await page.goto(new URL('locales/en.json', url).href, { waitUntil: 'load' });
     const seeded = await page.evaluate(async marker => {
-      const hist = await import('./dmhistory.js');
-      const saved = await import('./saved.js');
+      const hist = await import('/dmhistory.js');
+      const saved = await import('/saved.js');
       await hist.dmHistorySave({
         message_id: 'm-applock-1',
         thread_id: 'thread-applock',
@@ -181,27 +199,69 @@ async function main() {
         from_name: 'Alice',
         content: marker,
       });
-      return { fileSaved };
+      localStorage.setItem('proxion_room_e2e:https://pod.example/rooms/' + marker + '/', '1');
+      localStorage.setItem('proxion_nroom_e2e:' + marker, JSON.stringify({ e2e: 1, owner: 'did:key:' + marker, epoch: 1, wraps: {} }));
+      return { fileSaved, vault: localStorage.getItem('proxion_applock_vault') };
     }, MARKER);
     assert(seeded.fileSaved === true, 'dmHistorySaveFile returned false during seeding');
+    assert(!seeded.vault, 'profile already had a vault before setup');
 
-    // Confirm scanner actually detects plaintext before app lock is enabled
+    // Confirm scanner actually detects plaintext before app lock is set up
     const preHits = await scanStorageForPlaintext(page, MARKER);
     assert(preHits.some(h => h.startsWith('idb:')), 'Pre-lock scan missed IndexedDB plaintext: ' + preHits.join(', '));
     assert(preHits.some(h => h.startsWith('idb-blob:')), 'Pre-lock scan missed IndexedDB Blob plaintext: ' + preHits.join(', '));
+    assert(preHits.some(h => h.startsWith('ls:')), 'Pre-lock scan missed localStorage plaintext: ' + preHits.join(', '));
 
-    // Enable app lock via Settings -> Privacy UI
-    await page.click('#settings-btn');
-    await page.waitForSelector('[data-settings-target="settings-sec-privacy"]', { visible: true, timeout: 10000 });
-    await page.click('[data-settings-target="settings-sec-privacy"]');
-    await page.type('#applock-enable-passphrase', PASSPHRASE);
-    await page.type('#applock-enable-confirm', PASSPHRASE);
-    await page.click('#applock-enable-btn');
-    await page.waitForFunction(() => !document.getElementById('applock-on-panel')?.hidden, { timeout: 15000 });
+    // The app boots to the required setup screen, before the gateway connects.
+    await page.goto(url, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.getElementById('app-lock-setup-screen')?.style.display === 'flex', { timeout: 15000 });
+    const gate = await page.evaluate(() => ({
+      focused: document.activeElement?.id,
+      online: !!document.querySelector('.dot')?.classList.contains('online'),
+      persistent: document.getElementById('app-lock-setup-screen').hasAttribute('data-modal-persistent'),
+      rule: document.getElementById('app-lock-setup-rule')?.textContent || '',
+    }));
+    assert(gate.focused === 'app-lock-setup-passphrase', 'setup screen should focus the passphrase field, got ' + gate.focused);
+    assert(!gate.online, 'gateway connected before App Lock setup');
+    assert(gate.persistent && gate.rule.length > 0, 'setup screen missing persistence or the passphrase rule');
+    await axeDialog(page, '#app-lock-setup-screen');
+
+    // Escape does not dismiss it.
+    await page.keyboard.press('Escape');
+    assert(await shown('app-lock-setup-screen')(page), 'Escape closed the required setup screen');
+
+    // Keyboard only: a too-short passphrase is refused with an announced error.
+    await page.keyboard.type('short');
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('short');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => (document.getElementById('app-lock-setup-error')?.textContent || '').length > 0, { timeout: 5000 });
+    assert(await page.evaluate(() => document.getElementById('app-lock-setup-error').getAttribute('role') === 'alert'), 'setup error is not announced');
+    assert(await page.evaluate(() => !localStorage.getItem('proxion_applock_vault')), 'short passphrase created a vault');
+
+    await page.evaluate(() => { for (const id of ['app-lock-setup-passphrase', 'app-lock-setup-confirm']) document.getElementById(id).value = ''; });
+    await page.focus('#app-lock-setup-passphrase');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('app-lock-setup-screen')?.style.display === 'none', { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'), { timeout: 15000 });
 
     // Raw storage (IndexedDB, Blobs, localStorage, OPFS) must hold zero plaintext
     const hits = await scanStorageForPlaintext(page, MARKER);
-    assert(hits.length === 0, 'Plaintext found in storage after enabling app lock: ' + hits.join(', '));
+    assert(hits.length === 0, 'Plaintext found in storage after App Lock setup: ' + hits.join(', '));
+
+    // Settings: the lock is on, and there is no control that turns it off.
+    await page.click('#settings-btn');
+    await page.waitForSelector('[data-settings-target="settings-sec-privacy"]', { visible: true, timeout: 10000 });
+    await page.click('[data-settings-target="settings-sec-privacy"]');
+    const settings = await page.evaluate(() => ({
+      on: document.getElementById('applock-on-panel') && !document.getElementById('applock-on-panel').hidden,
+      off: !!document.getElementById('applock-disable-btn') || !!document.getElementById('applock-enable-form'),
+    }));
+    assert(settings.on && !settings.off, 'Settings should show the lock as on with no way to turn it off');
+    await page.keyboard.press('Escape');
 
     // Room keyrings in localStorage must have no unsealed prefixes and sealed values must start with pxl1.
     const keyringCheck = await page.evaluate(() => {
@@ -227,6 +287,9 @@ async function main() {
     // Reload -> must show lock screen before opening stores
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'flex', { timeout: 15000 });
+    await axeDialog(page, '#app-lock-screen');
+    await page.keyboard.press('Escape');
+    assert(await shown('app-lock-screen')(page), 'Escape closed the lock screen');
 
     // Wrong passphrase stays locked with error
     await page.type('#app-lock-passphrase', 'wrong-passphrase');
@@ -263,6 +326,9 @@ async function main() {
     await page.waitForSelector('#confirm-ok', { visible: true, timeout: 10000 });
     await page.click('#confirm-ok');
     await page.waitForFunction(() => !localStorage.getItem('proxion_applock_vault'), { timeout: 15000 });
+
+    // Erased: the next boot asks for a new App Lock.
+    await page.waitForFunction(() => document.getElementById('app-lock-setup-screen')?.style.display === 'flex', { timeout: 20000 });
 
     console.log('smoke_applock PASS');
   } finally {

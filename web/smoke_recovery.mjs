@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync }
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { smokeGateway } from './scripts/gw-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 if (process.env.PROXION_SMOKE_URL) throw Error('Recovery smoke requires its own throwaway gateway.');

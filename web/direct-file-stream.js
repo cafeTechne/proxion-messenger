@@ -1073,13 +1073,17 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
         _sealRequired = !!sealer || !!required;
     }
 
+    // With the same sealer for both, only rows still holding a plain file key or
+    // name are sealed; a row the transfer rewrote meanwhile is left as it is.
     async function reseal(from, to, { current = () => true } = {}) {
+        const leftovers = !!from && from === to;
         const rows = await run('readonly', (store, done) => {
             const req = store.getAll(); req.onsuccess = () => done(req.result || []);
         }, current);
         const updated = [];
         for (const row of rows) {
             if (!String(row.owner || '').includes('proxion-direct-file-stream-cursors-v4')) continue;
+            if (leftovers && row.sealedFileName && !row.plainFileKey) continue;
             const next = { ...row };
             let rawKey = null;
             if (row.sealedFileKey) {
@@ -1109,12 +1113,18 @@ export function createDirectStreamCursors({ dbApi = globalThis.indexedDB } = {})
             } else {
                 next.fileName = name;
             }
-            updated.push(next);
+            updated.push({ next, prev: JSON.stringify(row) });
         }
         if (!updated.length) return true;
         return run('readwrite', (store, done) => {
-            for (const row of updated) store.put(row);
-            done(true);
+            let left = updated.length;
+            for (const { next, prev } of updated) {
+                const req = store.get(next.key);
+                req.onsuccess = () => {
+                    if (JSON.stringify(req.result) === prev) store.put(next);
+                    if (--left === 0) done(true);
+                };
+            }
         }, current);
     }
 

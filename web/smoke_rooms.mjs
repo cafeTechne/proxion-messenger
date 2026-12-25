@@ -11,6 +11,7 @@
 // Exit 0 = every step held, non-zero = a step failed.
 import { existsSync } from 'fs';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { smokeGateway } from './scripts/gw-harness.mjs';
 
 const CHROME = [

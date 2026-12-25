@@ -233,14 +233,17 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
         if (_sealRequired && !_sealer) keys.clear();
     }
 
+    // With the same sealer for both, only marks still stored plain are sealed.
     async function reseal(from, to) {
         if (!storage) return true;
+        const leftovers = !!from && from === to;
         const lsKeys = Array.from({ length: storage.length }, (_, i) => storage.key(i)).filter(Boolean);
         const items = [];
         for (const k of lsKeys) {
             if (k.startsWith(STICKY_PREFIX)) {
                 if (storage.getItem(k) === '1') items.push({ oldKey: k, container: k.slice(STICKY_PREFIX.length) });
             } else if (k.startsWith(SEALED_STICKY_PREFIX)) {
+                if (leftovers) continue;
                 if (!from) throw Error('room-e2e-reseal-locked');
                 const tag = k.slice(SEALED_STICKY_PREFIX.length);
                 const opened = await from.open(storage.getItem(k), 'room-e2e-sticky', tag);

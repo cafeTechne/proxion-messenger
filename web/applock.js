@@ -1,5 +1,7 @@
 // App lock controller: holds the data key in memory while unlocked, forgets it
 // on lock, relocks after idle time, and can wipe everything on this device.
+// Every account has one: there is no way to turn it off, and the last unlock
+// method cannot be removed.
 //
 // The vault record (wrapped slots only) lives in localStorage; it is useless
 // without a passphrase or the device unlock.
@@ -13,6 +15,15 @@ export const APPLOCK_IDLE_KEY = 'proxion_applock_idle_ms';
 export const DEFAULT_IDLE_MS = 5 * 60 * 1000;
 // After this many wrong passphrases in a row each further try waits longer.
 const FREE_TRIES = 5, MAX_DELAY_MS = 60 * 1000;
+export const MIN_PASSPHRASE_CHARS = 12;
+
+/** The locale key describing what is wrong with a new passphrase, or null when it is acceptable. */
+export function passphraseProblem(passphrase) {
+    if (typeof passphrase !== 'string' || !passphrase) return 'applock.passphraseRequired';
+    if ([...passphrase.normalize('NFKC')].length < MIN_PASSPHRASE_CHARS) return 'applock.passphraseTooShort';
+    return null;
+}
+const checkPassphrase = p => { const problem = passphraseProblem(p); if (problem) throw Error(problem); };
 
 export function createAppLock({
     storage = globalThis.localStorage,
@@ -84,11 +95,21 @@ export function createAppLock({
         setIdleMs(ms) { storage.setItem(APPLOCK_IDLE_KEY, String(Math.max(0, Math.floor(ms)))); touch(); },
         idleMs,
 
-        /** Turns the lock on with a passphrase (required as the fallback). */
+        /** Sets up the lock with a passphrase. */
         async enable(passphrase) {
             if (readVault()) throw Error('App lock is already on');
+            checkPassphrase(passphrase);
             const { vault, dataKey } = newVault();
             writeVault(await vaultOps.addPassphraseSlot(vault, dataKey, passphrase));
+            return opened(dataKey);
+        },
+        /** Sets up the lock with this device's own unlock only. False (and no vault) when the device has no PRF support. */
+        async enableWithDevice() {
+            if (readVault()) throw Error('App lock is already on');
+            const { vault, dataKey } = newVault();
+            const enrolled = await device.enroll({ vaultId: vault.id }).catch(() => null);
+            if (!enrolled) { dataKey.fill(0); return false; }
+            writeVault(await addPrfSlot(vault, dataKey, enrolled));
             return opened(dataKey);
         },
         /** Adds this device's own unlock (fingerprint, face, PIN). False when the device has no PRF support. */
@@ -101,8 +122,10 @@ export function createAppLock({
             emit();
             return true;
         },
+        /** Sets the passphrase, replacing the old one (or adding one to a device-only lock). */
         async changePassphrase(passphrase) {
             requireUnlocked();
+            checkPassphrase(passphrase);
             writeVault(await vaultOps.addPassphraseSlot(readVault(), raw, passphrase));
             emit();
         },
@@ -132,13 +155,6 @@ export function createAppLock({
                 if (bytes) return opened(bytes);
             }
             return false;
-        },
-        /** Turns the lock off. The caller must first move sealed data back to plain storage. */
-        disable() {
-            requireUnlocked();
-            storage.removeItem(APPLOCK_STORAGE_KEY);
-            lock();
-            emit();
         },
         /** Erases this app's data on this device, then forgets the vault. */
         async wipe() {

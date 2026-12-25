@@ -24,6 +24,7 @@ import { tmpdir } from 'os';
 import { join, resolve, extname, normalize } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 import { skipSmoke, reportSmokeSkip } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
 import { freePort } from './scripts/ports.mjs';

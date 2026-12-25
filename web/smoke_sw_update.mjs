@@ -15,6 +15,7 @@ import { createServer } from 'http';
 import { resolve, join } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const CHROME = [
