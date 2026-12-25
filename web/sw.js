@@ -8,6 +8,8 @@ const SHELL = [
   "./",
   "index.html",
   "style.css",
+  "boot.js",
+  "applock-gate.js",
   "main.js",
   "local-data.js",
   "history-settings.js",
@@ -255,7 +257,7 @@ const STATIC_ASSET = /\.(?:m?js|jsonld|css|svg|png|ico|woff2|json|webmanifest|wa
 // it with the wrong type) cannot fail the whole install. addAll is atomic and
 // one miss used to leave the app with no worker at all: no offline shell, and
 // no push over the tunnel.
-const SHELL_REQUIRED = ["./", "index.html", "style.css", "main.js"];
+const SHELL_REQUIRED = ["./", "index.html", "style.css", "boot.js", "main.js"];
 
 // Install fetches bypass the HTTP cache: a CDN max-age would otherwise let the
 // new cache hold a new index.html next to a stale main.js.

@@ -42,7 +42,7 @@ import { createNativeRoomKeys } from './native-room-keys.js';
 import { createNativeRoomE2e } from './native-room-e2e.js';
 import { createSealedDrops } from './sealed-drop.js';
 import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount, podQueueSetSealer, podQueueReseal } from './podqueue.js';
-import { setAccountDbSealer, migrateAccountDbNames, resetAccountDbNames, ACCOUNT_DB_TAGGED } from './sealed-store.js';
+import { setAccountDbSealer, migrateAccountDbNames, ACCOUNT_DB_TAGGED } from './sealed-store.js';
 import { directFileSetSealer, resealDirectFileBytes } from './direct-file-db.js';
 import { createPodHealth } from './podhealth.js';
 import { buildRoomDescriptor, withMembers, descriptorSigningBytes } from './roomdesc.js';
@@ -150,7 +150,7 @@ import {
     joinPendingKey,
 } from './webrooms.js';
 import { createPairing } from './pairing.js';
-import { takeClaimFragment, createOwnerClaim } from './ownerclaim.js';
+import { createOwnerClaim } from './ownerclaim.js';
 import { createRecovery, importErrorKey } from './recovery.js';
 import { createGifTray, saveFavorite, pushAllGifsToPod, gifSetSealer, gifReseal, gifResealDatabase } from './gifs.js';
 import { needsDownscale, downscaleImage, measureMedia, inlineFileLimit, ROOM_FILE_BYTES } from './media-resize.js';
@@ -170,19 +170,18 @@ import { createRoomEmoji, getRoomEmoji } from './room-emoji.js';
 import { createMeme } from './meme.js';
 import { inlineNotice, feedEmptyState, showFeedNotice } from './states.js';
 import { icon } from './icons.js';
-import { installFocusTrap, closeTopmostDialog, closeDialog } from './focus-trap.js';
+import { closeTopmostDialog, closeDialog } from './focus-trap.js';
 import { initSettingsNav, createDebouncedSaver } from './settings-panel.js';
 import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
-import { showConfirm, showPromptModal, installDialogDismiss, installFieldErrorSync, setFieldError } from './dialogs.js';
+import { showConfirm, showPromptModal, installFieldErrorSync, setFieldError } from './dialogs.js';
 import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportTranscript, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal, dmHistoryResealDatabase } from './dmhistory.js';
-import { createAppLock, wipeThisDevice } from './applock.js';
 import { loadDeviceIdentity } from './seed-keys.js';
-import { createAppLockUi } from './applock-ui.js';
+import { appLockGate, bindAppLockHooks } from './applock-gate.js';
 import { createGatewayUnlock, gatewayStateMessage } from './gateway-unlock.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
-import { initI18n, applyStaticI18n, t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
+import { t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
 import { createIdentityResolver } from './identity.js';
 import { initThemePicker, applyTheme, readThemePref } from './theme.js';
 import { createAccountSync } from './account-sync.js';
@@ -205,13 +204,14 @@ import { installViewportInsets } from './viewport.js';
 import { closeDrawer } from './drawer.js';
 import { appStorage } from './sealed-local.js';
 
-        // A public gateway's one-time claim link (#claim=CODE) leaves the address
-        // bar before anything else runs; ownerclaim.js presents it after sign-in.
-        const _ownerClaimCode = takeClaimFragment(window.location, window.history);
+        // A public gateway's one-time claim link (#claim=CODE): the gate took it
+        // off the address bar before anything else ran; ownerclaim.js presents
+        // it after sign-in.
+        const _ownerClaimCode = appLockGate().claimCode;
 
         // Populate the settings language picker from the locale manifest, mark the
         // active one, and reload on change (J1). Endonyms so each language reads
-        // in its own script; drafts flagged. Runs after initI18n resolves _locale.
+        // in its own script; drafts flagged. Runs after the gate loaded the locale.
         function _initLanguagePicker() {
             const sel = document.getElementById('settings-locale');
             if (!sel) return;
@@ -305,29 +305,15 @@ import { appStorage } from './sealed-local.js';
             if (localeChanged) { try { setLocale(localeChanged); } catch (_) { /* stays on reload */ } }
         }
 
-        // Load the active locale BEFORE any translated UI paints, then apply the
-        // static index.html translations (the English text stays in the markup as
-        // per-key fallback, so a fetch failure — or `en` — renders unchanged).
-        // Top-level await is safe: main.js is a deferred ES module, so the DOM is
-        // already parsed.
-        await initI18n();
-        applyStaticI18n();
-        // Modal a11y: focus-restore + Tab-trap for every dialog (observer-based,
-        // so it covers all ~20 modals without retrofitting their open/close sites).
-        installFocusTrap();
-        // Overlay click and header close button for data-dismissable dialogs.
-        installDialogDismiss();
-        // App Lock opens before anything below reads stored values: they live in
-        // the sealed localStorage (sealed-local.js), opened by this gate. The
-        // other stores get the sealer later, from requireUnlockAtBoot().
-        appStorage.activate();
-        window.proxionAppStorage = appStorage;   // for smokes: reads what the app stored
-        const _appLock = createAppLock({ wipeDevice: () => { appStorage.reset(); resetAccountDbNames(); return wipeThisDevice(); } });
-        const _appLockUi = createAppLockUi({
-            appLock: _appLock,
+        // The App Lock gate (applock-gate.js) already loaded the locale, applied
+        // the static translations, installed the dialog focus trap and dismiss
+        // handlers, and opened the lock screen; boot.js started it before
+        // loading this module. It gets the store callbacks here, and nothing
+        // below runs until the lock is open and the sealed localStorage has its
+        // sealer.
+        bindAppLockHooks({
             setAllSealers: (sealer, options) => _setAllAppLockSealers(sealer, options),
             sealLeftovers: sealer => _sealAppLockLeftovers(sealer),
-            openStorage: sealer => appStorage.setSealer(sealer),
             clearCaches: () => {
                 allMessages = [];
                 messageMap = {};
@@ -335,11 +321,9 @@ import { appStorage } from './sealed-local.js';
                 const feed = document.getElementById('message-feed');
                 if (feed) feed.innerHTML = '';
             },
-            showConfirm,
             showToast: (...args) => showToast(...args),
-            t,
         });
-        await _appLockUi.requireUnlockAtBoot({ openOnly: true });
+        const { appLock: _appLock, appLockUi: _appLockUi } = await appLockGate().opened;
         // Desktop app: the gateway's data opens with a key from the App Lock
         // (gateway-unlock.js). The socket waits for it below.
         let _gatewayFdeNoted = false;
