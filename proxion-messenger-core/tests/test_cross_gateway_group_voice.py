@@ -91,7 +91,10 @@ async def test_cross_gateway_group_voice_mesh_forms(tmp_path, noauth_env, monkey
     # 2) Bob joins on GB → federated: GB registers a local channel + relays join to GA.
     ws_b.send.reset_mock()
     await gw_b.process_command(ws_b, {"cmd": "join_voice_channel", "channel_id": channel_id})
-    await asyncio.sleep(0.05)
+    t0 = asyncio.get_running_loop().time()
+    while not any(e["peer_webid"] == alice for e in _events(ws_b, "voice_peer_present")):
+        assert asyncio.get_running_loop().time() - t0 < 10, "voice_peer_present never reached Bob"
+        await asyncio.sleep(0.02)
     # GB created a local channel entry for Bob (the core bug fix).
     assert channel_id in gw_b._voice_channels
     assert bob in gw_b._voice_channels[channel_id]["members"]
