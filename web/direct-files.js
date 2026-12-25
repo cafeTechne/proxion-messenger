@@ -34,7 +34,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     };
     const learnedPeers = new Set();
     const learnPeer = peerWebId => { if (!learnedPeers.has(peerWebId)) { learnedPeers.add(peerWebId); resolvePeer(peerWebId).catch(() => { learnedPeers.delete(peerWebId); }); } };
-    const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), streamSources = new Map();
+    const entries = new Map(), restores = new Map(), maintenance = new Map(), sendingPeers = new Map(), receivingPeers = new Map(), streamSources = new Map();
     let generation = 0, unsubscribe = null, timer = null, readyTimer = null, wasReady = false, starting = null, journalRevision = 0;
     const notify = () => { try { onChange(); } catch { /* Presentation is independent of custody. */ } };
     const localSelfPrincipal = (value, self) => self && value?.localWebId && value.localWebId !== self.webId
@@ -342,6 +342,14 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     async function receive(control, from) {
         const ctx = context(); if (!ctx || !isPeerAllowed(from.webId)) return false;
         if (maintenance.has(from.webId)) return false;
+        // Journal maintenance voids in-flight work for this peer. It must not begin
+        // while a control is applied: a consumed recovery grant cannot be used
+        // again, and a refused resume answer leaves both sides waiting.
+        const work = receivingPeers.get(from.webId) || new Set(), token = {}; work.add(token); receivingPeers.set(from.webId, work);
+        try { return await apply(control, from, ctx); }
+        finally { work.delete(token); if (!work.size && receivingPeers.get(from.webId) === work) receivingPeers.delete(from.webId); }
+    }
+    async function apply(control, from, ctx) {
         if (control.v === 3) {
             if (!await restoreTransfer(from.webId, control.originalTransferId)) return false;
             const original = entries.get(control.originalTransferId);
@@ -679,7 +687,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     async function compact(peerWebId, { current: callerCurrent = () => true } = {}) {
         const ctx = context();
         if (!ctx || !callerCurrent()) return { ok: false, reason: 'context_changed' };
-        if (maintenance.has(peerWebId) || sendingPeers.has(peerWebId) || [...entries.values()].some(entry => validEntry(entry) && entry.peer.webId === peerWebId
+        if (maintenance.has(peerWebId) || sendingPeers.has(peerWebId) || receivingPeers.has(peerWebId) || [...entries.values()].some(entry => validEntry(entry) && entry.peer.webId === peerWebId
             && (entry.busy || entry.repair.snapshot().recoveryBusy || entry.savingHistory || entry.state.receiptPending || entry.state.endPending || entry.reconnect?.snapshot().reconnectPending
                 || ['connecting', 'transferring', 'verifying', 'waiting-storage', 'awaiting-receipt', 'waiting-reconnect'].includes(entry.state.phase)))) return { ok: false, reason: 'journal_busy' };
         const lease = {}; maintenance.set(peerWebId, lease); notify();
@@ -765,7 +773,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     }
     function stop() {
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null; if (readyTimer) clearInterval(readyTimer); readyTimer = null; wasReady = false;
-        for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); streamSources.clear(); starting = null; journalRevision++; notify();
+        for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); receivingPeers.clear(); streamSources.clear(); starting = null; journalRevision++; notify();
     }
     // The user's file-transfer route (Settings > Calls) applies to every new connection.
     function setRoute(next = {}) { rtcConfiguration = next.rtcConfiguration; allowRelay = next.allowRelay === true; }

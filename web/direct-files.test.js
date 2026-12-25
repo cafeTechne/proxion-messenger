@@ -188,6 +188,16 @@ describe('application journal cleanup ownership', () => {
             expect(await h.service.compact(bob.webId)).toMatchObject({ ok: false, reason: 'journal_busy' }); expect(h.transport.compact).not.toHaveBeenCalled();
         }
     });
+    it('refuses cleanup while a received control is still being applied', async () => {
+        const h = await fixture(); await h.service.send(bob.webId, file(), { name: 'note.txt', mime: 'text/plain' });
+        const value = decodeDirectFileControl(h.sent[0].text); let release, entered;
+        const reached = new Promise(resolve => { entered = resolve; }), gate = new Promise(resolve => { release = resolve; });
+        h.sessions[0].receive = async () => { entered(); await gate; return true; };
+        const applying = h.incoming(control(value, 'accept', { eventId: uuid(171), sessionId: uuid(172) })); await reached;
+        expect(await h.service.compact(bob.webId)).toMatchObject({ ok: false, reason: 'journal_busy' }); expect(h.transport.compact).not.toHaveBeenCalled();
+        release(); await applying;
+        expect((await h.service.compact(bob.webId)).ok).toBe(true);
+    });
     it('fences the peer during cleanup and rejects late view confirmation before any retirement', async () => {
         const h = await fixture(), value = await ended(h); let release, entered, active = true;
         const begun = new Promise(resolve => { entered = resolve; });

@@ -49,6 +49,22 @@ describe('completed file card recovery composition', () => {
         expect(h.service.list(bob.webId)).toHaveLength(1);
         h.service.stop(); expect(h.sessions[0].dispose).toHaveBeenCalled();
     });
+    it('refuses journal maintenance while a received grant is consumed, so the single-use grant still opens its connection', async () => {
+        const h = await fixture(); await h.service.restorePeer(bob.webId); await h.service.action(h.value.transferId, 'recover');
+        const grant = h.grant(h.sent[0]); await h.retain(0, grant, 'ready'); h.queue.push(grant);
+        let release, finish, entered;
+        const gate = new Promise(resolve => { release = resolve; }), maintenance = new Promise(resolve => { finish = resolve; }), reached = new Promise(resolve => { entered = resolve; });
+        const consume = h.stores[0].repairs.consume.bind(h.stores[0].repairs);
+        vi.spyOn(h.stores[0].repairs, 'consume').mockImplementation(async options => { const result = await consume(options); entered(); await gate; return result; });
+        h.transport.compact = vi.fn(async () => { await maintenance; return { ok: true, transfers: [] }; });
+        const draining = h.service.drain(); await reached;
+        // The periodic Forget-finished job lands between the durable consume and the session.
+        const compaction = h.service.compact(bob.webId);
+        release(); await draining; finish();
+        expect(h.sessions).toHaveLength(1); expect(h.sessions[0].startResume).toHaveBeenCalled();
+        expect(await compaction).toMatchObject({ ok: false, reason: 'journal_busy' }); expect(h.transport.compact).not.toHaveBeenCalled();
+        expect(h.service.list(bob.webId)[0].recoveryPhase).toBe('connecting');
+    });
     it('restores an older recovery owner even outside the recent-card archive window', async () => {
         const h = await fixture(); await h.stores[0].journal.compact(alice, bob.webId);
         await h.service.restorePeer(bob.webId); await h.service.action(h.value.transferId, 'recover'); h.service.stop();
