@@ -5,6 +5,12 @@ the Tauri asset origin, not the gateway) dials it at fixed loopback URLs. These
 tests launch run_gateway.py with exactly the environment main.rs passes (only
 ports, data dir and home swapped for temp ones) and check the webview can
 actually talk to it.
+
+main.rs starts the sidecar locked (PROXION_REQUIRE_VAULT=1), so SidecarProcess
+plays the app's part of the unlock: on ``PROXION_GATEWAY_LOCKED init <id>`` it
+derives a device2 KEK from an App Lock KEK and a device secret salted with that
+id and sends ``init-kek``; on ``PROXION_GATEWAY_LOCKED`` it reads the id from
+the vault file and sends ``unlock-kek`` (gateway_unlock.rs does the same).
 """
 from __future__ import annotations
 
@@ -16,10 +22,13 @@ import subprocess
 import sys
 import threading
 import time
+import base64
 import urllib.request
 from pathlib import Path
 
 import pytest
+
+from proxion_messenger_core import gateway_vault as gv
 
 websockets = pytest.importorskip("websockets")
 
@@ -43,6 +52,10 @@ def _run(coro):
 from gwharness import free_port as _free_port
 
 
+def _b64u(raw: bytes) -> str:
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
 def tauri_sidecar_env() -> dict:
     """The literal env.insert("KEY".into(), "VALUE".into()) pairs in main.rs."""
     src = MAIN_RS.read_text(encoding="utf-8")
@@ -56,7 +69,8 @@ class SidecarProcess:
 
     def __init__(self, tmp: Path, *, http_port: int | None = None,
                  ws_port: int | None = None, extra_env: dict | None = None,
-                 stdin=None):
+                 stdin=None, pod_password: str | None = None,
+                 factors: tuple[bytes, bytes] | None = None):
         self.http_port = http_port or _free_port()
         self.ws_port = ws_port or _free_port()
         home = tmp / "home"
@@ -78,6 +92,9 @@ class SidecarProcess:
             PYTHONIOENCODING="utf-8",
         )
         env.update(extra_env or {})
+        self.data_dir = tmp / "data"
+        # The two factors of the app's device2 KEK (App Lock KEK, keychain secret).
+        self.app_lock_kek, self.device_secret = factors or (os.urandom(32), os.urandom(32))
         self.lines: list[str] = []
         self.proc = subprocess.Popen(
             [sys.executable, str(REPO / "run_gateway.py")],
@@ -87,11 +104,37 @@ class SidecarProcess:
             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             text=True, encoding="utf-8", errors="replace",
         )
+        if pod_password is not None and self.proc.stdin is not None:
+            # As main.rs does right after spawn, before any unlock command.
+            self._send("pod-password " + _b64u(pod_password.encode("utf-8")))
         threading.Thread(target=self._pump, daemon=True).start()
+
+    def _send(self, line: str) -> None:
+        try:
+            self.proc.stdin.write(line + "\n")
+            self.proc.stdin.flush()
+        except (OSError, ValueError):
+            pass  # the test closed stdin on purpose
+
+    def _kek(self, vault_id: str) -> str:
+        kek = gv.derive_device2_kek(self.app_lock_kek, self.device_secret, vault_id)
+        return _b64u(bytes(kek))
+
+    def _on_status(self, line: str) -> None:
+        """The desktop app's reaction to a locked announcement."""
+        parts = line.split()
+        if self.proc.stdin is None or not parts or parts[0] != "PROXION_GATEWAY_LOCKED":
+            return
+        if parts[1:2] == ["init"] and len(parts) == 3:
+            self._send("init-kek " + self._kek(parts[2]))
+        elif len(parts) == 1:
+            vault_id = gv.read_vault(self.data_dir / gv.VAULT_FILE).vault_id
+            self._send("unlock-kek " + self._kek(vault_id))
 
     def _pump(self):
         for line in self.proc.stdout:
             self.lines.append(line)
+            self._on_status(line.strip())
 
     def output(self) -> str:
         return "".join(self.lines)
@@ -180,6 +223,48 @@ def test_webview_can_reach_sidecar_over_plain_ws_and_http(sidecars):
         assert r.headers.get("Access-Control-Allow-Origin") == TAURI_ORIGIN
 
 
+# ── the sidecar starts locked and the app unlocks it ──────────────────────────
+
+def test_sidecar_env_requires_a_vault_and_keeps_the_pod_password_out():
+    env = tauri_sidecar_env()
+    assert env.get("PROXION_REQUIRE_VAULT") == "1"
+    src = MAIN_RS.read_text(encoding="utf-8")
+    body = src[:src.index("#[cfg(test)]")] if "#[cfg(test)]" in src else src
+    assert '"PROXION_CSS_PASSWORD"' not in body
+    assert "write_pod_password(" in body
+
+
+def test_sidecar_is_vaulted_and_reopens_with_the_device2_kek(sidecars, tmp_path):
+    sc = sidecars("v")
+    sc.wait_ready()
+    out = sc.output()
+    assert "PROXION_GATEWAY_LOCKED init " in out
+    assert "PROXION_UNLOCK_FAILED" not in out
+    vault = gv.read_vault(sc.data_dir / gv.VAULT_FILE)
+    assert [s.kind for s in vault.slots] == [gv.KIND_DEVICE2]
+    assert vault.vault_id in out  # the id announced is the id used
+    sc.proc.stdin.write("shutdown\n")
+    sc.proc.stdin.flush()
+    assert sc.wait_exit(30) == 0, sc.output()
+
+    # Restart: same app factors, the vault exists, so this is an unlock.
+    again = sidecars("v", factors=(sc.app_lock_kek, sc.device_secret))
+    again.wait_ready()
+    assert "PROXION_GATEWAY_LOCKED init" not in again.output()
+    assert "PROXION_UNLOCK_FAILED" not in again.output()
+
+    # Other factors (a different App Lock or keychain) do not open it.
+    again.proc.stdin.write("shutdown\n")
+    again.proc.stdin.flush()
+    assert again.wait_exit(30) == 0
+    wrong = sidecars("v")
+    deadline = time.monotonic() + 60
+    while "PROXION_UNLOCK_FAILED" not in wrong.output() and time.monotonic() < deadline:
+        time.sleep(0.05)
+    assert "PROXION_UNLOCK_FAILED" in wrong.output()
+    assert "PROXION_GATEWAY_READY" not in wrong.output()
+
+
 # ── U4: a taken port fails loudly instead of "READY" then exit 0 ─────────────
 
 def _hold_port(port: int) -> socket.socket:
@@ -189,10 +274,20 @@ def _hold_port(port: int) -> socket.socket:
     return s
 
 
-def _log_text(tmp: Path) -> str:
-    logs = tmp / "data" / "logs"
-    return "".join(p.read_text(encoding="utf-8", errors="replace")
-                   for p in logs.glob("*") if p.is_file()) if logs.exists() else ""
+def _log_text(sc: SidecarProcess) -> str:
+    """The sidecar's log. With a vault it is sealed, so open it as the app could."""
+    logs = sc.data_dir / "logs"
+    if not logs.exists():
+        return ""
+    vault_file = sc.data_dir / gv.VAULT_FILE
+    if not vault_file.exists():
+        return "".join(p.read_text(encoding="utf-8", errors="replace")
+                       for p in logs.glob("*") if p.is_file())
+    from proxion_messenger_core.logging_config import read_sealed_log
+    vault_id = gv.read_vault(vault_file).vault_id
+    kek = gv.derive_device2_kek(sc.app_lock_kek, sc.device_secret, vault_id)
+    dek = gv.open_vault(vault_file, kek=kek)
+    return "\n".join(read_sealed_log(logs / "proxion.log.sealed", dek))
 
 
 @pytest.mark.parametrize("which", ["http", "ws"])
@@ -208,7 +303,7 @@ def test_busy_port_exits_nonzero_without_ready(sidecars, tmp_path, which):
         assert code != 0, out
         assert "PROXION_GATEWAY_READY" not in out
         assert f"PROXION_GATEWAY_ERROR port_in_use {port}" in out
-        assert f"127.0.0.1:{port}" in _log_text(tmp_path / which)
+        assert f"127.0.0.1:{port}" in _log_text(sc)
     finally:
         holder.close()
 
@@ -247,7 +342,7 @@ def test_app_exit_closing_stdin_stops_the_sidecar(sidecars, tmp_path):
     sc.proc.stdin.close()      # what the OS does when the desktop app exits
     code = sc.wait_exit(30)
     assert code == 0, sc.output()
-    assert "stdin" in _log_text(tmp_path / "a")
+    assert "stdin" in _log_text(sc)
 
 
 def test_shutdown_line_stops_the_sidecar(sidecars):
@@ -261,7 +356,8 @@ def test_shutdown_line_stops_the_sidecar(sidecars):
 def test_without_the_flag_a_closed_stdin_is_ignored(sidecars):
     # Running the gateway by hand (stdin at /dev/null, a service, nohup) must
     # not make it exit.
-    sc = sidecars(extra_env={"PROXION_SHUTDOWN_ON_STDIN_EOF": ""}, stdin=subprocess.DEVNULL)
+    sc = sidecars(extra_env={"PROXION_SHUTDOWN_ON_STDIN_EOF": "", "PROXION_REQUIRE_VAULT": ""},
+                  stdin=subprocess.DEVNULL)
     sc.wait_ready()
     assert sc.wait_exit(3) is None
 

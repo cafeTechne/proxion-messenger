@@ -1452,5 +1452,13 @@
   "applock.deviceSetupUnsupported": "Le déverrouillage de l'appareil n'est pas disponible ici. Définissez plutôt une phrase secrète.",
   "applock.passphraseRule": "Utilisez au moins {min} caractères.",
   "applock.passphraseTooShort": "Cette phrase secrète est trop courte. Utilisez au moins {min} caractères.",
-  "applock.keysRenewed": "Vos clés de chiffrement ont été renouvelées pour que le verrouillage de l'app les protège. Vos contacts verront un changement de clé et pourront vous vérifier à nouveau."
+  "applock.keysRenewed": "Vos clés de chiffrement ont été renouvelées pour que le verrouillage de l'app les protège. Vos contacts verront un changement de clé et pourront vous vérifier à nouveau.",
+  "gateway.unlocking": "Ouverture de vos données chiffrées…",
+  "gateway.migrating": "Chiffrement de vos données existantes. Un long historique peut prendre du temps ; laissez Proxion ouvert.",
+  "gateway.stopped": "La passerelle Proxion ne fonctionne pas.",
+  "gateway.fdeOff": "Le chiffrement complet du disque semble désactivé sur cet ordinateur. Activez-le (BitLocker, FileVault ou LUKS) pour protéger aussi le reste du disque.",
+  "gateway.error.keychainUnavailable": "Proxion a besoin du trousseau du système pour protéger ses données sur cet ordinateur, et aucun n'est disponible. Démarrez-en un (par exemple GNOME Keyring ou KWallet) et redémarrez Proxion. La clé n'est jamais enregistrée dans un fichier en clair.",
+  "gateway.error.deviceSecretMissing": "Le trousseau de cet ordinateur ne contient plus la clé des données de Proxion : elles ne peuvent pas être ouvertes ici.",
+  "gateway.error.unlockFailed": "Proxion n'a pas pu ouvrir ses données chiffrées avec ce verrouillage de l'application.",
+  "gateway.error.other": "Proxion n'a pas pu ouvrir ses données chiffrées. Redémarrez l'application pour réessayer."
 }

@@ -1452,5 +1452,13 @@
   "applock.deviceSetupUnsupported": "El desbloqueo del dispositivo no está disponible aquí. Configura una frase de acceso.",
   "applock.passphraseRule": "Usa al menos {min} caracteres.",
   "applock.passphraseTooShort": "Esta frase de acceso es demasiado corta. Usa al menos {min} caracteres.",
-  "applock.keysRenewed": "Tus claves de cifrado se renovaron para que el bloqueo de la app las proteja. Tus contactos verán un cambio de clave y pueden volver a verificarte."
+  "applock.keysRenewed": "Tus claves de cifrado se renovaron para que el bloqueo de la app las proteja. Tus contactos verán un cambio de clave y pueden volver a verificarte.",
+  "gateway.unlocking": "Abriendo tus datos cifrados…",
+  "gateway.migrating": "Cifrando tus datos existentes. Un historial largo puede tardar; mantén Proxion abierto.",
+  "gateway.stopped": "La pasarela de Proxion no está en marcha.",
+  "gateway.fdeOff": "El cifrado de disco completo parece desactivado en este equipo. Actívalo (BitLocker, FileVault o LUKS) para proteger también el resto del disco.",
+  "gateway.error.keychainUnavailable": "Proxion necesita el llavero del sistema para proteger sus datos en este equipo y no hay ninguno disponible. Inicia uno (por ejemplo GNOME Keyring o KWallet) y reinicia Proxion. La clave nunca se guarda en un archivo sin cifrar.",
+  "gateway.error.deviceSecretMissing": "El llavero de este equipo ya no contiene la clave de los datos de Proxion, así que no se pueden abrir aquí.",
+  "gateway.error.unlockFailed": "Proxion no pudo abrir sus datos cifrados con este bloqueo de la aplicación.",
+  "gateway.error.other": "Proxion no pudo abrir sus datos cifrados. Reinicia la aplicación para intentarlo de nuevo."
 }

@@ -635,13 +635,25 @@ def _build(vault_id: str, specs: Sequence[SlotSpec], dek: bytes | bytearray) -> 
     return Vault(vault_id=vault_id, slots=tuple(_wrap(vault_id, s, dek) for s in specs))
 
 
-def create_vault(path: str | os.PathLike, slot_spec: SlotSpec | Iterable[SlotSpec]) -> tuple[Vault, bytearray]:
-    """Create a new vault with a fresh DEK. Refuses to overwrite a file."""
+def new_vault_id() -> bytes:
+    """A fresh random vault id (16 bytes)."""
+    return secrets.token_bytes(VAULT_ID_LEN)
+
+
+def create_vault(path: str | os.PathLike, slot_spec: SlotSpec | Iterable[SlotSpec], *,
+                 vault_id: str | bytes | bytearray | None = None) -> tuple[Vault, bytearray]:
+    """Create a new vault with a fresh DEK. Refuses to overwrite a file.
+
+    *vault_id* (16 bytes, or their base64url) is used when given, so a caller
+    that announced the id beforehand (the locked launcher) gets slots bound to
+    it: a ``device2`` KEK is salted with the vault id and is derived by the
+    desktop app before the vault exists. Otherwise a random id is chosen.
+    """
     path = Path(path)
     if path.exists():
         raise VaultPolicyError("a vault already exists at this path")
     specs = _as_specs(slot_spec)
-    vault_id = _b64u(secrets.token_bytes(VAULT_ID_LEN))
+    vault_id = _b64u(_vault_id_bytes(vault_id) if vault_id is not None else new_vault_id())
     dek = _fresh_dek()
     try:
         vault = _build(vault_id, specs, dek)
@@ -872,7 +884,7 @@ def open_file(path: str | os.PathLike, dek: bytes | bytearray, label: str) -> by
 __all__ = [
     "VAULT_FILE", "VaultError", "VaultPolicyError", "Vault", "Slot", "SlotSpec",
     "device2_slot", "passphrase_slot", "transfer_slot", "derive_device2_kek", "subkey",
-    "new_dek", "create_vault", "open_vault", "open_vault_slot", "read_vault", "parse_vault",
+    "new_dek", "new_vault_id", "create_vault", "open_vault", "open_vault_slot", "read_vault", "parse_vault",
     "add_slot", "remove_slot", "consume_transfer_slot", "rekey", "seal_bytes", "open_bytes",
     "seal_file", "open_file", "zeroize", "SpoolBinding", "spool_binding_ok",
     "verified_spool_public_key", "set_spool_public_key",

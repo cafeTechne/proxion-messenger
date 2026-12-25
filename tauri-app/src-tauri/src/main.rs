@@ -14,6 +14,9 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use serde::{Deserialize, Serialize};
 
+mod gateway_unlock;
+use gateway_unlock::{LockState, Phase, StatusLine, UnlockError};
+
 // ── Shared state ─────────────────────────────────────────────────────────────
 
 struct GatewayChild(Mutex<Option<CommandChild>>);
@@ -106,6 +109,130 @@ fn clear_pod_credentials() -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+// ── Gateway vault unlock ──────────────────────────────────────────────────────
+
+struct GatewayLock(Mutex<LockState>);
+
+const KEYCHAIN_SERVICE: &str = "dev.proxion.app";
+
+fn device_secret_store() -> gateway_unlock::KeyringStore {
+    gateway_unlock::KeyringStore {
+        service: KEYCHAIN_SERVICE,
+        account: gateway_unlock::DEVICE_SECRET_ACCOUNT,
+    }
+}
+
+fn emit_gateway_status(app: &AppHandle, st: &LockState) {
+    app.emit("gateway-status", serde_json::json!({
+        "phase": st.phase.name(),
+        "failures": st.failures,
+        "fdeOff": st.fde_off,
+    }))
+    .ok();
+}
+
+/// Send the unlock (or init) command for the current phase with the cached
+/// App Lock KEK. Lock order: GatewayLock, then GatewayChild.
+fn try_send_unlock(app: &AppHandle, st: &mut LockState) -> Result<(), UnlockError> {
+    let Some(app_kek) = st.app_lock_kek.as_ref() else { return Err(UnlockError::NotLocked) };
+    let data_dir = app.path().app_data_dir().map_err(|_| UnlockError::VaultUnreadable)?;
+    let child_state = app.state::<GatewayChild>();
+    let mut guard = child_state.0.lock().unwrap();
+    let child = guard.as_mut().ok_or(UnlockError::NoGateway)?;
+    let from = st.phase.clone();
+    let res = gateway_unlock::send_unlock(&from, app_kek, &data_dir, &device_secret_store(), child);
+    match res {
+        Ok(_) => {
+            st.phase = Phase::Unlocking(Box::new(from));
+            Ok(())
+        }
+        Err(e) => {
+            // A key that cannot be used now is not kept for later.
+            st.app_lock_kek = None;
+            Err(e)
+        }
+    }
+}
+
+/// The webview calls this after its App Lock opens. `app_lock_kek` is b64u of
+/// the 32 bytes it derived from its data key (gateway-unlock.js). Resolves to
+/// "ready", or "pending" when the gateway has not answered yet (it is still
+/// starting or converting a data folder); `gateway-status` events follow.
+/// Errors are stable codes (UnlockError::code).
+#[tauri::command]
+async fn unlock_gateway(app: AppHandle, app_lock_kek: String) -> Result<String, String> {
+    let app_lock_kek = zeroize::Zeroizing::new(app_lock_kek);
+    let key = gateway_unlock::decode_key(&app_lock_kek).ok_or("bad_key")?;
+    drop(app_lock_kek);
+    let failures_before;
+    {
+        let lock = app.state::<GatewayLock>();
+        let mut st = lock.0.lock().unwrap();
+        if st.phase == Phase::Ready {
+            return Ok("ready".into());
+        }
+        failures_before = st.failures;
+        st.app_lock_kek = Some(key);
+        if st.phase.is_locked() {
+            let r = try_send_unlock(&app, &mut st);
+            emit_gateway_status(&app, &st);
+            r.map_err(|e| e.code().to_string())?;
+        }
+        // Starting / Unlocking / Migrating: the cached key is used when the
+        // gateway announces it is locked.
+    }
+    let h = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            {
+                let lock = h.state::<GatewayLock>();
+                let st = lock.0.lock().unwrap();
+                if st.phase == Phase::Ready {
+                    return Ok("ready".to_string());
+                }
+                if st.failures != failures_before {
+                    return Err(UnlockError::UnlockFailed.code().to_string());
+                }
+                // A conversion has no deadline: report and let events follow.
+                if st.phase == Phase::Migrating || st.phase == Phase::Stopped {
+                    return Ok("pending".to_string());
+                }
+            }
+            if Instant::now() >= deadline {
+                return Ok("pending".to_string());
+            }
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    })
+    .await
+    .map_err(|_| "unlock_failed".to_string())?
+}
+
+/// The gateway's lock phase now, for a webview that missed the events.
+#[tauri::command]
+fn gateway_status(state: State<'_, GatewayLock>) -> serde_json::Value {
+    let st = state.0.lock().unwrap();
+    serde_json::json!({ "phase": st.phase.name(), "failures": st.failures, "fdeOff": st.fde_off })
+}
+
+/// Track one sidecar stdout line; on a locked announcement with a cached
+/// App Lock KEK (a restart after a crash), unlock again.
+fn on_gateway_status_line(app: &AppHandle, line: &StatusLine) {
+    let lock = app.state::<GatewayLock>();
+    let mut st = lock.0.lock().unwrap();
+    st.apply(line);
+    if st.phase.is_locked() && st.app_lock_kek.is_some() && !matches!(line, StatusLine::UnlockFailed) {
+        if let Err(e) = try_send_unlock(app, &mut st) {
+            app.emit("gateway-unlock-error", e.code()).ok();
+        }
+    }
+    if matches!(line, StatusLine::UnlockFailed) {
+        app.emit("gateway-unlock-error", UnlockError::UnlockFailed.code()).ok();
+    }
+    emit_gateway_status(app, &st);
 }
 
 // ── Notifications ─────────────────────────────────────────────────────────────
@@ -582,6 +709,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(GatewayChild(Mutex::new(None)))
         .manage(GatewayFlags::default())
+        .manage(GatewayLock(Mutex::new(LockState::default())))
         .manage(PendingDeepLink(Mutex::new(pending_link)))
         .manage(TrayUnreadState(Mutex::new(vec![])))
         .manage(IsAutostartLaunch(is_autostart))
@@ -614,6 +742,8 @@ fn main() {
             stop_gateway,
             updates_supported,
             updater_target,
+            unlock_gateway,
+            gateway_status,
         ])
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;
@@ -664,10 +794,11 @@ fn spawn_gateway(app_handle: &AppHandle) {
             return;
         }
     };
-    // Load pod credentials from keychain to inject into gateway env
+    // Pod credentials from the keychain: URL and email go in the env, the
+    // password goes to the gateway's stdin right after spawn.
     let pod_css = kread("pod_css_url");
     let pod_email = kread("pod_email");
-    let pod_pw = kread("pod_password");
+    let pod_pw = kread("pod_password").map(zeroize::Zeroizing::new);
 
     match app_handle.shell().sidecar("proxion-gateway") {
         Err(e) => {
@@ -688,16 +819,18 @@ fn spawn_gateway(app_handle: &AppHandle) {
             // After a relaunch or update, wait for the previous gateway to
             // release its ports instead of failing on them.
             env.insert("PROXION_BIND_WAIT".into(), "15".into());
+            // Start locked, always: the data dir is opened only with the
+            // device2 KEK this app writes to stdin (unlock_gateway).
+            env.insert("PROXION_REQUIRE_VAULT".into(), "1".into());
             env.insert(
                 "PROXION_DATA_DIR".into(),
                 app_data_dir.to_string_lossy().to_string(),
             );
             if let Some(v) = pod_css   { env.insert("PROXION_CSS_URL".into(),      v); }
             if let Some(v) = pod_email  { env.insert("PROXION_CSS_EMAIL".into(),    v); }
-            if let Some(v) = pod_pw     { env.insert("PROXION_CSS_PASSWORD".into(), v); }
             let cmd = cmd.envs(env);
 
-            let (mut rx, child) = match cmd.spawn() {
+            let (mut rx, mut child) = match cmd.spawn() {
                 Ok(pair) => pair,
                 Err(e) => {
                     eprintln!("[gateway] failed to spawn sidecar: {e}");
@@ -705,7 +838,21 @@ fn spawn_gateway(app_handle: &AppHandle) {
                     return;
                 }
             };
-            *app_handle.state::<GatewayChild>().0.lock().unwrap() = Some(child);
+            // First line on stdin, ahead of any unlock command (the value is
+            // never logged here or by the gateway).
+            if let Some(pw) = pod_pw.as_ref() {
+                if let Err(e) = gateway_unlock::write_pod_password(&mut child, pw) {
+                    eprintln!("[gateway] pod password not sent: {}", e.code());
+                }
+            }
+            drop(pod_pw);
+            {
+                let lock = app_handle.state::<GatewayLock>();
+                let mut st = lock.0.lock().unwrap();
+                st.phase = Phase::Starting;
+                *app_handle.state::<GatewayChild>().0.lock().unwrap() = Some(child);
+                emit_gateway_status(app_handle, &st);
+            }
             app_handle.state::<GatewayFlags>().running.store(true, Ordering::SeqCst);
 
             let app_handle2 = app_handle.clone();
@@ -721,6 +868,9 @@ fn spawn_gateway(app_handle: &AppHandle) {
                             if let Some(err) = parse_gateway_error(line) {
                                 reported = true;
                                 app_handle2.emit("gateway-error", err).ok();
+                            }
+                            if let Some(status) = gateway_unlock::parse_status_line(line) {
+                                on_gateway_status_line(&app_handle2, &status);
                             }
                             if line.contains("PROXION_GATEWAY_READY") {
                                 app_handle2.emit("gateway-ready", ()).ok();
@@ -742,6 +892,12 @@ fn spawn_gateway(app_handle: &AppHandle) {
                         }
                         CommandEvent::Terminated(payload) => {
                             eprintln!("[gateway] exited: {:?}", payload.code);
+                            {
+                                let lock = app_handle2.state::<GatewayLock>();
+                                let mut st = lock.0.lock().unwrap();
+                                st.phase = Phase::Stopped;
+                                emit_gateway_status(&app_handle2, &st);
+                            }
                             let flags = app_handle2.state::<GatewayFlags>();
                             flags.running.store(false, Ordering::SeqCst);
                             let stopping = flags.stopping.load(Ordering::SeqCst);

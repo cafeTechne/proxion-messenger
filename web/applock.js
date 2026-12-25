@@ -7,7 +7,7 @@
 // without a passphrase or the device unlock.
 import {
     isVault, newVault, addPassphraseSlot, addPrfSlot, removeSlot, unlockWithPassphrase, unlockWithPrf,
-    createRecordSealer, enrollDeviceUnlock, evaluateDeviceUnlock,
+    createRecordSealer, enrollDeviceUnlock, evaluateDeviceUnlock, deriveGatewayKek,
 } from './applock-vault.js';
 
 export const APPLOCK_STORAGE_KEY = 'proxion_applock_vault';
@@ -92,6 +92,11 @@ export function createAppLock({
         sealer: () => sealer,
         touch,
         lock,
+        /** The desktop gateway's App Lock KEK (deriveGatewayKek); the caller wipes it. */
+        gatewayKek() {
+            requireUnlocked();
+            return deriveGatewayKek(raw);
+        },
         setIdleMs(ms) { storage.setItem(APPLOCK_IDLE_KEY, String(Math.max(0, Math.floor(ms)))); touch(); },
         idleMs,
 

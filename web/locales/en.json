@@ -1451,5 +1451,13 @@
   "applock.deviceSetupUnsupported": "Device unlock is not available here. Set a passphrase instead.",
   "applock.passphraseRule": "Use at least {min} characters.",
   "applock.passphraseTooShort": "This passphrase is too short. Use at least {min} characters.",
-  "applock.keysRenewed": "Your encryption keys were renewed so App Lock now protects them. Your contacts see one key change and may verify you again."
+  "applock.keysRenewed": "Your encryption keys were renewed so App Lock now protects them. Your contacts see one key change and may verify you again.",
+  "gateway.unlocking": "Opening your encrypted data…",
+  "gateway.migrating": "Encrypting your existing data. A long history can take a while; keep Proxion open.",
+  "gateway.stopped": "The Proxion gateway is not running.",
+  "gateway.fdeOff": "Full-disk encryption looks off on this computer. Turn it on (BitLocker, FileVault or LUKS) so the rest of the disk is protected too.",
+  "gateway.error.keychainUnavailable": "Proxion needs the system keychain to protect its data on this computer, and none is available. Start one (for example GNOME Keyring or KWallet) and restart Proxion. The key is never saved to a plain file.",
+  "gateway.error.deviceSecretMissing": "The keychain on this computer no longer holds the key for Proxion's data, so the data cannot be opened here.",
+  "gateway.error.unlockFailed": "Proxion could not open its encrypted data with this App Lock.",
+  "gateway.error.other": "Proxion could not open its encrypted data. Restart the app to try again."
 }

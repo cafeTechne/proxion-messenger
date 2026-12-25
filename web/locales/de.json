@@ -1452,5 +1452,13 @@
   "applock.deviceSetupUnsupported": "Geräteentsperrung ist hier nicht verfügbar. Lege stattdessen eine Passphrase fest.",
   "applock.passphraseRule": "Verwende mindestens {min} Zeichen.",
   "applock.passphraseTooShort": "Diese Passphrase ist zu kurz. Verwende mindestens {min} Zeichen.",
-  "applock.keysRenewed": "Deine Schlüssel wurden erneuert, damit die App-Sperre sie jetzt schützt. Deine Kontakte sehen einen Schlüsselwechsel und können dich erneut verifizieren."
+  "applock.keysRenewed": "Deine Schlüssel wurden erneuert, damit die App-Sperre sie jetzt schützt. Deine Kontakte sehen einen Schlüsselwechsel und können dich erneut verifizieren.",
+  "gateway.unlocking": "Deine verschlüsselten Daten werden geöffnet…",
+  "gateway.migrating": "Deine vorhandenen Daten werden verschlüsselt. Bei einem langen Verlauf kann das dauern; lass Proxion geöffnet.",
+  "gateway.stopped": "Das Proxion-Gateway läuft nicht.",
+  "gateway.fdeOff": "Die Festplattenverschlüsselung scheint auf diesem Computer aus zu sein. Schalte sie ein (BitLocker, FileVault oder LUKS), damit auch der Rest der Festplatte geschützt ist.",
+  "gateway.error.keychainUnavailable": "Proxion braucht den Schlüsselbund des Systems, um seine Daten auf diesem Computer zu schützen, und es ist keiner verfügbar. Starte einen (zum Beispiel GNOME Keyring oder KWallet) und starte Proxion neu. Der Schlüssel wird nie in einer einfachen Datei gespeichert.",
+  "gateway.error.deviceSecretMissing": "Der Schlüsselbund dieses Computers enthält den Schlüssel für die Proxion-Daten nicht mehr, daher können sie hier nicht geöffnet werden.",
+  "gateway.error.unlockFailed": "Proxion konnte seine verschlüsselten Daten mit dieser App-Sperre nicht öffnen.",
+  "gateway.error.other": "Proxion konnte seine verschlüsselten Daten nicht öffnen. Starte die App neu, um es noch einmal zu versuchen."
 }

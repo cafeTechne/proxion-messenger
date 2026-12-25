@@ -257,6 +257,92 @@ def test_init_kek_then_unlock_kek(gateways, tmp_path):
     assert g.stop() == 0
 
 
+def _announced_vault_id(g: Gateway) -> str:
+    """The vault id on the gateway's ``LOCKED init <id>`` line."""
+    line = g.lines[g.wait_line(vu.LOCKED_INIT_LINE)]
+    parts = line.split()
+    assert parts[:2] == ["PROXION_GATEWAY_LOCKED", "init"] and len(parts) == 3, line
+    assert len(base64.urlsafe_b64decode(parts[2] + "==")) == 16
+    return parts[2]
+
+
+def test_init_kek_uses_the_announced_vault_id(gateways, tmp_path):
+    """The desktop flow: derive the device2 KEK from the announced id, init, restart, unlock."""
+    _sqlcipher_or_skip()
+    data = tmp_path / "desk"
+    app_kek, device_secret = os.urandom(32), os.urandom(32)
+    g = gateways(data, require_vault=True)
+    vid = _announced_vault_id(g)
+    # A failed init does not change the id the gateway will use.
+    g.send("init-kek " + b64u(b"short"))
+    i = g.wait_line(vu.UNLOCK_FAILED_LINE)
+    kek = gv.derive_device2_kek(app_kek, device_secret, vid)
+    g.send("init-kek " + b64u(bytes(kek)))
+    g.wait_line("PROXION_GATEWAY_READY", start=i)
+    assert g.stop() == 0
+    vault = gv.read_vault(vu.vault_path(data))
+    assert vault.vault_id == vid
+    assert gv.open_vault(vu.vault_path(data), kek=kek, kind=gv.KIND_DEVICE2) is not None
+
+    g = gateways(data, require_vault=True)
+    g.wait_line(vu.LOCKED_LINE)
+    assert not any(line.startswith(vu.LOCKED_INIT_LINE) for line in g.lines)
+    again = gv.derive_device2_kek(app_kek, device_secret, gv.read_vault(vu.vault_path(data)).vault_id)
+    g.send("unlock-kek " + b64u(bytes(again)))
+    g.wait_line("PROXION_GATEWAY_READY")
+    assert g.stop() == 0
+
+
+def test_migration_uses_the_announced_vault_id(gateways, tmp_path):
+    _sqlcipher_or_skip()
+    data = tmp_path / "old"
+    data.mkdir()
+    (data / "identity.key").write_bytes(os.urandom(32))
+    app_kek, device_secret = os.urandom(32), os.urandom(32)
+    g = gateways(data, require_vault=True, env_extra={"PROXION_SKIP_LEGACY_MIGRATION": "1"})
+    vid = _announced_vault_id(g)
+    kek = gv.derive_device2_kek(app_kek, device_secret, vid)
+    g.send("init-kek " + b64u(bytes(kek)))
+    g.wait_line("PROXION_MIGRATED")
+    g.wait_line("PROXION_GATEWAY_READY")
+    assert g.stop() == 0
+    assert gv.read_vault(vu.vault_path(data)).vault_id == vid
+    assert is_sealed_file(data / "identity.key")
+
+
+def _pod_attempts(data: Path, passphrase: str) -> list[str]:
+    dek = gv.open_vault(vu.vault_path(data), passphrase=passphrase)
+    return read_sealed_log(data / "logs" / "proxion.log.sealed", dek)
+
+
+@pytest.mark.parametrize("send_pw", [True, False])
+def test_pod_password_comes_from_stdin(gateways, tmp_path, send_pw):
+    """``pod-password`` sets the pod password the gateway uses; it is no unlock attempt."""
+    _sqlcipher_or_skip()
+    data = tmp_path / "pod"
+    secret_pw = "pod pässword " + os.urandom(6).hex()
+    dead = free_port()  # nothing listens: the login fails fast
+    g = gateways(data, require_vault=True, env_extra={
+        "PROXION_CSS_URL": f"http://127.0.0.1:{dead}",
+        "PROXION_CSS_EMAIL": "owner@example.invalid",
+        "PROXION_CSS_PASSWORD": "",
+    })
+    g.wait_line(vu.LOCKED_INIT_LINE)
+    if send_pw:
+        g.send("pod-password " + b64u(secret_pw))
+        g.send("pod-password !!!")  # malformed: ignored, not a failed attempt
+    g.send("init-passphrase " + b64u(PASSPHRASE))
+    g.wait_line("PROXION_GATEWAY_READY")
+    time.sleep(1.0)
+    assert g.stop() == 0
+    assert vu.UNLOCK_FAILED_LINE not in g.lines
+    records = _pod_attempts(data, PASSPHRASE)
+    tried = any("Connecting to Solid Pod at" in r for r in records)
+    assert tried is send_pw
+    assert all(secret_pw not in r for r in records)
+    assert all(secret_pw not in line and b64u(secret_pw) not in line for line in g.lines)
+
+
 def test_require_vault_converts_plaintext_data_dir(gateways, tmp_path):
     _sqlcipher_or_skip()
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -428,6 +514,82 @@ def test_gate_from_stdin_serialises_attempts(tmp_path):
 
     dek = asyncio.run(run())
     assert dek is not None and slept == [1]
+
+
+def test_gate_takes_pod_password_without_an_attempt(tmp_path):
+    kek = os.urandom(32)
+    _make_vault(tmp_path, gv.device2_slot(kek))
+    slept: list[float] = []
+    out: list[str] = []
+
+    async def fake_sleep(s):
+        slept.append(s)
+
+    async def run():
+        ch = vu.StdinCommands(asyncio.get_running_loop())
+        ch.start(io.StringIO("pod-password " + b64u("first") + "\n"
+                             "pod-password " + b64u(b"\xff") + "\n"
+                             "pod-password " + b64u("s\u00e9cond") + "\n"
+                             "unlock-kek " + b64u(kek) + "\n"
+                             "pod-password " + b64u("late") + "\n"))
+        gate = vu.LockedGate(tmp_path, emit=out.append, sleep=fake_sleep)
+        dek = await asyncio.wait_for(gate.from_stdin(ch), 30)
+        await asyncio.sleep(0.2)  # the reader queues the late line
+        gate.drain_queued(ch)
+        return gate, dek
+
+    gate, dek = asyncio.run(run())
+    assert dek is not None
+    assert slept == [] and out == [] and gate.failures == 0
+    assert gate.pod_password == "late"
+
+
+@pytest.mark.parametrize("line,want", [
+    ("pod-password " + b64u("pw"), "pw"),
+    ("pod-password " + b64u("p\u00e4ss w\u00f6rd"), "p\u00e4ss w\u00f6rd"),
+    ("pod-password " + b64u(b"\xff"), None),
+    ("pod-password " + b64u(b"x" * 4097), None),
+    ("pod-password", None),
+    ("pod-password a b", None),
+    ("unlock-kek " + b64u(os.urandom(32)), None),
+])
+def test_parse_pod_password(line, want):
+    assert vu.parse_pod_password(line) == want
+    assert vu.parse_command(line) is None or not line.startswith("pod-password")
+
+
+def test_announce_names_a_stable_vault_id(tmp_path):
+    out: list[str] = []
+    gate = vu.LockedGate(tmp_path / "none", emit=out.append)
+    gate.announce()
+    gate.announce()
+    assert out[0] == out[1] == f"{vu.LOCKED_INIT_LINE} {b64u(gate.init_vault_id)}"
+    assert len(gate.init_vault_id) == 16
+    _make_vault(tmp_path / "some", gv.passphrase_slot(PASSPHRASE))
+    out.clear()
+    vu.LockedGate(tmp_path / "some", emit=out.append).announce()
+    assert out == [vu.LOCKED_LINE]
+
+
+def test_try_command_init_uses_given_vault_id(tmp_path):
+    vid = os.urandom(16)
+    kek = gv.derive_device2_kek(os.urandom(32), os.urandom(32), vid)
+    dek = vu.try_command(tmp_path / "v", vu.parse_command("init-kek " + b64u(bytes(kek))), vault_id=vid)
+    assert dek is not None
+    assert gv.read_vault(vu.vault_path(tmp_path / "v")).vault_id == b64u(vid)
+    assert gv.open_vault(vu.vault_path(tmp_path / "v"), kek=kek) == dek
+
+
+def test_create_vault_validates_the_vault_id(tmp_path):
+    vid = os.urandom(16)
+    vault, _dek = gv.create_vault(tmp_path / "a.json", gv.passphrase_slot("pw"), vault_id=b64u(vid))
+    assert vault.vault_id == b64u(vid)
+    vault, _dek = gv.create_vault(tmp_path / "b.json", gv.passphrase_slot("pw"), vault_id=bytearray(vid))
+    assert vault.vault_id == b64u(vid)
+    for bad in (os.urandom(15), os.urandom(17), "short", b64u(os.urandom(15)), b64u(vid) + "=", 16):
+        with pytest.raises(gv.VaultPolicyError):
+            gv.create_vault(tmp_path / "c.json", gv.passphrase_slot("pw"), vault_id=bad)
+    assert not (tmp_path / "c.json").exists()
 
 
 def test_gate_from_tty_init_and_unlock(tmp_path):

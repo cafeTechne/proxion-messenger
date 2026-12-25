@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v488";
+const CACHE = "proxion-shell-v489";
 const SHELL = [
   "./",
   "index.html",
@@ -180,6 +180,7 @@ const SHELL = [
   "applock.js",
   "applock-ui.js",
   "applock-vault.js",
+  "gateway-unlock.js",
   "reference-navigation.js",
   "blocks.js",
   "gateway-change.js",

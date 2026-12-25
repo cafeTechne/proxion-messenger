@@ -180,6 +180,7 @@ import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNative
 import { createAppLock, wipeThisDevice } from './applock.js';
 import { loadDeviceIdentity } from './seed-keys.js';
 import { createAppLockUi } from './applock-ui.js';
+import { createGatewayUnlock, gatewayStateMessage } from './gateway-unlock.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
 import { initI18n, applyStaticI18n, t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
 import { createIdentityResolver } from './identity.js';
@@ -338,6 +339,23 @@ import { appStorage } from './sealed-local.js';
             t,
         });
         await _appLockUi.requireUnlockAtBoot({ openOnly: true });
+        // Desktop app: the gateway's data opens with a key from the App Lock
+        // (gateway-unlock.js). The socket waits for it below.
+        let _gatewayFdeNoted = false;
+        const _gatewayUnlock = createGatewayUnlock({
+            appLock: _appLock,
+            onState: st => {
+                const key = gatewayStateMessage(st);
+                const name = document.getElementById('username');
+                if (key && name && st.phase !== 'ready') name.textContent = t(key);
+                if (st.error) showToast(t(key), 'error');
+                if (st.fdeOff && !_gatewayFdeNoted) { _gatewayFdeNoted = true; showToast(t('gateway.fdeOff')); }
+            },
+        });
+        if (_gatewayUnlock.available()) {
+            _gatewayUnlock.start().then(() => _gatewayUnlock.unlock()).catch(() => {});
+            _appLock.onChange(st => { if (st.unlocked) _gatewayUnlock.retryIfLocked(); });
+        }
         _initLanguagePicker();
         initThemePicker(document.getElementById('settings-theme'), {
             onPersisted: () => accountSync.pushPref('proxion_theme'),
@@ -8869,7 +8887,9 @@ import { appStorage } from './sealed-local.js';
                 // and the acceptance smoke): window.proxionWebLogin(issuer).
                 window.proxionWebLogin = (issuer) => solidLogin(issuer);
             } else {
-                // Gateway mode: open the WS.
+                // Gateway mode: open the WS (in the desktop app, once the
+                // gateway's vault is open and it listens).
+                await _gatewayUnlock.whenReady();
                 transport.connect();
                 // Commands the tab we took over from had not sent yet.
                 tabLock.onHandoff((payload) => sendOnce(payload));

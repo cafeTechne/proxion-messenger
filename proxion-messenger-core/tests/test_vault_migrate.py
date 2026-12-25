@@ -373,6 +373,37 @@ def test_init_kek_converts_with_legacy_copies(plain, monkeypatch):
         gv.open_vault(vu.vault_path(data), kek=bytes(32))
 
 
+def test_migrate_with_announced_vault_id_and_device2_kek(plain, monkeypatch):
+    """The desktop app derives the device2 KEK from the announced id before the vault exists."""
+    data, legacy, info = plain
+    monkeypatch.setattr(vm, "_legacy_root", lambda: legacy)
+    gate = vu.LockedGate(data, emit=_quiet)
+    announced: list[str] = []
+    gate._emit = announced.append
+    gate.announce()
+    vid = announced[0].split()[2]
+    app_kek, device_secret = os.urandom(32), os.urandom(32)
+    kek = gv.derive_device2_kek(app_kek, device_secret, vid)
+    dek = asyncio.run(gate.attempt_line("init-kek " + b64u(bytes(kek))))
+    assert dek is not None
+    assert vm.complete_pending(data, dek, emit=_quiet)
+    _assert_vaulted(data, legacy, dek, info)
+    vault = gv.read_vault(vu.vault_path(data))
+    assert vault.vault_id == vid
+    again = gv.derive_device2_kek(app_kek, device_secret, vault.vault_id)
+    assert bytes(gv.open_vault(vu.vault_path(data), kek=again)) == bytes(dek)
+
+
+def test_migrate_refuses_a_bad_vault_id_untouched(plain):
+    data, legacy, _info = plain
+    before = _hashes(data)
+    for bad in (os.urandom(15), "not-an-id"):
+        with pytest.raises(gv.VaultPolicyError):
+            vm.migrate(data, gv.device2_slot(KEK), legacy_root=legacy, emit=_quiet, vault_id=bad)
+    assert not vu.vault_path(data).exists() and not vm.stage_dir(data).exists()
+    assert _hashes(data) == before
+
+
 def test_tty_prompt_converts(plain, monkeypatch):
     data, legacy, info = plain
     monkeypatch.setattr(vm, "_legacy_root", lambda: legacy)

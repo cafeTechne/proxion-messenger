@@ -624,8 +624,12 @@ def _emit_stdout(line: str) -> None:
 
 def migrate(data_dir: os.PathLike | str, spec: gv.SlotSpec, *,
             legacy_root: Optional[Path] = None, use_default_legacy: bool = True,
-            emit: Callable[[str], None] = _emit_stdout) -> bytearray:
+            emit: Callable[[str], None] = _emit_stdout,
+            vault_id: str | bytes | bytearray | None = None) -> bytearray:
     """Stage and commit the conversion of an unvaulted data dir. Returns the DEK.
+
+    *vault_id* is passed to :func:`gateway_vault.create_vault`: the id the
+    locked launcher announced, which a ``device2`` KEK is salted with.
 
     The caller then runs :func:`complete_pending` (the launcher does after
     every unlock) to move the staged files into place and wipe the originals.
@@ -634,6 +638,8 @@ def migrate(data_dir: os.PathLike | str, spec: gv.SlotSpec, *,
     from .keyfiles import finish_pending_restore
 
     data_dir = Path(data_dir)
+    if vault_id is not None:
+        gv._vault_id_bytes(vault_id)  # a bad id fails before anything is touched
     if (data_dir / gv.VAULT_FILE).exists():
         raise MigrationError("a vault already exists")
     if legacy_root is None and use_default_legacy:
@@ -660,7 +666,7 @@ def migrate(data_dir: os.PathLike | str, spec: gv.SlotSpec, *,
     sealer = None
     committed = False
     try:
-        _vault, dek = gv.create_vault(stage / gv.VAULT_FILE, spec)
+        _vault, dek = gv.create_vault(stage / gv.VAULT_FILE, spec, vault_id=vault_id)
         sealer = DataSealer(dek)
         _step("vault-staged")
         identity = _load_identity(data_dir)

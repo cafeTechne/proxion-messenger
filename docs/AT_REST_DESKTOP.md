@@ -103,7 +103,8 @@ into the sealed log, drains the spool and starts the normal gateway.
 
 One command per line on stdin (or one line from `--unlock-fd N`, POSIX only).
 On a terminal the launcher prompts instead. No environment variable or file
-carries the secret.
+carries the secret. The desktop app also sends the pod password this way, so
+it is not in the sidecar's environment.
 
 | Command | Effect |
 | --- | --- |
@@ -111,12 +112,13 @@ carries the secret.
 | `unlock-passphrase <b64u utf-8>` | Open a `passphrase` slot |
 | `init-kek <b64u 32 bytes>` | First run: create a vault with a `device2` slot |
 | `init-passphrase <b64u utf-8>` | First run: create a vault with a `passphrase` slot |
+| `pod-password <b64u utf-8>` | Solid pod password for the unlocked gateway, used instead of `PROXION_CSS_PASSWORD`. Not an unlock attempt (no failure, no backoff, no status line) and never logged. Send it before the unlock command |
 | `shutdown` | Stop without unlocking |
 
 | Line printed | Meaning |
 | --- | --- |
 | `PROXION_GATEWAY_LOCKED` | Vault exists; send `unlock-*` |
-| `PROXION_GATEWAY_LOCKED init` | No vault yet; send `init-*` |
+| `PROXION_GATEWAY_LOCKED init <b64u vault_id>` | No vault yet; send `init-*`. The new vault gets this 16-byte id, the salt of the `device2` KEK, so the app can derive that KEK before the vault exists. The id stays the same after a failed init |
 | `PROXION_UNLOCK_FAILED` | Attempt failed, no reason given. The next attempt waits 1, 2, 4 ... up to 60 seconds |
 | `PROXION_MIGRATING` / `PROXION_MIGRATED` | An `init-*` is converting an unvaulted data dir |
 | `PROXION_FDE_OFF` | After a conversion, full-disk encryption looks off for the folder |

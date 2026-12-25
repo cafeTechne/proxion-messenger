@@ -3166,9 +3166,13 @@ dependencies = [
 name = "proxion-app"
 version = "0.3.2"
 dependencies = [
+ "base64 0.21.7",
+ "getrandom 0.2.17",
+ "hkdf",
  "keyring",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",
@@ -3178,6 +3182,7 @@ dependencies = [
  "tauri-plugin-shell",
  "tauri-plugin-single-instance",
  "tauri-plugin-updater",
+ "zeroize",
 ]
 
 [[package]]

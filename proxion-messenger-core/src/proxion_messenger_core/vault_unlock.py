@@ -15,14 +15,19 @@ Unlock protocol, one command per line on stdin (or one line from
     unlock-passphrase <b64u utf-8>     open a passphrase slot
     init-kek <b64u 32 bytes>           first run: create a vault with a device2 slot
     init-passphrase <b64u utf-8>       first run: create a vault with a passphrase slot
+    pod-password <b64u utf-8>          Solid pod password for the unlocked gateway
+                                       (instead of PROXION_CSS_PASSWORD); not an attempt
     shutdown                           stop without unlocking
 
 Status lines on stdout:
 
 ``PROXION_GATEWAY_LOCKED``
     a vault exists; send an ``unlock-*`` command.
-``PROXION_GATEWAY_LOCKED init``
-    no vault yet and one is required; send an ``init-*`` command.
+``PROXION_GATEWAY_LOCKED init <b64u vault_id>``
+    no vault yet and one is required; send an ``init-*`` command. The vault
+    created will have this 16-byte id, so the desktop app can derive the
+    ``device2`` KEK (salted with the vault id) before the vault exists. The
+    id stays the same for the life of the process, also after a failed init.
 ``PROXION_UNLOCK_FAILED``
     the attempt did not open the vault. No reason is given. The next
     attempt is accepted only after a delay of 1, 2, 4 ... seconds (capped at
@@ -60,7 +65,7 @@ from . import gateway_vault as gv
 _log = logging.getLogger(__name__)
 
 LOCKED_LINE = "PROXION_GATEWAY_LOCKED"
-LOCKED_INIT_LINE = "PROXION_GATEWAY_LOCKED init"
+LOCKED_INIT_LINE = "PROXION_GATEWAY_LOCKED init"  # followed by " <b64u vault_id>"
 UNLOCK_FAILED_LINE = "PROXION_UNLOCK_FAILED"
 REQUIRE_VAULT_ENV = "PROXION_REQUIRE_VAULT"
 BACKOFF_CAP_S = 60.0
@@ -70,6 +75,8 @@ VERB_UNLOCK_PASSPHRASE = "unlock-passphrase"
 VERB_INIT_KEK = "init-kek"
 VERB_INIT_PASSPHRASE = "init-passphrase"
 VERBS = (VERB_UNLOCK_KEK, VERB_UNLOCK_PASSPHRASE, VERB_INIT_KEK, VERB_INIT_PASSPHRASE)
+VERB_POD_PASSWORD = "pod-password"
+MAX_POD_PASSWORD_BYTES = 4096
 
 # Files and folders an unvaulted gateway leaves behind. Any of them means the
 # data dir is not fresh: an init command then converts it (vault_migrate)
@@ -168,6 +175,34 @@ def parse_command(line: str) -> UnlockCommand | None:
     return UnlockCommand(verb, secret)
 
 
+def parse_pod_password(line: str) -> str | None:
+    """The password of a ``pod-password <b64u utf-8>`` line, else None.
+
+    Not an unlock attempt: it never counts as a failure and never prints a
+    status line. The value is never logged.
+    """
+    if not isinstance(line, str) or len(line) > _MAX_LINE:
+        return None
+    parts = line.strip().split()
+    if len(parts) != 2 or parts[0] != VERB_POD_PASSWORD:
+        return None
+    raw = _b64u_decode(parts[1])
+    if raw is None:
+        return None
+    try:
+        if not 1 <= len(raw) <= MAX_POD_PASSWORD_BYTES:
+            return None
+        return bytes(raw).decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    finally:
+        gv.zeroize(raw)
+
+
+def is_pod_password_line(line: str) -> bool:
+    return isinstance(line, str) and line.strip().startswith(VERB_POD_PASSWORD + " ")
+
+
 def _passphrase_arg(secret: bytearray):
     """The passphrase as the vault expects it.
 
@@ -180,8 +215,13 @@ def _passphrase_arg(secret: bytearray):
     return bytes(secret).decode("utf-8")
 
 
-def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand) -> bytearray | None:
-    """Run one command. Returns the DEK, or None on any failure. Wipes the secret."""
+def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand, *,
+                vault_id: bytes | None = None) -> bytearray | None:
+    """Run one command. Returns the DEK, or None on any failure. Wipes the secret.
+
+    An init creates the vault with *vault_id* (the one announced on the
+    ``LOCKED init`` line) when given, else with a random id.
+    """
     path = vault_path(data_dir)
     try:
         if cmd.is_init:
@@ -198,7 +238,7 @@ def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand) -> bytearray | 
                 # An unvaulted data dir: convert it under the new vault. The
                 # launcher finishes the conversion (vault_migrate.complete_pending).
                 try:
-                    return vault_migrate.migrate(data_dir, spec)
+                    return vault_migrate.migrate(data_dir, spec, vault_id=vault_id)
                 except vault_migrate.MigrationError as exc:
                     _log.error("data folder conversion failed: %s", exc)
                     import sys
@@ -206,7 +246,7 @@ def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand) -> bytearray | 
                           " changed.", file=sys.stderr, flush=True)
                     return None
             vault_migrate.discard_unfinished(data_dir)
-            _vault, dek = gv.create_vault(path, spec)
+            _vault, dek = gv.create_vault(path, spec, vault_id=vault_id)
             _log.info("gateway vault created")
             return dek
         if cmd.is_kek:
@@ -316,19 +356,48 @@ class LockedGate:
         self._sleep = sleep
         self._getpass = getpass_fn
         self._tty_out = tty_out
+        # Chosen once: an init after a failed one must use the id announced.
+        self.init_vault_id: bytes = gv.new_vault_id()
+        self.pod_password: str | None = None
 
     @property
     def needs_init(self) -> bool:
         return not vault_path(self.data_dir).exists()
 
     def announce(self) -> None:
-        self._emit(LOCKED_INIT_LINE if self.needs_init else LOCKED_LINE)
+        if self.needs_init:
+            self._emit(f"{LOCKED_INIT_LINE} {gv._b64u(self.init_vault_id)}")
+        else:
+            self._emit(LOCKED_LINE)
+
+    def take_pod_password(self, line: str) -> bool:
+        """Keep the password of a ``pod-password`` line. True if it was one."""
+        if not is_pod_password_line(line):
+            return False
+        pw = parse_pod_password(line)
+        if pw is not None:
+            self.pod_password = pw
+        else:
+            _log.warning("ignored a malformed pod-password command")
+        return True
+
+    def drain_queued(self, channel: "StdinCommands") -> None:
+        """Take pod passwords still queued after an unlock that did not read stdin."""
+        while True:
+            try:
+                kind, line = channel.queue.get_nowait()
+            except asyncio.QueueEmpty:
+                return
+            if kind == "cmd":
+                self.take_pod_password(line)
+            del line
 
     async def _attempt(self, cmd: UnlockCommand | None) -> bytearray | None:
         dek = None
         if cmd is not None:
             # Argon2id takes a moment and lots of memory: keep the loop free.
-            dek = await asyncio.to_thread(try_command, self.data_dir, cmd)
+            dek = await asyncio.to_thread(try_command, self.data_dir, cmd,
+                                          vault_id=self.init_vault_id)
         if dek is not None:
             self.failures = 0
             return dek
@@ -359,6 +428,9 @@ class LockedGate:
             kind, line = await channel.queue.get()
             if kind == "stop":
                 return None
+            if self.take_pod_password(line):
+                del line
+                continue
             try:
                 dek = await self.attempt_line(line)
             finally:
@@ -505,7 +577,7 @@ class LockedDeliverySpool:
 
 __all__ = [
     "LOCKED_LINE", "LOCKED_INIT_LINE", "UNLOCK_FAILED_LINE", "REQUIRE_VAULT_ENV",
-    "UnlockCommand", "parse_command", "try_command", "backoff_delay",
+    "UnlockCommand", "parse_command", "parse_pod_password", "try_command", "backoff_delay",
     "vault_path", "vault_required", "vault_mode", "plaintext_leftovers",
     "StdinCommands", "LockedGate", "LockedDeliverySpool",
 ]

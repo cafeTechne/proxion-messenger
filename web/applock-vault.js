@@ -181,6 +181,26 @@ export async function createRecordSealer(raw) {
     });
 }
 
+// ── Desktop gateway unlock ───────────────────────────────────────────────────
+// The desktop app's gateway vault opens with a key mixed from two factors:
+// this App Lock KEK and a device secret in the OS keychain (tauri-app,
+// gateway_unlock.rs, which also binds it to the vault id). The data key is
+// stable across passphrase and device-unlock changes, so the gateway slot
+// never needs rewrapping.
+//
+//   appLockKek = HKDF-SHA-384(ikm = data key, salt = "proxion-gateway-kek-v1-salt",
+//                             info = "proxion-gateway-kek-v1"), 32 bytes
+
+export const GATEWAY_KEK_SALT = 'proxion-gateway-kek-v1-salt';
+export const GATEWAY_KEK_INFO = 'proxion-gateway-kek-v1';
+
+export async function deriveGatewayKek(raw) {
+    if (!(raw instanceof Uint8Array) || raw.length !== KEY_BYTES) throw Error('No data key');
+    const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveBits']);
+    return new Uint8Array(await crypto.subtle.deriveBits(
+        { name: 'HKDF', hash: 'SHA-384', salt: enc.encode(GATEWAY_KEK_SALT), info: enc.encode(GATEWAY_KEK_INFO) }, base, 256));
+}
+
 // ── WebAuthn PRF (the device unlock) ─────────────────────────────────────────
 
 export function prfSaltFor(vaultId) {

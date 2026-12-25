@@ -94,7 +94,9 @@ def _migration_notice(names) -> None:
 async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str):
     """Wait, locked, for the vault secret.
 
-    Returns an exit status, or (dek, ring, channel) once the vault is open.
+    Returns an exit status, or (dek, ring, channel, spool, pod_password) once
+    the vault is open. ``pod_password`` is from a ``pod-password`` stdin
+    command (the desktop app's way to pass it without the environment), or None.
     Nothing but the vault file is read or written before then: no database,
     no port, no log file (records stay in a memory ring).
     """
@@ -138,11 +140,13 @@ async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str)
             dek = await gate.from_tty()
         elif channel is not None:
             dek = await gate.from_stdin(channel)
+    if channel is not None:
+        gate.drain_queued(channel)
     await spool.stop()
     if dek is None:
         _logging.getLogger("proxion.gateway").info("stopped while locked")
         return 0
-    return dek, ring, channel, spool
+    return dek, ring, channel, spool, gate.pod_password
 
 
 def _web_dir() -> str | None:
@@ -210,12 +214,12 @@ async def main(argv=()):
     from proxion_messenger_core.vault_unlock import vault_mode
     from proxion_messenger_core import vault_migrate
     dek = None
-    ring = channel = spool = None
+    ring = channel = spool = pod_password = None
     if vault_mode(data_dir):
         locked = await _locked_phase(data_dir, unlock_fd, _log_fmt, _log_level)
         if isinstance(locked, int):
             return locked
-        dek, ring, channel, spool = locked
+        dek, ring, channel, spool, pod_password = locked
         # Finish a committed conversion of an unvaulted folder (or resume one
         # a crash interrupted) before anything opens the data.
         try:
@@ -235,15 +239,20 @@ async def main(argv=()):
         except OSError:
             pass
     try:
-        return await _run_unlocked(data_dir, dek, ring, channel, spool, _log_fmt, _log_level)
+        return await _run_unlocked(data_dir, dek, ring, channel, spool, _log_fmt, _log_level,
+                                   pod_password=pod_password)
     finally:
         if dek is not None:
             from proxion_messenger_core.gateway_vault import zeroize
             zeroize(dek)
 
 
-async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str, _log_level: str):
-    """Start the gateway. ``dek`` is the open vault's data key, or None unvaulted."""
+async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str, _log_level: str,
+                        *, pod_password: str | None = None):
+    """Start the gateway. ``dek`` is the open vault's data key, or None unvaulted.
+
+    ``pod_password`` (from the locked phase's stdin) replaces PROXION_CSS_PASSWORD.
+    """
     from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
     from proxion_messenger_core.persist import AgentState
     from proxion_messenger_core.readstate import ReadState
@@ -315,6 +324,8 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         db_path=str(data_dir / "proxion.db"),
         vault_dek=dek,
     )
+    if pod_password is not None:
+        config.css_password = pod_password
 
     gw = ProxionGateway(
         agent=agent,
