@@ -16,7 +16,7 @@ import { evictOverCap, sortByRecency } from './gifs.js';
 import { podSyncSavedMessage, podSyncRemoveSavedMessage, podReadSavedMessages } from './pod.js';
 import { accountDbName } from './auth.js';
 import { isExpired } from './dmhistory.js';
-import { exclusive, createSealedIo, resealSingleStore } from './sealed-store.js';
+import { exclusive, createSealedIo, resealSingleStore, resealNamedDatabase } from './sealed-store.js';
 
 // Base name; the live database is namespaced per authenticated account by
 // accountDbName (see auth.js), because a snapshot stores up to 500 chars of a
@@ -96,6 +96,11 @@ async function withSession(work, { keyless = false } = {}) {
         if (!context.current()) throw Error('Saved account changed');
         return out;
     });
+}
+
+/** The reseal for the database `name` (another account's). */
+export function savedResealDatabase(name, from, to) {
+    return resealNamedDatabase(name, _ioOpts(null), from, to, 'proxion-saved-messages:' + name);
 }
 
 export async function savedReseal(from, to) {

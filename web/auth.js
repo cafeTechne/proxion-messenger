@@ -4,6 +4,8 @@ import { detectMode } from './transport.js';
 import { isPrivatePodHost } from './ssrf.js';
 import { podQueueClear } from './podqueue.js';
 import { appStorage } from './sealed-local.js';
+import { accountDbName, accountDbReady, setAccountWebIdSource } from './sealed-store.js';
+export { accountDbName, accountScopedName } from './sealed-store.js';
 const { Session } = solidAuthn;
 
 // The sign-in library's session records (WebID, issuer, client registration)
@@ -95,13 +97,11 @@ export function authContext() {
 export function boundWebId() { return authContext().webId; }
 if (solidSession.events && typeof solidSession.events.on === 'function') {
     for (const event of ['login', 'logout', 'sessionExpired', 'sessionRestore', 'sessionExtended']) {
-        solidSession.events.on(event, () => { _authContext.note(event); authContext(); });
+        solidSession.events.on(event, () => { _authContext.note(event); authContext(); accountDbReady().catch(() => {}); });
     }
 }
-export function accountDbName(base) {
-    const webId = boundWebId();
-    return webId ? `${base}::${webId}` : base;
-}
+// The name ends in an HMAC tag of the WebID, not the WebID (sealed-store.js).
+setAccountWebIdSource(boundWebId);
 
 // Clear one object store via its own short-lived connection. IndexedDB allows
 // concurrent connections to a database, so this clears the rows even while a
@@ -133,6 +133,8 @@ export async function initSolidAuth() {
         url: window.location.href,
     });
     boundWebId();
+    // The account's database names are final before any store opens them.
+    await accountDbReady().catch(() => {});
     if (window.location.search) {
         history.replaceState(null, '', window.location.pathname);
     }

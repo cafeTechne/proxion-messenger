@@ -9,6 +9,7 @@ export const LOCAL_DATABASES = [
     'proxion-pod-queue', 'proxion-i18n', 'proxion-native-media-v1',
     'proxion-native-reactions-v1',
     'proxion-room-media-v1', 'proxion-dm-media-v1', 'proxion-direct-files-v1',
+    'proxion-dm-receipts-v1',
 ];
 export const ownsLocalDatabase = name => typeof name === 'string' &&
     LOCAL_DATABASES.some(base => name === base || name.startsWith(base + '::'));

@@ -3,7 +3,7 @@
 import { directFileId, directFilePrincipal, directFileManifest, decodeDirectFileControl, directFileScope, sameFilePrincipal } from './direct-file-protocol.js';
 import { isBlockedMagic } from './e2e-secondary.js';
 
-import { directFileTransaction, DIRECT_CONTROL_LIMIT, DIRECT_SOURCE_REPORT_LIMIT } from './direct-file-db.js';
+import { directFileTransaction, DIRECT_CONTROL_LIMIT, DIRECT_SOURCE_REPORT_LIMIT, directFileSealer, sealSourceRow, openSourceRow } from './direct-file-db.js';
 import { createDirectFileCheckpoints } from './direct-file-checkpoints.js';
 import { createDirectFileRounds } from './direct-file-rounds.js';
 import { createDirectFileJournal, directJournalAdmission, directControlDigest } from './direct-file-journal.js';
@@ -19,9 +19,11 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
     const run = (tables, mode, work, current) => directFileTransaction(dbApi, tables, mode, work, current);
     async function get(table, scope, id, current) {
         if (!valid(scope, id)) throw Error('Invalid direct file storage key');
-        return run(table, 'readonly', (objectStore, finish) => {
+        const sealer = table === 'sources' ? directFileSealer() : null;
+        const row = await run(table, 'readonly', (objectStore, finish) => {
             const request = objectStore.get(key(scope, id)); request.onsuccess = () => finish(request.result || null);
         }, current);
+        return table === 'sources' ? openSourceRow(sealer, row) : row;
     }
     async function put(table, row, limit, current) {
         return run(table, 'readwrite', (objectStore, finish, fail, active) => {
@@ -56,10 +58,17 @@ export function createDirectFileStore({ dbApi = globalThis.indexedDB, keyRange =
         if (!current() || bytes.byteLength !== manifest.size || isBlockedMagic(new Uint8Array(bytes))) throw Error('Invalid direct file source');
         const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(byte => byte.toString(16).padStart(2, '0')).join('');
         if (!current() || digest !== manifest.digest) throw Error('Direct file source changed');
-        return { key: key(scope, transferId), scope, id: transferId, file: manifest, blob };
+        // The file bytes are stored sealed (direct-file-db.js).
+        return sealSourceRow(directFileSealer(), { key: key(scope, transferId), scope, id: transferId, file: manifest, blob }, bytes);
     }
+    // The stored source as callers see it: the file bytes as a Blob.
+    const sourceView = (row, blob) => {
+        if (!row || row.sealedBlob === undefined) return row;
+        const { sealedBlob: _sealed, ...rest } = row;
+        return { ...rest, blob };
+    };
     async function retainSource(scope, transferId, file, blob, current = () => true) {
-        return put('sources', await sourceRow(scope, transferId, file, blob, current), DIRECT_SOURCE_LIMIT, current);
+        return sourceView(await put('sources', await sourceRow(scope, transferId, file, blob, current), DIRECT_SOURCE_LIMIT, current), blob);
     }
     async function admitOffer(scope, text, blob, current = () => true) {
         const control = decodeDirectFileControl(text);

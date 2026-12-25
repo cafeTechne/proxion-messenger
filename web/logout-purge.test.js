@@ -23,6 +23,8 @@ const { podQueueClear } = vi.hoisted(() => ({ podQueueClear: vi.fn(async () => {
 vi.mock('./podqueue.js', () => ({ podQueueClear }));
 
 import { solidLogout, solidSession, accountDbName } from './auth.js';
+import { setAccountDbSealer } from './sealed-store.js';
+import { createRecordSealer } from './applock-vault.js';
 
 function memLocalStorage() {
     const s = {};
@@ -114,9 +116,12 @@ describe('accountDbName after a session expiry', () => {
     it('keeps the account namespace until sign-out', async () => {
         const webId = 'https://alice.example/profile/card#me';
         solidSession.info = { isLoggedIn: true, webId };
-        expect(accountDbName('proxion-dm-history')).toBe(`proxion-dm-history::${webId}`);
+        await setAccountDbSealer(await createRecordSealer(new Uint8Array(32).fill(7)));
+        const named = accountDbName('proxion-dm-history');
+        expect(named.startsWith('proxion-dm-history::~')).toBe(true);
+        expect(named).not.toContain('alice');
         solidSession.info = { isLoggedIn: false, webId };   // sessionExpired
-        expect(accountDbName('proxion-dm-history')).toBe(`proxion-dm-history::${webId}`);
+        expect(accountDbName('proxion-dm-history')).toBe(named);
         await solidLogout();
         expect(accountDbName('proxion-dm-history')).toBe('proxion-dm-history');
         solidSession.info = { isLoggedIn: true, webId: null };

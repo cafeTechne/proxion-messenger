@@ -10,7 +10,7 @@
 // as before.
 
 import { accountDbName } from './auth.js';
-import { exclusive, createSealedIo, resealSingleStore } from './sealed-store.js';
+import { exclusive, createSealedIo, resealSingleStore, resealNamedDatabase } from './sealed-store.js';
 
 const DB_NAME = 'proxion-send-queue';
 export const SEND_QUEUE_STORE = 'frames';
@@ -72,6 +72,11 @@ async function _withSession(work, { keyless = false } = {}) {
         if (!current()) throw new Error('queue_account_changed');
         return result;
     });
+}
+
+/** The reseal for the database `name` (another account's). */
+export function sendQueueResealDatabase(name, from, to) {
+    return resealNamedDatabase(name, _ioOpts(null), from, to, 'proxion-send-queue:' + name);
 }
 
 export async function sendQueueReseal(from, to) {

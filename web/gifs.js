@@ -13,6 +13,7 @@ import { icon } from './icons.js';
 import { initialGifState, freezeImage, playImage } from './gifmotion.js';
 import { podSyncGifFavorite, podSyncRemoveGifFavorite, podReadGifFavorites } from './pod.js';
 import { accountDbName } from './auth.js';
+import { exclusive, createSealedIo, resealSingleStore, resealNamedDatabase } from './sealed-store.js';
 
 // Base name; the live database is namespaced per authenticated account by
 // accountDbName (like saved.js), because a favorite stores a full base64 image
@@ -21,6 +22,24 @@ import { accountDbName } from './auth.js';
 const DB_NAME = 'proxion-gif-tray';
 const STORE = 'favorites';
 export const MAX_FAVORITES = 200;
+
+// Favorites are sealed under App Lock. The row key is an HMAC tag of the
+// content id (itself a digest of the image), so not even which images are
+// starred can be checked without the App Lock secret.
+let _sealer = null, _sealRequired = false;
+export function gifSetSealer(sealer, { required = !!sealer } = {}) {
+    _sealer = sealer || null;
+    _sealRequired = !!sealer || !!required;
+}
+const _keyOf = (id, sealer) => sealer ? sealer.tag('gif-tray:' + id) : id;
+const _ioOpts = sealer => ({
+    store: STORE,
+    purpose: 'gif-tray',
+    keyField: 'id',
+    sealer,
+    encodeKey: (value, s) => _keyOf(value.id, s),
+    errorLabel: 'GIF transaction aborted',
+});
 
 let _dbPromise = null;
 let _openName = null;
@@ -62,16 +81,35 @@ function accountContext() {
     const name = accountDbName(DB_NAME);
     return { current: () => name === accountDbName(DB_NAME) };
 }
-async function transaction(mode, context, operation) {
-    const db = await _open();
-    if (!context.current()) throw Error('GIF account changed');
-    return new Promise((resolve, reject) => {
-        const tx = db.transaction(STORE, mode), store = tx.objectStore(STORE);
-        let result;
-        const safe = fn => { try { if (!context.current()) tx.abort(); else fn(); } catch { try { tx.abort(); } catch { /* settled */ } } };
-        tx.oncomplete = () => context.current() ? resolve(result) : reject(Error('GIF account changed'));
-        tx.onabort = tx.onerror = () => reject(tx.error || Error('GIF transaction aborted'));
-        try { operation(store, value => { result = value; }, safe); } catch (error) { tx.abort(); reject(error); }
+// Runs `work(io, keyOf)` under the tray lock for this account; throws when the
+// account changed on the way.
+async function withSession(context, work) {
+    const sealer = _sealer;
+    if (_sealRequired && !sealer) throw Error('GIF tray locked');
+    const name = accountDbName(DB_NAME);
+    return exclusive('proxion-gif-tray:' + name, async () => {
+        const db = await _open();
+        if (!context.current()) throw Error('GIF account changed');
+        const out = await work(createSealedIo(db, _ioOpts(sealer)), id => _keyOf(id, sealer));
+        if (!context.current()) throw Error('GIF account changed');
+        return out;
+    });
+}
+
+/** The reseal for the database `name` (another account's). */
+export function gifResealDatabase(name, from, to) {
+    return resealNamedDatabase(name, _ioOpts(null), from, to, 'proxion-gif-tray:' + name);
+}
+
+/** Seals favorites still stored plain (`from` and `to` are the same sealer at unlock). */
+export async function gifReseal(from, to) {
+    const context = accountContext();
+    return exclusive('proxion-gif-tray:' + accountDbName(DB_NAME), async () => {
+        const db = await _open();
+        if (!context.current()) throw Error('GIF account changed');
+        await resealSingleStore(db, _ioOpts(null), from, to);
+        if (!context.current()) throw Error('GIF account changed');
+        return true;
     });
 }
 
@@ -109,10 +147,9 @@ export function sortByRecency(rows) {
 }
 
 export async function listFavorites(context = accountContext()) {
+    if (_sealRequired && !_sealer) return [];
     try {
-        return await transaction('readonly', context, (store, finish, safe) => {
-            const req = store.getAll(); req.onsuccess = () => safe(() => finish(sortByRecency(req.result || [])));
-        });
+        return await withSession(context, async io => sortByRecency(await io.all()));
     } catch (error) { if (!context.current()) return []; throw error; }
 }
 
@@ -124,37 +161,38 @@ export async function saveFavorite({ filename, mime, data_b64, localOnly = false
         addedAt: Date.now(), lastUsedAt: 0, useCount: 0,
         ...(local ? { localOnly: true } : {}),
     };
-    const result = await transaction('readwrite', context, (store, finish, safe) => {
-        const existing = store.get(id); existing.onsuccess = () => safe(() => {
-            if (existing.result) { finish('exists'); return; }
-            const all = store.getAll(); all.onsuccess = () => safe(() => {
-                for (const key of evictOverCap(all.result || [], MAX_FAVORITES)) store.delete(key);
-                store.put(row); finish('saved');
-            });
-        });
+    const result = await withSession(context, async (io, keyOf) => {
+        const key = await keyOf(id);
+        if (await io.read(os => os.get(key))) return 'exists';
+        const all = await io.all();
+        if (!context.current()) throw Error('GIF account changed');
+        const ops = [];
+        for (const old of evictOverCap(all, MAX_FAVORITES)) ops.push({ del: await keyOf(old) });
+        ops.push({ put: row });
+        await io.write(ops, { rethrow: true });
+        return 'saved';
     });
     if (result === 'saved' && !local && context.current()) podSyncGifFavorite(row).catch(() => {});
     return result;
 }
 
 export async function removeFavorite(id, context = accountContext()) {
-    const removedLocalOnly = await transaction('readwrite', context, (store, finish, safe) => {
-        const req = store.get(id);
-        req.onsuccess = () => safe(() => {
-            const local = req.result?.localOnly === true;
-            store.delete(id);
-            finish(local);
-        });
+    const removedLocalOnly = await withSession(context, async (io, keyOf) => {
+        const key = await keyOf(id);
+        const local = (await io.get(key))?.localOnly === true;
+        await io.write([{ del: key }], { rethrow: true });
+        return local;
     });
     if (!removedLocalOnly && context.current()) podSyncRemoveGifFavorite(id).catch(() => {});
 }
 
 export async function upsertFavorite(row, context = accountContext()) {
     if (!row?.id) return false;
-    return transaction('readwrite', context, (store, finish, safe) => {
-        const req = store.get(row.id); req.onsuccess = () => safe(() => {
-            if (req.result) { finish(false); return; } store.put(row); finish(true);
-        });
+    return withSession(context, async (io, keyOf) => {
+        const key = await keyOf(row.id);
+        if (await io.read(os => os.get(key))) return false;
+        await io.write([{ put: row }], { rethrow: true });
+        return true;
     });
 }
 
@@ -178,11 +216,10 @@ export async function pushAllGifsToPod() {
     }
 }
 export async function touchFavorite(id, context = accountContext()) {
-    return transaction('readwrite', context, (store, finish, safe) => {
-        const req = store.get(id); req.onsuccess = () => safe(() => {
-            if (req.result) store.put({ ...req.result, lastUsedAt: Date.now(), useCount: (req.result.useCount || 0) + 1 });
-            finish(true);
-        });
+    return withSession(context, async (io, keyOf) => {
+        const prev = await io.get(await keyOf(id));
+        if (prev) await io.write([{ put: { ...prev, lastUsedAt: Date.now(), useCount: (prev.useCount || 0) + 1 } }], { rethrow: true });
+        return true;
     });
 }
 

@@ -1,6 +1,6 @@
 // Durable consent and receive prefixes for a new repair exchange. Authority is
 // rechecked against the original authenticated journals inside every mutation.
-import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
+import { directFileTransaction, DIRECT_CONTROL_LIMIT, directFileSealer, sealChunkRow, openChunkRow } from './direct-file-db.js';
 import { directFileControl, directFilePrincipal, directFileScope, sameFilePrincipal, decodeDirectFileControl,
     encodeDirectFileControl, DIRECT_RECOVERY_ATTEMPTS, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
 import { directRepairRequest, directRepairResponse, repairBinding } from './direct-file-repair-protocol.js';
@@ -184,7 +184,7 @@ export function createDirectFileRepairs({ dbApi = globalThis.indexedDB, keyRange
         };
     }
     async function load({ offer, self, current = () => true }) {
-        const b = binding(offer, self);
+        const b = binding(offer, self), sealer = directFileSealer();
         const saved = await run('readonly', (stores, done, fail) => checkpointBinding(stores, b, current, header => {
             if (!header) { done(null); return; }
             const request = stores.repair_chunks.index('transfer').getAll(b.original, Math.ceil(DIRECT_FILE_BYTES / DIRECT_CHUNK_BYTES) + 2);
@@ -194,9 +194,9 @@ export function createDirectFileRepairs({ dbApi = globalThis.indexedDB, keyRange
         let size = 0; const parts = [];
         for (let i = 0; i < saved.chunks.length; i++) {
             const chunk = saved.chunks[i];
-            if (!current() || chunk.index !== i || !(chunk.bytes instanceof ArrayBuffer) || chunk.bytes.byteLength !== Math.min(DIRECT_CHUNK_BYTES, offer.file.size - size)
-                || await directFileDigest(chunk.bytes) !== chunk.digest) throw denied('repair_checkpoint_failed');
-            parts.push(chunk.bytes); size += chunk.bytes.byteLength;
+            const opened = current() && chunk.index === i ? await openChunkRow(sealer, chunk, directFileDigest) : null;
+            if (!current() || !opened?.digestOk || opened.bytes.byteLength !== Math.min(DIRECT_CHUNK_BYTES, offer.file.size - size)) throw denied('repair_checkpoint_failed');
+            parts.push(opened.bytes); size += opened.bytes.byteLength;
         }
         if (size !== saved.header.bytes || saved.chunks.length !== saved.header.chunks) throw denied('repair_checkpoint_failed');
         const blob = new Blob(parts, { type: offer.file.mime });
@@ -206,7 +206,8 @@ export function createDirectFileRepairs({ dbApi = globalThis.indexedDB, keyRange
     async function append({ offer, self, request: requestValue, grant, frame, current = () => true }) {
         const b = binding(offer, self), chunk = decodeDirectFileChunk(frame);
         if (!chunk) throw denied('repair_checkpoint_failed');
-        const digest = await directFileDigest(chunk.bytes);
+        // Repaired bytes are stored sealed (direct-file-db.js).
+        const stored = await sealChunkRow(directFileSealer(), { key: key(b.original, chunk.index), transfer: b.original, index: chunk.index, bytes: chunk.bytes }, await directFileDigest(chunk.bytes));
         return run('readwrite', (stores, done, fail) => checkpointBinding(stores, b, current, header => {
             try {
                 if (!header || header.ended || header.requestText !== encodeDirectFileControl(requestValue, options) || header.grantText !== encodeDirectFileControl(grant, options)
@@ -215,7 +216,7 @@ export function createDirectFileRepairs({ dbApi = globalThis.indexedDB, keyRange
                 row.onsuccess = () => {
                     try {
                         if (!current() || !row.result?.used || row.result.closed || grant.expiresAt <= Date.now()) throw Error('File repair grant ended');
-                        stores.repair_chunks.add({ key: key(b.original, chunk.index), transfer: b.original, index: chunk.index, bytes: chunk.bytes, digest });
+                        stores.repair_chunks.add(stored);
                         const saved = { ...header, chunks: header.chunks + 1, bytes: header.bytes + chunk.bytes.byteLength }; stores.repair_checkpoints.put(saved); done(saved);
                     } catch (error) { fail(error); }
                 };

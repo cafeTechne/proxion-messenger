@@ -1,6 +1,6 @@
 // Retained receive prefixes are local bytes, never delivery receipts. A prefix
 // digest detects local damage; only the complete manifest verifies file content.
-import { directFileTransaction, DIRECT_CONTROL_LIMIT } from './direct-file-db.js';
+import { directFileTransaction, DIRECT_CONTROL_LIMIT, directFileSealer, sealChunkRow, openChunkRow } from './direct-file-db.js';
 import { directFileControl, directFilePrincipal, directFileScope, sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, directFileId, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
 import { DIRECT_CHUNK_BYTES, decodeDirectFileChunk, validDirectFileEnd, verifyDirectFile, sameDirectFileGeneration } from './direct-file-frames.js';
 
@@ -81,23 +81,27 @@ export function createDirectFileCheckpoints({ dbApi = globalThis.indexedDB } = {
     async function append({ offer, self, sessionId, frame, generation = null, current = () => true }) {
         const b = binding(offer, self, current), chunk = decodeDirectFileChunk(frame);
         if (!directFileControl(offer) || !chunk || !directFileId(sessionId) || chunk.index >= MAX_CHUNKS || chunk.bytes.byteLength !== Math.min(DIRECT_CHUNK_BYTES, b.offer.file.size - chunk.index * DIRECT_CHUNK_BYTES)) throw Error('Invalid checkpoint chunk');
-        const hash = await digest(chunk.bytes); if (!current()) throw Error('Checkpoint context changed');
+        const sealer = directFileSealer(), hash = await digest(chunk.bytes);
+        // Received bytes are stored sealed (direct-file-db.js).
+        const key = JSON.stringify([b.scope, b.offer.transferId, sessionId, chunk.index]);
+        const stored = await sealChunkRow(sealer, { key, transfer: b.key, sessionId, index: chunk.index, bytes: chunk.bytes }, hash);
+        if (!current()) throw Error('Checkpoint context changed');
         return run('readwrite', (stores, finish, fail) => owned(stores, b, header => {
             if (!header || header.sessionId !== sessionId || header.ended || chunk.index > header.chunks || !sameDirectFileGeneration(header.generation, generation)) { fail(Error('Checkpoint session or sequence changed')); return; }
-            const key = JSON.stringify([b.scope, b.offer.transferId, sessionId, chunk.index]);
             if (chunk.index < header.chunks) {
                 const request = stores.checkpoint_chunks.get(key);
                 request.onsuccess = () => {
-                    if (!current() || request.result?.digest !== hash) { fail(Error('Checkpoint chunk replay changed')); return; }
+                    const expected = request.result?.bytes instanceof ArrayBuffer ? hash : stored.digest;
+                    if (!current() || request.result?.digest !== expected) { fail(Error('Checkpoint chunk replay changed')); return; }
                     finish(header);
                 }; return;
             }
-            stores.checkpoint_chunks.put({ key, transfer: b.key, sessionId, index: chunk.index, digest: hash, bytes: chunk.bytes });
+            stores.checkpoint_chunks.put(stored);
             const next = { ...header, bytes: header.bytes + chunk.bytes.byteLength, chunks: header.chunks + 1 }; stores.checkpoints.put(next); finish(next);
         }, fail), current);
     }
     async function load({ offer, self, current = () => true }) {
-        const b = binding(offer, self, current);
+        const b = binding(offer, self, current), sealer = directFileSealer();
         const snapshot = await run('readonly', (stores, finish, fail) => owned(stores, b, header => {
             if (!header) { finish(null); return; }
             const request = stores.checkpoint_chunks.index('transfer').getAll(b.key, MAX_CHUNKS + 1);
@@ -109,9 +113,9 @@ export function createDirectFileCheckpoints({ dbApi = globalThis.indexedDB } = {
         const parts = []; let bytes = 0;
         for (let index = 0; index < chunks.length; index++) {
             const chunk = chunks[index];
-            if (!current() || chunk.transfer !== b.key || chunk.sessionId !== header.sessionId || chunk.index !== index || !(chunk.bytes instanceof ArrayBuffer)
-                || chunk.bytes.byteLength !== Math.min(DIRECT_CHUNK_BYTES, b.offer.file.size - bytes) || await digest(chunk.bytes) !== chunk.digest) throw Error('Checkpoint bytes changed');
-            bytes += chunk.bytes.byteLength; parts.push(chunk.bytes);
+            const opened = current() && chunk.transfer === b.key && chunk.sessionId === header.sessionId && chunk.index === index ? await openChunkRow(sealer, chunk, digest) : null;
+            if (!current() || !opened?.digestOk || opened.bytes.byteLength !== Math.min(DIRECT_CHUNK_BYTES, b.offer.file.size - bytes)) throw Error('Checkpoint bytes changed');
+            bytes += opened.bytes.byteLength; parts.push(opened.bytes);
         }
         if (!current() || bytes !== header.bytes) throw Error('Checkpoint position changed');
         const blob = new Blob(parts, { type: b.offer.file.mime });

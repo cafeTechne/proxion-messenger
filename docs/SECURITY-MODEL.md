@@ -117,16 +117,42 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
 - **Data stored before App Lock (`web/main.js` `_sealAppLockLeftovers`).** After
   setup or unlock, and again once the signed-in account is known, each sealed
   store is swept with the open data key: records still stored in plain form are
-  sealed, records already sealed are left as they are. Account-scoped databases
-  are swept once per account, and the sweep marks are HMAC tags that name no
-  account. A store that fails is retried at the next unlock.
+  sealed, records already sealed are left as they are. Account databases named
+  after a WebID are first copied to their tagged name and deleted (below). The
+  signed-in account's databases are swept with its scope; every other account's
+  databases on the browser, and the ones used without an account, are swept once
+  each by name, so their rows are sealed without that account signing in again.
+  The sweep marks are HMAC tags that name no account. A store that fails is
+  retried at the next unlock.
 - **Sealed stores.** DM history and cached native files (`web/dmhistory.js`),
   saved bookmarks (`web/saved.js`), offline send queue (`web/sendqueue.js`),
-  native reactions (`web/native-reaction-store.js`), Solid and native room E2E
+  the pod write queue of room posts waiting for their pod write
+  (`web/podqueue.js`; the message id and queue time stay readable), DM receipts
+  (`web/dm-receipts.js`; row key and scope are HMAC tags, the digest, locator
+  and commit are sealed, the acknowledged flag and its time stay readable), the
+  GIF tray (`web/gifs.js`; keyed by an HMAC tag of the content id), native
+  reactions (`web/native-reaction-store.js`), Solid and native room E2E
   keyrings (`web/room-e2e-keys.js`, `web/native-room-keys.js`), Double Ratchet
-  state, DM send jobs, and `MLKEM1024-P384`/`ML-DSA-87` seeds (`web/e2e.js`), OPFS
+  state, DM send jobs, and `MLKEM1024-P384`/`ML-DSA-87` seeds (`web/e2e.js`),
+  direct-file bytes in IndexedDB (`web/direct-file-db.js`: a source waiting to
+  be sent, the received prefix of a transfer and a repair in progress, each
+  chunk AES-256-GCM sealed with its digest stored as an HMAC tag), OPFS
   received stream files (`web/direct-file-stream.js`, 64 KiB AES-256-GCM chunks
   with per-file keys sealed in the stream cursor), and localStorage (below).
+  While locked these stores refuse to read or write (deleting still works), so
+  nothing new is stored plain.
+- **Database names (`web/sealed-store.js`).** A database whose rows belong to one
+  signed-in account (DM history, saved bookmarks, GIF tray, offline send queue)
+  is named `<base>::~<tag>`, where the tag is an HMAC of the WebID under the
+  index-tag key, so the browser's database list names no account. Databases from
+  before, named `<base>::<WebID>`, are copied to the tagged name and deleted at
+  unlock, for every account that was signed in on the browser. The other
+  databases have fixed names.
+- **Cache Storage.** The service worker (`web/sw.js`) caches only the app shell:
+  same-origin static assets fetched by URL. It never stores navigations, gateway
+  API or WebSocket traffic, cross-origin (pod) responses or decrypted media, so
+  Cache Storage holds nothing to seal. Decrypted media is kept only in the sealed
+  stores above or in memory.
 - **Seed-held identity keys (`web/seed-keys.js`, `web/e2e.js`).** The X25519 DM key,
   the AES-256 state key and the device's Ed25519 identity are stored as raw seeds
   sealed under the data key and imported as non-extractable `CryptoKey`s after
@@ -162,13 +188,19 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
   | (b) settings and device state | every other `proxion_*` name (gateway and relay addresses, relay credentials, devices, call and file settings, sync toggles, onboarding and banner flags, push subscription id) and the older `soundEnabled`, `desktopNotifEnabled`, `dmHistoryEnabled`, `notifAskedInContext`, `theme` | Sealed. |
 
   sessionStorage holds per-tab flags only (`proxion_nat_warned`,
-  `proxion_nat_dismissed`, `proxion_open_cert_after_load`).
+  `proxion_nat_dismissed`, `proxion_open_cert_after_load`). The one IndexedDB
+  database kept plain on purpose is `proxion-i18n`: the translated notification
+  strings the service worker reads, which hold no user data.
 - **Limits.** An Ed25519 key that is the account (`did:key` on a gateway) or a
   linked device's certified key, made before seed-held keys, stays a
   non-extractable `CryptoKey` in IndexedDB outside App Lock; replacing it would
-  replace the account. Not yet sealed in IndexedDB: the pod write queue
-  (`proxion-pod-queue`, pending room messages), DM receipts, the GIF tray, direct
-  file records and media caches, and account database names end in the WebID.
-  Code running in the page (XSS) while unlocked can read the seeds, as it already
+  replace the account. Still readable in IndexedDB: the record keys of the E2E
+  key database (`proxion-e2e-keys`) end in the WebID, and it records which WebID
+  claimed a pre-account identity (the key material itself is sealed). Direct-file
+  control records (`proxion-direct-files-v1`: the signed offer and control texts
+  with file name, type, size and digest, and scope and archive indexes built from
+  the account, device and peer WebIDs) stay plain; only their file bytes are
+  sealed. Sealed stores keep message ids, timestamps and sizes readable where
+  they index or scan by them, as listed above. Code running in the page (XSS) while unlocked can read the seeds, as it already
   could the post-quantum seeds. An attacker with live memory access while the app
   is unlocked can read the in-memory data key until the app locks or closes.

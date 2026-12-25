@@ -11,6 +11,8 @@
 // Long-Chat-mirrored. Best-effort: if IndexedDB is unavailable the queue simply
 // does nothing and D2's in-session retry note still covers the current session.
 
+import { exclusive, createSealedIo, resealSingleStore } from './sealed-store.js';
+
 const DB_NAME = 'proxion-pod-queue';
 const STORE = 'writes';
 let _dbPromise = null;
@@ -18,6 +20,23 @@ let _dbPromise = null;
 // Cap the backlog (refuse-new) so a long outage can't grow the queue without
 // bound. Mirrors the in-session connect queue cap in connection.js.
 const MAX_QUEUE = 200;
+
+// Rows are sealed under App Lock: only the message id (a random id) and the
+// queue time stay readable. While locked nothing new is queued (the in-session
+// retry note covers it) and nothing is replayed; removing still works.
+let _sealer = null, _sealRequired = false;
+export function podQueueSetSealer(sealer, { required = !!sealer } = {}) {
+    _sealer = sealer || null;
+    _sealRequired = !!sealer || !!required;
+}
+const _ioOpts = sealer => ({
+    store: STORE,
+    purpose: 'podqueue',
+    keyField: 'message_id',
+    clearFields: ['queued_at'],
+    sealer,
+    errorLabel: 'pod_queue_aborted',
+});
 
 function _open() {
     if (_dbPromise) return _dbPromise;
@@ -36,85 +55,61 @@ function _open() {
     return _dbPromise;
 }
 
+async function _withQueue(work, { keyless = false } = {}) {
+    const sealer = _sealer;
+    if (_sealRequired && !sealer && !keyless) throw Error('pod_queue_locked');
+    const db = await _open();
+    return exclusive('proxion-pod-queue', () => work(createSealedIo(db, _ioOpts(sealer))));
+}
+
+/** Seals rows still stored plain (`from` and `to` are the same sealer at unlock). */
+export async function podQueueReseal(from, to) {
+    const db = await _open();
+    return exclusive('proxion-pod-queue', async () => {
+        await resealSingleStore(db, _ioOpts(null), from, to);
+        return true;
+    });
+}
+
 // Enqueue (or refresh) a pending room pod write. Keyed by message_id, so the same
 // message queued twice stays ONE entry (dedup by id). `queued_at` preserves send
 // order for an ordered replay.
 export async function podQueueAdd(entry) {
     if (!entry || !entry.message_id || !entry.room_id) return false;
     try {
-        const db = await _open();
-        return await new Promise((resolve, reject) => {
-            const tx = db.transaction(STORE, 'readwrite'), os = tx.objectStore(STORE);
-            let saved = false;
-            const existing = os.get(entry.message_id);
-            existing.onsuccess = () => {
-                const count = os.count();
-                count.onsuccess = () => {
-                    if (!existing.result && count.result >= MAX_QUEUE) return;
-                    os.put({ message_id: entry.message_id, room_id: entry.room_id,
-                        from_webid: entry.from_webid || entry.msg?.from_webid || '', msg: entry.msg || {},
-                        ...(entry.container ? { container: entry.container } : {}),
-                        queued_at: existing.result?.queued_at || entry.queued_at || Date.now() });
-                    saved = true;
-                };
-            };
-            tx.oncomplete = () => resolve(saved);
-            tx.onerror = tx.onabort = () => reject(tx.error);
+        return await _withQueue(async io => {
+            const existing = await io.read(os => os.get(entry.message_id));
+            if (!existing && await io.count() >= MAX_QUEUE) return false;
+            await io.write([{ put: { message_id: entry.message_id, room_id: entry.room_id,
+                from_webid: entry.from_webid || entry.msg?.from_webid || '', msg: entry.msg || {},
+                ...(entry.container ? { container: entry.container } : {}),
+                queued_at: existing?.queued_at || entry.queued_at || Date.now() } }], { rethrow: true });
+            return true;
         });
     } catch { return false; }
 }
 
 export async function podQueueRemove(messageId) {
     if (!messageId) return;
-    try {
-        const db = await _open();
-        await new Promise((resolve) => {
-            const tx = db.transaction(STORE, 'readwrite');
-            tx.objectStore(STORE).delete(messageId);
-            tx.oncomplete = resolve;
-            tx.onerror = resolve;
-        });
-    } catch (_) { /* ignore */ }
+    try { await _withQueue(io => io.write([{ del: messageId }]), { keyless: true }); } catch (_) { /* ignore */ }
 }
 
-// All queued writes, oldest-first (send order).
+// All queued writes, oldest-first (send order). Empty while locked.
 export async function podQueueList() {
+    if (_sealRequired && !_sealer) return [];
     try {
-        const db = await _open();
-        const rows = await new Promise((resolve) => {
-            const out = [];
-            const tx = db.transaction(STORE, 'readonly');
-            const req = tx.objectStore(STORE).openCursor();
-            req.onsuccess = (e) => { const c = e.target.result; if (c) { out.push(c.value); c.continue(); } else resolve(out); };
-            req.onerror = () => resolve(out);
-        });
+        const rows = await _withQueue(io => io.all());
         rows.sort((a, b) => (a.queued_at || 0) - (b.queued_at || 0));
         return rows;
     } catch (_) { return []; }
 }
 
 export async function podQueueCount() {
-    try {
-        const db = await _open();
-        return await new Promise((resolve) => {
-            const tx = db.transaction(STORE, 'readonly');
-            const req = tx.objectStore(STORE).count();
-            req.onsuccess = () => resolve(req.result || 0);
-            req.onerror = () => resolve(0);
-        });
-    } catch (_) { return 0; }
+    try { return (await _withQueue(io => io.count(), { keyless: true })) || 0; } catch (_) { return 0; }
 }
 
 export async function podQueueClear() {
-    try {
-        const db = await _open();
-        await new Promise((resolve) => {
-            const tx = db.transaction(STORE, 'readwrite');
-            tx.objectStore(STORE).clear();
-            tx.oncomplete = resolve;
-            tx.onerror = resolve;
-        });
-    } catch (_) { /* ignore */ }
+    try { await _withQueue(io => io.write([{ clear: true }]), { keyless: true }); } catch (_) { /* ignore */ }
 }
 
 // Replay the backlog in send order. `writeFn(entry)` performs the pod write and

@@ -61,7 +61,12 @@ function _open() {
     const name = accountDbName(DB_NAME);
     if (_dbPromise && _openName === name) return _dbPromise;
     _openName = name;
-    _dbPromise = new Promise((resolve, reject) => {
+    _dbPromise = _openDb(name, () => { if (_openName === name) _dbPromise = null; }).catch((err) => { _dbPromise = null; throw err; });
+    return _dbPromise;
+}
+
+function _openDb(name, onVersionChange = () => {}) {
+    return new Promise((resolve, reject) => {
         if (typeof indexedDB === 'undefined') { reject(new Error('no-indexeddb')); return; }
         let blocked = false;
         const req = indexedDB.open(name, DB_VERSION);
@@ -87,12 +92,11 @@ function _open() {
         req.onsuccess = (e) => {
             const db = e.target.result;
             if (blocked) { db.close(); return; }
-            db.onversionchange = () => { db.close(); if (_openName === name) _dbPromise = null; };
+            db.onversionchange = () => { db.close(); onVersionChange(); };
             resolve(db);
         };
         req.onerror = (e) => reject(e.target.error);
-    }).catch((err) => { _dbPromise = null; throw err; });
-    return _dbPromise;
+    });
 }
 
 // ── App lock sealing ─────────────────────────────────────────────────────────
@@ -222,21 +226,34 @@ const _hex = buffer => [...new Uint8Array(buffer)].map(byte => byte.toString(16)
  */
 export async function dmHistoryReseal(from, to) {
     return exclusive('proxion-dm-history:' + accountDbName(DB_NAME), async () => {
-        const db = await _open(), source = _io(db, from || null), target = _io(db, to || null);
-        const stores = [STORE, NATIVE_STATE, FILE_STORE], ops = stores.map(store => ({ store, clear: true }));
-        for (const store of stores) {
-            const tx = db.transaction(store, 'readonly'), request = tx.objectStore(store).getAll();
-            await _settled(tx);
-            for (const row of request.result) {
-                const value = await source.decode(store, row);
-                if (!value || store === FILE_STORE && !(value.blob instanceof Blob)) throw Error('history-reseal-unreadable');
-                ops.push({ store, put: value });
-            }
-        }
-        if (!await target.write(ops)) throw Error('history-reseal-storage');
+        await _resealDb(await _open(), from, to);
         _directRestoreEpoch++;
         return true;
     });
+}
+
+/** dmHistoryReseal for the database `name` (another account's), opened only for this. */
+export async function dmHistoryResealDatabase(name, from, to) {
+    return exclusive('proxion-dm-history:' + name, async () => {
+        const db = await _openDb(name);
+        try { return await _resealDb(db, from, to); } finally { db.close(); }
+    });
+}
+
+async function _resealDb(db, from, to) {
+    const source = _io(db, from || null), target = _io(db, to || null);
+    const stores = [STORE, NATIVE_STATE, FILE_STORE], ops = stores.map(store => ({ store, clear: true }));
+    for (const store of stores) {
+        const tx = db.transaction(store, 'readonly'), request = tx.objectStore(store).getAll();
+        await _settled(tx);
+        for (const row of request.result) {
+            const value = await source.decode(store, row);
+            if (!value || store === FILE_STORE && !(value.blob instanceof Blob)) throw Error('history-reseal-unreadable');
+            ops.push({ store, put: value });
+        }
+    }
+    if (!await target.write(ops)) throw Error('history-reseal-storage');
+    return true;
 }
 
 // A DM file's decrypted bytes are kept here, on this device only: the gateway

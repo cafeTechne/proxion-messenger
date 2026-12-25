@@ -1,7 +1,7 @@
 import { createNotificationNavigation, consumeNotificationUrl } from './notification-navigation.js';
 import { resetLocalData, LOCAL_DATABASES } from './local-data.js';
 import { createHistorySettings } from './history-settings.js';
-import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
+import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, discoverStorageRoot, accountDbName, accountScopedName, boundWebId, authContext, takeAuthError, reauthIssuer } from './auth.js';
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
@@ -41,7 +41,9 @@ import { signedDeviceXwing } from './device-xwing.js';
 import { createNativeRoomKeys } from './native-room-keys.js';
 import { createNativeRoomE2e } from './native-room-e2e.js';
 import { createSealedDrops } from './sealed-drop.js';
-import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount } from './podqueue.js';
+import { podQueueAdd, podQueueRemove, podQueueFlush, podQueueList, podQueueCount, podQueueSetSealer, podQueueReseal } from './podqueue.js';
+import { setAccountDbSealer, migrateAccountDbNames, resetAccountDbNames, ACCOUNT_DB_TAGGED } from './sealed-store.js';
+import { directFileSetSealer, resealDirectFileBytes } from './direct-file-db.js';
 import { createPodHealth } from './podhealth.js';
 import { buildRoomDescriptor, withMembers, descriptorSigningBytes } from './roomdesc.js';
 import {
@@ -150,18 +152,18 @@ import {
 import { createPairing } from './pairing.js';
 import { takeClaimFragment, createOwnerClaim } from './ownerclaim.js';
 import { createRecovery, importErrorKey } from './recovery.js';
-import { createGifTray, saveFavorite, pushAllGifsToPod } from './gifs.js';
+import { createGifTray, saveFavorite, pushAllGifsToPod, gifSetSealer, gifReseal, gifResealDatabase } from './gifs.js';
 import { needsDownscale, downscaleImage, measureMedia, inlineFileLimit, ROOM_FILE_BYTES } from './media-resize.js';
 import { attachGifMotion } from './gifmotion.js';
 import { createDropZone } from './dropzone.js';
 import { createEmoji } from './emoji.js';
-import { createSaved, syncSavedFromPod, pushAllSavedToPod, forgetSavedMessage, forgetSavedExpired, savedSetSealer, savedReseal } from './saved.js';
+import { createSaved, syncSavedFromPod, pushAllSavedToPod, forgetSavedMessage, forgetSavedExpired, savedSetSealer, savedReseal, savedResealDatabase } from './saved.js';
 import { createBlocks } from './blocks.js';
 import { createGatewayChanges } from './gateway-change.js';
 import { createSolidChat } from './solidchat.js';
 import { createSolidChatUI } from './solidchat-ui.js';
 import { createSendStatus, seenByText } from './send-status.js';
-import { sendQueueStore, sendQueueSetSealer, sendQueueReseal } from './sendqueue.js';
+import { sendQueueStore, sendQueueSetSealer, sendQueueReseal, sendQueueResealDatabase } from './sendqueue.js';
 import { createPolls, parsePoll } from './polls.js';
 import { roomPollRevision } from './room-polls.js';
 import { createRoomEmoji, getRoomEmoji } from './room-emoji.js';
@@ -174,7 +176,7 @@ import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
 import { showConfirm, showPromptModal, installDialogDismiss, installFieldErrorSync, setFieldError } from './dialogs.js';
-import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportTranscript, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal } from './dmhistory.js';
+import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportTranscript, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal, dmHistoryResealDatabase } from './dmhistory.js';
 import { createAppLock, wipeThisDevice } from './applock.js';
 import { loadDeviceIdentity } from './seed-keys.js';
 import { createAppLockUi } from './applock-ui.js';
@@ -318,7 +320,7 @@ import { appStorage } from './sealed-local.js';
         // other stores get the sealer later, from requireUnlockAtBoot().
         appStorage.activate();
         window.proxionAppStorage = appStorage;   // for smokes: reads what the app stored
-        const _appLock = createAppLock({ wipeDevice: () => { appStorage.reset(); return wipeThisDevice(); } });
+        const _appLock = createAppLock({ wipeDevice: () => { appStorage.reset(); resetAccountDbNames(); return wipeThisDevice(); } });
         const _appLockUi = createAppLockUi({
             appLock: _appLock,
             setAllSealers: (sealer, options) => _setAllAppLockSealers(sealer, options),
@@ -1636,7 +1638,13 @@ import { appStorage } from './sealed-local.js';
         // The sealed localStorage follows the lock itself: the boot resets other
         // stores to locked while it stays open (it was opened by the early gate).
         await appStorage.setSealer(_appLock.sealer());
+        // Account database names are tags under the lock's key: ready before any store opens.
+        await setAccountDbSealer(sealer).catch(() => {});
         dmHistorySetSealer(sealer, { required });
+        podQueueSetSealer(sealer, { required });
+        gifSetSealer(sealer, { required });
+        _dmReceipts.setSealer(sealer, { required });
+        directFileSetSealer(sealer, { required });
         savedSetSealer(sealer, { required });
         sendQueueSetSealer(sealer, { required });
         e2eSetSealer(sealer, { required });
@@ -1666,13 +1674,42 @@ import { appStorage } from './sealed-local.js';
         }
         return ok;
     }
-    function _sealAppLockLeftovers(sealer = _appLock.sealer()) {
-        return _sweepAppLock('scope:' + (boundWebId() || ''), [
-            dmHistoryReseal, savedReseal, sendQueueReseal, e2eReseal,
+    // Databases named after a WebID (before names were tags) are renamed first,
+    // so the sweep below finds their rows under the tagged name.
+    const _ACCOUNT_DB_RESEAL = {
+        'proxion-dm-history': dmHistoryResealDatabase, 'proxion-saved-messages': savedResealDatabase,
+        'proxion-gif-tray': gifResealDatabase, 'proxion-send-queue': sendQueueResealDatabase,
+    };
+    const _ACCOUNT_DB_BASES = Object.keys(_ACCOUNT_DB_RESEAL);
+    // Every other account's databases on this browser, and the no-account ones,
+    // are sealed once each, not only when that account signs in again.
+    async function _sweepAccountDatabases(sealer) {
+        let names = [];
+        try { names = (await indexedDB.databases()).map(d => d.name).filter(n => typeof n === 'string'); } catch { return false; }
+        let ok = true;
+        for (const name of names) {
+            const base = _ACCOUNT_DB_BASES.find(b => name === b || name.startsWith(b + ACCOUNT_DB_TAGGED) && !name.endsWith('~pending'));
+            // The signed-in account's own databases are swept with its scope below.
+            if (!base || name === accountDbName(base)) continue;
+            if (!await _sweepAppLock('db-v2:' + name, [(from, to) => _ACCOUNT_DB_RESEAL[base](name, from, to)], sealer)) ok = false;
+        }
+        return ok;
+    }
+    async function _sealAppLockLeftovers(sealer = _appLock.sealer()) {
+        if (!sealer) return false;
+        await setAccountDbSealer(sealer).catch(() => {});
+        let renamed = true;
+        try { renamed = await migrateAccountDbNames({ bases: _ACCOUNT_DB_BASES, sealer }); } catch { renamed = false; }
+        if (!await _sweepAccountDatabases(sealer).catch(() => false)) renamed = false;
+        const swept = await _sweepAppLock('scope-v2:' + (boundWebId() || ''), [
+            dmHistoryReseal, savedReseal, sendQueueReseal, e2eReseal, podQueueReseal, gifReseal,
+            (from, to) => _dmReceipts.reseal(from, to),
+            (_from, to) => resealDirectFileBytes(globalThis.indexedDB, to),
             (from, to) => _nativeReactionStore.reseal(from, to),
             (from, to) => podRoomKeys.reseal(from, to),
             (from, to) => _nativeRoomKeys.reseal(from, to),
         ], sealer);
+        return renamed && swept;
     }
     // App lock is required: nothing opens a store until the boot gate unlocks.
     _setAllAppLockSealers(null, { required: true }).catch(() => {});
@@ -4273,7 +4310,7 @@ import { appStorage } from './sealed-local.js';
             return (_webRoomCache[threadId] || []).slice(-(limit || 100)).map((m) => ({ ...m }));
         }
         // Web build: the block list, per account, in this browser.
-        const _webBlockKey = () => accountDbName('proxion_web_blocks');
+        const _webBlockKey = () => accountScopedName('proxion_web_blocks');
         const _webBlockStore = {
             load() {
                 try {

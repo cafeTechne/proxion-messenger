@@ -126,3 +126,186 @@ export async function resealSingleStore(db, opts, from, to) {
     if (!await target.write(ops)) throw Error('reseal-storage');
     return true;
 }
+
+/**
+ * resealSingleStore for the database `name` (another account's), opened only
+ * for this, under the lock `lockName`. A database without the store is left alone.
+ */
+export function resealNamedDatabase(name, opts, from, to, lockName) {
+    return exclusive(lockName, async () => {
+        const db = await new Promise((resolve, reject) => {
+            const req = indexedDB.open(name);
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => reject(req.error || Error('IndexedDB open failed'));
+            req.onblocked = () => reject(Error('IndexedDB open blocked'));
+        });
+        try {
+            if (!db.objectStoreNames.contains(opts.store)) return true;
+            return await resealSingleStore(db, opts, from, to);
+        } finally { db.close(); }
+    });
+}
+
+// ── Account database names ────────────────────────────────────────────────────
+// Account-scoped IndexedDB names. A store whose rows belong to one signed-in
+// account opens `<base>::~<tag>`, where the tag is an HMAC of the WebID under
+// the App Lock index-tag key, so the browser's database list names no account.
+// Databases from before were named `<base>::<WebID>`; at unlock they are copied
+// to the tagged name and deleted (migrateAccountDbNames).
+//
+// Names are needed synchronously, so the tag of the signed-in WebID is computed
+// when App Lock opens and when the account becomes known (accountDbReady). Until
+// then a signed-in name ends in `~pending`, which names nothing either; every
+// store refuses to read or write before unlock anyway.
+
+export const ACCOUNT_DB_TAGGED = '::~';
+const PENDING = 'pending';
+const ACCOUNT_DB_PURPOSE = 'account-db:';
+
+let _dbNameSealer = null;
+let _webId = () => null;
+const _tags = new Map();
+
+/** Where the signed-in WebID comes from (auth.js sets this to boundWebId). */
+export function setAccountWebIdSource(fn) { _webId = typeof fn === 'function' ? fn : () => null; }
+
+/** Gives the naming the App Lock sealer (null when locked). Tags already computed stay: they only name what is on disk. */
+export async function setAccountDbSealer(sealer) {
+    _dbNameSealer = sealer || null;
+    await accountDbReady();
+}
+
+/** Forgets computed tags (the device was erased; a new App Lock makes new ones). */
+export function resetAccountDbNames() { _tags.clear(); _dbNameSealer = null; }
+
+/** Computes the tag for `webId` (the signed-in one by default). True once its name is final. */
+export async function accountDbReady(webId = _webId()) {
+    if (!webId || _tags.has(webId)) return true;
+    const sealer = _dbNameSealer;
+    if (!sealer) return false;
+    const tag = await sealer.tag(ACCOUNT_DB_PURPOSE + webId);
+    if (sealer === _dbNameSealer) _tags.set(webId, tag);
+    return true;
+}
+
+/** The IndexedDB name for `base` under the signed-in account; the bare base when none is signed in. */
+export function accountDbName(base) {
+    const webId = _webId();
+    if (!webId) return base;
+    return base + ACCOUNT_DB_TAGGED + (_tags.get(webId) || PENDING);
+}
+
+/**
+ * `base` scoped to the signed-in WebID in clear, for names that are themselves
+ * sealed (sealed-local.js keeps localStorage names as HMAC tags).
+ */
+export function accountScopedName(base) {
+    const webId = _webId();
+    return webId ? `${base}::${webId}` : base;
+}
+
+function reqResult(req) {
+    return new Promise((resolve, reject) => {
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || Error('IndexedDB request failed'));
+    });
+}
+
+function openDb(idb, name, version, schema) {
+    return new Promise((resolve, reject) => {
+        let req;
+        try { req = version ? idb.open(name, version) : idb.open(name); } catch (err) { reject(err); return; }
+        req.onupgradeneeded = () => {
+            if (!schema) return;
+            const db = req.result, tx = req.transaction;
+            for (const s of schema) {
+                const os = db.objectStoreNames.contains(s.name) ? tx.objectStore(s.name)
+                    : db.createObjectStore(s.name, { keyPath: s.keyPath, autoIncrement: s.autoIncrement });
+                for (const ix of s.indexes) {
+                    if (!os.indexNames.contains(ix.name)) os.createIndex(ix.name, ix.keyPath, { unique: ix.unique, multiEntry: ix.multiEntry });
+                }
+            }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error || Error('IndexedDB open failed'));
+        req.onblocked = () => reject(Error('IndexedDB open blocked'));
+    });
+}
+
+/** Copies every row of database `from` into `to` (same schema; rows already in `to` are kept). */
+export async function copyDatabase(idb, from, to) {
+    const src = await openDb(idb, from);
+    const version = src.version, schema = [], data = [];
+    try {
+        const names = Array.from(src.objectStoreNames);
+        if (names.length) {
+            const tx = src.transaction(names, 'readonly');
+            for (const name of names) {
+                const os = tx.objectStore(name);
+                schema.push({
+                    name, keyPath: os.keyPath, autoIncrement: os.autoIncrement,
+                    indexes: Array.from(os.indexNames).map(n => { const ix = os.index(n); return { name: n, keyPath: ix.keyPath, unique: ix.unique, multiEntry: ix.multiEntry }; }),
+                });
+                data.push({ name, inline: os.keyPath !== null, values: reqResult(os.getAll()), keys: reqResult(os.getAllKeys()) });
+            }
+            await settled(tx, 'IndexedDB transaction failed');
+            for (const d of data) { d.values = await d.values; d.keys = await d.keys; }
+        }
+    } finally { src.close(); }
+    let dst;
+    try { dst = await openDb(idb, to, version, schema); }
+    catch (err) { if (err?.name !== 'VersionError') throw err; dst = await openDb(idb, to, 0, null); }
+    try {
+        const present = data.filter(d => dst.objectStoreNames.contains(d.name));
+        if (!present.length) return true;
+        const tx = dst.transaction(present.map(d => d.name), 'readwrite');
+        const done = settled(tx, 'IndexedDB transaction failed');
+        for (const d of present) {
+            const os = tx.objectStore(d.name), keys = d.keys;
+            d.values.forEach((value, i) => {
+                // A row the new database already holds is newer: keep it.
+                const add = d.inline ? os.add(value) : os.add(value, keys[i]);
+                add.onerror = e => { e.preventDefault(); e.stopPropagation(); };
+            });
+        }
+        await done;
+        return true;
+    } finally { dst.close(); }
+}
+
+function deleteDb(idb, name) {
+    return new Promise(resolve => {
+        let req;
+        try { req = idb.deleteDatabase(name); } catch { resolve(false); return; }
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => resolve(false);
+        // Another tab still has it open: the delete stays queued, and the next
+        // unlock copies again (rows already copied are kept) and retries.
+        req.onblocked = () => resolve(false);
+    });
+}
+
+/**
+ * Renames every `<base>::<WebID>` database to `<base>::~<tag>`: copies its rows,
+ * then deletes it. Covers every account that was signed in on this browser, not
+ * only the current one. True when nothing is left to rename.
+ */
+export async function migrateAccountDbNames({ bases, idb = globalThis.indexedDB, sealer = _dbNameSealer } = {}) {
+    if (!sealer || !idb || typeof idb.databases !== 'function') return false;
+    let list;
+    try { list = await idb.databases(); } catch { return false; }
+    let ok = true;
+    for (const { name } of list || []) {
+        if (typeof name !== 'string') continue;
+        const base = bases.find(b => name.startsWith(b + '::') && !name.startsWith(b + ACCOUNT_DB_TAGGED));
+        const webId = base ? name.slice(base.length + 2) : '';
+        if (!webId) continue;
+        try {
+            const tag = await sealer.tag(ACCOUNT_DB_PURPOSE + webId);
+            if (sealer === _dbNameSealer) _tags.set(webId, tag);
+            await copyDatabase(idb, name, base + ACCOUNT_DB_TAGGED + tag);
+            if (!await deleteDb(idb, name)) ok = false;
+        } catch { ok = false; }
+    }
+    return ok;
+}

@@ -5,6 +5,9 @@
 // unlock -> data intact -> wipe -> the setup screen again. Marker strings for a
 // display name, a peer id and a verified mark, stored plain before setup, must
 // be gone from raw storage after setup, and only class (a) names stay plain.
+// So must the text of a pending room post, a DM receipt, a starred GIF and
+// received file bytes, from IndexedDB, Cache Storage and OPFS, and no database
+// may be named after a WebID.
 // It does not load scripts/smoke-applock-hook.mjs: it drives the real screens.
 // Self-spawns an isolated gateway like the other UI smokes.
 //
@@ -38,6 +41,12 @@ const RAND = Math.random().toString(36).slice(2, 10);
 const NAME_MARKER = 'ApplockName' + RAND;
 const PEER_MARKER = 'did:key:zApplockPeer' + RAND;
 const VERIFIED_MARKER = 'ApplockVerified' + RAND;
+const POST_MARKER = 'ApplockPendingPost' + RAND;
+const RECEIPT_MARKER = 'ApplockReceipt' + RAND;
+const GIF_MARKER = 'ApplockGif' + RAND;
+const FILE_MARKER = 'ApplockFileBytes' + RAND;
+const WEBID_MARKER = 'applockwebid' + RAND;
+const LEFTOVER_MARKERS = [POST_MARKER, RECEIPT_MARKER, GIF_MARKER, FILE_MARKER, WEBID_MARKER];
 const PASSPHRASE = 'correct horse battery staple';
 const AXE_PATH = resolve(WEB, 'node_modules', 'axe-core', 'axe.min.js');
 const AXE_SRC = existsSync(AXE_PATH) ? readFileSync(AXE_PATH, 'utf8') : '';
@@ -110,6 +119,10 @@ async function scanStorageForPlaintext(page, marker) {
         if (text.includes(needle)) hits.push(`idb-blob:${dbName}:${storeName}`);
         return;
       }
+      if (val instanceof ArrayBuffer || ArrayBuffer.isView(val)) {
+        if (decoder.decode(val).includes(needle)) hits.push(`idb-bytes:${dbName}:${storeName}`);
+        return;
+      }
       if (Array.isArray(val)) {
         for (const item of val) await walkBlobs(item, dbName, storeName);
         return;
@@ -120,6 +133,7 @@ async function scanStorageForPlaintext(page, marker) {
     const dbs = await indexedDB.databases();
     for (const { name } of dbs) {
       if (!name) continue;
+      if (name.includes(needle)) hits.push(`idb-name:${name}`);
       const db = await new Promise((resolve, reject) => {
         const r = indexedDB.open(name);
         r.onsuccess = () => resolve(r.result);
@@ -142,6 +156,20 @@ async function scanStorageForPlaintext(page, marker) {
       const k = localStorage.key(i);
       const v = k ? localStorage.getItem(k) || '' : '';
       if (k && (k.includes(needle) || v.includes(needle))) hits.push(`ls:${k}`);
+    }
+
+    try {
+      for (const cacheName of await caches.keys()) {
+        if (cacheName.includes(needle)) hits.push(`cache:${cacheName}`);
+        const cache = await caches.open(cacheName);
+        for (const req of await cache.keys()) {
+          const res = await cache.match(req);
+          const text = res ? decoder.decode(await res.arrayBuffer()) : '';
+          if (req.url.includes(needle) || text.includes(needle)) hits.push(`cache:${cacheName}:${req.url}`);
+        }
+      }
+    } catch {
+      // Cache Storage unavailable in this context; skip without failing.
     }
 
     try {
@@ -214,6 +242,43 @@ async function main() {
       localStorage.setItem('proxion_hidden_dms', JSON.stringify([peer]));
       return { fileSaved, vault: localStorage.getItem('proxion_applock_vault') };
     }, MARKER, PEER_MARKER, VERIFIED_MARKER);
+
+    // The stores sealed since: a room post waiting for its pod write, a DM
+    // receipt, a starred GIF, received file bytes, and a database named after
+    // a WebID as account databases were before.
+    const leftovers = await page.evaluate(async (post, receipt, gif, file, webMarker) => {
+      const pq = await import('/podqueue.js');
+      const receipts = await import('/dm-receipts.js');
+      const gifs = await import('/gifs.js');
+      const dfdb = await import('/direct-file-db.js');
+      const queued = await pq.podQueueAdd({ message_id: 'pq-applock', room_id: 'room-applock', msg: { content: post } });
+      const remembered = await receipts.createDmReceiptStore().remember(JSON.stringify(['gateway', 'did:key:z' + receipt, 'dev']), 'c'.repeat(64),
+        `https://pod.example/${receipt}/proxion/dm-inbox/drop`);
+      const starred = await gifs.saveFavorite({ filename: gif + '.gif', mime: 'image/gif', data_b64: btoa('GIF89a'), localOnly: true });
+      await dfdb.directFileTransaction(indexedDB, 'checkpoint_chunks', 'readwrite', (os, done) => {
+        os.put({ key: JSON.stringify(['applock', 0]), transfer: 'applock', sessionId: 'applock', index: 0, digest: 'd', bytes: new TextEncoder().encode(file).buffer });
+        done(true);
+      });
+      const webId = `https://pod.example/${webMarker}/profile/card#me`;
+      await new Promise((resolve, reject) => {
+        const r = indexedDB.open('proxion-saved-messages::' + webId, 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('saved', { keyPath: 'id' });
+        r.onsuccess = () => {
+          const tx = r.result.transaction('saved', 'readwrite');
+          tx.objectStore('saved').put({ id: 'webid-saved', content: post, addedAt: 1 });
+          tx.oncomplete = () => { r.result.close(); resolve(); };
+          tx.onerror = () => reject(tx.error);
+        };
+        r.onerror = () => reject(r.error);
+      });
+      return { queued, remembered, starred };
+    }, POST_MARKER, RECEIPT_MARKER, GIF_MARKER, FILE_MARKER, WEBID_MARKER);
+    assert(leftovers.queued && leftovers.remembered && leftovers.starred === 'saved', 'Seeding the sealed-since stores failed: ' + JSON.stringify(leftovers));
+    for (const marker of LEFTOVER_MARKERS) {
+      assert((await scanStorageForPlaintext(page, marker)).length > 0, 'Pre-lock scan missed marker ' + marker);
+    }
+    const dbNames = () => page.evaluate(async () => (await indexedDB.databases()).map(d => d.name));
+    assert((await dbNames()).some(n => n.includes(WEBID_MARKER)), 'Pre-lock database list missed the WebID-named database');
     assert(seeded.fileSaved === true, 'dmHistorySaveFile returned false during seeding');
     assert(!seeded.vault, 'profile already had a vault before setup');
 
@@ -265,10 +330,14 @@ async function main() {
     // Raw storage (IndexedDB, Blobs, localStorage, OPFS) must hold zero plaintext
     const hits = await scanStorageForPlaintext(page, MARKER);
     assert(hits.length === 0, 'Plaintext found in storage after App Lock setup: ' + hits.join(', '));
-    for (const marker of [NAME_MARKER, PEER_MARKER, VERIFIED_MARKER]) {
+    for (const marker of [NAME_MARKER, PEER_MARKER, VERIFIED_MARKER, ...LEFTOVER_MARKERS]) {
       const found = await scanStorageForPlaintext(page, marker);
       assert(found.length === 0, `Marker ${marker} readable after App Lock setup: ${found.join(', ')}`);
     }
+    const namesAfter = await dbNames();
+    const named = namesAfter.filter(n => n.includes(WEBID_MARKER) || n.includes('://') || /::did:/.test(n));
+    assert(named.length === 0, 'Database names still carry a WebID: ' + named.join(', '));
+    assert(namesAfter.some(n => n.startsWith('proxion-saved-messages::~') && !n.endsWith('~pending')), 'WebID-named database was not moved to a tagged name: ' + namesAfter.join(', '));
     // Only class (a) names stay plain in localStorage; identity keys are sealed seeds.
     const plainLeft = await page.evaluate(async () => {
       const { isPlainKey, SEALED_LOCAL_PREFIX } = await import('/sealed-local.js');
@@ -352,8 +421,13 @@ async function main() {
       const dm = await hist.dmHistoryLoad('thread-applock');
       const nativeFile = await hist.dmHistoryGet('native:did:key:alice:applock-file');
       const sv = await saved.listSaved();
-      return { dm: dm.map(m => m.content), fileB64: nativeFile?.file?.data_b64 || '', sv: sv.map(r => r.content) };
+      const pq = await import('./podqueue.js');
+      const gifs = await import('./gifs.js');
+      return { dm: dm.map(m => m.content), fileB64: nativeFile?.file?.data_b64 || '', sv: sv.map(r => r.content),
+        pq: (await pq.podQueueList()).map(r => r.msg?.content), gifs: (await gifs.listFavorites()).map(r => r.filename) };
     });
+    assert(restored.pq.includes(POST_MARKER), 'Pending room post missing after unlock: ' + JSON.stringify(restored.pq));
+    assert(restored.gifs.includes(GIF_MARKER + '.gif'), 'Starred GIF missing after unlock: ' + JSON.stringify(restored.gifs));
     assert(restored.dm.includes(MARKER), 'DM history missing after unlock');
     assert(Buffer.from(restored.fileB64, 'base64').toString('utf8') === MARKER, 'Native file bytes missing or corrupted after unlock');
     assert(restored.sv.includes(MARKER), 'Saved bookmark missing after unlock');
