@@ -7,7 +7,8 @@
 // returned functions are destructured into same-named bindings in main.js, so
 // the existing setupEventListeners wiring keeps working unchanged.
 import { t } from './i18n.js';
-import { gatewayUrl } from './util.js';
+import { escHtml, gatewayUrl } from './util.js';
+import { icon } from './icons.js';
 import { podWriteProfile } from './pod.js';
 import { solidLogin } from './auth.js';
 import { POD_BANNER_SNOOZE_KEY, POD_BANNER_SNOOZE_MS } from './status-banners.js';
@@ -259,7 +260,7 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
                 // The pod now exists (created if the email was new) and the gateway
                 // is connected. The next step is a browser sign-in, which is what
                 // powers the cross-app features, so say so and enable that button.
-                statusEl.textContent = '✓ ' + t('onboarding.podReadySignIn');
+                statusEl.innerHTML = icon('check', { size: 14 }) + ' ' + escHtml(t('onboarding.podReadySignIn'));
                 statusEl.style.color = "var(--color-success-soft)";
                 contBtn.disabled = false;
                 // R16.3.2: persist to OS keychain if running in Tauri

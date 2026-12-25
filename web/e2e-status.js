@@ -9,6 +9,8 @@
 
 import { e2eSupported, isE2EEnabled, isPeerVerified, myX25519PubB64u, safetyNumber, e2eScopedKey, ratchetSessionQuantumSafe } from './e2e.js';
 import { t } from './i18n.js';
+import { icon } from './icons.js';
+import { escHtml } from './util.js';
 import { isPlaintextOptedIn } from './dmkey.js';
 
 export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-context') } = {}) {
@@ -87,7 +89,7 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
         if (!current() || state._fingerprintBarDid !== peerId) return;   // another thread opened meanwhile
         wordsEl.textContent = sn;
         if (isPeerVerified(peerId)) {
-            verifyBtn.textContent = '✓ ' + t('e2e.verified');
+            verifyBtn.innerHTML = icon('check', { size: 14 }) + ' ' + escHtml(t('e2e.verified'));
             verifyBtn.classList.add("is-verified");
             verifyBtn.disabled = true;
         } else {

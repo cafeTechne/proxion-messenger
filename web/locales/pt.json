@@ -398,7 +398,7 @@
   "btn.show": "Mostrar",
   "btn.hide": "Ocultar",
   "btn.testConnection": "Testar conexão",
-  "btn.chooseDifferentProvider": "← Escolher outro provedor",
+  "btn.chooseDifferentProvider": "Escolher outro provedor",
   "btn.joinCode": "Entrar com código",
   "btn.openProxion": "Abrir Proxion",
   "btn.skip": "Pular",

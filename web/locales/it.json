@@ -398,7 +398,7 @@
   "btn.show": "Mostra",
   "btn.hide": "Nascondi",
   "btn.testConnection": "Prova la connessione",
-  "btn.chooseDifferentProvider": "← Scegli un altro provider",
+  "btn.chooseDifferentProvider": "Scegli un altro provider",
   "btn.joinCode": "Entra con un codice",
   "btn.openProxion": "Apri Proxion",
   "btn.skip": "Salta",

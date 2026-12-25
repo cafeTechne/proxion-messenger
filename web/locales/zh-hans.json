@@ -398,7 +398,7 @@
   "btn.show": "显示",
   "btn.hide": "隐藏",
   "btn.testConnection": "测试连接",
-  "btn.chooseDifferentProvider": "← 选择其他提供商",
+  "btn.chooseDifferentProvider": "选择其他提供商",
   "btn.joinCode": "使用代码加入",
   "btn.openProxion": "打开 Proxion",
   "btn.skip": "跳过",

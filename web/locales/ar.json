@@ -405,7 +405,7 @@
   "btn.show": "عرض",
   "btn.hide": "إخفاء",
   "btn.testConnection": "اختبار الاتصال",
-  "btn.chooseDifferentProvider": "→ اختيار مزود آخر",
+  "btn.chooseDifferentProvider": "اختيار مزود آخر",
   "btn.joinCode": "الانضمام برمز",
   "btn.openProxion": "فتح Proxion",
   "btn.skip": "تخطٍ",

@@ -55,6 +55,9 @@ describe('createSendStatus', () => {
         expect(els['msg-m1'].classList.contains('msg-failed')).toBe(true);
         // a fail note was appended
         expect(els['msg-m1']._children.some(c => c.className === 'msg-fail-note')).toBe(true);
+        const failNote = els['msg-m1']._children.find(c => c.className === 'msg-fail-note');
+        expect(failNote._kids[0].className).toBe('msg-note-icon');
+        expect(failNote._kids[0].innerHTML).toContain('<svg');
     });
 
     it('does NOT fail a message confirmed before the timeout', () => {
@@ -286,7 +289,7 @@ describe('refused sends (rate limit, error frames)', () => {
         ss.track('r4', () => order.push('resend'));
         ss.fail('r4');
         const note = els['msg-r4']._children.find(c => c.className === 'msg-fail-note');
-        note._kids[1]._on();
+        note._kids[2]._on();
         expect(order).toEqual(['probe', 'resend']);
     });
 });
@@ -330,7 +333,7 @@ describe('state across a redraw', () => {
         els['msg-a3'] = el;
         ss.applyTo(el, { message_id: 'a3', delivery: 'pending' });
         expect(el.classList.contains('msg-failed')).toBe(true);
-        failNote(el)._kids[1]._on();
+        failNote(el)._kids[2]._on();
         expect(resend).toHaveBeenCalledTimes(1);
         expect(el.classList.contains('msg-pending')).toBe(true);
         ss.confirm('a3');
@@ -364,7 +367,7 @@ describe('state across a redraw', () => {
         const el = fresh();
         els['msg-p9'] = el;
         ss.applyTo(el, { message_id: 'p9' });
-        expect(podNote(el)._kids[0].textContent).toBe('Not sent');
+        expect(podNote(el)._kids[1].textContent).toBe('Not sent');
         ss.podSaved('p9');
         const again = fresh();
         els['msg-p9'] = again;
@@ -378,7 +381,7 @@ describe('state across a redraw', () => {
         const el = fresh();
         els['msg-p8'] = el;
         ss.markPodUnsaved('p8');
-        podNote(el)._kids[1]._on();
+        podNote(el)._kids[2]._on();
         expect(onPodRetry).toHaveBeenCalledWith('p8');
     });
 });

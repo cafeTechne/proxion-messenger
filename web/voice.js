@@ -2,6 +2,7 @@
 // main.js (R40). createVoice(deps) owns voice state in `state` and returns the
 // handlers main.js wires into the WS dispatch and call/mute/leave buttons.
 import { t } from './i18n.js';
+import { icon } from './icons.js';
 import { escHtml, gatewayUrl, didIdTag, dmFallbackName, nameWithIdTag, webidColor, avatarInitial } from './util.js';
 import { extractFingerprint, signFingerprint, classifyPeerSdp } from './callsec.js';
 import { senderCap, canEnableVideo } from './callquality.js';
@@ -177,7 +178,7 @@ export function createVoice(deps) {
                         const body = row.querySelector('.room-item-body');
                         if (body) body.after(badge); else row.appendChild(badge);
                     }
-                    badge.textContent = '\u{1F50A} ' + list.length;
+                    badge.innerHTML = icon('speaker-wave', { size: 12 }) + ' ' + list.length;
                     badge.title = t('voice.inChannel', { count: list.length });
                 } else if (badge) {
                     badge.remove();

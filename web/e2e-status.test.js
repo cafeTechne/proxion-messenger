@@ -107,7 +107,9 @@ describe('_updateIdentityFingerprint', () => {
     const e = createE2EStatus();
     await e._updateIdentityFingerprint('did:key:zCarol');
     expect(els['fingerprint-verify-btn'].disabled).toBe(true);
-    expect(els['fingerprint-verify-btn'].textContent).toContain('e2e.verified');
+    expect(els['fingerprint-verify-btn'].innerHTML).toContain('e2e.verified');
+    expect(els['fingerprint-verify-btn'].innerHTML).toContain('<svg');
+    expect(els['fingerprint-verify-btn'].innerHTML).not.toContain('✓');
     // The verified look is a class in style.css, not inline colors.
     expect(els['fingerprint-verify-btn'].classList.contains('is-verified')).toBe(true);
     expect(els['fingerprint-verify-btn'].style.background).toBeUndefined();

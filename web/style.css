@@ -767,7 +767,8 @@ main { background: var(--surface-0); }
     display: inline-flex; align-items: center; gap: var(--space-2);
     margin-top: var(--space-1); font-size: var(--text-xs); color: var(--color-danger-soft);
 }
-.msg-fail-note::before { content: "\26A0"; }   /* ⚠ */
+.msg-note-icon { display: inline-flex; flex-shrink: 0; }
+.msg-note-icon svg { width: 1em; height: 1em; }
 .msg-retry-btn {
     background: transparent; border: 1px solid var(--color-danger-soft);
     color: var(--color-danger-soft); border-radius: 4px;
@@ -781,7 +782,6 @@ main { background: var(--surface-0); }
     display: inline-flex; align-items: center; gap: var(--space-2);
     margin-top: var(--space-1); font-size: var(--text-xs); color: var(--color-warning);
 }
-.msg-pod-note::before { content: "\2601"; }   /* ☁ */
 .msg-pod-note .msg-retry-btn { border-color: var(--color-warning); color: var(--color-warning); }
 .msg-pod-note .msg-retry-btn:hover,
 .msg-pod-note .msg-retry-btn:focus-visible { background: color-mix(in srgb, var(--color-warning) 12%, transparent); }
@@ -2621,7 +2621,7 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         .voice-record-btn.recording { color: var(--accent); }
         .voice-recording-bar { display: none; align-items: center; gap: var(--space-2); padding: var(--space-2) var(--space-4); background: var(--bg-secondary); flex-shrink: 0; color: var(--text-primary); }
         .voice-recording-bar.active { display: flex; }
-        .recording-dot { color: var(--accent); font-size: var(--text-lg); animation: pulse 0.8s infinite; }
+        .recording-dot { width: 0.75em; height: 0.75em; border-radius: 50%; background: var(--accent); flex-shrink: 0; animation: pulse 0.8s infinite; }
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
         .audio-message { margin-top: var(--space-1); }
         .audio-message audio { max-width: 280px; height: 36px; }
@@ -2837,6 +2837,8 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; opacity: 0.5
     .settings-toggle input:focus-visible,
     .settings-check input:focus-visible { outline: none; }
 }
+.settings-advanced-caret { flex-shrink: 0; transition: transform var(--dur-2) var(--ease-out); }
+.settings-advanced-toggle[aria-expanded="true"] .settings-advanced-caret { transform: rotate(180deg); }
 .settings-advanced-toggle {
     display: flex; align-items: center; justify-content: space-between; width: 100%;
     margin-top: var(--space-4); padding: var(--space-3) 0 var(--space-1);
@@ -3558,6 +3560,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 }
 .btn--icon:hover:not(:disabled), .btn--icon:focus-visible { background: var(--tint-hover); color: var(--text-primary); filter: none; }
 .btn--icon.btn--sm { width: var(--avatar-sm); min-width: var(--avatar-sm); height: var(--avatar-sm); }
+.btn--with-icon { display: inline-flex; align-items: center; gap: var(--space-2); }
 .btn--link {
     min-height: 0; padding: var(--space-1) 0; background: transparent; border: none;
     color: var(--text-secondary); font-weight: var(--weight-regular); text-decoration: underline;

@@ -398,7 +398,7 @@
   "btn.show": "表示",
   "btn.hide": "隠す",
   "btn.testConnection": "接続をテスト",
-  "btn.chooseDifferentProvider": "← 別のプロバイダーを選ぶ",
+  "btn.chooseDifferentProvider": "別のプロバイダーを選ぶ",
   "btn.joinCode": "コードで参加",
   "btn.openProxion": "Proxion を開く",
   "btn.skip": "スキップ",

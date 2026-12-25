@@ -402,7 +402,7 @@
   "btn.show": "Pokaż",
   "btn.hide": "Ukryj",
   "btn.testConnection": "Testuj połączenie",
-  "btn.chooseDifferentProvider": "← Wybierz innego dostawcę",
+  "btn.chooseDifferentProvider": "Wybierz innego dostawcę",
   "btn.joinCode": "Dołącz za pomocą kodu",
   "btn.openProxion": "Otwórz Proxion",
   "btn.skip": "Pomiń",

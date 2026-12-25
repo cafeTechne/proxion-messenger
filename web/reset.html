@@ -22,7 +22,7 @@
   localStorage.clear();
   sessionStorage.clear();
   sessionStorage.setItem('proxion_signed_out', '1');
-  say('✓ localStorage + sessionStorage cleared');
+  say('Done: localStorage + sessionStorage cleared');
 
   try {
     const dbs = await (indexedDB.databases?.() ?? Promise.resolve([]));
@@ -30,22 +30,22 @@
       const r = indexedDB.deleteDatabase(name);
       r.onsuccess = res; r.onerror = rej; r.onblocked = res;
     })));
-    say('✓ IndexedDB cleared (' + dbs.length + ' databases)');
-  } catch(e) { say('⚠ IndexedDB: ' + e.message); }
+    say('Done: IndexedDB cleared (' + dbs.length + ' databases)');
+  } catch(e) { say('Failed: IndexedDB: ' + e.message); }
 
   if ('caches' in self) {
     try {
       const keys = await caches.keys();
       await Promise.all(keys.map(k => caches.delete(k)));
-      say('✓ Service worker cache cleared (' + keys.length + ' entries)');
-    } catch(e) { say('⚠ Cache: ' + e.message); }
+      say('Done: Service worker cache cleared (' + keys.length + ' entries)');
+    } catch(e) { say('Failed: Cache: ' + e.message); }
   }
 
   if ('serviceWorker' in navigator) {
     try {
       const regs = await navigator.serviceWorker.getRegistrations();
       await Promise.all(regs.map(r => r.unregister()));
-      say('✓ Service worker unregistered');
+      say('Done: Service worker unregistered');
     } catch(e) {}
   }
 

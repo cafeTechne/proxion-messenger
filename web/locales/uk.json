@@ -441,7 +441,7 @@
   "btn.show": "Показати",
   "btn.hide": "Приховати",
   "btn.testConnection": "Перевірити з’єднання",
-  "btn.chooseDifferentProvider": "← Вибрати іншого провайдера",
+  "btn.chooseDifferentProvider": "Вибрати іншого провайдера",
   "btn.joinCode": "Приєднатися за кодом",
   "btn.openProxion": "Відкрити Proxion",
   "btn.skip": "Пропустити",

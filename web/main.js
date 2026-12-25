@@ -3090,7 +3090,6 @@ import { setupCallSettings } from './setup-call-settings.js';
             // G1: always open with Advanced collapsed (openSettingsToPod re-expands it).
             document.getElementById("settings-advanced").style.display = "none";
             document.getElementById("settings-advanced-toggle").setAttribute("aria-expanded", "false");
-            document.getElementById("settings-advanced-caret").textContent = "▾";
             _settingsNav.reset();
             _syncGwApplyBtn();
             _setProfileSaveStatus("");

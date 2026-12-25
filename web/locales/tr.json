@@ -398,7 +398,7 @@
   "btn.show": "Göster",
   "btn.hide": "Gizle",
   "btn.testConnection": "Bağlantıyı test et",
-  "btn.chooseDifferentProvider": "← Başka bir sağlayıcı seç",
+  "btn.chooseDifferentProvider": "Başka bir sağlayıcı seç",
   "btn.joinCode": "Kodla katıl",
   "btn.openProxion": "Proxion'u aç",
   "btn.skip": "Atla",

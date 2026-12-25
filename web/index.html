@@ -554,7 +554,7 @@
             </div>
             <!-- Round 62: Voice recording bar -->
             <div id="voice-recording-bar" class="voice-recording-bar">
-                <span class="recording-dot" aria-hidden="true">●</span>
+                <span class="recording-dot" aria-hidden="true"></span>
                 <span id="recording-timer">0:00</span>
                 <span class="voice-recording-bar__hint" data-i18n="voiceMsg.recordingHint">Recording… press the mic again to send, × to cancel</span>
                 <button class="btn btn--icon ms-auto" id="voice-record-cancel" aria-label="Cancel voice recording" title="Cancel voice recording" data-i18n-attr="aria-label:ui.cancelVoiceRecording;title:ui.cancelVoiceRecording"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14" class="icon"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
@@ -926,7 +926,7 @@
                  the toggle is hidden and the fold is always open (style.css). -->
             <button type="button" id="settings-advanced-toggle" class="settings-advanced-toggle" aria-expanded="false" aria-controls="settings-advanced">
               <span data-i18n="section.advancedSettings">Advanced settings</span>
-              <span id="settings-advanced-caret" aria-hidden="true">▾</span>
+              <svg class="icon settings-advanced-caret" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg>
             </button>
             <div id="settings-advanced" style="display:none;">
               <!-- R91: Calls / connectivity -->
@@ -1258,7 +1258,7 @@
           <tr><td><kbd>Tab</kbd></td><td data-i18n="kbd.skipLink">Skip link → conversation, then between controls</td></tr>
           <tr><td><kbd>↑ / ↓</kbd></td><td data-i18n="kbd.moveList">Move within a list or the message feed</td></tr>
           <tr><td><kbd>Enter</kbd> / <kbd>Space</kbd></td><td data-i18n="kbd.openConversation">Open the focused conversation / message actions</td></tr>
-          <tr><td><kbd>Shift+F10</kbd> / <kbd>≣</kbd></td><td data-i18n="kbd.messageActions">Message actions (react, reply, edit, delete, pin)</td></tr>
+          <tr><td><kbd>Shift+F10</kbd> / <kbd>Menu</kbd></td><td data-i18n="kbd.messageActions">Message actions (react, reply, edit, delete, pin)</td></tr>
           <tr><td><kbd>Delete</kbd></td><td data-i18n="kbd.hideDm">Hide the focused DM</td></tr>
           <tr><td><kbd>Shift+Enter</kbd></td><td data-i18n="kbd.newLine">New line in message</td></tr>
           <tr><td><kbd>Enter</kbd></td><td data-i18n="kbd.sendMessage">Send message</td></tr>
@@ -1380,8 +1380,9 @@
               </button>
             </div>
             <p class="prose-muted prose-muted--sm mt-2 mb-0" id="ob-pod-hint" data-i18n="onboarding.podTwoStep">Test the connection, then sign in through your pod provider. That browser sign-in is what unlocks cross-app chat, and you will come right back here.</p>
-            <button class="btn btn--link mt-2" id="ob-pod-back-btn" data-i18n="btn.chooseDifferentProvider">
-              ← Choose a different provider
+            <button class="btn btn--link btn--with-icon mt-2" id="ob-pod-back-btn">
+              <svg class="icon icon-dir" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5"/></svg>
+              <span data-i18n="btn.chooseDifferentProvider">Choose a different provider</span>
             </button>
           </div>
 

@@ -12,6 +12,7 @@
 // is a safe gap-fill for a never-delivered message.
 
 import { t } from './i18n.js';
+import { icon } from './icons.js';
 import { announce } from './a11y.js';
 
 const CONFIRM_TIMEOUT_MS = 18000;
@@ -140,6 +141,10 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
         if (el.querySelector('.msg-fail-note')) return;
         const note = document.createElement('span');
         note.className = 'msg-fail-note';
+        const glyph = document.createElement('span');
+        glyph.className = 'msg-note-icon';
+        glyph.innerHTML = icon('exclamation-triangle', { size: 14 });
+        note.appendChild(glyph);
         const label = document.createElement('span');
         label.textContent = isUncertain(msgId) ? t('send.unconfirmed') : t('send.notDelivered');
         const retry = document.createElement('button');
@@ -247,6 +252,10 @@ export function createSendStatus({ isUncertain = () => false, isOnline, onRetry,
         el.querySelector('.msg-pod-note')?.remove();
         const note = document.createElement('span');
         note.className = 'msg-pod-note';
+        const glyph = document.createElement('span');
+        glyph.className = 'msg-note-icon';
+        glyph.innerHTML = icon('cloud', { size: 14 });
+        note.appendChild(glyph);
         const label = document.createElement('span');
         label.textContent = podNoteText ? podNoteText() : t('send.notSavedToPod');
         const retry = document.createElement('button');

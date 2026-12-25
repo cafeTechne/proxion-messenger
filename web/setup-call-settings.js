@@ -101,6 +101,5 @@ export function setupCallSettings(main) {
         const open = adv.style.display === 'none';
         adv.style.display = open ? '' : 'none';
         document.getElementById('settings-advanced-toggle').setAttribute('aria-expanded', String(open));
-        document.getElementById('settings-advanced-caret').textContent = open ? '▴' : '▾';
     });
 }

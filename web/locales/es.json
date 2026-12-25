@@ -400,7 +400,7 @@
   "btn.show": "Mostrar",
   "btn.hide": "Ocultar",
   "btn.testConnection": "Probar conexión",
-  "btn.chooseDifferentProvider": "← Elegir otro proveedor",
+  "btn.chooseDifferentProvider": "Elegir otro proveedor",
   "btn.joinCode": "Unirse con código",
   "btn.openProxion": "Abrir Proxion",
   "btn.skip": "Omitir",

@@ -398,7 +398,7 @@
   "btn.show": "표시",
   "btn.hide": "숨기기",
   "btn.testConnection": "연결 테스트",
-  "btn.chooseDifferentProvider": "← 다른 제공자 선택",
+  "btn.chooseDifferentProvider": "다른 제공자 선택",
   "btn.joinCode": "코드로 참여",
   "btn.openProxion": "Proxion 열기",
   "btn.skip": "건너뛰기",

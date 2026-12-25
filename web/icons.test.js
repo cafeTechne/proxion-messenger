@@ -35,3 +35,10 @@ describe('icon()', () => {
     expect(icon('nope')).toBe('');
   });
 });
+
+describe('chevron-down', () => {
+  it('renders without the directional mirror class', () => {
+    expect(icon('chevron-down')).toContain(`d="${ICONS['chevron-down']}"`);
+    expect(icon('chevron-down')).not.toContain('icon-dir');
+  });
+});
