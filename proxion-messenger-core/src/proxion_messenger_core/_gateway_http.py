@@ -1852,7 +1852,7 @@ class HttpEndpointsMixin:
         _SEC_HDR = (
             b"X-Content-Type-Options: nosniff\r\n"
             b"Referrer-Policy: no-referrer\r\n"
-            b"Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ws: wss:; "
+            b"Content-Security-Policy: default-src 'self'; script-src 'self'; connect-src 'self' ws: wss:; "
             b"style-src 'self' 'unsafe-inline'; "
             b"img-src 'self' data: blob:; media-src 'self' data: blob:; "
             b"object-src 'none'; frame-ancestors 'none'; base-uri 'self'\r\n"
@@ -3594,6 +3594,11 @@ class HttpEndpointsMixin:
                 _STATIC_SEC_HDR = _SEC_HDR.replace(
                     b"connect-src 'self' ws: wss:;", b"connect-src 'self' ws: wss: https:;", 1)
                 fname = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
+                # Only App Lock's Argon2 Worker may compile WebAssembly; a dedicated
+                # Worker takes its CSP from its own script response, the page does not.
+                if fname == "argon2-worker.js":
+                    _STATIC_SEC_HDR = _STATIC_SEC_HDR.replace(
+                        b"script-src 'self';", b"script-src 'self' 'wasm-unsafe-eval';", 1)
                 if web_path is None:
                     body = b"Not found"
                     writer.write(b"HTTP/1.1 404 Not Found\r\n" + _SEC_HDR +

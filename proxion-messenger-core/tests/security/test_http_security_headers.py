@@ -111,11 +111,20 @@ async def test_static_csp_lets_the_client_reach_its_pod(http_server):
 
 
 @pytest.mark.asyncio
-async def test_static_csp_allows_wasm_but_not_eval(http_server):
-    # App Lock's Argon2id runs as WebAssembly in a Worker, which needs
-    # 'wasm-unsafe-eval'; JavaScript eval stays blocked.
+async def test_only_the_argon2_worker_may_compile_wasm(http_server, tmp_path):
+    # App Lock's Argon2id runs as WebAssembly in a dedicated Worker, which takes
+    # its CSP from its own script response. The page keeps script-src 'self'.
     port = http_server
-    _, headers, _ = await _http_get(port, "/index.html")
-    csp = headers.get("content-security-policy", "")
-    script = next(d for d in csp.split(";") if d.strip().startswith("script-src")).split()
-    assert script == ["script-src", "'self'", "'wasm-unsafe-eval'"]
+    for name in ("argon2-wasm.js", "argon2-worker.js", "main.js"):
+        (tmp_path / "web" / name).write_text("// js\n")
+
+    def script_src(headers):
+        csp = headers.get("content-security-policy", "")
+        return next(d for d in csp.split(";") if d.strip().startswith("script-src")).split()
+
+    for path in ("/index.html", "/argon2-wasm.js", "/main.js", "/health"):
+        _, headers, _ = await _http_get(port, path)
+        assert script_src(headers) == ["script-src", "'self'"], path
+    status, headers, _ = await _http_get(port, "/argon2-worker.js")
+    assert " 200 " in status
+    assert script_src(headers) == ["script-src", "'self'", "'wasm-unsafe-eval'"]

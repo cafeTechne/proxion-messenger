@@ -137,8 +137,10 @@ def test_csp_script_src_and_frame_ancestors():
     assert "'self'" in script
     assert "'unsafe-inline'" not in script
     assert "'unsafe-eval'" not in script
-    # WebAssembly only (App Lock's Argon2id Worker), not JavaScript eval.
-    assert "'wasm-unsafe-eval'" in script
+    # Tauri 2 sends this CSP only with HTML documents, so the page cannot
+    # compile WebAssembly while App Lock's Argon2 Worker, whose script arrives
+    # without a CSP, can (checked in Chromium and WebKitGTK).
+    assert "'wasm-unsafe-eval'" not in script
     assert directives.get("frame-ancestors") == ["'none'"]
 
 

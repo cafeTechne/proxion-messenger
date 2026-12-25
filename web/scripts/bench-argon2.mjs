@@ -17,6 +17,9 @@ const gw = await smokeGateway();
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, acceptInsecureCerts: true, args: ['--no-sandbox'] });
 try {
     const page = await browser.newPage();
+    // The page CSP refuses WebAssembly (only the Worker may compile it); lift it
+    // here so the module can also be timed on the throttled page thread.
+    await page.setBypassCSP(true);
     await page.goto(gw.url + 'health', { waitUntil: 'load' });
     const cdp = await page.createCDPSession();
     const median = (xs) => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];

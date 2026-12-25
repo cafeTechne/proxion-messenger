@@ -525,6 +525,14 @@ async function main() {
     assert(argon2.workers >= 2 && argon2.destroyed === argon2.workers && !argon2.fallback,
       'Argon2 wasm Workers not used, not terminated or fell back: ' + JSON.stringify(argon2));
     console.log('  · Argon2id ran in ' + argon2.workers + ' wasm Workers, all terminated; argon2.wasm responses ' + JSON.stringify(argon2.wasm));
+    // Only the Worker's CSP allows WebAssembly: the page itself must be refused.
+    const pageWasm = await page.evaluate(async () => {
+      const bytes = await (await fetch('./argon2.wasm')).arrayBuffer();
+      try { await WebAssembly.instantiate(bytes, {}); return 'compiled'; } catch (e) { return e.name + ': ' + e.message; }
+    });
+    assert(/CompileError|EvalError/.test(pageWasm) && /Content Security Policy|wasm-unsafe-eval/i.test(pageWasm),
+      'The page compiled WebAssembly; its CSP should refuse: ' + pageWasm);
+    console.log('  · page WebAssembly refused by CSP: ' + pageWasm.slice(0, 90));
 
     const restored = await page.evaluate(async () => {
       const hist = await import('./dmhistory.js');
