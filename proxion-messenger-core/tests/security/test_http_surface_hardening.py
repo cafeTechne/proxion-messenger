@@ -266,3 +266,30 @@ def test_prune_invite_enum_counters_noop_below_threshold(tmp_path):
     gw._prune_invite_enum_counters(now)
     # Under the size threshold nothing is pruned (avoids churn on small maps).
     assert ("invite_enum", "1.2.3.4") in gw._rate_counters
+
+
+def test_refused_post_body_is_drained_before_close(tmp_path):
+    """Any early refusal (404 here) reads the body first, so the close is clean."""
+    import socket
+    ws_port, http_port = free_port(), free_port()
+    gw = _make_gateway(tmp_path, ws_port, http_port)
+    start_gateway(gw, ws_port, http_port)
+    body = b'{"pad":"' + b"x" * 200000 + b'"}'
+    for _ in range(3):
+        s = socket.create_connection(("127.0.0.1", http_port), timeout=10)
+        try:
+            s.sendall(
+                b"POST /webhook/nonexistent-token HTTP/1.1\r\nHost: x\r\n"
+                b"Content-Type: application/json\r\nContent-Length: "
+                + str(len(body)).encode() + b"\r\n\r\n" + body
+            )
+            data = b""
+            s.settimeout(5)
+            while True:
+                chunk = s.recv(4096)  # a reset here raises ConnectionResetError
+                if not chunk:
+                    break
+                data += chunk
+            assert data.startswith(b"HTTP/1.1 404")
+        finally:
+            s.close()

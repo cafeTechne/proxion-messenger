@@ -80,7 +80,32 @@ async def _read_http_body(reader, n: int, timeout: float = 10.0) -> bytes:
         if not chunk:
             break
         buf += chunk
+    _note_body_read(reader, len(buf))
     return bytes(buf)
+
+
+def _note_body_read(reader, n: int) -> None:
+    try:
+        reader._px_body_read = getattr(reader, "_px_body_read", 0) + n
+    except AttributeError:
+        pass
+
+
+# A refusal sent before the body is read must still take the body off the
+# socket: closing with unread data makes Windows send a reset, which can
+# destroy the response before the client reads it. Bounded so a slow or huge
+# upload cannot hold the connection.
+_DRAIN_MAX_BYTES = 1024 * 1024
+_DRAIN_TIMEOUT = 2.0
+
+
+async def _drain_unread_body(reader, content_length: int) -> None:
+    left = min(content_length - getattr(reader, "_px_body_read", 0), _DRAIN_MAX_BYTES)
+    if left > 0:
+        try:  # the whole drain is bounded, not just each read
+            await asyncio.wait_for(_read_http_body(reader, left, _DRAIN_TIMEOUT), _DRAIN_TIMEOUT)
+        except asyncio.TimeoutError:
+            pass
 
 
 _INVITE_DOWNLOAD_URL = "https://github.com/cafeTechne/proxion-messenger"
@@ -1894,7 +1919,9 @@ class HttpEndpointsMixin:
                 conn["served"] += 1
 
         async def _handle_one(reader, writer, conn):
+            content_length = 0
             try:
+                reader._px_body_read = 0
                 req = await asyncio.wait_for(reader.readline(), timeout=5.0)
                 if not req:
                     return  # peer closed (an idle keep-alive connection ends here)
@@ -3681,6 +3708,10 @@ class HttpEndpointsMixin:
                 conn["keep"] = False
             finally:
                 if not conn["keep"]:
+                    try:
+                        await _drain_unread_body(reader, content_length)
+                    except Exception:
+                        pass
                     try:
                         writer.close()
                     except Exception:
