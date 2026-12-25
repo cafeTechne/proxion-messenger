@@ -29,6 +29,8 @@ async function room(name) {
     await wait(id => document.getElementById('nav-' + id)?.classList.contains('active'), id); return id;
 }
 async function menu(id, action) {
+    // Reopening a conversation re-renders the feed; wait for the row again.
+    await wait(id => !!document.getElementById('msg-' + id), id);
     await page.evaluate(id => {
         const el = document.getElementById('msg-' + id), rect = el.getBoundingClientRect();
         el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: rect.left + 20, clientY: rect.top + 10 }));
