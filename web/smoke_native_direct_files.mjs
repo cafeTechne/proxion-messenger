@@ -11,25 +11,42 @@ import { skipSmoke } from './scripts/smoke-status.mjs';
 const CHROME = [process.env.PROXION_CHROME, '/usr/bin/google-chrome', '/usr/bin/chromium'].filter(Boolean).find(existsSync);
 if (!CHROME) skipSmoke('Set PROXION_CHROME for the native direct-file journey.');
 const wait = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, { timeout, polling: 250 }, arg);
-let browser, step = 'start'; const gateways = [], errors = [];
+let browser, step = 'start'; const gateways = [], errors = [], warnings = [];
 const ok = text => console.log('  ✓ ' + text);
 async function client(gateway, label) {
     const page = await (await browser.createBrowserContext()).newPage();
     page.on('pageerror', error => errors.push(label + ': ' + (error.stack || error.message)));
-    page.on('console', msg => { if (msg.type() === 'error') errors.push(label + ' console: ' + msg.text() + ' @ ' + JSON.stringify(msg.location())); });
+    page.on('console', msg => {
+        if (msg.type() === 'error') errors.push(label + ' console: ' + msg.text() + ' @ ' + JSON.stringify(msg.location()));
+        else if (msg.type() === 'warn' || msg.type() === 'warning') { warnings.push(label + ': ' + msg.text().slice(0, 300)); if (warnings.length > 60) warnings.shift(); }
+    });
     await page.evaluateOnNewDocument(label => {
         localStorage.setItem('proxion_display_name', label); localStorage.setItem('proxion_pod_setup_skipped', '1');
         window.__frames = []; window.__events = [];
         const desc = Object.getOwnPropertyDescriptor(WebSocket.prototype, 'onmessage');
         Object.defineProperty(WebSocket.prototype, 'onmessage', { configurable: true, get: desc.get,
             set(listener) { desc.set.call(this, typeof listener !== 'function' ? listener : event => {
-                try { const p = JSON.parse(event.data); if (/native_direct|native_media_capability|peer_device_keys|device_xwing_published/.test(p.type || '')) window.__events.push(p); } catch { /* other */ }
+                try {
+                    const p = JSON.parse(event.data);
+                    if (/native_direct|native_media_capability|peer_device_keys|device_xwing_published/.test(p.type || '')) window.__events.push(p);
+                    // Every event, trimmed, for the failure report.
+                    (window.__trace ||= []).push({ at: Math.round(performance.now()), in: p.type, id: p.message_id || p.request_id || p.id,
+                        from: p.from_webid?.slice(-10), e2e: p.e2e, err: p.error || p.reason, status: p.status });
+                    if (window.__trace.length > 80) window.__trace.shift();
+                } catch { /* other */ }
+                // __holdIn parks incoming frames (in order) until the step releases them.
+                if (window.__holdIn) { (window.__held ||= []).push(() => listener.call(this, event)); return; }
                 return listener.call(this, event);
             }); } });
         const send = WebSocket.prototype.send;
         WebSocket.prototype.send = function (wire) {
             window.__ws = this;
-            try { window.__frames.push(JSON.parse(wire)); } catch { /* other frame */ }
+            try {
+                const f = JSON.parse(wire); window.__frames.push(f);
+                (window.__trace ||= []).push({ at: Math.round(performance.now()), out: f.cmd, id: f.message_id || f.request_id,
+                    to: (f.cert_id || f.target_webid || f.to_device_id || '').slice(-10), e2e: f.e2e, fanout: f.fanout?.length });
+                if (window.__trace.length > 80) window.__trace.shift();
+            } catch { /* other frame */ }
             return send.call(this, wire);
         };
     }, label);
@@ -72,7 +89,16 @@ try {
     step = 'friendship'; await befriend(a, b);
     const ab = await thread(a, 'Direct B'), ba = await thread(b, 'Direct A');
     // A message each way sets up the ratchet and each side's view of the other's key.
-    step = 'keys'; await open(a, ab); await sendText(a, 'hello-b'); await open(b, ba); await sendText(b, 'hello-a');
+    // The two first messages cross: B writes before it has read A's, so each side
+    // starts its own session and both must still read the other's first message.
+    step = 'keys'; await open(a, ab); await open(b, ba);
+    await b.evaluate(() => { window.__holdIn = true; });
+    await sendText(a, 'hello-b');
+    await wait(b, () => (window.__trace || []).some(t => t.in === 'message'));
+    await b.evaluate(() => { window.__holdIn = false; });
+    await sendText(b, 'hello-a');
+    await wait(b, () => window.__frames.some(f => f.cmd === 'send_dm'));
+    await b.evaluate(() => { for (const deliver of (window.__held || []).splice(0)) deliver(); });
     await wait(a, () => document.getElementById('message-feed')?.innerText.includes('hello-a'));
     await wait(b, () => document.getElementById('message-feed')?.innerText.includes('hello-b'));
     step = 'ready';
@@ -219,12 +245,24 @@ try {
 } catch (error) {
     console.error(`  ✗ [${step}] ${error.stack}`);
     if (errors.length) console.error('errors', errors);
-    for (const page of await browser?.pages() || []) console.error('diag', JSON.stringify(await page.evaluate(() => ({
-        did: (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'),
-        dmItems: [...document.querySelectorAll('#dm-list li.dm-item')].map(r => ({ id: r.id, active: r.classList.contains('active'), title: r.querySelector('.dm-item-label')?.getAttribute('title') })),
-        feed: document.getElementById('message-feed')?.innerText?.slice(0, 200),
-        sent: window.__frames?.filter(f => /native_direct|local_dm/.test(f.cmd || '')).slice(-6).map(f => ({ cmd: f.cmd, id: f.message_id || f.request_id, to: f.to_device_id || f.target_webid })),
-        got: window.__events?.slice(-6).map(e => ({ type: e.type, id: e.message_id || e.request_id, delivered: e.delivered })),
-    })).catch(e => e.message)).slice(0, 3000));
+    if (warnings.length) console.error('warnings', warnings);
+    for (const page of await browser?.pages() || []) {
+        if (page.url() === 'about:blank') continue;
+        console.error('diag', JSON.stringify(await page.evaluate(() => ({
+            did: (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'),
+            dmItems: [...document.querySelectorAll('#dm-list li.dm-item')].map(r => ({ id: r.id, active: r.classList.contains('active'), title: r.querySelector('.dm-item-label')?.getAttribute('title') })),
+            feed: document.getElementById('message-feed')?.innerText?.slice(0, 400),
+            rows: [...document.querySelectorAll('#message-feed [data-message-id]')].slice(-8).map(r => ({ id: r.dataset.messageId, cls: r.className })),
+            online: document.querySelector('.dot')?.className,
+            sent: window.__frames?.filter(f => /native_direct|_dm|dm_/.test(f.cmd || '')).slice(-8).map(f => ({ cmd: f.cmd, id: f.message_id || f.request_id, to: f.to_device_id || f.target_webid || f.cert_id, e2e: f.e2e })),
+            got: window.__events?.slice(-6).map(e => ({ type: e.type, id: e.message_id || e.request_id, delivered: e.delivered })),
+        })).catch(e => e.message)).slice(0, 4000));
+        console.error('trace', JSON.stringify(await page.evaluate(() => window.__trace || []).catch(e => e.message)).slice(0, 8000));
+    }
+    // Gateway side of the story: DM relay, federation and warnings.
+    for (const [i, gateway] of gateways.entries()) {
+        const lines = (gateway.log?.() || '').split('\n').filter(l => /dm|federat|relay|WARN|ERROR|Traceback|refus|denied|rate/i.test(l));
+        console.error(`gateway ${'ab'[i] || i} log (${lines.length} matching lines):\n` + lines.slice(-60).join('\n'));
+    }
     process.exitCode = 1;
 } finally { if (browser) await browser.close(); for (const gateway of gateways.reverse()) await gateway.stop(); }

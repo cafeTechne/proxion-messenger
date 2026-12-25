@@ -251,3 +251,86 @@ describe('post-quantum ratchet step', () => {
         expect(await ratchetDecrypt('legacy-bob', replyV1.ciphertext, replyV1.nonce, replyV1.msgNum, replyV1.ratchetPub, replyV1.pn)).toBe('reply-v1');
     });
 });
+
+describe('crossed session starts (both sides write first)', () => {
+    // Each side starts a session before it has read the other's first message.
+    async function cross(a, b, pq) {
+        const A = await become(a), B = await become(b);
+        cachePeerPub(a, A.pub); if (pq) cachePeerXwing(a, A.xwing);
+        const fromB = [await ratchetEncrypt(a, 'b0', { pq }), await ratchetEncrypt(a, 'b1', { pq })];
+        await become(a);
+        cachePeerPub(b, B.pub); if (pq) cachePeerXwing(b, B.xwing);
+        const fromA = [await ratchetEncrypt(b, 'a0', { pq }), await ratchetEncrypt(b, 'a1', { pq })];
+        return { fromA, fromB };
+    }
+    const read = (peer, enc, pq) => pq ? open(peer, enc) : ratchetDecrypt(peer, enc.ciphertext, enc.nonce, enc.msgNum, enc.ratchetPub, enc.pn);
+
+    for (const pq of [true, false]) {
+        it(`reads both first messages and converges on one session (${pq ? 'X-Wing' : 'classical'})`, async () => {
+            const [a, b] = pq ? ['xa', 'xb'] : ['ca', 'cb'];
+            const { fromA, fromB } = await cross(a, b, pq);
+            if (pq) expect(fromA[0].kem && fromB[0].kem).toBeTruthy();
+            // A reads B's first chain, B reads A's: no "could not decrypt" on either side.
+            expect(await read(b, fromB[1], pq)).toBe('b1');
+            expect(await read(b, fromB[0], pq)).toBe('b0');
+            await become(b);
+            expect(await read(a, fromA[0], pq)).toBe('a0');
+            // Replaying a first message is refused on the winner and the loser alike.
+            await expect(read(a, fromA[0], pq)).rejects.toThrow(E2EDecryptError);
+            expect(await read(a, fromA[1], pq)).toBe('a1');
+            // Both sides now hold the same session: several rounds in both directions.
+            let side = b, peer = a;
+            for (let round = 0; round < 4; round++) {
+                const sent = await ratchetEncrypt(peer, `${side}-${round}`, { pq });
+                await become(peer);
+                expect(await read(side, sent, pq)).toBe(`${side}-${round}`);
+                [side, peer] = [peer, side];
+            }
+        });
+    }
+
+    it('a late message of the losing start still opens after the sessions converged', async () => {
+        const { fromA, fromB } = await cross('la', 'lb', true);
+        // Find the loser: the start with the larger ratchet key.
+        const aLoses = fromA[0].ratchetPub > fromB[0].ratchetPub;
+        const [loser, winner, loserFirst, winnerFirst] = aLoses ? ['la', 'lb', fromA, fromB] : ['lb', 'la', fromB, fromA];
+        // The loser reads the winner's start and replies on it.
+        await become(loser);
+        expect(await open(winner, winnerFirst[0])).toBe(winnerFirst[0] === fromA[0] ? 'a0' : 'b0');
+        const reply = await ratchetEncrypt(winner, 'on your session', { pq: true });
+        expect(reply.kem).toBeUndefined();
+        await become(winner);
+        expect(await open(loser, reply)).toBe('on your session');
+        // Only now do the loser's own first messages arrive.
+        expect(await open(loser, loserFirst[1])).toBe(loserFirst === fromA ? 'a1' : 'b1');
+        expect(await open(loser, loserFirst[0])).toBe(loserFirst === fromA ? 'a0' : 'b0');
+        const next = await ratchetEncrypt(loser, 'still one session', { pq: true });
+        await become(loser);
+        expect(await open(winner, next)).toBe('still one session');
+    });
+
+    it('never replaces a session that has already received', async () => {
+        const dave = await become('rd'), erin = await become('re');
+        cachePeerPub('rd', dave.pub); cachePeerXwing('rd', dave.xwing);
+        const hello = await ratchetEncrypt('rd', 'hello', { pq: true });
+        await become('rd');
+        cachePeerPub('re', erin.pub); cachePeerXwing('re', erin.xwing);
+        expect(await open('re', hello)).toBe('hello');
+        const { ver: _v0, ...was } = await loadRatchetState('re');
+        const established = JSON.stringify(was);
+        // A fresh start from Erin (say, after she lost her state) is read but not adopted.
+        await become('re');
+        storage = {}; globalThis.indexedDB = new IDBFactory();
+        parties.re = { idb: globalThis.indexedDB, ls: storage };
+        const fresh = await become('re');
+        cachePeerPub('rd', dave.pub); cachePeerXwing('rd', dave.xwing);
+        const restart = await ratchetEncrypt('rd', 'restarted', { pq: true });
+        expect(fresh.pub).toBeTruthy();
+        await become('rd');
+        expect(await open('re', restart)).toBe('restarted');
+        await expect(open('re', restart)).rejects.toThrow(E2EDecryptError);
+        const { crossedSeen, ver: _v1, ...kept } = await loadRatchetState('re');
+        expect(crossedSeen).toEqual([restart.ratchetPub + ':0']);
+        expect(JSON.stringify(kept)).toBe(established);
+    });
+});

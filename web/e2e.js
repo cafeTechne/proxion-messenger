@@ -1542,6 +1542,8 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
     // DH-ratchet — the live session and brick every subsequent real message until
     // reload. Signal commits post-decrypt for exactly this reason.
     if (state) state = JSON.parse(JSON.stringify(state));
+    // Kept for a crossed handshake (below): the main path mutates `state`.
+    const before = state ? JSON.parse(JSON.stringify(state)) : null;
 
     const skipKey = ratchetPubB64u + ':' + msgNum;
     let msgKey;
@@ -1563,7 +1565,15 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
             state = await _initReceiverState(ratchetPubB64u, identityKey, kem, version);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
-            state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true || opts.pqSteps === true ? opts : null);
+            try {
+                state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true || opts.pqSteps === true ? opts : null);
+            } catch (err) {
+                // A crossed handshake's first message is no ratchet step of ours.
+                const crossed = err instanceof E2EDecryptError
+                    && await _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn, identityKey, opts);
+                if (!crossed) throw err;
+                return _finishDecrypt(peerId, crossed.state, _DEC.decode(crossed.plain), crossed.readOnly ? { ...opts, pqPub: undefined } : opts, current, receiveId);
+            }
         }
         if (msgNum < state.recvMsgNum) {
             throw new E2EDecryptError('Message already consumed: msgNum=' + msgNum);
@@ -1594,9 +1604,16 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             await _aesKey(msgKey),
             b64uDec(ciphertextB64u));
     } catch {
-        throw new E2EDecryptError('AES-GCM decryption failed for msgNum=' + msgNum);
+        const crossed = await _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn, identityKey, opts);
+        if (!crossed) throw new E2EDecryptError('AES-GCM decryption failed for msgNum=' + msgNum);
+        ({ plain, state } = crossed);
+        // A start we did not adopt teaches us no keys.
+        if (crossed.readOnly) opts = { ...opts, pqPub: undefined };
     }
-    const text = _DEC.decode(plain);
+    return _finishDecrypt(peerId, state, _DEC.decode(plain), opts, current, receiveId);
+}
+
+async function _finishDecrypt(peerId, state, text, opts, current, receiveId) {
     // The peer has replied, so it holds the session: stop repeating the handshake.
     if (state.pqCt && state.recvChain) delete state.pqCt;
     // Remember the peer's advertised ratchet key. Headers are not bound by the
@@ -1617,6 +1634,55 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
     // Storage failure is retryable; do not mislabel it as invalid ciphertext.
     await saveRatchetState(peerId, state, { current });
     return text;
+}
+
+// Both sides started a session before either saw the other's first message
+// (two contacts writing first at the same moment, or a slow relay). Each then
+// holds its own initiator session and the other's first message is no step of
+// it. The message is tried as the session start it is; it is accepted only if
+// it authenticates under that start. One session must survive on both sides:
+// the start with the smaller ratchet key wins. The side whose start lost adopts
+// the winning session; the winner keeps its own and reads the losing chain's
+// messages without adopting it. Only an initiator session that has never
+// received can be replaced, so an established session is never taken over.
+const CROSSED_SEEN_MAX = 64;
+async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn, identityKey, opts) {
+    if (!before || opts.allowInit === false || pn !== 0 || ratchetPubB64u === before.theirRatchetPub) return null;
+    if (opts.pqTransport === true && !opts.kem && _peerRequiresPq(peerId)) return null;
+    if (msgNum > MAX_SKIP) return null;
+    const seenKey = ratchetPubB64u + ':' + msgNum;
+    if ((before.crossedSeen || []).includes(seenKey)) return null;
+    const kem = opts.pqTransport === true ? opts.kem || null : null;
+    const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
+    let started;
+    try { started = await _initReceiverState(ratchetPubB64u, identityKey, kem, version); }
+    catch { return null; }
+    const hash = _stateHash(started);
+    while (started.recvMsgNum < msgNum) {
+        const { msgKey: sk, nextKey } = await advanceChain(new Uint8Array(started.recvChain), hash);
+        started.skippedKeys[ratchetPubB64u + ':' + started.recvMsgNum] = b64uEnc(sk);
+        started.recvChain = Array.from(nextKey);
+        started.recvMsgNum++;
+    }
+    const { msgKey, nextKey } = await advanceChain(new Uint8Array(started.recvChain), hash);
+    let plain;
+    try {
+        plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(nonceB64u) }, await _aesKey(msgKey), b64uDec(ciphertextB64u));
+    } catch { return null; }
+    started.recvChain = Array.from(nextKey);
+    started.recvMsgNum++;
+    const unanswered = !before.recvChain && !before.sendPrevLen;
+    if (unanswered && ratchetPubB64u < before.myRatchetPub) {
+        // Our start lost: continue on the peer's. Prepared sends and receives
+        // and our advertised post-quantum keys stay valid on any session.
+        const carry = ['pendingSends', 'sendHolds', 'sendBarrier', 'pendingReceives', 'pendingReceiveData', 'pqSelf', 'pqSelfPrev', 'pqPeer'];
+        const state = { ...started };
+        for (const field of carry) if (before[field] !== undefined) state[field] = before[field];
+        return { plain, state };
+    }
+    // Our start won (or we already have the session): read only, never replay.
+    const state = { ...before, crossedSeen: [...(before.crossedSeen || []), seenKey].slice(-CROSSED_SEEN_MAX) };
+    return { plain, state, readOnly: true };
 }
 
 // ── Test utility (not for production use) ────────────────────────────────────
