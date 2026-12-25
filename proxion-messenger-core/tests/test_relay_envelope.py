@@ -85,7 +85,7 @@ def test_binding_verifies_and_tampering_fails():
     # Someone else's ML-DSA key cannot be passed off as this identity's.
     swapped = re_.build_pq_sig_binding(DID, other_ed, other_pq)
     assert not re_.verify_pq_sig_binding(DID, re_.b64u(other_pq.public_key().public_bytes_raw()), swapped)
-    half = {"ed25519": bind["ed25519"], "mldsa87": re_.build_pq_sig_binding(DID, ED, other_pq)["mldsa87"]}
+    half = {**bind, "mldsa87": re_.build_pq_sig_binding(DID, ED, other_pq)["mldsa87"]}
     assert not re_.verify_pq_sig_binding(DID, pub, half)
     for field in ("ed25519", "mldsa87"):
         raw = bytearray(re_.unb64u(bind[field], 10_000))
@@ -97,6 +97,44 @@ def test_binding_verifies_and_tampering_fails():
     assert not re_.verify_pq_sig_binding(DID, pub, {**bind, "x": 1})
     assert not re_.verify_pq_sig_binding(DID, pub + "=", bind)
     assert not re_.verify_pq_sig_binding(DID, pub, None)
+    for v in (1, 3, True, "2", None):
+        assert not re_.verify_pq_sig_binding(DID, pub, {**bind, "v": v})
+    assert not re_.verify_pq_sig_binding(DID, pub, {k: bind[k] for k in ("ed25519", "mldsa87")})
+
+
+def test_binding_and_descriptor_sign_with_the_empty_context():
+    """Version 2 signs with the empty ML-DSA context (the FIPS module allows no
+    other); the domain is the message prefix. The version 1 forms, signed with
+    the domain as the context, are refused."""
+    pq_pub = PQ.public_key()
+    msg = re_._bind_message(DID, PQ_PUB)
+    assert msg.startswith(b"proxion-pq-sig-bind-v2\x00")
+    pq_pub.verify(re_.unb64u(re_.build_pq_sig_binding(DID, ED, PQ)["mldsa87"], 10_000), msg)
+    # A signature over the right message but with a context does not verify.
+    with_ctx = {"v": 2, "ed25519": re_.b64u(ED.sign(msg)),
+                "mldsa87": re_.b64u(PQ.sign(msg, re_.BIND_DOMAIN.encode()))}
+    assert not re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), with_ctx)
+    # The version 1 binding as it was written.
+    old_msg = b"proxion-pq-sig-bind-v1\x00" + DID.encode() + b"\x00" + PQ_PUB
+    old = {"ed25519": re_.b64u(ED.sign(old_msg)), "mldsa87": re_.b64u(PQ.sign(old_msg, b"proxion-pq-sig-bind-v1"))}
+    assert not re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), old)
+    assert not re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), {**old, "v": 2})
+    assert not re_.is_current_binding(old)
+
+    d = _desc()
+    body = {k: d[k] for k in d if k not in ("sig", "pq_sig")}
+    dmsg = re_._descriptor_message(body)
+    assert dmsg.startswith(b"proxion-inbound-key-v2\x00")
+    pq_pub.verify(re_.unb64u(d["pq_sig"], 10_000), dmsg)
+    with pytest.raises(EnvelopeError):
+        _verify({**d, "pq_sig": re_.b64u(PQ.sign(dmsg, re_.DESCRIPTOR_DOMAIN.encode()))})
+    # The version 1 descriptor as it was written.
+    old_body = {**body, "v": 1}
+    old_msg = b"proxion-inbound-key-v1\x00" + re_.canonical_json(old_body)
+    old_desc = {**old_body, "sig": re_.b64u(ED.sign(old_msg)),
+                "pq_sig": re_.b64u(PQ.sign(old_msg, b"proxion-inbound-key-v1"))}
+    with pytest.raises(EnvelopeError):
+        _verify(old_desc)
 
 
 def _gateway(agent):
@@ -413,7 +451,7 @@ def test_descriptor_round_trip_and_feeds_seal():
 
 
 @pytest.mark.parametrize("field,value", [
-    ("v", 2), ("v", True), ("did", "did:key:z6MkOther"), ("alg", "X25519"), ("epoch", 8), ("epoch", -1),
+    ("v", 1), ("v", 3), ("v", True), ("did", "did:key:z6MkOther"), ("alg", "X25519"), ("epoch", 8), ("epoch", -1),
     ("not_before", NOW - 3599), ("not_after", NOW + 86401), ("pub", re_.b64u(PUB8)),
     ("pub", re_.b64u(PUB7) + "="), ("caps", {"pxe": 0}), ("caps", {}), ("caps", {"pxe": 1, "x": 1}),
     ("caps", {"pxe": True}), ("caps", {"pxe": 1, "x": "y"}), ("caps", [1]),

@@ -41,7 +41,7 @@ downgrade rule are implemented and tested (`tests/test_pxe_relay.py`,
 | Key encapsulation | MLKEM1024-P384 (`pq_kem.py`): public key 1665 bytes, ciphertext 1665 bytes, shared secret 32 bytes, private key a 32-byte seed |
 | Key derivation | HKDF-SHA-384, 32-byte output |
 | Encryption | AES-256-GCM, 12-byte nonce, 16-byte tag |
-| Signatures | Ed25519 (RFC 8032) and ML-DSA-87 (FIPS 204, with context string) |
+| Signatures | Ed25519 (RFC 8032) and ML-DSA-87 (FIPS 204, pure, empty context) |
 | Hash | SHA-384 |
 
 ## Envelope
@@ -191,7 +191,7 @@ descriptors verified under the old one.
 
 ```json
 {
-  "v": 1,
+  "v": 2,
   "did": "did:key:z6Mk...",
   "alg": "MLKEM1024-P384",
   "epoch": 7,
@@ -204,6 +204,8 @@ descriptors verified under the old one.
 }
 ```
 
+- `v`: the integer `2`. Version 1 signed ML-DSA with a context string and is
+  refused.
 - `epoch`: integer 0 to 2^32-1. `not_before`, `not_after`: integer Unix
   seconds, `not_before < not_after`, at most 32 days apart.
 - `caps`: an object of integer capabilities (0 to 2^31-1). `pxe` must be `1`.
@@ -224,10 +226,16 @@ The signed body is the descriptor without `sig` and `pq_sig`, encoded as:
   no floats, booleans, nulls or arrays.
 
 ```
-signed = "proxion-inbound-key-v1" || 0x00 || canonical_json(body)
+signed = "proxion-inbound-key-v2" || 0x00 || canonical_json(body)
 sig    = Ed25519.Sign(identity key, signed)
-pq_sig = ML-DSA-87.Sign(gateway ML-DSA key, signed, context = "proxion-inbound-key-v1")
+pq_sig = ML-DSA-87.Sign(gateway ML-DSA key, signed)    (empty context)
 ```
+
+Every ML-DSA signature in this document uses the empty FIPS 204 context. The
+domain is the first bytes of the signed message instead, so a signature for
+one purpose cannot pass for another. The empty context is what the AWS-LC
+FIPS module accepts (it refuses a non-empty one) and what the stable aws-lc-rs
+API offers, so the Rust core can use the validated build.
 
 ### Sender rules
 
@@ -237,8 +245,8 @@ A sender accepts a descriptor only if all of these hold:
 2. `did` equals the pinned did of the recipient gateway, and `alg` is
    `MLKEM1024-P384`.
 3. `sig` verifies under the Ed25519 key of the pinned did.
-4. `pq_sig` verifies under the pinned `pq_sig_pub` (ML-DSA-87, context
-   `proxion-inbound-key-v1`).
+4. `pq_sig` verifies under the pinned `pq_sig_pub` (ML-DSA-87, empty
+   context).
 5. `not_before - 300 <= now < not_after + 300` (5 minutes of clock skew).
 6. `epoch` is not lower than the highest epoch already accepted for this did
    (epochs never roll back; the same epoch again is fine).
@@ -261,23 +269,30 @@ from `public.json`) carries:
 
 ```json
 "pq_sig_pub": "<b64u, 2592 bytes>",
-"pq_sig_bind": {"ed25519": "<b64u, 64 bytes>", "mldsa87": "<b64u, 4627 bytes>"}
+"pq_sig_bind": {"v": 2, "ed25519": "<b64u, 64 bytes>", "mldsa87": "<b64u, 4627 bytes>"}
 ```
 
 The binding proves that the ML-DSA key belongs to the did:
 
 ```
-m       = "proxion-pq-sig-bind-v1" || 0x00 || did || 0x00 || pq_sig_pub (2592 bytes)
+m       = "proxion-pq-sig-bind-v2" || 0x00 || did || 0x00 || pq_sig_pub (2592 bytes)
 ed25519 = Ed25519.Sign(identity key, m)
-mldsa87 = ML-DSA-87.Sign(mldsa_key, m, context = "proxion-pq-sig-bind-v1")
+mldsa87 = ML-DSA-87.Sign(mldsa_key, m)    (empty context)
 ```
+
+The binding has exactly these three members and `v` is the integer `2`. A
+binding without `v`, or of version 1 (ML-DSA signed with a context string),
+is refused.
 
 A verifier that holds the did checks both signatures. The Ed25519 signature
 ties the ML-DSA key to the did; the ML-DSA signature shows the publisher holds
 the ML-DSA private key. ML-DSA signing is randomised, so a gateway with a data
 key signs the binding once, keeps it in `inbound.keys` beside the inbound keys
 and reuses it, and discovery stays byte-identical between requests, across
-restarts and between the locked and unlocked states.
+restarts and between the locked and unlocked states. A gateway whose
+`inbound.keys` holds a version 1 binding or version 1 descriptors (written by
+a development build) signs them again once at load, over the same keys and
+windows, and stores the result.
 
 ## Inbound key schedule
 

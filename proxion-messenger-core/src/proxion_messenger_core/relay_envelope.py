@@ -58,16 +58,18 @@ ROUTES = frozenset({"/relay", "/relay/receipt", "/invite", "/invite/decline", "/
 _OUTER_REQUIRED = frozenset({"pxe", "epoch", "eph", "box"})
 _OUTER_OPTIONAL = frozenset({"adm"})
 
-DESCRIPTOR_DOMAIN = "proxion-inbound-key-v1"
+DESCRIPTOR_DOMAIN = "proxion-inbound-key-v2"
 DESCRIPTOR_ALG = "MLKEM1024-P384"
-DESCRIPTOR_VERSION = 1
+DESCRIPTOR_VERSION = 2
 MAX_DESCRIPTOR_VALIDITY = 32 * 86400
 DESCRIPTOR_SKEW = 300
 _DESCRIPTOR_FIELDS = frozenset({"v", "did", "alg", "epoch", "not_before", "not_after", "pub", "caps"})
 _SIG_FIELDS = frozenset({"sig", "pq_sig"})
 _MAX_TIME = 2**53 - 1
 
-BIND_DOMAIN = "proxion-pq-sig-bind-v1"
+BIND_DOMAIN = "proxion-pq-sig-bind-v2"
+BIND_VERSION = 2
+_BIND_FIELDS = frozenset({"v", "ed25519", "mldsa87"})
 MLDSA_SEED_SALT = b"proxion-gw-mldsa87-v1"
 MLDSA_SEED_INFO = b"mldsa87-seed"
 MLDSA87_PUB_BYTES = 2592
@@ -126,19 +128,30 @@ def _bind_message(did: str, pq_sig_pub: bytes) -> bytes:
 
 
 def build_pq_sig_binding(did: str, ed_priv: Ed25519PrivateKey, pq_priv: MLDSA87PrivateKey) -> dict:
-    """``{"ed25519": sig, "mldsa87": sig}`` over the did and the ML-DSA public key."""
+    """``{"v": 2, "ed25519": sig, "mldsa87": sig}`` over the did and the ML-DSA
+    public key. ML-DSA signs with the empty context: the domain is the message
+    prefix (docs/RELAY_ENVELOPE.md)."""
     pub = pq_priv.public_key().public_bytes_raw()
     msg = _bind_message(did, pub)
     return {
+        "v": BIND_VERSION,
         "ed25519": b64u(ed_priv.sign(msg)),
-        "mldsa87": b64u(pq_priv.sign(msg, BIND_DOMAIN.encode())),
+        "mldsa87": b64u(pq_priv.sign(msg)),
     }
+
+
+def is_current_binding(binding: object) -> bool:
+    """Whether *binding* has the shape of the current binding version (no
+    signature check): what a gateway uses to tell a stored binding of an older
+    version, which it signs again."""
+    return (isinstance(binding, dict) and set(binding) == _BIND_FIELDS
+            and type(binding["v"]) is int and binding["v"] == BIND_VERSION)
 
 
 def verify_pq_sig_binding(did: str, pq_sig_pub_b64u: object, binding: object) -> bool:
     """Whether *pq_sig_pub_b64u* is the ML-DSA-87 key of the identity *did*."""
     try:
-        if not isinstance(binding, dict) or set(binding) != {"ed25519", "mldsa87"}:
+        if not is_current_binding(binding):
             return False
         pq_pub = unb64u(pq_sig_pub_b64u, 4 * MLDSA87_PUB_BYTES)
         if len(pq_pub) != MLDSA87_PUB_BYTES:
@@ -149,7 +162,7 @@ def verify_pq_sig_binding(did: str, pq_sig_pub_b64u: object, binding: object) ->
             return False
         msg = _bind_message(did, pq_pub)
         Ed25519PublicKey.from_public_bytes(did_to_pub_key(did)).verify(ed_sig, msg)
-        MLDSA87PublicKey.from_public_bytes(pq_pub).verify(pq_sig, msg, BIND_DOMAIN.encode())
+        MLDSA87PublicKey.from_public_bytes(pq_pub).verify(pq_sig, msg)
         return True
     except Exception:
         return False
@@ -378,7 +391,8 @@ def _descriptor_message(body: dict) -> bytes:
 
 def build_descriptor(did: str, epoch: int, not_before: int, not_after: int, inbound_pub: bytes,
                      ed_priv: Ed25519PrivateKey, pq_priv: MLDSA87PrivateKey) -> dict:
-    """A signed inbound key descriptor."""
+    """A signed inbound key descriptor (version 2: ML-DSA with the empty
+    context, the domain is the message prefix)."""
     if len(inbound_pub) != MLKEM1024_P384_PUB_BYTES or not _is_int(epoch, 0, MAX_EPOCH):
         raise EnvelopeError()
     if not (0 <= not_before < not_after <= _MAX_TIME) or not_after - not_before > MAX_DESCRIPTOR_VALIDITY:
@@ -390,7 +404,7 @@ def build_descriptor(did: str, epoch: int, not_before: int, not_after: int, inbo
     }
     msg = _descriptor_message(body)
     body["sig"] = b64u(ed_priv.sign(msg))
-    body["pq_sig"] = b64u(pq_priv.sign(msg, DESCRIPTOR_DOMAIN.encode()))
+    body["pq_sig"] = b64u(pq_priv.sign(msg))
     return body
 
 
@@ -429,8 +443,7 @@ def verify_descriptor(desc: object, pinned_did: str, pinned_pq_sig_pub: bytes, n
             raise EnvelopeError()
         msg = _descriptor_message(body)
         Ed25519PublicKey.from_public_bytes(did_to_pub_key(pinned_did)).verify(ed_sig, msg)
-        MLDSA87PublicKey.from_public_bytes(bytes(pinned_pq_sig_pub)).verify(
-            pq_sig, msg, DESCRIPTOR_DOMAIN.encode())
+        MLDSA87PublicKey.from_public_bytes(bytes(pinned_pq_sig_pub)).verify(pq_sig, msg)
         if not nb - DESCRIPTOR_SKEW <= now < na + DESCRIPTOR_SKEW:
             raise EnvelopeError()
         if last_epoch is not None and epoch < last_epoch:

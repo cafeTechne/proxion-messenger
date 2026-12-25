@@ -71,6 +71,24 @@ fn identity_vectors() {
     let mut bad = id["pq_sig_bind"].clone();
     bad["ed25519"] = ours["mldsa87"].clone();
     assert!(!verify_pq_sig_binding(&signer.did, &id["pq_sig_pub"], &bad));
+    // Version 2 only: a missing, older or ill-typed "v" is refused.
+    for v in [
+        Value::from(1),
+        Value::from(3),
+        Value::Bool(true),
+        Value::from(2.0),
+    ] {
+        let mut b = id["pq_sig_bind"].clone();
+        b["v"] = v;
+        assert!(!verify_pq_sig_binding(&signer.did, &id["pq_sig_pub"], &b));
+    }
+    let mut no_v = id["pq_sig_bind"].clone();
+    no_v.as_object_mut().unwrap().remove("v");
+    assert!(!verify_pq_sig_binding(
+        &signer.did,
+        &id["pq_sig_pub"],
+        &no_v
+    ));
 }
 
 #[test]
@@ -213,9 +231,10 @@ fn descriptor_vectors() {
     assert!(verify_descriptor(desc, s(id, "did"), &pq_pub, now, Some(8)).is_err());
     assert!(verify_descriptor(desc, "did:key:z6MkOther", &pq_pub, now, None).is_err());
     for (field, value) in [
-        ("v", Value::from(2)),
+        ("v", Value::from(1)),
+        ("v", Value::from(3)),
         ("v", Value::Bool(true)),
-        ("v", Value::from(1.0)),
+        ("v", Value::from(2.0)),
         ("epoch", Value::from(8)),
         ("epoch", Value::from(-1)),
         ("caps", serde_json::json!({"pxe": 0})),

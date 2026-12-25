@@ -21,6 +21,10 @@ its epoch ends. The file also keeps the ML-DSA-87 binding of the gateway's
 did (``pq_sig_bind``), signed once, so discovery stays byte-identical across
 restarts and between the locked and unlocked phases.
 
+A file written before descriptor version 2 and binding version 2 (ML-DSA
+signed with a context string) is signed again once at load, over the same
+keys, and stored.
+
 See ``docs/RELAY_ENVELOPE.md``.
 """
 from __future__ import annotations
@@ -104,10 +108,13 @@ class InboundKeys:
     def open(cls, data_dir: os.PathLike | str, sealer, did: str, ed_priv, pq_priv) -> "InboundKeys":
         ks = cls(Path(data_dir) / KEYS_FILE, sealer, did, ed_priv, pq_priv)
         ks._load()
+        changed = ks._resign_old()
         if ks.bind is None:
             # ML-DSA signing is randomised: sign once, keep it, so discovery
             # does not change at a restart.
             ks.bind = re_.build_pq_sig_binding(did, ed_priv, pq_priv)
+            changed = True
+        if changed:
             ks._save()
         return ks
 
@@ -126,8 +133,10 @@ class InboundKeys:
             self.reset = True  # another identity (restored), or not ours
             return
         bind = doc.get("bind")
-        if isinstance(bind, dict) and set(bind) == {"ed25519", "mldsa87"}:
-            self.bind = {"ed25519": bind["ed25519"], "mldsa87": bind["mldsa87"]}
+        if re_.is_current_binding(bind):
+            self.bind = {k: bind[k] for k in ("v", "ed25519", "mldsa87")}
+        elif bind is not None:
+            _log.info("the stored pq_sig_bind is an older version; it is signed again")
         keys = doc.get("keys")
         if not isinstance(keys, list):
             return
@@ -140,6 +149,28 @@ class InboundKeys:
                     self._keys[epoch] = (bytearray(seed), desc)
             except (KeyError, TypeError, re_.EnvelopeError):
                 continue
+
+    def _resign_old(self) -> bool:
+        """Sign again, over the same key and window, every stored descriptor of
+        an older version. Keeping the keys lets envelopes already sealed to
+        them still open. True when anything was signed again."""
+        old = [e for e, (_s, d) in self._keys.items() if d.get("v") != re_.DESCRIPTOR_VERSION]
+        if not old:
+            return False
+        keys = dict(self._keys)
+        for e in old:
+            seed = keys[e][0]
+            pub, _seed = kem1024_keypair(bytes(seed))
+            nb, na = window(e)
+            try:
+                desc = re_.build_descriptor(self.did, e, nb, na, pub, self._ed, self._pq)
+            except re_.EnvelopeError:
+                gv.zeroize(keys.pop(e)[0])  # not a well-formed epoch: drop it
+                continue
+            keys[e] = (seed, {k: desc[k] for k in sorted(desc)})
+        self._keys = keys
+        _log.info("signed %d inbound key descriptors of an older version again", len(old))
+        return True
 
     def _save(self) -> None:
         doc = {

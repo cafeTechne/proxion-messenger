@@ -214,10 +214,13 @@ fn descriptor_verify_never_panics() {
             "{k}"
         );
         let mut b = binding.clone();
-        let bk = ["ed25519", "mldsa87"][rng.below(2)];
-        b[bk] = Value::String(
-            String::from_utf8_lossy(&rng.mutate(b[bk].as_str().unwrap().as_bytes())).into_owned(),
-        );
+        let bk = ["v", "ed25519", "mldsa87"][rng.below(3)];
+        b[bk] = match b[bk].as_str() {
+            Some(s) => {
+                Value::String(String::from_utf8_lossy(&rng.mutate(s.as_bytes())).into_owned())
+            }
+            None => rng.junk(),
+        };
         if b != binding {
             assert!(!verify_pq_sig_binding(&signer.did, &pq_pub_b64, &b));
         }

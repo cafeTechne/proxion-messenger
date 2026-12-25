@@ -1,13 +1,12 @@
-//! The gateway ML-DSA-87 identity key and context-string signatures.
+//! The gateway ML-DSA-87 identity key.
 //!
-//! ML-DSA-87 itself is a stable aws-lc-rs API (`ML_DSA_87`, since 1.18), but
-//! signing and verifying with a FIPS 204 context string
-//! (`sign_with_context`, `PqdsaVerifier::verify_with_context`) is still behind
-//! the aws-lc-rs `unstable` feature. Every use of that feature is in this
-//! module, so a later API change touches only this file.
+//! Signatures use the empty FIPS 204 context: the domain is the first bytes
+//! of every signed message instead (docs/RELAY_ENVELOPE.md). That keeps to
+//! the stable aws-lc-rs API and to what the AWS-LC FIPS module accepts, which
+//! refuses a non-empty context.
 
 use aws_lc_rs::signature::{
-    self, KeyPair, ParsedPublicKey, PqdsaKeyPair, PqdsaVerifier, ML_DSA_87, ML_DSA_87_SIGNING,
+    self, KeyPair, PqdsaKeyPair, UnparsedPublicKey, ML_DSA_87, ML_DSA_87_SIGNING,
 };
 use zeroize::Zeroizing;
 
@@ -44,27 +43,23 @@ impl MlDsa87Key {
         self.0.public_key().as_ref().to_vec()
     }
 
-    /// Hedged (randomised) signature of `msg` with context `ctx`.
-    pub fn sign(&self, msg: &[u8], ctx: &[u8]) -> Option<Vec<u8>> {
+    /// Hedged (randomised) signature of `msg`, empty context.
+    pub fn sign(&self, msg: &[u8]) -> Option<Vec<u8>> {
         let mut sig = vec![0u8; MLDSA87_SIG_BYTES];
-        let n = self.0.sign_with_context(msg, ctx, &mut sig).ok()?;
+        let n = self.0.sign(msg, &mut sig).ok()?;
         sig.truncate(n);
         Some(sig)
     }
 }
 
-/// Verify an ML-DSA-87 signature with context `ctx` against a raw 2592-byte key.
-pub fn verify(public_key: &[u8], msg: &[u8], ctx: &[u8], sig: &[u8]) -> bool {
+/// Verify an ML-DSA-87 signature (empty context) against a raw 2592-byte key.
+pub fn verify(public_key: &[u8], msg: &[u8], sig: &[u8]) -> bool {
     if public_key.len() != MLDSA87_PUB_BYTES || sig.len() != MLDSA87_SIG_BYTES {
         return false;
     }
-    let Ok(parsed) = ParsedPublicKey::new(&ML_DSA_87, public_key) else {
-        return false;
-    };
-    let Ok(verifier) = PqdsaVerifier::new(&parsed) else {
-        return false;
-    };
-    verifier.verify_with_context(msg, ctx, sig).is_ok()
+    UnparsedPublicKey::new(&ML_DSA_87, public_key)
+        .verify(msg, sig)
+        .is_ok()
 }
 
 /// Ed25519 verification against a raw 32-byte key (kept here so the

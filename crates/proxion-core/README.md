@@ -8,16 +8,18 @@ byte for byte:
 - `vault`: the `device2` and transfer KEKs, DEK subkeys, PXS1 sealed data and
   name-bound sealed files.
 - `envelope`: the PXE1 relay envelope (seal, open, the strict outer parse).
-- `descriptor`: signed inbound key descriptors and the ML-DSA-87 key binding.
+- `descriptor`: signed inbound key descriptors (version 2) and the ML-DSA-87
+  key binding (version 2).
 
 The formats are specified in [docs/RELAY_ENVELOPE.md](../../docs/RELAY_ENVELOPE.md)
 and [docs/AT_REST_DESKTOP.md](../../docs/AT_REST_DESKTOP.md). The Python modules in
 `proxion-messenger-core` are the reference; the vectors in
 `proxion-messenger-core/tests/vectors/` are shared by both.
 
-Cryptography comes from [aws-lc-rs](https://github.com/aws/aws-lc-rs) (AWS-LC).
-Secret buffers are wiped on drop. Every failure to open an envelope or sealed
-file is one opaque error.
+Cryptography comes from [aws-lc-rs](https://github.com/aws/aws-lc-rs) (AWS-LC),
+through its stable API only. ML-DSA-87 signs with the empty context; the
+domain is the prefix of each signed message. Secret buffers are wiped on drop.
+Every failure to open an envelope or sealed file is one opaque error.
 
 ## Tests
 
@@ -42,3 +44,4 @@ PROXION_RUST_COMPAT=../crates/proxion-core/target/release/examples/compat \
 A C compiler is enough on Linux and macOS; AWS-LC is built from the bundled
 source. On Windows x86-64 the crate uses AWS-LC's prebuilt NASM objects, so
 NASM is optional. CMake is used only as a fallback.
+

@@ -1,11 +1,11 @@
 //! Signed inbound key descriptors and the ML-DSA-87 key binding, as
 //! `relay_envelope.py` (docs/RELAY_ENVELOPE.md).
 //!
-//! A descriptor is signed over `"proxion-inbound-key-v1" || 0x00 ||
-//! canonical_json(body)` with Ed25519 (the did:key) and ML-DSA-87 (context
-//! `"proxion-inbound-key-v1"`). The binding signs `"proxion-pq-sig-bind-v1" ||
-//! 0x00 || did || 0x00 || pq_sig_pub` with both keys (ML-DSA context
-//! `"proxion-pq-sig-bind-v1"`).
+//! A descriptor (version 2) is signed over `"proxion-inbound-key-v2" || 0x00
+//! || canonical_json(body)` with Ed25519 (the did:key) and ML-DSA-87. The
+//! binding (version 2) signs `"proxion-pq-sig-bind-v2" || 0x00 || did || 0x00
+//! || pq_sig_pub` with both keys. ML-DSA uses the empty context: the domain is
+//! the message prefix.
 
 use serde_json::{Map, Value};
 
@@ -16,12 +16,13 @@ use crate::mldsa::{self, Ed25519Key, MlDsa87Key, MLDSA87_PUB_BYTES, MLDSA87_SIG_
 use crate::pq_kem::MLKEM1024_P384_PUB_BYTES;
 use crate::{b64, json};
 
-pub const DESCRIPTOR_DOMAIN: &str = "proxion-inbound-key-v1";
+pub const DESCRIPTOR_DOMAIN: &str = "proxion-inbound-key-v2";
 pub const DESCRIPTOR_ALG: &str = "MLKEM1024-P384";
-pub const DESCRIPTOR_VERSION: i64 = 1;
+pub const DESCRIPTOR_VERSION: i64 = 2;
 pub const MAX_DESCRIPTOR_VALIDITY: i64 = 32 * 86400;
 pub const DESCRIPTOR_SKEW: i64 = 300;
-pub const BIND_DOMAIN: &str = "proxion-pq-sig-bind-v1";
+pub const BIND_DOMAIN: &str = "proxion-pq-sig-bind-v2";
+pub const BIND_VERSION: i64 = 2;
 pub const ED25519_SIG_BYTES: usize = 64;
 const MAX_TIME: i64 = json::MAX_SAFE_INT;
 const MAX_EPOCH: i64 = u32::MAX as i64;
@@ -58,17 +59,18 @@ impl GatewaySigner {
         self.pq.public_key()
     }
 
-    /// `{"ed25519": sig, "mldsa87": sig}` over the did and the ML-DSA public key.
+    /// `{"v": 2, "ed25519": sig, "mldsa87": sig}` over the did and the ML-DSA public key.
     pub fn pq_sig_binding(&self) -> Option<Value> {
         let msg = bind_message(&self.did, &self.pq.public_key());
         let mut m = Map::new();
+        m.insert("v".into(), Value::from(BIND_VERSION));
         m.insert(
             "ed25519".into(),
             Value::String(b64::encode(&self.ed.sign(&msg))),
         );
         m.insert(
             "mldsa87".into(),
-            Value::String(b64::encode(&self.pq.sign(&msg, BIND_DOMAIN.as_bytes())?)),
+            Value::String(b64::encode(&self.pq.sign(&msg)?)),
         );
         Some(Value::Object(m))
     }
@@ -105,10 +107,7 @@ impl GatewaySigner {
             "sig".into(),
             Value::String(b64::encode(&self.ed.sign(&msg))),
         );
-        let pq_sig = self
-            .pq
-            .sign(&msg, DESCRIPTOR_DOMAIN.as_bytes())
-            .ok_or(EnvelopeError)?;
+        let pq_sig = self.pq.sign(&msg).ok_or(EnvelopeError)?;
         body.insert("pq_sig".into(), Value::String(b64::encode(&pq_sig)));
         Ok(Value::Object(body))
     }
@@ -123,7 +122,7 @@ pub fn bind_message(did: &str, pq_sig_pub: &[u8]) -> Vec<u8> {
     m
 }
 
-/// `"proxion-inbound-key-v1" || 0x00 || canonical_json(body)`.
+/// `"proxion-inbound-key-v2" || 0x00 || canonical_json(body)`.
 pub fn descriptor_message(body: &Value) -> Result<Vec<u8>, EnvelopeError> {
     let mut m = DESCRIPTOR_DOMAIN.as_bytes().to_vec();
     m.push(0);
@@ -135,7 +134,11 @@ pub fn descriptor_message(body: &Value) -> Result<Vec<u8>, EnvelopeError> {
 pub fn verify_pq_sig_binding(did: &str, pq_sig_pub_b64u: &Value, binding: &Value) -> bool {
     let check = || -> Result<bool, EnvelopeError> {
         let b = binding.as_object().ok_or(EnvelopeError)?;
-        if b.len() != 2 {
+        if b.len() != 3
+            || b.get("v")
+                .and_then(|v| int_in(v, BIND_VERSION, BIND_VERSION))
+                .is_none()
+        {
             return Ok(false);
         }
         let (Some(ed), Some(pq)) = (b.get("ed25519"), b.get("mldsa87")) else {
@@ -152,8 +155,7 @@ pub fn verify_pq_sig_binding(did: &str, pq_sig_pub_b64u: &Value, binding: &Value
         }
         let msg = bind_message(did, &pq_pub);
         let ed_pub = did_to_pub_key(did).ok_or(EnvelopeError)?;
-        Ok(mldsa::ed25519_verify(&ed_pub, &msg, &ed_sig)
-            && mldsa::verify(&pq_pub, &msg, BIND_DOMAIN.as_bytes(), &pq_sig))
+        Ok(mldsa::ed25519_verify(&ed_pub, &msg, &ed_sig) && mldsa::verify(&pq_pub, &msg, &pq_sig))
     };
     check().unwrap_or(false)
 }
@@ -221,12 +223,7 @@ pub fn verify_descriptor(
     if !mldsa::ed25519_verify(&ed_pub, &msg, &ed_sig) {
         return Err(EnvelopeError);
     }
-    if !mldsa::verify(
-        pinned_pq_sig_pub,
-        &msg,
-        DESCRIPTOR_DOMAIN.as_bytes(),
-        &pq_sig,
-    ) {
+    if !mldsa::verify(pinned_pq_sig_pub, &msg, &pq_sig) {
         return Err(EnvelopeError);
     }
     if !(nb - DESCRIPTOR_SKEW <= now && now < na + DESCRIPTOR_SKEW) {

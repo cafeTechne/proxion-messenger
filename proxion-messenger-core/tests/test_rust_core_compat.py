@@ -302,9 +302,17 @@ def test_identity_matches(rust):
     py_bind = re_.build_pq_sig_binding(DID, ED, PQ)
     assert rust("verify_binding", did=DID, pq_sig_pub=re_.b64u(PQ_PUB), pq_sig_bind=py_bind)["ok"] is True
     assert r["pq_sig_bind"]["ed25519"] == py_bind["ed25519"]
-    swapped = {"ed25519": py_bind["ed25519"], "mldsa87": r["pq_sig_bind"]["mldsa87"][:-2] + "AA"}
+    swapped = {**py_bind, "mldsa87": r["pq_sig_bind"]["mldsa87"][:-2] + "AA"}
     assert rust("verify_binding", did=DID, pq_sig_pub=re_.b64u(PQ_PUB), pq_sig_bind=swapped)["ok"] is False
     assert re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), swapped) is False
+    # Both refuse any binding version other than 2, and a binding without one.
+    for v in (1, 3, True, 2.0):
+        bad = {**py_bind, "v": v}
+        assert rust("verify_binding", did=DID, pq_sig_pub=re_.b64u(PQ_PUB), pq_sig_bind=bad)["ok"] is False
+        assert re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), bad) is False
+    no_v = {k: py_bind[k] for k in ("ed25519", "mldsa87")}
+    assert rust("verify_binding", did=DID, pq_sig_pub=re_.b64u(PQ_PUB), pq_sig_bind=no_v)["ok"] is False
+
 
 
 def test_descriptors_both_ways(rust):
@@ -320,7 +328,7 @@ def test_descriptors_both_ways(rust):
 
 
 @pytest.mark.parametrize("field,value", [
-    ("v", 2), ("v", True), ("v", 1.0), ("did", "did:key:z6MkOther"), ("alg", "X25519"), ("epoch", 8),
+    ("v", 1), ("v", 3), ("v", True), ("v", 2.0), ("did", "did:key:z6MkOther"), ("alg", "X25519"), ("epoch", 8),
     ("epoch", -1), ("not_before", NOW - 3599), ("not_after", NOW + 86401), ("pub", "AAAA"),
     ("caps", {"pxe": 0}), ("caps", {}), ("caps", {"pxe": 1, "x": 1}), ("caps", {"pxe": True}),
     ("caps", {"pxe": 1, "x": "y"}), ("caps", [1]), ("sig", "AAAA"), ("pq_sig", 1), ("extra", 1),

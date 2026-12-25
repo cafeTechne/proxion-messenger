@@ -13,9 +13,8 @@ path = "src/lib.rs"
 
 [dependencies]
 # AWS-LC: ML-KEM-1024, ML-DSA-87, ECDH P-384, AES-256-GCM, HKDF/HMAC/SHA-384, Ed25519.
-# `unstable` is needed only for ML-DSA sign/verify with a context string (FIPS 204 ctx).
 # `prebuilt-nasm` lets Windows x86-64 build without a NASM install.
-aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys", "alloc", "unstable", "prebuilt-nasm"] }
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm"] }
 # Direct use only for ML-KEM keygen from a seed and SHAKE256, which aws-lc-rs does not expose (src/ffi.rs).
 aws-lc-sys = { version = "=0.48.0" }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }

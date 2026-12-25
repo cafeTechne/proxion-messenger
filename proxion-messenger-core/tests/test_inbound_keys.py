@@ -136,6 +136,51 @@ def test_another_identity_or_a_bad_file_starts_over(tmp_path, sealer, clock):
         DataSealer(os.urandom(32)).read(tmp_path / ik.KEYS_FILE, ik.LABEL)
 
 
+def _v1_file(path, sealer, did, ed, pq):
+    """Rewrite *path* as a dev gateway wrote it before version 2: the binding
+    and the descriptors signed with ML-DSA contexts."""
+    doc = json.loads(sealer.read(path, ik.LABEL))
+    pq_pub = pq.public_key().public_bytes_raw()
+    bmsg = b"proxion-pq-sig-bind-v1\x00" + did.encode() + b"\x00" + pq_pub
+    doc["bind"] = {"ed25519": rel.b64u(ed.sign(bmsg)), "mldsa87": rel.b64u(pq.sign(bmsg, b"proxion-pq-sig-bind-v1"))}
+    for k in doc["keys"]:
+        body = {f: v for f, v in k["desc"].items() if f not in ("sig", "pq_sig")}
+        body["v"] = 1
+        msg = b"proxion-inbound-key-v1\x00" + rel.canonical_json(body)
+        k["desc"] = {**body, "sig": rel.b64u(ed.sign(msg)),
+                     "pq_sig": rel.b64u(pq.sign(msg, b"proxion-inbound-key-v1"))}
+    sealer.write(path, json.dumps(doc, sort_keys=True, separators=(",", ":")).encode(), ik.LABEL)
+
+
+def test_a_version_1_file_is_signed_again_once_over_the_same_keys(tmp_path, sealer, clock):
+    ks, did, pq = _open(tmp_path, sealer)
+    ks.ensure()
+    keys = ks.keys_by_epoch()
+    ks.close()
+    ed, _pq, _did = _identity()
+    _v1_file(tmp_path / ik.KEYS_FILE, sealer, did, ed, pq)
+    pq_pub = pq.public_key().public_bytes_raw()
+    old = json.loads(sealer.read(tmp_path / ik.KEYS_FILE, ik.LABEL))
+    assert not rel.verify_pq_sig_binding(did, rel.b64u(pq_pub), old["bind"])
+
+    again, _did, _pq = _open(tmp_path, sealer)
+    assert not again.reset
+    assert again.bind["v"] == rel.BIND_VERSION
+    assert rel.verify_pq_sig_binding(did, rel.b64u(pq_pub), again.bind)
+    assert again.keys_by_epoch() == keys  # the same seeds and public keys
+    for d in again.descriptors():
+        assert d["v"] == rel.DESCRIPTOR_VERSION and list(d) == sorted(d)
+        assert rel.verify_descriptor(d, did, pq_pub, d["not_before"])[1] == keys[d["epoch"]][1]
+    assert again.ensure() is False
+    # Stored: the next start reads the new signatures and signs nothing.
+    blob = (tmp_path / ik.KEYS_FILE).read_bytes()
+    first = (again.descriptors(), again.bind)
+    again.close()
+    third, _did, _pq = _open(tmp_path, sealer)
+    assert (third.descriptors(), third.bind) == first
+    assert (tmp_path / ik.KEYS_FILE).read_bytes() == blob
+
+
 # ── in the gateway ─────────────────────────────────────────────────────────
 
 
