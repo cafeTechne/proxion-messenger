@@ -27,6 +27,15 @@ Status columns:
 | Gateway sealed envelopes, relay, room rekey | `sealed.py`, `sealed_relay.py`, `room_rekey.py` | AES-256-GCM / ChaCha20-Poly1305, HKDF-SHA-384 (v2) / HKDF-SHA-256 (v1) | yes | yes (v2) |
 | Gateway key bundle at rest | `key_envelope.py` | scrypt (N=2^15, r=8), AES-256-GCM | yes | no (not in suite) |
 | Gateway tokens | `tokens.py` | HMAC-SHA-384 (HMAC-SHA-256 legacy verify) | yes | yes |
+| Gateway vault slots (data key wrap) | `gateway_vault.py` | AES-256-GCM, slot-bound AAD | yes | yes |
+| Gateway vault passphrase slot | `gateway_vault.py` | Argon2id, 64 MiB, 3 passes | yes | no (not in suite) |
+| Gateway vault device slot KEK | `gateway_vault.py` | HKDF-SHA-384 over App Lock KEK and keychain secret | yes | yes |
+| Gateway data-key subkeys | `gateway_vault.py` | HKDF-SHA-384 per label | yes | yes |
+| Gateway sealed files (keys, outbox, stash, log, credentials) | `gateway_vault.py`, `data_seal.py` | AES-256-GCM, per-label subkey | yes | yes |
+| Gateway partial downloads | `sealed_part.py` | AES-256-GCM 64 KiB chunks, HKDF-SHA-384 per-file key, HMAC-SHA-256 header check | yes | yes (header check: level) |
+| Gateway database at rest | `_store/_sqlcipher.py` | SQLCipher 4: AES-256-CBC, HMAC-SHA-512 per page, raw 256-bit key | yes | level (CBC, not GCM) |
+| Gateway spool public key binding | `gateway_vault.py` | HMAC-SHA-384 under a data-key subkey | yes | yes |
+| Locked-gateway delivery spool | `locked_spool.py` | MLKEM1024-P384 + HKDF-SHA-384 + AES-256-GCM | hybrid | yes |
 
 A 256-bit symmetric key keeps about 128 bits of strength against Grover's
 algorithm. SHA-256 inside HKDF and HMAC is not broken by known quantum attacks;

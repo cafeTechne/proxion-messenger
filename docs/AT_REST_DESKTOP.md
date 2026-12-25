@@ -1,0 +1,168 @@
+# Desktop data at rest
+
+How the gateway protects its data directory on disk. The gateway starts
+locked, has no key until the owner supplies a secret, and from then on writes
+only encrypted data. Receiving while locked is covered separately in
+[AT_REST_SPOOL.md](AT_REST_SPOOL.md).
+
+Code: `gateway_vault.py`, `data_seal.py`, `sealed_part.py`, `_store/_sqlcipher.py`,
+`_store/_sqlite.py`, `vault_unlock.py`, `vault_migrate.py`, `locked_spool.py`,
+`fsperm.py`, `run_gateway.py` (all under `proxion-messenger-core/src/proxion_messenger_core/`
+except the launcher).
+
+## Key hierarchy
+
+One random 256-bit data key (DEK) guards everything. It exists only in memory
+after unlock; on disk it is wrapped by one or more vault slots.
+
+| Key | Derivation | Used for |
+| --- | --- | --- |
+| DEK | 32 random bytes | Root. Never written unwrapped |
+| `sqlcipher` | HKDF-SHA-384(DEK, info `proxion-gateway-subkey-v1:sqlcipher`) | SQLCipher raw key for `proxion.db` |
+| `localstore-wrap-v1` | same, label `localstore-wrap-v1` | Wraps secret columns inside the database |
+| `file:<label>` | same, label `file:` + label | AES-256-GCM key for one kind of sealed file |
+| `file:part` | same | Root of per-file keys for partial downloads (`sealed_part`) |
+| `spool-pub-mac-v1` | same | HMAC-SHA-384 over the spool public key |
+
+Sealed file labels: `identity`, `store`, `restore-commit`, `outbox`, `stash`,
+`blocklist`, `revocation`, `readstate`, `pod-creds`, `log`, `spool-key`,
+`vault-migration`. A label is also the AES-GCM associated data, and each
+sealed payload starts with a binding name (normally the file name) that is
+checked on open, so a sealed file cannot be swapped for another of the same
+kind.
+
+## Vault file
+
+`gateway-vault.json` is the only plaintext file the locked gateway reads. It
+holds `vault_id` and up to 16 slots. Each slot wraps the DEK with AES-256-GCM
+under its own KEK, with a fresh nonce and associated data
+`["proxion-gateway-vault-v1", vault_id, kind, slot_id, params]`, so a slot
+cannot move between vaults, change kind, or have its parameters lowered.
+
+| Slot kind | KEK | Notes |
+| --- | --- | --- |
+| `device2` | HKDF-SHA-384(App Lock KEK and a device secret from the OS keychain, salt vault id) | Both factors are required. Desktop app default |
+| `passphrase` | Argon2id, 64 MiB, 3 passes, 1 lane, 16-byte salt | Parser refuses stored costs below these; tops at 2 GiB, 32 passes |
+| `transfer` | 32 bytes from a security key (hmac-secret or PRF) | Holds the credential id and an optional expiry. Removed after one successful import, so a copied bundle opens once |
+
+Every failure to open (missing file, bad JSON, wrong secret, tampering,
+expired slot) raises one error with one message. The last unlock slot cannot
+be removed. Writes are atomic (temp file, fsync, rename, directory fsync).
+
+## What is sealed
+
+| Data | Format |
+| --- | --- |
+| `proxion.db` and its WAL | SQLCipher, see below |
+| Secret columns in the database | `localstore-wrap-v1` envelope inside SQLCipher |
+| `identity.key`, `store.key` and their `.restore` side files, `restore.commit` | `PXS1 \|\| nonce \|\| AES-256-GCM`, key `file:<label>` |
+| Outbox items, stash entries, blocklist, revocations, read state, pod credentials | same |
+| Log (`logs/proxion.log.sealed`) | One sealed record per line with a session id and sequence number; a torn tail is truncated on open |
+| Partial downloads (`downloads/.name.id.part`) | `PXP1`: 64 KiB AES-256-GCM chunks, per-file key, chunk index and final flag in the AAD |
+| Locked-period deliveries (`spool/`, `spool.key`) | MLKEM1024-P384 and AES-256-GCM, see AT_REST_SPOOL.md |
+
+Chunked parts use a header check (HMAC under a sibling key) so a wrong DEK or
+an edited header fails before any chunk is trusted.
+
+## What is not sealed
+
+| Data | Why |
+| --- | --- |
+| `gateway-vault.json` | It has to be readable to unlock. It holds wrapped keys, slot parameters and the spool public key |
+| `tls/key.pem`, `tls/cert.pem` | The locked delivery listener needs them before unlock. The key is a throwaway self-signed key (0600), not an identity |
+| Finished downloads | The user asked for the file; it is written decrypted (a `.dec` file is renamed into place) so other programs can open it. Protect the folder with full-disk encryption |
+| `uploads/` | Staging for files the user chose to send |
+| Directory names, file counts, sizes, timestamps | Visible to anyone with the disk |
+
+## SQLCipher settings
+
+`connect_encrypted` opens `proxion.db` with `sqlcipher3`:
+
+| Setting | Value |
+| --- | --- |
+| Cipher | SQLCipher 4 defaults: AES-256-CBC per page, HMAC-SHA-512 per page |
+| Key | `PRAGMA key = "x'<64 hex>'"`: a raw 32-byte key, so the passphrase KDF is skipped (the DEK is already uniform) |
+| `cipher_memory_security` | ON |
+| `secure_delete` | ON |
+| `temp_store` | MEMORY, so temporary tables never touch the disk |
+| `cipher_log_level` | NONE |
+| Journal | WAL (encrypted with the main file) |
+
+The key is applied on every connection (pooled and per-thread). A key with no
+SQLCipher driver is an error, never a silent fall back to plaintext. A wrong
+key raises `WrongKeyError` with no detail. FTS5 is available in the bundled
+driver; `--self-test-sqlcipher` proves it on the frozen binary.
+
+## Locked startup
+
+With a vault in the data dir, or `PROXION_REQUIRE_VAULT=1`, the launcher runs
+two phases. Locked: it reads only the vault file, opens no database, writes no
+log file (records stay in a memory ring) and binds no port, except the
+delivery-only spool listener. Unlocked: it opens the data, replays the ring
+into the sealed log, drains the spool and starts the normal gateway.
+
+One command per line on stdin (or one line from `--unlock-fd N`, POSIX only).
+On a terminal the launcher prompts instead. No environment variable or file
+carries the secret.
+
+| Command | Effect |
+| --- | --- |
+| `unlock-kek <b64u 32 bytes>` | Open a `device2` slot |
+| `unlock-passphrase <b64u utf-8>` | Open a `passphrase` slot |
+| `init-kek <b64u 32 bytes>` | First run: create a vault with a `device2` slot |
+| `init-passphrase <b64u utf-8>` | First run: create a vault with a `passphrase` slot |
+| `shutdown` | Stop without unlocking |
+
+| Line printed | Meaning |
+| --- | --- |
+| `PROXION_GATEWAY_LOCKED` | Vault exists; send `unlock-*` |
+| `PROXION_GATEWAY_LOCKED init` | No vault yet; send `init-*` |
+| `PROXION_UNLOCK_FAILED` | Attempt failed, no reason given. The next attempt waits 1, 2, 4 ... up to 60 seconds |
+| `PROXION_MIGRATING` / `PROXION_MIGRATED` | An `init-*` is converting an unvaulted data dir |
+| `PROXION_FDE_OFF` | After a conversion, full-disk encryption looks off for the folder |
+| `PROXION_SPOOL_DRAINED <n>` | Deliveries received while locked were handled |
+| `PROXION_GATEWAY_READY` | Unlocked and listening |
+| `PROXION_GATEWAY_ERROR needs_migration` / `migration_incomplete` | Plaintext files next to a vault with no conversion journal (never adopted), or a conversion that failed and retries next start |
+
+Stdin EOF before unlock exits cleanly with status 0.
+
+## Migration
+
+A data dir left by an earlier gateway (plaintext `identity.key`, `store.key`,
+`proxion.db`, side files and logs) is converted by the same command that
+creates a vault. The vault file is the commit point:
+
+1. Stage in `.vault-migration/`: new vault and DEK, a checkpointed and
+   checked copy of the database exported with `sqlcipher_export` (row counts
+   and schema compared, secret columns re-wrapped), sealed key and side files,
+   and a sealed journal of every rename and wipe.
+2. Commit: rename the staged vault to `gateway-vault.json`.
+3. Roll forward (idempotent, run after every unlock): each staged file
+   replaces its original, which is first overwritten with random bytes.
+   Leftover logs, WAL and SHM files, partial downloads, temp files and legacy
+   `~/.proxion` copies are overwritten and unlinked.
+
+A crash before the commit leaves the plaintext layout live and discards the
+stage. A crash after it is finished on the next unlock; the data is not
+opened until the journal is gone. A vault beside plaintext key files without
+a journal is refused.
+
+## File permissions
+
+POSIX: the data dir is 0700 and every file under it 0600. The launcher sets
+the process umask to `0o077` before it creates anything, which covers files
+that SQLite and other libraries create themselves (the database, `-wal`,
+`-shm`, logs, downloads). It then tightens an existing tree (never following
+symlinks) at start, after the database opens, and when the gateway reports
+ready. Windows: no change; the data dir inherits the ACL of the user profile.
+
+## Limits
+
+| Limit | Detail |
+| --- | --- |
+| Overwriting is not erasure | SSD wear levelling, copy-on-write file systems (Btrfs, APFS, ZFS), snapshots and backups can keep earlier plaintext. Migration overwrites best effort and says so; full-disk encryption is the real answer |
+| Memory zeroing is best effort | Keys are held in `bytearray` and wiped, but the interpreter, the `cryptography` backend, decoded input strings and swap can keep copies |
+| While unlocked | The DEK, identity key and decrypted data are in memory and readable by anyone who can read the process (same user, root, debugger, memory dump). Finished downloads and TLS keys are plaintext on disk |
+| Metadata | File names, counts, sizes, timestamps and the existence of a spool are visible. See AT_REST_SPOOL.md |
+| Secret loss | Losing every unlock slot's secret loses the data. Keychain loss with a `device2`-only vault is data loss; add a `passphrase` slot to keep a way back |
+| Single writer | The gateway is the only writer of the vault file |

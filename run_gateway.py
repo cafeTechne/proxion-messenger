@@ -200,6 +200,13 @@ async def main(argv=()):
     data_dir = _data_dir()
     unlock_fd = _parse_unlock_fd(argv)
 
+    # Owner-only files and dirs from the first byte: the umask covers files
+    # that SQLite and other libraries create themselves, and anything an older
+    # version left looser is tightened. No effect on Windows (profile ACLs).
+    from proxion_messenger_core import fsperm
+    fsperm.harden_process()
+    fsperm.tighten_tree(data_dir)
+
     from proxion_messenger_core.vault_unlock import vault_mode
     from proxion_messenger_core import vault_migrate
     dek = None
@@ -316,10 +323,14 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
         config=config,
         read_state=ReadState(),
     )
+    # The database and its -wal/-shm files exist now: make sure they are 0600.
+    from proxion_messenger_core import fsperm
+    fsperm.tighten_tree(data_dir)
 
     # PROXION_GATEWAY_READY tells the desktop app (and scripts) the gateway is
     # listening, so it is printed only once every port is bound.
     def _announce_ready():
+        fsperm.tighten_tree(data_dir)
         print("PROXION_GATEWAY_READY", flush=True)
         try:
             _addr = gw._proxion_address()

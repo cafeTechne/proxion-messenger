@@ -91,6 +91,8 @@ TURN relay sees only ciphertext. See `docs/CALLS.md` for the full description.
 
 ## Seized devices and at-rest encryption
 
+Data at rest on the desktop (vault, SQLCipher, sealed files, locked startup, limits): [AT_REST_DESKTOP.md](AT_REST_DESKTOP.md).
+
 An attacker who seizes a powered-off device or copies the browser profile directory
 can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
 
