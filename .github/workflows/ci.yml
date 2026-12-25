@@ -214,6 +214,27 @@ jobs:
           PROXION_REQUIRE_SQLCIPHER: "1"
         run: pytest tests/ -q --tb=short -m "not integration"
 
+  test-encrypted-store:
+    # The same suite with every store opened through SQLCipher (see conftest.py).
+    name: Python tests (encrypted store)
+    runs-on: ubuntu-latest
+    needs: check-solid-sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        working-directory: proxion-messenger-core
+        run: pip install --only-binary sqlcipher3-wheels -e ".[gateway,test,mcp]"
+      - name: Run unit tests against encrypted stores
+        working-directory: proxion-messenger-core
+        env:
+          PROXION_REQUIRE_SQLCIPHER: "1"
+          PROXION_TEST_DB_KEY: "1"
+        run: pytest tests/ -q --tb=short -m "not integration"
+
   build-sidecar:
     name: Build sidecar (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

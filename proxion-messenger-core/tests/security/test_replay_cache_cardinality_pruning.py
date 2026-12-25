@@ -30,8 +30,8 @@ def test_oldest_entries_removed_first(store):
     removed = store.prune_replay_table_by_cardinality("relay_seen_nonces", "seen_at", max_rows=5)
     assert removed == 5
     # After pruning, exactly 5 remain
-    import sqlite3
-    with sqlite3.connect(store.db_path) as conn:
+    from proxion_messenger_core._store import _sqlite
+    with _sqlite.connect(store.db_path) as conn:
         total = conn.execute("SELECT COUNT(*) FROM relay_seen_nonces").fetchone()[0]
     assert total == 5
 

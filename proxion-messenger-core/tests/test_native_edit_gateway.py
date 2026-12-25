@@ -1,8 +1,8 @@
 """Caption negotiation, opaque custody, and exact primary receive commits."""
 import asyncio
 import json
-import sqlite3
 import pytest
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 from test_native_media_custody import gateway, payload, socket
 from test_native_edits import edit, file_parent
@@ -32,7 +32,7 @@ async def test_admission_precedes_ack_and_cannot_spoof_file_author(tmp_path):
     sender = capable(gw, owner); parent = file_parent(gw._store, sender=owner, recipient=peer)
     observed = []
     async def observe(wire):
-        with sqlite3.connect(str(gw._store.db_path)) as conn:
+        with _sqlite.connect(str(gw._store.db_path)) as conn:
             observed.append((json.loads(wire), conn.execute("SELECT COUNT(*) FROM native_media WHERE transport='edit'").fetchone()[0]))
     sender.send.side_effect = observe
     foreign = capable(gw, 'did:key:foreign')

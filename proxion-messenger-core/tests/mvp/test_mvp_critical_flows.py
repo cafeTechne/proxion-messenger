@@ -3,10 +3,9 @@
 No live WebSocket server required — exercises LocalStore and crypto primitives
 directly to verify the state invariants backing each critical user journey.
 """
-import sqlite3
-
 import pytest
 
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -17,7 +16,7 @@ def store(tmp_path):
 
 
 def _insert_message_with_seq(store, thread_id, message_id, content="hello", seq=None):
-    conn = sqlite3.connect(store.db_path)
+    conn = _sqlite.connect(store.db_path)
     conn.execute(
         """INSERT INTO messages
            (message_id, thread_id, thread_type, from_webid, content, timestamp, seq)

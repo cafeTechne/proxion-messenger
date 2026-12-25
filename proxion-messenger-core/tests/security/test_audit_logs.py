@@ -11,8 +11,8 @@ def store(tmp_path):
 
 class TestAuditLogSchema:
     def test_schema_version_is_29(self, store):
-        import sqlite3
-        conn = sqlite3.connect(store.db_path)
+        from proxion_messenger_core._store import _sqlite
+        conn = _sqlite.connect(store.db_path)
         row = conn.execute("SELECT version FROM schema_version").fetchone()
         conn.close()
         assert row[0] >= 35

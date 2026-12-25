@@ -1,7 +1,6 @@
 """Retention purge, small state leaks, and input hygiene on the gateway."""
 import asyncio
 import json
-import sqlite3
 import time
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, patch
@@ -10,6 +9,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from gwharness import free_port, start_gateway
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.didkey import pub_key_to_did
 from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
 from proxion_messenger_core.persist import AgentState
@@ -64,7 +64,7 @@ def test_failed_migration_blocks_writes(tmp_path, monkeypatch):
     from proxion_messenger_core.local_store import LocalStore
     path = str(tmp_path / "m.db")
     LocalStore(path)
-    db = sqlite3.connect(path)
+    db = _sqlite.connect(path)
     # Migration 61 copies dm_threads.owner_webid; a table without it fails.
     db.execute("UPDATE schema_version SET version = 60")
     db.execute("DROP TABLE dm_threads")

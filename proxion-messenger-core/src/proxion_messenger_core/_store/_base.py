@@ -12,6 +12,8 @@ import sqlite3
 import threading
 from contextlib import contextmanager
 
+from . import _sqlite
+
 logger = logging.getLogger(__name__)
 
 # Every (table, column) whose value goes through _wrap_secret. Keep in sync
@@ -26,11 +28,12 @@ _POOL_LOCK = threading.Lock()
 
 class _ConnSlot(object):
     """One thread's connection plus its ``with`` nesting depth."""
-    __slots__ = ("raw", "depth", "__weakref__")
+    __slots__ = ("raw", "depth", "row_factory", "__weakref__")
 
     def __init__(self, raw: sqlite3.Connection):
         self.raw = raw
         self.depth = 0
+        self.row_factory = _sqlite.row_class(raw)
 
 
 class _PooledConn(object):
@@ -104,9 +107,12 @@ class _PooledConn(object):
 
 
 class _StoreBase(object):
-    def __init__(self, db_path: str, db_wrap_key: "bytes | None" = None):
+    def __init__(self, db_path: str, db_wrap_key: "bytes | None" = None,
+                 db_key: "bytes | None" = None):
         self.db_path = str(db_path)
         self._db_wrap_key = db_wrap_key
+        # SQLCipher key for the whole file; None keeps plain SQLite.
+        self._db_key = bytes(db_key) if db_key is not None else None
         self._init_db()
 
     def _wrap_secret(self, raw_b64: "str | None") -> "str | None":
@@ -177,7 +183,7 @@ class _StoreBase(object):
                     rows = conn.execute(
                         f"SELECT rowid, {column} FROM {table} WHERE {column} IS NOT NULL AND {column} != ''"
                     ).fetchall()
-                except sqlite3.OperationalError:
+                except _sqlite.OperationalError:
                     continue  # table absent in this schema
                 for row in rows:
                     stored = row[1]
@@ -216,15 +222,14 @@ class _StoreBase(object):
             tls = self.__dict__.setdefault("_tls", threading.local())
         slot = getattr(tls, "slot", None)
         if slot is None or slot.raw is None:
-            raw = sqlite3.connect(self.db_path, check_same_thread=False)
-            raw.execute("PRAGMA journal_mode=WAL")
+            raw = _sqlite.connect(self.db_path, self._db_key, wal=True, check_same_thread=False)
             slot = _ConnSlot(raw)
             tls.slot = slot
             with _POOL_LOCK:
                 self.__dict__.setdefault("_all_slots", []).append(slot)
         raw = slot.raw
         if slot.depth == 0:
-            raw.row_factory = sqlite3.Row
+            raw.row_factory = slot.row_factory
         return _PooledConn(slot)
 
     @contextmanager

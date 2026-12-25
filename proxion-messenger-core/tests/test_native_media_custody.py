@@ -3,7 +3,7 @@ import base64
 import asyncio
 import copy
 import json
-import sqlite3
+from proxion_messenger_core._store import _sqlite
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import AsyncMock
 
@@ -119,7 +119,7 @@ def test_schema_67_upgrade_preserves_fanout(tmp_path):
     old = LocalStore(path)
     assert old.enqueue_device_fanout('existing', 'a', 'b', 'd', {'content': 'cipher'})
     old.close()
-    with sqlite3.connect(path) as conn:
+    with _sqlite.connect(path) as conn:
         conn.execute('DROP TABLE native_media')
         conn.execute('UPDATE schema_version SET version=67')
     upgraded = LocalStore(path)
@@ -270,7 +270,7 @@ def test_schema_68_migration_does_not_invent_header_consumption_for_forwarded_fi
     assert old.commit_native_media('bob', forwarded['queue_id'], 'alice', 'forwarded', forwarded['envelope_digest'], forwarded=True)
     assert old.commit_native_media('bob', committed['queue_id'], 'alice', 'committed', committed['envelope_digest'])
     old.close()
-    with sqlite3.connect(path) as conn:
+    with _sqlite.connect(path) as conn:
         conn.execute('ALTER TABLE native_media DROP COLUMN header_digest')
         conn.execute('ALTER TABLE native_media DROP COLUMN header_committed')
         conn.execute('UPDATE schema_version SET version=68')

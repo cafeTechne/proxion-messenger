@@ -55,7 +55,7 @@ jobs:
       - name: Build gateway sidecar
         if: matrix.os != 'macos-15-intel'
         # Bounded PyInstaller for build consistency across the matrix (E4).
-        run: pip install "pyinstaller==6.19.0" && pip install -e "./proxion-messenger-core[gateway]" && python build_sidecar.py
+        run: pip install "pyinstaller==6.19.0" && pip install --only-binary sqlcipher3-wheels -e "./proxion-messenger-core[gateway]" && python scripts/check_sqlcipher_wheel.py && python build_sidecar.py
 
       # Intel leg targets old Macs (2012-era hardware maxes out at Catalina
       # 10.15); the script explains what that takes. CI runs the same script.
@@ -90,6 +90,23 @@ jobs:
       - name: Check the sidecar starts (Catalina-compatible)
         if: matrix.os == 'macos-15-intel'
         run: python3 scripts/check_sidecar.py
+
+      # The frozen binary must open an encrypted store, not just start.
+      - name: Frozen SQLCipher self-test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          out=$(./tauri-app/src-tauri/sidecar/proxion-gateway-* --self-test-sqlcipher)
+          echo "$out"
+          echo "$out" | grep -qx SQLCIPHER_SELFTEST_OK
+
+      - name: Frozen SQLCipher self-test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem tauri-app\src-tauri\sidecar\proxion-gateway-*.exe).FullName
+          $out = & $exe --self-test-sqlcipher
+          $out
+          if (-not ($out -contains 'SQLCIPHER_SELFTEST_OK')) { exit 1 }
 
       # The release body (and the updater manifest's notes) come from this
       # version's CHANGELOG.md section.

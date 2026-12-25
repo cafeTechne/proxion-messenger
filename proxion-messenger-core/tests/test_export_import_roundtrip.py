@@ -5,7 +5,7 @@ audio; the UI's download truncated messages over 4 KiB; and import stamped every
 row with the gateway's DID instead of the account it belonged to.
 """
 import json
-import sqlite3
+from proxion_messenger_core._store import _sqlite
 from unittest.mock import AsyncMock
 
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
@@ -72,8 +72,8 @@ def _seed(store: LocalStore, gw_key) -> dict:
 
 
 def _assert_restored(dst: LocalStore, ids: dict) -> None:
-    c = sqlite3.connect(dst.db_path)
-    c.row_factory = sqlite3.Row
+    c = _sqlite.connect(dst.db_path)
+    c.row_factory = _sqlite.row_class(c)
     one = lambda q, *a: c.execute(q, a).fetchone()  # noqa: E731
 
     assert one("SELECT owner_webid FROM dm_threads WHERE thread_id='dm-bob'")[0] == ACCOUNT

@@ -7,7 +7,7 @@
 - Hot lookups scanned whole tables or sorted in a temp b-tree.
 """
 import json
-import sqlite3
+from proxion_messenger_core._store import _sqlite
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
@@ -170,12 +170,12 @@ def test_hot_queries_use_an_index_without_temp_sort(tmp_path):
 def test_superseded_message_index_is_dropped_on_open(tmp_path):
     path = str(tmp_path / "old.db")
     LocalStore(path).close()
-    raw = sqlite3.connect(path)
+    raw = _sqlite.connect(path)
     raw.execute("CREATE INDEX IF NOT EXISTS idx_msg_thread_ts ON messages(thread_id, timestamp)")
     raw.commit()
     raw.close()
     LocalStore(path).close()
-    raw = sqlite3.connect(path)
+    raw = _sqlite.connect(path)
     names = {r[0] for r in raw.execute("SELECT name FROM sqlite_master WHERE type='index'")}
     raw.close()
     assert "idx_msg_thread_ts_recv" in names

@@ -12,6 +12,8 @@ import sqlite3
 import time
 from typing import Optional
 
+from . import _sqlite
+
 logger = logging.getLogger(__name__)
 
 # Device recovery codes are single-use 128-bit secrets. Cap their lifetime so a
@@ -265,7 +267,7 @@ class DeviceStoreMixin(object):
             rows = conn.execute(
                 "SELECT id, did_wrapped, via, added_at FROM owner_devices ORDER BY added_at ASC, id ASC"
             ).fetchall()
-        except sqlite3.OperationalError:
+        except _sqlite.OperationalError:
             return []
         out = []
         for row in rows:

@@ -9,7 +9,7 @@ just the first account's row.
 import json
 import re
 import socket
-import sqlite3
+from proxion_messenger_core._store import _sqlite
 from unittest.mock import AsyncMock
 
 import httpx
@@ -133,7 +133,7 @@ async def test_local_dm_cannot_write_into_a_room(tmp_path):
     gw = _gateway(tmp_path)
     s = await _three_accounts(gw)
     (a, ad), (b, bd) = s["a"], s["b"]
-    with sqlite3.connect(gw._store.db_path) as conn:
+    with _sqlite.connect(gw._store.db_path) as conn:
         conn.execute("INSERT OR IGNORE INTO room_members (room_id, webid) VALUES (?, ?)",
                      ("room-x", bd))
     a.send.reset_mock()
@@ -147,7 +147,7 @@ def test_migration_keeps_existing_dm_threads(tmp_path):
     """A pre-61 database (dm_threads keyed by thread_id) keeps every row and id."""
     db = str(tmp_path / "old.db")
     LocalStore(db)
-    with sqlite3.connect(db) as conn:
+    with _sqlite.connect(db) as conn:
         conn.execute("DROP TABLE dm_threads")
         conn.execute("""CREATE TABLE dm_threads (
             thread_id TEXT PRIMARY KEY, peer_webid TEXT NOT NULL, display_name TEXT,
@@ -161,7 +161,7 @@ def test_migration_keeps_existing_dm_threads(tmp_path):
         conn.execute("UPDATE schema_version SET version = 60")
 
     s = LocalStore(db)
-    with sqlite3.connect(db) as conn:
+    with _sqlite.connect(db) as conn:
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == LocalStore._SCHEMA_VERSION
     assert [(t["thread_id"], t["peer_webid"], t["display_name"])
             for t in s.get_dm_threads(owner_webid="did:key:zA")] == [

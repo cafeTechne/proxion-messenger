@@ -77,6 +77,8 @@ class GatewayConfig:
     http_port: Optional[int] = None   # if set, serve web UI on this port
     web_dir: Optional[str] = None     # path to the web/ directory
     db_path: Optional[str] = None     # if set, persist rooms/messages/names here
+    # SQLCipher key (32 bytes) for the store at db_path; None keeps plain SQLite.
+    db_key: Optional[bytes] = field(default=None, repr=False)
     ssl_certfile: Optional[str] = field(default_factory=lambda: os.environ.get("PROXION_SSL_CERT"))
     ssl_keyfile:  Optional[str] = field(default_factory=lambda: os.environ.get("PROXION_SSL_KEY"))
     public_url:   Optional[str] = field(default_factory=lambda: os.environ.get("PROXION_PUBLIC_URL"))
@@ -348,6 +350,7 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                     if getattr(self, "agent", None) and getattr(self.agent, "identity_key", None)
                     else None
                 ),
+                db_key=config.db_key,
             )
             self._hydrate_from_store()
             self._peer_gateway_urls.update(self._store.get_all_peer_gateways())

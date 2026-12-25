@@ -10,7 +10,7 @@ and review the diff with the migration.
 """
 import json
 import os
-import sqlite3
+from proxion_messenger_core._store import _sqlite
 from pathlib import Path
 
 from proxion_messenger_core.local_store import LocalStore
@@ -19,7 +19,7 @@ SNAPSHOT = Path(__file__).with_name("schema_snapshot.json")
 
 
 def _schema(db_path: str) -> dict:
-    conn = sqlite3.connect(db_path)
+    conn = _sqlite.connect(db_path)
     try:
         tables = {}
         for (name,) in conn.execute(

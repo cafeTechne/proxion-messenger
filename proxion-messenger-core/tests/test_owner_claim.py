@@ -11,7 +11,6 @@ import asyncio
 import base64
 import json
 import logging
-import sqlite3
 import time
 
 import pytest
@@ -19,6 +18,7 @@ import websockets
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 from gwharness import start_gateway
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.device_cert import issue_device_cert, verify_device_cert
 from proxion_messenger_core.didkey import pub_key_to_did
 from proxion_messenger_core.gateway import GatewayConfig, ProxionGateway
@@ -420,10 +420,10 @@ def test_owner_rows_are_wrapped_at_rest_and_hand_written_rows_ignored(tmp_path):
     did = "did:key:z6MkWrappedOwner"
     assert store.add_owner_device(did, "claim") is True
     assert store.add_owner_device(did, "claim") is False
-    raw = sqlite3.connect(str(db)).execute("SELECT did_wrapped FROM owner_devices").fetchall()
+    raw = _sqlite.connect(str(db)).execute("SELECT did_wrapped FROM owner_devices").fetchall()
     assert raw and all(did not in r[0] for r in raw)
     # A row written straight into the file, without the store key, is not an owner.
-    conn = sqlite3.connect(str(db))
+    conn = _sqlite.connect(str(db))
     conn.execute("INSERT INTO owner_devices (did_wrapped, via, added_at) VALUES (?, 'x', 0)",
                  ("did:key:z6MkIntruder",))
     conn.commit()

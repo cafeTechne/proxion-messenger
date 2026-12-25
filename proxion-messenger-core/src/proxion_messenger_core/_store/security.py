@@ -12,6 +12,8 @@ import sqlite3
 import time
 from typing import Optional
 
+from . import _sqlite
+
 logger = logging.getLogger(__name__)
 
 # Per-message edit-history cap. Mirrors _MAX_EDITS_PER_MESSAGE in _gateway_rooms.py:
@@ -545,7 +547,7 @@ class SecurityStoreMixin(object):
                         else:
                             cur = conn.execute(f"DELETE FROM {table} WHERE {col} IN ({ph})", chunk)
                         counts[table] = counts.get(table, 0) + cur.rowcount
-                    except sqlite3.OperationalError:
+                    except _sqlite.OperationalError:
                         pass
             counts["dm_threads"] = conn.execute(
                 "DELETE FROM dm_threads WHERE owner_webid = ?", (webid,)).rowcount
@@ -553,7 +555,7 @@ class SecurityStoreMixin(object):
                 try:
                     counts[table] = counts.get(table, 0) + conn.execute(
                         f"DELETE FROM {table} WHERE {col} = ?", (webid,)).rowcount
-                except sqlite3.OperationalError:
+                except _sqlite.OperationalError:
                     pass  # table not present in this schema version
         return counts
 

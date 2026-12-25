@@ -4,25 +4,24 @@ Opening a connection and setting WAL on every store call capped a room at
 roughly 27 messages a second. These tests pin the connection count and the
 transaction semantics the per-call connections used to give for free.
 """
-import sqlite3
 import threading
 
 import pytest
 
-from proxion_messenger_core._store import _base
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 
 
 @pytest.fixture
 def connect_counter(monkeypatch):
     calls = []
-    real = sqlite3.connect
+    real = _sqlite.connect
 
     def counting(*a, **k):
         calls.append(threading.get_ident())
         return real(*a, **k)
 
-    monkeypatch.setattr(_base.sqlite3, "connect", counting)
+    monkeypatch.setattr(_sqlite, "connect", counting)
     return calls
 
 
@@ -93,7 +92,7 @@ def test_transaction_groups_calls_and_rolls_back_together(tmp_path):
         _save(store, 2)
         # A nested block must not commit early: another connection cannot
         # see the row until the outer block exits.
-        other = sqlite3.connect(store.db_path)
+        other = _sqlite.connect(store.db_path)
         assert other.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 0
     assert other.execute("SELECT COUNT(*) FROM messages").fetchone()[0] == 1
     other.close()
@@ -105,7 +104,7 @@ def test_uncommitted_stray_write_does_not_hold_the_write_lock(tmp_path):
     # (and rolled back) as soon as it was dropped. Keep that.
     store._conn().execute(
         "INSERT INTO display_names (webid, display_name, updated_at) VALUES ('w', 'n', 0)")
-    other = sqlite3.connect(store.db_path, timeout=0.2)
+    other = _sqlite.connect(store.db_path, timeout=0.2)
     other.execute("INSERT INTO display_names (webid, display_name, updated_at) VALUES ('x', 'y', 0)")
     other.commit()
     other.close()

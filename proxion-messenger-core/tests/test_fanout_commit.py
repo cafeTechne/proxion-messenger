@@ -113,13 +113,13 @@ async def test_registration_preserves_commit_negotiation_and_legacy_downgrade(tm
 
 
 def test_schema_66_upgrade_keeps_pending_ciphertext(tmp_path):
-    import sqlite3
+    from proxion_messenger_core._store import _sqlite
     path = str(tmp_path / 'upgrade.db')
     old = LocalStore(path)
     assert old.enqueue_device_fanout('m', 'alice', 'bob', 'device', {'content': 'original'})
     before = old.pending_device_fanout('bob', 'device')[0]
     old.close()
-    with sqlite3.connect(path) as conn:
+    with _sqlite.connect(path) as conn:
         conn.execute('DROP TABLE committed_device_fanout')
         conn.execute('UPDATE schema_version SET version=66')
     upgraded = LocalStore(path)

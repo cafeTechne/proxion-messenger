@@ -9,11 +9,10 @@ key, which the browser would then cache and encrypt DMs to.
 from __future__ import annotations
 
 import json
-import sqlite3
-
 import pytest
 from unittest.mock import AsyncMock
 
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.gateway import ProxionGateway, GatewayConfig
 from proxion_messenger_core.persist import AgentState
 from proxion_messenger_core.didkey import pub_key_to_did
@@ -123,7 +122,7 @@ def test_legacy_seal_rows_are_moved_out_of_the_browser_key_table(tmp_path):
     gw._store.save_peer_gateway(peer, "https://peer.example")
     own_seal = gw._own_x25519_pub_b64
     own_did = pub_key_to_did(gw.agent.identity_pub_bytes)
-    with sqlite3.connect(str(db)) as conn:
+    with _sqlite.connect(str(db)) as conn:
         conn.execute("INSERT OR REPLACE INTO x25519_pubs (did, pub_b64u, updated_at) VALUES (?,?,0)",
                      (peer, SEAL))
         conn.execute("INSERT OR REPLACE INTO x25519_pubs (did, pub_b64u, updated_at) VALUES (?,?,0)",

@@ -4,10 +4,9 @@ The FTS table is external-content over ``messages``: it must track edits and
 deletes exactly, the user's text must never be parsed as FTS5 syntax, and an
 empty thread scope must match nothing rather than every thread.
 """
-import sqlite3
-
 import pytest
 
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -27,7 +26,7 @@ def _ids(rows):
 
 def _fts_token_hits(store, token):
     """Rowids the raw index holds for ``token`` (bypasses the messages join)."""
-    with sqlite3.connect(store.db_path) as conn:
+    with _sqlite.connect(store.db_path) as conn:
         return [r[0] for r in conn.execute(
             "SELECT rowid FROM messages_fts WHERE messages_fts MATCH ?", (f'"{token}"',))]
 
@@ -91,13 +90,13 @@ def test_migration_rebuilds_a_corrupted_index(tmp_path):
     s = LocalStore(db)
     _save(s, "m1", "launch codes alpha")
     # Reproduce the pre-62 state: no update trigger, then an edit.
-    with sqlite3.connect(db) as conn:
+    with _sqlite.connect(db) as conn:
         conn.execute("DROP TRIGGER IF EXISTS messages_au")
         conn.execute("UPDATE messages SET content = 'nothing to see' WHERE message_id = 'm1'")
         conn.execute("UPDATE schema_version SET version = 61")
     assert _fts_token_hits(s, "alpha")  # stale entry present
     s2 = LocalStore(db)
-    with sqlite3.connect(db) as conn:
+    with _sqlite.connect(db) as conn:
         assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == LocalStore._SCHEMA_VERSION
     assert _fts_token_hits(s2, "alpha") == []
     assert _ids(s2.search_messages("nothing")) == ["m1"]
@@ -108,7 +107,7 @@ def test_migration_rebuilds_a_corrupted_index(tmp_path):
 
 def test_rebuild_messages_fts_clears_stale_entries(store):
     _save(store, "m1", "launch codes alpha")
-    with sqlite3.connect(store.db_path) as conn:
+    with _sqlite.connect(store.db_path) as conn:
         conn.execute("DROP TRIGGER IF EXISTS messages_au")
         conn.execute("UPDATE messages SET content = 'nothing' WHERE message_id = 'm1'")
     store.rebuild_messages_fts()

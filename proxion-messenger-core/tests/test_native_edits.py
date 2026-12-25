@@ -1,8 +1,7 @@
 """Caption custody cannot rewrite the file envelope or bypass original authorship."""
-import sqlite3
-
 import pytest
 
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 from test_native_media_custody import payload
 
@@ -10,7 +9,7 @@ from test_native_media_custody import payload
 def file_parent(db, *, sender='alice', recipient='bob', incoming=False):
     row = db.accept_native_media(sender, 'file', recipient, recipient if incoming else 'thread', 'A' * 43, payload(), incoming=incoming)
     assert row
-    with sqlite3.connect(str(db.db_path)) as conn:
+    with _sqlite.connect(str(db.db_path)) as conn:
         conn.execute('UPDATE native_media SET recipient_pub=? WHERE queue_id=?', ('A' * 43, row['queue_id']))
     assert db.commit_native_media(recipient, row['queue_id'], sender, 'file', row['envelope_digest'])
     if not incoming: db.save_dm_thread('thread', recipient, owner_webid=sender)
@@ -99,7 +98,7 @@ def test_policy_cleanup_covers_pending_caption_without_rewriting_completed_file_
 def test_schema_71_upgrade_preserves_existing_opaque_file_and_receipt(tmp_path):
     path = str(tmp_path / 'v71.db'); db = LocalStore(path)
     parent = file_parent(db); pending = db.accept_native_media('alice', 'pending', 'bob', 'thread', 'A' * 43, payload()); db.close()
-    with sqlite3.connect(path) as conn:
+    with _sqlite.connect(path) as conn:
         conn.execute('DROP INDEX native_edit_order')
         conn.execute('ALTER TABLE native_media DROP COLUMN native_parent_id')
         conn.execute('ALTER TABLE native_media DROP COLUMN native_sequence')
@@ -134,13 +133,13 @@ def test_schema_80_migration_purges_gateway_file_bytes(tmp_path):
     db.save_message('file-1', 'room-1', 'room', 'did:key:alice', 'Alice', '📎 pic.png', '2026-01-01T00:00:00Z')
     db.save_message_file('file-1', 'room-1', 'pic.png', 'image/png', b'\x89PNG\r\n\x1a\nhello')
     db.close()
-    with sqlite3.connect(path) as conn:
+    with _sqlite.connect(path) as conn:
         conn.execute('CREATE TABLE IF NOT EXISTS native_media_parts (queue_id INTEGER NOT NULL, seq INTEGER NOT NULL, data BLOB NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(queue_id,seq))')
         conn.execute('INSERT INTO native_media_parts VALUES (?,?,?,?)', (parent['queue_id'], 0, b'secret file bytes', 'a' * 64))
         conn.execute('UPDATE schema_version SET version=79')
     upgraded = LocalStore(path)
     try:
-        with sqlite3.connect(path) as conn:
+        with _sqlite.connect(path) as conn:
             assert conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='native_media_parts'").fetchone() is None
             assert conn.execute('SELECT COUNT(*) FROM message_files').fetchone()[0] == 0
             row = conn.execute("SELECT event_json, byte_count FROM native_media WHERE message_id='file'").fetchone()

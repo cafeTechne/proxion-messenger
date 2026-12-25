@@ -1,9 +1,8 @@
 """Acceptance is committed before ack; registration only removes sent rows."""
 from concurrent.futures import ThreadPoolExecutor
-import sqlite3
-
 import pytest
 
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -38,7 +37,7 @@ def test_schema_65_upgrade_preserves_existing_data(tmp_path):
     old = LocalStore(path)
     old.save_message("existing", "thread", "local_dm", "alice", "Alice", "old", "2026-01-01")
     old.close()
-    with sqlite3.connect(path) as conn:
+    with _sqlite.connect(path) as conn:
         conn.execute("DROP TABLE pending_device_fanout")
         conn.execute("DROP TABLE committed_device_fanout")
         conn.execute("UPDATE schema_version SET version=65")

@@ -1,8 +1,7 @@
 """A table-rebuild migration whose copy fails keeps the data and the version."""
-import sqlite3
-
 import pytest
 
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 
 
@@ -12,8 +11,8 @@ def store(tmp_path):
 
 
 def test_failed_rebuild_preserves_data_and_version(store):
-    conn = sqlite3.connect(store.db_path)
-    conn.row_factory = sqlite3.Row
+    conn = _sqlite.connect(store.db_path)
+    conn.row_factory = _sqlite.row_class(conn)
     conn.execute("CREATE TABLE t_src (x INTEGER)")
     conn.execute("INSERT INTO t_src (x) VALUES (1),(2),(3)")
     conn.execute("CREATE TABLE _ver (v INTEGER)")

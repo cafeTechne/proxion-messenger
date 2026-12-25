@@ -1,12 +1,11 @@
 """A full thread keeps accepting new messages; retention prunes the oldest."""
-import sqlite3
-
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core._store import messages as msgmod
 from proxion_messenger_core.local_store import LocalStore
 
 
 def _fill(store, thread_id, n, prefix="f"):
-    with sqlite3.connect(store.db_path) as c:
+    with _sqlite.connect(store.db_path) as c:
         c.executemany(
             "INSERT INTO messages (message_id, thread_id, thread_type, from_webid, content, timestamp) "
             "VALUES (?,?,?,?,?,?)",
@@ -16,7 +15,7 @@ def _fill(store, thread_id, n, prefix="f"):
 
 
 def _count(store, thread_id):
-    with sqlite3.connect(store.db_path) as c:
+    with _sqlite.connect(store.db_path) as c:
         return c.execute("SELECT COUNT(*) FROM messages WHERE thread_id = ?", (thread_id,)).fetchone()[0]
 
 
@@ -51,7 +50,7 @@ def test_retention_prunes_oldest_with_dependents(tmp_path, monkeypatch):
     assert st.get_message("m0") is None
     assert _count(st, "room-x") == 10
     assert st.get_message("other") is not None
-    with sqlite3.connect(st.db_path) as c:
+    with _sqlite.connect(st.db_path) as c:
         for table in ("pins", "reactions", "message_edits"):
             assert c.execute(f"SELECT COUNT(*) FROM {table} WHERE message_id = 'm0'").fetchone()[0] == 0
 
@@ -65,7 +64,7 @@ def test_retention_byte_ceiling(tmp_path, monkeypatch):
                         f"2026-01-01T00:00:0{i}+00:00")
     assert st.get_message("b4") is not None
     assert st.get_message("b0") is None
-    with sqlite3.connect(st.db_path) as c:
+    with _sqlite.connect(st.db_path) as c:
         total = c.execute("SELECT SUM(LENGTH(content)) FROM messages WHERE thread_id='t'").fetchone()[0]
     assert total <= 100
 

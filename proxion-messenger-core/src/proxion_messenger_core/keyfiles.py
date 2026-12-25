@@ -87,13 +87,15 @@ def load_or_create_raw_key(key_path: Path, key_cls, generate_fn):
     return key
 
 
-def load_or_create_agent_keys(data_dir: Path, db_path: Optional[Path] = None):
+def load_or_create_agent_keys(data_dir: Path, db_path: Optional[Path] = None,
+                              db_key: Optional[bytes] = None):
     """Return (identity_key, store_key) for ``data_dir``, creating them on first run.
 
-    Completes or discards an interrupted restore first.
+    Completes or discards an interrupted restore first. ``db_key`` is the
+    SQLCipher key of an encrypted store (None for plain SQLite).
     """
     data_dir = Path(data_dir)
-    finish_pending_restore(data_dir, db_path or (data_dir / "proxion.db"))
+    finish_pending_restore(data_dir, db_path or (data_dir / "proxion.db"), db_key=db_key)
     identity = load_or_create_raw_key(
         data_dir / IDENTITY_KEY_FILE, Ed25519PrivateKey, Ed25519PrivateKey.generate)
     store = load_or_create_raw_key(
@@ -132,7 +134,7 @@ def persist_restored_keys(data_dir: Path, agent, store=None) -> None:
     _fsync_dir(data_dir)
 
 
-def _db_committed_for(db_path: Path, wrap_key: bytes) -> bool:
+def _db_committed_for(db_path: Path, wrap_key: bytes, db_key: Optional[bytes] = None) -> bool:
     """True when the database's wrapped secrets belong to ``wrap_key``.
 
     Re-wrapping is one transaction, so any envelope that opens with the new
@@ -141,22 +143,21 @@ def _db_committed_for(db_path: Path, wrap_key: bytes) -> bool:
     no row opens.) A database with no wrapped rows has nothing that
     could become unreadable, so the new identity is safe to adopt.
     """
-    import sqlite3
-
+    from ._store import _sqlite
     from ._store._base import WRAPPED_SECRET_COLUMNS
     from .key_envelope import decrypt_key_bundle
 
     if not Path(db_path).exists():
         return True
     saw_envelope = False
-    conn = sqlite3.connect(str(db_path))
+    conn = _sqlite.connect(db_path, db_key)
     try:
         for table, column in WRAPPED_SECRET_COLUMNS:
             try:
                 rows = conn.execute(
                     f"SELECT {column} FROM {table} WHERE {column} LIKE '{{%'"
                 ).fetchall()
-            except sqlite3.Error:
+            except _sqlite.Error:
                 continue
             for (value,) in rows:
                 try:
@@ -175,7 +176,7 @@ def _db_committed_for(db_path: Path, wrap_key: bytes) -> bool:
         conn.close()
 
 
-def finish_pending_restore(data_dir: Path, db_path: Path) -> None:
+def finish_pending_restore(data_dir: Path, db_path: Path, db_key: Optional[bytes] = None) -> None:
     """Complete or roll back a restore that was interrupted before its renames."""
     from .persist import AgentState
 
@@ -186,7 +187,7 @@ def finish_pending_restore(data_dir: Path, db_path: Path) -> None:
         try:
             identity = Ed25519PrivateKey.from_private_bytes(pend_id.read_bytes())
             wrap_key = AgentState(identity_key=identity, store_key=X25519PrivateKey.generate()).db_wrap_key()
-            committed = pend_store.exists() and _db_committed_for(db_path, wrap_key)
+            committed = pend_store.exists() and _db_committed_for(db_path, wrap_key, db_key)
         except Exception:
             committed = False
         if committed:

@@ -200,6 +200,7 @@ def _restore_and_restart(gateways, tmp_path, kit: bytes, headers: dict, expected
     _assert_secrets_readable(data_b / "proxion.db", expected_agent.db_wrap_key(), seeded["secrets"])
 
 
+@pytest.mark.skipif(os.environ.get("PROXION_TEST_DB_KEY") == "1", reason="run_gateway.py in a subprocess opens a plain store until it is given the key")
 def test_passphrase_restore_survives_restart(gateways, tmp_path):
     a_agent = AgentState.generate()
     kit = a_agent.export_backup(passphrase=PASSPHRASE.encode())
@@ -208,6 +209,7 @@ def test_passphrase_restore_survives_restart(gateways, tmp_path):
     )
 
 
+@pytest.mark.skipif(os.environ.get("PROXION_TEST_DB_KEY") == "1", reason="run_gateway.py in a subprocess opens a plain store until it is given the key")
 def test_recipient_key_restore_survives_restart(gateways, tmp_path):
     a_agent = AgentState.generate()
     escrow = X25519PrivateKey.generate()

@@ -37,8 +37,8 @@ def run(coro):
 
 class TestThreadIntegrityChecks:
     def test_schema_has_thread_integrity_table(self, store):
-        import sqlite3
-        conn = sqlite3.connect(store.db_path)
+        from proxion_messenger_core._store import _sqlite
+        conn = _sqlite.connect(store.db_path)
         row = conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table' AND name='thread_integrity_state'"
         ).fetchone()

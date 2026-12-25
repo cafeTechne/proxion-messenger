@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-import sqlite3
+from proxion_messenger_core._store import _sqlite
 from unittest.mock import AsyncMock
 
 import pytest
@@ -44,7 +44,7 @@ def _seed(store: LocalStore, who: str, peer: str, tag: str) -> None:
 
 
 def _count(store: LocalStore, sql: str, *args) -> int:
-    c = sqlite3.connect(store.db_path)
+    c = _sqlite.connect(store.db_path)
     try:
         return c.execute(sql, args).fetchone()[0]
     finally:

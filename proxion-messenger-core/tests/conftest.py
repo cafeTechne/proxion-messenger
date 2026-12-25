@@ -42,6 +42,45 @@ from proxion_messenger_core.federation import Capability
 
 
 # ---------------------------------------------------------------------------
+# PROXION_TEST_DB_KEY=1: run the suite against SQLCipher-encrypted stores
+# ---------------------------------------------------------------------------
+# Every connection opened through the store's driver shim without a key gets a
+# key derived from this session secret and the database path, so a store, a
+# reopened store and a gateway restart on the same file all agree. Tests that
+# must see a plain file (or a specific key) pass their own key.
+TEST_DB_KEY_MODE = os.environ.get("PROXION_TEST_DB_KEY") == "1"
+
+
+def _install_test_db_key() -> None:
+    import hashlib
+    import hmac
+
+    from proxion_messenger_core._store import _sqlcipher, _sqlite
+
+    if not _sqlcipher.available():
+        raise RuntimeError("PROXION_TEST_DB_KEY=1 needs the sqlcipher3 driver installed")
+    if hasattr(_sqlite.connect, "original"):
+        return  # already installed
+    secret = os.urandom(32)
+    original = _sqlite.connect
+
+    def keyed_connect(path, key=None, **kwargs):
+        if key is None:
+            name = str(path)
+            if name != ":memory:" and not name.startswith("file:"):
+                name = os.path.realpath(name)
+            key = hmac.new(secret, name.encode(), hashlib.sha256).digest()
+        return original(path, key, **kwargs)
+
+    keyed_connect.original = original
+    _sqlite.connect = keyed_connect
+
+
+if TEST_DB_KEY_MODE:
+    _install_test_db_key()
+
+
+# ---------------------------------------------------------------------------
 # Time
 # ---------------------------------------------------------------------------
 

@@ -6,15 +6,13 @@ private-key column in an AES-256-GCM envelope. Legacy raw rows stay readable and
 are re-wrapped on the next write.
 """
 import os
-import sqlite3
-
-
+from proxion_messenger_core._store import _sqlite
 from proxion_messenger_core.local_store import LocalStore
 from proxion_messenger_core.persist import AgentState
 
 
 def _raw_column(db_path: str, table: str, column: str, where: str = "") -> str:
-    conn = sqlite3.connect(db_path)
+    conn = _sqlite.connect(db_path)
     try:
         row = conn.execute(f"SELECT {column} FROM {table} {where}").fetchone()
     finally:
@@ -44,7 +42,7 @@ def test_raw_row_ignored_by_keyed_store(tmp_path):
     # Only the store writes owner rows, so a raw one was put there by hand.
     db = str(tmp_path / "keyed.db")
     store = LocalStore(db, db_wrap_key=os.urandom(32))
-    conn = sqlite3.connect(db)
+    conn = _sqlite.connect(db)
     conn.execute("INSERT INTO owner_devices (did_wrapped, via, added_at) VALUES (?, '', 0)", (DID,))
     conn.commit()
     conn.close()
@@ -56,7 +54,7 @@ def test_rewrap_secrets_skips_raw_owner_row_on_keyed_store(tmp_path):
     key1 = os.urandom(32)
     key2 = os.urandom(32)
     store = LocalStore(db, db_wrap_key=key1)
-    conn = sqlite3.connect(db)
+    conn = _sqlite.connect(db)
     conn.execute("INSERT INTO owner_devices (did_wrapped, via, added_at) VALUES (?, '', 0)", (DID,))
     conn.commit()
     conn.close()
