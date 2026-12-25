@@ -72,6 +72,17 @@ describe('gateway unlock flow', () => {
         expect(states.at(-1).phase).toBe('ready');
     });
 
+    it('carries the set-aside count when the delivery key was swapped', async () => {
+        const tauri = fakeTauri(cmd => (cmd === 'gateway_status' ? { phase: 'starting', spoolTampered: null } : 'pending'));
+        const gw = createGatewayUnlock({ tauri, appLock: appLock() });
+        await gw.start();
+        expect(gw.state().spoolTampered).toBeNull();
+        tauri.handlers['gateway-status']({ payload: { phase: 'ready', spoolTampered: 3 } });
+        expect(gw.state().spoolTampered).toBe(3);
+        tauri.handlers['gateway-status']({ payload: { phase: 'ready', spoolTampered: 'x' } });
+        expect(gw.state().spoolTampered).toBeNull();
+    });
+
     it('wipes the key it derived', async () => {
         let handed = null;
         const tauri = fakeTauri(() => 'pending');

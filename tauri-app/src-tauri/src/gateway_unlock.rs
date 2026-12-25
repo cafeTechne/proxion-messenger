@@ -60,6 +60,9 @@ pub enum StatusLine {
     TransferConfirmFailed,
     Exported(String),
     ExportFailed(String),
+    /// The locked-delivery key was swapped on disk while the gateway was
+    /// locked; this many deliveries were set aside unread.
+    SpoolTampered(u64),
 }
 
 impl StatusLine {
@@ -115,6 +118,7 @@ pub fn parse_status_line(line: &str) -> Option<StatusLine> {
         ("PROXION_TRANSFER_CONFIRM_FAILED", []) => Some(StatusLine::TransferConfirmFailed),
         ("PROXION_EXPORTED", [w]) => status_word(w).map(StatusLine::Exported),
         ("PROXION_EXPORT_FAILED", [w]) => status_word(w).map(StatusLine::ExportFailed),
+        ("PROXION_SPOOL_TAMPERED", [n]) => n.parse().ok().map(StatusLine::SpoolTampered),
         _ => None,
     }
 }
@@ -170,6 +174,8 @@ pub struct LockState {
     pub fde_off: bool,
     /// The last data dir move status line, for the transfer commands.
     pub last_transfer: Option<StatusLine>,
+    /// Deliveries set aside unread because the locked-delivery key was swapped.
+    pub spool_tampered: Option<u64>,
 }
 
 impl Default for LockState {
@@ -180,6 +186,7 @@ impl Default for LockState {
             app_lock_kek: None,
             fde_off: false,
             last_transfer: None,
+            spool_tampered: None,
         }
     }
 }
@@ -201,6 +208,7 @@ impl LockState {
             }
             StatusLine::Migrating => self.phase = Phase::Migrating,
             StatusLine::FdeOff => self.fde_off = true,
+            StatusLine::SpoolTampered(n) => self.spool_tampered = Some(*n),
             StatusLine::Ready => {
                 self.phase = Phase::Ready;
                 self.failures = 0;
@@ -518,6 +526,11 @@ pub mod tests {
         assert_eq!(parse_status_line("PROXION_GATEWAY_READY"), Some(StatusLine::Ready));
         assert_eq!(parse_status_line("PROXION_SPOOL_DRAINED 4"), Some(StatusLine::SpoolDrained(4)));
         assert_eq!(parse_status_line("PROXION_SPOOL_DRAINED x"), None);
+        assert_eq!(parse_status_line("PROXION_SPOOL_TAMPERED 3"), Some(StatusLine::SpoolTampered(3)));
+        assert_eq!(parse_status_line("PROXION_SPOOL_TAMPERED 0\r"), Some(StatusLine::SpoolTampered(0)));
+        assert_eq!(parse_status_line("PROXION_SPOOL_TAMPERED"), None);
+        assert_eq!(parse_status_line("PROXION_SPOOL_TAMPERED x"), None);
+        assert_eq!(parse_status_line("PROXION_SPOOL_TAMPERED -1"), None);
         assert_eq!(parse_status_line("  Web UI  : http://127.0.0.1:8080"), None);
         assert_eq!(parse_status_line(""), None);
     }
@@ -763,7 +776,7 @@ pub mod tests {
             let left = deadline.saturating_duration_since(std::time::Instant::now());
             let line = gw.lines.recv_timeout(left).expect("gateway status line");
             if let Some(s) = parse_status_line(&line) {
-                if !matches!(s, StatusLine::SpoolDrained(_) | StatusLine::FdeOff | StatusLine::Migrated) {
+                if !matches!(s, StatusLine::SpoolDrained(_) | StatusLine::SpoolTampered(_) | StatusLine::FdeOff | StatusLine::Migrated) {
                     return s;
                 }
             }

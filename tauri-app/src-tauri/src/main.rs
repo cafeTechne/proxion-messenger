@@ -132,6 +132,7 @@ fn emit_gateway_status(app: &AppHandle, st: &LockState) {
         "phase": st.phase.name(),
         "failures": st.failures,
         "fdeOff": st.fde_off,
+        "spoolTampered": st.spool_tampered,
     }))
     .ok();
 }
@@ -222,7 +223,7 @@ async fn unlock_gateway(app: AppHandle, app_lock_kek: String) -> Result<String, 
 #[tauri::command]
 fn gateway_status(state: State<'_, GatewayLock>) -> serde_json::Value {
     let st = state.0.lock().unwrap();
-    serde_json::json!({ "phase": st.phase.name(), "failures": st.failures, "fdeOff": st.fde_off })
+    serde_json::json!({ "phase": st.phase.name(), "failures": st.failures, "fdeOff": st.fde_off, "spoolTampered": st.spool_tampered })
 }
 
 /// Track one sidecar stdout line; on a locked announcement with a cached

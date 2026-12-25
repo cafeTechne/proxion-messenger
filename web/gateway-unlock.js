@@ -30,7 +30,7 @@ export function gatewayStateMessage({ phase, error } = {}) {
 
 export function createGatewayUnlock({ tauri = globalThis.window?.__TAURI__, appLock, onState = () => {} } = {}) {
     const invoke = tauri?.core?.invoke, listen = tauri?.event?.listen;
-    let state = { phase: 'starting', error: null, fdeOff: false };
+    let state = { phase: 'starting', error: null, fdeOff: false, spoolTampered: null };
     let readyResolve = null;
     let readyPromise = null;
     let busy = null;
@@ -70,13 +70,13 @@ export function createGatewayUnlock({ tauri = globalThis.window?.__TAURI__, appL
                 await listen('gateway-status', ({ payload }) => {
                     const phase = String(payload?.phase || '');
                     if (!phase) return;
-                    set({ phase, fdeOff: !!payload?.fdeOff, ...(phase === 'unlocking' || phase === 'migrating' ? { error: null } : {}) });
+                    set({ phase, fdeOff: !!payload?.fdeOff, spoolTampered: Number.isInteger(payload?.spoolTampered) ? payload.spoolTampered : null, ...(phase === 'unlocking' || phase === 'migrating' ? { error: null } : {}) });
                 });
                 await listen('gateway-unlock-error', ({ payload }) => set({ error: String(payload || 'other') }));
             }
             try {
                 const now = await invoke('gateway_status');
-                if (now?.phase) set({ phase: String(now.phase), fdeOff: !!now.fdeOff });
+                if (now?.phase) set({ phase: String(now.phase), fdeOff: !!now.fdeOff, spoolTampered: Number.isInteger(now.spoolTampered) ? now.spoolTampered : null });
             } catch { /* older app: events only */ }
         },
         /** Sends the App Lock KEK. Resolves "ready", "pending" or "failed"; never rejects. */
