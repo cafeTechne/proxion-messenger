@@ -88,6 +88,10 @@ async function startGateway(name, previous = null) {
 async function openClient(browser, url, label) {
   const page = await browser.newPage();
   page._console = [];
+  page._pqWorkers = 0;
+  // Live PQ Workers: a reload ends the old one.
+  page.on('workercreated', w => { if (w.url().endsWith('/pq-worker.js')) page._pqWorkers++; });
+  page.on('workerdestroyed', w => { if (w.url().endsWith('/pq-worker.js')) page._pqWorkers--; });
   page.on('console', m => page._console.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', e => { pageErrors.push(`${label}: ${e.message}`); page._console.push('PAGEERR: ' + e.message); console.error(`  [${label}] pageerror: ${e.message}`); });
   // Start as an onboarded user. Hiding the onboarding dialog is not enough:
@@ -370,6 +374,19 @@ try {
   if (await alice.evaluate((m) => document.body.textContent.includes(m), BLOCKED_MSG)) {
     fail('a message Bob sent after blocking Alice still reached her');
   }
+
+  // The DM's ML-DSA signatures and KEM steps ran in one long-lived wasm Worker
+  // per page, under the gateway's CSP, without falling back to noble.
+  step = 'pq-wasm';
+  const startedByApp = [alice, bob].every(p => p._pqWorkers === 1);
+  for (const [name, p] of [['Alice', alice], ['Bob', bob]]) {
+    const backend = await p.evaluate(async () => (await import('/pq-wasm.js')).pqBackend());
+    const fallback = p._console.find(l => l.includes('PQ wasm unavailable'));
+    if (backend !== 'wasm' || p._pqWorkers !== 1 || fallback) {
+      fail(`${name}: PQ backend ${backend}, ${p._pqWorkers} live PQ Workers${fallback ? ', ' + fallback : ''}`);
+    }
+  }
+  if (!process.exitCode) console.log(`  · PQ operations ran in one wasm Worker per page${startedByApp ? ', started by the app' : ''}`);
 
   step = 'done';
   if (pageErrors.length) fail(`uncaught page errors: ${pageErrors.join(' | ')}`);
