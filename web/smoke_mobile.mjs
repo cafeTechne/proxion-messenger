@@ -16,8 +16,8 @@ import { smokeGateway } from './scripts/gw-harness.mjs';
 import { skipSmoke } from './scripts/smoke-status.mjs';
 
 // Minimum hit area in CSS px for header, composer and sidebar controls.
-// Task 1.2 (touch targets) raises this to 44.
-const MIN_TARGET = 32;
+// WCAG 2.5.5 target size on coarse-pointer viewports.
+const MIN_TARGET = 44;
 
 const CHROME = [
   process.env.PROXION_CHROME,
@@ -129,7 +129,6 @@ const browser = await puppeteer.launch({
   args: ['--ignore-certificate-errors', '--no-sandbox', '--disable-gpu'],
 });
 const allErrs = [];
-const todo = [];
 try {
   const phone = { width: 390, height: 844, deviceScaleFactor: 3, isMobile: true, hasTouch: true };
   const tablet = { width: 768, height: 1024, deviceScaleFactor: 2, isMobile: true, hasTouch: true };
@@ -160,15 +159,7 @@ try {
 
   step = 'phone-targets';
   const sbSmall = await smallTargets(p, ['#sidebar'], MIN_TARGET);
-  // TODO(bug, task 1.2): these sidebar controls are known to be under the minimum
-  // (e.g. #copy-addr-btn 24x44, #share-invite-btn 24x44, .sidebar-icon-btn 22x22.8).
-  // They are reported but skipped; any other offender still fails. Remove this
-  // allow-list when 1.2 lands.
-  const KNOWN_SMALL = ['#sidebar #copy-addr-btn', '#sidebar #share-invite-btn', '#sidebar button.sidebar-icon-btn', '#sidebar div.room-item-body'];
-  const knownHits = sbSmall.filter((v) => KNOWN_SMALL.some((k) => v.startsWith(k + ' ')));
-  const newHits = sbSmall.filter((v) => !knownHits.includes(v));
-  if (knownHits.length) todo.push(`sidebar controls under ${MIN_TARGET}px: ${knownHits.join('; ')}`);
-  check(newHits.length === 0, `sidebar controls under ${MIN_TARGET}px: ${newHits.join('; ')}`);
+  check(sbSmall.length === 0, `sidebar controls under ${MIN_TARGET}px: ${sbSmall.join('; ')}`);
 
   step = 'phone-drawer-close';
   // The overlay is the drawer's close control: tap the exposed strip to its right.
@@ -180,15 +171,9 @@ try {
   await until(p, () => document.getElementById('sidebar').classList.contains('active'));
   await settle();
   await p.keyboard.press('Escape');
-  const escClosed = await until(p, () => !document.getElementById('sidebar').classList.contains('active'), null, 1500);
-  if (!escClosed) {
-    // TODO(bug): Escape does not close the open drawer (handleShortcut in main.js
-    // only closes dialogs, search and panels). Skipped until the app handles it.
-    todo.push('Escape does not close the sidebar drawer on 390x844 (aria drawer keyboard dismissal missing)');
-    await p.touchscreen.tap(phone.width - 20, Math.round(phone.height / 2));
-    await until(p, () => !document.getElementById('sidebar').classList.contains('active'));
-    await settle();
-  }
+  check(await until(p, () => !document.getElementById('sidebar').classList.contains('active'), null, 1500), 'Escape did not close the sidebar drawer');
+  check(await p.evaluate(() => document.activeElement && document.activeElement.id === 'menu-toggle'), 'Escape did not return focus to #menu-toggle');
+  await settle();
 
   step = 'phone-composer';
   await p.tap('#message-input');
@@ -277,7 +262,6 @@ try {
   await browser.close().catch(() => {});
   await gw.stop?.();
 }
-for (const t of todo) console.log(`  TODO-skipped: ${t}`);
 if (failures.length) { console.error(`SMOKE FAILED: ${failures.length} problem(s)`); process.exit(1); }
 console.log(`SMOKE PASSED: phone 390x844 and tablet 768x1024 layout (no overflow, drawer, composer, create+send, ${MIN_TARGET}px targets, 769 breakpoint)`);
 process.exit(0);

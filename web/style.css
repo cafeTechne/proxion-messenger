@@ -158,6 +158,7 @@
     /* Shared row height for the sidebar header and the chat header, so their
        bottom borders line up on desktop. */
     --header-h: 64px;
+    --touch-target: 44px;
 
     /* Type scale. Sizes are rem so nesting does not compound them. */
     --text-2xs: .6875rem;
@@ -1303,6 +1304,23 @@ button {
         #pin-panel-close, #saved-panel-close, #contact-profile-close) svg {
         flex: 0 0 auto;
     }
+    /* Sidebar controls that stay small on a mouse: grow the hit area only. */
+    #copy-addr-btn, #share-invite-btn, .sidebar-icon-btn, .dm-close-btn {
+        min-width: var(--touch-target); min-height: var(--touch-target);
+        display: inline-flex; align-items: center; justify-content: center;
+    }
+    #copy-addr-btn, #share-invite-btn { width: var(--touch-target); height: var(--touch-target); }
+    /* Conversation rows are a full-height tap target. */
+    .room-item-body, .dm-item-body {
+        min-height: var(--touch-target);
+        display: flex; flex-direction: column; justify-content: center;
+    }
+    nav li:has(> .room-item-body, > .dm-item-body) { min-height: var(--touch-target); }
+    #message-input, .state-cta { min-height: var(--touch-target); }
+    /* On-screen keyboard: viewport.js publishes the covered height; shrink the
+       body's content box by it so the composer and latest message stay visible. */
+    body { box-sizing: border-box; padding-block-end: var(--keyboard-inset, 0px); }
+    .compose-more-btn { width: var(--touch-target); height: var(--touch-target); }
 }
 } /* components */
 @layer components {

@@ -194,6 +194,8 @@ import { setupDelegatedHandlers } from './setup-delegation.js';
 import { setupAccountSettings } from './setup-account-settings.js';
 import { setupSharing } from './setup-sharing.js';
 import { setupCallSettings } from './setup-call-settings.js';
+import { installViewportInsets } from './viewport.js';
+import { closeDrawer } from './drawer.js';
 
         // A public gateway's one-time claim link (#claim=CODE) leaves the address
         // bar before anything else runs; ownerclaim.js presents it after sign-in.
@@ -5065,6 +5067,15 @@ import { setupCallSettings } from './setup-call-settings.js';
         }
 
         document.getElementById("overlay").onclick = toggleSidebar;
+        // Escape dismisses the phone drawer and returns focus to its opener.
+        function closeDrawerOnEscape() {
+            return closeDrawer({
+                sidebar: document.getElementById("sidebar"),
+                toggle: document.getElementById("menu-toggle"),
+                close: closeSidebar,
+                narrow: window.matchMedia("(max-width: 768px)").matches,
+            });
+        }
 
         function updateSidebarBadge(id) {
             const li = document.getElementById(`nav-${id}`);
@@ -5476,6 +5487,7 @@ import { setupCallSettings } from './setup-call-settings.js';
                 // composer-level dismissals below.
                 if (closeTopmostDialog()) return;
                 if (closeSearch({ focusInput: true })) return;
+                if (closeDrawerOnEscape()) return;
                 document.getElementById("pin-panel").style.display = "none";
                 document.getElementById("saved-panel").style.display = "none";
                 const _cp = document.getElementById("contact-profile-panel");
@@ -5503,6 +5515,7 @@ import { setupCallSettings } from './setup-call-settings.js';
             }
         }
         document.addEventListener("keydown", handleShortcut);
+        installViewportInsets();
 
         // Send voice_hangup when tab/window closes mid-call
         window.addEventListener("beforeunload", () => {
