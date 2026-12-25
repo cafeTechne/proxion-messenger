@@ -48,6 +48,8 @@ function files(v) {
       + `<script>navigator.serviceWorker.register("sw.js")</script>`],
     '/style.css': ['text/css', `:root { --app-ver: "${v}"; }`],
     '/main.js': ['text/javascript', `window.__jsVer = "${v}";`],
+    // The worker requires the page entry too.
+    '/boot.js': ['text/javascript', `window.__bootVer = "${v}";`],
     '/browser-dm-file-policy.mjs': ['text/javascript', POLICY_SRC],
     // A new deploy ships a new worker (the cache name bump).
     '/sw.js': ['text/javascript', SW_SRC.replace(/proxion-shell-v\d+/, `proxion-shell-smoke${v}`)],

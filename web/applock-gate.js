@@ -61,7 +61,9 @@ export function appLockGate(options = {}) {
             appLock,
             setAllSealers: hook('setAllSealers'),
             sealLeftovers: hook('sealLeftovers'),
-            openStorage: sealer => appStorage.setSealer(sealer),
+            // The lock screen stays up (busy) until main.js has loaded, so the
+            // app under it is wired up by the time it shows.
+            openStorage: async sealer => { await appStorage.setSealer(sealer); await hooksBound; },
             clearCaches: hook('clearCaches'),
             showConfirm,
             showToast: hook('showToast'),

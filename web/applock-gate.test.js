@@ -88,8 +88,19 @@ describe('appLockGate', () => {
         expect(await pending).toBe('sealed');
         expect(uiOptions.setAllSealers('t')).toBe('sealed');
         expect(setAllSealers).toHaveBeenLastCalledWith('t');
-        await uiOptions.openStorage('sealer');
+    });
+
+    it('keeps the lock up until main.js has bound its hooks', async () => {
+        const { appLockGate, bindAppLockHooks } = await load();
+        await appLockGate({ doc: {}, win: fakeWin() }).shown;
+        let opened = false;
+        uiOptions.openStorage('sealer').then(() => { opened = true; });
+        await new Promise(r => setTimeout(r, 0));
         const { appStorage } = await import('./sealed-local.js');
         expect(appStorage.setSealer).toHaveBeenCalledWith('sealer');
+        expect(opened).toBe(false);
+        bindAppLockHooks({ setAllSealers: vi.fn(), sealLeftovers: vi.fn(), clearCaches: vi.fn(), showToast: vi.fn() });
+        await new Promise(r => setTimeout(r, 0));
+        expect(opened).toBe(true);
     });
 });

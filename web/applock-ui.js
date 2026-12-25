@@ -252,15 +252,17 @@ export function createAppLockUi({
             setBusyText('app-lock-busy', t('applock.unlocking'));
             await paintBusy();
             let ok = false;
-            try { ok = both ? await appLock.unlockBoth(pass) : await appLock.unlockPassphrase(pass); }
-            finally {
+            // Busy until the unlock is complete, which at boot includes the
+            // app finishing its load.
+            try {
+                ok = both ? await appLock.unlockBoth(pass) : await appLock.unlockPassphrase(pass);
+                if (ok) await completeUnlock();
+            } finally {
                 if (submitBtn) submitBtn.disabled = false;
                 form.setAttribute?.('aria-busy', 'false');
                 setBusyText('app-lock-busy', '');
             }
-            if (ok) {
-                await completeUnlock();
-            } else if (!updateRetryUi() && errEl) {
+            if (!ok && !updateRetryUi() && errEl) {
                 // One message for either factor being wrong.
                 errEl.textContent = t(both ? 'applock.bothFailed' : 'applock.wrongPassphrase');
                 passInput?.select?.();
