@@ -125,6 +125,9 @@ def _probes(did_gw: str) -> dict:
             {"content_type": "sealed_dm", "sealed_payload": "", "to_webid": did_gw}).encode()),
         "relay_sealed_unknown_key": _req("POST", "/relay", json.dumps(
             {"content_type": "sealed_dm", "sealed_payload": "abc", "zzz": 1}).encode()),
+        # Valid shape, ciphertext that does not open: both phases store quietly.
+        "relay_sealed_junk": _req("POST", "/relay", json.dumps(
+            {"content_type": "sealed_dm", "sealed_payload": "abc", "to_webid": did_gw}).encode()),
         "relay_typing": _req("POST", "/relay", json.dumps(env).encode()),
         "relay_forged_envelope": _req("POST", "/relay", json.dumps(
             dict(forged_env, signature=env["signature"])).encode()),
@@ -261,7 +264,7 @@ def test_locked_answers_match_unlocked(tmp_path, prober_env):
     assert not diff, "\n\n".join(f"{k}:\n  unlocked={str(u)[:700]}\n  locked  ={str(v)[:700]}"
                                    for k, (u, v) in diff.items())
     # The stranger's DM was kept for unlock; nothing else was.
-    assert writer.accepted == 1, writer.accepted
+    assert writer.accepted == 2, writer.accepted  # the DM and the junk sealed probe
 
 
 # ── the spool behind the face ──────────────────────────────────────────────
@@ -387,7 +390,7 @@ def test_launcher_locked_and_unlocked_look_the_same(tmp_path):
         g.send("unlock-passphrase " + b64u(PASSPHRASE))
         g.wait_line("PROXION_GATEWAY_READY")
         i = g.wait_line("PROXION_SPOOL_DRAINED")
-        assert g.lines[i] == "PROXION_SPOOL_DRAINED 1"  # the DM sent while locked
+        assert g.lines[i] == "PROXION_SPOOL_DRAINED 2"  # the DM and the junk sealed probe
         unlocked = asyncio.run(run_all("b"))
         assert g.stop() == 0
     finally:

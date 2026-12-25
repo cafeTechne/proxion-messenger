@@ -187,9 +187,10 @@ not get a duplicate.
   acceptor of our friend request is asked to retry, a contact's device roster
   request is refused, a room join with a real code is told the code is wrong,
   and a socket that completes the WebSocket sign-in is closed instead of
-  registered. A `sealed_dm` whose structure is valid but whose ciphertext does
-  not open is accepted while locked and refused (`sealed_relay_decrypt_failed`)
-  when unlocked; anyone can send one, so this one needs no credentials.
+  registered. A `sealed_dm` whose ciphertext does not open is stored quietly
+  in both phases, so junk ciphertext tells a prober nothing. The cost is that
+  a sender holding a stale sealing key gets no error; it sees no delivery
+  receipt instead.
 - The STUN/TURN responder (`PROXION_STUN_PORT`, off by default) only runs
   unlocked, so its UDP port is closed while locked. UPnP mapping is done by
   the unlocked gateway only, so a gateway reachable only through UPnP is not

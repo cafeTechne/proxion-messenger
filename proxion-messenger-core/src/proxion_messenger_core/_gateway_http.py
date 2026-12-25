@@ -1217,8 +1217,13 @@ class HttpEndpointsMixin:
             try:
                 from .sealed_relay import unseal_relay_payload as _unseal
                 data = _unseal(sealed, self._own_x25519_priv, pq_seed=getattr(self, "_own_pq_seal_seed", None))
-            except Exception as _ue:
-                return "400 Bad Request", '{"error":"sealed_relay_decrypt_failed"}'
+            except Exception:
+                # Answer as a locked gateway does (it cannot try to open it), so
+                # a probe with junk ciphertext cannot tell the two apart. Only a
+                # count is kept; the sender sees no delivery receipt.
+                self._sealed_unopened = getattr(self, "_sealed_unopened", 0) + 1
+                logger.info("a sealed relay did not open (%d since start)", self._sealed_unopened)
+                return "202 Accepted", '{"status":"stored"}'
             # Re-dispatch sealed content types: a sealed dm_fanout envelope must
             # route to the fanout handler, not fall through to the plain-DM path.
             if isinstance(data, dict) and data.get("content_type") == "dm_fanout":
