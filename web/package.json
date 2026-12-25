@@ -12,6 +12,7 @@
     "check:authn": "node scripts/build-authn.mjs --check",
     "check:solid-sdk": "node ../scripts/check_solid_sdk_versions.mjs",
     "check:contrast": "node scripts/contrast_audit.mjs",
+    "check:modulepreload": "node scripts/gen-modulepreload.mjs --check",
     "check:i18n": "node scripts/i18n_check.mjs",
     "check:spacing": "node scripts/check_spacing.mjs",
     "check:type": "node scripts/check_type.mjs",
