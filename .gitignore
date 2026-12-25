@@ -30,6 +30,7 @@ artifacts/
 tauri-app/src-tauri/sidecar/*
 !tauri-app/src-tauri/sidecar/.gitkeep
 tauri-app/src-tauri/target/
+crates/*/target/
 tauri-app/src-tauri/gen/
 
 # Runtime storage (pod stash mirror)
