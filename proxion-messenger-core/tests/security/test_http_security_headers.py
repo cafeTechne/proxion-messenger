@@ -108,3 +108,14 @@ async def test_static_csp_lets_the_client_reach_its_pod(http_server):
     assert "https:" in connect.split()
     assert "unsafe-inline" not in next(
         (d for d in csp.split(";") if d.strip().startswith("script-src")), "")
+
+
+@pytest.mark.asyncio
+async def test_static_csp_allows_wasm_but_not_eval(http_server):
+    # App Lock's Argon2id runs as WebAssembly in a Worker, which needs
+    # 'wasm-unsafe-eval'; JavaScript eval stays blocked.
+    port = http_server
+    _, headers, _ = await _http_get(port, "/index.html")
+    csp = headers.get("content-security-policy", "")
+    script = next(d for d in csp.split(";") if d.strip().startswith("script-src")).split()
+    assert script == ["script-src", "'self'", "'wasm-unsafe-eval'"]

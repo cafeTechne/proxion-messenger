@@ -137,6 +137,8 @@ def test_csp_script_src_and_frame_ancestors():
     assert "'self'" in script
     assert "'unsafe-inline'" not in script
     assert "'unsafe-eval'" not in script
+    # WebAssembly only (App Lock's Argon2id Worker), not JavaScript eval.
+    assert "'wasm-unsafe-eval'" in script
     assert directives.get("frame-ancestors") == ["'none'"]
 
 

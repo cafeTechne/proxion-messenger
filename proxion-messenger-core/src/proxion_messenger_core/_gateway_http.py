@@ -1852,7 +1852,7 @@ class HttpEndpointsMixin:
         _SEC_HDR = (
             b"X-Content-Type-Options: nosniff\r\n"
             b"Referrer-Policy: no-referrer\r\n"
-            b"Content-Security-Policy: default-src 'self'; connect-src 'self' ws: wss:; "
+            b"Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' ws: wss:; "
             b"style-src 'self' 'unsafe-inline'; "
             b"img-src 'self' data: blob:; media-src 'self' data: blob:; "
             b"object-src 'none'; frame-ancestors 'none'; base-uri 'self'\r\n"
@@ -3586,6 +3586,7 @@ class HttpEndpointsMixin:
                     '.svg':  b'image/svg+xml',
                     '.png':  b'image/png',
                     '.ico':  b'image/x-icon',
+                    '.wasm': b'application/wasm',
                 }
                 # The web client signs in to the user's Solid pod from the browser
                 # (OIDC discovery + token fetches, then pod reads/writes), so the

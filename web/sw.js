@@ -170,6 +170,9 @@ const SHELL = [
   "applock.js",
   "applock-ui.js",
   "applock-vault.js",
+  "argon2-wasm.js",
+  "argon2-worker.js",
+  "argon2.wasm",
   "gateway-unlock.js",
   "reference-navigation.js",
   "blocks.js",
@@ -245,7 +248,7 @@ const IS_LOCAL = self.location.hostname === "localhost" ||
 
 // Runtime-cache only same-origin static assets. Never persist authenticated pod
 // GETs or dynamic gateway responses, and keep the cache from growing unbounded.
-const STATIC_ASSET = /\.(?:m?js|jsonld|css|svg|png|ico|woff2|json|webmanifest)$/;
+const STATIC_ASSET = /\.(?:m?js|jsonld|css|svg|png|ico|woff2|json|webmanifest|wasm)$/;
 
 // The page itself must be cached for the worker to be useful offline; the rest
 // is cached one by one, so a single asset that 404s (or a gateway that serves

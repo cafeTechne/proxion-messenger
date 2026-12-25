@@ -21,7 +21,8 @@
 //        | { kind: 'both', id, cred, salt, m, t, p, iv, ct }
 //   both: KEK = HKDF-SHA-384(ikm = Argon2id(passphrase, salt) || PRF output,
 //                            salt, info = "proxion-applock-slot:both")
-import { argon2idAsync } from './pq.bundle.js';
+// Argon2id runs as WebAssembly in a Worker where it can, else in JS (same bytes).
+import { argon2id } from './argon2-wasm.js';
 
 export const APPLOCK_VERSION = 1;
 // RFC 9106 second recommendation (64 MiB, 3 passes); slower devices pay about a second.
@@ -52,9 +53,10 @@ async function slotKey(secret, salt, kind, usage) {
         base, { name: 'AES-GCM', length: 256 }, false, [usage]);
 }
 
-function passphraseSecret(passphrase, salt, { m, t, p }, kdf) {
+async function passphraseSecret(passphrase, salt, { m, t, p }, kdf) {
     if (typeof passphrase !== 'string' || !passphrase) throw Error('Empty passphrase');
-    return kdf(enc.encode(passphrase.normalize('NFKC')), salt, { m, t, p, dkLen: 32 });
+    const bytes = enc.encode(passphrase.normalize('NFKC'));
+    try { return await kdf(bytes, salt, { m, t, p, dkLen: 32 }); } finally { bytes.fill(0); }
 }
 
 function kdfParamsOk(slot) {
@@ -99,7 +101,7 @@ export function newVault() {
     return { vault: { v: APPLOCK_VERSION, id: b64u(random(16)), slots: [] }, dataKey: random(KEY_BYTES) };
 }
 
-export async function addPassphraseSlot(vault, dataKey, passphrase, { params = PASSPHRASE_KDF, kdf = argon2idAsync } = {}) {
+export async function addPassphraseSlot(vault, dataKey, passphrase, { params = PASSPHRASE_KDF, kdf = argon2id } = {}) {
     const salt = random(SALT_BYTES), { m, t, p } = params;
     const slot = { kind: 'passphrase', id: b64u(random(8)), salt: b64u(salt), m, t, p };
     const wrapped = await wrapSlot(vault, dataKey, slot, await passphraseSecret(passphrase, salt, params, kdf));
@@ -119,7 +121,7 @@ export function removeSlot(vault, slotId) {
     return { ...vault, slots };
 }
 
-export async function unlockWithPassphrase(vault, passphrase, { kdf = argon2idAsync } = {}) {
+export async function unlockWithPassphrase(vault, passphrase, { kdf = argon2id } = {}) {
     if (!isVault(vault) || typeof passphrase !== 'string' || !passphrase) return null;
     const slot = vault.slots.find(s => s.kind === 'passphrase');
     if (!slot || !kdfParamsOk(slot)) return null;
@@ -138,7 +140,7 @@ export async function unlockWithPrf(vault, credentialId, prfOutput) {
  * Adds a slot that opens only with the passphrase and this credential's PRF
  * output together (replacing an older one for the same credential).
  */
-export async function addBothSlot(vault, dataKey, { passphrase, credentialId, prfOutput }, { params = PASSPHRASE_KDF, kdf = argon2idAsync } = {}) {
+export async function addBothSlot(vault, dataKey, { passphrase, credentialId, prfOutput }, { params = PASSPHRASE_KDF, kdf = argon2id } = {}) {
     checkPrfOutput(prfOutput);
     if (typeof credentialId !== 'string' || !credentialId) throw Error('No credential');
     const salt = random(SALT_BYTES), { m, t, p } = params;
@@ -150,7 +152,7 @@ export async function addBothSlot(vault, dataKey, { passphrase, credentialId, pr
     } finally { secret.fill(0); }
 }
 
-export async function unlockWithBoth(vault, credentialId, passphrase, prfOutput, { kdf = argon2idAsync } = {}) {
+export async function unlockWithBoth(vault, credentialId, passphrase, prfOutput, { kdf = argon2id } = {}) {
     if (!isVault(vault) || typeof passphrase !== 'string' || !passphrase || !(prfOutput instanceof Uint8Array) || prfOutput.length < 32) return null;
     const slot = vault.slots.find(s => s.kind === 'both' && s.cred === credentialId);
     if (!slot || !kdfParamsOk(slot)) return null;
@@ -178,7 +180,7 @@ export async function toBothSlots(vault, dataKey, passphrase, devices, opts = {}
 }
 
 /** The reverse of toBothSlots: one passphrase slot plus a prf slot per device. */
-export async function toEitherSlots(vault, dataKey, passphrase, devices, { params = PASSPHRASE_KDF, kdf = argon2idAsync } = {}) {
+export async function toEitherSlots(vault, dataKey, passphrase, devices, { params = PASSPHRASE_KDF, kdf = argon2id } = {}) {
     if (!devices?.length) throw Error('No device unlock');
     let next = await addPassphraseSlot({ ...vault, slots: [] }, dataKey, passphrase, { params, kdf });
     const salt = await prfSaltFor(vault.id);

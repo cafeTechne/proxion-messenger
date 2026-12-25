@@ -299,6 +299,13 @@ async function main() {
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
+    // Argon2id should run as wasm in a throwaway Worker: one Worker per
+    // derivation, each terminated, and the module served under the real CSP.
+    const argon2 = { workers: 0, destroyed: 0, wasm: [] };
+    page.on('workercreated', w => { if (w.url().endsWith('/argon2-worker.js')) argon2.workers++; });
+    page.on('workerdestroyed', w => { if (w.url().endsWith('/argon2-worker.js')) argon2.destroyed++; });
+    page.on('response', r => { if (r.url().endsWith('/argon2.wasm')) argon2.wasm.push(r.status()); });
+    page.on('console', m => { if (m.text().includes('Argon2 wasm unavailable')) argon2.fallback = m.text(); });
     await page.evaluateOnNewDocument((name) => {
       if (localStorage.getItem('proxion_applock_vault')) return;
       localStorage.setItem('proxion_display_name', name);
@@ -514,6 +521,10 @@ async function main() {
     await page.type('#app-lock-passphrase', PASSPHRASE);
     await page.click('#app-lock-submit');
     await page.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'none', { timeout: 15000 });
+    for (let i = 0; i < 20 && argon2.destroyed < argon2.workers; i++) await sleep(100);
+    assert(argon2.workers >= 2 && argon2.destroyed === argon2.workers && !argon2.fallback,
+      'Argon2 wasm Workers not used, not terminated or fell back: ' + JSON.stringify(argon2));
+    console.log('  · Argon2id ran in ' + argon2.workers + ' wasm Workers, all terminated; argon2.wasm responses ' + JSON.stringify(argon2.wasm));
 
     const restored = await page.evaluate(async () => {
       const hist = await import('./dmhistory.js');

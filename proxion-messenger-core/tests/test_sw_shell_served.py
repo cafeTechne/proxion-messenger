@@ -76,3 +76,10 @@ def test_every_sw_shell_entry_is_served(gw_port):
         if status != 200:
             missing.append(f"{entry} -> {status}")
     assert not missing, missing
+
+
+def test_argon2_wasm_served_as_wasm(gw_port):
+    status, headers, body = _get(gw_port, "/argon2.wasm", "proxion.example.com")
+    assert status == 200
+    assert headers["content-type"] == "application/wasm"
+    assert body[:4] == b"\0asm"
