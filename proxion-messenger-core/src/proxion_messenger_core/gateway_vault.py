@@ -26,6 +26,10 @@ Slot kinds:
     PRF output. The slot stores the credential id and an optional expiry
     (unix seconds). After a successful import the caller removes it with
     :func:`consume_transfer_slot`, so a copied bundle opens only once.
+    A moved data dir bundle (:mod:`transfer_bundle`) carries a vault with
+    one transfer slot and nothing else (:func:`transfer_vault_bytes`,
+    :func:`open_transfer_vault`); the KEK is :func:`transfer_kek` over the
+    security key's hmac-secret output.
 
 An optional ``spool`` field holds the public key a locked gateway seals
 incoming deliveries to, with an HMAC-SHA-384 under a DEK subkey that is
@@ -118,6 +122,8 @@ MAX_ARGON2_ITERATIONS = 32
 MAX_ARGON2_LANES = 16
 
 DEVICE2_KEK_INFO = b"proxion-gateway-kek-v1"
+TRANSFER_KEK_INFO = b"proxion-transfer-kek-v1"
+BUNDLE_ID_LEN = 16
 SUBKEY_INFO_PREFIX = b"proxion-gateway-subkey-v1:"
 SEALED_MAGIC = b"PXS1"
 MAX_LABEL_LEN = 128
@@ -324,6 +330,29 @@ def derive_device2_kek(app_lock_kek: bytes | bytearray, device_secret: bytes | b
         zeroize(ikm)
 
 
+def transfer_kek(hmac_out: bytes | bytearray, vault_id: str | bytes | bytearray,
+                 bundle_id: bytes | bytearray) -> bytearray:
+    """KEK for a moved data dir bundle, from a security key's hmac-secret output.
+
+    HKDF-SHA-384 over the 32-byte hmac-secret output with
+    ``vault_id (16 bytes) || bundle_id (16 bytes)`` as salt and
+    ``proxion-transfer-kek-v1`` as info. The desktop app computes the same
+    value in Rust (``transfer.rs``); ``tests/vectors/transfer_kek.json``
+    holds the shared vectors.
+    """
+    _check_key(hmac_out, "hmac_out")
+    if not isinstance(bundle_id, (bytes, bytearray)) or len(bundle_id) != BUNDLE_ID_LEN:
+        raise VaultPolicyError("bundle_id must be 16 bytes")
+    salt = _vault_id_bytes(vault_id) + bytes(bundle_id)
+    ikm = bytearray(hmac_out)
+    try:
+        out = HKDF(algorithm=hashes.SHA384(), length=KEY_LEN, salt=salt,
+                   info=TRANSFER_KEK_INFO).derive(bytes(ikm))
+        return bytearray(out)
+    finally:
+        zeroize(ikm)
+
+
 def subkey(dek: bytes | bytearray, label: str) -> bytearray:
     """A 32-byte subkey of the DEK for one purpose (HKDF-SHA-384)."""
     _check_key(dek, "dek")
@@ -521,8 +550,13 @@ def _parse_slot(obj: object) -> Slot:
     return Slot(kind, sid, nonce, ct)
 
 
-def parse_vault(data: bytes) -> Vault:
-    """Strictly parse vault bytes. Any deviation raises :class:`VaultError`."""
+def parse_vault(data: bytes, *, allow_transfer_only: bool = False) -> Vault:
+    """Strictly parse vault bytes. Any deviation raises :class:`VaultError`.
+
+    A vault needs a slot that is not a transfer slot. ``allow_transfer_only``
+    also accepts the vault of an opened moved data dir bundle (transfer slots
+    only, no spool binding), which only a data key rotation reads.
+    """
     try:
         if not isinstance(data, (bytes, bytearray)) or len(data) > MAX_VAULT_BYTES:
             raise ValueError("bad size")
@@ -543,7 +577,8 @@ def parse_vault(data: bytes) -> Vault:
     slots = tuple(_parse_slot(s) for s in raw_slots)
     if len({s.id for s in slots}) != len(slots):
         raise VaultError(_OPEN_FAILED)
-    if not any(s.kind != KIND_TRANSFER for s in slots):
+    transfer_only = not any(s.kind != KIND_TRANSFER for s in slots)
+    if transfer_only and (not allow_transfer_only or "spool" in doc):
         raise VaultError(_OPEN_FAILED)
     spool = _parse_spool(doc["spool"]) if "spool" in doc else None
     return Vault(vault_id=vault_id, slots=slots, spool=spool)
@@ -557,13 +592,13 @@ def _parse_spool(obj: object) -> SpoolBinding:
     return SpoolBinding(pub=pub, mac=mac)
 
 
-def read_vault(path: str | os.PathLike) -> Vault:
+def read_vault(path: str | os.PathLike, *, allow_transfer_only: bool = False) -> Vault:
     """Read and strictly parse the vault file (public metadata only)."""
     try:
         data = _read_limited(Path(path), MAX_VAULT_BYTES)
     except (OSError, ValueError):
         raise VaultError(_OPEN_FAILED) from None
-    return parse_vault(data)
+    return parse_vault(data, allow_transfer_only=allow_transfer_only)
 
 
 # ── wrapping ───────────────────────────────────────────────────────────────
@@ -783,6 +818,34 @@ def consume_transfer_slot(path: str | os.PathLike, slot_id: str) -> None:
     _remove(Path(path), slot_id, require_kind=KIND_TRANSFER)
 
 
+def transfer_vault_bytes(vault_id: str | bytes | bytearray, spec: SlotSpec,
+                         dek: bytes | bytearray) -> bytes:
+    """The vault of a moved data dir bundle: one transfer slot, nothing else.
+
+    No ``device2`` or passphrase slot ever goes into a bundle, so the bundle
+    opens only with the security key that made ``spec``'s KEK.
+    """
+    if not isinstance(spec, SlotSpec) or spec.kind != KIND_TRANSFER:
+        raise VaultPolicyError("a bundle vault holds one transfer slot")
+    _check_key(dek, "dek")
+    vid = _b64u(_vault_id_bytes(vault_id))
+    return Vault(vault_id=vid, slots=(_wrap(vid, spec, dek),)).to_bytes()
+
+
+def open_transfer_vault(data: bytes, kek: bytes | bytearray, *,
+                        now: float | None = None) -> tuple[bytearray, Vault]:
+    """Open a bundle vault (exactly one transfer slot, no spool) with its KEK.
+
+    Returns the DEK and the parsed vault. Anything else, an expired slot or
+    a wrong KEK raises :class:`VaultError`.
+    """
+    vault = parse_vault(data, allow_transfer_only=True)
+    if len(vault.slots) != 1 or vault.slots[0].kind != KIND_TRANSFER or vault.spool is not None:
+        raise VaultError(_OPEN_FAILED)
+    dek, _sid = _try_open(vault, kek=kek, passphrase=None, kind=KIND_TRANSFER, now=now)
+    return dek, vault
+
+
 def rekey(path: str | os.PathLike, old_dek: bytes | bytearray,
           slot_secrets: SlotSpec | Iterable[SlotSpec], *,
           new_dek: bytes | bytearray | None = None) -> bytearray:
@@ -937,6 +1000,7 @@ def open_file(path: str | os.PathLike, dek: bytes | bytearray, label: str) -> by
 __all__ = [
     "VAULT_FILE", "VaultError", "VaultPolicyError", "Vault", "Slot", "SlotSpec",
     "device2_slot", "passphrase_slot", "transfer_slot", "derive_device2_kek", "subkey",
+    "transfer_kek", "transfer_vault_bytes", "open_transfer_vault",
     "new_dek", "new_vault_id", "create_vault", "open_vault", "open_vault_slot", "read_vault", "parse_vault",
     "add_slot", "remove_slot", "consume_transfer_slot", "rekey", "seal_bytes", "open_bytes",
     "seal_file", "open_file", "zeroize", "SpoolBinding", "spool_binding_ok",

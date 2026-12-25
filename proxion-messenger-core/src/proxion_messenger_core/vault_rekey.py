@@ -115,6 +115,7 @@ _KNOWN_ROOT = {
     *(name for name, _label, _req in _ROOT_SEALED), DB_FILE, *DB_SIDECARS,
     "outbox", "stash", "logs", "downloads", "uploads", "tls", "spool",
     "spool.key", "spool.key.next", "spool.tampered", gv.VAULT_FILE, STAGE_DIR, JOURNAL_FILE,
+    "public.json",  # plaintext by design (locked_front.py): not touched
 }
 
 
@@ -595,7 +596,9 @@ def rekey(data_dir: os.PathLike | str, old_dek: bytes | bytearray,
         gv._check_key(new_dek, "new_dek")
     vault_path = data_dir / gv.VAULT_FILE
     try:
-        vault = gv.read_vault(vault_path)
+        # A staged import (transfer_bundle.open_bundle) carries the bundle's
+        # vault, which has only a transfer slot; the rotation replaces it.
+        vault = gv.read_vault(vault_path, allow_transfer_only=True)
     except gv.VaultError:
         raise RekeyError("the data folder has no readable vault") from None
     vid = gv._b64u(gv._vault_id_bytes(vault_id)) if vault_id is not None else vault.vault_id
