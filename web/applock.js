@@ -4,9 +4,11 @@
 // method cannot be removed.
 //
 // The vault record (wrapped slots only) lives in localStorage; it is useless
-// without a passphrase or the device unlock.
+// without a passphrase or the device unlock (or both, when the lock is set to
+// require both).
 import {
     isVault, newVault, addPassphraseSlot, addPrfSlot, removeSlot, unlockWithPassphrase, unlockWithPrf,
+    addBothSlot, unlockWithBoth, requiresBoth, toBothSlots, toEitherSlots,
     createRecordSealer, enrollDeviceUnlock, evaluateDeviceUnlock, deriveGatewayKek,
 } from './applock-vault.js';
 
@@ -24,15 +26,22 @@ export function passphraseProblem(passphrase) {
     return null;
 }
 const checkPassphrase = p => { const problem = passphraseProblem(p); if (problem) throw Error(problem); };
+function sameBytes(a, b) {
+    if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array) || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+}
 
 export function createAppLock({
     storage = globalThis.localStorage,
-    vaultOps = { addPassphraseSlot, unlockWithPassphrase },
+    vaultOps: ops = {},
     device = { enroll: enrollDeviceUnlock, evaluate: evaluateDeviceUnlock },
     wipeDevice = async () => {},
     now = () => Date.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = id => clearTimeout(id),
 } = {}) {
+    const vaultOps = { addPassphraseSlot, unlockWithPassphrase, addBothSlot, unlockWithBoth, toBothSlots, toEitherSlots, ...ops };
     let raw = null, sealer = null, idleTimer = null, failures = 0, notBefore = 0;
     const listeners = new Set();
 
@@ -48,12 +57,48 @@ export function createAppLock({
 
     function state() {
         const vault = readVault();
+        const both = requiresBoth(vault);
         return {
             enabled: !!vault,
             unlocked: !!sealer,
             methods: vault ? vault.slots.map(s => ({ id: s.id, kind: s.kind })) : [],
+            // 'both': only the passphrase and a device unlock together open the vault.
+            mode: both ? 'both' : 'either',
+            // Requiring both needs a passphrase and at least one device unlock to combine.
+            bothAvailable: both || (!!vault && vault.slots.some(s => s.kind === 'passphrase') && vault.slots.some(s => s.kind === 'prf')),
             retryAt: notBefore > now() ? notBefore : 0,
         };
+    }
+
+    function failed() {
+        failures++;
+        if (failures >= FREE_TRIES) notBefore = now() + Math.min(MAX_DELAY_MS, 1000 * 2 ** (failures - FREE_TRIES));
+        emit();
+    }
+    const waiting = () => notBefore > now();
+    const evaluate = (vault, cred) => device.evaluate({ vaultId: vault.id, credentialId: cred }).catch(() => null);
+
+    // Asks each both slot's device in turn and tries it with the passphrase.
+    // Returns the devices whose slot opened (all of them, or the first with
+    // `first`) and whether any device answered at all.
+    async function openBothSlots(vault, passphrase, { first = false } = {}) {
+        const devices = [];
+        let answered = false, key = null;
+        for (const slot of vault.slots.filter(s => s.kind === 'both')) {
+            const prfOutput = await evaluate(vault, slot.cred);
+            if (!prfOutput) continue;
+            answered = true;
+            const bytes = await vaultOps.unlockWithBoth(vault, slot.cred, passphrase, prfOutput);
+            if (!bytes) continue;
+            if (key) {
+                const same = sameBytes(key, bytes);
+                bytes.fill(0);
+                if (!same) continue;
+            } else key = bytes;
+            devices.push({ credentialId: slot.cred, prfOutput });
+            if (first) break;
+        }
+        return { devices, answered, key };
     }
 
     async function opened(bytes) {
@@ -121,6 +166,8 @@ export function createAppLock({
         async addDeviceUnlock() {
             requireUnlocked();
             const vault = readVault();
+            // A single-factor slot would undo "require both".
+            if (requiresBoth(vault)) throw Error('applock.bothUnavailable');
             const enrolled = await device.enroll({ vaultId: vault.id });
             if (!enrolled) return false;
             writeVault(await addPrfSlot(vault, raw, enrolled));
@@ -131,7 +178,9 @@ export function createAppLock({
         async changePassphrase(passphrase) {
             requireUnlocked();
             checkPassphrase(passphrase);
-            writeVault(await vaultOps.addPassphraseSlot(readVault(), raw, passphrase));
+            const vault = readVault();
+            if (requiresBoth(vault)) throw Error('applock.bothUnavailable');
+            writeVault(await vaultOps.addPassphraseSlot(vault, raw, passphrase));
             emit();
         },
         removeMethod(slotId) {
@@ -144,13 +193,86 @@ export function createAppLock({
         async unlockPassphrase(passphrase) {
             const vault = readVault();
             if (!vault) return false;
-            if (notBefore > now()) return false;
+            if (waiting()) return false;
             const bytes = await vaultOps.unlockWithPassphrase(vault, passphrase);
             if (bytes) return opened(bytes);
-            failures++;
-            if (failures >= FREE_TRIES) notBefore = now() + Math.min(MAX_DELAY_MS, 1000 * 2 ** (failures - FREE_TRIES));
-            emit();
+            failed();
             return false;
+        },
+        /**
+         * Unlocks a vault that requires both: the passphrase, then a device
+         * unlock. A try counts against the backoff once a device has answered.
+         */
+        async unlockBoth(passphrase) {
+            const vault = readVault();
+            if (!requiresBoth(vault) || waiting() || typeof passphrase !== 'string' || !passphrase) return false;
+            const { answered, key } = await openBothSlots(vault, passphrase, { first: true });
+            if (key) return opened(key);
+            if (answered) failed();
+            return false;
+        },
+
+        // Switching modes needs the passphrase and a device unlock even while
+        // unlocked, so a borrowed unlocked device cannot weaken or strengthen
+        // the lock alone. Device unlocks not confirmed during the switch are
+        // dropped (their PRF output is needed to rewrap them). Each resolves to
+        // { ok, dropped } or { ok: false }; wrong secrets count against the backoff.
+
+        /** Requires the passphrase and a device unlock together from now on. */
+        async requireBoth(passphrase) {
+            requireUnlocked();
+            const vault = readVault();
+            if (requiresBoth(vault) || !state().bothAvailable) throw Error('applock.bothUnavailable');
+            if (waiting()) return { ok: false };
+            const check = await vaultOps.unlockWithPassphrase(vault, passphrase);
+            const right = sameBytes(check, raw);
+            check?.fill(0);
+            if (!right) { failed(); return { ok: false }; }
+            const prfSlots = vault.slots.filter(s => s.kind === 'prf');
+            const devices = [];
+            for (const slot of prfSlots) {
+                const prfOutput = await evaluate(vault, slot.cred);
+                const bytes = prfOutput && await unlockWithPrf(vault, slot.cred, prfOutput);
+                if (sameBytes(bytes, raw)) devices.push({ credentialId: slot.cred, prfOutput });
+                bytes?.fill?.(0);
+            }
+            if (!devices.length) return { ok: false };
+            writeVault(await vaultOps.toBothSlots(vault, raw, passphrase, devices));
+            failures = 0;
+            emit();
+            return { ok: true, dropped: prfSlots.length - devices.length };
+        },
+        /** Goes back to either the passphrase or a device unlock opening the lock. */
+        async allowEither(passphrase) {
+            requireUnlocked();
+            const vault = readVault();
+            if (!requiresBoth(vault)) throw Error('applock.bothUnavailable');
+            if (waiting() || typeof passphrase !== 'string' || !passphrase) return { ok: false };
+            const { devices, answered, key } = await openBothSlots(vault, passphrase);
+            const right = sameBytes(key, raw);
+            key?.fill(0);
+            if (!right) { if (answered) failed(); return { ok: false }; }
+            writeVault(await vaultOps.toEitherSlots(vault, raw, passphrase, devices));
+            failures = 0;
+            emit();
+            return { ok: true, dropped: vault.slots.length - devices.length };
+        },
+        /** Adds a device unlock to a lock that requires both: confirms both first, then enrolls. */
+        async addDeviceUnlockBoth(passphrase) {
+            requireUnlocked();
+            const vault = readVault();
+            if (!requiresBoth(vault)) throw Error('applock.bothUnavailable');
+            if (waiting() || typeof passphrase !== 'string' || !passphrase) return { ok: false };
+            const { answered, key } = await openBothSlots(vault, passphrase, { first: true });
+            const right = sameBytes(key, raw);
+            key?.fill(0);
+            if (!right) { if (answered) failed(); return { ok: false }; }
+            const enrolled = await device.enroll({ vaultId: vault.id }).catch(() => null);
+            if (!enrolled) return { ok: false, unsupported: true };
+            writeVault(await vaultOps.addBothSlot(vault, raw, { passphrase, credentialId: enrolled.credentialId, prfOutput: enrolled.prfOutput }));
+            failures = 0;
+            emit();
+            return { ok: true };
         },
         async unlockDevice() {
             const vault = readVault();

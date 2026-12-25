@@ -8,6 +8,10 @@
 // So must the text of a pending room post, a DM receipt, a starred GIF and
 // received file bytes, from IndexedDB, Cache Storage and OPFS, and no database
 // may be named after a WebID.
+// Then, on a fresh profile with a virtual WebAuthn authenticator that has PRF:
+// set up -> add device unlock -> require both (keyboard) -> the vault holds
+// only both slots -> reload -> lock screen asks for the passphrase then the
+// device (axe-checked) -> wrong passphrase refused -> unlock -> allow either.
 // It does not load scripts/smoke-applock-hook.mjs: it drives the real screens.
 // Self-spawns an isolated gateway like the other UI smokes.
 //
@@ -22,7 +26,7 @@ import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
 import { freePort } from './scripts/ports.mjs';
 
-setTimeout(() => { console.error('HARD TIMEOUT'); process.exit(3); }, 180000);
+setTimeout(() => { console.error('HARD TIMEOUT'); process.exit(3); }, 240000);
 
 const CHROME = [
   process.env.PROXION_CHROME,
@@ -191,6 +195,102 @@ async function scanStorageForPlaintext(page, marker) {
 
     return [...new Set(hits)];
   }, marker);
+}
+
+// WebAuthn needs a domain RP ID, so this phase runs on localhost rather than 127.0.0.1.
+async function requireBothPhase(browser, url) {
+  const origin = new URL(url);
+  origin.hostname = 'localhost';
+  const context = await browser.createBrowserContext();
+  try {
+    const page = await context.newPage();
+    await page.setViewport({ width: 1280, height: 800 });
+    await page.evaluateOnNewDocument(() => {
+      if (localStorage.getItem('proxion_applock_vault')) return;
+      localStorage.setItem('proxion_display_name', 'Both Smoke');
+      localStorage.setItem('proxion_pod_setup_skipped', '1');
+    });
+    const cdp = await page.createCDPSession();
+    await cdp.send('WebAuthn.enable');
+    try {
+      await cdp.send('WebAuthn.addVirtualAuthenticator', { options: {
+        protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true,
+        isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true,
+      } });
+    } catch (err) {
+      throw new Error('virtual authenticator with PRF unavailable in this browser: ' + err.message);
+    }
+    const vaultKinds = () => page.evaluate(() => (JSON.parse(localStorage.getItem('proxion_applock_vault') || 'null')?.slots || []).map(s => s.kind).sort());
+
+    await page.goto(origin.href, { waitUntil: 'load' });
+    await page.waitForFunction(() => document.getElementById('app-lock-setup-screen')?.style.display === 'flex', { timeout: 15000 });
+    await page.focus('#app-lock-setup-passphrase');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Tab');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('app-lock-setup-screen')?.style.display === 'none', { timeout: 20000 });
+
+    await page.click('#settings-btn');
+    await page.waitForSelector('[data-settings-target="settings-sec-privacy"]', { visible: true, timeout: 10000 });
+    await page.click('[data-settings-target="settings-sec-privacy"]');
+    assert(await page.evaluate(() => document.getElementById('applock-both-fields').hidden), 'require-both offered without a device unlock');
+    await page.click('#applock-add-device-btn');
+    await page.waitForFunction(() => !document.getElementById('applock-both-fields').hidden, { timeout: 15000 });
+    assert(JSON.stringify(await vaultKinds()) === '["passphrase","prf"]', 'device unlock was not added: ' + JSON.stringify(await vaultKinds()));
+
+    // Keyboard only: type the passphrase and press Enter; the device answers.
+    await page.focus('#applock-both-passphrase');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.getElementById('applock-both-off-btn').hidden, { timeout: 20000 });
+    assert(JSON.stringify(await vaultKinds()) === '["both"]', 'vault after require-both should hold only a both slot: ' + JSON.stringify(await vaultKinds()));
+    const panel = await page.evaluate(() => ({
+      add: document.getElementById('applock-add-device-btn').hidden,
+      change: document.getElementById('applock-change-form').hidden,
+      focused: document.activeElement?.id,
+    }));
+    assert(panel.add && panel.change, 'single-factor controls still shown while both are required');
+    assert(panel.focused === 'applock-both-off-btn', 'focus did not move to the switch back, got ' + panel.focused);
+    await axeDialog(page, '#settings-applock-card');
+    await page.keyboard.press('Escape');
+
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'flex', { timeout: 15000 });
+    const screen = await page.evaluate(() => ({
+      device: document.getElementById('app-lock-device-btn').hidden,
+      hint: !document.getElementById('app-lock-both-hint').hidden,
+      focused: document.activeElement?.id,
+      described: document.getElementById('app-lock-passphrase').getAttribute('aria-describedby'),
+    }));
+    assert(screen.device && screen.hint, 'lock screen should hide the device-only button and show the both hint');
+    assert(screen.focused === 'app-lock-passphrase', 'lock screen should focus the passphrase, got ' + screen.focused);
+    assert(screen.described === 'app-lock-both-hint app-lock-error', 'passphrase field not described by the hint: ' + screen.described);
+    await axeDialog(page, '#app-lock-screen');
+
+    await page.keyboard.type('wrong-passphrase-here');
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => (document.getElementById('app-lock-error')?.textContent || '').length > 0, { timeout: 15000 });
+    assert(await shown('app-lock-screen')(page), 'wrong passphrase with the device unlocked the app');
+    await page.evaluate(() => { document.getElementById('app-lock-passphrase').value = ''; });
+    await page.focus('#app-lock-passphrase');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'none', { timeout: 20000 });
+
+    // Back to either one, which also needs both.
+    await page.click('#settings-btn');
+    await page.waitForSelector('[data-settings-target="settings-sec-privacy"]', { visible: true, timeout: 10000 });
+    await page.click('[data-settings-target="settings-sec-privacy"]');
+    await page.focus('#applock-both-passphrase');
+    await page.keyboard.type(PASSPHRASE);
+    await page.keyboard.press('Enter');
+    await page.waitForFunction(() => !document.getElementById('applock-both-on-btn').hidden, { timeout: 20000 });
+    assert(JSON.stringify(await vaultKinds()) === '["passphrase","prf"]', 'vault after allow-either: ' + JSON.stringify(await vaultKinds()));
+    console.log('  · require-both: PRF virtual authenticator round trip ok');
+  } finally {
+    await context.close().catch(() => {});
+  }
 }
 
 async function main() {
@@ -455,6 +555,8 @@ async function main() {
 
     // Erased: the next boot asks for a new App Lock.
     await page.waitForFunction(() => document.getElementById('app-lock-setup-screen')?.style.display === 'flex', { timeout: 20000 });
+
+    await requireBothPhase(browser, url);
 
     console.log('smoke_applock PASS');
   } finally {

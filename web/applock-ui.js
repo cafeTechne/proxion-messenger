@@ -71,10 +71,16 @@ export function createAppLockUi({
         const screen = el('app-lock-screen');
         if (!screen) return;
         const st = appLock.state();
-        const hasDevice = st.methods.some(m => m.kind === 'prf');
-        const hasPassphrase = st.methods.some(m => m.kind === 'passphrase');
+        // Requiring both: the passphrase form, then the device unlock on submit.
+        const both = st.mode === 'both';
+        const hasDevice = !both && st.methods.some(m => m.kind === 'prf');
+        const hasPassphrase = both || st.methods.some(m => m.kind === 'passphrase');
+        const bothHint = el('app-lock-both-hint');
+        if (bothHint) bothHint.hidden = !both;
         const devBtn = el('app-lock-device-btn');
         const passInput = el('app-lock-passphrase');
+        // Hidden text still counts in a description, so the hint joins only when shown.
+        passInput?.setAttribute?.('aria-describedby', both ? 'app-lock-both-hint app-lock-error' : 'app-lock-error');
         const errEl = el('app-lock-error');
         if (devBtn) devBtn.hidden = !hasDevice;
         const form = el('app-lock-form');
@@ -223,11 +229,21 @@ export function createAppLockUi({
                 passInput?.focus();
                 return;
             }
-            const ok = await appLock.unlockPassphrase(pass);
+            const both = appLock.state().mode === 'both';
+            const submitBtn = el('app-lock-submit');
+            if (submitBtn) submitBtn.disabled = true;
+            form.setAttribute?.('aria-busy', 'true');
+            let ok = false;
+            try { ok = both ? await appLock.unlockBoth(pass) : await appLock.unlockPassphrase(pass); }
+            finally {
+                if (submitBtn) submitBtn.disabled = false;
+                form.setAttribute?.('aria-busy', 'false');
+            }
             if (ok) {
                 await completeUnlock();
             } else if (!updateRetryUi() && errEl) {
-                errEl.textContent = t('applock.wrongPassphrase');
+                // One message for either factor being wrong.
+                errEl.textContent = t(both ? 'applock.bothFailed' : 'applock.wrongPassphrase');
                 passInput?.select?.();
                 passInput?.focus();
             }
@@ -290,9 +306,25 @@ export function createAppLockUi({
         const idleSelect = el('applock-idle-select');
         if (idleSelect) idleSelect.value = String(appLock.idleMs());
 
+        const both = st.mode === 'both';
+        const bothStatus = el('applock-both-status');
+        if (bothStatus) bothStatus.textContent = t(both ? 'applock.bothStatusBoth' : st.bothAvailable ? 'applock.bothStatusEither' : 'applock.bothUnavailable');
+        const bothFields = el('applock-both-fields');
+        if (bothFields) bothFields.hidden = !st.bothAvailable;
+        const onBtn = el('applock-both-on-btn'), offBtn = el('applock-both-off-btn'), addBothBtn = el('applock-both-add-btn');
+        if (onBtn) onBtn.hidden = both;
+        if (offBtn) offBtn.hidden = !both;
+        if (addBothBtn) addBothBtn.hidden = !both;
+        // While both are required, a single-factor passphrase or device unlock
+        // cannot be added: those controls give way to the ones above.
+        const addDeviceBtn = el('applock-add-device-btn');
+        if (addDeviceBtn) addDeviceBtn.hidden = both;
+        const changeForm = el('applock-change-form');
+        if (changeForm) changeForm.hidden = both;
+
         const slotsEl = el('applock-device-slots');
         if (slotsEl) {
-            const prfSlots = st.methods.filter(m => m.kind === 'prf');
+            const prfSlots = st.methods.filter(m => m.kind === (both ? 'both' : 'prf'));
             slotsEl.replaceChildren();
             // The last unlock method stays: without one nothing on this device opens.
             const removable = st.methods.length > 1;
@@ -337,6 +369,60 @@ export function createAppLockUi({
         el('applock-idle-select')?.addEventListener('change', e => {
             const ms = Number(e.target.value);
             if (Number.isFinite(ms) && ms >= 0) appLock.setIdleMs(ms);
+        });
+
+        const bothForm = el('applock-both-form');
+        const bothPass = el('applock-both-passphrase');
+        const bothErr = el('applock-both-error');
+        const setBothBusy = busy => {
+            for (const id of ['applock-both-on-btn', 'applock-both-off-btn', 'applock-both-add-btn']) {
+                const btn = el(id);
+                if (btn) btn.disabled = busy;
+            }
+            bothForm?.setAttribute?.('aria-busy', busy ? 'true' : 'false');
+        };
+        // Runs one of the both-mode actions with the typed passphrase; the
+        // action asks for the device unlock itself.
+        async function runBoth(action) {
+            if (bothErr) bothErr.textContent = '';
+            const st = appLock.state();
+            if (st.retryAt > now()) {
+                if (bothErr) bothErr.textContent = t('applock.retryWait', { seconds: Math.max(1, Math.ceil((st.retryAt - now()) / 1000)) });
+                return;
+            }
+            const pass = bothPass?.value || '';
+            if (!pass) {
+                if (bothErr) bothErr.textContent = t('applock.passphraseRequired');
+                bothPass?.focus();
+                return;
+            }
+            setBothBusy(true);
+            let result = { ok: false };
+            try { result = await action(pass); }
+            catch { result = { ok: false }; }
+            finally { setBothBusy(false); }
+            if (!result.ok) {
+                if (bothErr) bothErr.textContent = t(result.unsupported ? 'applock.deviceUnsupported' : 'applock.bothFailed');
+                bothPass?.select?.();
+                bothPass?.focus();
+                return;
+            }
+            if (bothPass) bothPass.value = '';
+            renderSettings();
+            return result;
+        }
+        bothPass?.addEventListener('input', () => { if (bothErr) bothErr.textContent = ''; });
+        bothForm?.addEventListener('submit', async e => {
+            e.preventDefault();
+            const both = appLock.state().mode === 'both';
+            const result = await runBoth(pass => (both ? appLock.allowEither(pass) : appLock.requireBoth(pass)));
+            if (!result) return;
+            showToast(t(result.dropped > 0 ? 'applock.bothDropped' : both ? 'applock.bothDisabled' : 'applock.bothEnabled'));
+            el(both ? 'applock-both-on-btn' : 'applock-both-off-btn')?.focus();
+        });
+        el('applock-both-add-btn')?.addEventListener('click', async () => {
+            const result = await runBoth(pass => appLock.addDeviceUnlockBoth(pass));
+            if (result) showToast(t('applock.deviceAdded'));
         });
 
         const changeForm = el('applock-change-form');

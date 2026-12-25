@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { createAppLock } from './applock.js';
 import { createAppLockUi, appLockTestPassphrase } from './applock-ui.js';
+import {
+    addPassphraseSlot, unlockWithPassphrase, addBothSlot, unlockWithBoth, toBothSlots, toEitherSlots,
+    enrollDeviceUnlock, evaluateDeviceUnlock,
+} from './applock-vault.js';
 
 function makeDom() {
     const elements = new Map();
@@ -46,7 +50,9 @@ function makeDom() {
         'app-lock-setup-rule', 'app-lock-setup-error', 'app-lock-setup-submit', 'app-lock-setup-device-btn',
         'applock-on-panel', 'applock-lock-now-btn', 'applock-add-device-btn', 'applock-device-slots',
         'applock-idle-select', 'applock-change-form', 'applock-change-passphrase', 'applock-change-confirm',
-        'applock-change-error',
+        'applock-change-error', 'app-lock-both-hint',
+        'applock-both-form', 'applock-both-status', 'applock-both-fields', 'applock-both-passphrase',
+        'applock-both-error', 'applock-both-on-btn', 'applock-both-off-btn', 'applock-both-add-btn',
     ];
     for (const id of ids) makeEl(id);
 
@@ -357,5 +363,169 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
         expect(clearCaches).toHaveBeenCalledOnce();
         expect(setAllSealers).toHaveBeenCalledWith(null, { required: true });
         expect(dom.el('app-lock-screen').style.display).toBe('flex');
+    });
+
+    // A mocked WebAuthn platform authenticator with PRF: each credential's PRF
+    // output is an HMAC of the requested salt under its own secret.
+    function prfAuthenticator() {
+        const secrets = new Map();
+        const auth = { cancel: false, gets: 0 };
+        const prf = async (id, salt) => new Uint8Array(await crypto.subtle.sign('HMAC',
+            await crypto.subtle.importKey('raw', secrets.get(id), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), salt));
+        auth.credentials = {
+            async create({ publicKey }) {
+                const rawId = crypto.getRandomValues(new Uint8Array(16));
+                const key = String(rawId);
+                secrets.set(key, crypto.getRandomValues(new Uint8Array(32)));
+                const first = await prf(key, publicKey.extensions.prf.eval.first);
+                return { rawId: rawId.buffer, getClientExtensionResults: () => ({ prf: { enabled: true, results: { first: first.buffer } } }) };
+            },
+            async get({ publicKey }) {
+                auth.gets++;
+                if (auth.cancel) throw Object.assign(Error('cancelled'), { name: 'NotAllowedError' });
+                const key = String(new Uint8Array(publicKey.allowCredentials[0].id));
+                if (!secrets.has(key)) return null;
+                const first = await prf(key, publicKey.extensions.prf.eval.first);
+                return { getClientExtensionResults: () => ({ prf: { results: { first: first.buffer } } }) };
+            },
+        };
+        return auth;
+    }
+
+    function realLock(auth) {
+        const kdf = async (pw, salt) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...pw, ...salt])));
+        const params = { m: 8 * 1024, t: 1, p: 1 };
+        return createAppLock({
+            storage,
+            vaultOps: {
+                addPassphraseSlot: (v, k, pw) => addPassphraseSlot(v, k, pw, { params, kdf }),
+                unlockWithPassphrase: (v, pw) => unlockWithPassphrase(v, pw, { kdf }),
+                addBothSlot: (v, k, o) => addBothSlot(v, k, o, { params, kdf }),
+                unlockWithBoth: (v, c, pw, prf) => unlockWithBoth(v, c, pw, prf, { kdf }),
+                toBothSlots: (v, k, pw, d) => toBothSlots(v, k, pw, d, { params, kdf }),
+                toEitherSlots: (v, k, pw, d) => toEitherSlots(v, k, pw, d, { params, kdf }),
+            },
+            device: {
+                enroll: o => enrollDeviceUnlock({ ...o, credentials: auth.credentials }),
+                evaluate: o => evaluateDeviceUnlock({ ...o, credentials: auth.credentials }),
+            },
+            now: () => clock,
+            setTimer: () => 0, clearTimer: () => {},
+        });
+    }
+
+    it('settings: the require-both toggle needs a device unlock, the passphrase and the device', async () => {
+        const auth = prfAuthenticator();
+        appLock = realLock(auth);
+        await appLock.enable('pass-word-a extra');
+        const ui = makeUi();
+        ui.wireSettings();
+        // Passphrase only: the toggle is unavailable and says why.
+        expect(dom.el('applock-both-fields').hidden).toBe(true);
+        expect(dom.el('applock-both-status').textContent).toBe('applock.bothUnavailable');
+
+        await dom.el('applock-add-device-btn').trigger('click');
+        expect(dom.el('applock-both-fields').hidden).toBe(false);
+        expect(dom.el('applock-both-status').textContent).toBe('applock.bothStatusEither');
+        expect(dom.el('applock-both-on-btn').hidden).toBe(false);
+        expect(dom.el('applock-both-off-btn').hidden).toBe(true);
+
+        // Empty, then wrong passphrase: one message, nothing changes.
+        await dom.el('applock-both-form').trigger('submit');
+        expect(dom.el('applock-both-error').textContent).toBe('applock.passphraseRequired');
+        dom.el('applock-both-passphrase').value = 'not-the-pass extra';
+        await dom.el('applock-both-form').trigger('submit');
+        expect(dom.el('applock-both-error').textContent).toBe('applock.bothFailed');
+        // Right passphrase, device prompt cancelled: the same message.
+        auth.cancel = true;
+        dom.el('applock-both-passphrase').value = 'pass-word-a extra';
+        await dom.el('applock-both-form').trigger('submit');
+        expect(dom.el('applock-both-error').textContent).toBe('applock.bothFailed');
+        expect(appLock.state().mode).toBe('either');
+
+        auth.cancel = false;
+        await dom.el('applock-both-form').trigger('submit');
+        expect(appLock.state().mode).toBe('both');
+        expect(showToast).toHaveBeenLastCalledWith('applock.bothEnabled');
+        expect(dom.el('applock-both-passphrase').value).toBe('');
+        expect(dom.el('applock-both-status').textContent).toBe('applock.bothStatusBoth');
+        expect(dom.el('applock-both-on-btn').hidden).toBe(true);
+        expect(dom.el('applock-both-off-btn').hidden).toBe(false);
+        expect(dom.el('applock-both-off-btn').focused).toBe(true);
+        // Single-factor controls give way while both are required.
+        expect(dom.el('applock-add-device-btn').hidden).toBe(true);
+        expect(dom.el('applock-change-form').hidden).toBe(true);
+        expect(dom.el('applock-both-add-btn').hidden).toBe(false);
+        // The only slot has no Remove button.
+        expect(dom.el('applock-device-slots').children).toHaveLength(1);
+        expect(dom.el('applock-device-slots').children[0].children).toHaveLength(1);
+
+        // Adding a second device unlock needs the passphrase too.
+        await dom.el('applock-both-add-btn').trigger('click');
+        expect(dom.el('applock-both-error').textContent).toBe('applock.passphraseRequired');
+        dom.el('applock-both-passphrase').value = 'pass-word-a extra';
+        await dom.el('applock-both-add-btn').trigger('click');
+        expect(showToast).toHaveBeenLastCalledWith('applock.deviceAdded');
+        expect(appLock.state().methods.map(m => m.kind)).toEqual(['both', 'both']);
+        expect(dom.el('applock-device-slots').children[0].children).toHaveLength(2);
+
+        // Back to either one, with both.
+        dom.el('applock-both-passphrase').value = 'pass-word-a extra';
+        await dom.el('applock-both-form').trigger('submit');
+        expect(appLock.state().mode).toBe('either');
+        expect(appLock.state().methods.map(m => m.kind).sort()).toEqual(['passphrase', 'prf', 'prf']);
+        expect(showToast).toHaveBeenLastCalledWith('applock.bothDisabled');
+        expect(dom.el('applock-change-form').hidden).toBe(false);
+    });
+
+    it('lock screen in require-both mode asks for the passphrase, then the device, with one error', async () => {
+        const auth = prfAuthenticator();
+        appLock = realLock(auth);
+        await appLock.enable('correct-horse-1');
+        await appLock.addDeviceUnlock();
+        expect((await appLock.requireBoth('correct-horse-1')).ok).toBe(true);
+        appLock.lock();
+
+        const ui = makeUi();
+        let resolved = false;
+        const boot = ui.requireUnlockAtBoot().then(() => { resolved = true; });
+        await Promise.resolve();
+        expect(dom.el('app-lock-screen').style.display).toBe('flex');
+        expect(dom.el('app-lock-device-btn').hidden).toBe(true);
+        expect(dom.el('app-lock-form').hidden).toBe(false);
+        expect(dom.el('app-lock-both-hint').hidden).toBe(false);
+        expect(dom.el('app-lock-passphrase').focused).toBe(true);
+        expect(dom.el('app-lock-passphrase').attrs['aria-describedby']).toBe('app-lock-both-hint app-lock-error');
+
+        const gets = auth.gets;
+        dom.el('app-lock-passphrase').value = 'wrong-horse-1';
+        await dom.el('app-lock-form').trigger('submit');
+        expect(dom.el('app-lock-error').textContent).toBe('applock.bothFailed');
+        // The device was asked once; the error does not say which factor was wrong.
+        expect(auth.gets).toBe(gets + 1);
+        auth.cancel = true;
+        dom.el('app-lock-passphrase').value = 'correct-horse-1';
+        await dom.el('app-lock-form').trigger('submit');
+        expect(dom.el('app-lock-error').textContent).toBe('applock.bothFailed');
+        expect(dom.el('app-lock-submit').disabled).toBe(false);
+        expect(resolved).toBe(false);
+
+        auth.cancel = false;
+        await dom.el('app-lock-form').trigger('submit');
+        await boot;
+        expect(resolved).toBe(true);
+        expect(dom.el('app-lock-screen').style.display).toBe('none');
+        expect(setAllSealers).toHaveBeenLastCalledWith(appLock.sealer(), { required: true });
+
+        // Either mode again: the hint is gone from the description.
+        appLock.lock();
+        ui.showLockScreen();
+        await appLock.unlockBoth('correct-horse-1');
+        await appLock.allowEither('correct-horse-1');
+        appLock.lock();
+        ui.showLockScreen();
+        expect(dom.el('app-lock-both-hint').hidden).toBe(true);
+        expect(dom.el('app-lock-device-btn').hidden).toBe(false);
+        expect(dom.el('app-lock-passphrase').attrs['aria-describedby']).toBe('app-lock-error');
     });
 });

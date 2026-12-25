@@ -110,6 +110,22 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
   passphrase slot (`64 MiB`, `t = 3`, `p = 1`) and WebAuthn PRF device unlock
   slots. From the raw data key, HKDF-SHA-384 derives separate keys for
   AES-256-GCM record encryption and HMAC-SHA-384 index tags.
+- **Require both (`web/applock-vault.js` `addBothSlot`, `web/applock.js`
+  `requireBoth`).** An optional mode in Settings, offered once a passphrase and
+  at least one device unlock exist. Each `both` slot's key is
+  HKDF-SHA-384(Argon2id(passphrase) || PRF output, info
+  `proxion-applock-slot:both`), with the slot's kind and id in the AES-GCM AAD
+  like the other slots. Turning it on rewraps the same data key into one `both`
+  slot per confirmed device unlock and removes the passphrase and `prf` slots,
+  so neither factor alone opens the vault; sealed stores and the desktop
+  gateway KEK do not change. Turning it on, turning it off, and adding a device
+  unlock while it is on each need the passphrase and a device unlock, even when
+  unlocked; device unlocks not confirmed during a switch are dropped. While it
+  is on, no single-factor slot can be added and the passphrase cannot be
+  changed until the mode is turned off. The lock screen asks for the
+  passphrase, then the device unlock, shows one error for either being wrong,
+  and counts tries against the same backoff. A copy of the vault taken before
+  the switch still opens with the factors it had then.
 - **Boot and relock (`web/applock-ui.js`).** At startup `requireUnlockAtBoot()`
   locks all stores before authentication, sockets, or databases open, then shows
   the setup screen (no vault yet) or the lock screen (vault present). Neither can

@@ -780,6 +780,22 @@
                   </div>
                   <div id="applock-device-slots" class="settings-readout mb-3"></div>
 
+                  <form id="applock-both-form" class="mb-3" aria-labelledby="applock-both-title" aria-describedby="applock-both-hint applock-both-status" novalidate>
+                    <p id="applock-both-title" class="field-label" data-i18n="applock.bothTitle">Require both to unlock</p>
+                    <p id="applock-both-hint" class="settings-hint" data-i18n="applock.bothHint">When this is on, unlocking needs your passphrase and a device unlock together. Neither one alone opens your data.</p>
+                    <p id="applock-both-status" class="settings-readout mb-2"></p>
+                    <div id="applock-both-fields" hidden>
+                      <label class="field-label" for="applock-both-passphrase" data-i18n="applock.currentPassphrase">Current passphrase</label>
+                      <input type="password" id="applock-both-passphrase" class="input" autocomplete="current-password" aria-describedby="applock-both-error">
+                      <p id="applock-both-error" class="field-error" role="alert"></p>
+                      <div class="settings-actions">
+                        <button type="submit" id="applock-both-on-btn" class="btn btn--slate" data-i18n="applock.bothOn">Require both</button>
+                        <button type="submit" id="applock-both-off-btn" class="btn btn--slate" hidden data-i18n="applock.bothOff">Allow either one</button>
+                        <button type="button" id="applock-both-add-btn" class="btn btn--outline" hidden data-i18n="applock.addDevice">Add device unlock</button>
+                      </div>
+                    </div>
+                  </form>
+
                   <label class="field-label" for="applock-idle-select" data-i18n="applock.idleLabel">Auto-lock after inactivity</label>
                   <select id="applock-idle-select" class="input mb-3">
                     <option value="60000" data-i18n="applock.idle1m">1 minute</option>
@@ -1551,8 +1567,9 @@
         <p class="modal__desc mb-4" data-i18n="applock.screenHint">Unlock this device to decrypt your local messages, keys, and saved files.</p>
         <button type="button" id="app-lock-device-btn" class="btn btn--accent btn--block mb-3" hidden data-i18n="applock.deviceUnlock">Unlock with device</button>
         <form id="app-lock-form">
+          <p id="app-lock-both-hint" class="settings-hint mb-2" hidden data-i18n="applock.bothScreenHint">Enter your passphrase, then confirm with your device unlock.</p>
           <label class="field-label" for="app-lock-passphrase" data-i18n="applock.passphraseLabel">Passphrase</label>
-          <input type="password" id="app-lock-passphrase" class="input" autocomplete="current-password">
+          <input type="password" id="app-lock-passphrase" class="input" autocomplete="current-password" aria-describedby="app-lock-error">
           <p id="app-lock-error" class="field-error" role="alert"></p>
           <button type="submit" id="app-lock-submit" class="btn btn--accent btn--block" data-i18n="applock.unlockBtn">Unlock</button>
         </form>

@@ -1,13 +1,29 @@
 import { describe, it, expect } from 'vitest';
 import { createAppLock, wipeThisDevice, passphraseProblem, APPLOCK_STORAGE_KEY, MIN_PASSPHRASE_CHARS } from './applock.js';
-import { addPassphraseSlot, unlockWithPassphrase } from './applock-vault.js';
+import { addPassphraseSlot, unlockWithPassphrase, addBothSlot, unlockWithBoth, toBothSlots, toEitherSlots } from './applock-vault.js';
 
 const kdf = async (pw, salt) => new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array([...pw, ...salt])));
 const FAST = { m: 8 * 1024, t: 1, p: 1 };
 const vaultOps = {
     addPassphraseSlot: (v, k, pw) => addPassphraseSlot(v, k, pw, { params: FAST, kdf }),
     unlockWithPassphrase: (v, pw) => unlockWithPassphrase(v, pw, { kdf }),
+    addBothSlot: (v, k, o) => addBothSlot(v, k, o, { params: FAST, kdf }),
+    unlockWithBoth: (v, c, pw, prf) => unlockWithBoth(v, c, pw, prf, { kdf }),
+    toBothSlots: (v, k, pw, d) => toBothSlots(v, k, pw, d, { params: FAST, kdf }),
+    toEitherSlots: (v, k, pw, d) => toEitherSlots(v, k, pw, d, { params: FAST, kdf }),
 };
+// A fake platform authenticator: one PRF output per credential, and a switch
+// for the user cancelling the prompt.
+function fakeDevice() {
+    const outputs = new Map();
+    let n = 0;
+    const dev = {
+        cancel: false, prompts: 0,
+        enroll: async () => { const credentialId = 'cred-' + (++n); const prfOutput = new Uint8Array(32).fill(n + 10); outputs.set(credentialId, prfOutput); return { credentialId, salt: new Uint8Array(48), prfOutput }; },
+        evaluate: async ({ credentialId }) => { dev.prompts++; return dev.cancel ? null : outputs.get(credentialId) || null; },
+    };
+    return dev;
+}
 function memStorage() {
     const m = new Map();
     return { getItem: k => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k), m };
@@ -120,6 +136,81 @@ describe('app lock controller', () => {
         const unsupported = createAppLock({ storage: memStorage(), vaultOps, device: { enroll: async () => null, evaluate: async () => null }, setTimer: () => 0, clearTimer: () => {} });
         expect(await unsupported.enableWithDevice()).toBe(false);
         expect(unsupported.state().enabled).toBe(false);
+    });
+
+    it('requires both after the switch, keeps the data key, and switches back only with both', async () => {
+        const storage = memStorage(), device = fakeDevice();
+        const lock = createAppLock({ storage, vaultOps, device, setTimer: () => 0, clearTimer: () => {} });
+        await lock.enable('pass-word extra');
+        expect(lock.state()).toMatchObject({ mode: 'either', bothAvailable: false });
+        await expect(lock.requireBoth('pass-word extra')).rejects.toThrow('applock.bothUnavailable');
+        await lock.addDeviceUnlock();
+        expect(lock.state().bothAvailable).toBe(true);
+        const kek = await lock.gatewayKek();
+        const sealed = await lock.sealer().seal('kept', 'dm', '1');
+
+        // Wrong passphrase: nothing changes and the device is not even asked.
+        expect(await lock.requireBoth('wrong-pass extra')).toEqual({ ok: false });
+        expect(device.prompts).toBe(0);
+        // Right passphrase but the device prompt is cancelled: nothing changes.
+        device.cancel = true;
+        expect(await lock.requireBoth('pass-word extra')).toEqual({ ok: false });
+        expect(lock.state().mode).toBe('either');
+        device.cancel = false;
+        expect(await lock.requireBoth('pass-word extra')).toEqual({ ok: true, dropped: 0 });
+        expect(lock.state()).toMatchObject({ mode: 'both', bothAvailable: true });
+        expect(lock.state().methods.map(m => m.kind)).toEqual(['both']);
+        // No single-factor method can be added back while both are required.
+        await expect(lock.addDeviceUnlock()).rejects.toThrow();
+        await expect(lock.changePassphrase('another-pass extra')).rejects.toThrow();
+        expect(() => lock.removeMethod(lock.state().methods[0].id)).toThrow();
+
+        lock.lock();
+        expect(await lock.unlockPassphrase('pass-word extra')).toBe(false);
+        expect(await lock.unlockDevice()).toBe(false);
+        expect(await lock.unlockBoth('wrong-pass extra')).toBe(false);
+        device.cancel = true;
+        expect(await lock.unlockBoth('pass-word extra')).toBe(false);
+        device.cancel = false;
+        expect(await lock.unlockBoth('pass-word extra')).toBe(true);
+        expect(await lock.gatewayKek()).toEqual(kek);
+        expect(await lock.sealer().open(sealed, 'dm', '1')).toBe('kept');
+
+        // Adding a second device unlock needs both, then the new one works alone with the passphrase.
+        expect(await lock.addDeviceUnlockBoth('wrong-pass extra')).toEqual({ ok: false });
+        expect(await lock.addDeviceUnlockBoth('pass-word extra')).toEqual({ ok: true });
+        expect(lock.state().methods.map(m => m.kind)).toEqual(['both', 'both']);
+
+        // Back to either: needs both; a device not confirmed is dropped.
+        expect(await lock.allowEither('wrong-pass extra')).toEqual({ ok: false });
+        expect(lock.state().mode).toBe('both');
+        expect(await lock.allowEither('pass-word extra')).toEqual({ ok: true, dropped: 0 });
+        expect(lock.state().methods.map(m => m.kind).sort()).toEqual(['passphrase', 'prf', 'prf']);
+        lock.lock();
+        expect(await lock.unlockPassphrase('pass-word extra')).toBe(true);
+        expect(await lock.gatewayKek()).toEqual(kek);
+    });
+
+    it('wrong tries in both mode count toward the same backoff', async () => {
+        let clock = 1000;
+        const device = fakeDevice();
+        const lock = createAppLock({ storage: memStorage(), vaultOps, device, now: () => clock, setTimer: () => 0, clearTimer: () => {} });
+        await lock.enable('pass-word extra');
+        await lock.addDeviceUnlock();
+        await lock.requireBoth('pass-word extra');
+        lock.lock();
+        // A cancelled device prompt tests nothing and does not count.
+        device.cancel = true;
+        for (let i = 0; i < 6; i++) await lock.unlockBoth('pass-word extra');
+        expect(lock.state().retryAt).toBe(0);
+        device.cancel = false;
+        for (let i = 0; i < 5; i++) expect(await lock.unlockBoth('no-no-no')).toBe(false);
+        expect(lock.state().retryAt).toBe(2000);
+        const before = device.prompts;
+        expect(await lock.unlockBoth('pass-word extra')).toBe(false);
+        expect(device.prompts).toBe(before);
+        clock = 2000;
+        expect(await lock.unlockBoth('pass-word extra')).toBe(true);
     });
 
     it('wipe erases the device and the vault', async () => {

@@ -4,6 +4,13 @@
 //   prf         the device's own unlock (fingerprint, face, PIN) through a
 //               WebAuthn credential's PRF output; never leaves the authenticator
 //   passphrase  Argon2id over a passphrase the user chooses
+//   both        the two together: the slot key comes from Argon2id over the
+//               passphrase and the PRF output, so neither alone opens it
+//
+// A vault holds either passphrase and prf slots (either one unlocks) or only
+// both slots, one per device unlock (both are needed). Switching between the
+// two rewraps the same data key, so sealed stores and the desktop gateway KEK
+// stay valid.
 //
 // Someone holding a seized, powered-off device or a copy of the browser profile
 // gets wrapped blobs; without an unlock the stored data stays sealed.
@@ -11,6 +18,9 @@
 // Vault record (stored as is): { v: 1, id, slots: [slot] }
 //   slot = { kind: 'prf', id, cred, salt, iv, ct }
 //        | { kind: 'passphrase', id, salt, m, t, p, iv, ct }
+//        | { kind: 'both', id, cred, salt, m, t, p, iv, ct }
+//   both: KEK = HKDF-SHA-384(ikm = Argon2id(passphrase, salt) || PRF output,
+//                            salt, info = "proxion-applock-slot:both")
 import { argon2idAsync } from './pq.bundle.js';
 
 export const APPLOCK_VERSION = 1;
@@ -45,6 +55,22 @@ async function slotKey(secret, salt, kind, usage) {
 function passphraseSecret(passphrase, salt, { m, t, p }, kdf) {
     if (typeof passphrase !== 'string' || !passphrase) throw Error('Empty passphrase');
     return kdf(enc.encode(passphrase.normalize('NFKC')), salt, { m, t, p, dkLen: 32 });
+}
+
+function kdfParamsOk(slot) {
+    return [slot.m, slot.t, slot.p].every(Number.isInteger) && slot.m >= 8 * 1024 && slot.m <= 1024 * 1024 && slot.t >= 1 && slot.t <= 16 && slot.p === 1;
+}
+
+function checkPrfOutput(prfOutput) {
+    if (!(prfOutput instanceof Uint8Array) || prfOutput.length < 32) throw Error('No PRF output');
+}
+
+async function bothSecret(passphrase, salt, params, kdf, prfOutput) {
+    const pass = await passphraseSecret(passphrase, salt, params, kdf);
+    const out = new Uint8Array(pass.length + prfOutput.length);
+    out.set(pass); out.set(prfOutput, pass.length);
+    pass.fill(0);
+    return out;
 }
 
 async function wrapSlot(vault, dataKey, slot, secret) {
@@ -82,7 +108,7 @@ export async function addPassphraseSlot(vault, dataKey, passphrase, { params = P
 
 /** `prfOutput` is the authenticator's PRF result for `slot.salt` (see prfSaltFor). */
 export async function addPrfSlot(vault, dataKey, { credentialId, salt, prfOutput }) {
-    if (!(prfOutput instanceof Uint8Array) || prfOutput.length < 32) throw Error('No PRF output');
+    checkPrfOutput(prfOutput);
     const slot = { kind: 'prf', id: b64u(random(8)), cred: credentialId, salt: b64u(salt) };
     return { ...vault, slots: [...vault.slots.filter(s => !(s.kind === 'prf' && s.cred === credentialId)), await wrapSlot(vault, dataKey, slot, prfOutput)] };
 }
@@ -96,7 +122,7 @@ export function removeSlot(vault, slotId) {
 export async function unlockWithPassphrase(vault, passphrase, { kdf = argon2idAsync } = {}) {
     if (!isVault(vault) || typeof passphrase !== 'string' || !passphrase) return null;
     const slot = vault.slots.find(s => s.kind === 'passphrase');
-    if (!slot || ![slot.m, slot.t, slot.p].every(Number.isInteger) || slot.m < 8 * 1024 || slot.m > 1024 * 1024 || slot.t < 1 || slot.t > 16 || slot.p !== 1) return null;
+    if (!slot || !kdfParamsOk(slot)) return null;
     const salt = unb64u(slot.salt, SALT_BYTES);
     if (!salt) return null;
     return unwrapSlot(vault, slot, await passphraseSecret(passphrase, salt, slot, kdf));
@@ -106,6 +132,58 @@ export async function unlockWithPrf(vault, credentialId, prfOutput) {
     if (!isVault(vault) || !(prfOutput instanceof Uint8Array)) return null;
     const slot = vault.slots.find(s => s.kind === 'prf' && s.cred === credentialId);
     return slot ? unwrapSlot(vault, slot, prfOutput) : null;
+}
+
+/**
+ * Adds a slot that opens only with the passphrase and this credential's PRF
+ * output together (replacing an older one for the same credential).
+ */
+export async function addBothSlot(vault, dataKey, { passphrase, credentialId, prfOutput }, { params = PASSPHRASE_KDF, kdf = argon2idAsync } = {}) {
+    checkPrfOutput(prfOutput);
+    if (typeof credentialId !== 'string' || !credentialId) throw Error('No credential');
+    const salt = random(SALT_BYTES), { m, t, p } = params;
+    const slot = { kind: 'both', id: b64u(random(8)), cred: credentialId, salt: b64u(salt), m, t, p };
+    const secret = await bothSecret(passphrase, salt, params, kdf, prfOutput);
+    try {
+        const wrapped = await wrapSlot(vault, dataKey, slot, secret);
+        return { ...vault, slots: [...vault.slots.filter(s => !(s.kind === 'both' && s.cred === credentialId)), wrapped] };
+    } finally { secret.fill(0); }
+}
+
+export async function unlockWithBoth(vault, credentialId, passphrase, prfOutput, { kdf = argon2idAsync } = {}) {
+    if (!isVault(vault) || typeof passphrase !== 'string' || !passphrase || !(prfOutput instanceof Uint8Array) || prfOutput.length < 32) return null;
+    const slot = vault.slots.find(s => s.kind === 'both' && s.cred === credentialId);
+    if (!slot || !kdfParamsOk(slot)) return null;
+    const salt = unb64u(slot.salt, SALT_BYTES);
+    if (!salt) return null;
+    const secret = await bothSecret(passphrase, salt, slot, kdf, prfOutput);
+    try { return await unwrapSlot(vault, slot, secret); } finally { secret.fill(0); }
+}
+
+/** True when the vault opens only with the passphrase and a device unlock together. */
+export function requiresBoth(vault) {
+    return isVault(vault) && vault.slots.every(s => s.kind === 'both');
+}
+
+/**
+ * The same vault (id and data key) holding only both slots, one per device in
+ * `devices` ([{ credentialId, prfOutput }]). Refuses an empty list, so the
+ * result always has a slot that opens.
+ */
+export async function toBothSlots(vault, dataKey, passphrase, devices, opts = {}) {
+    if (!devices?.length) throw Error('No device unlock');
+    let next = { ...vault, slots: [] };
+    for (const d of devices) next = await addBothSlot(next, dataKey, { passphrase, ...d }, opts);
+    return next;
+}
+
+/** The reverse of toBothSlots: one passphrase slot plus a prf slot per device. */
+export async function toEitherSlots(vault, dataKey, passphrase, devices, { params = PASSPHRASE_KDF, kdf = argon2idAsync } = {}) {
+    if (!devices?.length) throw Error('No device unlock');
+    let next = await addPassphraseSlot({ ...vault, slots: [] }, dataKey, passphrase, { params, kdf });
+    const salt = await prfSaltFor(vault.id);
+    for (const d of devices) next = await addPrfSlot(next, dataKey, { credentialId: d.credentialId, salt, prfOutput: d.prfOutput });
+    return next;
 }
 
 // ── Sealing stored records with the data key ─────────────────────────────────
