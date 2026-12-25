@@ -1,5 +1,5 @@
 {
- "db_version": 81,
+ "db_version": 82,
  "indexes": {
   "idx_contacts_owner": "contacts(owner_webid)",
   "idx_device_registrations_owner": "device_registrations(owner_webid)",
@@ -42,7 +42,7 @@
   "native_media_sender_pending": "native_media(from_webid, queue_id)",
   "pending_device_fanout_recipient": "pending_device_fanout(to_webid, to_device_id, queue_id)"
  },
- "schema_version": 81,
+ "schema_version": 82,
  "tables": {
   "account_sync": [
    "owner_webid TEXT NOT NULL PK",
@@ -318,6 +318,13 @@
    "gateway_url TEXT NOT NULL",
    "updated_at REAL NOT NULL"
   ],
+  "peer_inbound_keys": [
+   "peer_did TEXT NOT NULL PK",
+   "epoch INTEGER NOT NULL PK",
+   "pub TEXT NOT NULL",
+   "not_before INTEGER NOT NULL",
+   "not_after INTEGER NOT NULL"
+  ],
   "peer_pq_pins": [
    "peer_did TEXT PK",
    "pq_sig_pub TEXT NOT NULL",
@@ -327,7 +334,8 @@
    "pxe_capable INTEGER NOT NULL",
    "key_changed INTEGER NOT NULL",
    "changed_pq_sig_pub TEXT NOT NULL",
-   "changed_at REAL"
+   "changed_at REAL",
+   "pxe_inbound INTEGER NOT NULL"
   ],
   "pending_device_fanout": [
    "queue_id INTEGER PK",
@@ -387,6 +395,16 @@
    "p256dh_b64 TEXT NOT NULL",
    "auth_b64 TEXT NOT NULL",
    "created_at REAL NOT NULL"
+  ],
+  "pxe_admission": [
+   "peer_did TEXT PK",
+   "issued_key TEXT NOT NULL",
+   "issued_sent INTEGER NOT NULL",
+   "given_key TEXT NOT NULL",
+   "updated_at REAL"
+  ],
+  "pxe_admission_slots": [
+   "slot TEXT PK"
   ],
   "rate_limit_buckets": [
    "bucket_key TEXT PK",

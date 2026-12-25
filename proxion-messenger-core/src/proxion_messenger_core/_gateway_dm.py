@@ -930,7 +930,8 @@ class DmHandlerMixin:
             logger.warning("dm_fanout cross-gateway relay failed: %s", exc)
             return False
 
-    async def _handle_dm_fanout_relay(self, data: dict) -> tuple:
+    async def _handle_dm_fanout_relay(self, data: dict, *, sealed: bool = False,
+                                      downgrade_answer=None) -> tuple:
         """Inbound relayed per-device DM fanout envelope from a peer gateway.
 
         Verifies the scope-bound relay signature, dedups on the transport id,
@@ -956,6 +957,12 @@ class DmHandlerMixin:
             relay_ts=str(data.get("relay_ts") or ""),
         ):
             return "400 Bad Request", '{"error":"invalid signature"}'
+        # sealed: it came out of a PXE1 envelope; downgrade_answer: it did not,
+        # and is answered so when its sender only ever seals to us.
+        if sealed:
+            self._pxe_note_sealed_sender(from_webid)
+        elif downgrade_answer is not None and self._pxe_downgrade(from_webid, "/relay", "dm_fanout"):
+            return downgrade_answer
         # Blocked sender: silently accept but don't deliver (no block-reveal),
         # matching the plain-DM relay path. Scoped to the recipient owner (R90 B).
         if self._is_blocked_for(to_webid, from_webid):

@@ -19,10 +19,10 @@ are reproduced by `tests/test_relay_envelope.py`.
 
 Status: format, descriptor, gateway ML-DSA-87 key, the inbound key schedule
 (`inbound_keys.py`), the per-peer pins (ML-DSA-87 key, highest epoch, PXE
-flag), sending (`_send_to_peer` in `_gateway_pod.py`) and receiving, locked
-and unlocked, are implemented and tested (`tests/test_pxe_relay.py`).
-Admission tags and the receive-side downgrade rule are specified here and not
-wired yet.
+flag), sending (`_send_to_peer` in `_gateway_pod.py`), receiving (locked and
+unlocked), admission tags and quotas (`admission.py`) and the receive-side
+downgrade rule are implemented and tested (`tests/test_pxe_relay.py`,
+`tests/test_pxe_admission.py`, `tests/test_locked_front.py`).
 
 ## Notation
 
@@ -113,6 +113,15 @@ The inner object is the relay JSON a gateway sends today, plus one member:
   `/invite/withdraw`. The receiver dispatches on it as if the inner object had
   been posted to that path.
 
+Three gateway-to-gateway routes stay outside the envelope: `/invite/accept`,
+`/devices` and `/room-join`. Each is a request whose sender acts on the
+answer: `/devices` and `/room-join` return a body (a device roster, a room),
+and the acceptor of a friend request completes the contact only on a `2xx`
+and treats `410` as withdrawn and other `4xx` as declined. An envelope's
+answer depends only on its outer object, so these cannot move into it
+without a sealed reply relay from the receiver; until one exists they keep
+their signed, unsealed form.
+
 The receiver refuses an inner object that:
 
 - is not a JSON object, has duplicate keys, or uses `NaN`/`Infinity`;
@@ -140,6 +149,7 @@ did not, or an unlocked gateway from a locked one:
 | outer object malformed (member set, types, `b64u`, box size, magic, epoch) | `400 {"error":"invalid_envelope"}` |
 | a box with the same SHA-384 was taken recently | `200 {"status":"duplicate"}` |
 | `eph` 1 | `200 {"status":"received"}` |
+| `eph` 0, over its admission quota (see Admission) | `429` |
 | `eph` 0, gateway busy (inner handler answered `429` or `5xx`, or the locked spool is full) | `429` |
 | `eph` 0, otherwise (opened or not) | `202 {"status":"stored"}` |
 
@@ -162,6 +172,18 @@ PXE-capable gets the earlier path for the route, and is rediscovered in the
 background (at most every 10 minutes) so it is upgraded once it serves a
 descriptor. Friend requests and their notices do not trigger that discovery,
 so a new contact's key is pinned from the signed invite and acceptance.
+
+When a contact is made (the requester takes the acceptance, or the acceptor
+hears it was taken), the gateway fetches the new contact's descriptors at
+once, and a send to that contact meanwhile waits for the fetch (up to 6
+seconds), so the first messages already go sealed. A gateway that receives an
+admission key from a contact it has not recorded as PXE-capable fetches that
+contact's descriptors too.
+
+The verified descriptors are kept in the store (table `peer_inbound_keys`)
+and loaded at start, expired ones dropped, so a restart does not force a
+fetch before the first send. Accepting a changed ML-DSA key deletes the
+descriptors verified under the old one.
 
 ## Inbound key descriptor
 
@@ -287,9 +309,29 @@ A locked gateway cannot open envelopes, but it must not let a stranger fill its
 spool. The admission tag lets it tell its contacts' envelopes from strangers'
 without learning which contact sent one.
 
-- Each gateway gives each contact a random 32-byte admission key `K_c`, in a
-  sealed control message (a PXE1 `/relay` whose inner object carries the key).
-  The sender stores `K_c` per recipient.
+### Keys
+
+- Each gateway gives each contact whose gateway is PXE-capable, while it is
+  PXE-capable itself, a random 32-byte admission key `K_c`. The key travels in
+  a sealed control relay (route `/relay`, durable), and only ever sealed:
+
+  ```json
+  {"content_type": "pxe_admission", "from_webid": "<sender did>",
+   "to_webid": "<recipient did>", "admission_key": "<b64u, 32 bytes>",
+   "relay_sig_did": "<sender did>", "relay_ts": "<ISO-8601>",
+   "relay_nonce": "<hex>", "signature": "<Ed25519 over the payload>"}
+  ```
+
+  The signature is the full-payload relay signature (`relay_sig_did` must
+  equal `from_webid`), with the usual nonce replay guard. The receiver keeps
+  the key only when it came out of an envelope that opened and the sender is
+  a contact it has not blocked; a plaintext `pxe_admission` is answered
+  `200 {"status":"received"}` and ignored. A newer key replaces an older one.
+- The issuer marks a key sent when the peer took the control relay (`2xx`);
+  unsent keys are retried hourly and when the peer's descriptors next verify.
+- Removing or blocking a contact withdraws both keys (the one we gave it and
+  the one it gave us). Its envelopes then count against the stranger quota.
+  If it becomes a contact again (or is unblocked), it gets a new key.
 - The sender computes, after sealing the box:
 
   ```
@@ -297,18 +339,69 @@ without learning which contact sent one.
   ```
 
   The tag covers the exact box, so it cannot be moved to another envelope.
-- The recipient keeps its admission keys in `admission.keys`, outside the vault
-  so the locked phase can read it: the keys only, with no contact names or
-  dids, in shuffled order. The unlocked gateway rewrites the file when keys
-  change.
-- Both phases (locked and unlocked) try every key. A tag that matches charges
-  that key's quota; an absent or unmatched tag charges the shared stranger
-  quota. The tag is then removed: the spool and the delivery path store the
-  envelope without `adm`, so the stored item does not say which key admitted
-  it.
-- Quotas per lock period: 200 items per admission key; 100 items and 8 MiB in
-  total for untagged or unmatched envelopes. Over quota, the gateway answers
-  as an unlocked gateway answers a busy sender (`429`), and senders retry.
+  `tests/vectors/relay_envelope.json` (`admission`) holds a test vector.
+
+### `admission.keys`
+
+The locked phase cannot read the database, so the unlocked gateway also
+writes the keys it gave out to `admission.keys`, outside the vault, mode 0600,
+only on a gateway that keeps `public.json` (vaulted, receiving while locked,
+reachable from the network):
+
+```
+"PXA1" || u16(n) || n slots of 32 bytes
+```
+
+- The slots are the issued keys and random decoys, with no names, dids or
+  order: each write uses a new random order.
+- `n` is a power of two, at least 16, at most 4096, and never shrinks. A new
+  key takes the place of a random decoy; a withdrawn key is replaced by a
+  fresh decoy (never kept as one). The list doubles with fresh decoys only
+  when the issued keys outgrow it.
+- The unlocked gateway keeps the same slot list in its database and tries the
+  same slots, so both phases do the same work per envelope.
+
+What a disk thief learns from the file: the size of the slot list (so a
+power-of-two upper bound on the number of contacts with keys); the keys
+themselves, with which it can tag envelopes and so use those contacts'
+quotas, but not read, forge or link any message, since the envelope and the
+relays inside it are sealed and signed separately; and, by comparing copies
+taken at different times, that a key was added or withdrawn at some point
+(one slot changes either way, so it cannot tell which), not which contact.
+A thief that also records the network can group the envelopes it captured by
+the key that tags them, so it learns how many envelopes share a sender, not
+who that sender is.
+
+### Matching and quotas
+
+- Both phases (locked and unlocked) try every slot on every envelope, with no
+  early exit, and compare an absent tag the same way, so the work does not
+  depend on whether or where a key matched. A tag that matches charges that
+  key's quota; an absent or unmatched tag charges the shared stranger quota.
+  The tag is then removed: the spool and the delivery path store the envelope
+  without `adm`, so the stored item does not say which key admitted it.
+- Quotas count durable envelopes (`eph` 0) that are taken (not duplicates):
+  1000 items per admission key (half the spool item limit, so no single contact can fill it); 100 items and 8 MiB in total for untagged or
+  unmatched envelopes. Ephemeral envelopes are not counted (a locked gateway
+  drops them and an unlocked one does not keep them). Over quota, the
+  gateway answers as it answers a busy sender (`429`), and senders retry.
+- The window is the clock's day (the inbound key epoch, UTC), the same in both
+  phases. A quota per lock period would reset at every lock and unlock, and an
+  unlocked gateway has no lock period: a sender counting its `202`s against a
+  `429` could then see the moment of an unlock or a lock. With a window that
+  follows the clock, and quotas applied by the unlocked gateway exactly as by
+  the locked one, counting tells a sender nothing about the lock state. The
+  counters move from the locked listener into the unlocked gateway at unlock,
+  together with the memory of boxes already taken, so neither resets at that
+  moment. A restart resets them; a restart is visible anyway (the port
+  closes). The spool's own limits (2000 items, 64 MiB) still bound a long
+  lock period.
+- The per-key quota also applies while unlocked, so a contact that sends more
+  than 1000 durable relays a day gets `429` and its gateway retries the next
+  day. A contact can already tell when its peer is locked (no receipts, no
+  presence), so this costs nothing in privacy against contacts; it is there so
+  a holder of a key copied from `admission.keys` cannot use it to probe the
+  lock state.
 
 ## Pinning and downgrade
 
@@ -329,10 +422,24 @@ without learning which contact sent one.
   `caps.pxe = 1`, the sender records the peer as PXE-capable and never sends it
   anything but PXE1 again. A descriptor that is missing, expired or fails to
   verify means queue and retry, never plaintext.
-- **Receiving.** A plaintext relay or a `sealed_dm` claiming to come from a
-  contact recorded as PXE-capable is dropped, with a security event, both at
-  drain time and on an unlocked gateway. Peers that have never advertised
-  `caps.pxe` keep the current rules.
+- **Receiving.** A plaintext relay (any content type on `/relay`, and
+  `/relay/receipt`) or a `sealed_dm` whose authenticated sender is a peer
+  recorded as PXE-capable that has sent us PXE1 before is dropped, with a
+  security event (`pxe_downgrade_dropped`, at most one per peer per 10
+  minutes), both at drain time and on an unlocked gateway. "Has sent us PXE1"
+  is recorded (sticky, `pxe_inbound`) when a relay from that peer, inside an
+  envelope that opened, passes its signature check. Being PXE-capable as a
+  receiver does not mean a peer already knows that we are: it seals to us only
+  once it has verified our descriptor. Dropping before then would lose
+  messages from a contact that simply has not discovered us yet; after it has
+  sealed to us once, its own rule forbids plaintext, so a plaintext relay from
+  it is a replay or a downgrade. The check runs after the sender's signature
+  verifies, so a forged sender gets the usual refusal and logs nothing. The
+  drop is answered as an accepted relay to an offline recipient (`202
+  {"status":"stored"}` for a DM or `sealed_dm`, `200 {"status":"received"}`
+  for other content types, `200 {"status":"ok"}` for a receipt), the answer a
+  locked gateway gives. Peers that have never sealed to us keep the current
+  rules.
 
 ## Test vectors
 

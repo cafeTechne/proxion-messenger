@@ -198,6 +198,8 @@ class MiscHandlerMixin:
             self._store.set_block(owner, canonical, True)
         else:
             self.blocklist.block(canonical)
+        # Their admission key stops working (docs/RELAY_ENVELOPE.md "Admission").
+        self._adm_withdraw(canonical)
         logger.info(f"Blocked WebID: {webid}")
 
     async def _handle_unblock(self, websocket, data: dict) -> None:
@@ -213,6 +215,8 @@ class MiscHandlerMixin:
         if not (self._store and self._store.is_blocked_by_anyone(canonical)):
             self.blocklist.unblock(canonical)
             self.blocklist.unblock(webid)
+        if self._store:
+            self._adm_schedule_issue(canonical)
         logger.info(f"Unblocked WebID: {webid}")
 
     async def _handle_list_blocks(self, websocket, data: dict) -> None:

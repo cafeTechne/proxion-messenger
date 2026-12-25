@@ -118,6 +118,7 @@ _KNOWN_ROOT = {
     "outbox", "stash", "logs", "downloads", "uploads", "tls", "spool",
     "spool.key", "spool.key.next", "spool.tampered", gv.VAULT_FILE, STAGE_DIR, JOURNAL_FILE,
     "public.json",  # plaintext by design (locked_front.py): not touched
+    "admission.keys",  # plaintext by design (admission.py): not touched
 }
 
 

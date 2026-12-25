@@ -253,7 +253,7 @@ class _StoreBase(object):
         """Flush the WAL to the main database file (call before shutdown)."""
         with self._conn() as conn:
             conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-    _SCHEMA_VERSION = 81
+    _SCHEMA_VERSION = 82
     _integrity_ok: bool = True
     _migration_error: str = ""
     def _init_db(self) -> None:
@@ -1818,6 +1818,32 @@ class _StoreBase(object):
                     changed_pq_sig_pub TEXT NOT NULL DEFAULT '',
                     changed_at REAL
                 )""",
+            ],
+            # 82: sealed relay envelopes, continued: admission keys per peer
+            # (the key we gave it, the key it gave us), the slot list written
+            # to admission.keys (real keys and decoys), the verified inbound key
+            # descriptors cached across restarts, and whether a peer has been
+            # seen sending us PXE1 (the receive-side downgrade rule).
+            [
+                """CREATE TABLE IF NOT EXISTS pxe_admission (
+                    peer_did TEXT PRIMARY KEY,
+                    issued_key TEXT NOT NULL DEFAULT '',
+                    issued_sent INTEGER NOT NULL DEFAULT 0,
+                    given_key TEXT NOT NULL DEFAULT '',
+                    updated_at REAL
+                )""",
+                """CREATE TABLE IF NOT EXISTS pxe_admission_slots (
+                    slot TEXT PRIMARY KEY
+                )""",
+                """CREATE TABLE IF NOT EXISTS peer_inbound_keys (
+                    peer_did TEXT NOT NULL,
+                    epoch INTEGER NOT NULL,
+                    pub TEXT NOT NULL,
+                    not_before INTEGER NOT NULL,
+                    not_after INTEGER NOT NULL,
+                    PRIMARY KEY (peer_did, epoch)
+                )""",
+                "ALTER TABLE peer_pq_pins ADD COLUMN pxe_inbound INTEGER NOT NULL DEFAULT 0",
             ],
         ]
 

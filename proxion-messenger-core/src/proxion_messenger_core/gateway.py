@@ -408,6 +408,9 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         self._own_x25519_priv: Optional[bytes] = None
         self._own_x25519_pub_b64: str = ""
         self._derive_seal_keypair()
+        # Sealed relay envelope state kept in the store: verified descriptors
+        # of peers, admission keys (docs/RELAY_ENVELOPE.md).
+        self._load_pxe_state()
 
     def _derive_invite_hmac_key(self) -> None:
         import hashlib as _hl
@@ -510,11 +513,20 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         """Keep the inbound keys topped up while the gateway runs unlocked.
         What discovery shows depends only on the stored set and the date, so
         the timing of this loop is not visible."""
+        await asyncio.sleep(5)
+        await self._adm_sweep_quietly()
         while True:
             await asyncio.sleep(self._INBOUND_TOPUP_INTERVAL)
             changed = await asyncio.get_running_loop().run_in_executor(None, self._top_up_inbound_keys)
             if changed and self.on_public_change is not None:
                 self.on_public_change()
+            await self._adm_sweep_quietly()
+
+    async def _adm_sweep_quietly(self) -> None:
+        try:
+            await self._adm_sweep()
+        except Exception:
+            logger.debug("admission key sweep failed", exc_info=True)
 
     def _own_pq_sig_for_invite(self) -> Optional[tuple]:
         """``(pq_sig_pub, pq_sig_bind)`` for a signed invite, or None."""
@@ -2310,6 +2322,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             self._pin_peer_pq_sig(peer_did, issuer.get('pq_sig_pub'), issuer.get('pq_sig_bind'), "invite")
             self._save_peer_name_if_unknown(peer_did, issuer.get('display_name'))
             self._record_peer_gateway(peer_did, payload['gateway'])
+            # Fetch their inbound keys now, so the first messages go sealed.
+            self._pxe_discover_now(peer_did, self._resolve_peer_gateway(peer_did) or payload['gateway'])
             asyncio.create_task(self._sync_cert_to_pod(cert_dict))
             pod_client = self._pod_client()
             if pod_client:
@@ -2602,6 +2616,7 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         pending requests, revoked relationship rows and a durable pod tombstone."""
         self._store.mark_revoked(cert_id, peer_did)
         self._revoked_dids.add(peer_did)
+        self._adm_withdraw(peer_did)
         # A request sent to them earlier must not re-add them when accepted later.
         self._store.cancel_pending_invites_for_peer(peer_did)
         # Also set the relationships.revoked column so the cert-lookup helpers

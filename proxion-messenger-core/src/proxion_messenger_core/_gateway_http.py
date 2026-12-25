@@ -788,6 +788,8 @@ class HttpEndpointsMixin:
         # redirect the victim's later DMs to an attacker-chosen endpoint.
         if acceptor_gw_http and acceptor_did and (await async_validate_url(_is_safe_gateway_url, acceptor_gw_http)):
             self._record_peer_gateway(acceptor_did, acceptor_gw_http)
+            # Fetch their inbound keys now, so the first messages go sealed.
+            self._pxe_discover_now(acceptor_did, self._resolve_peer_gateway(acceptor_did) or acceptor_gw_http)
 
         pod_client = self._pod_client()
         if pod_client:
@@ -944,20 +946,94 @@ class HttpEndpointsMixin:
         before, 429 when busy, else 202 (eph 0) or 200 (eph 1)."""
         from . import relay_envelope as _re
         try:
-            epoch, eph, _adm, box = _re.parse_outer(outer)
+            epoch, eph, adm, box = _re.parse_outer(outer)
         except _re.EnvelopeError:
             return PXE_BAD
-        # TODO(F7, docs/RELAY_ENVELOPE.md "Admission"): check the admission tag
-        # against admission.keys and charge that key's quota or the stranger
-        # quota, then drop "adm" before storing or dispatching.
+        # Admission (docs/RELAY_ENVELOPE.md): every key is tried, the match (or
+        # its absence) picks the quota, and the tag goes no further: what is
+        # stored or dispatched below has no "adm".
+        keys, quota = self._adm_parts()
+        key = keys.match(epoch, box, adm)
         digest = hashlib.sha384(box).digest()
         if self._pxe_seen(digest):
             return PXE_DUPLICATE
-        answer = await self._pxe_accept({"pxe": 1, "epoch": epoch, "eph": eph, "box": outer["box"]},
-                                        eph, client_ip)
+        # Durable envelopes count against the quota in both phases, so a sender
+        # cannot tell a locked gateway from an unlocked one by counting.
+        charged = not eph
+        if charged and not quota.reserve(key, len(box)):
+            return PXE_BUSY
+        try:
+            answer = await self._pxe_accept({"pxe": 1, "epoch": epoch, "eph": eph, "box": outer["box"]},
+                                            eph, client_ip)
+        except BaseException:
+            if charged:
+                quota.release(key, len(box))
+            raise
         if answer[0].startswith("2"):
             self._pxe_remember(digest)
+        elif charged:
+            quota.release(key, len(box))
         return answer
+
+    def _adm_parts(self) -> tuple:
+        """``(AdmissionKeys, AdmissionQuota)`` of this phase."""
+        keys = self.__dict__.get("_adm_keys")
+        quota = self.__dict__.get("_adm_quota")
+        if keys is None or quota is None:
+            from .admission import AdmissionKeys, AdmissionQuota
+            keys = self.__dict__.setdefault("_adm_keys", AdmissionKeys())
+            quota = self.__dict__.setdefault("_adm_quota", AdmissionQuota())
+        return keys, quota
+
+    # ── the receive-side downgrade rule (docs/RELAY_ENVELOPE.md) ───────────
+
+    def _pxe_note_sealed_sender(self, did: str) -> None:
+        """*did* (authenticated) sent us a relay inside an envelope that opened."""
+        known = self.__dict__.setdefault("_pxe_inbound_seen", set())
+        if not did or did in known or not getattr(self, "_store", None):
+            return
+        try:
+            if self._store.note_peer_pxe_inbound(did):
+                if len(known) >= 4096:
+                    known.clear()
+                known.add(did)
+        except Exception:
+            logger.debug("could not record a sealed sender", exc_info=True)
+
+    def _pxe_downgrade(self, did: str, route: str, content_type: str) -> bool:
+        """True (and a security event) when a plaintext relay or sealed_dm comes
+        from *did*, a peer recorded PXE-capable that has sent us PXE1: it never
+        sends anything else, so this one is a replay or a downgrade."""
+        store = getattr(self, "_store", None)
+        if store is None or not did:
+            return False
+        try:
+            if not store.peer_pxe_downgrade_guarded(did):
+                return False
+        except Exception:
+            return False
+        last = self.__dict__.setdefault("_pxe_downgrade_logged", {})
+        now = time.monotonic()
+        if now - last.get(did, -1e9) >= 600:
+            if len(last) >= 4096:
+                last.clear()
+            last[did] = now
+            logger.warning("dropped a relay sent outside the sealed envelope by %s", did)
+            try:
+                store.save_security_event(
+                    "pxe_downgrade_dropped", "warning",
+                    details=f"peer_did={did} route={route} content_type={content_type or 'dm'}")
+            except Exception:
+                pass
+        return True
+
+    @staticmethod
+    def _pxe_downgrade_answer(outer_content_type) -> tuple[str, str]:
+        """What any accepted relay of this kind gets when nobody can take it now
+        (the locked gateway's answer too)."""
+        if outer_content_type in (None, "", "sealed_dm"):
+            return "202 Accepted", '{"status":"stored"}'
+        return "200 OK", '{"status":"received"}'
 
     async def _pxe_accept(self, outer: dict, eph: int, client_ip: str) -> tuple[str, str]:
         """Unlocked: open the box and dispatch what is inside (any inner answer
@@ -1011,7 +1087,8 @@ class HttpEndpointsMixin:
     async def _handle_relay_receipt_post(self, body: bytes, *, _sealed: bool = False) -> tuple[str, str]:
         """Handle POST /relay/receipt: a peer's signed read receipt (R10.1.2).
 
-        ``_sealed``: the body came out of a PXE1 envelope (F8 will use it)."""
+        ``_sealed``: the body came out of a PXE1 envelope (a plain one from a
+        sender that only seals to us is dropped, see :meth:`_pxe_downgrade`)."""
         try:
             rdata = json.loads(body)
             from_did = rdata.get("from_did", "")
@@ -1029,6 +1106,10 @@ class HttpEndpointsMixin:
             from .relay import verify_relay_message
             if not verify_relay_message(from_did, to_did, message_id, "", timestamp, signature):
                 return "400 Bad Request", '{"error":"invalid signature"}'
+            if _sealed:
+                self._pxe_note_sealed_sender(from_did)
+            elif self._pxe_downgrade(from_did, "/relay/receipt", "read_receipt"):
+                return "200 OK", '{"status":"ok"}'  # as an accepted receipt
             # Only deliver receipts from a peer we hold a relationship with,
             # who isn't blocked by the recipient — a stranger or blocked sender
             # gets a 200 with no delivery (no reveal), mirroring the presence/
@@ -1075,6 +1156,8 @@ class HttpEndpointsMixin:
                 data = json.loads(body)
             except Exception:
                 return "400 Bad Request", '{"error":"invalid JSON"}'
+        # The content type as posted (a sealed_dm is replaced by what it holds).
+        _outer_ct = data.get("content_type") if isinstance(data, dict) else None
 
         # R9: federation quarantine mode
         if not _sealed and os.environ.get("PROXION_FEDERATION_QUARANTINE") == "1" and self._store:
@@ -1140,9 +1223,9 @@ class HttpEndpointsMixin:
             # A PXE1 sealed relay envelope: everything else is inside the box.
             if isinstance(data, dict) and "pxe" in data:
                 return await self._handle_pxe_post(data, client_ip)
-        # TODO(F8, docs/RELAY_ENVELOPE.md "Pinning and downgrade", Receiving):
-        # when not _sealed, drop a plaintext relay or a sealed_dm whose sender is
-        # a contact recorded as PXE-capable, with a security event.
+        # The downgrade rule (docs/RELAY_ENVELOPE.md "Pinning and downgrade")
+        # is applied once the sender is authenticated, below: a forged sender
+        # gets the usual refusal and logs nothing.
 
         # Reject unknown top-level keys
         _ALLOWED_RELAY_KEYS = frozenset({
@@ -1197,6 +1280,8 @@ class HttpEndpointsMixin:
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_direct_v", "message_id", "to_device_id", "from_device_id", "frame"}
         if data.get("content_type") == "room_direct_control":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"to_device_id", "from_device_id", "control", "proof"}
+        if data.get("content_type") == "pxe_admission":
+            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"admission_key"}
         if data.get("content_type") == "native_ref":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_ref_v", "native_action_v", "file_id", "author", "parent_header_digest", "operation", "expected_pub", "request_id", "payload", "to_device_id"}
         if data.get("content_type") == "native_edit":
@@ -1230,7 +1315,8 @@ class HttpEndpointsMixin:
         #     participate in the channel, else it could inject a fake peer.
         _SELF_SIGNED_TYPES = (
             "dm_reaction", "dm_edit", "dm_delete", "dm_pin", "dm_disappear_timer",
-            "voice_signal", "contact_removed", "native_media_query", "native_edit", "native_ref", "native_direct_control")
+            "voice_signal", "contact_removed", "native_media_query", "native_edit", "native_ref", "native_direct_control",
+            "pxe_admission")
         _MEMBER_SIGNED_TYPES = (
             "room_message", "room_reaction", "room_edit", "room_delete", "room_moderation",
             "room_emoji", "room_update", "room_direct_control",
@@ -1286,6 +1372,10 @@ class HttpEndpointsMixin:
                 _bound = self._voice_channel_gateway_ok(data.get("channel_id", ""), _signer)
             if not _bound:
                 return "200 OK", '{"status":"received"}'
+            if _sealed:
+                self._pxe_note_sealed_sender(_signer)
+            elif self._pxe_downgrade(_signer, "/relay", _ct):
+                return self._pxe_downgrade_answer(_outer_ct)
             # Replay guard: the signed nonce is REQUIRED — it is bound into the
             # envelope signature, so an omitted-nonce envelope carries no replay
             # protection and must be rejected rather than delivered. Dedup on it
@@ -1325,6 +1415,12 @@ class HttpEndpointsMixin:
                 _env_pin = self._store.get_peer_gateway_pin(_signer)
                 if _env_pin and _env_pin.get("pinned_gateway_url") != _env_origin:
                     self._record_peer_gateway(_signer, _env_origin, proven=True)
+
+        # ── An admission key from a contact: only ever inside an envelope ──
+        if data.get("content_type") == "pxe_admission":
+            if not _sealed:
+                return "200 OK", '{"status":"received"}'
+            return await self._handle_pxe_admission_relay(data)
 
         # ── Voice signal relay — ephemeral, delivered immediately, not queued ──
         if data.get("content_type") == "voice_signal":
@@ -1412,7 +1508,8 @@ class HttpEndpointsMixin:
         # emitted as the same dm_fanout event local fanout uses; each device
         # picks the envelope addressed to it.
         if data.get("content_type") == "dm_fanout":
-            return await self._handle_dm_fanout_relay(data)
+            return await self._handle_dm_fanout_relay(
+                data, sealed=_sealed, downgrade_answer=None if _sealed else self._pxe_downgrade_answer(_outer_ct))
 
         # ── Sealed DM relay — decrypt before processing ──
         if data.get("content_type") == "sealed_dm":
@@ -1432,7 +1529,8 @@ class HttpEndpointsMixin:
             # Re-dispatch sealed content types: a sealed dm_fanout envelope must
             # route to the fanout handler, not fall through to the plain-DM path.
             if isinstance(data, dict) and data.get("content_type") == "dm_fanout":
-                return await self._handle_dm_fanout_relay(data)
+                return await self._handle_dm_fanout_relay(
+                    data, downgrade_answer=self._pxe_downgrade_answer("sealed_dm"))
 
         # Post-quantum ratchet fields: exact lengths, checked after unsealing. A
         # peer gateway that sends them also accepts them (see _peer_pq_fields).
@@ -1504,6 +1602,10 @@ class HttpEndpointsMixin:
                 return "401 Unauthorized", '{"error":"from_webid mismatch"}'
         except Exception:
             return "401 Unauthorized", '{"error":"from_webid mismatch"}'
+        if _sealed:
+            self._pxe_note_sealed_sender(from_webid)
+        elif self._pxe_downgrade(from_webid, "/relay", _outer_ct or ""):
+            return self._pxe_downgrade_answer(_outer_ct)
 
         # R9.1.1 — deduplicate: drop if recently seen. Checked only after the
         # signature verifies, so a forged POST cannot burn a real message id.

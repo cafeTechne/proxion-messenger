@@ -15,6 +15,7 @@ from __future__ import annotations
 import base64
 import binascii
 import hashlib
+import hmac
 import json
 import os
 import struct
@@ -47,6 +48,8 @@ _BOX_FIXED = len(MAGIC) + 4 + MLKEM1024_P384_CT_BYTES + NONCE_BYTES + TAG_BYTES
 _BOX_SIZES = {_BOX_FIXED + b: b for b in BUCKETS}
 MAX_BOX_CHARS = -(-(_BOX_FIXED + BUCKETS[-1]) * 4 // 3)
 ADM_BYTES = 16
+ADM_KEY_BYTES = 32
+ADM_LABEL = b"PXE1-adm"
 MAX_EPOCH = 2**32 - 1
 MAX_INNER_DEPTH = 32
 
@@ -234,6 +237,17 @@ def seal(inner: dict, route: str, recipient_did: str, epoch: int, inbound_pub: b
         outer["adm"] = b64u(bytes(adm))
     outer["box"] = b64u(box)
     return outer
+
+
+def admission_tag(key: bytes, epoch: int, box: bytes, *, box_digest: Optional[bytes] = None) -> bytes:
+    """``HMAC-SHA-384(key, "PXE1-adm" || u32(epoch) || SHA-384(box))[:16]``.
+
+    *box_digest*: SHA-384 of the box when the caller has it already (a
+    recipient computes it once and tries every key)."""
+    if not isinstance(key, (bytes, bytearray)) or len(key) != ADM_KEY_BYTES or not _is_int(epoch, 0, MAX_EPOCH):
+        raise EnvelopeError()
+    digest = hashlib.sha384(box).digest() if box_digest is None else box_digest
+    return hmac.digest(bytes(key), ADM_LABEL + struct.pack(">I", epoch) + digest, "sha384")[:ADM_BYTES]
 
 
 def parse_outer(outer: object) -> tuple[int, int, Optional[bytes], bytes]:

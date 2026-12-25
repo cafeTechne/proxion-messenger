@@ -459,7 +459,234 @@ class PodSyncMixin:
         if len(cache) >= 4096 and did not in cache:
             cache.pop(next(iter(cache)))
         cache[did] = verified
+        # Kept across restarts, so the first send after one needs no fetch.
+        try:
+            self._store.replace_peer_inbound_keys(
+                did, [(e, _re.b64u(pub), nb, na) for e, pub, nb, na in verified])
+        except Exception:
+            logger.debug("the inbound key cache was not stored", exc_info=True)
+        if verified:
+            self._adm_schedule_issue(did)
         return [(e, pub, na) for e, pub, _nb, na in verified]
+
+    def _load_pxe_state(self) -> None:
+        """Load what the store keeps for sealed relay envelopes: the verified
+        inbound key descriptors of peers (pruned of expired ones) and the
+        admission keys (both directions and the slot list)."""
+        from .admission import AdmissionKeys, AdmissionQuota
+        self._peer_inbound_keys = {}
+        self._adm_keys = AdmissionKeys()
+        self._adm_quota = AdmissionQuota()
+        self._adm_given = {}
+        store = getattr(self, "_store", None)
+        if store is None:
+            return
+        from . import inbound_keys as _ik
+        from . import relay_envelope as _re
+        from .pq_kem import MLKEM1024_P384_PUB_BYTES
+        try:
+            rows = store.all_peer_inbound_keys(_ik.now() - _re.DESCRIPTOR_SKEW)
+        except Exception:
+            logger.debug("the inbound key cache could not be read", exc_info=True)
+            rows = {}
+        for did, keys in rows.items():
+            got = []
+            for e, pub_b64, nb, na in keys:
+                try:
+                    pub = _re.unb64u(pub_b64, 4 * MLKEM1024_P384_PUB_BYTES)
+                except _re.EnvelopeError:
+                    continue
+                if len(pub) == MLKEM1024_P384_PUB_BYTES:
+                    got.append((e, pub, nb, na))
+            if got and len(self._peer_inbound_keys) < 4096:
+                self._peer_inbound_keys[did] = got
+        try:
+            self._adm_given = {d: k for d, k in ((d, self._adm_key_bytes(v)) for d, v in
+                                                 store.given_pxe_admission_keys().items()) if k}
+            self._adm_publish(store.pxe_admission_slots(), notify=False)
+        except Exception:
+            logger.warning("the admission keys could not be loaded", exc_info=True)
+
+    # ── admission keys (docs/RELAY_ENVELOPE.md "Admission") ────────────────
+    #
+    # Each contact whose gateway is PXE-capable, while this one is too, gets a
+    # random 32-byte key from us in a sealed control relay (content type
+    # pxe_admission) and tags what it sends us with it. The keys we gave out
+    # are tried on every envelope, locked or not (admission.keys holds them
+    # for the locked phase, with decoys and no names). Removing or blocking a
+    # contact withdraws its key.
+
+    @staticmethod
+    def _adm_key_bytes(value) -> Optional[bytes]:
+        from . import relay_envelope as _re
+        try:
+            raw = _re.unb64u(value, 64)
+        except _re.EnvelopeError:
+            return None
+        return raw if len(raw) == _re.ADM_KEY_BYTES else None
+
+    def _adm_publish(self, slots_b64: list, *, notify: bool = True, withdrawn: Optional[bytes] = None) -> None:
+        """Rebuild the slot list from the issued keys in the store, store it and
+        use it; *withdrawn* is replaced by a fresh decoy first."""
+        from . import admission as _adm
+        from . import relay_envelope as _re
+        store = self._store
+        slots = [k for k in (self._adm_key_bytes(s) for s in slots_b64) if k]
+        if withdrawn is not None:
+            slots = _adm.withdraw(slots, withdrawn)
+        real = [k for k in (self._adm_key_bytes(s) for s in store.issued_pxe_admission_keys()) if k]
+        new = _adm.update_slots(slots, real)
+        if set(new) != set(slots) or withdrawn is not None:
+            store.replace_pxe_admission_slots([_re.b64u(k) for k in new])
+        self._adm_keys = _adm.AdmissionKeys(new)
+        if notify and self.on_public_change is not None:
+            try:
+                self.on_public_change()  # rewrites admission.keys for the locked phase
+            except Exception:
+                logger.debug("the admission key file was not rewritten", exc_info=True)
+
+    def _adm_eligible(self, did: str) -> bool:
+        """Whether *did* should hold an admission key from us now."""
+        store = getattr(self, "_store", None)
+        if store is None or getattr(self, "_inbound_keys", None) is None:
+            return False
+        try:
+            return (store.peer_pxe_capable(did) and not store.peer_pq_seal_blocked(did)
+                    and bool(self._authorized_relationship(did))
+                    and not self._is_blocked_for("", did))
+        except Exception:
+            return False
+
+    def _adm_schedule_issue(self, did: str) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        row = self._store.get_pxe_admission(did) if self._store else None
+        if row and row["issued_key"] and row["issued_sent"]:
+            return
+        loop.create_task(self._adm_issue(did))
+
+    async def _adm_issue(self, did: str) -> bool:
+        """Give *did* an admission key (made now unless one is waiting to be sent)
+        in a sealed control relay. True when the peer took it."""
+        from . import admission as _adm
+        from . import relay_envelope as _re
+        inflight = self.__dict__.setdefault("_adm_inflight", set())
+        if did in inflight or not self._adm_eligible(did):
+            return False
+        inflight.add(did)
+        try:
+            store = self._store
+            row = store.get_pxe_admission(did)
+            key_b64 = row["issued_key"] if row and row["issued_key"] else ""
+            if key_b64 and row["issued_sent"]:
+                return True
+            if not key_b64:
+                if len(store.issued_pxe_admission_keys()) >= _adm.MAX_SLOTS:
+                    return False
+                key_b64 = _re.b64u(_adm.new_key())
+                store.issue_pxe_admission_key(did, key_b64)
+                self._adm_publish(store.pxe_admission_slots())
+            url = self._resolve_peer_gateway(did)
+            if not url:
+                return False
+            import secrets as _sec
+            from .relay import sign_relay_envelope
+            payload = {
+                "content_type": "pxe_admission",
+                "from_webid": self._own_gateway_did(),
+                "to_webid": did,
+                "admission_key": key_b64,
+                "relay_sig_did": self._own_gateway_did(),
+                "relay_ts": datetime.now(timezone.utc).isoformat(),
+                "relay_nonce": _sec.token_hex(8),
+            }
+            payload["signature"] = sign_relay_envelope(self.agent.identity_key, payload)
+
+            async def _never_clear(_url, _payload):
+                return None  # the key only ever travels sealed
+
+            ok = await self._send_to_peer(did, url, "/relay", payload, legacy_post=_never_clear)
+            if ok:
+                store.mark_pxe_admission_sent(did, key_b64)
+            return ok
+        except Exception:
+            logger.debug("the admission key for %s was not sent", did, exc_info=True)
+            return False
+        finally:
+            inflight.discard(did)
+
+    def _adm_withdraw(self, did: str) -> None:
+        """Forget both admission keys of *did* (removed or blocked). Its
+        envelopes count against the stranger quota from now on."""
+        store = getattr(self, "_store", None)
+        if store is None or not did:
+            return
+        try:
+            self._adm_given.pop(did, None)
+            dropped = store.drop_pxe_admission(did)
+            if dropped:
+                self._adm_publish(store.pxe_admission_slots(), withdrawn=self._adm_key_bytes(dropped))
+        except Exception:
+            logger.warning("the admission key of a removed contact was not withdrawn", exc_info=True)
+
+    async def _adm_sweep(self) -> None:
+        """Send admission keys still waiting, and issue them to eligible contacts
+        that have none (run hourly)."""
+        store = getattr(self, "_store", None)
+        if store is None or getattr(self, "_inbound_keys", None) is None:
+            return
+        try:
+            todo = list(store.unsent_pxe_admission_peers())
+            for rel in store.list_relationships()[:4096]:
+                did = rel.get("peer_did", "")
+                if did and did not in todo and not store.get_pxe_admission(did) and self._adm_eligible(did):
+                    todo.append(did)
+        except Exception:
+            return
+        for did in todo[:256]:
+            await self._adm_issue(did)
+
+    async def _handle_pxe_admission_relay(self, data: dict) -> tuple[str, str]:
+        """A contact's gateway gives us the key to tag what we send it with.
+        Only accepted from inside an envelope that opened, from a contact."""
+        did = data.get("from_webid", "")
+        key = self._adm_key_bytes(data.get("admission_key"))
+        if key is None or not did or not self._store or not self._authorized_relationship(did):
+            return "200 OK", '{"status":"received"}'
+        if self._is_blocked_for("", did):
+            return "200 OK", '{"status":"received"}'
+        from . import relay_envelope as _re
+        self._store.set_given_pxe_admission_key(did, _re.b64u(key))
+        self._adm_given[did] = key
+        # It sealed to us, so it is upgraded: make sure we seal to it too.
+        if not self._store.peer_pxe_capable(did):
+            url = self._resolve_peer_gateway(did)
+            if url:
+                self._pxe_discover_now(did, url)
+        else:
+            self._adm_schedule_issue(did)
+        return "200 OK", '{"status":"ok"}'
+
+    def _pxe_discover_now(self, did: str, http_base: str) -> None:
+        """Fetch a new contact's descriptors now (a relationship was made or a
+        peer learned), so the first messages to it already go sealed. Sends
+        made meanwhile wait for it (see :meth:`_pxe_plan`)."""
+        base = _norm_gateway_url(http_base)
+        if not base or not did or not getattr(self, "_store", None):
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        inflight = self.__dict__.setdefault("_pxe_discovering", {})
+        task = inflight.get(did)
+        if task is not None and not task.done():
+            return
+        task = loop.create_task(self._refresh_peer_pxe(did, base, force=True))
+        inflight[did] = task
+        task.add_done_callback(lambda _t, d=did: inflight.pop(d, None) if inflight.get(d) is _t else None)
 
     # ── the central sender: PXE1 to upgraded peers (docs/RELAY_ENVELOPE.md) ──
     #
@@ -572,6 +799,12 @@ class PodSyncMixin:
         if store is None or getattr(self, "agent", None) is None:
             return ("legacy", peer_did)
         hint = peer_did if isinstance(peer_did, str) and peer_did.startswith("did:key:") else ""
+        pending = self.__dict__.get("_pxe_discovering", {}).get(hint) if hint else None
+        if pending is not None and not pending.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(pending), 6)
+            except Exception:
+                pass
         try:
             did = hint if hint and isinstance(store.get_peer_pq_pin(hint), dict) else ""
             if not did:
@@ -625,9 +858,15 @@ class PodSyncMixin:
                     and body.get("content_type") in (None, "", "dm_fanout")):
                 body = self._with_gateway_url_claim(body)
             try:
-                # TODO(F7, docs/RELAY_ENVELOPE.md "Admission"): add the admission
-                # tag computed with the key this peer gave us.
                 outer = _re.seal(body, route, did, epoch, pub, eph=1 if eph else 0)
+                adm_key = self.__dict__.get("_adm_given", {}).get(did)
+                if adm_key is not None:
+                    # The admission tag covers the exact box (docs/RELAY_ENVELOPE.md).
+                    box = _re.unb64u(outer["box"], _re.MAX_BOX_CHARS)
+                    tagged = {k: outer[k] for k in ("pxe", "epoch", "eph")}
+                    tagged["adm"] = _re.b64u(_re.admission_tag(adm_key, epoch, box))
+                    tagged["box"] = outer["box"]
+                    outer = tagged
             except _re.EnvelopeError:
                 logger.warning("a %s delivery could not be sealed (too large or malformed)", route)
                 return None
@@ -1507,11 +1746,14 @@ class PodSyncMixin:
                 for cert, client in self.dm_clients.values()
                 if isinstance(cert, RelationshipCertificate)
             ]
-            new_entries = poll_inbox(
+            # Pod reads go through a blocking HTTP client: off the event loop,
+            # so sockets keep being served while a slow pod answers.
+            new_entries = await asyncio.to_thread(
+                poll_inbox,
                 self.agent,
                 rel_pairs,
                 list(self.room_memberships.values()),
-                since=self.read_state.get_last_poll_time() if self.read_state else None
+                since=self.read_state.get_last_poll_time() if self.read_state else None,
             )
 
             known_names = {}
@@ -1604,7 +1846,8 @@ class PodSyncMixin:
             from . import handshake
             from .federation import FederationInvite
 
-            acceptances = handshake.receive_acceptances(self.agent.store_key, store)
+            # The store reads and writes the pod with a blocking client: off the loop.
+            acceptances = await asyncio.to_thread(handshake.receive_acceptances, self.agent.store_key, store)
             for acceptance, valid in acceptances:
                 if not valid:
                     continue
@@ -1623,7 +1866,7 @@ class PodSyncMixin:
                     continue
                 try:
                     peer_store_pub = bytes.fromhex(acceptance.responder["store_key"])
-                    handshake.send_certificate(cert, peer_store_pub, store)
+                    await asyncio.to_thread(handshake.send_certificate, cert, peer_store_pub, store)
                 except Exception:
                     pass
                 try:
@@ -1647,7 +1890,7 @@ class PodSyncMixin:
                     "peer_did": peer_did if 'peer_did' in locals() else None,
                 })
 
-            certs = handshake.receive_certificates(self.agent.store_key, store)
+            certs = await asyncio.to_thread(handshake.receive_certificates, self.agent.store_key, store)
             owner_pub_hex = self.agent.identity_pub_bytes.hex()
             from .federation import cert_authorizes_owner
             from .handshake import _ed25519_verify

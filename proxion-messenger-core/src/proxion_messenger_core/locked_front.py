@@ -32,6 +32,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
+from . import admission
 from . import gateway_vault as gv
 from . import inbound_keys
 from . import locked_spool as ls
@@ -139,13 +140,39 @@ def read_snapshot(data_dir: os.PathLike | str) -> Optional[dict]:
 
 
 class SnapshotKeeper:
-    """Keeps ``public.json`` in step with the unlocked gateway (written on change)."""
+    """Keeps ``public.json`` and ``admission.keys`` in step with the unlocked
+    gateway (each written on change)."""
 
     def __init__(self, data_dir: os.PathLike | str):
+        self.data_dir = Path(data_dir)
         self.path = snapshot_path(data_dir)
         self._last: Optional[bytes] = None
+        self._last_adm: Optional[frozenset] = None
+
+    def _refresh_admission(self, gw, wanted: bool) -> None:
+        """The admission key slots for the locked phase (docs/RELAY_ENVELOPE.md
+        "Admission"). Rewritten, in a new random order, only when they change."""
+        try:
+            if not wanted:
+                if self._last_adm is not None or admission.file_path(self.data_dir).exists():
+                    admission.remove_file(self.data_dir)
+                    self._last_adm = None
+                return
+            keys = getattr(gw, "_adm_keys", None)
+            slots = list(keys.slots) if keys is not None else []
+            cur = frozenset(slots)
+            if cur == self._last_adm:
+                return
+            if self._last_adm is None and frozenset(admission.read_file(self.data_dir)) == cur:
+                self._last_adm = cur  # already on disk (a restart): keep the file as it is
+                return
+            admission.write_file(self.data_dir, slots)
+            self._last_adm = cur
+        except Exception:
+            _log.warning("the admission keys for locked periods were not written")
 
     def refresh(self, gw) -> None:
+        self._refresh_admission(gw, snapshot_wanted(gw))
         try:
             if not snapshot_wanted(gw):
                 if self._last is not None or self.path.exists():
@@ -211,10 +238,16 @@ class LockedGatewayFace(ProxionGateway):
     """
 
     def __init__(self, writer: Optional[ls.SpoolWriter], config: GatewayConfig,
-                 snapshot: Optional[dict]):
+                 snapshot: Optional[dict], admission_slots: Optional[list] = None):
         self._spool = writer
         self._snap = snapshot or {}
         self.config = config
+        # Admission keys (no names) from admission.keys, and the quota counters
+        # that move into the unlocked gateway at unlock (hand_over).
+        if admission_slots is None and writer is not None:
+            admission_slots = admission.read_file(Path(writer.dir).parent)
+        self._adm_keys = admission.AdmissionKeys(admission_slots or [])
+        self._adm_quota = admission.AdmissionQuota()
         disc = self._snap.get("discovery") or {}
         pub = b""
         if disc.get("did"):
@@ -323,6 +356,12 @@ class LockedGatewayFace(ProxionGateway):
             gw._vapid_public_b64 = self._vapid_public_b64
         gw._short_invite_token = self._short_invite_token
         gw._start_time = self._start_time
+        # What a sender can count must not change at unlock: the admission
+        # quotas of this window and the memory of boxes already taken.
+        gw._adm_quota = self._adm_quota
+        seen = self.__dict__.get("_pxe_seen_boxes")
+        if seen is not None:
+            gw.__dict__["_pxe_seen_boxes"] = seen
 
     # ── deliveries ─────────────────────────────────────────────────────────
     #

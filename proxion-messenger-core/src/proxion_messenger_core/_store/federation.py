@@ -641,6 +641,9 @@ class FederationStoreMixin(object):
                    WHERE peer_did = ? AND key_changed = 1 AND changed_pq_sig_pub = ?""",
                 (time.time(), peer_did, expected_pq_sig_pub),
             )
+            if cur.rowcount > 0:
+                # Descriptors verified under the old key are not used again.
+                conn.execute("DELETE FROM peer_inbound_keys WHERE peer_did = ?", (peer_did,))
             return cur.rowcount > 0
 
     def note_peer_inbound_key(self, peer_did: str, epoch: int, pxe: bool) -> None:
@@ -660,3 +663,121 @@ class FederationStoreMixin(object):
                 "SELECT pxe_capable FROM peer_pq_pins WHERE peer_did = ?", (peer_did,)
             ).fetchone()
             return bool(row and row["pxe_capable"])
+
+    def note_peer_pxe_inbound(self, peer_did: str) -> bool:
+        """Record that *peer_did* sent us a PXE1 envelope (sticky). Only a pinned
+        peer is recorded. Returns True when the flag is set now."""
+        with self._conn() as conn:
+            conn.execute("UPDATE peer_pq_pins SET pxe_inbound = 1 WHERE peer_did = ? AND pxe_inbound = 0",
+                         (peer_did,))
+            row = conn.execute("SELECT pxe_inbound FROM peer_pq_pins WHERE peer_did = ?",
+                               (peer_did,)).fetchone()
+            return bool(row and row["pxe_inbound"])
+
+    def peer_pxe_downgrade_guarded(self, peer_did: str) -> bool:
+        """Whether a plaintext relay from *peer_did* is a downgrade: the peer is
+        recorded PXE-capable and has sent us PXE1 before (so it knows we are)."""
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT pxe_capable, pxe_inbound FROM peer_pq_pins WHERE peer_did = ?", (peer_did,)
+            ).fetchone()
+            return bool(row and row["pxe_capable"] and row["pxe_inbound"])
+
+    # ── verified inbound key descriptors (the sender's cache) ──────────────
+
+    def replace_peer_inbound_keys(self, peer_did: str, keys: list) -> None:
+        """Keep exactly *keys* ``[(epoch, pub_b64u, not_before, not_after)]`` for *peer_did*."""
+        with self._conn() as conn:
+            conn.execute("DELETE FROM peer_inbound_keys WHERE peer_did = ?", (peer_did,))
+            conn.executemany(
+                "INSERT OR REPLACE INTO peer_inbound_keys (peer_did, epoch, pub, not_before, not_after)"
+                " VALUES (?, ?, ?, ?, ?)",
+                [(peer_did, int(e), str(p), int(nb), int(na)) for e, p, nb, na in keys[:8]],
+            )
+
+    def all_peer_inbound_keys(self, not_after_min: int = 0, limit: int = 4096 * 4) -> dict:
+        """``{peer_did: [(epoch, pub_b64u, not_before, not_after)]}`` still valid at
+        *not_after_min*; older rows are deleted."""
+        out: dict = {}
+        with self._conn() as conn:
+            conn.execute("DELETE FROM peer_inbound_keys WHERE not_after < ?", (int(not_after_min),))
+            for row in conn.execute(
+                    "SELECT peer_did, epoch, pub, not_before, not_after FROM peer_inbound_keys"
+                    " ORDER BY peer_did, epoch LIMIT ?", (int(limit),)):
+                out.setdefault(row["peer_did"], []).append(
+                    (row["epoch"], row["pub"], row["not_before"], row["not_after"]))
+        return out
+
+    # ── admission keys (docs/RELAY_ENVELOPE.md "Admission") ────────────────
+    #
+    # issued_key: the key this gateway gave the peer (it tags envelopes to us
+    # with it); issued_sent: the peer took the control message that carries it.
+    # given_key: the key the peer gave us (we tag envelopes to it). The slot
+    # list is what admission.keys holds: the issued keys and decoys.
+
+    def get_pxe_admission(self, peer_did: str) -> Optional[dict]:
+        with self._conn() as conn:
+            row = conn.execute("SELECT * FROM pxe_admission WHERE peer_did = ?", (peer_did,)).fetchone()
+            return dict(row) if row else None
+
+    def issue_pxe_admission_key(self, peer_did: str, key_b64u: str) -> None:
+        """Set the key we give *peer_did* (not yet sent)."""
+        with self._conn() as conn:
+            conn.execute(
+                """INSERT INTO pxe_admission (peer_did, issued_key, issued_sent, updated_at)
+                   VALUES (?, ?, 0, ?)
+                   ON CONFLICT(peer_did) DO UPDATE SET issued_key = excluded.issued_key,
+                       issued_sent = 0, updated_at = excluded.updated_at""",
+                (peer_did, key_b64u, time.time()),
+            )
+
+    def mark_pxe_admission_sent(self, peer_did: str, key_b64u: str) -> None:
+        with self._conn() as conn:
+            conn.execute(
+                "UPDATE pxe_admission SET issued_sent = 1 WHERE peer_did = ? AND issued_key = ?",
+                (peer_did, key_b64u),
+            )
+
+    def unsent_pxe_admission_peers(self, limit: int = 256) -> list:
+        with self._conn() as conn:
+            return [r["peer_did"] for r in conn.execute(
+                "SELECT peer_did FROM pxe_admission WHERE issued_key != '' AND issued_sent = 0 LIMIT ?",
+                (int(limit),))]
+
+    def issued_pxe_admission_keys(self) -> list:
+        with self._conn() as conn:
+            return [r["issued_key"] for r in conn.execute(
+                "SELECT issued_key FROM pxe_admission WHERE issued_key != ''")]
+
+    def set_given_pxe_admission_key(self, peer_did: str, key_b64u: str) -> None:
+        """Keep the key *peer_did* gave us (replacing an earlier one)."""
+        with self._conn() as conn:
+            conn.execute(
+                """INSERT INTO pxe_admission (peer_did, given_key, updated_at) VALUES (?, ?, ?)
+                   ON CONFLICT(peer_did) DO UPDATE SET given_key = excluded.given_key,
+                       updated_at = excluded.updated_at""",
+                (peer_did, key_b64u, time.time()),
+            )
+
+    def given_pxe_admission_keys(self) -> dict:
+        with self._conn() as conn:
+            return {r["peer_did"]: r["given_key"] for r in conn.execute(
+                "SELECT peer_did, given_key FROM pxe_admission WHERE given_key != ''")}
+
+    def drop_pxe_admission(self, peer_did: str) -> Optional[str]:
+        """Forget both keys of *peer_did*. Returns the issued key that was dropped."""
+        with self._conn() as conn:
+            row = conn.execute("SELECT issued_key FROM pxe_admission WHERE peer_did = ?",
+                               (peer_did,)).fetchone()
+            conn.execute("DELETE FROM pxe_admission WHERE peer_did = ?", (peer_did,))
+            return (row["issued_key"] or None) if row else None
+
+    def pxe_admission_slots(self) -> list:
+        with self._conn() as conn:
+            return [r["slot"] for r in conn.execute("SELECT slot FROM pxe_admission_slots")]
+
+    def replace_pxe_admission_slots(self, slots: list) -> None:
+        with self._conn() as conn:
+            conn.execute("DELETE FROM pxe_admission_slots")
+            conn.executemany("INSERT OR IGNORE INTO pxe_admission_slots (slot) VALUES (?)",
+                             [(s,) for s in slots])

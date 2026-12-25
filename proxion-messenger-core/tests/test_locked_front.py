@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import os
 import socket
 import ssl
 import sys
@@ -82,7 +83,7 @@ def _pxe_probes(did_gw: str, epoch: int, pub: bytes, inner_did: str, inner_priv)
     inner["signature"] = "AAAA" + inner["signature"][4:]
     valid = rel.seal(inner, "/relay", did_gw, epoch, pub)
     eph = rel.seal(dict(inner, message_id="pxe-m2"), "/relay", did_gw, epoch, pub, eph=1)
-    junk_box = b"PXE1" + epoch.to_bytes(4, "big") + bytes(range(256)) * 10 + b"\x07" * (2725 - 8 - 2560)
+    junk_box = b"PXE1" + epoch.to_bytes(4, "big") + os.urandom(2725 - 8)
     junk = {"pxe": 1, "epoch": epoch, "eph": 0, "box": rel.b64u(junk_box)}
     return {
         "relay_pxe_valid": _req("POST", "/relay", json.dumps(valid).encode()),
@@ -408,8 +409,15 @@ def test_launcher_locked_and_unlocked_look_the_same(tmp_path):
         probes = {k: v for k, v in _probes(did_gw).items() if not k.startswith("relay_stranger")}
         priv, did = _key()
 
+        from proxion_messenger_core.pq_kem import kem1024_keypair
+        boxes = {}
+
         async def run_all(tag):
-            out = {k: _normalise(await _exchange(http_port, raw, tls)) for k, raw in probes.items()}
+            # Fresh boxes per phase: the memory of boxes taken moves into the
+            # unlocked gateway at unlock, so the same box again is a duplicate.
+            boxes[tag] = _pxe_probes(did_gw, int(time.time()) // 86400, kem1024_keypair()[0], did, priv)
+            out = {k: _normalise(await _exchange(http_port, raw, tls))
+                   for k, raw in {**probes, **boxes[tag]}.items()}
             out["vapid"] = _normalise(await _exchange(http_port, _req("GET", "/vapid-public-key"), tls))
             out["dm"] = _normalise(await _exchange(http_port, _req(
                 "POST", "/relay", _dm(priv, did, did_gw, "dm-" + tag, "hi")), tls))
@@ -427,6 +435,8 @@ def test_launcher_locked_and_unlocked_look_the_same(tmp_path):
         # The DM, the junk sealed_dm and the two durable PXE1 boxes.
         assert g.lines[i] == "PROXION_SPOOL_DRAINED 4"
         unlocked = asyncio.run(run_all("b"))
+        again = asyncio.run(_exchange(http_port, boxes["a"]["relay_pxe_valid"], tls))
+        assert again.endswith(b'{"status":"duplicate"}'), again[-200:]
         assert g.stop() == 0
     finally:
         for gg in started:

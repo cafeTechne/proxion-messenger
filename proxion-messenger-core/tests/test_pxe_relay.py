@@ -76,7 +76,7 @@ class Wire:
         for route, body in self.plain:
             assert route == "/relay", (route, body[:200])
             outer = json.loads(body)
-            assert set(outer) == OUTER_KEYS, sorted(outer)
+            assert set(outer) - {"adm"} == OUTER_KEYS, sorted(outer)
             rel.parse_outer(outer)
             for s in secrets:
                 assert s.encode() not in body
@@ -344,7 +344,11 @@ async def test_locked_recipient_spools_envelopes_and_drains_them(tmp_path, monke
         await _register(ca, "alice")
         await _register(cb, "bob")
         cert_a, _ = await _befriend(a, b, ca, cb)
+    # Both sides found each other upgraded when the contact was made, and gave
+    # each other admission keys.
+    assert await _until(lambda: b.did in a.gw._adm_given and a.did in b.gw._adm_given)
     snap = lf.build_snapshot(b.gw)
+    lf.SnapshotKeeper(bdir)._refresh_admission(b.gw, True)
     b.h.stop()
 
     # B is locked: only the face listens, on the same port.
@@ -354,6 +358,20 @@ async def test_locked_recipient_spools_envelopes_and_drains_them(tmp_path, monke
     wface = Wire(face)
     await front.start()
     try:
+        # A stranger floods the locked gateway: capped at the stranger quota.
+        from proxion_messenger_core import admission as adm
+        from test_locked_front import _exchange, _req
+        monkeypatch.setattr(adm, "STRANGER_ITEMS", 2)
+        flood = []
+        for _ in range(4):
+            e = ik.epoch_at(ik.now())
+            junk = {"pxe": 1, "epoch": e, "eph": 0,
+                    "box": rel.b64u(b"PXE1" + e.to_bytes(4, "big") + os.urandom(2725 - 8))}
+            raw = await _exchange(b_http, _req("POST", "/relay", json.dumps(junk).encode()))
+            flood.append(int(raw.split(b"\r\n", 1)[0].split()[1]))
+        assert flood == [202, 202, 429, 429]
+        wface.plain.clear()
+        # A contact still gets through.
         async with websockets.connect(a.ws) as ca:
             await _register(ca, "alice")
             await ca.send(json.dumps({"cmd": "local_dm", "target_webid": b.did,
@@ -366,17 +384,19 @@ async def test_locked_recipient_spools_envelopes_and_drains_them(tmp_path, monke
     outers = wface.assert_only_pxe("while you were locked", a.did)
     # The DM, then typing (and presence) as ephemeral envelopes.
     assert [o["eph"] for o in outers].count(0) == 1 and len(outers) >= 2
-    assert writer.accepted == 1  # the DM; the typing envelope was dropped
+    assert writer.accepted == 3  # two from the flood and the DM; the typing envelope was dropped
+    assert all("adm" in o for o in outers)  # tagged with the key B gave A
+    assert len(face._adm_quota._per_key) == 1 and face._adm_quota._stranger_items == 2
     assert a.gw._store.get_pending_relays(limit=50) == []  # "202 stored" counts as delivered
     items = list((bdir / ls.SPOOL_DIR).iterdir())
-    assert len(items) == 1 and b"while you were locked" not in items[0].read_bytes()
+    assert len(items) == 3 and not any(b"while you were locked" in p.read_bytes() for p in items)
 
     # Unlock: the gateway starts again and drains the spool.
     b2 = _gw(tmp_path, "b", ws_port=b_ws, http_port=b_http, agent=b.agent, dek=bytes(dek))
     async with websockets.connect(b2.ws) as cb:
         await _register(cb, "bob")
         res = await _on(b2, ls.drain(b2.gw, bdir, keys.seed))
-        assert (res.delivered, res.dropped, res.kept) == (1, 0, 0)
+        assert (res.delivered, res.dropped, res.kept) == (3, 0, 0)  # the junk does not open
         got = await _wait(cb, lambda m: m.get("type") == "message" and m.get("content") == "while you were locked")
         assert got and got["from_webid"] == a.did
     assert list((bdir / ls.SPOOL_DIR).iterdir()) == []
@@ -502,3 +522,123 @@ def test_envelope_answers_match_between_unlocked_and_locked(tmp_path, monkeypatc
     assert (res.delivered, res.kept) == (2, 0)
     assert seen == [("/relay", "pxe-m1", "400 Bad Request")]
     assert gw2._pxe_unopened == 1
+
+
+# ── discovery when a contact is made ───────────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_new_contact_gets_sealed_from_the_first_message(tmp_path):
+    a, b = _gw(tmp_path, "a"), _gw(tmp_path, "b")  # neither has discovered the other
+    wb = Wire(b.gw)
+    async with websockets.connect(a.ws) as ca, websockets.connect(b.ws) as cb:
+        await _register(ca, "alice")
+        await _register(cb, "bob")
+        await _befriend(a, b, ca, cb)
+        n_plain = len(wb.plain)  # the friend request went the earlier way
+        got = await _dm(ca, cb, b.did, "first words")
+        assert got and got["from_webid"] == a.did
+        # Each gives the other an admission key; later envelopes carry the tag.
+        assert await _until(lambda: b.did in a.gw._adm_given and a.did in b.gw._adm_given)
+        assert await _dm(ca, cb, b.did, "tagged words")
+    assert a.gw._store.peer_pxe_capable(b.did) and b.gw._store.peer_pxe_capable(a.did)
+    wb.plain = wb.plain[n_plain:]
+    outers = wb.assert_only_pxe("first words", "tagged words", a.did)
+    assert ("/relay", "") in wb.inner_types()
+    assert b.gw._adm_given[a.did] != a.gw._adm_given[b.did]
+    assert a.gw._adm_given[b.did] in b.gw._adm_keys.slots
+    assert "adm" in outers[-1] and b.gw._adm_quota._per_key
+
+
+@pytest.mark.asyncio
+async def test_removing_a_contact_withdraws_its_admission_key(tmp_path):
+    a, b = _gw(tmp_path, "a"), _gw(tmp_path, "b")
+    async with websockets.connect(a.ws) as ca, websockets.connect(b.ws) as cb:
+        await _register(ca, "alice")
+        await _register(cb, "bob")
+        cert_a, _ = await _befriend(a, b, ca, cb)
+        assert await _until(lambda: b.did in a.gw._adm_given and a.did in b.gw._adm_given)
+        issued = a.gw._adm_key_bytes(a.gw._store.get_pxe_admission(b.did)["issued_key"])
+        assert issued in a.gw._adm_keys.slots
+        n_slots = len(a.gw._adm_keys.slots)
+        await ca.send(json.dumps({"cmd": "revoke_contact", "cert_id": cert_a}))
+        assert await _wait(ca, lambda m: m.get("type") == "contact_revoked")
+    assert a.gw._store.get_pxe_admission(b.did) is None and b.did not in a.gw._adm_given
+    assert issued not in a.gw._adm_keys.slots and len(a.gw._adm_keys.slots) == n_slots
+    assert issued not in [a.gw._adm_key_bytes(x) for x in a.gw._store.pxe_admission_slots()]
+
+
+# ── the receive-side downgrade rule ────────────────────────────────────────
+
+
+def _security_events(g, kind):
+    with g.gw._store._conn() as conn:
+        return [dict(r) for r in conn.execute(
+            "SELECT * FROM security_events WHERE event_type = ?", (kind,))]
+
+
+@pytest.mark.asyncio
+async def test_plaintext_from_a_sealing_contact_is_dropped(tmp_path):
+    from datetime import datetime, timezone
+    from proxion_messenger_core.relay import sign_relay_message
+    from proxion_messenger_core.sealed_relay import seal_relay_payload
+    from test_locked_front import _exchange, _req
+
+    a, b = _gw(tmp_path, "a"), _gw(tmp_path, "b")
+    b_port = int(b.http.rsplit(":", 1)[1])
+
+    def signed_dm(mid, text):
+        ts = datetime.now(timezone.utc).isoformat()
+        return {"from_webid": a.did, "to_webid": b.did, "message_id": mid, "content": text,
+                "timestamp": ts, "signature": sign_relay_message(a.agent.identity_key, a.did, b.did, mid, text, ts)}
+
+    async def post(body: dict):
+        raw = await _exchange(b_port, _req("POST", "/relay", json.dumps(body).encode()))
+        head, _, rest = raw.partition(b"\r\n\r\n")
+        return head.split(b"\r\n", 1)[0].decode(), rest
+
+    async with websockets.connect(a.ws) as ca, websockets.connect(b.ws) as cb:
+        await _register(ca, "alice")
+        await _register(cb, "bob")
+        await _befriend(a, b, ca, cb)
+        assert await _dm(ca, cb, b.did, "sealed hello")  # A seals to B, and B saw it
+        assert b.gw._store.get_peer_pq_pin(a.did)["pxe_inbound"] == 1
+
+        # A stranger's sealed_dm that does not open: the answer to compare with.
+        baseline = await post({"content_type": "sealed_dm", "sealed_payload": "abc", "to_webid": b.did})
+        # A plaintext DM signed by A, and a legacy sealed_dm from A.
+        plain = await post(signed_dm("dg-1", "plain words"))
+        seal_key = b.gw._own_pq_seal_pub_b64 or b.gw._own_x25519_pub_b64
+        sealed = await post({"content_type": "sealed_dm", "to_webid": b.did,
+                             "sealed_payload": seal_relay_payload(signed_dm("dg-2", "legacy words"), seal_key)})
+        assert plain == baseline == sealed == ("HTTP/1.1 202 Accepted", b'{"status":"stored"}')
+        late = await _wait(cb, lambda m: m.get("type") == "message"
+                           and m.get("content") in ("plain words", "legacy words"), timeout=1.5)
+        assert late is None, "a downgraded relay was delivered"
+    events = _security_events(b, "pxe_downgrade_dropped")
+    assert events and a.did in events[0]["details"]
+    assert b.gw._store.get_message("dg-1") is None and b.gw._store.get_message("dg-2") is None
+
+
+# ── the descriptor cache across a restart ──────────────────────────────────
+
+
+@pytest.mark.asyncio
+async def test_verified_descriptors_survive_a_restart(tmp_path):
+    a, b = _gw(tmp_path, "a"), _gw(tmp_path, "b")
+    await _discover(a, b)
+    before = a.gw._pxe_current_key(b.did)
+    assert before is not None
+    a.h.stop()
+    a.gw._store.close()
+    a2 = _gw(tmp_path, "a", agent=a.agent, dek=a.dek)
+    assert a2.gw._pxe_current_key(b.did) == before  # from the store, no fetch
+
+    async def no_fetch(*_a, **_k):
+        raise AssertionError("fetched before the first send")
+    a2.gw._refresh_peer_pxe = no_fetch
+    wb = Wire(b.gw)
+    ok = await _on(a2, a2.gw._send_to_peer(b.did, b.http, "/relay", {"content_type": "typing"}, eph=True))
+    assert ok
+    outers = wb.assert_only_pxe()
+    assert outers and outers[0]["epoch"] == before[0]

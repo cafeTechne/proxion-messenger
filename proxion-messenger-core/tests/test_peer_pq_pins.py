@@ -84,7 +84,7 @@ def test_migration_adds_the_table_to_an_existing_database(tmp_path, keyed):
     s = LocalStore(path, db_key=key)
     try:
         conn = _sqlite.connect(path, key)
-        assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == 81
+        assert conn.execute("SELECT version FROM schema_version").fetchone()[0] == LocalStore._SCHEMA_VERSION
         conn.close()
         assert s.get_display_name("did:key:z6Mkold") == "old friend"
         assert s.pin_peer_pq_sig(PEER, "KEY1") == "pinned"
