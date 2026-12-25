@@ -57,7 +57,7 @@ def _scan_for_marker(root: Path) -> list[str]:
     hits = []
     for p in root.rglob("*"):
         if p.is_file() and MARK_B in p.read_bytes():
-            hits.append(str(p.relative_to(root)))
+            hits.append(p.relative_to(root).as_posix())
     return hits
 
 
@@ -605,7 +605,7 @@ def test_no_plaintext_under_data_dir_after_a_session(tmp_path):
                 hd.close()
         root.handlers[:] = saved[0]
         root.setLevel(saved[1])
-    names = {str(p.relative_to(data)) for p in data.rglob("*") if p.is_file()}
+    names = {p.relative_to(data).as_posix() for p in data.rglob("*") if p.is_file()}
     assert "proxion.db" in names and "outbox/ob-1.json" in names and "logs/" + SEALED_LOG_FILE in names
     assert _scan_for_marker(data) == []
     for rel in ("identity.key", "store.key", "blocklist.json", "outbox/ob-1.json",
