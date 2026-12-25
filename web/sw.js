@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v499";
+const CACHE = "proxion-shell-v500";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
