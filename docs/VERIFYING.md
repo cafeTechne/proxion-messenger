@@ -74,7 +74,7 @@ check on every change and publishes the result to the run summary.
 
 Two builds of the same commit are byte-identical (matching SHA-256 over about
 150 MB), and the build path is not embedded in the binary, so the result does not
-depend on where it was built. With the toolchain pinned (Python 3.12 and
+depend on where it was built. With the toolchain pinned (Python 3.14 and
 PyInstaller 6.19.0), a rebuild on a different machine is expected to match. To
 check your own build against a published reference digest:
 
@@ -88,9 +88,10 @@ Two limits remain, and the provenance attestation (layer 2) is the compensating
 control for both:
 
 - **Toolchain sensitivity.** Reproducibility holds for the pinned toolchain
-  (Python 3.12, PyInstaller 6.19.0). A different Python or PyInstaller version
-  can produce different bytes, so match the pinned versions before comparing
-  digests. The pin is bumped deliberately.
+  (Python 3.14, PyInstaller 6.19.0; on Linux the python-build-standalone
+  build pinned in `scripts/install_sidecar_python_linux.sh`). A different
+  Python or PyInstaller version can produce different bytes, so match the
+  pinned versions before comparing digests. The pin is bumped deliberately.
 - **The OS installer.** The Tauri bundling step embeds signing material and
   timestamps, so the final installer is not bit-for-bit reproducible. Verify it
   through the checksums (layer 1) and the attestation (layer 2), not by

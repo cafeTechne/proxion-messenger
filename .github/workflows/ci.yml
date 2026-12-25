@@ -247,12 +247,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        if: matrix.os != 'macos-15-intel'
+      # The sidecar is built with Python 3.14: its Windows and macOS builds
+      # bundle OpenSSL 3.5, which hybrid post-quantum TLS needs (the frozen TLS
+      # self-test below checks it). Linux uses python-build-standalone, because
+      # setup-python links the image's system OpenSSL. Tests stay on 3.12.
+      - name: Set up Python 3.14
+        if: runner.os != 'Linux' && matrix.os != 'macos-15-intel'
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
+
+      - name: Set up Python 3.14 (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/install_sidecar_python_linux.sh
 
       - name: Install dependencies
         if: matrix.os != 'macos-15-intel'
@@ -422,11 +430,9 @@ jobs:
         with:
           fetch-depth: 0   # need the commit for SOURCE_DATE_EPOCH
 
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
+      # Same toolchain as the shipped Linux sidecar.
+      - name: Set up Python 3.14
+        run: bash scripts/install_sidecar_python_linux.sh
 
       - name: Install build deps
         run: pip install pyinstaller==6.19.0 && pip install -e "./proxion-messenger-core[gateway]"

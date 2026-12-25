@@ -45,12 +45,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python 3.12
-        if: matrix.os != 'macos-15-intel'
+      # Python 3.14 for the sidecar: its Windows and macOS builds bundle OpenSSL
+      # 3.5 (hybrid post-quantum TLS; the frozen TLS self-test checks it). Linux
+      # uses python-build-standalone, since setup-python on ubuntu-22.04 links
+      # the image's OpenSSL 3.0.
+      - name: Set up Python 3.14
+        if: runner.os != 'Linux' && matrix.os != 'macos-15-intel'
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: "3.14"
           cache: pip
+
+      - name: Set up Python 3.14 (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/install_sidecar_python_linux.sh
 
       - name: Build gateway sidecar
         if: matrix.os != 'macos-15-intel'

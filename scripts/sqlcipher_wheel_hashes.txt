@@ -1,5 +1,11 @@
-# sha256 of the sqlcipher3-wheels 0.5.7 cp312 wheels, from PyPI.
+# sha256 of the sqlcipher3-wheels 0.5.7 wheels, from PyPI. cp312 for the tests,
+# cp314 for the sidecar build (its Python bundles OpenSSL 3.5).
 f0c88e009b1908a98e3a4b7d31c6cad2c356d721a967b1f87a0b3f7f6cee1470  sqlcipher3_wheels-0.5.7-cp312-cp312-macosx_10_13_x86_64.whl
 75636e5eea2669cc0d31d39c639dc69769824020456ba7b181a0c4836b221952  sqlcipher3_wheels-0.5.7-cp312-cp312-macosx_11_0_arm64.whl
 cc29f97f94f306d955b49a97ac0615f05a7f7524512a906a591a33167503ce54  sqlcipher3_wheels-0.5.7-cp312-cp312-manylinux_2_28_x86_64.whl
 08a06d6876817faf98ac7aeec6b7fb2df0f4f57ebfd8ed9c2c2dad5ee60a41c6  sqlcipher3_wheels-0.5.7-cp312-cp312-win_amd64.whl
+9d03491d9d4023cca969a4c87f01ea845368defcc52ea7cd71ce93deac3df286  sqlcipher3_wheels-0.5.7-cp314-cp314-macosx_10_15_x86_64.whl
+6831fd121adf8374ecfb67b63d9bdfc3bc405e7103e35dd3152f7f2d2bbe87ae  sqlcipher3_wheels-0.5.7-cp314-cp314-macosx_10_15_universal2.whl
+1f3325fee4698fadbfa9b8245f213f7f3ecc3f0c86a761a2b26c787d54d3ecd1  sqlcipher3_wheels-0.5.7-cp314-cp314-macosx_11_0_arm64.whl
+663f814ca785d064408ec96c7abdc6e940809efac34cdc1656fb3536cffb8ff5  sqlcipher3_wheels-0.5.7-cp314-cp314-manylinux_2_28_x86_64.whl
+f210fdbbb794cc1b3739c7bff879b8bcc5949567f5c222e251882ec076e69b72  sqlcipher3_wheels-0.5.7-cp314-cp314-win_amd64.whl
