@@ -8,6 +8,8 @@
 // Identity keys are loaded here once and used by handle: the ML-DSA signing
 // key lives in the module's key table, the hybrid KEM seed and its P-384
 // CryptoKey (not extractable) in this Worker. The page keeps only handles.
+// On App Lock the page sends `wipe` (every key dropped, module memory zeroed)
+// and then terminates the Worker; unlocking starts a fresh one.
 //
 // Before answering anything the Worker checks itself against noble on fixed
 // inputs (hybrid keygen, encapsulation, decapsulation, ML-DSA keygen,
@@ -186,12 +188,15 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
     const kemKeys = new Map();
     let nextKem = 1;
     const vkCache = new Map();
+    const signers = new Set();
+    let wiped = false;
 
     async function kemLoad(seed) {
         bytes(seed, SIZES.hybridSeed, 'MLKEM1024-P384 seed');
         const { publicKey, point, scalar } = kemKeygen(seed);
         try {
             const priv = await ecPrivate(scalar, point);
+            if (wiped) { forget(priv); throw Error('PQ engine wiped'); }
             const handle = 'k' + nextKem++;
             kemKeys.set(handle, { seed: seed.slice(), priv, point });
             return { handle, publicKey };
@@ -206,6 +211,7 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
             const pk = io.out(SIZES.dsaPub);
             const status = x.mldsa87_public(handle, pk);
             if (status !== 0) { x.key_free(handle); io.check(status); }
+            signers.add(handle);
             return { handle, publicKey: io.read(pk, SIZES.dsaPub) };
         });
     }
@@ -258,7 +264,22 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
             if (key) { key.seed.fill(0); forget(key.priv); kemKeys.delete(handle); }
             return !!key;
         }
+        signers.delete(handle);
         return Number.isInteger(handle) && x.key_free(handle) === 0;
+    }
+
+    // App Lock or account change: drop every key, then zero the whole module
+    // memory (key table, freed heap). The engine refuses everything after.
+    function wipe() {
+        if (wiped) return;
+        wiped = true;
+        for (const key of kemKeys.values()) { key.seed.fill(0); forget(key.priv); }
+        kemKeys.clear();
+        for (const handle of signers) x.key_free(handle);
+        signers.clear();
+        for (const { handle } of vkCache.values()) x.key_free(handle);
+        vkCache.clear();
+        new Uint8Array(x.memory.buffer).fill(0);
     }
 
     const ops = {
@@ -285,6 +306,7 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
     };
 
     async function run(op, args = {}) {
+        if (wiped) throw Error('PQ engine wiped');
         const fn = Object.hasOwn(ops, op) ? ops[op] : null;
         if (!fn) throw Error('PQ: unknown operation ' + op);
         return fn(args);
@@ -324,7 +346,7 @@ export async function createPqEngine(wasmBytes, { p384, subtle = globalThis.cryp
         return { ec: webEc ? 'webcrypto' : 'noble' };
     }
 
-    return { run, selfTest, get ec() { return webEc ? 'webcrypto' : 'noble'; }, _exports: x };
+    return { run, selfTest, wipe, get ec() { return webEc ? 'webcrypto' : 'noble'; }, _exports: x };
 }
 
 // Results whose buffers can move to the page instead of being copied.
@@ -346,6 +368,12 @@ if (typeof globalThis.WorkerGlobalScope === 'function' && self instanceof global
     ready.catch(() => {});
     self.onmessage = async ({ data }) => {
         const { id, op, args } = data || {};
+        if (op === 'wipe') {
+            // Even mid-start: wait for the engine, so a key loading now is wiped too.
+            try { (await ready).engine.wipe(); } catch { /* Never started: nothing loaded. */ }
+            self.postMessage({ id, ok: true, result: true });
+            return;
+        }
         try {
             const { engine, info } = await ready;
             const result = op === 'init' ? info : await engine.run(op, args);

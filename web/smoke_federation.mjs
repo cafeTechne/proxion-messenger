@@ -15,7 +15,7 @@ import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
-import './scripts/smoke-applock-hook.mjs';
+import { SMOKE_APPLOCK_PASSPHRASE } from './scripts/smoke-applock-hook.mjs';
 import { freePort } from './scripts/ports.mjs';
 
 const CHROME = [
@@ -256,6 +256,55 @@ try {
         ? `cross-gateway DM "${MSG}" arrived but failed to DECRYPT (E2E key reconciliation)`
         : `cross-gateway DM "${MSG}" did not arrive/render on Bob`);
     });
+
+  // App Lock: locking ends Alice's PQ Worker and starts no other while locked;
+  // unlocking loads her keys into exactly one fresh Worker, and DMs still go
+  // both ways (her signature and PQ ratchet step, his decapsulation and hers).
+  step = 'applock-pq-cycle';
+  const waitWorkers = async (p, n, ms = 8000) => {
+    const end = Date.now() + ms;
+    while (p._pqWorkers !== n && Date.now() < end) await sleep(100);
+    return p._pqWorkers === n;
+  };
+  if (await waitWorkers(alice, 1)) {
+    await alice.evaluate(() => document.getElementById('applock-lock-now-btn').click());
+    await alice.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'flex', { timeout: 5000 })
+      .catch(() => fail('Lock now did not show the lock screen'));
+    if (!await waitWorkers(alice, 0)) fail(`after lock ${alice._pqWorkers} PQ Workers are still live`);
+    await sleep(1000);
+    if (alice._pqWorkers !== 0) fail(`a PQ Worker started while locked (${alice._pqWorkers} live)`);
+    // The unlock waits for a paint, which a background tab never does.
+    await alice.bringToFront();
+    await alice.type('#app-lock-passphrase', SMOKE_APPLOCK_PASSPHRASE);
+    await alice.keyboard.press('Enter');
+    await alice.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'none', { timeout: 15000 })
+      .catch(() => fail('the lock screen stayed up after the passphrase'));
+    if (!await waitWorkers(alice, 1)) fail(`after unlock ${alice._pqWorkers} PQ Workers are live, not 1`);
+    const MSG2 = 'after-unlock-' + Math.random().toString(36).slice(2, 7);
+    await alice.focus('#message-input');
+    await alice.type('#message-input', MSG2);
+    await alice.keyboard.press('Enter');
+    // Each side renders in the foreground tab, as when the DM was first sent.
+    await bob.bringToFront();
+    await bob.waitForFunction((t) => document.getElementById('message-feed')?.textContent.includes(t), { timeout: 15000 }, MSG2)
+      .catch(() => fail(`Alice's DM "${MSG2}" after lock and unlock did not reach Bob`));
+    const MSG3 = 'reply-after-unlock-' + Math.random().toString(36).slice(2, 7);
+    await bob.focus('#message-input');
+    await bob.type('#message-input', MSG3);
+    await bob.keyboard.press('Enter');
+    await alice.bringToFront();
+    await alice.waitForFunction((t) => document.getElementById('message-feed')?.textContent.includes(t), { timeout: 15000 }, MSG3)
+      .catch(() => fail(`Bob's reply "${MSG3}" did not open on Alice after her unlock`));
+    if (/could not decrypt|not opened/i.test(await bob.evaluate(() => document.getElementById('message-feed')?.textContent || ''))) {
+      fail('Bob shows an undecryptable or unverified message after Alice unlocked');
+    }
+    if (alice._pqWorkers !== 1) fail(`${alice._pqWorkers} PQ Workers live on Alice after the DMs`);
+    await bob.bringToFront();   // as before this step: the rest drives Bob
+    if (!process.exitCode) console.log('  ✓ App Lock ends the PQ Worker; after unlock one fresh Worker signs, steps and opens DMs');
+  } else {
+    fail(`Alice has ${alice._pqWorkers} PQ Workers before the lock`);
+  }
+  if (process.exitCode) throw new Error('stop');
 
   // Bob accepts a room invite link from Alice's gateway. He joins through his
   // OWN gateway: the tab stays on B, the room lands in B's sidebar, and

@@ -14,7 +14,7 @@ import { podPublishIdentityAcl } from './pod.js';
 import { MLKEM1024_P384 } from './pq-kem.js';
 import { openDrop } from './sealed-drop.js';
 import { MLDSA87 } from './pq-sign.js';
-import { loadSigner, loadKem, kemKeyPair, kemEncapsulate, kemDecapsulate, resetPq } from './pq-wasm.js';
+import { loadSigner, loadKem, kemKeyPair, kemEncapsulate, kemDecapsulate, resetPq, lockPq, unlockPq } from './pq-wasm.js';
 import { unwrapRoomKey } from './room-e2e.js';
 import { isSealedRecord } from './applock-vault.js';
 import { appStorage } from './sealed-local.js';
@@ -50,20 +50,37 @@ let _stateEncKey = null;  // CryptoKey AES-256-GCM (for encrypting ratchet state
 // thread without one); this module holds only { publicKey, decapsulate/sign }.
 let _myXwing = null, _myXwingPubB64u = null, _myMldsa = null;
 function _dropPqKeys() {
-    _myXwing?.release(); _myMldsa?.signer.release();
+    _myXwing?.release(); _myMldsa?.signer?.release();
     _myXwing = _myXwingPubB64u = null; _myMldsa = null;
 }
 let _sealer = null, _sealRequired = false;
+// Set while the App Lock is locked; 'reload' when it dropped loaded PQ keys.
+let _pqLockState = null;
 
 /**
  * Sets the app-lock record sealer for ratchet state, DM send jobs, the
- * seed-held identity and PQ seeds.
+ * seed-held identity and PQ seeds. Locking (no sealer, sealing required) also
+ * ends the PQ Worker and the identity keys in it; the public keys stay known.
+ * Unlocking loads them again into a fresh Worker.
  */
 export function e2eSetSealer(sealer, { required = !!sealer } = {}) {
     _sealer = sealer || null;
     _sealRequired = !!sealer || !!required;
     if (_sealRequired && !_sealer) {
         for (const k in _stateCache) delete _stateCache[k];
+        const loaded = !!(_myXwing || _myMldsa?.signer);
+        _myXwing?.release(); _myMldsa?.signer?.release();
+        _myXwing = null;
+        if (_myMldsa) _myMldsa = { signer: null, pub: _myMldsa.pub };
+        _pqLockState = loaded || _pqLockState === 'reload' ? 'reload' : 'reset';
+        lockPq();
+    } else if (_pqLockState) {
+        const reload = _pqLockState === 'reload';
+        _pqLockState = null;
+        unlockPq();
+        // Reinitialise so the keys are read and loaded again; DM work waits for it.
+        _initDone = false; _initPromise = null;
+        if (reload) initE2E().catch(() => {});
     }
 }
 let _initDone    = false;
@@ -657,18 +674,25 @@ async function _loadSealedSeed(recKey, length, context) {
 // that has since changed is released again.
 async function _loadPqKey(seed, load, context) {
     let key;
-    try { key = await load(seed); } finally { seed.fill(0); }
-    try { context.assert(); } catch (err) { key.release(); throw err; }
+    try {
+        if (_pqLockState) throw new E2EDecryptError('E2E state locked');
+        key = await load(seed);
+    } finally { seed.fill(0); }
+    try {
+        context.assert();
+        if (_pqLockState) throw new E2EDecryptError('E2E state locked');
+    } catch (err) { key.release(); throw err; }
     return key;
 }
 async function _loadXwing(keyId, context) {
     const kem = await _loadPqKey(await _loadSealedSeed(keyId + '::xwing', MLKEM1024_P384.seed, context), loadKem, context);
-    _dropPqKeys();
+    // The public keys stay readable while the keys reload after an unlock.
+    _myXwing?.release();
     _myXwing = kem;
     _myXwingPubB64u = b64uEnc(kem.publicKey);
     try {
         const signer = await _loadPqKey(await _loadSealedSeed(keyId + '::mldsa', MLDSA87.seed, context), loadSigner, context);
-        _myMldsa?.signer.release();
+        _myMldsa?.signer?.release();
         _myMldsa = { signer, pub: b64uEnc(signer.publicKey) };
     } catch (err) { if (err instanceof E2EContextError) throw err; _myMldsa = null; }
 }
@@ -676,11 +700,20 @@ async function _loadXwing(keyId, context) {
 // ML-DSA-87 signatures next to Ed25519 on this device's DM envelopes.
 export const DM_SIGNATURE_CONTEXT = 'proxion-dm-envelope-v1';
 export function myPqSignerPubB64u() { _syncRuntime(); return _myMldsa?.pub || null; }
-/** An ML-DSA-87 signature (base64url) over `bytes`, or null without a key. */
+// The PQ identity keys after an unlock: they may still be loading.
+async function _pqKeysLoaded() {
+    if (!_myXwing && _myXwingPubB64u && !_pqLockState) await initE2E().catch(() => {});
+}
+/**
+ * An ML-DSA-87 signature (base64url) over `bytes`, or null without a key.
+ * Rejects while locked, or if this device's key cannot be loaded again.
+ */
 export async function pqSignBytes(bytes, ctx = DM_SIGNATURE_CONTEXT) {
     _syncRuntime();
-    const signer = _myMldsa?.signer;
-    return signer ? b64uEnc(await signer.sign(bytes, ctx)) : null;
+    if (_myMldsa && !_myMldsa.signer && !_pqLockState) await initE2E();
+    if (!_myMldsa) return null;
+    if (!_myMldsa.signer) throw Error(_pqLockState ? 'PQ signing key locked' : 'PQ signing key unavailable');
+    return b64uEnc(await _myMldsa.signer.sign(bytes, ctx));
 }
 
 async function _publishPubToPod(context) {
@@ -751,6 +784,7 @@ export function peerXwingPub(peerId) { _syncRuntime(); return peerId ? _peerXwin
 /** Opens a call-inbox drop sealed to this device's X-Wing key (sealed-drop.js). */
 export async function openSealedDrop(env, to) {
     _syncRuntime();
+    await _pqKeysLoaded();
     const key = _myXwing;
     if (!key) return null;
     return openDrop(env, { to, decapsulate: kem => key.decapsulate(kem) });
@@ -758,6 +792,7 @@ export async function openSealedDrop(env, to) {
 /** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
 export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
     _syncRuntime();
+    await _pqKeysLoaded();
     const key = _myXwing;
     if (!key) return null;
     return unwrapRoomKey(wrap, { roomId, epoch, device, decapsulate: kem => key.decapsulate(kem) });
@@ -1711,6 +1746,7 @@ async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, ms
 
 export function _resetForTesting() {
     _dropPqKeys();
+    _pqLockState = null; unlockPq();
     _runtimeOwner = undefined; _runtimeEpoch = null; _runtimeGeneration++;
     _activityCheck = () => true; _wasActive = true;
     _myPrivKey = null;

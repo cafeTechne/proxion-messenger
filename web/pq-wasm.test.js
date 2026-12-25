@@ -273,11 +273,14 @@ describe('MLKEM1024-P384 in the Worker engine', () => {
     });
 });
 
-// A Worker stand-in that runs the engine on this thread through structured clones.
-function inProcessWorker({ breakAfter = Infinity, failInit = false } = {}) {
+// A Worker stand-in that runs the engine on this thread through structured
+// clones. `own` gives it an engine of its own, which `wipe` may zero.
+function inProcessWorker({ breakAfter = Infinity, failInit = false, own = false } = {}) {
     let calls = 0;
+    const mine = own ? createPqEngine(WASM, { p384: noble.p384 }) : null;
     const w = {
-        terminated: false,
+        terminated: false, wiped: false,
+        engine: mine,
         onmessage: null, onerror: null, onmessageerror: null,
         postMessage(msg, transfer = []) {
             const data = structuredClone(msg, { transfer });
@@ -286,8 +289,10 @@ function inProcessWorker({ breakAfter = Infinity, failInit = false } = {}) {
                 if (++calls > breakAfter) { w.onerror?.({ preventDefault() {} }); return; }
                 let reply;
                 try {
-                    if (data.op === 'init') { if (failInit) throw Error('no wasm'); reply = { id: data.id, ok: true, result: { ec: engine.ec } }; }
-                    else reply = { id: data.id, ok: true, result: await engine.run(data.op, data.args) };
+                    const eng = mine ? await mine : engine;
+                    if (data.op === 'init') { if (failInit) throw Error('no wasm'); reply = { id: data.id, ok: true, result: { ec: eng.ec } }; }
+                    else if (data.op === 'wipe') { if (mine) eng.wipe(); w.wiped = true; reply = { id: data.id, ok: true, result: true }; }
+                    else reply = { id: data.id, ok: true, result: await eng.run(data.op, data.args) };
                 } catch (e) { reply = { id: data.id, ok: false, error: String(e.message) }; }
                 if (!w.terminated) w.onmessage?.({ data: structuredClone(reply) });
             });
@@ -350,6 +355,89 @@ describe('pq-wasm.js', () => {
         const key = await pq.loadKem(fill(32, 8));
         expect(toHex(await key.decapsulate(enc.cipherText))).toBe(toHex(enc.sharedSecret));
         warn.mockRestore();
+    });
+
+    it('locking wipes and ends the Worker, fails calls in flight and starts none until unlocked', async () => {
+        const workers = [];
+        pq._configurePqForTesting({ worker: () => { const w = inProcessWorker({ own: true }); workers.push(w); return w; } });
+        const dseed = fill(32, 7), kseed = fill(32, 8), message = fill(300, 1);
+        const signer = await pq.loadSigner(dseed), key = await pq.loadKem(kseed);
+        const sig = await signer.sign(message, CONTEXTS[1]);
+        const { cipherText, sharedSecret } = await pq.kemEncapsulate(key.publicKey);
+        expect(toHex(await key.decapsulate(cipherText))).toBe(toHex(sharedSecret));
+        const engine0 = await workers[0].engine;
+
+        // In flight when the lock comes: rejected, not answered by noble.
+        const inFlight = [signer.sign(message, CONTEXTS[1]), key.decapsulate(cipherText), pq.kemDecapsulate(cipherText, kseed), pq.loadSigner(dseed)];
+        const locking = pq.lockPq();
+        expect(pq.pqLocked()).toBe(true);
+        for (const p of inFlight) await expect(p).rejects.toThrow(/stopped/);
+        await locking;
+        expect(workers[0].wiped).toBe(true);
+        expect(workers[0].terminated).toBe(true);
+        expect(new Uint8Array(engine0._exports.memory.buffer).every(b => b === 0)).toBe(true);
+        await expect(engine0.run('dsa.verify', { publicKey: signer.publicKey, message, signature: sig })).rejects.toThrow(/wiped/);
+
+        // Locked: old handles and every secret operation fail; public ones use noble, no Worker starts.
+        await expect(signer.sign(message, CONTEXTS[1])).rejects.toThrow(/stopped/);
+        await expect(key.decapsulate(cipherText)).rejects.toThrow(/stopped/);
+        await expect(pq.loadSigner(dseed)).rejects.toThrow(/locked/);
+        await expect(pq.loadKem(kseed)).rejects.toThrow(/locked/);
+        await expect(pq.kemDecapsulate(cipherText, kseed)).rejects.toThrow(/locked/);
+        await expect(pq.kemKeyPair(kseed)).rejects.toThrow(/locked/);
+        expect(await pq.pqVerify(signer.publicKey, message, sig, CONTEXTS[1])).toBe(true);
+        const enc = await pq.kemEncapsulate(key.publicKey);
+        expect(enc.cipherText.length).toBe(1665);
+        expect(workers.length).toBe(1);
+
+        // Unlocked: a fresh Worker, the same keys and bytes.
+        pq.unlockPq();
+        const again = await pq.loadSigner(dseed), key2 = await pq.loadKem(kseed);
+        expect(workers.length).toBe(2);
+        expect(toHex(await again.sign(message, CONTEXTS[1]))).toBe(toHex(sig));
+        expect(toHex(await key2.decapsulate(enc.cipherText))).toBe(toHex(enc.sharedSecret));
+        await expect(signer.sign(message, CONTEXTS[1])).rejects.toThrow(/stopped/);
+        expect(await pq.pqBackend()).toBe('wasm');
+    });
+
+    it('locking during the Worker start ends it once it is up', async () => {
+        const workers = [];
+        pq._configurePqForTesting({ worker: () => { const w = inProcessWorker({ own: true }); workers.push(w); return w; } });
+        const loading = pq.loadSigner(fill(32, 7));
+        await pq.lockPq();
+        await expect(loading).rejects.toThrow(/stopped/);
+        expect(workers.length).toBe(1);
+        expect(workers[0].terminated).toBe(true);
+    });
+
+    it('locking wipes keys held by the noble fallback', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        pq._configurePqForTesting({ worker: () => inProcessWorker({ failInit: true }) });
+        const signer = await pq.loadSigner(fill(32, 7)), key = await pq.loadKem(fill(32, 8));
+        const { cipherText } = await pq.kemEncapsulate(key.publicKey);
+        await pq.lockPq();
+        await expect(signer.sign(fill(10, 1), '')).rejects.toThrow(/stopped/);
+        await expect(key.decapsulate(cipherText)).rejects.toThrow(/stopped/);
+        pq.unlockPq();
+        expect(await pq.pqBackend()).toBe('js');
+        warn.mockRestore();
+    });
+
+    it('a Worker that never answers the wipe is terminated anyway', async () => {
+        vi.useFakeTimers();
+        try {
+            const w = inProcessWorker();
+            const post = w.postMessage;
+            w.postMessage = (msg, t) => { if (msg.op !== 'wipe') post(msg, t); };
+            pq._configurePqForTesting({ worker: () => w });
+            const ready = pq.pqBackend();
+            await vi.runAllTimersAsync();
+            expect(await ready).toBe('wasm');
+            const locking = pq.lockPq();
+            await vi.advanceTimersByTimeAsync(1000);
+            await locking;
+            expect(w.terminated).toBe(true);
+        } finally { vi.useRealTimers(); }
     });
 
     it('sends stateless operations to noble if the Worker dies; loaded keys then fail', async () => {
