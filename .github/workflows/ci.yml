@@ -469,6 +469,50 @@ jobs:
       - name: Rebuild argon2.wasm and compare
         run: node ../../web/scripts/build-argon2-wasm.mjs --check
 
+  rust-core-fips:
+    # The same crate against the FIPS 140-3 validated AWS-LC module
+    # (`--features fips`, aws-lc-fips-sys). Not the default build yet; this
+    # keeps it building. The FIPS module needs CMake (on the runner) and Go.
+    name: Rust core (FIPS module, ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      AWS_LC_FIPS_SYS_USE_SYSTEM: "0"
+    defaults:
+      run:
+        working-directory: crates/proxion-core
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@6bed0761d98439e5a578e2877258200ad565ba87  # stable (2026-09-03)
+        with:
+          components: clippy
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+
+      - name: cargo test (fips)
+        run: cargo test --locked --features fips
+
+      - name: cargo clippy (fips)
+        run: cargo clippy --locked --all-targets --features fips -- -D warnings
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Python cross-check (fips)
+        run: |
+          cargo build --locked --release --features fips --example compat
+          pip install -e "../../proxion-messenger-core[gateway,test]"
+          cd ../../proxion-messenger-core
+          PROXION_RUST_COMPAT="$GITHUB_WORKSPACE/crates/proxion-core/target/release/examples/compat" \
+            pytest -q tests/test_rust_core_compat.py
+
   desktop-linux:
     # The desktop app's Linux-only code (proxion:// registration, the tray
     # check behind the close button) is not compiled by any other job, and a

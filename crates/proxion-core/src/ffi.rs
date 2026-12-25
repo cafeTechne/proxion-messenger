@@ -5,6 +5,9 @@
 //! that frees it on all paths, and every secret byte copied out lands in a
 //! zeroize-on-drop buffer.
 
+#[cfg(feature = "fips")]
+use aws_lc_fips_sys as sys;
+#[cfg(not(feature = "fips"))]
 use aws_lc_sys as sys;
 use zeroize::Zeroizing;
 

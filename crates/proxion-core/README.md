@@ -46,3 +46,13 @@ A C compiler is enough on Linux and macOS; AWS-LC is built from the bundled
 source. On Windows x86-64 the crate uses AWS-LC's prebuilt NASM objects, so
 NASM is optional. CMake is used only as a fallback.
 
+### FIPS module
+
+`--features fips` builds against the FIPS 140-3 validated AWS-LC module
+(`aws-lc-fips-sys`) instead, for aws-lc-rs and for the two functions in
+`src/ffi.rs`. It needs CMake and Go. It is not the default build yet; CI
+builds and tests it on Linux (the `rust-core-fips` job):
+
+```
+cargo test --locked --features fips
+```

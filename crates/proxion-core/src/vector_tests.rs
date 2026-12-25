@@ -314,3 +314,10 @@ fn vault_values_from_python() {
         "b5d1d53d5e0629f7e997f73cd5b33b74634741f4445ffe12a145d43eeac3b67e"
     );
 }
+
+/// With `--features fips` every primitive comes from the validated module.
+#[cfg(feature = "fips")]
+#[test]
+fn fips_module_is_in_use() {
+    assert!(aws_lc_rs::try_fips_mode().is_ok());
+}

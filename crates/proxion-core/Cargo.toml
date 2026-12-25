@@ -11,12 +11,19 @@ publish = false
 name = "proxion_core"
 path = "src/lib.rs"
 
+[features]
+# Use the FIPS 140-3 validated AWS-LC module (aws-lc-fips-sys). Building it
+# needs CMake and Go. Not the default yet.
+fips = ["aws-lc-rs/fips", "dep:aws-lc-fips-sys"]
+
 [dependencies]
 # AWS-LC: ML-KEM-1024, ML-DSA-87, ECDH P-384, AES-256-GCM, HKDF/HMAC/SHA-384, Ed25519.
 # `prebuilt-nasm` lets Windows x86-64 build without a NASM install.
 aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["aws-lc-sys", "alloc", "prebuilt-nasm"] }
 # Direct use only for ML-KEM keygen from a seed and SHAKE256, which aws-lc-rs does not expose (src/ffi.rs).
 aws-lc-sys = { version = "=0.48.0" }
+# The same two functions from the FIPS module, with the `fips` feature.
+aws-lc-fips-sys = { version = "=0.14.6", optional = true }
 serde_json = { version = "=1.0.157", features = ["preserve_order"] }
 serde = { version = "=1.0.230" }
 zeroize = { version = "=1.9.2" }
