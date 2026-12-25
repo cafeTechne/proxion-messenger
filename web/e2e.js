@@ -11,9 +11,10 @@
 import { solidSession, podStorageRoot, authContext } from './auth.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { podPublishIdentityAcl } from './pod.js';
-import { MLKEM1024_P384, kem1024KeyPair, kem1024Encapsulate, kem1024Decapsulate } from './pq-kem.js';
+import { MLKEM1024_P384 } from './pq-kem.js';
 import { openDrop } from './sealed-drop.js';
-import { MLDSA87, mldsa87KeyPair, mldsa87Sign } from './pq-sign.js';
+import { MLDSA87 } from './pq-sign.js';
+import { loadSigner, loadKem, kemKeyPair, kemEncapsulate, kemDecapsulate, resetPq } from './pq-wasm.js';
 import { unwrapRoomKey } from './room-e2e.js';
 import { isSealedRecord } from './applock-vault.js';
 import { appStorage } from './sealed-local.js';
@@ -45,7 +46,13 @@ let _myPubB64u   = null;  // base64url-encoded 32-byte X25519 public key
 let _stateEncKey = null;  // CryptoKey AES-256-GCM (for encrypting ratchet state)
 // Post-quantum DM handshake (X-Wing): this device's static key. The seed is kept
 // in IndexedDB encrypted under the state key; null when that store is unusable.
-let _myXwingSeed = null, _myXwingPubB64u = null, _myMldsa = null;
+// Both PQ identity keys are loaded into pq-wasm.js's Worker (noble on this
+// thread without one); this module holds only { publicKey, decapsulate/sign }.
+let _myXwing = null, _myXwingPubB64u = null, _myMldsa = null;
+function _dropPqKeys() {
+    _myXwing?.release(); _myMldsa?.signer.release();
+    _myXwing = _myXwingPubB64u = null; _myMldsa = null;
+}
 let _sealer = null, _sealRequired = false;
 
 /**
@@ -77,7 +84,9 @@ function _syncRuntime() {
     const context = authContext();
     if (_runtimeOwner !== context.webId) {
         _runtimeOwner = context.webId;
-        _myPrivKey = _myPubB64u = _stateEncKey = null; _myXwingSeed = _myXwingPubB64u = null; _myMldsa = null;
+        _myPrivKey = _myPubB64u = _stateEncKey = null; _dropPqKeys();
+        // Another account: end the PQ Worker and any key still in it.
+        resetPq();
         _initDone = false; e2eSupported = false;
         for (const key in _stateCache) delete _stateCache[key];
     }
@@ -603,7 +612,7 @@ async function _doInit(context) {
     }
     context.assert();
     _myPrivKey = identity.x25519Priv; _myPubB64u = identity.x25519Pub; _stateEncKey = identity.stateKey;
-    try { await _loadXwing(keyId, context); } catch (err) { if (err instanceof E2EContextError) throw err; _myXwingSeed = _myXwingPubB64u = null; }
+    try { await _loadXwing(keyId, context); } catch (err) { if (err instanceof E2EContextError) throw err; _dropPqKeys(); }
     context.assert();
     _initDone = true; e2eSupported = true;
     _publishPubToPod(context).catch(() => {});
@@ -644,13 +653,23 @@ async function _loadSealedSeed(recKey, length, context) {
     context.assert();
     return seed;
 }
+// Loads a seed into pq-wasm.js and wipes this copy; a key loaded for a context
+// that has since changed is released again.
+async function _loadPqKey(seed, load, context) {
+    let key;
+    try { key = await load(seed); } finally { seed.fill(0); }
+    try { context.assert(); } catch (err) { key.release(); throw err; }
+    return key;
+}
 async function _loadXwing(keyId, context) {
-    const seed = await _loadSealedSeed(keyId + '::xwing', MLKEM1024_P384.seed, context);
-    _myXwingSeed = seed;
-    _myXwingPubB64u = b64uEnc(kem1024KeyPair(seed).publicKey);
+    const kem = await _loadPqKey(await _loadSealedSeed(keyId + '::xwing', MLKEM1024_P384.seed, context), loadKem, context);
+    _dropPqKeys();
+    _myXwing = kem;
+    _myXwingPubB64u = b64uEnc(kem.publicKey);
     try {
-        const { secretKey, publicKey } = mldsa87KeyPair(await _loadSealedSeed(keyId + '::mldsa', MLDSA87.seed, context));
-        _myMldsa = { secretKey, pub: b64uEnc(publicKey) };
+        const signer = await _loadPqKey(await _loadSealedSeed(keyId + '::mldsa', MLDSA87.seed, context), loadSigner, context);
+        _myMldsa?.signer.release();
+        _myMldsa = { signer, pub: b64uEnc(signer.publicKey) };
     } catch (err) { if (err instanceof E2EContextError) throw err; _myMldsa = null; }
 }
 
@@ -658,9 +677,10 @@ async function _loadXwing(keyId, context) {
 export const DM_SIGNATURE_CONTEXT = 'proxion-dm-envelope-v1';
 export function myPqSignerPubB64u() { _syncRuntime(); return _myMldsa?.pub || null; }
 /** An ML-DSA-87 signature (base64url) over `bytes`, or null without a key. */
-export function pqSignBytes(bytes, ctx = DM_SIGNATURE_CONTEXT) {
+export async function pqSignBytes(bytes, ctx = DM_SIGNATURE_CONTEXT) {
     _syncRuntime();
-    return _myMldsa ? b64uEnc(mldsa87Sign(_myMldsa.secretKey, bytes, ctx)) : null;
+    const signer = _myMldsa?.signer;
+    return signer ? b64uEnc(await signer.sign(bytes, ctx)) : null;
 }
 
 async function _publishPubToPod(context) {
@@ -731,15 +751,16 @@ export function peerXwingPub(peerId) { _syncRuntime(); return peerId ? _peerXwin
 /** Opens a call-inbox drop sealed to this device's X-Wing key (sealed-drop.js). */
 export async function openSealedDrop(env, to) {
     _syncRuntime();
-    if (!_myXwingSeed) return null;
-    const seed = _myXwingSeed;
-    return openDrop(env, { to, decapsulate: kem => kem1024Decapsulate(kem, seed) });
+    const key = _myXwing;
+    if (!key) return null;
+    return openDrop(env, { to, decapsulate: kem => key.decapsulate(kem) });
 }
 /** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
 export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
     _syncRuntime();
-    if (!_myXwingSeed) return null;
-    return unwrapRoomKey(wrap, { roomId, epoch, device, xwingSecret: _myXwingSeed });
+    const key = _myXwing;
+    if (!key) return null;
+    return unwrapRoomKey(wrap, { roomId, epoch, device, decapsulate: kem => key.decapsulate(kem) });
 }
 
 export function isE2EEnabled(peerId) {
@@ -1219,7 +1240,7 @@ async function _pqId(pubBytes) {
 }
 async function _newPqSelf() {
     const seed = crypto.getRandomValues(new Uint8Array(MLKEM1024_P384.seed));
-    const pub = kem1024KeyPair(seed).publicKey;
+    const pub = (await kemKeyPair(seed)).publicKey;
     return { id: await _pqId(pub), seed: b64uEnc(seed), pub: b64uEnc(pub) };
 }
 /** Decrypt options from an envelope's post-quantum header fields. */
@@ -1246,7 +1267,7 @@ async function _initSenderState(peerPubB64u, peerXwingB64u = null, version = RAT
 
     let ikm = dhBits, pqCt = null;
     if (peerXwingB64u) {
-        const { cipherText, sharedSecret } = kem1024Encapsulate(b64uDec(peerXwingB64u));
+        const { cipherText, sharedSecret } = await kemEncapsulate(b64uDec(peerXwingB64u));
         ikm = _concat(dhBits, sharedSecret); pqCt = b64uEnc(cipherText);
     }
     const hash = version === RATCHET_V2 ? 'SHA-384' : 'SHA-256';
@@ -1278,11 +1299,12 @@ async function _initReceiverState(senderRatchetPubB64u, identityKey, kemB64u = n
         { name: 'X25519', public: senderRatchetKey }, identityKey, 256));
     let ikm = dhBits;
     if (kemB64u) {
-        if (!_myXwingSeed) throw new E2EDecryptError('No post-quantum key on this device');
+        const key = _myXwing;
+        if (!key) throw new E2EDecryptError('No post-quantum key on this device');
         let cipherText;
         try { cipherText = b64uDec(kemB64u); } catch { throw new E2EDecryptError('Invalid post-quantum ciphertext'); }
         if (cipherText.length !== MLKEM1024_P384.cipherText) throw new E2EDecryptError('Invalid post-quantum ciphertext');
-        ikm = _concat(dhBits, kem1024Decapsulate(cipherText, _myXwingSeed));
+        ikm = _concat(dhBits, await key.decapsulate(cipherText));
     }
     const hash = version === RATCHET_V2 ? 'SHA-384' : 'SHA-256';
     const { newRootKey: rootKey, chainKey: recvChain } = await kdfRk(ZERO_ROOT, ikm, hash);
@@ -1357,7 +1379,7 @@ async function _dhRatchetReceive(state, newRatchetPubB64u, pn, pq = null) {
         let cipherText;
         try { cipherText = b64uDec(pq.pqCt); } catch { throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext'); }
         if (cipherText.length !== MLKEM1024_P384.cipherText) throw new E2EDecryptError('Invalid post-quantum ratchet ciphertext');
-        ikm = _concat(dhBits, kem1024Decapsulate(cipherText, b64uDec(mine.seed)));
+        ikm = _concat(dhBits, await kemDecapsulate(cipherText, b64uDec(mine.seed)));
         // The peer used our current key: rotate, keeping it for late chains. A
         // previous key leaves the current (still advertised) one in place.
         if (mine === state.pqSelf) { state.pqSelfPrev = state.pqSelf; state.pqSelf = await _newPqSelf(); }
@@ -1396,7 +1418,7 @@ async function _dhRatchetSend(state, pqOn = false) {
     let ikm = dhBits;
     state.pqChain = null;
     if (pqOn && state.pqPeer) {
-        const { cipherText, sharedSecret } = kem1024Encapsulate(b64uDec(state.pqPeer.pub));
+        const { cipherText, sharedSecret } = await kemEncapsulate(b64uDec(state.pqPeer.pub));
         ikm = _concat(dhBits, sharedSecret);
         state.pqChain = { ct: b64uEnc(cipherText), ref: state.pqPeer.id };
         state.pqPeerUsed = state.pqPeer.id;
@@ -1450,13 +1472,13 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         if (!peerPubB64u) throw new Error('No E2E pubkey cached for peer: ' + peerId);
         // Only callers whose transport carries `kem` (pod DMs) start a
         // post-quantum session; other transports keep the classical handshake.
-        const peerXwing = opts.pq === true && opts.pqInit !== false && _myXwingSeed ? (opts.peerXwing || _peerXwing(peerId)) : null;
+        const peerXwing = opts.pq === true && opts.pqInit !== false && _myXwing ? (opts.peerXwing || _peerXwing(peerId)) : null;
         const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
         state = await _initSenderState(peerPubB64u, peerXwing, version);
     } else if (state.pendingDhRatchet) {
-        state = await _dhRatchetSend(state, opts.pq === true && !!_myXwingSeed);
+        state = await _dhRatchetSend(state, opts.pq === true && !!_myXwing);
     }
-    if (opts.pq === true && _myXwingSeed && !state.pqSelf) state.pqSelf = await _newPqSelf();
+    if (opts.pq === true && _myXwing && !state.pqSelf) state.pqSelf = await _newPqSelf();
 
     const msgNum     = state.sendMsgNum;
     const pn         = state.sendPrevLen;
@@ -1688,7 +1710,7 @@ async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, ms
 // ── Test utility (not for production use) ────────────────────────────────────
 
 export function _resetForTesting() {
-    _myXwingSeed = _myXwingPubB64u = null; _myMldsa = null;
+    _dropPqKeys();
     _runtimeOwner = undefined; _runtimeEpoch = null; _runtimeGeneration++;
     _activityCheck = () => true; _wasActive = true;
     _myPrivKey = null;

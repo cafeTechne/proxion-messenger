@@ -7,7 +7,8 @@
 //
 // Bound to the recipient's WebID, so a sealed drop cannot be moved to another
 // inbox. Who sent it is inside, covered by each signal's own signature checks.
-import { kem1024Encapsulate, MLKEM1024_P384 } from './pq-kem.js';
+import { MLKEM1024_P384 } from './pq-kem.js';
+import { kemEncapsulate } from './pq-wasm.js';
 
 export const SEALED_DROP_TYPE = 'sealed';
 const IV_BYTES = 12, MAX_PLAIN = 256 * 1024;
@@ -39,7 +40,7 @@ export async function sealDrop(body, { to, xwingPub }) {
     if (typeof to !== 'string' || !to || !pub) throw Error('Invalid sealed drop');
     const plain = enc.encode(JSON.stringify(body));
     if (plain.length > MAX_PLAIN) throw Error('Sealed drop too large');
-    const { cipherText, sharedSecret } = kem1024Encapsulate(pub);
+    const { cipherText, sharedSecret } = await kemEncapsulate(pub);
     const iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
     const key = await dropKey(sharedSecret, to, 'encrypt');
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: binding(to) }, key, plain));

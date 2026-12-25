@@ -12,7 +12,7 @@
 //     2-byte big-endian length + utf8(part)
 //   joined by a single 0x7C ("|") byte between the length-prefixed chunks.
 
-import { mldsa87Verify } from './pq-sign.js';
+import { pqVerify } from './pq-wasm.js';
 
 const _ENC = new TextEncoder();
 const MAX_TTL_DAYS = 400;
@@ -145,7 +145,7 @@ export async function verifyDeviceCert(cert, opts = {}) {
         if (cert.pq_sig !== undefined || opts.requirePq) {
             const pubB64u = opts.expectedPqPub || cert.pq_pub;
             if (typeof cert.pq_sig !== "string" || typeof pubB64u !== "string") return null;
-            if (!mldsa87Verify(_b64uDec(pubB64u), canon, _b64uDec(cert.pq_sig), DEVICE_CERT_PQ_CONTEXT)) return null;
+            if (!await pqVerify(_b64uDec(pubB64u), canon, _b64uDec(cert.pq_sig), DEVICE_CERT_PQ_CONTEXT)) return null;
         }
         return accountDid;
     } catch {

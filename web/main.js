@@ -35,7 +35,7 @@ import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessage
          podReadJoinedRooms, podWriteJoinedRooms, podReadJoinedRoomsVersion, podWriteJoinedRoomsVersion, podReadRoomMembersAt, podDeleteOwnedRoom,
          podWriteChatMessageAtResult } from './pod.js';
 import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig } from './dmsig.js';
-import { mldsa87Verify } from './pq-sign.js';
+import { pqVerify } from './pq-wasm.js';
 import { verifyDeviceCert } from './device-cert.js';
 import { signedDeviceXwing } from './device-xwing.js';
 import { createNativeRoomKeys } from './native-room-keys.js';
@@ -2184,7 +2184,7 @@ import { appStorage } from './sealed-local.js';
                 handleRoomFileControl: signal => _desktopDirect?.rooms?.receivePeerDrop(signal),
                 peerXwingPub, openSealedDrop,
                 getMyXwingPub: () => myXwingPubB64u(), getPqSignerPub: () => myPqSignerPubB64u(),
-                verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsa87Verify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
+                verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => pqVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
                 pqSigners: _pqSignerRecord,
                 // Advertises direct-file support in this device's signer document
                 // only while the desktop opt-in is on (Settings > Privacy).
@@ -8541,7 +8541,7 @@ import { appStorage } from './sealed-local.js';
                         verifySender: createSenderVerifier({
                             verifyDmSig, verifyFanoutSig, verifyDeviceCert,
                             fetchSigner: (root) => podFetchPeerSigner(root),
-                            verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => mldsa87Verify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
+                            verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => pqVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
                             pqSigners: _pqSignerRecord,
                         }),
                         // A first-contact drop we could not verify: show that it

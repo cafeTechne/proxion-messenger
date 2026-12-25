@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { kem1024KeyPair } from './pq-kem.js';
+import { loadKem } from './pq-wasm.js';
 import { createRoomEpochKey, wrapRoomKey, unwrapRoomKey, encryptRoomMessage, decryptRoomMessage, parseRoomE2eContent,
     roomE2eSettings, epochsForNewMember, ROOM_E2E_PREFIX } from './room-e2e.js';
 
@@ -29,6 +30,16 @@ describe('epoch key wraps', () => {
         expect(await open({ device: 'did:key:carol' })).toBeNull();
         expect(await unwrapRoomKey({ ...wrap, key: wrap.key.slice(0, -2) + 'AA' }, { roomId: 'room-1', epoch: 2, device: 'did:key:bob', xwingSecret: bob.secretKey })).toBeNull();
         await expect(wrapRoomKey({ roomId: 'room-1', epoch: 2, key: key.slice(1), device: 'd', xwingPub: bob.publicKey })).rejects.toThrow();
+    });
+
+    it('opens with a loaded device key, the way e2e.js holds it', async () => {
+        const bob = kem1024KeyPair(), key = createRoomEpochKey();
+        const wrap = await wrapRoomKey({ roomId: 'room-1', epoch: 2, key, device: 'did:key:bob', xwingPub: bob.publicKey });
+        const loaded = await loadKem(bob.secretKey);
+        const binding = { roomId: 'room-1', epoch: 2, device: 'did:key:bob' };
+        expect(await unwrapRoomKey(wrap, { ...binding, decapsulate: ct => loaded.decapsulate(ct) })).toEqual(key);
+        loaded.release();
+        expect(await unwrapRoomKey(wrap, { ...binding, decapsulate: ct => loaded.decapsulate(ct) })).toBeNull();
     });
 });
 

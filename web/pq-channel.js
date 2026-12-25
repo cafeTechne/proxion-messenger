@@ -15,7 +15,8 @@
 //
 // The wrapper presents the RTCDataChannel surface the sessions use. `open` fires
 // only after the handshake; `bufferedAmount` includes frames still being sealed.
-import { MLKEM1024_P384, kem1024KeyPair, kem1024Encapsulate, kem1024Decapsulate } from './pq-kem.js';
+import { MLKEM1024_P384 } from './pq-kem.js';
+import { kemKeyPair, kemEncapsulate, kemDecapsulate } from './pq-wasm.js';
 
 export const PQ_PROTOCOL_SUFFIX = '+pq1';
 const MAGIC = { pk: 0x50585131, ct: 0x50585132, frame: 0x50584531 }; // PXQ1 PXQ2 PXE1
@@ -109,10 +110,14 @@ export function wrapPqChannel(raw, { role, binding }) {
 
     raw.binaryType = 'arraybuffer';
     raw.addEventListener?.('bufferedamountlow', lowCheck);
-    const start = () => {
-        if (role !== 'recipient' || state !== 'handshake' || keyPair) return;
+    let starting = false;
+    const start = async () => {
+        if (role !== 'recipient' || state !== 'handshake' || keyPair || starting) return;
+        starting = true;
         try {
-            keyPair = kem1024KeyPair();
+            const pair = await kemKeyPair();
+            if (state !== 'handshake') return;
+            keyPair = pair;
             raw.send(tagged(MAGIC.pk, keyPair.publicKey));
         } catch { fail(); }
     };
@@ -133,7 +138,7 @@ export function wrapPqChannel(raw, { role, binding }) {
         if (state === 'handshake') {
             if (role === 'sender' && magic === MAGIC.pk && body.length === MLKEM1024_P384.publicKey) {
                 const publicKey = body.slice();
-                const { cipherText, sharedSecret } = kem1024Encapsulate(publicKey);
+                const { cipherText, sharedSecret } = await kemEncapsulate(publicKey);
                 keys = await deriveKeys(sharedSecret, bindingBytes, publicKey, cipherText);
                 if (state !== 'handshake') return;
                 raw.send(tagged(MAGIC.ct, cipherText));
@@ -141,7 +146,7 @@ export function wrapPqChannel(raw, { role, binding }) {
             }
             if (role === 'recipient' && keyPair && magic === MAGIC.ct && body.length === MLKEM1024_P384.cipherText) {
                 const cipherText = body.slice();
-                const sharedSecret = kem1024Decapsulate(cipherText, keyPair.secretKey);
+                const sharedSecret = await kemDecapsulate(cipherText, keyPair.secretKey);
                 keys = await deriveKeys(sharedSecret, bindingBytes, keyPair.publicKey, cipherText);
                 keyPair = null;
                 if (state !== 'handshake') return;

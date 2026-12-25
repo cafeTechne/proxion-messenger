@@ -7,7 +7,8 @@
 // associated data binds room, epoch, message ID and sender, so a ciphertext
 // cannot be replayed under another identity or in another room. Authorship
 // signatures stay outside, over the ciphertext.
-import { MLKEM1024_P384, kem1024Encapsulate, kem1024Decapsulate } from './pq-kem.js';
+import { MLKEM1024_P384 } from './pq-kem.js';
+import { kemEncapsulate, kemDecapsulate } from './pq-wasm.js';
 
 export const ROOM_E2E_VERSION = 1;
 export const ROOM_E2E_PREFIX = '[proxion-room-e2e:v1]';
@@ -52,21 +53,25 @@ export async function wrapRoomKey({ roomId, epoch, key, device, xwingPub }) {
     if (!validId(roomId) || !validEpoch(epoch) || !validId(device) || !(key instanceof Uint8Array) || key.length !== KEY_BYTES) throw Error('Invalid room key wrap');
     const pub = xwingPub instanceof Uint8Array ? xwingPub : unb64u(xwingPub, MLKEM1024_P384.publicKey);
     if (!pub) throw Error('Invalid room KEM public key');
-    const { cipherText, sharedSecret } = kem1024Encapsulate(pub);
+    const { cipherText, sharedSecret } = await kemEncapsulate(pub);
     const binding = wrapBinding(roomId, epoch, device), iv = crypto.getRandomValues(new Uint8Array(IV_BYTES));
     const kek = await hkdfKey(sharedSecret, binding, 'proxion-room-key-wrap', ['encrypt']);
     const wrapped = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(binding) }, kek, key));
     return { v: ROOM_E2E_VERSION, room: roomId, epoch, to: device, kem: b64u(cipherText), iv: b64u(iv), key: b64u(wrapped) };
 }
 
-/** The epoch key from a wrap addressed to this device, or null. */
-export async function unwrapRoomKey(wrap, { roomId, epoch, device, xwingSecret }) {
+/**
+ * The epoch key from a wrap addressed to this device, or null. The device key is
+ * a loaded key's `decapsulate(cipherText)` or its 32-byte seed `xwingSecret`.
+ */
+export async function unwrapRoomKey(wrap, { roomId, epoch, device, xwingSecret, decapsulate = null }) {
     try {
         if (!wrap || wrap.v !== ROOM_E2E_VERSION || wrap.room !== roomId || wrap.epoch !== epoch || wrap.to !== device) return null;
         const kem = unb64u(wrap.kem, MLKEM1024_P384.cipherText), iv = unb64u(wrap.iv, IV_BYTES), wrapped = unb64u(wrap.key, KEY_BYTES + 16);
         if (!kem || !iv || !wrapped) return null;
         const binding = wrapBinding(roomId, epoch, device);
-        const kek = await hkdfKey(kem1024Decapsulate(kem, xwingSecret), binding, 'proxion-room-key-wrap', ['decrypt']);
+        const secret = decapsulate ? await decapsulate(kem) : await kemDecapsulate(kem, xwingSecret);
+        const kek = await hkdfKey(secret, binding, 'proxion-room-key-wrap', ['decrypt']);
         const key = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv, additionalData: enc.encode(binding) }, kek, wrapped));
         return key.length === KEY_BYTES ? key : null;
     } catch { return null; }

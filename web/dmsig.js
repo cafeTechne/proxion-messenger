@@ -333,7 +333,7 @@ export async function verifyFriendIntent(snapshot) {
 // Room voice control records have their own domain. Sort object keys at every
 // level so serialization order cannot change the signed meaning. The proof is
 // excluded only at the outermost level; nested signal fields are all covered.
-import { mldsa87Verify } from './pq-sign.js';
+import { pqVerify } from './pq-wasm.js';
 
 function _orderedJson(record) {
     const ordered = value => Array.isArray(value) ? value.map(ordered)
@@ -409,7 +409,7 @@ export async function verifyRoomKeys(record, opts = {}) {
             const pubB64u = opts?.expectedPqPub || record?.pq_pub;
             if (typeof record?.pq_sig !== 'string' || typeof pubB64u !== 'string') return null;
             const pub = _b64uDec(pubB64u), sig = _b64uDec(record.pq_sig);
-            if (!mldsa87Verify(pub, roomKeysBytes(record), sig, ROOM_KEYS_PQ_CONTEXT)) return null;
+            if (!await pqVerify(pub, roomKeysBytes(record), sig, ROOM_KEYS_PQ_CONTEXT)) return null;
         }
         return signer;
     } catch { return null; }
