@@ -19,13 +19,14 @@
 import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync, statSync } from 'fs';
 import { spawn } from 'child_process';
 import { createServer } from 'http';
-import { createServer as netServer, connect as netConnect } from 'net';
+import { connect as netConnect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve, extname, normalize } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
 import { skipSmoke, reportSmokeSkip } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
+import { freePort } from './scripts/ports.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('.', import.meta.url)));   // web/
 const CHROME = [
@@ -43,13 +44,6 @@ let step = 'init';
 const fail = (m) => { console.error(`  \u2717 [${step}] ${m}`); process.exitCode = 1; };
 const ok = (m) => console.log(`  \u2713 ${m}`);
 
-function freePort() {
-  return new Promise((res, rej) => {
-    const s = netServer();
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-    s.on('error', rej);
-  });
-}
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
   '.json': 'application/json', '.jsonld': 'application/ld+json', '.css': 'text/css',

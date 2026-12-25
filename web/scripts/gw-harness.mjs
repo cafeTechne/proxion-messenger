@@ -9,18 +9,14 @@
 // free ports with a fresh data dir, so every run starts from an empty account.
 import { spawn } from 'child_process';
 import { mkdtempSync, rmSync } from 'fs';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
+import { freePort } from './ports.mjs';
 
 const REPO = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer();
-  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-  s.on('error', rej);
-});
 const portUp = (port) => new Promise((res) => {
   const c = connect(port, '127.0.0.1');
   c.once('connect', () => { c.destroy(); res(true); });

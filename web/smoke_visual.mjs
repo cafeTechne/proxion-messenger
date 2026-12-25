@@ -18,13 +18,14 @@
 
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'fs';
 import { spawn } from 'child_process';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import puppeteer from 'puppeteer-core';
 import { PNG } from 'pngjs';
 import pixelmatch from 'pixelmatch';
+import { freePort } from './scripts/ports.mjs';
 
 const UPDATE = process.argv.includes('--update');
 const OUT_IDX = process.argv.indexOf('--out');
@@ -46,11 +47,6 @@ const CHROME = [
 if (!CHROME) { console.error('No Chrome/Edge found; set PROXION_CHROME.'); process.exit(2); }
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer();
-  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-  s.on('error', rej);
-});
 const portUp = (port) => new Promise((res) => {
   const c = connect(port, '127.0.0.1');
   c.once('connect', () => { c.destroy(); res(true); });

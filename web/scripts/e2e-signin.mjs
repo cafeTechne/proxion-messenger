@@ -9,10 +9,11 @@
 import { existsSync, mkdtempSync, readFileSync, writeFileSync, statSync } from 'fs';
 import { spawn } from 'child_process';
 import { createServer as https } from 'https';
-import { createServer as net } from 'net';
 import { tmpdir } from 'os';
 import { join, extname, normalize } from 'path';
 import { createHash } from 'node:crypto';
+import { freePort } from './ports.mjs';
+export { freePort };
 
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript',
@@ -20,9 +21,6 @@ const MIME = {
   '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
 };
 
-export function freePort() {
-  return new Promise((r, j) => { const s = net(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); s.on('error', j); });
-}
 
 // Make a throwaway self-signed cert for 127.0.0.1. Returns { key, cert } or null.
 export async function makeCert() {

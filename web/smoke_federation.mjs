@@ -11,10 +11,11 @@
 
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'fs';
 import { spawn } from 'child_process';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
+import { freePort } from './scripts/ports.mjs';
 
 const CHROME = [
   process.env.PROXION_CHROME,
@@ -30,11 +31,6 @@ const REPO = resolve(process.cwd(), '..');
 const WEB = resolve(REPO, 'web');
 const MSG = 'fedmsg-' + Math.random().toString(36).slice(2, 7);
 
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer();
-  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-  s.on('error', rej);
-});
 const waitForPort = (port, ms) => new Promise((res, rej) => {
   const deadline = Date.now() + ms;
   const tryOnce = () => {

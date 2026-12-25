@@ -18,7 +18,6 @@
 import { existsSync, mkdtempSync, rmSync, readFileSync, writeFileSync, statSync } from 'fs';
 import { spawn } from 'child_process';
 import { createServer as https } from 'https';
-import { createServer as net } from 'net';
 import { tmpdir } from 'os';
 import { join, extname, normalize, resolve } from 'path';
 import * as nodeTls from 'node:tls';
@@ -28,6 +27,7 @@ import { skipSmoke } from './scripts/smoke-status.mjs';
 import { startCss, provisionAccount } from './scripts/css-harness.mjs';
 import { settleName, consentClick } from './scripts/e2e-signin.mjs';
 import { historyTranscriptJourney } from './scripts/history-transcript-journey.mjs';
+import { freePort } from './scripts/ports.mjs';
 
 const HERE = resolve(fileURLToPath(new URL('.', import.meta.url)));
 const FIREFOX = process.env.PROXION_BROWSER === 'firefox';
@@ -46,7 +46,6 @@ if (FIREFOX && typeof nodeTls.setDefaultCACertificates !== 'function') skipSmoke
 let step = 'init';
 const fail = (m) => { console.error(`  \u2717 [${step}] ${m}`); process.exitCode = 1; };
 const ok = (m) => console.log(`  \u2713 ${m}`);
-const freePort = () => new Promise((r, j) => { const s = net(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); s.on('error', j); });
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.jsonld': 'application/ld+json', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml' };
 
 // Generate a throwaway self-signed cert for 127.0.0.1. Returns { key, cert } or null.

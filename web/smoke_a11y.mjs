@@ -11,10 +11,11 @@
 
 import { existsSync, mkdtempSync, rmSync, readFileSync } from 'fs';
 import { spawn } from 'child_process';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
+import { freePort } from './scripts/ports.mjs';
 
 // Hard timeout — a stray native dialog or hung gateway must never wedge CI.
 setTimeout(() => { console.error('HARD TIMEOUT'); process.exit(3); }, 150000);
@@ -47,11 +48,6 @@ const ALLOWLIST = {
   // (Phase D fixed the palette-token contrast failures; gate is now strict.)
 };
 
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer();
-  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-  s.on('error', rej);
-});
 const waitForPort = (port, ms) => new Promise((res, rej) => {
   const deadline = Date.now() + ms;
   const tryOnce = () => {

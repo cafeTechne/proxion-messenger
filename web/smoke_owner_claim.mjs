@@ -10,10 +10,11 @@
 
 import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { spawn } from 'child_process';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
+import { freePort } from './scripts/ports.mjs';
 
 const CHROME = [
   process.env.PROXION_CHROME,
@@ -28,13 +29,6 @@ if (!CHROME) { console.error('No Chrome/Edge found; set PROXION_CHROME.'); proce
 const REPO = resolve(process.cwd(), '..');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-function freePort() {
-  return new Promise((res, rej) => {
-    const s = createServer();
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-    s.on('error', rej);
-  });
-}
 function waitForPort(port, timeoutMs) {
   return new Promise((res, rej) => {
     const deadline = Date.now() + timeoutMs;

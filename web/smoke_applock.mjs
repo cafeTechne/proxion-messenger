@@ -7,10 +7,11 @@
 
 import { existsSync, mkdtempSync, rmSync } from 'fs';
 import { spawn } from 'child_process';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
+import { freePort } from './scripts/ports.mjs';
 
 setTimeout(() => { console.error('HARD TIMEOUT'); process.exit(3); }, 180000);
 
@@ -29,11 +30,6 @@ const WEB = resolve(REPO, 'web');
 const MARKER = 'applock-secret-' + Math.random().toString(36).slice(2, 10);
 const PASSPHRASE = 'correct horse battery staple';
 
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer();
-  s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-  s.on('error', rej);
-});
 const waitForPort = (port, ms) => new Promise((res, rej) => {
   const deadline = Date.now() + ms;
   const tryOnce = () => {

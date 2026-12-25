@@ -11,20 +11,15 @@
 // (npx downloads @solid/community-server); self-skips upstream if unavailable.
 
 import { spawn, spawnSync } from 'node:child_process';
-import { createServer, connect as netConnect } from 'node:net';
+import { connect as netConnect } from 'node:net';
 import { randomUUID, createHash } from 'node:crypto';
 import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { freePort } from './ports.mjs';
+export { freePort };
 
-export function freePort() {
-    return new Promise((res, rej) => {
-        const s = createServer();
-        s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-        s.on('error', rej);
-    });
-}
 
 async function waitForPort(port, timeoutMs, checkProcess) {
     const deadline = Date.now() + timeoutMs;

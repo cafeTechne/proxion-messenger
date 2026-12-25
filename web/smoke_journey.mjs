@@ -13,11 +13,12 @@
 
 import { existsSync } from 'fs';
 import { spawn } from 'child_process';
-import { createServer, connect } from 'net';
+import { connect } from 'net';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join, resolve } from 'path';
 import puppeteer from 'puppeteer-core';
+import { freePort } from './scripts/ports.mjs';
 
 const CHROME = [
   process.env.PROXION_CHROME,
@@ -33,13 +34,6 @@ const REPO = resolve(process.cwd(), '..');
 const ROOM = 'journey-' + Math.random().toString(36).slice(2, 7);
 const MSG = 'hello-' + Math.random().toString(36).slice(2, 7);
 
-function freePort() {
-  return new Promise((res, rej) => {
-    const s = createServer();
-    s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)); });
-    s.on('error', rej);
-  });
-}
 
 // ── Spawn an isolated gateway unless an external URL is provided ──
 let gw = null, dataDir = null, URL = process.env.PROXION_SMOKE_URL;
