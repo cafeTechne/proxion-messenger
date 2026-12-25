@@ -1451,5 +1451,6 @@
   "applock.setupDevice": "Stattdessen Geräteentsperrung verwenden",
   "applock.deviceSetupUnsupported": "Geräteentsperrung ist hier nicht verfügbar. Lege stattdessen eine Passphrase fest.",
   "applock.passphraseRule": "Verwende mindestens {min} Zeichen.",
-  "applock.passphraseTooShort": "Diese Passphrase ist zu kurz. Verwende mindestens {min} Zeichen."
+  "applock.passphraseTooShort": "Diese Passphrase ist zu kurz. Verwende mindestens {min} Zeichen.",
+  "applock.keysRenewed": "Deine Schlüssel wurden erneuert, damit die App-Sperre sie jetzt schützt. Deine Kontakte sehen einen Schlüsselwechsel und können dich erneut verifizieren."
 }

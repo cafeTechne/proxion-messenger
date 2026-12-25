@@ -202,7 +202,7 @@ try {
   step = 'joiner-reload';
   // Prove restoration comes from the pod, without this device's room cache.
   await joiner.evaluate(() => {
-    for (const key of Object.keys(localStorage)) if (key.startsWith('proxion_joined_rooms:')) localStorage.removeItem(key);
+    for (const key of Array.from({ length: (window.proxionAppStorage || localStorage).length }, (_, i) => (window.proxionAppStorage || localStorage).key(i))) if (key.startsWith('proxion_joined_rooms:')) (window.proxionAppStorage || localStorage).removeItem(key);
   });
   await reload(joiner);
   if (await waitFor(joiner, hasRoom, roomId, 20000)) ok('the joined room survives the joiner\'s reload');
@@ -317,7 +317,7 @@ try {
         const api = await import('./pod.js'), auth = await import('./auth.js');
         const m = (await api.podReadChatDayAt(container, new Date(), roomId, owner)).find(m => m.content.startsWith('📊 ' + question));
         return { feed: document.getElementById('message-feed')?.innerText, questions: Array.from(document.querySelectorAll('.poll-q')).map(el => el.textContent), options: Array.from(card?.querySelectorAll('.poll-opt') || []).map(el => ({ count: el.querySelector('.poll-opt-count')?.textContent, pressed: el.getAttribute('aria-pressed'), disabled: el.disabled })),
-          me: auth.solidSession.info.webId, localDid: localStorage.getItem('proxion_identity_did'),
+          me: auth.solidSession.info.webId, localDid: (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'),
           canonical: m && { content: m.content, reactions: m.reactions, revision: m.poll_revision, votes: Object.values(m.poll_vote_versions || {}).map(v => ({ actor: v.actor, revision: v.poll_revision, signer: v.proof.split('|')[0] })) },
           signer: (await api.podFetchPeerSigner(auth.podStorageRoot()))?.signer };
       }, { question, container: `${alice.storageRoot}proxion/rooms/${roomId}/`, owner: alice.webId, roomId });
@@ -429,7 +429,7 @@ try {
     const pod = await import('./pod.js');
     const records = await pod.podReadJoinedRooms();
     if (!(await pod.podWriteJoinedRooms(records.filter(rec => rec.roomId !== roomId)))) throw Error('Could not prepare missing room registration');
-    for (const key of Object.keys(localStorage)) if (key.startsWith('proxion_joined_rooms:')) localStorage.removeItem(key);
+    for (const key of Array.from({ length: (window.proxionAppStorage || localStorage).length }, (_, i) => (window.proxionAppStorage || localStorage).key(i))) if (key.startsWith('proxion_joined_rooms:')) (window.proxionAppStorage || localStorage).removeItem(key);
   }, roomId);
   await reload(joiner);
   await sleep(1500);

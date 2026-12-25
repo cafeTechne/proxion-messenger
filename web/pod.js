@@ -24,6 +24,7 @@ import {
 } from './podio.js';
 import { createPodRoomIo, buildSparqlUpdate, buildN3Patch, patchFormatFor } from './podroomio.js';
 import { createRoomKeyring } from './room-e2e-keys.js';
+import { appStorage } from './sealed-local.js';
 
 const SAFE_ID_RE = /^[\w-]{1,128}$/;
 
@@ -1515,8 +1516,8 @@ export async function _podUpdateDmIndex(threadId, add = true) {
 
 export function dmPodArchiveEnabled() {
     try {
-        return typeof localStorage !== 'undefined' &&
-            localStorage.getItem('proxion_dm_pod_archive') === '1';
+        return typeof appStorage !== 'undefined' &&
+            appStorage.getItem('proxion_dm_pod_archive') === '1';
     } catch {
         return false;
     }
@@ -1592,8 +1593,8 @@ export async function podReadDmMessages(threadId) {
 
 export function podSyncEnabled() {
     try {
-        return typeof localStorage !== 'undefined' &&
-            localStorage.getItem('proxion_pod_sync') === '1';
+        return typeof appStorage !== 'undefined' &&
+            appStorage.getItem('proxion_pod_sync') === '1';
     } catch {
         return false;
     }

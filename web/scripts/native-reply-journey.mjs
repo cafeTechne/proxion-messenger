@@ -1,6 +1,6 @@
 export async function nativeReplyJourney({ sender, receiver, linked, sourceGateway, openSender, openReceiver, online }) {
     const findPeerFile = async page => page.evaluate(async () => {
-        const { accountDbName } = await import('./auth.js'), self = localStorage.getItem('proxion_identity_did');
+        const { accountDbName } = await import('./auth.js'), self = (window.proxionAppStorage || localStorage).getItem('proxion_identity_did');
         return new Promise((resolve, reject) => {
             const request = indexedDB.open(accountDbName('proxion-dm-history'), 4);
             request.onerror = () => reject(request.error);
@@ -29,8 +29,8 @@ export async function nativeReplyJourney({ sender, receiver, linked, sourceGatew
     };
     await openSender(); await openReceiver();
     const original = await findPeerFile(sender); if (!original) throw Error('native reply fixture has no peer attachment');
-    const linkedId = await linked.evaluate(() => localStorage.getItem('proxion_identity_did'));
-    const owner = await sender.evaluate(() => localStorage.getItem('proxion_identity_did'));
+    const linkedId = await linked.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
+    const owner = await sender.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
     const legacy = await linked.evaluateOnNewDocument(() => {
         const send = WebSocket.prototype.send;
         WebSocket.prototype.send = function (wire) {

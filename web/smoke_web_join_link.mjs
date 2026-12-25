@@ -102,7 +102,7 @@ try {
     await pageB.goto(invite, { waitUntil: 'networkidle2', timeout: 30000 });
     await new Promise((r) => setTimeout(r, 1500));
     const pre = await pageB.evaluate(() => ({
-      stash: localStorage.getItem('proxion_pending_join'),
+      stash: (window.proxionAppStorage || localStorage).getItem('proxion_pending_join'),
       notice: !document.getElementById('ob-invite-notice')?.hidden,
     }));
     if (pre.stash && !pre.notice) ok('signed out: the invite is held for after sign-in, no "other gateway" notice');
@@ -112,7 +112,7 @@ try {
     await pageB.click('input[name="webId"]');
     await consentClick(pageB, '#authorize');
     await pageB.waitForFunction(() => typeof window.proxionWebDm === 'object', { timeout: 20000 });
-    const sent = await pageB.waitForFunction(() => !localStorage.getItem('proxion_pending_join')
+    const sent = await pageB.waitForFunction(() => !(window.proxionAppStorage || localStorage).getItem('proxion_pending_join')
       && document.getElementById('join-pending-banner')?.classList.contains('visible'), { timeout: 15000 })
       .then(() => true).catch(() => false);
     if (sent) ok('after sign-in the join request went out (pending banner shown)');

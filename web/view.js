@@ -13,6 +13,7 @@ import { escHtml } from './util.js';
 
 import { t, bidiIsolate } from './i18n.js';
 import { showFeedNotice } from './states.js';
+import { appStorage } from './sealed-local.js';
 
 // Make a sidebar conversation row operable by keyboard and announced to assistive
 // tech (it is otherwise a click-only <li>: no tab stop, no role, no Enter/Space).
@@ -330,7 +331,7 @@ export function createView({
             if (socket && socket.readyState === WebSocket.OPEN) {
                 socket.send(JSON.stringify({cmd: "mark_read", thread_id: roomId}));
             }
-            localStorage.setItem("proxion_seen_" + roomId, new Date().toISOString());
+            appStorage.setItem("proxion_seen_" + roomId, new Date().toISOString());
             if (window.innerWidth <= 768) closeSidebar();
             // Fetch members (history was requested above)
             requestRoomMembers(roomId);

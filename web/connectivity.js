@@ -2,6 +2,7 @@
 // shape a user has, probe what candidates the network can actually gather, and turn that
 // into a plain verdict. Pure and dependency-injected so it is trivially testable; the only
 // I/O is a throwaway RTCPeerConnection in probeIceCandidates (PC class injectable).
+import { appStorage } from './sealed-local.js';
 
 // STUN tells a device which public address its packets come from, so two devices
 // behind routers can connect directly. The server learns that address and when the
@@ -19,10 +20,10 @@ let _gatewayStun = [];
 export function setGatewayStun(urls) {
     _gatewayStun = (Array.isArray(urls) ? urls : []).filter(u => _isStun(u) && u.length <= 256).slice(0, 4);
 }
-export function loadPublicStun(storage = globalThis.localStorage) {
+export function loadPublicStun(storage = appStorage) {
     try { return storage?.getItem(PUBLIC_STUN_KEY) === '1'; } catch { return false; }
 }
-export function savePublicStun(on, storage = globalThis.localStorage) {
+export function savePublicStun(on, storage = appStorage) {
     try { if (on) storage?.setItem(PUBLIC_STUN_KEY, '1'); else storage?.removeItem(PUBLIC_STUN_KEY); } catch { /* In-memory only. */ }
 }
 /** A stun: URL for each plain turn: relay URL (TURN servers also answer STUN). */
@@ -36,7 +37,7 @@ export function relayStunUrls(turn) {
     return out;
 }
 /** The STUN list: the user's gateway and relay, plus public STUN if turned on. */
-export function currentStun({ turn = null, storage = globalThis.localStorage } = {}) {
+export function currentStun({ turn = null, storage = appStorage } = {}) {
     return [...new Set([..._gatewayStun, ...relayStunUrls(turn), ...(loadPublicStun(storage) ? PUBLIC_STUN : [])])];
 }
 

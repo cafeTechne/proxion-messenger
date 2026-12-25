@@ -114,7 +114,7 @@ try {
   // Trigger address fetch (settings sends get_my_address), then read it.
   await bob.evaluate(() => document.getElementById('settings-btn')?.click());
   const bobAddr = await bob.waitForFunction(
-    () => window.proxionAddress || localStorage.getItem('proxion_my_address'),
+    () => window.proxionAddress || (window.proxionAppStorage || localStorage).getItem('proxion_my_address'),
     { timeout: 10000 }).then(h => h.jsonValue()).catch(() => null);
   await bob.evaluate(() => { const m = document.getElementById('settings-modal'); if (m) m.style.display = 'none'; });
   if (!bobAddr || !bobAddr.includes('@')) { fail(`could not read Bob's Proxion address (got: ${bobAddr})`); throw new Error('no bob addr'); }
@@ -320,7 +320,7 @@ try {
     await sleep(1500);
   };
   step = 'history-off';
-  await bob.evaluate(() => localStorage.setItem('dmHistoryEnabled', 'false'));
+  await bob.evaluate(async () => { const s = window.proxionAppStorage || localStorage; s.setItem('dmHistoryEnabled', 'false'); await s.flush?.(); });
   await reopenBob('history-off');
   const MSG2 = 'dmoff-' + Math.random().toString(36).slice(2, 7);
   step = 'alice-send-dm-2';
@@ -392,7 +392,7 @@ try {
   await exchange(alice, bob, 'pq-a2-' + tag);
   const pqState = (page) => page.evaluate(async () => {
     const e2e = await import('./e2e.js');
-    const peers = Object.keys(localStorage).filter((k) => k.includes('proxion_e2e_peer_pub_')).map((k) => k.split('proxion_e2e_peer_pub_')[1]);
+    const peers = Array.from({ length: (window.proxionAppStorage || localStorage).length }, (_, i) => (window.proxionAppStorage || localStorage).key(i)).filter((k) => k.includes('proxion_e2e_peer_pub_')).map((k) => k.split('proxion_e2e_peer_pub_')[1]);
     const out = [];
     for (const peer of peers) {
       const st = await e2e.loadRatchetState(peer);

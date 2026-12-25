@@ -39,8 +39,8 @@ async function client(gateway, label) {
 }
 async function befriend(sender, receiver) {
     await receiver.bringToFront(); await receiver.click('#settings-btn');
-    await wait(receiver, () => !!localStorage.getItem('proxion_my_address'));
-    const address = await receiver.evaluate(() => localStorage.getItem('proxion_my_address'));
+    await wait(receiver, () => !!(window.proxionAppStorage || localStorage).getItem('proxion_my_address'));
+    const address = await receiver.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_my_address'));
     await receiver.click('#settings-cancel-btn');
     await sender.bringToFront(); await sender.click('#add-peer-btn'); await sender.waitForSelector('#add-peer-input', { visible: true });
     await sender.evaluate(() => { document.getElementById('add-peer-input').value = ''; });
@@ -59,8 +59,8 @@ async function open(page, id) {
 async function sendText(page, text) { await page.focus('#message-input'); await page.type('#message-input', text); await page.keyboard.press('Enter'); }
 async function gatewayDid(page) {
     await page.bringToFront(); await page.click('#settings-btn');
-    await wait(page, () => !!localStorage.getItem('proxion_my_address'));
-    const did = await page.evaluate(() => localStorage.getItem('proxion_my_address').split('@')[0]);
+    await wait(page, () => !!(window.proxionAppStorage || localStorage).getItem('proxion_my_address'));
+    const did = await page.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_my_address').split('@')[0]);
     await page.click('#settings-cancel-btn');
     return did;
 }
@@ -164,14 +164,14 @@ try {
     await c.bringToFront();
     await wait(c, () => getComputedStyle(document.getElementById('device-link-approve-row')).display !== 'none');
     await c.evaluate(() => document.getElementById('device-link-approve').click());
-    await wait(c2, () => !!localStorage.getItem('proxion_delegation_cert'));
+    await wait(c2, () => !!(window.proxionAppStorage || localStorage).getItem('proxion_delegation_cert'));
     await c.bringToFront(); await c.click('#device-link-close').catch(() => {});
     await c2.reload({ waitUntil: 'load' });
     await wait(c2, () => document.querySelector('.dot')?.classList.contains('online'));
 
     // Start a single same-gateway DM thread between Direct A and Direct C on gateways[0].
-    const didA_local = await a.evaluate(() => localStorage.getItem('proxion_identity_did'));
-    const didC = await c.evaluate(() => localStorage.getItem('proxion_identity_did'));
+    const didA_local = await a.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
+    const didC = await c.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
     await a.evaluate(peer => window.__ws.send(JSON.stringify({
         cmd: 'local_dm', target_webid: peer, message_id: 'sg-init-ac',
         content: 'same-gw-init-ac', timestamp: new Date().toISOString(),
@@ -220,7 +220,7 @@ try {
     console.error(`  ✗ [${step}] ${error.stack}`);
     if (errors.length) console.error('errors', errors);
     for (const page of await browser?.pages() || []) console.error('diag', JSON.stringify(await page.evaluate(() => ({
-        did: localStorage.getItem('proxion_identity_did'),
+        did: (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'),
         dmItems: [...document.querySelectorAll('#dm-list li.dm-item')].map(r => ({ id: r.id, active: r.classList.contains('active'), title: r.querySelector('.dm-item-label')?.getAttribute('title') })),
         feed: document.getElementById('message-feed')?.innerText?.slice(0, 200),
         sent: window.__frames?.filter(f => /native_direct|local_dm/.test(f.cmd || '')).slice(-6).map(f => ({ cmd: f.cmd, id: f.message_id || f.request_id, to: f.to_device_id || f.target_webid })),

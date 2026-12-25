@@ -101,8 +101,8 @@ try {
   const out = await page.evaluate(() => ({
     signin: getComputedStyle(document.getElementById('web-signin-modal')).display,
     engines: typeof window.proxionWebDm,
-    name: localStorage.getItem('proxion_display_name'),
-    webid: localStorage.getItem('proxion_pod_webid'),
+    name: (window.proxionAppStorage || localStorage).getItem('proxion_display_name'),
+    webid: (window.proxionAppStorage || localStorage).getItem('proxion_pod_webid'),
   }));
   if (out.signin !== 'none' && out.engines === 'undefined' && !out.name && !out.webid) ok('sign out reloads to the sign-in screen and forgets the account');
   else fail(`after sign out: ${JSON.stringify(out)}`);
@@ -114,7 +114,7 @@ try {
   const bobState = await page.evaluate(() => ({
     header: document.getElementById('username')?.textContent.trim(),
     field: document.getElementById('settings-display-name').value,
-    stored: localStorage.getItem('proxion_display_name'),
+    stored: (window.proxionAppStorage || localStorage).getItem('proxion_display_name'),
   }));
   if (askedBob && bobState.header !== 'Alice Smoke' && !bobState.field && bobState.stored !== 'Alice Smoke') {
     ok("the second account does not inherit the first account's name, and is asked for its own");

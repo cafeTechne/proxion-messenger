@@ -198,7 +198,7 @@ try {
     console.error('retry diagnostic', JSON.stringify(await pageA.evaluate(async () => ({
       health: window.proxionPodHealth?.state(),
       pending: (await (await import('./dmhistory.js')).dmHistoryUndelivered()).map(r => ({ id: r.message_id, from: r.from_webid, thread: r.thread_id, delivery: r.delivery })),
-      peerKeyCount: Object.keys(localStorage).filter(k => k.includes('e2e_peer_pub')).length,
+      peerKeyCount: Array.from({ length: (window.proxionAppStorage || localStorage).length }, (_, i) => (window.proxionAppStorage || localStorage).key(i)).filter(k => k.includes('e2e_peer_pub')).length,
     }))));
     console.error('receiver feed', (await pageB.evaluate(() => document.getElementById('message-feed')?.innerText)).slice(-800));
     console.error('retry console', retryConsole.slice(-10));

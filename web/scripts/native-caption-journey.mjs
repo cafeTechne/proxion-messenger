@@ -82,14 +82,18 @@ async function runNativeCaptionJourney({ sender, receiver, sourceGateway, target
     await receiver.bringToFront(); await waitCaption(receiver, second.fileId, captionB, 1);
 
     const failPrepared = () => {
-        const set = Storage.prototype.setItem;
         window.__captionPreparationFailures = 0;
-        Storage.prototype.setItem = function (key, value) {
-            if (key.startsWith('proxion_e2e_send_job_ne-') && this.getItem(key) && !window.__allowCaptionSave) {
-                window.__captionPreparationFailures++; throw new DOMException('caption prepared save interruption', 'QuotaExceededError');
-            }
-            return set.call(this, key, value);
+        const wrap = store => {
+            const set = store.setItemDurable;
+            store.setItemDurable = async function (key, value) {
+                if (key.startsWith('proxion_e2e_send_job_ne-') && this.getItem(key) && !window.__allowCaptionSave) {
+                    window.__captionPreparationFailures++; throw new DOMException('caption prepared save interruption', 'QuotaExceededError');
+                }
+                return set.call(this, key, value);
+            };
         };
+        if (window.proxionAppStorage) wrap(window.proxionAppStorage);
+        else { let held; Object.defineProperty(window, 'proxionAppStorage', { configurable: true, get: () => held, set: next => { held = next; wrap(next); } }); }
     };
     const holdHistoryAndCommit = () => {
         const put = IDBObjectStore.prototype.put, send = WebSocket.prototype.send;

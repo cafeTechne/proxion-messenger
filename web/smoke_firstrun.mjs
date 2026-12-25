@@ -192,7 +192,7 @@ try {
 
   // A stranger opening this gateway owner's own contact invite: say the link is
   // for their own app, and do not offer to add the owner from the owner's gateway.
-  const ownAddr = await page.evaluate(() => localStorage.getItem('proxion_my_address') || '');
+  const ownAddr = await page.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_my_address') || '');
   const ctx2 = await browser.createBrowserContext();
   const stranger = await ctx2.newPage();
   watch(stranger, 'stranger');

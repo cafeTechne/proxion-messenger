@@ -176,6 +176,7 @@ import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
 import { showConfirm, showPromptModal, installDialogDismiss, installFieldErrorSync, setFieldError } from './dialogs.js';
 import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportTranscript, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal } from './dmhistory.js';
 import { createAppLock, wipeThisDevice } from './applock.js';
+import { loadDeviceIdentity } from './seed-keys.js';
 import { createAppLockUi } from './applock-ui.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
 import { initI18n, applyStaticI18n, t, tn, getLocale, setLocale, LOCALE_META } from './i18n.js';
@@ -198,6 +199,7 @@ import { setupSharing } from './setup-sharing.js';
 import { setupCallSettings } from './setup-call-settings.js';
 import { installViewportInsets } from './viewport.js';
 import { closeDrawer } from './drawer.js';
+import { appStorage } from './sealed-local.js';
 
         // A public gateway's one-time claim link (#claim=CODE) leaves the address
         // bar before anything else runs; ownerclaim.js presents it after sign-in.
@@ -225,7 +227,7 @@ import { closeDrawer } from './drawer.js';
                     }
                     accountSync.pushPref('proxion_locale');
                     pushSettingsToPod();
-                    location.reload();
+                    appStorage.flush().finally(() => location.reload());
                 }
             };
         }
@@ -242,7 +244,7 @@ import { closeDrawer } from './drawer.js';
             if (!podSyncEnabled()) return;
             const prefs = {};
             for (const k of SYNCED_PREF_KEYS) {
-                const v = localStorage.getItem(k);
+                const v = appStorage.getItem(k);
                 if (v !== null) prefs[k] = v;
             }
             podWriteSettings(prefs).catch(() => {});
@@ -253,7 +255,7 @@ import { closeDrawer } from './drawer.js';
             const current = () => podSyncEnabled() && scope === _referenceScope();
             // An explicit local edit while the read is pending wins over the
             // older pod snapshot; untouched preferences can still hydrate.
-            const initialPrefs = new Map(SYNCED_PREF_KEYS.map(k => [k, localStorage.getItem(k)]));
+            const initialPrefs = new Map(SYNCED_PREF_KEYS.map(k => [k, appStorage.getItem(k)]));
             // Bookmarks: merge pod-synced saved messages into the local store.
             syncSavedFromPod().catch(() => {});
             // R64: mutes — union pod-muted threads into the local set (non-destructive).
@@ -280,16 +282,16 @@ import { closeDrawer } from './drawer.js';
             if (!current() || !prefs || typeof prefs !== 'object') return;
             let localeChanged = null, themeChanged = false;
             for (const k of SYNCED_PREF_KEYS) {
-                if (typeof prefs[k] !== 'string' || localStorage.getItem(k) !== initialPrefs.get(k)) continue;
+                if (typeof prefs[k] !== 'string' || appStorage.getItem(k) !== initialPrefs.get(k)) continue;
                 if (k === 'proxion_theme') themeChanged = true;
                 if (k === 'proxion_locale' && prefs[k] !== getLocale()) localeChanged = prefs[k];
-                localStorage.setItem(k, prefs[k]);
+                appStorage.setItem(k, prefs[k]);
             }
             // Reflect the applied values on any already-rendered toggles.
             const rt = document.getElementById('settings-receipts-toggle');
-            if (rt) rt.checked = localStorage.getItem('proxion_receipts_enabled') !== '0';
+            if (rt) rt.checked = appStorage.getItem('proxion_receipts_enabled') !== '0';
             const pt = document.getElementById('settings-link-previews-toggle');
-            if (pt) pt.checked = localStorage.getItem('proxion_link_previews_enabled') === '1';
+            if (pt) pt.checked = appStorage.getItem('proxion_link_previews_enabled') === '1';
             if (themeChanged) {
                 const theme = readThemePref();
                 applyTheme(theme);
@@ -306,17 +308,40 @@ import { closeDrawer } from './drawer.js';
         // already parsed.
         await initI18n();
         applyStaticI18n();
+        // Modal a11y: focus-restore + Tab-trap for every dialog (observer-based,
+        // so it covers all ~20 modals without retrofitting their open/close sites).
+        installFocusTrap();
+        // Overlay click and header close button for data-dismissable dialogs.
+        installDialogDismiss();
+        // App Lock opens before anything below reads stored values: they live in
+        // the sealed localStorage (sealed-local.js), opened by this gate. The
+        // other stores get the sealer later, from requireUnlockAtBoot().
+        appStorage.activate();
+        window.proxionAppStorage = appStorage;   // for smokes: reads what the app stored
+        const _appLock = createAppLock({ wipeDevice: () => { appStorage.reset(); return wipeThisDevice(); } });
+        const _appLockUi = createAppLockUi({
+            appLock: _appLock,
+            setAllSealers: (sealer, options) => _setAllAppLockSealers(sealer, options),
+            sealLeftovers: sealer => _sealAppLockLeftovers(sealer),
+            openStorage: sealer => appStorage.setSealer(sealer),
+            clearCaches: () => {
+                allMessages = [];
+                messageMap = {};
+                for (const k in _webRoomCache) delete _webRoomCache[k];
+                const feed = document.getElementById('message-feed');
+                if (feed) feed.innerHTML = '';
+            },
+            showConfirm,
+            showToast: (...args) => showToast(...args),
+            t,
+        });
+        await _appLockUi.requireUnlockAtBoot({ openOnly: true });
         _initLanguagePicker();
         initThemePicker(document.getElementById('settings-theme'), {
             onPersisted: () => accountSync.pushPref('proxion_theme'),
             onPersistenceFailure: () => showToast(t('common.updateFailed')),
         });
 
-        // Modal a11y: focus-restore + Tab-trap for every dialog (observer-based,
-        // so it covers all ~20 modals without retrofitting their open/close sites).
-        installFocusTrap();
-        // Overlay click and header close button for data-dismissable dialogs.
-        installDialogDismiss();
         installFieldErrorSync();
 
         // Keyboard nav for the sidebar conversation lists: their rows are <li>s
@@ -360,8 +385,8 @@ import { closeDrawer } from './drawer.js';
 
         const WS_URL = (() => {
             const metaUrl = document.querySelector('meta[name="x-gateway-url"]')?.content;
-            const stored = metaUrl || localStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
-            if (metaUrl) localStorage.setItem("proxion_gateway_url", metaUrl);
+            const stored = metaUrl || appStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
+            if (metaUrl) appStorage.setItem("proxion_gateway_url", metaUrl);
             // Normalize "localhost" → "127.0.0.1": on Windows, localhost can resolve to ::1
             // (IPv6) first but the gateway only binds IPv4 (0.0.0.0), causing silent failures.
             return stored.replace(/^(wss?):\/\/localhost([:\/])/i, "$1://127.0.0.1$2")
@@ -389,9 +414,9 @@ import { closeDrawer } from './drawer.js';
 
         // Pre-fill name from previous session
         (function() {
-            const n = localStorage.getItem("proxion_display_name");
+            const n = appStorage.getItem("proxion_display_name");
             if (n) { const el = document.getElementById("ob-name"); if (el) el.value = n; }
-            const addr = localStorage.getItem("proxion_my_address");
+            const addr = appStorage.getItem("proxion_my_address");
             if (addr) {
                 // updateMyAddressBar is defined later; defer until functions are loaded
                 setTimeout(() => { if (typeof updateMyAddressBar === "function") updateMyAddressBar(addr); }, 0);
@@ -428,104 +453,57 @@ import { closeDrawer } from './drawer.js';
         }
         // Returns the last 5 chars of a DID (or any identity string) as a short, unique suffix.
         // For did:key, these chars are from the base58btc-encoded key — cryptographically unique.
-        let clientDid = localStorage.getItem("proxion_identity_did") || null;
+        let clientDid = appStorage.getItem("proxion_identity_did") || null;
         // R9.1: live handle to the non-extractable private CryptoKey — never serialised
         let _identityPrivKey = null;
 
-        // R9.1.1: IndexedDB helpers for structured-clone-safe CryptoKey storage
-        function _openIdentityDb() {
-            return new Promise((resolve, reject) => {
-                const req = indexedDB.open("proxion-identity", 1);
-                req.onupgradeneeded = e => e.target.result.createObjectStore("keys");
-                req.onsuccess = e => resolve(e.target.result);
-                req.onerror = e => reject(e.target.error);
-            });
+        // This device's Ed25519 identity: a seed sealed under App Lock in
+        // IndexedDB, imported as a non-extractable key after unlock (seed-keys.js).
+        // A key stored before that cannot be exported; in the browser build, where
+        // the pod WebID is the account and this key only signs, it is replaced
+        // once and signer.json names the new one. Elsewhere this key is the
+        // account (did:key) or is named by a linked-device certificate, so it stays.
+        let _identityLoading = null;
+        function generateOrLoadIdentity() {
+            if (clientDid && _identityPrivKey) return Promise.resolve();
+            if (!_identityLoading) _identityLoading = _loadIdentity().finally(() => { _identityLoading = null; });
+            return _identityLoading;
         }
-        function _idbGet(db, key) {
-            return new Promise((resolve, reject) => {
-                const req = db.transaction("keys", "readonly").objectStore("keys").get(key);
-                req.onsuccess = e => resolve(e.target.result);
-                req.onerror = e => reject(e.target.error);
-            });
-        }
-        function _idbPut(db, key, value) {
-            return new Promise((resolve, reject) => {
-                const req = db.transaction("keys", "readwrite").objectStore("keys").put(value, key);
-                req.onsuccess = () => resolve();
-                req.onerror = e => reject(e.target.error);
-            });
-        }
-
-        // R9.1.2: Load from IDB, migrate from localStorage, or generate fresh
-        async function generateOrLoadIdentity() {
-            if (clientDid && _identityPrivKey) return;
+        async function _loadIdentity() {
+            const sealer = _appLock.sealer();
+            if (!sealer) return;   // locked: nothing to sign with until unlock
             try {
-                const db = await _openIdentityDb();
-                const record = await _idbGet(db, "identity");
-                if (record && record.privateKey && record.did) {
-                    // R9.1.2a: Already in IDB — load and done
-                    _identityPrivKey = record.privateKey;
-                    clientDid = record.did;
-                    localStorage.setItem("proxion_identity_did", clientDid);
-                    return;
-                }
-
-                // R9.1.2b: Migration — existing user has key in localStorage
-                const legacyPrivJwkStr = localStorage.getItem("proxion_identity_priv_jwk");
-                const legacyPubJwkStr = localStorage.getItem("proxion_identity_pub_jwk");
-                if (legacyPrivJwkStr && legacyPubJwkStr) {
-                    try {
-                        const privJwk = JSON.parse(legacyPrivJwkStr);
-                        const pubJwk = JSON.parse(legacyPubJwkStr);
-                        // Import private as non-extractable — the JWK value itself is wiped below
-                        const privKey = await crypto.subtle.importKey(
-                            "jwk", privJwk, { name: "Ed25519" }, false, ["sign"]);
-                        const pubKey = await crypto.subtle.importKey(
-                            "jwk", pubJwk, { name: "Ed25519" }, true, ["verify"]);
-                        const pubB64 = pubJwk.x.replace(/-/g, "+").replace(/_/g, "/");
-                        const pubBytes = Uint8Array.from(atob(pubB64), c => c.charCodeAt(0));
-                        clientDid = clientDid || _pubBytesToDid(pubBytes);
-                        await _idbPut(db, "identity", { privateKey: privKey, publicKey: pubKey, did: clientDid });
-                        _identityPrivKey = privKey;
-                        // Remove the plaintext private key from localStorage
-                        localStorage.removeItem("proxion_identity_priv_jwk");
-                        localStorage.setItem("proxion_identity_did", clientDid);
-                        return;
-                    } catch (migErr) {
-                        console.warn("[Proxion] Key migration failed, generating new identity:", migErr);
-                    }
-                }
-
-                // R9.1.2c: Fresh generation — private key is non-extractable
-                const kp = await crypto.subtle.generateKey({ name: "Ed25519" }, false, ["sign", "verify"]);
-                // Public key still extractable so we can compute the DID
-                const pubKey = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-                // generateKey doesn't let us split extractability per key in one call; use importKey trick:
-                // Generate extractable pair, use public key for DID, re-import private as non-extractable
-                const kpExtractable = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-                const pubJwk = await crypto.subtle.exportKey("jwk", kpExtractable.publicKey);
-                const privJwkTemp = await crypto.subtle.exportKey("jwk", kpExtractable.privateKey);
-                const privKeyFinal = await crypto.subtle.importKey(
-                    "jwk", privJwkTemp, { name: "Ed25519" }, false, ["sign"]);
-                const pubKeyFinal = await crypto.subtle.importKey(
-                    "jwk", pubJwk, { name: "Ed25519" }, true, ["verify"]);
-                const pubB64 = pubJwk.x.replace(/-/g, "+").replace(/_/g, "/");
-                const pubBytes = Uint8Array.from(atob(pubB64), c => c.charCodeAt(0));
-                clientDid = _pubBytesToDid(pubBytes);
-                await _idbPut(db, "identity", { privateKey: privKeyFinal, publicKey: pubKeyFinal, did: clientDid });
-                _identityPrivKey = privKeyFinal;
-                localStorage.setItem("proxion_identity_did", clientDid);
-                localStorage.setItem("proxion_identity_pub_jwk", JSON.stringify(pubJwk));
-                // privJwkTemp was only used during key generation — clear it
-                Object.keys(privJwkTemp).forEach(k => { privJwkTemp[k] = null; });
+                const legacyPriv = appStorage.getItem("proxion_identity_priv_jwk");
+                const id = await loadDeviceIdentity({
+                    sealer,
+                    didFromPub: _pubBytesToDid,
+                    legacyJwk: legacyPriv ? { priv: legacyPriv } : null,
+                    rotateLegacy: transport.mode === 'web' && !!boundWebId() && !accountDid,
+                });
+                _identityPrivKey = id.privKey;
+                clientDid = id.did;
+                appStorage.removeItem("proxion_identity_priv_jwk");
+                appStorage.setItem("proxion_identity_did", clientDid);
+                if (id.pubJwk) appStorage.setItem("proxion_identity_pub_jwk", JSON.stringify(id.pubJwk));
+                if (id.rotated) _noteKeyRotation();
             } catch (err) {
                 // Fallback: random persistent ID if WebCrypto Ed25519 unavailable
-                console.warn("[Proxion] WebCrypto Ed25519 unavailable, using random ID:", err);
+                console.warn("[Proxion] Identity key unavailable, using random ID:", err);
+                if (clientDid) return;
                 const rand = crypto.getRandomValues(new Uint8Array(32));
                 const mc = new Uint8Array(34); mc[0] = 0xed; mc[1] = 0x01; mc.set(rand, 2);
                 clientDid = "did:key:z" + _b58enc(mc);
-                localStorage.setItem("proxion_identity_did", clientDid);
+                appStorage.setItem("proxion_identity_did", clientDid);
             }
+        }
+        // A one-time notice when keys were replaced by seed-held ones: contacts
+        // see one key change and verify again.
+        const _KEY_ROTATION_NOTICE = 'proxion_key_rotation_notice';
+        function _noteKeyRotation() { appStorage.setItem(_KEY_ROTATION_NOTICE, '1'); }
+        function _showKeyRotationNotice() {
+            if (appStorage.getItem(_KEY_ROTATION_NOTICE) !== '1') return;
+            appStorage.removeItem(_KEY_ROTATION_NOTICE);
+            showToast(t('applock.keysRenewed'));
         }
 
         // R9.1.3: Sign auth challenge using in-memory CryptoKey — no localStorage access
@@ -616,7 +594,7 @@ import { closeDrawer } from './drawer.js';
         let accountDid = null;
         let _delegationCert = null;   // this device's account cert (multi-device DM auth)
         try {
-            const _rawCert = localStorage.getItem('proxion_delegation_cert');
+            const _rawCert = appStorage.getItem('proxion_delegation_cert');
             if (_rawCert) {
                 const _c = JSON.parse(_rawCert);
                 if (_c && _c.account_did) { accountDid = _c.account_did; selfWebId = accountDid; _delegationCert = _c; }
@@ -684,7 +662,7 @@ import { closeDrawer } from './drawer.js';
                 return normalizeRelayThreadId({
                     type: 'message', message_id: event.message_id, thread_id: threadId,
                     from_webid: event.from_webid,
-                    from_display_name: selfCopy ? (localStorage.getItem('proxion_display_name') || '') : event.from_display_name,
+                    from_display_name: selfCopy ? (appStorage.getItem('proxion_display_name') || '') : event.from_display_name,
                     timestamp: event.timestamp || new Date().toISOString(),
                     reply_to_id: (fanout ? p.reply_to_id : event.reply_to_id) || null,
                     source: event.source || (fanout ? 'local_dm' : undefined),
@@ -698,19 +676,19 @@ import { closeDrawer } from './drawer.js';
         let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null;
         // Signers whose identity document published an ML-DSA key; sticky, per account.
         const _pqSignerRecord = {
-            read() { try { return JSON.parse(localStorage.getItem(e2eScopedKey('proxion_pq_signers_v1')) || '{}') || {}; } catch { return {}; } },
+            read() { try { return JSON.parse(appStorage.getItem(e2eScopedKey('proxion_pq_signers_v1')) || '{}') || {}; } catch { return {}; } },
             get(did) { const value = this.read()[did]; return typeof value === 'string' ? value : null; },
             set(did, key) {
                 const all = this.read();
                 if (all[did] === key) return;
                 all[did] = key;
-                try { localStorage.setItem(e2eScopedKey('proxion_pq_signers_v1'), JSON.stringify(all)); } catch { /* Memory only. */ }
+                try { appStorage.setItem(e2eScopedKey('proxion_pq_signers_v1'), JSON.stringify(all)); } catch { /* Memory only. */ }
             },
         };
         // File-transfer route (Settings > Calls): direct, direct then own relay, or own relay only.
         const _fileTransferIce = () => {
             let relay = null;
-            try { relay = JSON.parse(localStorage.getItem('proxion_user_relay') || 'null'); } catch { relay = null; }
+            try { relay = JSON.parse(appStorage.getItem('proxion_user_relay') || 'null'); } catch { relay = null; }
             return fileTransferIce(loadFileRoute(), relay);
         };
         const _applyFileRoute = () => {
@@ -785,11 +763,11 @@ import { closeDrawer } from './drawer.js';
         // A capable peer's call with no binding proof is refused instead of allowed.
         const certCapableContacts = new Set();     // account did -> capable (from cert marker)
         let callCapablePins = new Set();
-        try { callCapablePins = new Set(JSON.parse(localStorage.getItem('proxion_call_capable_peers') || '[]')); } catch (_) {}
+        try { callCapablePins = new Set(JSON.parse(appStorage.getItem('proxion_call_capable_peers') || '[]')); } catch (_) {}
         function _noteCallCapablePeer(did) {
             if (!did || callCapablePins.has(did)) return;
             callCapablePins.add(did);
-            try { localStorage.setItem('proxion_call_capable_peers', JSON.stringify([...callCapablePins])); } catch (_) {}
+            try { appStorage.setItem('proxion_call_capable_peers', JSON.stringify([...callCapablePins])); } catch (_) {}
         }
         // One resolver for identity questions (see docs/IDENTITY.md). peerDidToCertId is
         // declared later but read lazily, so the getter resolves it at call time.
@@ -808,12 +786,12 @@ import { closeDrawer } from './drawer.js';
             getTurnUrl: () => turnUrl, getTurnSecret: () => turnSecret,
             // R91: a relay the user added in Settings > Calls (no env vars needed).
             getUserRelay: () => {
-                try { const r = localStorage.getItem('proxion_user_relay'); return r ? JSON.parse(r) : null; }
+                try { const r = appStorage.getItem('proxion_user_relay'); return r ? JSON.parse(r) : null; }
                 catch { return null; }
             },
             // Default third-party public relay is off unless the user explicitly opts in.
             getUseDefaultRelay: () => {
-                try { return localStorage.getItem('proxion_default_relay') === '1'; }
+                try { return appStorage.getItem('proxion_default_relay') === '1'; }
                 catch { return false; }
             },
             getLocalDmPeers: () => localDmPeers, getCurrentRoomMembers: () => currentRoomMembers, getIsSharing: () => media.state.isSharing,
@@ -840,7 +818,7 @@ import { closeDrawer } from './drawer.js';
             // by the gateway on every register (R85 Track 1).
             getDeviceCert: () => {
                 try {
-                    const r = localStorage.getItem('proxion_gateway_delegation_cert');
+                    const r = appStorage.getItem('proxion_gateway_delegation_cert');
                     return r ? JSON.parse(r) : null;
                 } catch { return null; }
             },
@@ -882,7 +860,7 @@ import { closeDrawer } from './drawer.js';
         const secondary = createSecondaryCrypto({
             encrypt: ratchetEncrypt, decrypt: ratchetDecrypt, isKeyed: isE2EEnabled,
             isSelf: (id) => !!id && (id === selfWebId || id === clientDid || id === accountDid),
-            tokens: createReactionTokens({ storage: localStorage, key: () => e2eScopedKey('proxion_e2e_react_tokens') }),
+            tokens: createReactionTokens({ storage: appStorage, key: () => e2eScopedKey('proxion_e2e_react_tokens') }),
         });
         const _onSealFailed = () => showToast(t('e2e.secondarySendFailed'), 'error');
         // Edits, deletes, pins and reactions made offline wait in the connection
@@ -1011,7 +989,7 @@ import { closeDrawer } from './drawer.js';
                 const storageIdentity = _inventoryIdentity();
                 return storageIdentity ? { ...storageIdentity, session: _webRoomSessionId() } : null;
             },
-            store: (() => { try { return localStorage; } catch { return null; } })(),
+            store: (() => { try { return appStorage; } catch { return null; } })(),
             onChange: rows => {
                 const banner = document.getElementById('pod-storage-banner');
                 if (banner) banner.classList.toggle('visible', !!rows.length);
@@ -1292,7 +1270,7 @@ import { closeDrawer } from './drawer.js';
         function _bridgeActorForSend(peer) {
             if (transport.mode === 'web' || !isDmPeerWebId(peer)) return null;
             let actor = crossMode?.state().webid || _boundBridgeWebId;
-            if (!actor) { try { actor = localStorage.getItem('proxion_bridge_actor::' + clientDid); } catch { /* unavailable */ } }
+            if (!actor) { try { actor = appStorage.getItem('proxion_bridge_actor::' + clientDid); } catch { /* unavailable */ } }
             if (!actor || !isDmPeerWebId(actor)) { const error = Error('Connect the originating pod account'); error.name = 'BridgeActorUnavailable'; throw error; }
             return actor;
         }
@@ -1638,7 +1616,7 @@ import { closeDrawer } from './drawer.js';
         getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
         getPqSigner: () => { const pub = myPqSignerPubB64u(); return pub ? { pub, sign: (b, ctx) => pqSignBytes(b, ctx) } : null; },
         getChain: () => {
-            try { const cert = JSON.parse(localStorage.getItem('proxion_delegation_cert') || 'null'); return cert ? [cert] : []; }
+            try { const cert = JSON.parse(appStorage.getItem('proxion_delegation_cert') || 'null'); return cert ? [cert] : []; }
             catch { return []; }
         },
         myXwingPub: async () => myXwingPubB64u(),
@@ -1655,6 +1633,9 @@ import { closeDrawer } from './drawer.js';
     });
     let _streamCursors = null;
     async function _setAllAppLockSealers(sealer, { required = !!sealer } = {}) {
+        // The sealed localStorage follows the lock itself: the boot resets other
+        // stores to locked while it stays open (it was opened by the early gate).
+        await appStorage.setSealer(_appLock.sealer());
         dmHistorySetSealer(sealer, { required });
         savedSetSealer(sealer, { required });
         sendQueueSetSealer(sealer, { required });
@@ -1673,7 +1654,7 @@ import { closeDrawer } from './drawer.js';
         if (!sealer) return false;
         const tag = await sealer.tag('applock-sweep:' + scope);
         let swept = [];
-        try { swept = JSON.parse(localStorage.getItem(_APPLOCK_SWEPT_KEY) || '[]'); } catch { swept = []; }
+        try { swept = JSON.parse(appStorage.getItem(_APPLOCK_SWEPT_KEY) || '[]'); } catch { swept = []; }
         if (!Array.isArray(swept)) swept = [];
         if (swept.includes(tag)) return true;
         let ok = true;
@@ -1681,7 +1662,7 @@ import { closeDrawer } from './drawer.js';
             try { await job(sealer, sealer); } catch { ok = false; }
         }
         if (ok && sealer === _appLock.sealer()) {
-            try { localStorage.setItem(_APPLOCK_SWEPT_KEY, JSON.stringify([...swept, tag].slice(-64))); } catch { /* storage off */ }
+            try { appStorage.setItem(_APPLOCK_SWEPT_KEY, JSON.stringify([...swept, tag].slice(-64))); } catch { /* storage off */ }
         }
         return ok;
     }
@@ -1693,24 +1674,8 @@ import { closeDrawer } from './drawer.js';
             (from, to) => _nativeRoomKeys.reseal(from, to),
         ], sealer);
     }
-    const _appLock = createAppLock({ wipeDevice: () => wipeThisDevice() });
     // App lock is required: nothing opens a store until the boot gate unlocks.
     _setAllAppLockSealers(null, { required: true }).catch(() => {});
-    const _appLockUi = createAppLockUi({
-        appLock: _appLock,
-        setAllSealers: _setAllAppLockSealers,
-        sealLeftovers: _sealAppLockLeftovers,
-        clearCaches: () => {
-            allMessages = [];
-            messageMap = {};
-            for (const k in _webRoomCache) delete _webRoomCache[k];
-            const feed = document.getElementById('message-feed');
-            if (feed) feed.innerHTML = '';
-        },
-        showConfirm,
-        showToast,
-        t,
-    });
     // Native accounts: put this device's X-Wing key in the gateway roster, signed
     // by this device (and the account's delegation cert on a linked device), so
     // contacts and room owners can wrap keys to it without trusting the gateway.
@@ -1719,7 +1684,7 @@ import { closeDrawer } from './drawer.js';
         if (!String(account || '').startsWith('did:key:') || !xwingPub || !_identityPrivKey || !clientDid) return;
         let cert = null;
         if (account !== clientDid) {
-            try { cert = JSON.parse(localStorage.getItem('proxion_delegation_cert') || 'null'); } catch { cert = null; }
+            try { cert = JSON.parse(appStorage.getItem('proxion_delegation_cert') || 'null'); } catch { cert = null; }
             if (cert?.account_did !== account || cert?.device_did !== clientDid) return;
         }
         const rec = await signedDeviceXwing({ device: clientDid, xwingPub, privKey: _identityPrivKey });
@@ -1969,7 +1934,7 @@ import { closeDrawer } from './drawer.js';
                 rooms = createCrossRoomDirectFiles({
                     crossMode, crossRooms, streamBridge: bridge,
                     getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
-                    getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
+                    getDisplayName: () => appStorage.getItem('proxion_display_name') || '',
                     isBlocked: w => blocks.isBlocked(w),
                     commitInlineFile: _commitDesktopRoomInline,
                     onChange: () => _desktopDirect?.roomPanel?.refresh(),
@@ -2046,7 +2011,7 @@ import { closeDrawer } from './drawer.js';
         // registered as; see the "registered" and "account_sync" events.
         const accountSync = createAccountSync({
             send: (p) => socketSendOrQueue(p),
-            storage: localStorage,
+            storage: appStorage,
             getMutedThreads: () => mutedThreads,
             applyMute: (tid, muted) => { if (muted) muteThread(tid); else unmuteThread(tid); },
             sendMute: (tid, muted) => _sendServerMute(tid, muted),
@@ -2067,15 +2032,15 @@ import { closeDrawer } from './drawer.js';
                 if (ts) ts.value = pref;
             }
             const rt = document.getElementById('settings-receipts-toggle');
-            if (rt) rt.checked = localStorage.getItem('proxion_receipts_enabled') !== '0';
+            if (rt) rt.checked = appStorage.getItem('proxion_receipts_enabled') !== '0';
             const pt = document.getElementById('settings-link-previews-toggle');
-            const previews = localStorage.getItem('proxion_link_previews_enabled') === '1';
+            const previews = appStorage.getItem('proxion_link_previews_enabled') === '1';
             if (pt) pt.checked = previews;
             if (keys.includes('proxion_link_previews_enabled') && socket?.readyState === WebSocket.OPEN) {
                 socket.send(JSON.stringify({cmd: "set_link_previews_enabled", enabled: previews}));
             }
             if (keys.includes('proxion_locale')) {
-                const loc = localStorage.getItem('proxion_locale');
+                const loc = appStorage.getItem('proxion_locale');
                 // Already stored by account sync. Never reload under the user
                 // (a call, a half-typed message): it applies on the next start.
                 if (loc && loc !== getLocale() && loc !== _syncedLocaleNoted) {
@@ -2100,7 +2065,7 @@ import { closeDrawer } from './drawer.js';
             await new Promise((r) => setTimeout(r, 0));   // a just-encrypted send queues itself
             return [...queued, ...stopConnection()];
         });
-        tabLock.onSteppedDown(() => { window.location.reload(); });
+        tabLock.onSteppedDown(() => { appStorage.flush().finally(() => window.location.reload()); });
         // Transport seam (R102): the desktop/self-host build talks to a gateway
         // (GatewayTransport, a faithful wrapper of the connection above); the
         // gateway-less browser build (PROXION_MODE=web) talks to the pod directly.
@@ -2129,7 +2094,7 @@ import { closeDrawer } from './drawer.js';
                 handleEvent: (ev) => _handleEventAsync(ev, true),
                 getClientDid: () => clientDid,
                 getSelfId: () => selfWebId,
-                getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
+                getDisplayName: () => appStorage.getItem('proxion_display_name') || '',
                 // Signed by this device's identity key. No gateway cert: the
                 // signer.json this device publishes names it directly.
                 signEnvelope: async (env) => {
@@ -2188,7 +2153,7 @@ import { closeDrawer } from './drawer.js';
                 handleEvent: (ev) => _handleEventAsync(ev, true),
                 getState: () => cm.state(),
                 getSelfId: () => selfWebId,
-                getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
+                getDisplayName: () => appStorage.getItem('proxion_display_name') || '',
                 getSigner: () => (_identityPrivKey && clientDid ? { privKey: _identityPrivKey, signerDid: clientDid } : null),
                 roomKeyDeps: {
                     peerXwing: async (webId) => { await cm.fetchPeerPub(webId).catch(() => false); return peerXwingPub(webId); },
@@ -2225,7 +2190,7 @@ import { closeDrawer } from './drawer.js';
                         if (_ce) _ce.textContent = t('room.podCreateFailed');
                     }
                 },
-                inviteBase: () => webAppUrl(localStorage),
+                inviteBase: () => webAppUrl(appStorage),
             });
         }
         function _showPodRoom(rec, info = {}) {
@@ -2440,7 +2405,7 @@ import { closeDrawer } from './drawer.js';
             for (const device of own) entries.push({ peerId: selfWebId + '#' + device.device_id,
                 account: selfWebId, device: device.device_id, pub: device.pub_b64u });
             const record = { message_id: id, thread_id: view.id, from_webid: selfWebId,
-                from_display_name: localStorage.getItem('proxion_display_name') || '', content: payload.text,
+                from_display_name: appStorage.getItem('proxion_display_name') || '', content: payload.text,
                 timestamp: new Date().toISOString() };
             await _dmOutbox.queue({ id, actor: selfWebId, peer, device: clientDid, pub: myX25519PubB64u(),
                 podActor: _bridgeActorForSend(peer), mode, entries,
@@ -2471,7 +2436,7 @@ import { closeDrawer } from './drawer.js';
         function _showCrossModeState(st) {
             if (st.ready && st.webid) {
                 _boundBridgeWebId = st.webid;
-                try { localStorage.setItem('proxion_bridge_actor::' + clientDid, st.webid); } catch { /* private mode */ }
+                try { appStorage.setItem('proxion_bridge_actor::' + clientDid, st.webid); } catch { /* private mode */ }
             }
             _pendingSendsUi.contextChanged();
             _assetInventory?.sync(); _podCapacity?.sync(); _podStorage.sync();
@@ -2624,7 +2589,7 @@ import { closeDrawer } from './drawer.js';
             // Someone with no account on this gateway opened a contact invite
             // (?from=) for its owner: point them at their own app, as the
             // room-link notice does, before they start an account here.
-            if (_from && proxionMode !== 'web' && !localStorage.getItem("proxion_display_name")
+            if (_from && proxionMode !== 'web' && !appStorage.getItem("proxion_display_name")
                     && addressIsOnHost(_from, window.location.host)) {
                 const link = window.location.origin + "/?from=" + encodeURIComponent(_from);
                 const notice = document.getElementById("ob-invite-notice");
@@ -2651,7 +2616,7 @@ import { closeDrawer } from './drawer.js';
             getClientDid: () => clientDid,
             getIdentityPrivKey: () => _identityPrivKey,
             getPqSigner: () => { const pub = myPqSignerPubB64u(); return pub ? { pub, sign: (b, ctx) => pqSignBytes(b, ctx) } : null; },
-            getGatewayUrl: () => localStorage.getItem('proxion_gateway_url') || WS_URL,
+            getGatewayUrl: () => appStorage.getItem('proxion_gateway_url') || WS_URL,
             showToast,
             refreshDevices: () => {
                 if (!socket) return;
@@ -2700,7 +2665,7 @@ import { closeDrawer } from './drawer.js';
         let _gatewayPendingInvites = null;
         let hiddenDms = new Set(readSidebarPreference('proxion_hidden_dms'));
         if (sidebarPreferenceFailed) showToast(t('common.updateFailed'), 'error');
-        localStorage.removeItem("theme"); // stale key from removed light-mode feature
+        appStorage.removeItem("theme"); // stale key from removed light-mode feature
         const _local_rooms = {};
         // R106: rooms we JOINED (they live on the owner's pod). roomId ->
         // { ownerPodRoot, container (Long Chat URL), title, unwatch }. History and
@@ -2741,7 +2706,7 @@ import { closeDrawer } from './drawer.js';
         // Desktop-notification toggle icons (a monitor; slashed when disabled).
         const _SVG_DESKTOP = icon('desktop', { size: 20 });
         const _SVG_DESKTOP_SLASH = icon('desktop-slash', { size: 20 });
-        let soundEnabled = localStorage.getItem("soundEnabled") === "true";
+        let soundEnabled = appStorage.getItem("soundEnabled") === "true";
         const soundBtn = document.getElementById("sound-toggle");
         // aria-pressed carries the on/off state the icon shows, like the
         // desktop-notification toggle next to it.
@@ -2752,14 +2717,14 @@ import { closeDrawer } from './drawer.js';
         _renderSoundBtn();
         soundBtn.onclick = () => {
             soundEnabled = !soundEnabled;
-            localStorage.setItem("soundEnabled", soundEnabled);
+            appStorage.setItem("soundEnabled", soundEnabled);
             _renderSoundBtn();
         };
 
         // Desktop/OS notifications are INDEPENDENT of the sound chime (was
         // conflated: muting the chime also silenced visible/push notifications).
         // Default on so first-run users still see notifications.
-        let desktopNotifEnabled = localStorage.getItem("desktopNotifEnabled") !== "false";
+        let desktopNotifEnabled = appStorage.getItem("desktopNotifEnabled") !== "false";
         const desktopNotifBtn = document.getElementById("desktop-notif-toggle");
         if (desktopNotifBtn) {
             const _renderDesktopBtn = () => {
@@ -2769,7 +2734,7 @@ import { closeDrawer } from './drawer.js';
             _renderDesktopBtn();
             desktopNotifBtn.onclick = () => {
                 desktopNotifEnabled = !desktopNotifEnabled;
-                localStorage.setItem("desktopNotifEnabled", desktopNotifEnabled);
+                appStorage.setItem("desktopNotifEnabled", desktopNotifEnabled);
                 _renderDesktopBtn();
                 if (desktopNotifEnabled) {
                     requestNotifPermission().then((perm) => {
@@ -2788,8 +2753,8 @@ import { closeDrawer } from './drawer.js';
             if (!desktopNotifEnabled || typeof Notification === "undefined"
                 || Notification.permission !== "default") return;
             try {
-                if (localStorage.getItem("notifAskedInContext")) return;
-                localStorage.setItem("notifAskedInContext", "1");
+                if (appStorage.getItem("notifAskedInContext")) return;
+                appStorage.setItem("notifAskedInContext", "1");
             } catch { /* storage blocked: still ask this once */ }
             requestNotifPermission().then((perm) => {
                 if (perm === "granted") push.enablePush().then(updatePushStatus);
@@ -2798,13 +2763,13 @@ import { closeDrawer } from './drawer.js';
 
         // DM history is stored locally (see dmhistory.js). Honor the user's
         // "save DM history" preference and expose a "clear now" control.
-        const _dmHistoryPref = localStorage.getItem("dmHistoryEnabled") !== "false";
+        const _dmHistoryPref = appStorage.getItem("dmHistoryEnabled") !== "false";
         dmHistorySetEnabled(_dmHistoryPref);
         const _dmHistToggle = document.getElementById("settings-dm-history-toggle");
         if (_dmHistToggle) {
             _dmHistToggle.checked = _dmHistoryPref;
             _dmHistToggle.onchange = () => {
-                localStorage.setItem("dmHistoryEnabled", _dmHistToggle.checked);
+                appStorage.setItem("dmHistoryEnabled", _dmHistToggle.checked);
                 dmHistorySetEnabled(_dmHistToggle.checked);
                 _refreshDirectFileCapability();
             };
@@ -2812,9 +2777,9 @@ import { closeDrawer } from './drawer.js';
         // R61: opt-in DM archive to the pod (default OFF).
         const _dmPodArchiveToggle = document.getElementById("settings-dm-pod-archive-toggle");
         if (_dmPodArchiveToggle) {
-            _dmPodArchiveToggle.checked = localStorage.getItem("proxion_dm_pod_archive") === "1";
+            _dmPodArchiveToggle.checked = appStorage.getItem("proxion_dm_pod_archive") === "1";
             _dmPodArchiveToggle.onchange = () => {
-                localStorage.setItem("proxion_dm_pod_archive", _dmPodArchiveToggle.checked ? "1" : "0");
+                appStorage.setItem("proxion_dm_pod_archive", _dmPodArchiveToggle.checked ? "1" : "0");
             };
         }
         const _clearDmHistBtn = document.getElementById("settings-clear-dm-history-btn");
@@ -3029,7 +2994,7 @@ import { closeDrawer } from './drawer.js';
 
         function hideDm(threadId) {
             hiddenDms.add(threadId);
-            localStorage.setItem("proxion_hidden_dms", JSON.stringify([...hiddenDms]));
+            appStorage.setItem("proxion_hidden_dms", JSON.stringify([...hiddenDms]));
             _clearUnread(threadId);
             renderDmSidebar();
             if (activeView && activeView.id === threadId) {
@@ -3046,8 +3011,8 @@ import { closeDrawer } from './drawer.js';
         function _renderSettingsDid() {
             const el = document.getElementById("settings-did");
             if (!el) return;
-            const _myDid = clientDid || localStorage.getItem("proxion_identity_did") || "";
-            const _myName = localStorage.getItem("proxion_display_name") || "";
+            const _myDid = clientDid || appStorage.getItem("proxion_identity_did") || "";
+            const _myName = appStorage.getItem("proxion_display_name") || "";
             // Name plus the same ten-character tag others see next to you in
             // member, contact and DM rows. The full key is on hover; the
             // Proxion address below is the one thing to share.
@@ -3061,7 +3026,7 @@ import { closeDrawer } from './drawer.js';
         // Settings modal
         document.getElementById("settings-btn").onclick = () => {
             const _gwInput = document.getElementById("settings-gw-url");
-            _gwInput.value = localStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
+            _gwInput.value = appStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
             setFieldError(_gwInput, '');
             // A page served by a gateway always connects back to it (the
             // x-gateway-url meta wins over the saved value), so editing the
@@ -3072,13 +3037,13 @@ import { closeDrawer } from './drawer.js';
             const _gwHint = document.getElementById("settings-gw-hint");
             if (_gwHint) _gwHint.hidden = !_servedByGw;
             document.getElementById("settings-display-name").value =
-                localStorage.getItem("proxion_display_name") || "";
+                appStorage.getItem("proxion_display_name") || "";
             setFieldError(document.getElementById("settings-display-name"), '');
             document.getElementById("settings-status-message").value =
-                localStorage.getItem("proxion_status_message") || "";
+                appStorage.getItem("proxion_status_message") || "";
             _renderSettingsDid();
             document.getElementById("settings-proxion-address").textContent =
-                localStorage.getItem("proxion_my_address") || "(not connected)";
+                appStorage.getItem("proxion_my_address") || "(not connected)";
             // Fetch live status from gateway (will update the pre-populated state)
             if (socket && socket.readyState === WebSocket.OPEN) {
                 // Gateway-only reads: the browser build hides the panels they fill.
@@ -3094,7 +3059,7 @@ import { closeDrawer } from './drawer.js';
             blocks.renderBlockedList();   // R65
             // R91: populate the call-relay inputs from the saved relay, if any.
             try {
-                const _r = JSON.parse(localStorage.getItem("proxion_user_relay") || "null") || {};
+                const _r = JSON.parse(appStorage.getItem("proxion_user_relay") || "null") || {};
                 const _u = document.getElementById("calls-relay-url");
                 const _un = document.getElementById("calls-relay-user");
                 const _pw = document.getElementById("calls-relay-pass");
@@ -3102,7 +3067,7 @@ import { closeDrawer } from './drawer.js';
                 if (_un) _un.value = _r.username || "";
                 if (_pw) _pw.value = _r.password || "";
                 const _tog = document.getElementById("calls-default-relay-toggle");
-                if (_tog) _tog.checked = localStorage.getItem("proxion_default_relay") === "1";
+                if (_tog) _tog.checked = appStorage.getItem("proxion_default_relay") === "1";
                 const _stunTog = document.getElementById("calls-public-stun-toggle");
                 if (_stunTog) _stunTog.checked = loadPublicStun();
                 const _res = document.getElementById("calls-test-result");
@@ -3148,14 +3113,14 @@ import { closeDrawer } from './drawer.js';
               }).catch(() => {});
             // R16.4.2: restore pod connected/disconnected state from localStorage (live pod_status will update)
             {
-                const _podOk = localStorage.getItem('proxion_pod_connected') === '1';
+                const _podOk = appStorage.getItem('proxion_pod_connected') === '1';
                 _updateSettingsPodDot(_podOk ? 'connected' : 'none');
                 const _scd = document.getElementById('settings-pod-connected');
                 const _sdd = document.getElementById('settings-pod-disconnected');
                 if (_scd) _scd.style.display = _podOk ? 'block' : 'none';
                 if (_sdd) _sdd.style.display = _podOk ? 'none' : 'block';
                 const _swe = document.getElementById('settings-pod-webid');
-                if (_swe) _swe.textContent = localStorage.getItem('proxion_pod_webid') || '';
+                if (_swe) _swe.textContent = appStorage.getItem('proxion_pod_webid') || '';
             }
             // R18.1.3 + R18.3.3: show Tauri-only section when running as desktop app
             if (window.__TAURI__?.core?.invoke) {
@@ -3201,10 +3166,10 @@ import { closeDrawer } from './drawer.js';
             setFieldError(nameInput, displayName ? '' : t('settings.nameRequired'));
             if (!displayName) return;
             let previousName;
-            try { previousName = localStorage.getItem("proxion_display_name") || ""; }
+            try { previousName = appStorage.getItem("proxion_display_name") || ""; }
             catch { showToast(t('common.updateFailed')); return false; }
             if (displayName === previousName) return;
-            try { localStorage.setItem("proxion_display_name", displayName); }
+            try { appStorage.setItem("proxion_display_name", displayName); }
             catch { showToast(t('common.updateFailed')); return false; }
             document.getElementById("username").innerText = displayName;
             // Queued while offline, so a linked device's later sync does not undo it.
@@ -3219,10 +3184,10 @@ import { closeDrawer } from './drawer.js';
         function _saveStatusMessage() {
             const statusMessage = document.getElementById("settings-status-message").value.trim();
             let previousStatus;
-            try { previousStatus = localStorage.getItem("proxion_status_message") || ""; }
+            try { previousStatus = appStorage.getItem("proxion_status_message") || ""; }
             catch { showToast(t('common.updateFailed')); return false; }
             if (statusMessage === previousStatus) return;
-            try { localStorage.setItem("proxion_status_message", statusMessage); }
+            try { appStorage.setItem("proxion_status_message", statusMessage); }
             catch { showToast(t('common.updateFailed')); return false; }
             if (socket && socket.readyState === WebSocket.OPEN) {
                 socket.send(JSON.stringify({cmd: "set_presence", status: "online", status_message: statusMessage}));
@@ -3249,7 +3214,7 @@ import { closeDrawer } from './drawer.js';
         initInstallRow(document, createInstallController());
         document.getElementById('settings-storage-backup-link')?.addEventListener('click', () => _settingsNav.showSection('settings-sec-backup'));
         function _savedGwUrl() {
-            return localStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
+            return appStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
         }
         function _syncGwApplyBtn() {
             const input = document.getElementById("settings-gw-url");
@@ -3268,9 +3233,9 @@ import { closeDrawer } from './drawer.js';
             }
             if (newGwUrl === _savedGwUrl()) return;
             _closeSettings();
-            localStorage.setItem("proxion_gateway_url", newGwUrl);
+            appStorage.setItem("proxion_gateway_url", newGwUrl);
             if (socket) socket.close();
-            location.reload();
+            appStorage.flush().finally(() => location.reload());
         };
         document.getElementById("settings-save-btn").onclick = _closeSettings;
 
@@ -3461,14 +3426,14 @@ import { closeDrawer } from './drawer.js';
         // back after a reload (see _restoreJoinPending).
         function _pendingJoinsRead() {
             try {
-                const v = JSON.parse(localStorage.getItem(joinPendingKey(selfWebId)) || '[]');
+                const v = JSON.parse(appStorage.getItem(joinPendingKey(selfWebId)) || '[]');
                 return Array.isArray(v) ? v.filter(p => p && typeof p.room_id === 'string') : [];
             } catch (_) { return []; }
         }
         function _pendingJoinsWrite(list) {
             try {
-                if (list.length) localStorage.setItem(joinPendingKey(selfWebId), JSON.stringify(list.slice(-20)));
-                else localStorage.removeItem(joinPendingKey(selfWebId));
+                if (list.length) appStorage.setItem(joinPendingKey(selfWebId), JSON.stringify(list.slice(-20)));
+                else appStorage.removeItem(joinPendingKey(selfWebId));
             } catch (_) { /* ignore */ }
         }
         function _showJoinPendingBanner(entry) {
@@ -3529,15 +3494,15 @@ import { closeDrawer } from './drawer.js';
             // first load and pick it back up after the round-trip.
             // The stash expires after a day (readPendingJoin), so a link
             // opened long ago is not joined when the user finally sets up here.
-            if (code) stashPendingJoin(localStorage, code);
-            else code = readPendingJoin(localStorage);
+            if (code) stashPendingJoin(appStorage, code);
+            else code = readPendingJoin(appStorage);
             // No account on this origin yet: the link may have been opened by
             // someone whose Proxion lives on another gateway. Say so on the
             // welcome step (with the link to copy into their own app) and hold
             // the join until they choose to set up here.
             // The browser build has no gateway to be "elsewhere" from: signing in
             // to the pod is the account, and a new pod may not have a name yet.
-            const _freshHere = () => proxionMode !== 'web' && !localStorage.getItem("proxion_display_name");
+            const _freshHere = () => proxionMode !== 'web' && !appStorage.getItem("proxion_display_name");
             if (code && _freshHere()) {
                 const link = window.location.origin + "/?join=" + encodeURIComponent(code);
                 const notice = document.getElementById("ob-invite-notice");
@@ -3560,7 +3525,7 @@ import { closeDrawer } from './drawer.js';
                     if (_freshHere()) { setTimeout(tryJoin, 1000); return; }
                     if (socket && socket.readyState === WebSocket.OPEN) {
                         socket.send(JSON.stringify({cmd: "join_room", code: code}));
-                        try { localStorage.removeItem(PENDING_JOIN_KEY); } catch (_) { /* ignore */ }
+                        try { appStorage.removeItem(PENDING_JOIN_KEY); } catch (_) { /* ignore */ }
                         // Clean URL without reload. Keep ?mode= so a reload stays
                         // in the same build (it may be what put us in web mode).
                         const _mode = new URLSearchParams(window.location.search).get("mode");
@@ -3722,7 +3687,7 @@ import { closeDrawer } from './drawer.js';
                     type: "message",
                     message_id: event.message_id,
                     from_webid: fromAcct,
-                    from_display_name: isSelfCopy ? (localStorage.getItem('proxion_display_name') || '') : undefined,
+                    from_display_name: isSelfCopy ? (appStorage.getItem('proxion_display_name') || '') : undefined,
                     thread_id: threadId,
                     content: text,
                     e2e: false,
@@ -4312,12 +4277,12 @@ import { closeDrawer } from './drawer.js';
         const _webBlockStore = {
             load() {
                 try {
-                    const v = JSON.parse(localStorage.getItem(_webBlockKey()) || '[]');
+                    const v = JSON.parse(appStorage.getItem(_webBlockKey()) || '[]');
                     return Array.isArray(v) ? v.filter((w) => typeof w === 'string') : [];
                 } catch (_) { return []; }
             },
             save(list) {
-                try { localStorage.setItem(_webBlockKey(), JSON.stringify(list)); } catch (_) { /* private mode */ }
+                try { appStorage.setItem(_webBlockKey(), JSON.stringify(list)); } catch (_) { /* private mode */ }
             },
         };
 
@@ -4615,7 +4580,7 @@ import { closeDrawer } from './drawer.js';
         // room but never counted.
         function _onRoomPodMessages(roomId, msgs, { initial, changed } = {}) {
             if (changed) { _onRoomPodChanges(roomId, msgs); return; }
-            const seenTs = localStorage.getItem("proxion_seen_" + roomId) || '';
+            const seenTs = appStorage.getItem("proxion_seen_" + roomId) || '';
             let last = null;
             for (const m of msgs) {
                 if (!m || m.deleted || !m.message_id) continue;
@@ -4641,7 +4606,7 @@ import { closeDrawer } from './drawer.js';
                 roomLastMessages[roomId] = {
                     message_id: last.message_id,
                     snippet: markdownToPlain(parseRoomAttachment(last.content)?.name || last.content || '').slice(0, 40),
-                    senderName: (last.from_webid === selfWebId ? localStorage.getItem('proxion_display_name') : last.from_display_name)
+                    senderName: (last.from_webid === selfWebId ? appStorage.getItem('proxion_display_name') : last.from_display_name)
                         || dmFallbackName(last.from_webid || ''),
                     timestamp: last.timestamp || new Date().toISOString(),
                 };
@@ -4654,7 +4619,7 @@ import { closeDrawer } from './drawer.js';
         const _joinedRooms = createJoinedRoomStore({
             read: podReadJoinedRooms, write: podWriteJoinedRooms,
             readVersion: podReadJoinedRoomsVersion, writeVersion: podWriteJoinedRoomsVersion,
-            getWebId: () => selfWebId, storage: localStorage,
+            getWebId: () => selfWebId, storage: appStorage,
             getSessionId: _webRoomSessionId,
         });
         function _listJoinedRooms() { return _joinedRooms.list(); }
@@ -4805,7 +4770,7 @@ import { closeDrawer } from './drawer.js';
         }
         const _webNameCache = new Map();
         async function _webMemberName(webid) {
-            if (webid === selfWebId) return localStorage.getItem('proxion_display_name') || '';
+            if (webid === selfWebId) return appStorage.getItem('proxion_display_name') || '';
             const known = Object.values(localDmPeers).find(p => p && p.peer_webid === webid && p.display_name);
             if (known) return known.display_name;
             if (!_webNameCache.has(webid)) _webNameCache.set(webid, podResolveWebIdName(webid).catch(() => ''));
@@ -5978,7 +5943,8 @@ import { closeDrawer } from './drawer.js';
             try {
                 const input = document.getElementById('message-input');
                 if (input && input.value && activeView) {
-                    sessionStorage.setItem(_REAUTH_DRAFT_KEY, JSON.stringify({ thread: activeView.id, text: input.value }));
+                    // Sealed: the draft survives the sign-in redirect, never in plain storage.
+                    appStorage.setItem(_REAUTH_DRAFT_KEY, JSON.stringify({ thread: activeView.id, text: input.value }));
                 }
             } catch (_) { /* private mode */ }
             const issuer = reauthIssuer(selfWebId);
@@ -5987,7 +5953,8 @@ import { closeDrawer } from './drawer.js';
         function _restoreReauthDraft() {
             let saved = null;
             try {
-                saved = JSON.parse(sessionStorage.getItem(_REAUTH_DRAFT_KEY) || 'null');
+                saved = JSON.parse(appStorage.getItem(_REAUTH_DRAFT_KEY) || sessionStorage.getItem(_REAUTH_DRAFT_KEY) || 'null');
+                appStorage.removeItem(_REAUTH_DRAFT_KEY);
                 sessionStorage.removeItem(_REAUTH_DRAFT_KEY);
             } catch (_) { return; }
             if (!saved || typeof saved.thread !== 'string' || typeof saved.text !== 'string') return;
@@ -6196,7 +6163,7 @@ import { closeDrawer } from './drawer.js';
                         pub: myX25519PubB64u(), podActor: _bridgeActorForSend(_dmPeer), mode, entries, route: payload,
                         ...(_nativeReply ? { wireText: _nativeReply.plaintext } : {}),
                         record: { message_id: clientMsgId, thread_id: _sendView.id, from_webid: _sendActor,
-                            from_display_name: localStorage.getItem('proxion_display_name') || '',
+                            from_display_name: appStorage.getItem('proxion_display_name') || '',
                             content, timestamp: _clientTs, reply_to_id: payload.reply_to_id || null,
                             ...(_nativeReply ? { native_reply_ref: _nativeReply.body.ref, native_reply_actor: _sendActor, native_reply_unavailable: false } : {}) } });
                     if (_nativeReply && replyingTo?.id === _sendReply?.id) cancelReply();
@@ -6219,7 +6186,7 @@ import { closeDrawer } from './drawer.js';
                     message_id: clientMsgId,
                     thread_id: _sendView.id,
                     from_webid: selfWebId,
-                    from_display_name: localStorage.getItem('proxion_display_name') || '',
+                    from_display_name: appStorage.getItem('proxion_display_name') || '',
                     content: content,
                     timestamp: _clientTs,
                     // Stable pod day-file key for a room message, preserved across the
@@ -6238,7 +6205,7 @@ import { closeDrawer } from './drawer.js';
                 if (!_durableDm && (_sendView.type === 'dm' || _sendView.type === 'local_dm')) {
                     const _dmRecord = {
                         message_id: clientMsgId, thread_id: _sendView.id, from_webid: selfWebId,
-                        from_display_name: localStorage.getItem('proxion_display_name') || '',
+                        from_display_name: appStorage.getItem('proxion_display_name') || '',
                         content: content, timestamp: new Date().toISOString(),
                         reply_to_id: payload.reply_to_id || null,
                     };
@@ -6264,7 +6231,7 @@ import { closeDrawer } from './drawer.js';
                     const _podMsg = {
                         content: content,
                         from_webid: selfWebId,
-                        from_display_name: localStorage.getItem('proxion_display_name') || '',
+                        from_display_name: appStorage.getItem('proxion_display_name') || '',
                         timestamp: _clientTs,   // same key the optimistic render carries as pod_ts
                         reply_to_id: _sendReply?.id || null,
                         reply_to_timestamp: _sendReply?.ts || null,   // R101.1
@@ -6317,7 +6284,7 @@ import { closeDrawer } from './drawer.js';
                             message_id: clientMsgId,
                             room_id: _roomId,
                             from_webid: selfWebId,
-                            from_display_name: localStorage.getItem('proxion_display_name') || '',
+                            from_display_name: appStorage.getItem('proxion_display_name') || '',
                             content: content,
                             timestamp: _podMsg.timestamp,
                         }).catch(() => {});
@@ -6335,7 +6302,7 @@ import { closeDrawer } from './drawer.js';
             const actor = transport.mode === 'web' ? selfWebId : crossMode?.state().webid;
             if (!rec?.container || !actor) return null;
             return { actor, owner: rec.owner, roomId: target.view.id, container: rec.container,
-                senderName: localStorage.getItem('proxion_display_name') || '',
+                senderName: appStorage.getItem('proxion_display_name') || '',
                 current: () => target.current() && actor === (transport.mode === 'web' ? selfWebId : crossMode?.state().webid),
                 fetch: (url, options) => transport.mode === 'web' ? solidSession.fetch(url, options) : crossMode.bridge.fetch(url, options) };
         }
@@ -6350,7 +6317,7 @@ import { closeDrawer } from './drawer.js';
             if (!actor || !peerWebId) return null;
             return {
                 actor, peerWebId, threadId: target.view.id, selfId: selfWebId,
-                senderName: localStorage.getItem('proxion_display_name') || '',
+                senderName: appStorage.getItem('proxion_display_name') || '',
                 current: () => target.current() && tabLock.isLeader() && epoch === authContext().epoch
                     && bridgeEpoch === (crossMode?.generation() || 0)
                     && actor === (transport.mode === 'web' ? selfWebId : crossMode?.state().webid),
@@ -6362,7 +6329,7 @@ import { closeDrawer } from './drawer.js';
             showToast(t(directFileReasonKey(reason)), 'error');
         }
         // Settings > Privacy: photos lose location and camera metadata before any send route.
-        const _photoMetadataStripping = () => { try { return localStorage.getItem('proxion_keep_photo_metadata') !== '1'; } catch { return true; } };
+        const _photoMetadataStripping = () => { try { return appStorage.getItem('proxion_keep_photo_metadata') !== '1'; } catch { return true; } };
         async function _preparePhoto(blob) {
             if (!_photoMetadataStripping()) return blob;
             try {
@@ -7412,7 +7379,7 @@ import { closeDrawer } from './drawer.js';
             // Browser build: the pod account is the identity, so state another
             // account left in this browser (its name, status, mutes) is dropped,
             // here and in what boot already read into memory.
-            if (transport.mode === 'web' && adoptWebAccount(localStorage, webId)) {
+            if (transport.mode === 'web' && adoptWebAccount(appStorage, webId)) {
                 mutedThreads.clear();
                 hiddenDms.clear();
                 callCapablePins.clear();
@@ -7426,7 +7393,7 @@ import { closeDrawer } from './drawer.js';
                 for (const id of Object.keys(_webRoomCache)) delete _webRoomCache[id];
             }
             requestPersistentStorage().catch(() => {});
-            localStorage.setItem('proxion_pod_webid', webId);
+            appStorage.setItem('proxion_pod_webid', webId);
             selfWebId = webId;
             setPodBanner(false);
             // Web build: no gateway pod_status event will arrive, so reflect the
@@ -7440,18 +7407,18 @@ import { closeDrawer } from './drawer.js';
             // Restore display name from pod if missing from localStorage. A
             // first sign-in has no Proxion name yet, so take the name on the
             // Solid profile itself rather than show the WebID.
-            const savedName = localStorage.getItem('proxion_display_name');
+            const savedName = appStorage.getItem('proxion_display_name');
             // Exposed so the browser smokes can wait for the name to settle.
             window.proxionNameCheck = savedName ? Promise.resolve() : podReadProfile().then(async p => {
                 const name = p?.['px:displayName'] || await podResolveWebIdName(webId);
                 if (name) {
-                    localStorage.setItem('proxion_display_name', name);
+                    appStorage.setItem('proxion_display_name', name);
                     _showSelfName(name);
                     if (socket?.readyState === WebSocket.OPEN) {
                         socket.send(JSON.stringify({ cmd: 'set_identity', display_name: name }));
                     }
-                } else if (transport.mode === 'web' && shouldPromptForName(localStorage, webId)) {
-                    markNamePrompted(localStorage, webId);
+                } else if (transport.mode === 'web' && shouldPromptForName(appStorage, webId)) {
+                    markNamePrompted(appStorage, webId);
                     _promptForName();
                 }
             }).catch(() => {});
@@ -7467,7 +7434,7 @@ import { closeDrawer } from './drawer.js';
             const podStep = document.getElementById('ob-step-4');
             if (podStep && podStep.style.display !== 'none') obGoto(5);
             if (socket?.readyState === WebSocket.OPEN) {
-                const displayName = localStorage.getItem('proxion_display_name') || '';
+                const displayName = appStorage.getItem('proxion_display_name') || '';
                 socket.send(JSON.stringify({ cmd: 'register', webid: webId, display_name: displayName, dm_commit_v: 1 }));
             }
             // Non-blocking pod sync — contacts, invites, and thread indexes
@@ -7485,8 +7452,8 @@ import { closeDrawer } from './drawer.js';
             setupInboxPush();
             // R81 T: a one-time nudge so people find the interop + call features.
             try {
-                if (!localStorage.getItem('proxion_tip_interop_shown')) {
-                    localStorage.setItem('proxion_tip_interop_shown', '1');
+                if (!appStorage.getItem('proxion_tip_interop_shown')) {
+                    appStorage.setItem('proxion_tip_interop_shown', '1');
                     setTimeout(() => showToast(t('tip.interop')), 2500);
                 }
             } catch (_) { /* ignore */ }
@@ -7528,7 +7495,7 @@ import { closeDrawer } from './drawer.js';
         }
 
         function initPodSettingsPanel() {
-            const webId = localStorage.getItem('proxion_pod_webid');
+            const webId = appStorage.getItem('proxion_pod_webid');
             const connDiv = document.getElementById('settings-pod-connected');
             const discDiv = document.getElementById('settings-pod-disconnected');
             const webidEl = document.getElementById('settings-pod-webid');
@@ -7912,7 +7879,7 @@ import { closeDrawer } from './drawer.js';
             attachListener('#pod-banner-dismiss-btn', 'click', (e) => {
                 e.stopPropagation();
                 setPodBanner(false);
-                localStorage.setItem("proxion_pod_banner_dismissed", "1");
+                appStorage.setItem("proxion_pod_banner_dismissed", "1");
             });
 
             // Join-pending banner: let the user dismiss it manually (the owner
@@ -8190,8 +8157,8 @@ import { closeDrawer } from './drawer.js';
         // R18.2.3: first-autostart notification
         if (window.__TAURI__?.core?.invoke) {
             window.__TAURI__.core.invoke('is_autostart_launch').then(isAutostart => {
-                if (isAutostart && !localStorage.getItem('proxion_autostart_notified')) {
-                    localStorage.setItem('proxion_autostart_notified', '1');
+                if (isAutostart && !appStorage.getItem('proxion_autostart_notified')) {
+                    appStorage.setItem('proxion_autostart_notified', '1');
                     showOsNotification(t('app.runningTitle'), t('app.runningBody'));
                 }
             }).catch(() => {});
@@ -8204,12 +8171,12 @@ import { closeDrawer } from './drawer.js';
                     // This tab is not connecting while it waits, so do not leave
                     // the "Connecting..." placeholder beside the notice.
                     const _u = document.getElementById('username');
-                    if (_u) _u.textContent = localStorage.getItem('proxion_display_name') || '';
+                    if (_u) _u.textContent = appStorage.getItem('proxion_display_name') || '';
                     showTabNotice({ t, onUseHere: () => tabLock.takeover() });
                     const code = new URLSearchParams(window.location.search).get('join');
                     if (code && parseInvite(code) && await tabLock.forwardInvite(code) && !tabLock.isLeader()) {
                         _forwardedRoomInvite = code;
-                        if (readPendingJoin(localStorage) === code) localStorage.removeItem(PENDING_JOIN_KEY);
+                        if (readPendingJoin(appStorage) === code) appStorage.removeItem(PENDING_JOIN_KEY);
                         const notice = document.getElementById('tab-notice-body');
                         if (notice) notice.textContent = t('tab.inviteForwarded');
                         const url = new URL(window.location.href); url.searchParams.delete('join');
@@ -8218,10 +8185,12 @@ import { closeDrawer } from './drawer.js';
                 },
             });
             if (_forwardedRoomInvite) {
-                stashPendingJoin(localStorage, _forwardedRoomInvite);
+                stashPendingJoin(appStorage, _forwardedRoomInvite);
                 _forwardedRoomInvite = null;
             }
             hideTabNotice();
+            // Another tab may have written while this one waited.
+            await appStorage.refresh().catch(() => {});
             await _appLockUi.requireUnlockAtBoot();
             const podWebId = await initSolidAuth();
             // The signed-in account's stores are named after it, so its own
@@ -8231,10 +8200,10 @@ import { closeDrawer } from './drawer.js';
             else initPodSettingsPanel(); // re-sync now that auth state is known
             // Returning from the in-wizard "Sign in to your pod" OIDC redirect: the
             // page fully reloaded, so re-open onboarding at the room step to finish.
-            if (podWebId && localStorage.getItem('proxion_ob_resume')) {
-                const _step = parseInt(localStorage.getItem('proxion_ob_resume'), 10) || 5;
-                localStorage.removeItem('proxion_ob_resume');
-                if (!localStorage.getItem('proxion_wizard_done')) {
+            if (podWebId && appStorage.getItem('proxion_ob_resume')) {
+                const _step = parseInt(appStorage.getItem('proxion_ob_resume'), 10) || 5;
+                appStorage.removeItem('proxion_ob_resume');
+                if (!appStorage.getItem('proxion_wizard_done')) {
                     showOnboarding();
                     obGoto(_step);
                 }
@@ -8248,6 +8217,7 @@ import { closeDrawer } from './drawer.js';
             // device's own did when it is neither pod-backed nor account-linked.
             if (!podWebId) selfWebId = accountDid || clientDid;
             await initE2E().catch(() => {});
+            _showKeyRotationNotice();
             requestPersistentStorage().catch(() => {});
 
             // The safety-number bar and the Verify dialog show the same number and
@@ -8297,12 +8267,12 @@ import { closeDrawer } from './drawer.js';
             // R13.6: First-run backup nudge
             (function _checkBackupNudge() {
                 if (!transport.supports('recovery')) return;
-                const firstSeen = localStorage.getItem("proxion_first_seen");
-                if (!firstSeen) localStorage.setItem("proxion_first_seen", Date.now().toString());
+                const firstSeen = appStorage.getItem("proxion_first_seen");
+                if (!firstSeen) appStorage.setItem("proxion_first_seen", Date.now().toString());
                 function _showNudgeIfNeeded() {
-                    const fs = parseInt(localStorage.getItem("proxion_first_seen") || "0", 10);
-                    const downloaded = localStorage.getItem("proxion_backup_downloaded");
-                    const dismissed = localStorage.getItem("proxion_backup_nudge_dismissed");
+                    const fs = parseInt(appStorage.getItem("proxion_first_seen") || "0", 10);
+                    const downloaded = appStorage.getItem("proxion_backup_downloaded");
+                    const dismissed = appStorage.getItem("proxion_backup_nudge_dismissed");
                     if (!downloaded && !dismissed && Date.now() - fs > 24 * 60 * 60 * 1000) {
                         const nudge = document.getElementById("backup-nudge");
                         if (nudge) nudge.classList.add("visible");
@@ -8314,7 +8284,7 @@ import { closeDrawer } from './drawer.js';
                     document.getElementById("settings-btn")?.click();
                 });
                 document.getElementById("backup-nudge-dismiss")?.addEventListener("click", () => {
-                    localStorage.setItem("proxion_backup_nudge_dismissed", "1");
+                    appStorage.setItem("proxion_backup_nudge_dismissed", "1");
                     document.getElementById("backup-nudge")?.classList.remove("visible");
                 });
             })();
@@ -8485,7 +8455,7 @@ import { closeDrawer } from './drawer.js';
                         notify: { watchResource },
                         handleEvent: (ev) => _handleEventAsync(ev, true),
                         getSelfWebId: () => selfWebId,
-                        getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
+                        getDisplayName: () => appStorage.getItem('proxion_display_name') || '',
                         getMyDeviceId: () => clientDid,
                         // Durable local persist before the pod drop is deleted, so a
                         // received DM is never lost if the write fails after decrypt.
@@ -8612,7 +8582,7 @@ import { closeDrawer } from './drawer.js';
                         notify: { watchResource },
                         handleEvent: (ev) => _handleEventAsync(ev, true),
                         getSelfWebId: () => selfWebId,
-                        getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
+                        getDisplayName: () => appStorage.getItem('proxion_display_name') || '',
                         peerPodRoot: (webid) => peerPodRootFromWebId(webid),
                         isBlocked: (w) => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
                         handleRoomSignal: signal => _browserRoomVoice?.receive(signal),
@@ -8628,7 +8598,7 @@ import { closeDrawer } from './drawer.js';
                         fetchPeerSigner: (root, opts) => podFetchPeerSigner(root, opts),
                         writeChatMessage: async (containerUrl, content, ownerWebId, roomId) => {
                             const msgId = crypto.randomUUID(), timestamp = new Date().toISOString();
-                            const senderName = localStorage.getItem('proxion_display_name') || '';
+                            const senderName = appStorage.getItem('proxion_display_name') || '';
                             const saved = await podWriteChatMessageAtResult(containerUrl, msgId, {
                                 content, timestamp, from_webid: selfWebId, from_display_name: senderName, room_owner: ownerWebId,
                             });
@@ -8682,7 +8652,7 @@ import { closeDrawer } from './drawer.js';
                         getSelfWebId: () => selfWebId,
                         getSessionId: _webRoomSessionId,
                         onStatusChange: (rows, retry) => _showRoomApprovalStatus(rows, retry),
-                        getDisplayName: () => localStorage.getItem('proxion_display_name') || '',
+                        getDisplayName: () => appStorage.getItem('proxion_display_name') || '',
                         getSelfPodRoot: () => podStorageRoot(),
                         peerPodRoot: (webid) => peerPodRootFromWebId(webid),
                         onJoinRequest: (req, current) => _onWebJoinRequest(req, current),

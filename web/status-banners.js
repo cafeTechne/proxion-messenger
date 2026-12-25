@@ -9,6 +9,7 @@ import { t } from './i18n.js';
 import { escHtml, gatewayUrl } from './util.js';
 import { icon } from './icons.js';
 import { webIdHostLabel } from './web-account.js';
+import { appStorage } from './sealed-local.js';
 
 // ── Banner slot ─────────────────────────────────────────────────────────────
 // Every page-level banner lives in #banner-slot, and only the most important
@@ -62,7 +63,7 @@ export const POD_BANNER_SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
 
 function _podBannerSnoozed() {
     try {
-        const until = parseInt(localStorage.getItem(POD_BANNER_SNOOZE_KEY) || '0', 10);
+        const until = parseInt(appStorage.getItem(POD_BANNER_SNOOZE_KEY) || '0', 10);
         return Date.now() < until;
     } catch { return false; }
 }
@@ -126,10 +127,10 @@ export function createStatusBanners({ getScope = () => '' } = {}) {
         if (discDiv) discDiv.style.display = connected ? 'none' : 'block';
         try {
             if (connected) {
-                localStorage.setItem('proxion_pod_connected', '1');
-                if (webId) localStorage.setItem('proxion_pod_webid', webId);
+                appStorage.setItem('proxion_pod_connected', '1');
+                if (webId) appStorage.setItem('proxion_pod_webid', webId);
             } else {
-                localStorage.removeItem('proxion_pod_connected');
+                appStorage.removeItem('proxion_pod_connected');
             }
         } catch { /* private mode */ }
         const nameEl = document.getElementById('username');
@@ -137,7 +138,7 @@ export function createStatusBanners({ getScope = () => '' } = {}) {
             const webidEl = document.getElementById('settings-pod-webid');
             if (webidEl && webId) webidEl.textContent = webId;
             let dn = null;
-            try { dn = localStorage.getItem('proxion_display_name'); } catch { /* private mode */ }
+            try { dn = appStorage.getItem('proxion_display_name'); } catch { /* private mode */ }
             if (nameEl) nameEl.textContent = dn || webIdHostLabel(webId);
         } else if (nameEl) {
             nameEl.textContent = t('conn.offline');

@@ -95,7 +95,7 @@ try {
   await pageP.goto(URL, { waitUntil: 'load', timeout: 20000 });
   await pageP.evaluate(() => { const m = document.getElementById('onboarding-modal'); if (m) m.style.display = 'none'; });
   await online(pageP).catch(() => fail('primary never went online'));
-  const primaryDid = await pageP.evaluate(() => localStorage.getItem('proxion_identity_did'));
+  const primaryDid = await pageP.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
   if (!primaryDid) fail('primary has no clientDid');
 
   step = 'primary-start-linking';
@@ -113,7 +113,7 @@ try {
   pageN.on('pageerror', e => nerr.push('newdevice pageerror: ' + e.message));
   await pageN.goto(URL, { waitUntil: 'load', timeout: 20000 });
   await online(pageN).catch(() => fail('new device never went online'));
-  const newDid = await pageN.evaluate(() => localStorage.getItem('proxion_identity_did'));
+  const newDid = await pageN.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
   if (!newDid) fail('new device has no clientDid');
   if (newDid === primaryDid) fail('contexts are not isolated (same clientDid)');
 
@@ -139,10 +139,10 @@ try {
   // ── New device stores the cert and reloads; wait for it to reconnect ──
   step = 'newdevice-relink';
   await pageN.waitForFunction(
-    () => !!localStorage.getItem('proxion_delegation_cert'), { timeout: 10000 })
+    () => !!(window.proxionAppStorage || localStorage).getItem('proxion_delegation_cert'), { timeout: 10000 })
     .catch(() => fail('new device never stored the delegation cert'));
   const certAccount = await pageN.evaluate(() => {
-    try { return JSON.parse(localStorage.getItem('proxion_delegation_cert')).account_did; } catch { return null; }
+    try { return JSON.parse((window.proxionAppStorage || localStorage).getItem('proxion_delegation_cert')).account_did; } catch { return null; }
   });
   if (certAccount !== primaryDid) fail(`cert account_did ${certAccount} != primary ${primaryDid}`);
   // It reloads ~1.2s after approval; wait for the reload to settle + reconnect.

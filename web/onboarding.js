@@ -13,6 +13,7 @@ import { podWriteProfile } from './pod.js';
 import { solidLogin } from './auth.js';
 import { POD_BANNER_SNOOZE_KEY, POD_BANNER_SNOOZE_MS } from './status-banners.js';
 import { inviteJoinCommand } from './rooms.js';
+import { appStorage } from './sealed-local.js';
 
 // The wizard's visible steps in order (step 3 was retired, so ids skip it).
 export const OB_STEPS = [1, 2, 4, 5, 6];
@@ -52,7 +53,7 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         const customInput = document.getElementById("ob-pod-css-url");
         if (mode === "docker") {
             // Pre-fill with the injected CSS URL if available, else local default
-            const defaultCss = document.querySelector('meta[name="x-css-default-url"]')?.content || localStorage.getItem("proxion_css_default_url") || "";
+            const defaultCss = document.querySelector('meta[name="x-css-default-url"]')?.content || appStorage.getItem("proxion_css_default_url") || "";
             const url = defaultCss && !defaultCss.includes("localhost") && !defaultCss.includes("127.0.0.1")
                 ? defaultCss
                 : "http://localhost:3000";
@@ -79,7 +80,7 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
             return el && el.style.display !== "none";
         });
         _setProgress(visible || 1);
-        const defaultCss = document.querySelector('meta[name="x-css-default-url"]')?.content || localStorage.getItem("proxion_css_default_url") || "";
+        const defaultCss = document.querySelector('meta[name="x-css-default-url"]')?.content || appStorage.getItem("proxion_css_default_url") || "";
         if (defaultCss && !defaultCss.includes("localhost") && !defaultCss.includes("127.0.0.1")) {
             // External CSS: pre-fill the custom URL input for easy sign-in
             const customInput = document.getElementById("ob-pod-css-url");
@@ -119,8 +120,8 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         }
         const target = document.getElementById(`ob-step-${step}`);
         if (target) target.style.display = "block";
-        if ((step === 5 || step === 6) && localStorage.getItem(OB_AFTER_SKIP_KEY)) {
-            localStorage.setItem(OB_AFTER_SKIP_KEY, String(step));
+        if ((step === 5 || step === 6) && appStorage.getItem(OB_AFTER_SKIP_KEY)) {
+            appStorage.setItem(OB_AFTER_SKIP_KEY, String(step));
         }
         _setProgress(step);
         _syncBack(step);
@@ -129,7 +130,7 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         if (step === 6) {
             const obAddr = document.getElementById("ob-my-addr");
             if (obAddr) {
-                const addr = window.proxionAddress || localStorage.getItem("proxion_my_address") || "";
+                const addr = window.proxionAddress || appStorage.getItem("proxion_my_address") || "";
                 obAddr.textContent = addr || t('onboarding.addressPending');
                 // Without a pod nothing else asks for the address, so the
                 // placeholder would stay up for good; the my_address reply fills it.
@@ -149,7 +150,7 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
             return;
         }
         _setError("ob-name-error", "");
-        localStorage.setItem("proxion_display_name", name);
+        appStorage.setItem("proxion_display_name", name);
         document.getElementById("username").innerText = name;
         const socket = getSocket();
         if (socket) socket.send(JSON.stringify({ cmd: "set_identity", display_name: name }));
@@ -157,7 +158,7 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         // R84: skip the presence step in first-run (it asks a brand-new user with no
         // contacts to set a status before doing anything). Default to online; presence
         // can be changed any time from the profile.
-        localStorage.setItem('proxion_status', 'online');
+        appStorage.setItem('proxion_status', 'online');
         if (socket?.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ cmd: 'set_presence', status: 'online' }));
         }
@@ -170,23 +171,23 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         if (socket && socket.readyState === WebSocket.OPEN)
             socket.send(JSON.stringify({ cmd: "set_presence", status: "online" }));
         // R18.1.2: enable autostart the first time setup completes
-        if (window.__TAURI__?.core?.invoke && !localStorage.getItem('proxion_wizard_done')) {
+        if (window.__TAURI__?.core?.invoke && !appStorage.getItem('proxion_wizard_done')) {
             window.__TAURI__.core.invoke('plugin:autostart|enable').catch(() => {});
         }
-        localStorage.setItem('proxion_wizard_done', '1');
-        localStorage.removeItem(OB_AFTER_SKIP_KEY);
+        appStorage.setItem('proxion_wizard_done', '1');
+        appStorage.removeItem(OB_AFTER_SKIP_KEY);
     }
 
     function obSkipPod() {
         const msg = t('onboarding.noPodConfirm');
         const proceed = () => {
-            localStorage.setItem("proxion_pod_setup_skipped", "1");
-            localStorage.removeItem("proxion_pod_banner_dismissed");
+            appStorage.setItem("proxion_pod_setup_skipped", "1");
+            appStorage.removeItem("proxion_pod_banner_dismissed");
             // The user just declined a pod: snooze the "Connect a Solid Pod"
             // banner for a week instead of showing it straight away.
-            localStorage.setItem(POD_BANNER_SNOOZE_KEY, String(Date.now() + POD_BANNER_SNOOZE_MS));
+            appStorage.setItem(POD_BANNER_SNOOZE_KEY, String(Date.now() + POD_BANNER_SNOOZE_MS));
             setPodBanner(true);
-            localStorage.setItem(OB_AFTER_SKIP_KEY, "5");
+            appStorage.setItem(OB_AFTER_SKIP_KEY, "5");
             obGoto(5);
         };
         // Styled in-app confirm (native window.confirm looked out of place at the
@@ -291,9 +292,9 @@ export function createOnboarding({ getSocket, setPodBanner, showToast, showCopyM
         // step when the browser returns signed in.
         const _st = document.getElementById("ob-pod-status");
         if (_st) { _st.style.color = ""; _st.textContent = t('onboarding.redirecting'); }
-        localStorage.setItem("proxion_ob_resume", "5");
+        appStorage.setItem("proxion_ob_resume", "5");
         Promise.resolve(solidLogin(cssUrl)).catch(() => {
-            localStorage.removeItem("proxion_ob_resume");
+            appStorage.removeItem("proxion_ob_resume");
             const statusEl = document.getElementById("ob-pod-status");
             if (statusEl) {
                 statusEl.textContent = t('onboarding.signInFailed');

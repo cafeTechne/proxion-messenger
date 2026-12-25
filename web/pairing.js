@@ -2,6 +2,7 @@
 // the user approves the safety code for the requesting device.
 import { t } from './i18n.js';
 import { issueDeviceCert, verifyDeviceCert } from './device-cert.js';
+import { appStorage } from './sealed-local.js';
 
 export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, getPqSigner = null, getGatewayUrl,
     showToast, refreshDevices, getScope = () => '' }) {
@@ -133,10 +134,10 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
             if (!current(ctx)) return;
             if (!account) { fail(); return; }
             const cert = JSON.stringify(ev.delegation_cert);
-            localStorage.setItem('proxion_delegation_cert',cert);
-            if (localStorage.getItem('proxion_delegation_cert') !== cert) throw Error('certificate_not_persisted');
+            await appStorage.setItemDurable('proxion_delegation_cert',cert);
+            if (appStorage.getItem('proxion_delegation_cert') !== cert) throw Error('certificate_not_persisted');
             if (!current(ctx)) return;
-            try { localStorage.setItem('proxion_wizard_done','1'); } catch { /* cert remains durable */ }
+            try { appStorage.setItem('proxion_wizard_done','1'); } catch { /* cert remains durable */ }
             display('onboarding-modal','none'); text('pair-device-status',t('pairing.reloading')); text('pair-device-safety','');
             ctx.phase = 'complete'; showToast(t('pairing.thisDeviceLinked'),'success');
             reloadTimer = setTimeout(() => { reloadTimer = null; if (current(ctx) && ctx.phase === 'complete') location.reload(); },1200);

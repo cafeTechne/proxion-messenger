@@ -81,7 +81,7 @@ describe('main.js gateway-free pod-connected state (issue #7)', () => {
     // must not route through the web helper.
     const podStatus = src.slice(src.indexOf('case "pod_status": {'));
     const body = podStatus.slice(0, podStatus.indexOf('case "error"'));
-    expect(body).toContain('localStorage.setItem("proxion_pod_connected", "1");');
+    expect(body).toContain('appStorage.setItem("proxion_pod_connected", "1");');
     expect(body).toContain("_updateSettingsPodDot('connected')");
     expect(body).not.toContain('setWebPodConnected');
   });

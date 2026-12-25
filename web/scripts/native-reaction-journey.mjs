@@ -7,7 +7,7 @@ export async function nativeReactionJourney({ sender, receiver, linked, sourceGa
             get.onsuccess = () => { db.close(); resolve(get.result); }; get.onerror = () => reject(get.error); };
     }));
     const peerFile = async page => page.evaluate(async () => {
-        const self = localStorage.getItem('proxion_identity_did');
+        const self = (window.proxionAppStorage || localStorage).getItem('proxion_identity_did');
         return (await (await import('./dmhistory.js')).dmHistorySearch('native-caption')).filter(row => row.file && row.from_webid !== self).at(-1)?.message_id;
     });
     const react = async (page, id) => {

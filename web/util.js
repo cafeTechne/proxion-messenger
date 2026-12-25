@@ -4,6 +4,7 @@
 // (H) Locale-aware date/number formatting threads the active locale from
 // i18n.js. This import is cycle-free: i18n.js imports nothing from the app.
 import { getLocale, t } from './i18n.js';
+import { appStorage } from './sealed-local.js';
 
 // Where the gateway's HTTP endpoints live. A page the gateway served posts
 // same-origin. The desktop webview is served from the Tauri asset origin
@@ -357,7 +358,7 @@ export function b64ToU8(b64) {
 export function readStringListPreference(key, { storage, onInvalid = () => {} } = {}) {
     let raw;
     try {
-        storage = storage === undefined ? globalThis.localStorage : storage;
+        storage = storage === undefined ? appStorage : storage;
         raw = storage?.getItem(key);
         if (raw == null) return [];
         if (typeof raw !== 'string' || raw.length > 512 * 1024) throw Error('invalid_preference');

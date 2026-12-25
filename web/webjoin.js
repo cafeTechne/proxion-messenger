@@ -15,6 +15,7 @@
 // via callbacks. Dependencies are injected so it is unit-testable.
 
 import { createRoomApprovalStore } from './room-approvals.js';
+import { appStorage } from './sealed-local.js';
 
 const SEP = '~';
 
@@ -60,7 +61,7 @@ export function createWebJoin({
     pod, notify, getSelfWebId, getDisplayName, getSelfPodRoot, peerPodRoot,
     onJoinRequest, onApproved, onDeclined,
     getSessionId = getSelfWebId,
-    storage = globalThis.localStorage, onStatusChange = () => {},
+    storage = appStorage, onStatusChange = () => {},
     pollMs = 15000, setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = (h) => clearInterval(h),
 }) {
     let _unsub = null;

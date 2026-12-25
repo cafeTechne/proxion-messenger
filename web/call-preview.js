@@ -2,12 +2,13 @@ import { t } from './i18n.js';
 import { audioLevel } from './voice.js';
 import { mapDevices, preferredDeviceId } from './devices.js';
 import { capturePreferredMedia } from './device-capture.js';
+import { appStorage } from './sealed-local.js';
 
 // Capture belongs to one preview and the account/view that opened it. The host
 // closes on navigation; admission also checks ownership before invoking Join.
 export function createCallPreview({ getContext, showToast, document: doc = globalThis.document,
     window: host = globalThis.window, mediaDevices = globalThis.navigator?.mediaDevices,
-    storage = () => globalThis.localStorage }) {
+    storage = () => appStorage }) {
     let preview = null, epoch = 0, stream = null, meter = null, frame = null;
     const element = id => doc.getElementById(id);
     const current = ticket => !!ticket && preview === ticket && ticket.context === getContext()

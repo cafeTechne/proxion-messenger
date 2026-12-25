@@ -1,4 +1,5 @@
 // Settings wiring for pod sign-in and sign-out, identity reset, autostart, export and import, and read receipts. Split out of main.js setupEventListeners.
+import { appStorage } from './sealed-local.js';
 export function setupAccountSettings(main) {
     const {
         LOCAL_DATABASES, _invalidateWebRoomSession, accountDbName, attachListener, gatewayUrl,
@@ -25,7 +26,8 @@ export function setupAccountSettings(main) {
         if (main.transport.mode === 'web') {
             _invalidateWebRoomSession();
             try { await solidLogout(); } catch (_) {}
-            purgeWebAccount(localStorage);
+            purgeWebAccount(appStorage);
+            await appStorage.flush();
             window.location.reload();
             return;
         }
@@ -51,7 +53,7 @@ export function setupAccountSettings(main) {
             return;
         }
         main._boundBridgeWebId = null;
-        try { localStorage.removeItem('proxion_bridge_actor::' + main.clientDid); } catch { /* private mode */ }
+        try { appStorage.removeItem('proxion_bridge_actor::' + main.clientDid); } catch { /* private mode */ }
         // End the Solid session and purge what this browser cached from
         // it: decrypted DM history, saved messages, ratchet state, the
         // SW cache and the offline queue.
@@ -63,7 +65,8 @@ export function setupAccountSettings(main) {
             'proxion_pod_setup_skipped', 'proxion_pod_banner_dismissed',
             'proxion_pod_banner_snooze_until',
         ];
-        _podKeys.forEach(k => localStorage.removeItem(k));
+        _podKeys.forEach(k => appStorage.removeItem(k));
+        await appStorage.flush();
         window.location.reload();
     }
 
@@ -94,6 +97,7 @@ export function setupAccountSettings(main) {
         _invalidateWebRoomSession();
         const accountNames = LOCAL_DATABASES.map(accountDbName);
         try { await solidLogout(); } catch (_) {}
+        appStorage.reset();
         if (!await resetLocalData({ accountNames })) {
             main.showToast(t('common.updateFailed'), 'error');
             return;
@@ -158,10 +162,10 @@ export function setupAccountSettings(main) {
     // R10.3.1: Read receipt toggle
     const receiptsToggle = document.getElementById('settings-receipts-toggle');
     if (receiptsToggle) {
-        receiptsToggle.checked = localStorage.getItem("proxion_receipts_enabled") !== "0";
+        receiptsToggle.checked = appStorage.getItem("proxion_receipts_enabled") !== "0";
         receiptsToggle.onchange = () => {
             const enabled = receiptsToggle.checked;
-            localStorage.setItem("proxion_receipts_enabled", enabled ? "1" : "0");
+            appStorage.setItem("proxion_receipts_enabled", enabled ? "1" : "0");
             if (main.socket?.readyState === WebSocket.OPEN)
                 main.socket.send(JSON.stringify({cmd: "set_receipts_enabled", enabled}));
             main.accountSync.pushPref("proxion_receipts_enabled");
@@ -172,10 +176,10 @@ export function setupAccountSettings(main) {
     // R10.3.2: Link preview toggle (default off)
     const previewsToggle = document.getElementById('settings-link-previews-toggle');
     if (previewsToggle) {
-        previewsToggle.checked = localStorage.getItem("proxion_link_previews_enabled") === "1";
+        previewsToggle.checked = appStorage.getItem("proxion_link_previews_enabled") === "1";
         previewsToggle.onchange = () => {
             const enabled = previewsToggle.checked;
-            localStorage.setItem("proxion_link_previews_enabled", enabled ? "1" : "0");
+            appStorage.setItem("proxion_link_previews_enabled", enabled ? "1" : "0");
             if (main.socket?.readyState === WebSocket.OPEN)
                 main.socket.send(JSON.stringify({cmd: "set_link_previews_enabled", enabled}));
             main.accountSync.pushPref("proxion_link_previews_enabled");
@@ -186,10 +190,10 @@ export function setupAccountSettings(main) {
     // R62: opt-in bookmarks + settings sync toggle (default OFF).
     const podSyncToggle = document.getElementById('settings-pod-sync-toggle');
     if (podSyncToggle) {
-        podSyncToggle.checked = localStorage.getItem("proxion_pod_sync") === "1";
+        podSyncToggle.checked = appStorage.getItem("proxion_pod_sync") === "1";
         podSyncToggle.onchange = () => {
             const on = podSyncToggle.checked;
-            localStorage.setItem("proxion_pod_sync", on ? "1" : "0");
+            appStorage.setItem("proxion_pod_sync", on ? "1" : "0");
             if (on) {
                 // Immediately reflect this device on the pod.
                 pushSettingsToPod();

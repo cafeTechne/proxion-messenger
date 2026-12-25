@@ -17,6 +17,7 @@
 import { myX25519PubB64u } from './e2e.js';
 import { announce } from './a11y.js';
 import { t } from './i18n.js';
+import { appStorage } from './sealed-local.js';
 
 // A gateway address typed in Settings, as the ws:// or wss:// URL to connect
 // to, or null when it is not one. http(s) becomes ws(s), since people paste
@@ -468,7 +469,7 @@ export function createConnection({
             state._reconnectDelay = 3000;
             state._failures = 0;
             document.querySelector(".dot").className = "dot online";
-            const _connName = localStorage.getItem("proxion_display_name");
+            const _connName = appStorage.getItem("proxion_display_name");
             document.getElementById("username").innerText = _connName || t('conn.online');
             document.getElementById("conn-banner").style.display = "none";
             if (state._reconnectTimer) { clearTimeout(state._reconnectTimer); state._reconnectTimer = null; }
@@ -486,19 +487,19 @@ export function createConnection({
             // Include x25519_pub so peers learn our E2E key when we reconnect
             // Include display_name so the gateway has it immediately (avoids a separate set_identity before auth)
             const _regPayload = {cmd: "register", did: getClientDid(), dm_commit_v: 1};
-            const _storedName = localStorage.getItem("proxion_display_name");
+            const _storedName = appStorage.getItem("proxion_display_name");
             if (_storedName) _regPayload.display_name = _storedName;
             const _e2ePub = myX25519PubB64u();
             if (_e2ePub) _regPayload.x25519_pub = _e2ePub;
             // Multi-device: if this device was linked to an account, attach the
             // delegation cert so the gateway admits it AS the account (the DID we
             // register/sign with is still this device's own clientDid).
-            const _delegCert = localStorage.getItem("proxion_delegation_cert");
+            const _delegCert = appStorage.getItem("proxion_delegation_cert");
             if (_delegCert) {
                 try { _regPayload.delegation_cert = JSON.parse(_delegCert); } catch (_) { /* corrupt — ignore */ }
             }
-            if (_e2ePub && localStorage.getItem('dmHistoryEnabled') !== 'false') { _regPayload.native_ref_v = 1; _regPayload.native_action_v = 1; }
-            if (!_regPayload.delegation_cert && _e2ePub && localStorage.getItem('dmHistoryEnabled') !== 'false') {
+            if (_e2ePub && appStorage.getItem('dmHistoryEnabled') !== 'false') { _regPayload.native_ref_v = 1; _regPayload.native_action_v = 1; }
+            if (!_regPayload.delegation_cert && _e2ePub && appStorage.getItem('dmHistoryEnabled') !== 'false') {
                 _regPayload.native_media_v = 1;
                 _regPayload.native_edit_v = 1;
                 if (typeof RTCPeerConnection === 'function') _regPayload.native_direct_v = 1;
@@ -547,8 +548,8 @@ export function createConnection({
                 state._stopped = true;
                 let _wasLinked = _why === 'device_revoked';
                 try {
-                    if (localStorage.getItem('proxion_delegation_cert')) _wasLinked = true;
-                    localStorage.removeItem('proxion_delegation_cert');
+                    if (appStorage.getItem('proxion_delegation_cert')) _wasLinked = true;
+                    appStorage.removeItem('proxion_delegation_cert');
                 } catch (_) { /* storage unavailable */ }
                 document.querySelector(".dot").className = "dot offline";
                 document.getElementById("username").innerText = t('conn.offline');

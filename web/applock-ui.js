@@ -23,6 +23,9 @@ export function createAppLockUi({
     // Seals records that are still stored plain (written before this device had
     // a lock); called with the open sealer before the stores get it.
     sealLeftovers = async () => {},
+    // Opens the sealed localStorage (sealed-local.js) with the sealer; the
+    // early gate calls only this, before any other store exists.
+    openStorage = async () => {},
     clearCaches = () => {},
     showConfirm,
     showToast,
@@ -40,6 +43,7 @@ export function createAppLockUi({
     let hiddenTimer = null;
     let hiddenAt = 0;
     let bootResolve = null;
+    let openOnly = false;
 
     const el = id => doc.getElementById(id);
 
@@ -180,8 +184,13 @@ export function createAppLockUi({
 
     async function completeUnlock() {
         const sealer = appLock.sealer();
-        try { await sealLeftovers(sealer); } catch { /* retried at the next unlock */ }
-        await setAllSealers(sealer, { required: true });
+        if (openOnly) {
+            openOnly = false;
+            await openStorage(sealer);
+        } else {
+            try { await sealLeftovers(sealer); } catch { /* retried at the next unlock */ }
+            await setAllSealers(sealer, { required: true });
+        }
         hideLockScreen();
         hideSetupScreen();
         renderSettings();
@@ -246,10 +255,14 @@ export function createAppLockUi({
         });
     }
 
-    async function requireUnlockAtBoot() {
+    // With `openOnly`, the gate stops once the lock is open and only the sealed
+    // localStorage has the sealer; a later call without it hands the sealer to
+    // every other store.
+    async function requireUnlockAtBoot({ openOnly: only = false } = {}) {
+        openOnly = !!only;
         wireLockScreen();
         wireSetupScreen();
-        await setAllSealers(null, { required: true });
+        if (!openOnly) await setAllSealers(null, { required: true });
         const st = appLock.state();
         if (st.enabled && st.unlocked) {
             await completeUnlock();

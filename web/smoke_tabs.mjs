@@ -93,7 +93,7 @@ async function openTab(ctx, url, name, { expectNotice = false } = {}) {
 
 async function befriend(alice, bob) {
   await bob.evaluate(() => document.getElementById('settings-btn')?.click());
-  const addr = await bob.waitForFunction(() => window.proxionAddress || localStorage.getItem('proxion_my_address'), { timeout: 10000 }).then(h => h.jsonValue());
+  const addr = await bob.waitForFunction(() => window.proxionAddress || (window.proxionAppStorage || localStorage).getItem('proxion_my_address'), { timeout: 10000 }).then(h => h.jsonValue());
   await bob.evaluate(() => { const m = document.getElementById('settings-modal'); if (m) m.style.display = 'none'; });
   await alice.evaluate(() => document.getElementById('add-peer-btn').click());
   await sleep(300);

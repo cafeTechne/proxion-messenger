@@ -1,4 +1,5 @@
 // Settings wiring for calls and connectivity, finished transfers and advanced options. Split out of main.js setupEventListeners.
+import { appStorage } from './sealed-local.js';
 export function setupCallSettings(main) {
     const {
         TRANSFER_RETENTION, _closeSettings, _syncDesktopDirect, attachListener, loadFileRoute,
@@ -34,7 +35,7 @@ export function setupCallSettings(main) {
         }
         setFieldError(_relayInput, '');
         try {
-            localStorage.setItem('proxion_user_relay', JSON.stringify({ url, username, password }));
+            appStorage.setItem('proxion_user_relay', JSON.stringify({ url, username, password }));
             main.voice.state._turnIceServer = null;   // re-resolve on next call
             main._applyFileRoute();
             main.showToast(t('conn.relay.saved'));
@@ -42,7 +43,7 @@ export function setupCallSettings(main) {
     });
     attachListener('#calls-relay-clear', 'click', () => {
         showConfirm(t('confirm.removeRelay.body'), () => {
-            try { localStorage.removeItem('proxion_user_relay'); } catch (_) {}
+            try { appStorage.removeItem('proxion_user_relay'); } catch (_) {}
             ['calls-relay-url', 'calls-relay-user', 'calls-relay-pass'].forEach(id => {
                 const el = document.getElementById(id); if (el) el.value = '';
             });
@@ -57,7 +58,7 @@ export function setupCallSettings(main) {
         if (photoToggle) photoToggle.checked = main._photoMetadataStripping();
     }
     attachListener('#settings-photo-metadata-toggle', 'change', (e) => {
-        try { if (e.target.checked) localStorage.removeItem('proxion_keep_photo_metadata'); else localStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
+        try { if (e.target.checked) appStorage.removeItem('proxion_keep_photo_metadata'); else appStorage.setItem('proxion_keep_photo_metadata', '1'); } catch { /* Session only. */ }
     });
     // Self-deleting transfer metadata (Settings > Calls > Forget finished transfers).
     async function _forgetFinishedTransfers(maxAgeMs) {
@@ -90,8 +91,8 @@ export function setupCallSettings(main) {
     attachListener('#calls-public-stun-toggle', 'change', (e) => savePublicStun(e.target.checked));
     attachListener('#calls-default-relay-toggle', 'change', (e) => {
         try {
-            if (e.target.checked) localStorage.setItem('proxion_default_relay', '1');
-            else localStorage.removeItem('proxion_default_relay');
+            if (e.target.checked) appStorage.setItem('proxion_default_relay', '1');
+            else appStorage.removeItem('proxion_default_relay');
         } catch (_) {}
     });
 

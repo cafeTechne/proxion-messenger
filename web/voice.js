@@ -9,6 +9,7 @@ import { senderCap, canEnableVideo } from './callquality.js';
 import { capturePreferredMedia } from './device-capture.js';
 import { classifyConnection, deriveStats } from './callstats.js';
 import { buildIceServers, currentStun, relayStunUrls, setGatewayStun, probeIceCandidates, classifyConnectivity } from './connectivity.js';
+import { appStorage } from './sealed-local.js';
 
 export const CALL_TIMEOUT_MS = 30000;
 
@@ -89,7 +90,7 @@ export function createVoice(deps) {
 
     // The user's quality preference: 'auto' | 'high' | 'standard' | 'saver'.
     function getQualityProfile() {
-        try { return localStorage.getItem('proxion_call_quality') || 'auto'; } catch { return 'auto'; }
+        try { return appStorage.getItem('proxion_call_quality') || 'auto'; } catch { return 'auto'; }
     }
     function _participantCount() {
         return Object.keys(state._channelParticipants || {}).length + 1;
@@ -157,7 +158,7 @@ export function createVoice(deps) {
 
     // Persist a new quality preference and apply it to the live call immediately.
     function setQualityProfile(name) {
-        try { localStorage.setItem('proxion_call_quality', name); } catch { /* quota */ }
+        try { appStorage.setItem('proxion_call_quality', name); } catch { /* quota */ }
         recapSenders();
     }
 

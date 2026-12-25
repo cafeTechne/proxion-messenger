@@ -269,11 +269,11 @@ try {
         accept = true; requests.handleClick({ target: card.querySelector('[data-mr-action="accept"]') });
         if (requests.has(webid) || attempts !== 2) throw Error('Request retry did not complete');
         const { createAddress } = await import('./address.js');
-        const previous = localStorage.getItem('proxion_my_address'), descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+        const previous = (window.proxionAppStorage || localStorage).getItem('proxion_my_address'), descriptor = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
         let copied = null;
         const address = createAddress({ getScope: () => scope, showToast() {}, showCopyModal: value => { copied = value; } });
         try {
-            localStorage.setItem('proxion_my_address', 'smoke-address');
+            (window.proxionAppStorage || localStorage).setItem('proxion_my_address', 'smoke-address');
             Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
             address.updateMyAddressBar('smoke-address'); await address.copyMyAddress();
             if (copied !== 'smoke-address') throw Error('Clipboard fallback did not preserve the address');
@@ -281,7 +281,7 @@ try {
             if (document.getElementById('my-address-bar').style.display !== 'none' || document.getElementById('my-address-short').textContent) throw Error('Cleared address remained visible');
         } finally {
             if (descriptor) Object.defineProperty(navigator, 'clipboard', descriptor); else delete navigator.clipboard;
-            if (previous === null) localStorage.removeItem('proxion_my_address'); else localStorage.setItem('proxion_my_address', previous);
+            if (previous === null) (window.proxionAppStorage || localStorage).removeItem('proxion_my_address'); else (window.proxionAppStorage || localStorage).setItem('proxion_my_address', previous);
             address.updateMyAddressBar(previous || '');
         }
         const { createNotifications } = await import('./notifications.js');
@@ -416,7 +416,7 @@ try {
             return document.documentElement.dir === 'ltr' && !document.querySelector('#settings-locale option[value="ru"]')
                 && document.getElementById('create-room-btn').getAttribute('aria-label') === 'Створити кімнату'
                 && tn('poll.votes', 2) === '2 голоси' && tn('poll.votes', 5) === '5 голосів'
-                && localStorage.getItem('proxion_locale') === 'uk';
+                && (window.proxionAppStorage || localStorage).getItem('proxion_locale') === 'uk';
         });
         if (!valid) throw Error('Ukrainian picker, labels, plural forms or locale persistence failed');
         await translated.reload({ waitUntil: 'load' });

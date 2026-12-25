@@ -27,6 +27,7 @@ import { isPeerPodRootAllowed } from './ssrf.js';
 import { chatRootUrl, dayFileAt } from './longchat.js';
 import { buildRoomDescriptor, withMembers } from './roomdesc.js';
 import { genRoomId } from './podtransport.js';
+import { appStorage } from './sealed-local.js';
 
 // Where browser-build users open an invite. Never the loopback gateway: the
 // person invited has no gateway. Overridable for a self-hosted copy (and smokes).
@@ -60,7 +61,7 @@ export function createCrossRooms({
     onJoinStatus = () => {},
     inviteBase = () => WEB_APP_URL,
     timeoutMs = 15000,
-    storage = globalThis.localStorage,
+    storage = appStorage,
     accessPollMs = 15000, setAccessTimer, clearAccessTimer,
     roomKeyDeps = null,   // { peerXwing, myXwingPub, openWrap } for encrypted rooms (room-e2e-keys.js)
 }) {

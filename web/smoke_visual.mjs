@@ -234,7 +234,7 @@ try {
   const bob = await openClient(browser, urlB, 'Bob');
   await bob.evaluate(() => document.getElementById('settings-btn')?.click());
   const bobAddr = await bob.waitForFunction(
-    () => window.proxionAddress || localStorage.getItem('proxion_my_address'), { timeout: 10000 }).then(h => h.jsonValue());
+    () => window.proxionAddress || (window.proxionAppStorage || localStorage).getItem('proxion_my_address'), { timeout: 10000 }).then(h => h.jsonValue());
   await bob.evaluate(() => document.getElementById('settings-save-btn').click());
   await alice.evaluate(() => document.getElementById('add-peer-btn').click());
   await shown(alice, 'add-peer-modal');

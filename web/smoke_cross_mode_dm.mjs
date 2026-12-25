@@ -506,7 +506,7 @@ try {
   if (!blockedShown && blockedGone) ok('after Alice blocks Bob, the exact confirmed DM resource is deleted unread');
   else {
     const listing = await (await aliceSession.fetch(alice.storageRoot + 'proxion/dm-inbox/', { headers: { Accept: 'text/turtle' } })).text();
-    console.error('blocked inbox diagnostics', listing, await pageA.evaluate(() => ({ device: localStorage.getItem('proxion_identity_did'), bridge: window.proxionCrossMode?.state(), blocked: document.getElementById('settings-blocked-list')?.innerText })));
+    console.error('blocked inbox diagnostics', listing, await pageA.evaluate(() => ({ device: (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'), bridge: window.proxionCrossMode?.state(), blocked: document.getElementById('settings-blocked-list')?.innerText })));
     console.error('retained envelope diagnostics', await pageA.evaluate(async () => {
       const rows = await window.proxionCrossMode.bridge.io.podReadDmDrops();
       return rows.map(({ envelope }) => ({ kind: envelope?.kind, from: envelope?.from_webid,

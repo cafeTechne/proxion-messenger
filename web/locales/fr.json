@@ -1451,5 +1451,6 @@
   "applock.setupDevice": "Utiliser plutôt le déverrouillage de l'appareil",
   "applock.deviceSetupUnsupported": "Le déverrouillage de l'appareil n'est pas disponible ici. Définissez plutôt une phrase secrète.",
   "applock.passphraseRule": "Utilisez au moins {min} caractères.",
-  "applock.passphraseTooShort": "Cette phrase secrète est trop courte. Utilisez au moins {min} caractères."
+  "applock.passphraseTooShort": "Cette phrase secrète est trop courte. Utilisez au moins {min} caractères.",
+  "applock.keysRenewed": "Vos clés de chiffrement ont été renouvelées pour que le verrouillage de l'app les protège. Vos contacts verront un changement de clé et pourront vous vérifier à nouveau."
 }

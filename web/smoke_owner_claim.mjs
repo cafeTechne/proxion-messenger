@@ -116,7 +116,7 @@ try {
     () => document.getElementById('settings-owner-devices')?.hidden === false,
     { timeout: 15000 }).catch(() => fail('claim did not make this browser the owner'));
   if (await bannerShown(owner.page)) fail('owner still sees the claim banner');
-  if (!await owner.page.evaluate(() => !!localStorage.getItem('proxion_gateway_delegation_cert'))) {
+  if (!await owner.page.evaluate(() => !!(window.proxionAppStorage || localStorage).getItem('proxion_gateway_delegation_cert'))) {
     fail('owner got no gateway delegation cert');
   }
   const history = await owner.page.evaluate(() => location.href);

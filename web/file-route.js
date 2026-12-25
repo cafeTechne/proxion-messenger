@@ -6,14 +6,15 @@
 //   relay   : only the user's own relay, so the other device never learns this
 //             device's IP address. No STUN server is contacted either.
 import { buildIceServers } from './connectivity.js';
+import { appStorage } from './sealed-local.js';
 
 export const FILE_ROUTES = Object.freeze(['direct', 'fallback', 'relay']);
 const KEY = 'proxion_file_route';
 
-export function loadFileRoute(storage = globalThis.localStorage) {
+export function loadFileRoute(storage = appStorage) {
     try { const value = storage?.getItem(KEY); return FILE_ROUTES.includes(value) ? value : 'direct'; } catch { return 'direct'; }
 }
-export function saveFileRoute(route, storage = globalThis.localStorage) {
+export function saveFileRoute(route, storage = appStorage) {
     if (!FILE_ROUTES.includes(route)) throw Error('Invalid file route');
     try { if (route === 'direct') storage?.removeItem(KEY); else storage?.setItem(KEY, route); } catch { /* In-memory only. */ }
 }
@@ -22,10 +23,10 @@ export function saveFileRoute(route, storage = globalThis.localStorage) {
 // name, size and records stay on this device.
 export const TRANSFER_RETENTION = Object.freeze({ hour: 3600000, day: 86400000, week: 604800000 });
 const RETENTION_KEY = 'proxion_transfer_retention';
-export function loadTransferRetention(storage = globalThis.localStorage) {
+export function loadTransferRetention(storage = appStorage) {
     try { const value = storage?.getItem(RETENTION_KEY); return Object.hasOwn(TRANSFER_RETENTION, value) ? value : 'day'; } catch { return 'day'; }
 }
-export function saveTransferRetention(value, storage = globalThis.localStorage) {
+export function saveTransferRetention(value, storage = appStorage) {
     if (!Object.hasOwn(TRANSFER_RETENTION, value)) throw Error('Invalid transfer retention');
     try { if (value === 'day') storage?.removeItem(RETENTION_KEY); else storage?.setItem(RETENTION_KEY, value); } catch { /* In-memory only. */ }
 }

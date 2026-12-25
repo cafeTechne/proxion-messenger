@@ -1451,5 +1451,6 @@
   "applock.setupDevice": "Usar el desbloqueo del dispositivo",
   "applock.deviceSetupUnsupported": "El desbloqueo del dispositivo no está disponible aquí. Configura una frase de acceso.",
   "applock.passphraseRule": "Usa al menos {min} caracteres.",
-  "applock.passphraseTooShort": "Esta frase de acceso es demasiado corta. Usa al menos {min} caracteres."
+  "applock.passphraseTooShort": "Esta frase de acceso es demasiado corta. Usa al menos {min} caracteres.",
+  "applock.keysRenewed": "Tus claves de cifrado se renovaron para que el bloqueo de la app las proteja. Tus contactos verán un cambio de clave y pueden volver a verificarte."
 }

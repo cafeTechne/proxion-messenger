@@ -170,7 +170,7 @@ try {
   step = 'befriend';
   await bob.evaluate(() => document.getElementById('settings-btn')?.click());
   const bobAddr = await bob.waitForFunction(
-    () => window.proxionAddress || localStorage.getItem('proxion_my_address'),
+    () => window.proxionAddress || (window.proxionAppStorage || localStorage).getItem('proxion_my_address'),
     { timeout: 10000, polling: 200 }).then(h => h.jsonValue()).catch(() => null);
   await bob.evaluate(() => { const m = document.getElementById('settings-modal'); if (m) m.style.display = 'none'; });
   if (!bobAddr || !bobAddr.includes('@')) { fail(`could not read Bob's address (${bobAddr})`); throw new Error('stop'); }
@@ -197,11 +197,11 @@ try {
 
   step = 'audio-call-missing-saved-microphone'; await alice.bringToFront();
   await alice.evaluate(() => {
-    localStorage.setItem('proxion_mic_id', 'unplugged-audio-microphone');
+    (window.proxionAppStorage || localStorage).setItem('proxion_mic_id', 'unplugged-audio-microphone');
     document.getElementById('start-call-btn').click();
   });
   await bob.waitForFunction(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none', { timeout: 20000, polling: 200 });
-  if (!await alice.evaluate(() => localStorage.getItem('proxion_mic_id') !== 'unplugged-audio-microphone')) throw Error('Audio-only capture did not repair its saved microphone');
+  if (!await alice.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_mic_id') !== 'unplugged-audio-microphone')) throw Error('Audio-only capture did not repair its saved microphone');
   await alice.click('#end-call');
   await bob.waitForFunction(() => getComputedStyle(document.getElementById('voice-banner')).display === 'none', { timeout: 5000, polling: 200 });
   await alice.waitForFunction(() => window.__callTracks.every(track => track.readyState === 'ended'), { timeout: 5000 });
@@ -278,15 +278,15 @@ try {
 
   step = 'preview-missing-saved-devices';
   await alice.evaluate(() => {
-    localStorage.setItem('proxion_cam_id', 'unplugged-fixture-camera');
-    localStorage.setItem('proxion_mic_id', 'unplugged-fixture-microphone');
+    (window.proxionAppStorage || localStorage).setItem('proxion_cam_id', 'unplugged-fixture-camera');
+    (window.proxionAppStorage || localStorage).setItem('proxion_mic_id', 'unplugged-fixture-microphone');
     document.getElementById('start-video-call-btn').click();
   });
   await alice.waitForFunction(() => !document.getElementById('preview-join').disabled
-      && localStorage.getItem('proxion_cam_id') !== 'unplugged-fixture-camera'
-      && localStorage.getItem('proxion_mic_id') !== 'unplugged-fixture-microphone', { timeout: 10000 });
-  if (!await alice.evaluate(() => document.getElementById('preview-camera').value === localStorage.getItem('proxion_cam_id')
-      && document.getElementById('preview-mic').value === localStorage.getItem('proxion_mic_id'))) throw Error('Recovered capture and device selectors disagree');
+      && (window.proxionAppStorage || localStorage).getItem('proxion_cam_id') !== 'unplugged-fixture-camera'
+      && (window.proxionAppStorage || localStorage).getItem('proxion_mic_id') !== 'unplugged-fixture-microphone', { timeout: 10000 });
+  if (!await alice.evaluate(() => document.getElementById('preview-camera').value === (window.proxionAppStorage || localStorage).getItem('proxion_cam_id')
+      && document.getElementById('preview-mic').value === (window.proxionAppStorage || localStorage).getItem('proxion_mic_id'))) throw Error('Recovered capture and device selectors disagree');
   await alice.click('#preview-cancel');
   console.log('  ✓ missing saved camera/microphone IDs recover to available devices and leave the next call usable');
 
@@ -336,10 +336,10 @@ try {
   await bob.evaluate(() => document.getElementById('voice-answer').click());
   await sleep(800);
   await bob.evaluate(() => {
-    localStorage.setItem('proxion_cam_id', 'unplugged-in-call-camera');
+    (window.proxionAppStorage || localStorage).setItem('proxion_cam_id', 'unplugged-in-call-camera');
     document.getElementById('camera-btn')?.click();
   });   // Bob adds video after his saved camera has disappeared.
-  await bob.waitForFunction(() => localStorage.getItem('proxion_cam_id') !== 'unplugged-in-call-camera', { timeout: 10000, polling: 200 });
+  await bob.waitForFunction(() => (window.proxionAppStorage || localStorage).getItem('proxion_cam_id') !== 'unplugged-in-call-camera', { timeout: 10000, polling: 200 });
 
   step = 'assert-media';
   // Both sides must receive a live remote VIDEO track within the ICE/negotiation window.
@@ -390,7 +390,7 @@ try {
     if (!s) return null;
     s.value = 'saver';
     s.dispatchEvent(new Event('change'));
-    try { return localStorage.getItem('proxion_call_quality'); } catch { return null; }
+    try { return (window.proxionAppStorage || localStorage).getItem('proxion_call_quality'); } catch { return null; }
   });
   if (q !== 'saver') fail(`quality selector did not persist (got ${q})`);
 

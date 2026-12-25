@@ -76,7 +76,7 @@ describe('actual private destination send adapter', () => {
             identity: { devicesForPeer: () => [] }, isE2EEnabled: () => true, _ownDevicesForSend: async () => [],
             cachedPeerPub: () => 'C'.repeat(43), myX25519PubB64u: () => 'A'.repeat(43), _bridgeActorForSend: () => null,
             _dmOutbox: { queue: vi.fn(async () => {}), send: vi.fn(async () => false) },
-            localStorage: { getItem: () => 'Alice' }, sendStatus: { track: vi.fn() }, renderMessage: vi.fn(),
+            appStorage: { getItem: () => 'Alice' }, sendStatus: { track: vi.fn() }, renderMessage: vi.fn(),
             _nativeEditContext: () => ({ peerWebId: 'did:key:carol' }), dmHistoryEnabled: () => true,
             _nativeDirectTarget: () => true,
             _sendNativeDirectAttachment: vi.fn(async () => ({ ok: true })),

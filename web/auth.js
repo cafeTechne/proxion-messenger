@@ -3,9 +3,24 @@ import { createAuthContextTracker } from './auth-context.js';
 import { detectMode } from './transport.js';
 import { isPrivatePodHost } from './ssrf.js';
 import { podQueueClear } from './podqueue.js';
+import { appStorage } from './sealed-local.js';
 const { Session } = solidAuthn;
 
-export const solidSession = new Session({ restorePreviousSession: true });
+// The sign-in library's session records (WebID, issuer, client registration)
+// go through the sealed store; a write is stored before the library redirects.
+const _sealedSessionStorage = {
+    async get(key) { return appStorage.getItem(key) || undefined; },
+    async set(key, value) { appStorage.setItem(key, value); await appStorage.flush(); },
+    async delete(key) { appStorage.removeItem(key); await appStorage.flush(); },
+};
+// Tokens stay in memory only, as the library does by default.
+const _memory = new Map();
+const _memoryStorage = {
+    async get(key) { return _memory.get(key); },
+    async set(key, value) { _memory.set(key, value); },
+    async delete(key) { _memory.delete(key); },
+};
+export const solidSession = new Session({ restorePreviousSession: true, secureStorage: _memoryStorage, insecureStorage: _sealedSessionStorage });
 let _cachedStorageRoot = null;
 
 const _ROOT_KEY = 'proxion_storage_root_v2';
@@ -31,7 +46,7 @@ export function takeAuthError() {
 // (where CSS, NSS and JSS serve their identity provider).
 export function reauthIssuer(webId) {
     try {
-        const stored = localStorage.getItem(_ISSUER_KEY);
+        const stored = appStorage.getItem(_ISSUER_KEY);
         if (stored) return stored;
     } catch { /* private mode */ }
     try { return webId ? new URL(webId).origin : null; } catch { return null; }
@@ -125,7 +140,9 @@ export async function initSolidAuth() {
 }
 
 export async function solidLogin(issuer) {
-    try { localStorage.setItem(_ISSUER_KEY, issuer); } catch { /* private mode */ }
+    try { appStorage.setItem(_ISSUER_KEY, issuer); } catch { /* private mode */ }
+    // The page navigates away next: store what is waiting to be sealed first.
+    await appStorage.flush();
     const opts = {
         oidcIssuer: issuer,
         redirectUrl: window.location.origin + window.location.pathname,
@@ -161,7 +178,7 @@ export async function solidLogout() {
     _cachedStorageRoot = null;
     // Clear the persisted root too, so the next account signed in on this browser
     // does not inherit the previous account's pod root.
-    try { localStorage.removeItem(_ROOT_KEY); } catch { /* ignore */ }
+    try { appStorage.removeItem(_ROOT_KEY); } catch { /* ignore */ }
     // Purge the SW cache and the offline send queue so an account switch on a
     // shared device leaks no pod-derived responses or queued message content.
     // Best-effort: never let a failure here block the logout.
@@ -190,10 +207,10 @@ export async function solidLogout() {
     // WITHOUT a logout is a separate change that needs a live multi-account test.)
     try {
         const _e2ePrefixes = ['proxion_e2e_send_job_', 'proxion_e2e_state_', 'proxion_e2e_peer_pub_', 'proxion_e2e_verified_', 'proxion_verified_',
-            'proxion_e2e_react_tokens'];
-        for (let i = localStorage.length - 1; i >= 0; i--) {
-            const k = localStorage.key(i);
-            if (k && _e2ePrefixes.some((p) => k.startsWith(p))) localStorage.removeItem(k);
+            'proxion_e2e_react_tokens', 'solidClientAuthenticationUser:'];
+        for (let i = appStorage.length - 1; i >= 0; i--) {
+            const k = appStorage.key(i);
+            if (k && _e2ePrefixes.some((p) => k.startsWith(p))) appStorage.removeItem(k);
         }
     } catch { /* ignore */ }
 }
@@ -214,20 +231,20 @@ function _rootTrustedFor(root, webId) {
 // a legacy bare-string value (no bound WebID) is treated as untrusted and dropped.
 function _readPersistedRoot(webId) {
     let raw;
-    try { raw = localStorage.getItem(_ROOT_KEY); } catch { return null; }
+    try { raw = appStorage.getItem(_ROOT_KEY); } catch { return null; }
     if (!raw) return null;
     let entry = null;
     try { entry = JSON.parse(raw); } catch { /* legacy bare string */ }
     const root = (entry && typeof entry === 'object') ? entry.root : null;
     if (root && entry.webId === webId && _rootTrustedFor(root, webId)) return root;
-    try { localStorage.removeItem(_ROOT_KEY); } catch { /* ignore */ }
+    try { appStorage.removeItem(_ROOT_KEY); } catch { /* ignore */ }
     return null;
 }
 
 // Persist a same-origin root bound to its WebID (see _readPersistedRoot).
 function _persistRoot(root, webId) {
     if (!_rootTrustedFor(root, webId)) return;
-    try { localStorage.setItem(_ROOT_KEY, JSON.stringify({ webId, root })); } catch { /* ignore */ }
+    try { appStorage.setItem(_ROOT_KEY, JSON.stringify({ webId, root })); } catch { /* ignore */ }
 }
 
 // Derive a pod's storage root from its WebID by stripping the profile document

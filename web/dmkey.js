@@ -8,6 +8,7 @@
 // is stored per peer and is only consulted while no key is known: once a key
 // arrives, messages are encrypted again.
 import { e2eScopedKey } from './e2e.js';
+import { appStorage } from './sealed-local.js';
 
 export const PEER_KEY_WAIT_MS = 4000;
 
@@ -15,14 +16,14 @@ const _optInKey = (peerId) => e2eScopedKey('proxion_dm_plaintext_ok_' + peerId);
 
 export function isPlaintextOptedIn(peerId) {
     if (!peerId) return false;
-    try { return localStorage.getItem(_optInKey(peerId)) === '1'; } catch { return false; }
+    try { return appStorage.getItem(_optInKey(peerId)) === '1'; } catch { return false; }
 }
 
 export function setPlaintextOptIn(peerId, on) {
     if (!peerId) return;
     try {
-        if (on) localStorage.setItem(_optInKey(peerId), '1');
-        else localStorage.removeItem(_optInKey(peerId));
+        if (on) appStorage.setItem(_optInKey(peerId), '1');
+        else appStorage.removeItem(_optInKey(peerId));
     } catch { /* storage unavailable: the choice lasts for this send only */ }
 }
 

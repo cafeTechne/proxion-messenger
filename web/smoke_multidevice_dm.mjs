@@ -163,7 +163,7 @@ try {
   const ctxB = await browser.createBrowserContext();
   const ap = await openClient(ctxAP, A.url, 'A-primary');
   const b = await openClient(ctxB, B.url, 'B');
-  const apDid = await ap.evaluate(() => localStorage.getItem('proxion_identity_did'));
+  const apDid = await ap.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
 
   // ── Pair a second device to account A ──
   step = 'pair-start';
@@ -175,7 +175,7 @@ try {
 
   step = 'pair-submit';
   const ad = await openClient(ctxAD, A.url, 'A-device');
-  const adDid = await ad.evaluate(() => localStorage.getItem('proxion_identity_did'));
+  const adDid = await ad.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_identity_did'));
   if (adDid === apDid) fail('A contexts not isolated (same clientDid)');
   await ad.evaluate(() => document.getElementById('ob-link-device').click());
   await ad.evaluate((c) => {
@@ -194,10 +194,10 @@ try {
   await ap.evaluate(() => document.getElementById('device-link-approve').click());
 
   step = 'pair-relink';
-  await ad.waitForFunction(() => !!localStorage.getItem('proxion_delegation_cert'), { timeout: 10000 })
+  await ad.waitForFunction(() => !!(window.proxionAppStorage || localStorage).getItem('proxion_delegation_cert'), { timeout: 10000 })
     .catch(() => fail('A-device never stored the delegation cert'));
   if (process.exitCode) throw new Error('stop');
-  const certAcct = await ad.evaluate(() => { try { return JSON.parse(localStorage.getItem('proxion_delegation_cert')).account_did; } catch { return null; } });
+  const certAcct = await ad.evaluate(() => { try { return JSON.parse((window.proxionAppStorage || localStorage).getItem('proxion_delegation_cert')).account_did; } catch { return null; } });
   if (certAcct !== apDid) fail(`A-device cert account ${certAcct} != A-primary ${apDid}`);
   await sleep(2200);           // A-device reloads ~1.2s post-approval
   await online(ad).catch(() => fail('A-device did not reconnect as the account'));
@@ -207,7 +207,7 @@ try {
   step = 'read-b-address';
   await b.evaluate(() => document.getElementById('settings-btn')?.click());
   const bAddr = await b.waitForFunction(
-    () => window.proxionAddress || localStorage.getItem('proxion_my_address'), { timeout: 10000 })
+    () => window.proxionAddress || (window.proxionAppStorage || localStorage).getItem('proxion_my_address'), { timeout: 10000 })
     .then(h => h.jsonValue()).catch(() => null);
   await b.evaluate(() => { const m = document.getElementById('settings-modal'); if (m) m.style.display = 'none'; });
   if (!bAddr || !bAddr.includes('@')) { fail(`could not read B's address (${bAddr})`); throw new Error('stop'); }

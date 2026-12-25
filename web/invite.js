@@ -11,6 +11,7 @@
 //
 // createInvite({ getSocket, onPendingInvite })
 import { isDmPeerWebId } from './webdm.js';
+import { appStorage } from './sealed-local.js';
 
 const KEY = 'proxion_pending_invite';
 
@@ -33,7 +34,7 @@ export function createInvite({ getSocket, onPendingInvite }) {
         const from = _readUrlInvite();
         if (!from) return null;
         pending = from; consumed = null;
-        try { localStorage.setItem(KEY, from); } catch { /* private mode */ }
+        try { appStorage.setItem(KEY, from); } catch { /* private mode */ }
         try {
             const params = new URLSearchParams(window.location.search);
             params.delete('from');
@@ -51,7 +52,7 @@ export function createInvite({ getSocket, onPendingInvite }) {
     function consumePendingInvite() {
         if (consuming) return null;
         let addr = pending;
-        if (!addr) try { addr = localStorage.getItem(KEY); } catch { /* memory fallback */ }
+        if (!addr) try { addr = appStorage.getItem(KEY); } catch { /* memory fallback */ }
         if (!addr || addr === consumed) return null;
         const socket = getSocket();
         if (!socket || socket.readyState !== WebSocket.OPEN) return null;
@@ -61,7 +62,7 @@ export function createInvite({ getSocket, onPendingInvite }) {
             // Only an accepted handoff clears the carry-through state.
             if (onPendingInvite(addr) === false) return null;
             consumed = addr; pending = null;
-            try { localStorage.removeItem(KEY); } catch { /* consumed in memory */ }
+            try { appStorage.removeItem(KEY); } catch { /* consumed in memory */ }
             return addr;
         } catch { return null; }
         finally { consuming = false; }

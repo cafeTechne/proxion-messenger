@@ -10,6 +10,7 @@
 
 import { gatewayUrl } from './util.js';
 import { isPrivatePodHost } from './ssrf.js';
+import { appStorage } from './sealed-local.js';
 
 // A host that a remote pod's CSS could never POST (loopback / private / mDNS). If the
 // app is served from such an origin, the gateway is not publicly reachable, so
@@ -162,7 +163,7 @@ export function createPush({ getSocket }) {
     function rememberSubscription(id, proof) {
         if (id && lastRegistration && proof?.endpoint === lastRegistration.endpoint
             && proof.p256dh_b64 === lastRegistration.p256dh_b64 && proof.auth_b64 === lastRegistration.auth_b64) acknowledged = lastRegistration;
-        try { if (id) localStorage.setItem(SUB_ID_KEY, id); } catch { /* storage blocked */ }
+        try { if (id) appStorage.setItem(SUB_ID_KEY, id); } catch { /* storage blocked */ }
     }
 
     // Stop closed-app pushes: drop the gateway's copy and the browser's own
@@ -177,7 +178,7 @@ export function createPush({ getSocket }) {
 
     async function unregisterPush() {
         let id = null;
-        try { id = localStorage.getItem(SUB_ID_KEY); localStorage.removeItem(SUB_ID_KEY); } catch { /* ignore */ }
+        try { id = appStorage.getItem(SUB_ID_KEY); appStorage.removeItem(SUB_ID_KEY); } catch { /* ignore */ }
         const socket = getSocket();
         if (id && socket && socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify({ cmd: "unsubscribe_push", subscription_id: id }));

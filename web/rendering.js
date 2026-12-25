@@ -32,6 +32,7 @@ import { icon } from './icons.js';
 import { normalizeMediaDims } from './media-resize.js';
 import { isUndecryptable } from './e2e-secondary.js';
 import { isAnimatedImage, initialGifState, gifToggleHtml } from './gifmotion.js';
+import { appStorage } from './sealed-local.js';
 
 // R59A: attachment kind by mime — pure, exported for tests. Video/audio get
 // inline players (CSP already allows media-src data:), everything else falls
@@ -656,8 +657,8 @@ export function createRendering({
         // Track last-seen timestamp for the active thread (used for history catch-up)
         if (msg.local && msg.timestamp && activeView && activeView.id === msg.thread_id) {
             try {
-                const prev = localStorage.getItem("proxion_seen_" + msg.thread_id);
-                if (!prev || msg.timestamp > prev) localStorage.setItem("proxion_seen_" + msg.thread_id, msg.timestamp);
+                const prev = appStorage.getItem("proxion_seen_" + msg.thread_id);
+                if (!prev || msg.timestamp > prev) appStorage.setItem("proxion_seen_" + msg.thread_id, msg.timestamp);
             } catch { /* Optional catch-up hint; the message is already visible. */ }
         }
     }
@@ -764,7 +765,7 @@ export function createRendering({
         const undecryptable = !!msg.e2e || isUndecryptable(rawText);
         if (undecryptable) rawText = "";
         let selfDisplayName = '';
-        try { selfDisplayName = localStorage.getItem("proxion_display_name") || ''; } catch { /* Mention highlighting is optional. */ }
+        try { selfDisplayName = appStorage.getItem("proxion_display_name") || ''; } catch { /* Mention highlighting is optional. */ }
         const mentionsMe = (msg.mentions && selfWebId && msg.mentions.includes(selfWebId)) ||
             (selfDisplayName && rawText.toLowerCase().includes("@" + selfDisplayName.toLowerCase()));
         if (mentionsMe) div.classList.add("mention-highlight");

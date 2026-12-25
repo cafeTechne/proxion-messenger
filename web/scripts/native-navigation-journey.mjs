@@ -58,7 +58,7 @@ export async function nativeNavigationJourney({ sender, receiver, sourceGateway,
     console.log('  · Saved opens the original DM/room and focuses its actual ordinary message');
     await openSender();
     await sender.evaluate(async ({ file, run }) => {
-        const history = await import('./dmhistory.js'), self = localStorage.getItem('proxion_identity_did');
+        const history = await import('./dmhistory.js'), self = (window.proxionAppStorage || localStorage).getItem('proxion_identity_did');
         for (let n = 0; n < 550; n++) {
             if (await history.dmHistorySave({ message_id: `nav-filler-${run}-${n}`, thread_id: file.thread_id, from_webid: self, content: `navigation filler ${n}`,
                 timestamp: new Date(Date.now() + 60000 + n).toISOString() }) !== true) throw Error('fixture cache write failed');

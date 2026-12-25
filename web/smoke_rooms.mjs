@@ -166,7 +166,7 @@ try {
   await click(bob, '#room-options-btn');
   await sleep(150);
   await click(bob, '#room-opt-mute');
-  check(await bob.evaluate(() => JSON.parse(localStorage.getItem('proxion_muted_threads') || '[]').length === 1),
+  check(await bob.evaluate(() => JSON.parse((window.proxionAppStorage || localStorage).getItem('proxion_muted_threads') || '[]').length === 1),
     'Mute in the options menu did not mute the room');
   await click(bob, '#room-options-btn');
   await sleep(150);

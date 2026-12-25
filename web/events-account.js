@@ -1,4 +1,5 @@
 // Account events from the gateway: sign-in, devices and sessions, pod connection, push, webhooks and scheduled messages. Split out of main.js handleEvent.
+import { appStorage } from './sealed-local.js';
 export function createAccountEvents(main) {
     return function handle(event) {
         const {
@@ -48,8 +49,8 @@ export function createAccountEvents(main) {
                 // only the gateway owner's account gets one, so a did:key register
                 // without one drops a stale copy (a pod WebID register never carries it).
                 try {
-                    if (event.gateway_delegation_cert) localStorage.setItem("proxion_gateway_delegation_cert", JSON.stringify(event.gateway_delegation_cert));
-                    else if (String(event.webid || '').startsWith('did:key:')) localStorage.removeItem("proxion_gateway_delegation_cert");
+                    if (event.gateway_delegation_cert) appStorage.setItem("proxion_gateway_delegation_cert", JSON.stringify(event.gateway_delegation_cert));
+                    else if (String(event.webid || '').startsWith('did:key:')) appStorage.removeItem("proxion_gateway_delegation_cert");
                 } catch (_) {}
                 ownerClaim.onRegistered(event);
                 // Auth is complete — now safe to send all init commands that
@@ -69,13 +70,13 @@ export function createAccountEvents(main) {
                     if (main.activeView?.type === "dm" && document.getElementById("feed-notice")) {
                         main.socket.send(JSON.stringify({cmd: "read_dm", cert_id: main.activeView.id}));
                     }
-                    const _podWid = localStorage.getItem("proxion_pod_webid");
+                    const _podWid = appStorage.getItem("proxion_pod_webid");
                     if (_podWid) main.socket.send(JSON.stringify({cmd: "link_pod", webid: _podWid}));
-                    const _statusMsg = localStorage.getItem("proxion_status_message");
+                    const _statusMsg = appStorage.getItem("proxion_status_message");
                     if (_statusMsg) main.socket.send(JSON.stringify({cmd: "set_presence", status: "online", status_message: _statusMsg}));
-                    const _rcpts = localStorage.getItem("proxion_receipts_enabled") !== "0";
+                    const _rcpts = appStorage.getItem("proxion_receipts_enabled") !== "0";
                     main.socket.send(JSON.stringify({cmd: "set_receipts_enabled", enabled: _rcpts}));
-                    const _prvw = localStorage.getItem("proxion_link_previews_enabled") === "1";
+                    const _prvw = appStorage.getItem("proxion_link_previews_enabled") === "1";
                     main.socket.send(JSON.stringify({cmd: "set_link_previews_enabled", enabled: _prvw}));
                     main.socket.send(JSON.stringify({cmd: "pod_status"}));
                     if (main.crossMode) main.crossMode.onReconnect();   // pod bridge for WebID contacts
@@ -111,9 +112,9 @@ export function createAccountEvents(main) {
             case "config":
                 // Sync pod state from authoritative gateway truth first
                 if (event.pod_connected) {
-                    localStorage.setItem("proxion_pod_connected", "1");
-                    if (event.pod_webid) localStorage.setItem("proxion_pod_webid", event.pod_webid);
-                    if (event.pod_url)   localStorage.setItem("proxion_css_url", event.pod_url);
+                    appStorage.setItem("proxion_pod_connected", "1");
+                    if (event.pod_webid) appStorage.setItem("proxion_pod_webid", event.pod_webid);
+                    if (event.pod_url)   appStorage.setItem("proxion_css_url", event.pod_url);
                     setPodBanner(false);
                     // Show the sign-out button in settings (same as pod_status does)
                     {
@@ -129,12 +130,12 @@ export function createAccountEvents(main) {
                     // Gateway has no CSS credentials — that's fine if the browser has
                     // a live Solid session (pod ops run via solidSession.fetch directly).
                     if (solidSession.info.isLoggedIn) break;
-                    localStorage.removeItem("proxion_pod_connected");
-                    const bannerDismissed = localStorage.getItem("proxion_pod_banner_dismissed");
+                    appStorage.removeItem("proxion_pod_connected");
+                    const bannerDismissed = appStorage.getItem("proxion_pod_banner_dismissed");
                     // Reopen an unfinished wizard where it was left: no name
                     // (step 1), pod not chosen (4), or pod skipped but not
                     // finished (5 or 6). Finished or linked devices skip it.
-                    const _reopen = obReopenStep(localStorage);
+                    const _reopen = obReopenStep(appStorage);
                     if (_reopen === 1) {
                         showOnboarding();
                     } else if (_reopen) {
@@ -156,9 +157,9 @@ export function createAccountEvents(main) {
                 break;
             case "css_connected":
                 if (main.crossMode) main.crossMode.requestInfo();
-                localStorage.setItem("proxion_my_address", event.proxion_address || "");
-                localStorage.setItem("proxion_pod_connected", "1");
-                localStorage.removeItem("proxion_pod_setup_skipped");
+                appStorage.setItem("proxion_my_address", event.proxion_address || "");
+                appStorage.setItem("proxion_pod_connected", "1");
+                appStorage.removeItem("proxion_pod_setup_skipped");
                 if (event.webid) {
                     main.socket.send(JSON.stringify({cmd: "link_pod", webid: event.webid}));
                     onPodLoggedIn(event.webid);
@@ -171,7 +172,7 @@ export function createAccountEvents(main) {
                 break;
             case "css_error":
                 {
-                    localStorage.removeItem("proxion_pod_connected");
+                    appStorage.removeItem("proxion_pod_connected");
                     setPodBanner(true);
                     const connDiv = document.getElementById("settings-pod-connected");
                     const discDiv = document.getElementById("settings-pod-disconnected");
@@ -219,13 +220,13 @@ export function createAccountEvents(main) {
                 if (main.crossMode && typeof isAvailable === 'boolean') main.crossMode.onReconnect();
 
                 if (isConnected === true) {
-                    localStorage.setItem("proxion_pod_connected", "1");
-                    if (event.webid)   localStorage.setItem("proxion_pod_webid", event.webid);
-                    if (event.pod_url) localStorage.setItem("proxion_css_url", event.pod_url);
+                    appStorage.setItem("proxion_pod_connected", "1");
+                    if (event.webid)   appStorage.setItem("proxion_pod_webid", event.webid);
+                    if (event.pod_url) appStorage.setItem("proxion_css_url", event.pod_url);
                     setPodBanner(false);
                 } else if (isConnected === false && !solidSession.info.isLoggedIn) {
-                    localStorage.removeItem("proxion_pod_connected");
-                    if (localStorage.getItem("proxion_display_name")) setPodBanner(true);
+                    appStorage.removeItem("proxion_pod_connected");
+                    if (appStorage.getItem("proxion_display_name")) setPodBanner(true);
                 }
 
                 // Watchdog reachability events (available field, no connected field)
@@ -404,7 +405,7 @@ export function createAccountEvents(main) {
             }
             case "gateway_claimed":
                 try {
-                    if (event.gateway_delegation_cert) localStorage.setItem("proxion_gateway_delegation_cert", JSON.stringify(event.gateway_delegation_cert));
+                    if (event.gateway_delegation_cert) appStorage.setItem("proxion_gateway_delegation_cert", JSON.stringify(event.gateway_delegation_cert));
                 } catch (_) {}
                 ownerClaim.onClaimed(event);
                 break;

@@ -12,7 +12,7 @@ function fixture(){
     const deps={podSyncEnabled:()=>enabled,_referenceScope:()=>scope,
         syncSavedFromPod:vi.fn(async()=>{}),podReadMutes:()=>mutes.promise,podReadBlocks:()=>blocks.promise,podReadSettings:()=>prefs.promise,
         mutedThreads:new Set(),muteThread:vi.fn(),_sendServerMute:vi.fn(),blocks:{reconcileFromPod:vi.fn()},
-        localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
+        appStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)},
         SYNCED_PREF_KEYS:['proxion_receipts_enabled','proxion_link_previews_enabled','proxion_theme','proxion_locale'],
         getLocale:()=> 'en',setLocale:vi.fn(),applyTheme:vi.fn(),readThemePref:()=>store.get('proxion_theme')||'system',
         document:{getElementById:id=>els[id]||null}};

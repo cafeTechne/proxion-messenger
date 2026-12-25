@@ -3,10 +3,11 @@
 // device has advertised it, transfers with that device always use it and refuse
 // a channel without it, so an attacker who blocks a later signer fetch cannot
 // downgrade the connection. Keyed by WebID and device; nothing else is stored.
+import { appStorage } from './sealed-local.js';
 const KEY = 'proxion_pq_peers_v1';
 const MAX_PEERS = 2048;
 
-export function createPqPeers({ storage = globalThis.localStorage } = {}) {
+export function createPqPeers({ storage = appStorage } = {}) {
     let known = new Set();
     try {
         const saved = JSON.parse(storage?.getItem(KEY) || '[]');

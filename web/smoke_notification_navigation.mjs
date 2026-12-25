@@ -70,7 +70,7 @@ try {
         await page.click('#room-create-done-btn');
     }
     const intent = await page.evaluate(async id => ({ id: crypto.randomUUID(), thread_id: id, kind: 'message', created_at: Date.now(),
-        recipient_tag: await (await import('./notification-navigation.js')).notificationAccountTag(localStorage.getItem('proxion_identity_did')) }), rooms[0]);
+        recipient_tag: await (await import('./notification-navigation.js')).notificationAccountTag((window.proxionAppStorage || localStorage).getItem('proxion_identity_did')) }), rooms[0]);
     const worker = await (await browser.waitForTarget(target => target.type() === 'service_worker' && target.url() === appUrl + 'sw.js')).worker();
     const landing = await context.newPage(); await landing.goto(new URL('/icons/', appUrl).href);
     await landing.bringToFront(); step = 'warm-worker-click';
@@ -105,8 +105,8 @@ try {
     friend.on('pageerror', error => errors.push(error.message));
     await friend.evaluateOnNewDocument(() => { localStorage.setItem('proxion_pod_setup_skipped', '1'); localStorage.setItem('proxion_display_name', 'Notification friend'); });
     await friend.goto(friendGateway.url, { waitUntil: 'load' }); await wait(friend, () => document.querySelector('.dot')?.classList.contains('online'));
-    await friend.click('#settings-btn'); await wait(friend, () => !!localStorage.getItem('proxion_my_address'));
-    const address = await friend.evaluate(() => localStorage.getItem('proxion_my_address'));
+    await friend.click('#settings-btn'); await wait(friend, () => !!(window.proxionAppStorage || localStorage).getItem('proxion_my_address'));
+    const address = await friend.evaluate(() => (window.proxionAppStorage || localStorage).getItem('proxion_my_address'));
     await friend.click('#settings-cancel-btn'); await page.bringToFront();
     await page.click('#add-peer-btn'); await page.waitForSelector('#add-peer-input', { visible: true });
     await page.type('#add-peer-input', address); await page.click('#add-peer-submit-btn');

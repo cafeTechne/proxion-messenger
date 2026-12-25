@@ -95,7 +95,7 @@ An attacker who seizes a powered-off device or copies the browser profile direct
 can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
 
 - **App Lock is required (`web/applock.js`, `web/applock-ui.js`).** Every account
-  has an App Lock: a passphrase of at least 8 characters, a WebAuthn PRF device
+  has an App Lock: a passphrase of at least 12 characters, a WebAuthn PRF device
   unlock (passkey), or both. A new device sets it up on its first start, before
   the web client creates its identity keys. An existing profile without one is
   shown the same setup screen at its next start and cannot be used until it is
@@ -124,10 +124,51 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
   saved bookmarks (`web/saved.js`), offline send queue (`web/sendqueue.js`),
   native reactions (`web/native-reaction-store.js`), Solid and native room E2E
   keyrings (`web/room-e2e-keys.js`, `web/native-room-keys.js`), Double Ratchet
-  state, DM send jobs, and `MLKEM1024-P384`/`ML-DSA-87` seeds (`web/e2e.js`), and OPFS
+  state, DM send jobs, and `MLKEM1024-P384`/`ML-DSA-87` seeds (`web/e2e.js`), OPFS
   received stream files (`web/direct-file-stream.js`, 64 KiB AES-256-GCM chunks
-  with per-file keys sealed in the stream cursor).
-- **Limits.** Non-extractable WebCrypto `CryptoKey` objects (`x25519Priv`,
-  `stateKey`, `_identityPrivKey`) cannot be exported or wrapped by JavaScript and
-  remain in IndexedDB. An attacker with live memory access while the app is
-  unlocked can read the in-memory data key until the app locks or closes.
+  with per-file keys sealed in the stream cursor), and localStorage (below).
+- **Seed-held identity keys (`web/seed-keys.js`, `web/e2e.js`).** The X25519 DM key,
+  the AES-256 state key and the device's Ed25519 identity are stored as raw seeds
+  sealed under the data key and imported as non-extractable `CryptoKey`s after
+  unlock. A device whose keys predate this replaces its X25519 and state keys once
+  at the first unlock (sessions and post-quantum keys carry over, contacts see one
+  key change, `x25519-pub.json` is republished) and shows a one-time notice. In
+  the browser build the Ed25519 key only signs (`signer.json` names it), so it is
+  replaced the same way; where it is the account (`did:key` on a gateway) or is
+  named by a linked-device certificate it is kept.
+- **localStorage (`web/sealed-local.js`).** The app reads and writes localStorage
+  through one store. Every name outside class (a) below is kept as
+  `proxion_sl:<HMAC tag of the name>` with an AES-256-GCM sealed `[name, value]`, so
+  neither peer ids nor values are readable. Plain copies from before are sealed
+  and removed at the first unlock. While locked, the open tab keeps what it
+  already read in memory and seals new writes at the next unlock. The Solid
+  sign-in library's session records go through the same store.
+
+  | Class | Names | Why |
+  |---|---|---|
+  | (a) plain | `proxion_applock_vault` | The wrapped data key; needed to unlock, useless without a passphrase or passkey. |
+  | (a) plain | `proxion_applock_idle_ms` | Relock delay, read by the lock itself. A number. |
+  | (a) plain | `proxion_applock_swept` | HMAC tags of sealed scopes; they name nothing. |
+  | (a) plain | `proxion_theme` | Painted by `theme-boot.js` before any module, so the lock screen matches. |
+  | (a) plain | `proxion_locale` | The lock screen is shown in the user's language. |
+  | (a) plain | `proxion_i18n_push` | Translated notification strings for the service worker. No user data. |
+  | (a) plain | `proxion_mode` | Browser or gateway build; picks the boot path. |
+  | (a) sealed by owner | `proxion_sl:*`, `proxion_room_e2e_s:*`, `proxion_nroom_e2e_s:*` | Already sealed, named by HMAC tags. Legacy plain `proxion_room_e2e:*` and `proxion_nroom_e2e:*` are sealed by their stores at unlock. |
+  | (a) library | `oidc.*`, `solidClientAuthn:*` | Written by the sign-in library directly: PKCE state of a sign-in in progress (removed on return), a random session id and the app URL. |
+  | (b) identity | `proxion_identity_*`, `proxion_delegation_cert`, `proxion_gateway_delegation_cert`, `proxion_account_webid`, `proxion_pod_webid`, `proxion_e2e_legacy_claimed`, `proxion_storage_root_v2`, `proxion_oidc_issuer`, `proxion_css_url`, `proxion_css_default_url`, `proxion_e2e_x25519_*`, `solidClientAuthenticationUser:*`, `issuerConfig:*` | Sealed. |
+  | (b) contacts and trust | `proxion_e2e_peer_pub_*`, `proxion_e2e_peer_xwing_*`, `proxion_e2e_peer_pq_*`, `proxion_e2e_verified_*`, `proxion_verified_*`, `proxion_pq_peers_v1`, `proxion_pq_signers_v1`, `proxion_call_capable_peers`, `proxion_dm_plaintext_ok_*`, `proxion_web_blocks`, `proxion_storage_blocks_v1`, `proxion_solid_conversations`, `proxion_hidden_dms`, `proxion_muted_threads`, `proxion_seen_*`, `proxion_name_prompted::*`, `proxion_bridge_actor::*`, joined-room caches | Sealed. |
+  | (b) messages and sessions | `proxion_e2e_state_*`, `proxion_e2e_send_job_*`, `proxion_e2e_react_tokens`, `proxion_reauth_draft` (was sessionStorage), `proxion_pending_invite`, `proxion_pending_join`, `proxion_my_address`, `proxion_key_rotation_notice` | Sealed; ratchet state is stored before it is used. |
+  | (b) profile | `proxion_display_name`, `proxion_status`, `proxion_status_message` | Sealed. |
+  | (b) settings and device state | every other `proxion_*` name (gateway and relay addresses, relay credentials, devices, call and file settings, sync toggles, onboarding and banner flags, push subscription id) and the older `soundEnabled`, `desktopNotifEnabled`, `dmHistoryEnabled`, `notifAskedInContext`, `theme` | Sealed. |
+
+  sessionStorage holds per-tab flags only (`proxion_nat_warned`,
+  `proxion_nat_dismissed`, `proxion_open_cert_after_load`).
+- **Limits.** An Ed25519 key that is the account (`did:key` on a gateway) or a
+  linked device's certified key, made before seed-held keys, stays a
+  non-extractable `CryptoKey` in IndexedDB outside App Lock; replacing it would
+  replace the account. Not yet sealed in IndexedDB: the pod write queue
+  (`proxion-pod-queue`, pending room messages), DM receipts, the GIF tray, direct
+  file records and media caches, and account database names end in the WebID.
+  Code running in the page (XSS) while unlocked can read the seeds, as it already
+  could the post-quantum seeds. An attacker with live memory access while the app
+  is unlocked can read the in-memory data key until the app locks or closes.

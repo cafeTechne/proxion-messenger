@@ -22,6 +22,7 @@ import {
 import { chatRootUrl, dayFileAt } from './longchat.js';
 import { watchResource } from './notify.js';
 import { t } from './i18n.js';
+import { appStorage } from './sealed-local.js';
 
 const STORE_KEY = 'proxion_solid_conversations';
 
@@ -50,13 +51,13 @@ export function createSolidChat({ showToast = () => {}, onChange = () => {} } = 
 
     function _load() {
         try {
-            const raw = localStorage.getItem(STORE_KEY);
+            const raw = appStorage.getItem(STORE_KEY);
             const arr = raw ? JSON.parse(raw) : [];
             return Array.isArray(arr) ? arr.filter(c => c && isValidChatContainer(c.id)) : [];
         } catch { return []; }
     }
     function _save(list) {
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch { /* quota */ }
+        try { appStorage.setItem(STORE_KEY, JSON.stringify(list)); } catch { /* quota */ }
         onChange(list);
     }
     function _upsert(conv) {

@@ -12,6 +12,7 @@ import { t } from './i18n.js';
 import { icon } from './icons.js';
 import { escHtml } from './util.js';
 import { isPlaintextOptedIn } from './dmkey.js';
+import { appStorage } from './sealed-local.js';
 
 export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-context') } = {}) {
     let revision = 0, pqRevision = 0;
@@ -77,7 +78,7 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
         bar.style.display = 'none';
         const myPub = myX25519PubB64u();
         let theirPub;
-        try { theirPub = peerId ? localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)) : null; }
+        try { theirPub = peerId ? appStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)) : null; }
         catch { state._fingerprintBarDid = null; return; }
         state._fingerprintBarDid = peerId || null;
         if (!peerId || !myPub || !theirPub) {
@@ -104,7 +105,7 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
         const stamp = ++revision, scope = getScope();
         const myPub = myX25519PubB64u();
         let theirPub;
-        try { theirPub = localStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)); } catch { return; }
+        try { theirPub = appStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)); } catch { return; }
         if (!myPub || !theirPub) return;
 
         let sn;

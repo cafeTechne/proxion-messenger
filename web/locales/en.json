@@ -1450,5 +1450,6 @@
   "applock.setupDevice": "Use device unlock instead",
   "applock.deviceSetupUnsupported": "Device unlock is not available here. Set a passphrase instead.",
   "applock.passphraseRule": "Use at least {min} characters.",
-  "applock.passphraseTooShort": "This passphrase is too short. Use at least {min} characters."
+  "applock.passphraseTooShort": "This passphrase is too short. Use at least {min} characters.",
+  "applock.keysRenewed": "Your encryption keys were renewed so App Lock now protects them. Your contacts see one key change and may verify you again."
 }

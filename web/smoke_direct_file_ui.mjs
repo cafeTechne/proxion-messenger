@@ -216,7 +216,7 @@ try {
     step = 'sign-in and published capabilities';
     for (let i = 0; i < pages.length; i++) {
         await signIn(pages[i], { appOrigin: served.origin, cssUrl: css.url, cookies: accounts[i].cookies, name: `File UI ${i}` }); await ready(pages[i]);
-        await pages[i].evaluate(() => localStorage.setItem('proxion_dm_pod_archive', '1'));
+        await pages[i].evaluate(() => (window.proxionAppStorage || localStorage).setItem('proxion_dm_pod_archive', '1'));
         await pages[i].waitForFunction(async () => {
             const { solidSession } = await import('./auth.js'), { peerPodRootFromWebId } = await import('./webdm.js'), { myX25519PubB64u } = await import('./e2e.js');
             const root = peerPodRootFromWebId(solidSession.info.webId), options = { credentials: 'omit', cache: 'no-store', redirect: 'error' };

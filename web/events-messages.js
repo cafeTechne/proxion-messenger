@@ -1,6 +1,7 @@
 // Message events from the gateway: messages, edits, pins, reactions, receipts, presence, history, DM device delivery and gateway errors. Split out of main.js handleEvent.
 import { verifiedRosterXwing } from './device-xwing.js';
 import { cachePeerXwing } from './e2e.js';
+import { appStorage } from './sealed-local.js';
 
 export function createMessageEvents(main) {
     return function handle(event) {
@@ -134,7 +135,7 @@ export function createMessageEvents(main) {
                     // was previously played regardless of mute, so a muted thread
                     // still pinged on mention (the badge + OS notification below
                     // were already suppressed; the sound was the outlier).
-                    const selfName = localStorage.getItem("proxion_display_name") || "";
+                    const selfName = appStorage.getItem("proxion_display_name") || "";
                     const mentionsMe = (msg.mentions && main.selfWebId && msg.mentions.includes(main.selfWebId)) ||
                         (selfName && (msg.content || "").toLowerCase().includes("@" + selfName.toLowerCase()));
                     if (mentionsMe && !mutedThreads.has(id)) {
@@ -170,7 +171,7 @@ export function createMessageEvents(main) {
                             : markdownToPlain(previewText(msg, t('e2e.undecryptable'))).slice(0, 40),
                         timestamp: msg.timestamp || new Date().toISOString(),
                     };
-                    if (hiddenDms.has(id)) { hiddenDms.delete(id); localStorage.setItem("proxion_hidden_dms", JSON.stringify([...hiddenDms])); }
+                    if (hiddenDms.has(id)) { hiddenDms.delete(id); appStorage.setItem("proxion_hidden_dms", JSON.stringify([...hiddenDms])); }
                     renderDmSidebar();
                 }
                 // local_room: the browser build's echo of our own room send.

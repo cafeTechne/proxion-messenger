@@ -15,6 +15,7 @@
 
 import { t } from './i18n.js';
 import { gatewayUrl } from './util.js';
+import { appStorage } from './sealed-local.js';
 
 // Digits + uppercase minus lookalikes (0, 1, I, L, O, U): 30 chars.
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -99,7 +100,7 @@ export function createRecovery({ showToast, showPromptModal, showConfirm, enable
     }
 
     function _markBackedUp() {
-        try { localStorage.setItem('proxion_backup_downloaded', Date.now().toString()); } catch { /* The kit has already downloaded; only the reminder flag is unavailable. */ }
+        try { appStorage.setItem('proxion_backup_downloaded', Date.now().toString()); } catch { /* The kit has already downloaded; only the reminder flag is unavailable. */ }
         document.getElementById('backup-nudge')?.classList.remove('visible');
     }
 

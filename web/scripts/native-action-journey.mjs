@@ -1,7 +1,7 @@
 export async function nativeActionJourney({ sender, receiver, linked, sourceGateway, targetGateway, openSender, openReceiver, openLinked, online }) {
     const idle = async page => { await page.bringToFront(); await page.waitForFunction(async () => (await (await import('./e2e.js')).listDmSendJobs()).length === 0, { timeout: 60000 }); };
     const find = async (page, own) => page.evaluate(async own => {
-        const history = await import('./dmhistory.js'), self = localStorage.getItem('proxion_identity_did');
+        const history = await import('./dmhistory.js'), self = (window.proxionAppStorage || localStorage).getItem('proxion_identity_did');
         const rows = await history.dmHistorySearch('native-');
         const row = rows.filter(row => row.file && row.message_id.startsWith('native:') && !String(row.file.mime_type).startsWith('audio/') && (row.from_webid === self) === own)
             .sort((a, b) => a.file.size - b.file.size).at(-1);
@@ -120,12 +120,17 @@ export async function nativeActionJourney({ sender, receiver, linked, sourceGate
     // Freeze a caption header before deleting its original. Releasing the
     // failed prepared save afterwards must finish that exact action safely.
     const heldCaption = await sender.evaluateOnNewDocument(() => {
-        const set = Storage.prototype.setItem; window.__deleteCaptionFailures = 0;
-        Storage.prototype.setItem = function (key, value) {
-            if (key.startsWith('proxion_e2e_send_job_ne-') && this.getItem(key) && !window.__allowDeletedCaption) {
-                window.__deleteCaptionFailures++; throw new DOMException('prepared caption interruption', 'QuotaExceededError');
-            } return set.call(this, key, value);
+        window.__deleteCaptionFailures = 0;
+        const wrap = store => {
+            const set = store.setItemDurable;
+            store.setItemDurable = async function (key, value) {
+                if (key.startsWith('proxion_e2e_send_job_ne-') && this.getItem(key) && !window.__allowDeletedCaption) {
+                    window.__deleteCaptionFailures++; throw new DOMException('prepared caption interruption', 'QuotaExceededError');
+                } return set.call(this, key, value);
+            };
         };
+        if (window.proxionAppStorage) wrap(window.proxionAppStorage);
+        else { let held; Object.defineProperty(window, 'proxionAppStorage', { configurable: true, get: () => held, set: next => { held = next; wrap(next); } }); }
     });
     const lostDelete = await receiver.evaluateOnNewDocument(() => {
         const send = WebSocket.prototype.send;

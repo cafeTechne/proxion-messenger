@@ -65,7 +65,7 @@ it('binds media upload/delivery work to the initiating bridge and auth generatio
     const target = { view: { id: 'thread', peerWebid: 'https://bob.example/#me' }, current: () => true };
     const context = handler('_dmMediaContext', { _isPodDmView: () => true, transport: { mode: 'gateway' },
         crossMode: { state: () => ({ webid: actor }), generation: () => bridgeEpoch }, authContext: () => ({ epoch: authEpoch }),
-        isDmPeerWebId: () => true, tabLock: { isLeader: () => true }, selfWebId: 'device-owner', localStorage: { getItem: () => '' } });
+        isDmPeerWebId: () => true, tabLock: { isLeader: () => true }, selfWebId: 'device-owner', appStorage: { getItem: () => '' } });
     const first = context(target); expect(first.current()).toBe(true);
     actor = 'bob-pod'; bridgeEpoch++; actor = 'alice-pod'; bridgeEpoch++;
     expect(first.current()).toBe(false);
@@ -94,7 +94,7 @@ it('releases accepted media only when the original account is still current', as
 it('freezes bridge text to its active or previously bound account, retaining the source across an offline reload', () => {
     const storage = { getItem: vi.fn(() => 'https://original.example/#me') };
     const actor = handler('_bridgeActorForSend', { transport: { mode: 'gateway' }, isDmPeerWebId: value => value?.startsWith('https://'),
-        crossMode: { state: () => ({ webid: null }) }, _boundBridgeWebId: null, localStorage: storage, clientDid: 'device' });
+        crossMode: { state: () => ({ webid: null }) }, _boundBridgeWebId: null, appStorage: storage, clientDid: 'device' });
     expect(actor('did:key:peer')).toBeNull();
     expect(actor('https://bob.example/#me')).toBe('https://original.example/#me');
     expect(storage.getItem).toHaveBeenCalledWith('proxion_bridge_actor::device');

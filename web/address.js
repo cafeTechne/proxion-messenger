@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { icon } from './icons.js';
+import { appStorage } from './sealed-local.js';
 // address.js — the user's own Proxion address bar + invite sharing: copy
 // address, render the QR code, open the QR share panel, and update the address
 // bar from a gateway event.
@@ -26,7 +27,7 @@ export function createAddress({ showToast, showCopyModal, getScope = () => '' })
     }
     async function copyMyAddress() {
         let addr = lastAddress;
-        try { addr = localStorage.getItem('proxion_my_address') || addr; } catch { /* the displayed address can still be copied */ }
+        try { addr = appStorage.getItem('proxion_my_address') || addr; } catch { /* the displayed address can still be copied */ }
         if (!addr) return false;
         const stamp = ++serial, scope = getScope(); clearTimeout(timer); restoreButton();
         const current = () => stamp === serial && scope === getScope();

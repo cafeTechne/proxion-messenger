@@ -1,4 +1,5 @@
 // Room events from the gateway: lists, membership, roles, moderation and room settings. Split out of main.js handleEvent.
+import { appStorage } from './sealed-local.js';
 export function createRoomEvents(main) {
     return function handle(event) {
         const {
@@ -157,7 +158,7 @@ export function createRoomEvents(main) {
                 // R31: register home gateway for federated relay fanout.
                 // A federated join already went through our own gateway.
                 if (!event.federated) {
-                    const _homeGw = localStorage.getItem("proxion_gateway_http_url") || "";
+                    const _homeGw = appStorage.getItem("proxion_gateway_http_url") || "";
                     if (_homeGw && main.socket?.readyState === WebSocket.OPEN) {
                         main.socket.send(JSON.stringify({
                             cmd: "announce_room_join",

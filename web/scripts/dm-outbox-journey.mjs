@@ -5,17 +5,18 @@ export async function dmOutboxJourney({ sender, receiver, openSender, openReceiv
     await openSender(); await openReceiver(); await sender.bringToFront();
     const bridge = await sender.evaluate(() => !!window.proxionCrossMode?.isReady());
     await receiver.evaluate(async () => {
-        localStorage.setItem('dmHistoryEnabled', 'true');
+        (window.proxionAppStorage || localStorage).setItem('dmHistoryEnabled', 'true');
         (await import('./dmhistory.js')).dmHistorySetEnabled(true);
     });
     // Failure before the intent commit must leave the composer intact and
     // must not create an encrypted job or spend a message key.
     console.log(`  · ${label}: checking interrupted intent admission`);
     const probe = text + '-unsaved-intent';
+    // Durable app writes go through the sealed store (sealed-local.js setItemDurable).
     await sender.evaluate(() => {
-        const original = Storage.prototype.setItem;
-        window.__restoreIntentWrites = () => { Storage.prototype.setItem = original; };
-        Storage.prototype.setItem = function (key, value) {
+        const store = window.proxionAppStorage, original = store.setItemDurable;
+        window.__restoreIntentWrites = () => { store.setItemDurable = original; };
+        store.setItemDurable = async function (key, value) {
             if (key.startsWith('proxion_e2e_send_job_')) throw new DOMException('intent interruption', 'QuotaExceededError');
             return original.call(this, key, value);
         };
@@ -61,18 +62,22 @@ export async function dmOutboxJourney({ sender, receiver, openSender, openReceiv
     const cdp = await sender.createCDPSession(); await cdp.send('Network.enable');
     cdp.on('Network.webSocketFrameSent', event => { try { collect(JSON.parse(event.response.payloadData)); } catch { /* other frame */ } });
     const blockPrepared = () => {
-        const original = Storage.prototype.setItem;
         window.__outboxWrites = 0;
-        Storage.prototype.setItem = function (key, value) {
-            if (key.startsWith('proxion_e2e_send_job_') && !window.__releaseOutboxWrites) {
-                window.__outboxWrites++;
-                // The initial page allows its intent, then fails preparation.
-                if (window.__blockEveryOutboxWrite || window.__outboxWrites > 1) {
-                    throw new DOMException('prepared outbox interruption', 'QuotaExceededError');
+        const wrap = store => {
+            const original = store.setItemDurable;
+            store.setItemDurable = async function (key, value) {
+                if (key.startsWith('proxion_e2e_send_job_') && !window.__releaseOutboxWrites) {
+                    window.__outboxWrites++;
+                    // The initial page allows its intent, then fails preparation.
+                    if (window.__blockEveryOutboxWrite || window.__outboxWrites > 1) {
+                        throw new DOMException('prepared outbox interruption', 'QuotaExceededError');
+                    }
                 }
-            }
-            return original.call(this, key, value);
+                return original.call(this, key, value);
+            };
         };
+        if (window.proxionAppStorage) wrap(window.proxionAppStorage);
+        else { let held; Object.defineProperty(window, 'proxionAppStorage', { configurable: true, get: () => held, set: next => { held = next; wrap(next); } }); }
     };
     await sender.evaluate(blockPrepared);
     await sender.focus('#message-input'); await sender.type('#message-input', text); await sender.keyboard.press('Enter');

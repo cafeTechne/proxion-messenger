@@ -116,7 +116,7 @@ try {
   // Trigger address fetch (settings sends get_my_address), then read it.
   await bob.evaluate(() => document.getElementById('settings-btn')?.click());
   const bobAddr = await bob.waitForFunction(
-    () => window.proxionAddress || localStorage.getItem('proxion_my_address'),
+    () => window.proxionAddress || (window.proxionAppStorage || localStorage).getItem('proxion_my_address'),
     { timeout: 10000 }).then(h => h.jsonValue()).catch(() => null);
   await bob.evaluate(() => { const m = document.getElementById('settings-modal'); if (m) m.style.display = 'none'; });
   if (!bobAddr || !bobAddr.includes('@')) { fail(`could not read Bob's Proxion address (got: ${bobAddr})`); throw new Error('no bob addr'); }

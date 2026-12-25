@@ -1,4 +1,5 @@
 // Contact events from the gateway: addresses, friend requests, relationships, blocks and peer gateway moves. Split out of main.js handleEvent.
+import { appStorage } from './sealed-local.js';
 export function createContactEvents(main) {
     return function handle(event) {
         const {
@@ -43,7 +44,7 @@ export function createContactEvents(main) {
             case "my_address":
                 if (event.proxion_address) {
                     window.proxionAddress = event.proxion_address;
-                    localStorage.setItem("proxion_my_address", event.proxion_address);
+                    appStorage.setItem("proxion_my_address", event.proxion_address);
                     const addrEl = document.getElementById("settings-proxion-address");
                     if (addrEl) addrEl.textContent = event.proxion_address;
                     updateMyAddressBar(event.proxion_address);
@@ -72,7 +73,7 @@ export function createContactEvents(main) {
                 }
                 // R16: store gateway HTTP URL so wizard can POST to /setup/pod
                 if (event.gateway_http_url) {
-                    localStorage.setItem("proxion_gateway_http_url", event.gateway_http_url);
+                    appStorage.setItem("proxion_gateway_http_url", event.gateway_http_url);
                 }
                 break;
             case "friend_request_sent": {

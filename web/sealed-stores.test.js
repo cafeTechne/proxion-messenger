@@ -49,7 +49,10 @@ async function rawIdbAll(dbName, storeName) {
 }
 
 describe('at-rest sealing for stores, keyrings, E2E state and OPFS streams', () => {
-    beforeEach(() => {
+    beforeEach(async () => {
+        _resetForTesting();
+        // The E2E key database is not account-scoped here; start each test without one.
+        await new Promise(resolve => { const r = indexedDB.deleteDatabase('proxion-e2e-keys'); r.onsuccess = r.onerror = r.onblocked = () => resolve(); });
         acct.id = `acct-${crypto.randomUUID()}`;
         acct.ls.clear();
         savedSetSealer(null, { required: false });

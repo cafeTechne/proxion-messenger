@@ -1,9 +1,10 @@
 import { mapDevices, mediaConstraints, preferredDeviceId } from './devices.js';
+import { appStorage } from './sealed-local.js';
 
 // A saved ID may outlive its hardware or browser permission. Retry only when
 // discovery proves that ID disappeared and an available replacement exists.
 export async function capturePreferredMedia({ audio = true, video = false, current = () => true,
-    mediaDevices = globalThis.navigator?.mediaDevices, storage = () => globalThis.localStorage } = {}) {
+    mediaDevices = globalThis.navigator?.mediaDevices, storage = () => appStorage } = {}) {
     const read = key => { try { return storage().getItem(key) || ''; } catch { return ''; } };
     const saved = { cameraId: video ? read('proxion_cam_id') : '', micId: audio ? read('proxion_mic_id') : '' };
     const constraints = ids => ({ ...mediaConstraints({ ...ids, video }), ...(!audio ? { audio: false } : {}) });

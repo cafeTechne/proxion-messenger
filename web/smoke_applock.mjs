@@ -2,7 +2,9 @@
 // no lock boots to the setup screen (keyboard only, axe-checked) -> setup seals
 // what was stored (raw IndexedDB/localStorage/OPFS scan finds zero plaintext) ->
 // Settings has no way to turn it off -> reload -> locked -> wrong passphrase ->
-// unlock -> data intact -> wipe -> the setup screen again.
+// unlock -> data intact -> wipe -> the setup screen again. Marker strings for a
+// display name, a peer id and a verified mark, stored plain before setup, must
+// be gone from raw storage after setup, and only class (a) names stay plain.
 // It does not load scripts/smoke-applock-hook.mjs: it drives the real screens.
 // Self-spawns an isolated gateway like the other UI smokes.
 //
@@ -32,6 +34,10 @@ if (!CHROME) { console.error('No Chrome/Edge found; set PROXION_CHROME.'); proce
 const REPO = resolve(process.cwd(), '..');
 const WEB = resolve(REPO, 'web');
 const MARKER = 'applock-secret-' + Math.random().toString(36).slice(2, 10);
+const RAND = Math.random().toString(36).slice(2, 10);
+const NAME_MARKER = 'ApplockName' + RAND;
+const PEER_MARKER = 'did:key:zApplockPeer' + RAND;
+const VERIFIED_MARKER = 'ApplockVerified' + RAND;
 const PASSPHRASE = 'correct horse battery staple';
 const AXE_PATH = resolve(WEB, 'node_modules', 'axe-core', 'axe.min.js');
 const AXE_SRC = existsSync(AXE_PATH) ? readFileSync(AXE_PATH, 'utf8') : '';
@@ -165,16 +171,17 @@ async function main() {
   try {
     const page = await browser.newPage();
     await page.setViewport({ width: 1280, height: 800 });
-    await page.evaluateOnNewDocument(() => {
-      localStorage.setItem('proxion_display_name', 'AppLock Tester');
+    await page.evaluateOnNewDocument((name) => {
+      if (localStorage.getItem('proxion_applock_vault')) return;
+      localStorage.setItem('proxion_display_name', name);
       localStorage.setItem('proxion_pod_setup_skipped', '1');
-    });
+    }, NAME_MARKER);
 
     // An existing profile from before App Lock was required: plain DM history,
     // a native file Blob, a saved bookmark and room keyrings, and no vault.
     // Seeded from a same-origin page that is not the app, so nothing locks them.
     await page.goto(new URL('locales/en.json', url).href, { waitUntil: 'load' });
-    const seeded = await page.evaluate(async marker => {
+    const seeded = await page.evaluate(async (marker, peer, verified) => {
       const hist = await import('/dmhistory.js');
       const saved = await import('/saved.js');
       await hist.dmHistorySave({
@@ -201,8 +208,12 @@ async function main() {
       });
       localStorage.setItem('proxion_room_e2e:https://pod.example/rooms/' + marker + '/', '1');
       localStorage.setItem('proxion_nroom_e2e:' + marker, JSON.stringify({ e2e: 1, owner: 'did:key:' + marker, epoch: 1, wraps: {} }));
+      // A contact, its key and the verified mark, as stored before sealing.
+      localStorage.setItem('proxion_e2e_peer_pub_' + peer, verified);
+      localStorage.setItem('proxion_e2e_verified_' + peer, verified);
+      localStorage.setItem('proxion_hidden_dms', JSON.stringify([peer]));
       return { fileSaved, vault: localStorage.getItem('proxion_applock_vault') };
-    }, MARKER);
+    }, MARKER, PEER_MARKER, VERIFIED_MARKER);
     assert(seeded.fileSaved === true, 'dmHistorySaveFile returned false during seeding');
     assert(!seeded.vault, 'profile already had a vault before setup');
 
@@ -211,6 +222,9 @@ async function main() {
     assert(preHits.some(h => h.startsWith('idb:')), 'Pre-lock scan missed IndexedDB plaintext: ' + preHits.join(', '));
     assert(preHits.some(h => h.startsWith('idb-blob:')), 'Pre-lock scan missed IndexedDB Blob plaintext: ' + preHits.join(', '));
     assert(preHits.some(h => h.startsWith('ls:')), 'Pre-lock scan missed localStorage plaintext: ' + preHits.join(', '));
+    for (const marker of [NAME_MARKER, PEER_MARKER, VERIFIED_MARKER]) {
+      assert((await scanStorageForPlaintext(page, marker)).some(h => h.startsWith('ls:')), 'Pre-lock scan missed marker ' + marker);
+    }
 
     // The app boots to the required setup screen, before the gateway connects.
     await page.goto(url, { waitUntil: 'load' });
@@ -251,6 +265,34 @@ async function main() {
     // Raw storage (IndexedDB, Blobs, localStorage, OPFS) must hold zero plaintext
     const hits = await scanStorageForPlaintext(page, MARKER);
     assert(hits.length === 0, 'Plaintext found in storage after App Lock setup: ' + hits.join(', '));
+    for (const marker of [NAME_MARKER, PEER_MARKER, VERIFIED_MARKER]) {
+      const found = await scanStorageForPlaintext(page, marker);
+      assert(found.length === 0, `Marker ${marker} readable after App Lock setup: ${found.join(', ')}`);
+    }
+    // Only class (a) names stay plain in localStorage; identity keys are sealed seeds.
+    const plainLeft = await page.evaluate(async () => {
+      const { isPlainKey, SEALED_LOCAL_PREFIX } = await import('/sealed-local.js');
+      const out = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && !k.startsWith(SEALED_LOCAL_PREFIX) && !isPlainKey(k)) out.push(k);
+      }
+      return out;
+    });
+    assert(plainLeft.length === 0, 'Names outside class (a) still plain: ' + plainLeft.join(', '));
+    const keyRows = await page.evaluate(async () => {
+      const rows = [];
+      for (const [db, store] of [['proxion-identity', 'keys'], ['proxion-e2e-keys', 'keys']]) {
+        const conn = await new Promise((res, rej) => { const r = indexedDB.open(db); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        if (!conn.objectStoreNames.contains(store)) { conn.close(); continue; }
+        const all = await new Promise((res, rej) => { const r = conn.transaction(store).objectStore(store).getAll(); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); });
+        conn.close();
+        for (const row of all) rows.push({ db, sealed: !!row && typeof row === 'object' && typeof row.sealed === 'string', crypto: !!row && Object.values(row).some(v => v instanceof CryptoKey) });
+      }
+      return rows;
+    });
+    assert(keyRows.filter(r => r.db === 'proxion-identity').length === 1, 'No device identity was stored');
+    assert(keyRows.every(r => r.sealed && !r.crypto), 'Identity key records are not all sealed seeds: ' + JSON.stringify(keyRows));
 
     // Settings: the lock is on, and there is no control that turns it off.
     await page.click('#settings-btn');
@@ -315,6 +357,13 @@ async function main() {
     assert(restored.dm.includes(MARKER), 'DM history missing after unlock');
     assert(Buffer.from(restored.fileB64, 'base64').toString('utf8') === MARKER, 'Native file bytes missing or corrupted after unlock');
     assert(restored.sv.includes(MARKER), 'Saved bookmark missing after unlock');
+    const sealedBack = await page.evaluate(async (peer) => {
+      const { appStorage } = await import('/sealed-local.js');
+      const e2e = await import('/e2e.js');
+      return { name: appStorage.getItem('proxion_display_name'), verified: e2e.isPeerVerified(peer) };
+    }, PEER_MARKER);
+    assert(sealedBack.name === NAME_MARKER, 'Display name not readable after unlock: ' + sealedBack.name);
+    assert(sealedBack.verified === true, 'Verified mark lost after unlock');
 
     // Lock now -> Wipe local data behind confirm
     await page.click('#settings-btn');
