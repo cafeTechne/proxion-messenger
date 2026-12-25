@@ -275,7 +275,7 @@ class VoiceHandlerMixin:
         """
         import secrets as _sec
         import time as _time
-        from .relay import sign_relay_envelope, post_relay
+        from .relay import sign_relay_envelope
         from .didkey import pub_key_to_did
 
         gateway_url = self._resolve_peer_gateway(target_webid) or self._voice_channel_peer_gateway(target_webid)
@@ -315,7 +315,9 @@ class VoiceHandlerMixin:
             return False
         http_base = gateway_url.replace("wss://", "https://").replace("ws://", "http://")
         try:
-            return await post_relay(http_base.rstrip("/") + "/relay", payload)
+            # Ephemeral (eph = 1): a locked peer drops it, as it drops a call
+            # signal nobody is online to take.
+            return await self._send_to_peer(target_webid, http_base, "/relay", payload, eph=True)
         except Exception as exc:
             logger.debug("_relay_voice_signal post failed: %s", exc)
             return False

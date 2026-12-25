@@ -2009,8 +2009,9 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                     "detail": "Federation endpoints must use HTTPS. Set PROXION_ALLOW_INSECURE_FEDERATION=1 to override.",
                 }))
                 return
-        from .network import async_safe_post
-        sent = await async_safe_post(f"{http_target}/invite", invite.to_dict())
+        # PXE1 when the target is already known to be upgraded (a returning
+        # contact); a first contact goes as today.
+        sent = await self._send_to_peer(target_did, http_target, "/invite", invite.to_dict())
         if not sent and not self._store:
             await websocket.send(json.dumps({**correlation,
                 "type": "error",
@@ -2353,9 +2354,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         """Tell the requester's gateway their request was ignored. When it is
         down the notice goes on the outbound relay queue and is retried (see
         _attempt_pending_relay), so the sender does not wait on it forever."""
-        from .network import async_safe_post
-        if await async_safe_post(http_base + "/invite/decline",
-                                 self._signed_invite_decline(invitation_id)):
+        if await self._send_to_peer(requester_did or "", http_base, "/invite/decline",
+                                    self._signed_invite_decline(invitation_id)):
             return True
         if self._store:
             try:
@@ -2382,9 +2382,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         """Tell the target's gateway we withdrew our request. When it is down the
         notice is queued and retried (re-signed) until the request would have
         expired anyway."""
-        from .network import async_safe_post
-        if await async_safe_post(http_base + "/invite/withdraw",
-                                 self._signed_invite_withdraw(invitation_id)):
+        if await self._send_to_peer(target_did or "", http_base, "/invite/withdraw",
+                                    self._signed_invite_withdraw(invitation_id)):
             return True
         if self._store:
             try:

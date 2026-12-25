@@ -18,9 +18,11 @@ vectors are in `proxion-messenger-core/tests/vectors/relay_envelope.json` and
 are reproduced by `tests/test_relay_envelope.py`.
 
 Status: format, descriptor, gateway ML-DSA-87 key, the inbound key schedule
-(`inbound_keys.py`) and the per-peer pins (ML-DSA-87 key, highest epoch, PXE
-flag) are implemented and tested. Sending and receiving, admission tags and
-the downgrade rules are specified here and not wired yet.
+(`inbound_keys.py`), the per-peer pins (ML-DSA-87 key, highest epoch, PXE
+flag), sending (`_send_to_peer` in `_gateway_pod.py`) and receiving, locked
+and unlocked, are implemented and tested (`tests/test_pxe_relay.py`).
+Admission tags and the receive-side downgrade rule are specified here and not
+wired yet.
 
 ## Notation
 
@@ -124,10 +126,42 @@ Senders follow the same rules.
 ### Errors
 
 Every failure to open (shape, sizes, unknown epoch, decapsulation, tag,
-padding, JSON, route, nesting) is one error with no detail. What the receiver
-answers on the network is specified with the receive path (task F5): an
-envelope that does not open is stored and answered `202`, as a locked gateway
-answers.
+padding, JSON, route, nesting) is one error with no detail.
+
+### Receiving
+
+A PXE1 outer object is posted to `/relay`; it may be up to 176 KiB, while any
+other `/relay` body stays limited to 128 KiB. The answer depends only on the
+outer object, so the network cannot tell an envelope that opened from one that
+did not, or an unlocked gateway from a locked one:
+
+| Case | Answer |
+|---|---|
+| outer object malformed (member set, types, `b64u`, box size, magic, epoch) | `400 {"error":"invalid_envelope"}` |
+| a box with the same SHA-384 was taken recently | `200 {"status":"duplicate"}` |
+| `eph` 1 | `200 {"status":"received"}` |
+| `eph` 0, gateway busy (inner handler answered `429` or `5xx`, or the locked spool is full) | `429` |
+| `eph` 0, otherwise (opened or not) | `202 {"status":"stored"}` |
+
+An unlocked gateway opens the box with the inbound key of its epoch and runs
+the inner object through the handler of its route, as if posted there, with
+that endpoint's body limit; the handler's own answer is not returned. A locked
+gateway drops `eph` 1 envelopes and keeps `eph` 0 ones unopened in its spool
+(`docs/AT_REST_SPOOL.md`); they are opened and dispatched the same way after
+unlock.
+
+### Sending
+
+A sender seals to a peer it has recorded as PXE-capable and sends nothing else
+to it. Every route goes to the peer's `/relay` inside the envelope. When no
+current descriptor can be fetched, or the peer's pinned key changed, nothing
+is sent: durable deliveries stay on the outbound relay queue, which keeps the
+inner object and its route (never a box) and seals again with the then current
+key on each retry; ephemeral ones are dropped. A peer not known to be
+PXE-capable gets the earlier path for the route, and is rediscovered in the
+background (at most every 10 minutes) so it is upgraded once it serves a
+descriptor. Friend requests and their notices do not trigger that discovery,
+so a new contact's key is pinned from the signed invite and acceptance.
 
 ## Inbound key descriptor
 

@@ -370,7 +370,7 @@ class LockedGatewayFace(ProxionGateway):
             return _RECEIVED  # an unlocked gateway drops it too when nobody is online
         return busy  # the sender keeps it and retries
 
-    async def _handle_relay_post(self, body: bytes, client_ip: str = "unknown") -> tuple[str, str]:
+    async def _handle_relay_post(self, body: bytes, client_ip: str = "unknown", **_kw) -> tuple[str, str]:
         try:
             data = json.loads(body)
         except Exception:
@@ -390,7 +390,23 @@ class LockedGatewayFace(ProxionGateway):
         got = await self._keep(ls.ROUTE_RELAY, body, client_ip, drop_ok=drop_ok, busy=_RELAY_BUSY)
         return kept if got == _RECEIVED else got
 
-    async def _handle_invite_post(self, body: bytes) -> tuple[str, str]:
+    async def _pxe_accept(self, outer: dict, eph: int, client_ip: str) -> tuple[str, str]:
+        """A PXE1 envelope whose outer shape is valid (checked by the shared
+        _handle_pxe_post). Ephemeral ones are dropped, as an unlocked gateway
+        answers them when nobody can take them; durable ones are spooled
+        unopened and opened at drain time."""
+        from ._gateway_http import PXE_BUSY, pxe_answer
+        from .relay_envelope import EnvelopeError, unb64u, MAX_BOX_CHARS
+        if eph:
+            return pxe_answer(1)
+        try:
+            box = unb64u(outer["box"], MAX_BOX_CHARS)
+        except (EnvelopeError, KeyError):
+            return PXE_BUSY
+        got = await asyncio.to_thread(self._spool_one, ls.ROUTE_PXE, ls.pxe_body(0, box), client_ip)
+        return pxe_answer(0) if got == "ok" else PXE_BUSY
+
+    async def _handle_invite_post(self, body: bytes, **_kw) -> tuple[str, str]:
         try:
             answer = await self._run_real(super()._handle_invite_post(body))
         except Exception:
@@ -408,10 +424,10 @@ class LockedGatewayFace(ProxionGateway):
             return answer
         return await self._keep(route, body, "", drop_ok=False, busy=_RELAY_BUSY)
 
-    async def _handle_invite_decline_post(self, body: bytes) -> tuple[str, str]:
+    async def _handle_invite_decline_post(self, body: bytes, **_kw) -> tuple[str, str]:
         return await self._notice(ls.ROUTE_DECLINE, body, super()._handle_invite_decline_post)
 
-    async def _handle_invite_withdraw_post(self, body: bytes) -> tuple[str, str]:
+    async def _handle_invite_withdraw_post(self, body: bytes, **_kw) -> tuple[str, str]:
         return await self._notice(ls.ROUTE_WITHDRAW, body, super()._handle_invite_withdraw_post)
 
     # Where the unlocked handlers start acting on state.

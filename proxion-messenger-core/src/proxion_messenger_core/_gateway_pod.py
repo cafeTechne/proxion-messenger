@@ -42,6 +42,11 @@ _DURABLE_RELAY_TYPES = frozenset({
     "contact_removed",
 })
 
+# The routes a PXE1 envelope carries (relay_envelope.ROUTES); every one of
+# them is posted to the peer's /relay inside the envelope.
+_PXE_ROUTES = frozenset({"/relay", "/relay/receipt", "/invite", "/invite/decline", "/invite/withdraw"})
+_INVITE_ROUTES = frozenset({"/invite", "/invite/decline", "/invite/withdraw"})
+
 # Room message event fields that travel in a room_message relay.
 _ROOM_RELAY_EVENT_FIELDS = frozenset({
     "source", "thread_id", "from_webid", "from_display_name", "content",
@@ -446,14 +451,218 @@ class PodSyncMixin:
                 epoch, pub = _re.verify_descriptor(d, did, pq_pub, now, last)
             except _re.EnvelopeError:
                 continue
-            verified.append((epoch, pub, d["not_after"]))
+            verified.append((epoch, pub, d["not_before"], d["not_after"]))
         if verified:
             self._store.note_peer_inbound_key(did, max(v[0] for v in verified), True)
+        # What _pxe_current_key seals to: (epoch, inbound_pub, not_before, not_after).
         cache = self.__dict__.setdefault("_peer_inbound_keys", {})
         if len(cache) >= 4096 and did not in cache:
             cache.pop(next(iter(cache)))
         cache[did] = verified
-        return verified
+        return [(e, pub, na) for e, pub, _nb, na in verified]
+
+    # ── the central sender: PXE1 to upgraded peers (docs/RELAY_ENVELOPE.md) ──
+    #
+    # Every gateway-to-gateway delivery on /relay, /relay/receipt, /invite,
+    # /invite/decline and /invite/withdraw goes through _send_to_peer. A peer
+    # recorded as PXE-capable (it once served a verified descriptor with
+    # caps.pxe = 1) only ever gets PXE1: when no current descriptor can be
+    # fetched, or its pinned ML-DSA key changed, nothing is sent and durable
+    # deliveries stay on the outbound relay queue, which keeps the inner payload
+    # and reseals it with the then current key on every retry. Peers that never
+    # advertised PXE get today's path for the route.
+
+    # A missing descriptor is fetched again at most this often per peer.
+    _PXE_REFRESH_MIN_INTERVAL = 30.0
+    # Peers not known to be PXE-capable are rediscovered in the background at
+    # most this often each.
+    _PXE_PROBE_INTERVAL = 600.0
+
+    def _pxe_current_key(self, did: str) -> Optional[tuple]:
+        """``(epoch, inbound_pub)`` of the verified descriptor whose window holds
+        the clock (5 minutes of skew allowed when none holds it exactly)."""
+        from . import inbound_keys as _ik
+        from .relay_envelope import DESCRIPTOR_SKEW
+        now = _ik.now()
+        exact = loose = None
+        for epoch, pub, nb, na in self.__dict__.get("_peer_inbound_keys", {}).get(did, ()):
+            if nb <= now < na:
+                if exact is None or epoch > exact[0]:
+                    exact = (epoch, pub)
+            elif nb - DESCRIPTOR_SKEW <= now < na + DESCRIPTOR_SKEW:
+                if loose is None or epoch > loose[0]:
+                    loose = (epoch, pub)
+        return exact or loose
+
+    async def _refresh_peer_pxe(self, did: str, http_base: str, *, force: bool = False) -> str:
+        """Fetch the peer's discovery document and verify its inbound key
+        descriptors against the pins. Returns the gateway did it names (when
+        it matches *did*, or *did* is empty or not a gateway with pins), else ''.
+
+        Unlike _discover_peer_gateway this changes no gateway URL pin.
+        """
+        base = _norm_gateway_url(http_base)
+        if not base or not getattr(self, "_store", None):
+            return ""
+        key = did or base
+        last = self.__dict__.setdefault("_pxe_refresh_at", {})
+        now = time.monotonic()
+        if not force and now - last.get(key, -1e9) < self._PXE_REFRESH_MIN_INTERVAL:
+            return ""
+        if len(last) >= 4096 and key not in last:
+            last.clear()
+        last[key] = now
+        from .network import async_safe_get, NetworkError
+        try:
+            raw = await async_safe_get(base + "/.well-known/proxion", timeout=5, max_bytes=65536,
+                                       headers={"Accept": "application/json", "User-Agent": "Proxion/0.1"})
+            result = json.loads(raw)
+        except (NetworkError, ValueError) as exc:
+            logger.debug("inbound key refresh from %s failed: %s", base, exc)
+            return ""
+        if not isinstance(result, dict):
+            return ""
+        rdid = result.get("did")
+        if not isinstance(rdid, str) or not rdid.startswith("did:key:"):
+            return ""
+        if did and rdid != did and isinstance(self._store.get_peer_pq_pin(did), dict):
+            logger.warning("inbound key refresh: %s answered for another did", base)
+            return ""
+        try:
+            self._note_peer_pq_discovery(rdid, result)
+        except Exception:
+            logger.warning("peer key pins could not be updated for %s", rdid, exc_info=True)
+            return ""
+        if isinstance(self._store.get_peer_pq_pin(rdid), dict):
+            urls = self.__dict__.setdefault("_pxe_did_by_url", {})
+            if len(urls) >= 4096 and base not in urls:
+                urls.clear()
+            urls[base] = rdid
+        return rdid
+
+    def _pxe_kick(self, did: str, http_base: str) -> None:
+        """Rediscover a peer not known to be PXE-capable, in the background."""
+        base = _norm_gateway_url(http_base)
+        key = did or base
+        if not key or not base:
+            return
+        probed = self.__dict__.setdefault("_pxe_probe_at", {})
+        now = time.monotonic()
+        if now - probed.get(key, -1e9) < self._PXE_PROBE_INTERVAL:
+            return
+        if len(probed) >= 4096:
+            probed.clear()
+        probed[key] = now
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        loop.create_task(self._refresh_peer_pxe(did, base, force=True))
+
+    async def _pxe_plan(self, peer_did: str, http_base: str, *, probe: bool = True) -> tuple:
+        """How to reach a peer now: ``("pxe", did, (epoch, pub))``, ``("legacy", did)``
+        or ``("held", did)`` (PXE-capable but no current descriptor, or its
+        pinned key changed: send nothing).
+
+        *probe*: rediscover a peer not known to be PXE-capable in the
+        background. Off for friend requests and their notices, so a new
+        contact's key is pinned from the signed invite and acceptance, not
+        from discovery."""
+        store = getattr(self, "_store", None)
+        if store is None or getattr(self, "agent", None) is None:
+            return ("legacy", peer_did)
+        hint = peer_did if isinstance(peer_did, str) and peer_did.startswith("did:key:") else ""
+        try:
+            did = hint if hint and isinstance(store.get_peer_pq_pin(hint), dict) else ""
+            if not did:
+                did = self.__dict__.get("_pxe_did_by_url", {}).get(_norm_gateway_url(http_base), "")
+            if not did:
+                if probe:
+                    self._pxe_kick(hint, http_base)
+                return ("legacy", peer_did)
+            if store.peer_pq_seal_blocked(did) is True:
+                return ("held", did)
+            if store.peer_pxe_capable(did) is not True:
+                if probe:
+                    self._pxe_kick(did, http_base)
+                return ("legacy", peer_did)
+        except Exception:
+            logger.debug("PXE pin lookup failed", exc_info=True)
+            return ("legacy", peer_did)
+        key = self._pxe_current_key(did)
+        if key is None:
+            await self._refresh_peer_pxe(did, http_base)
+            key = self._pxe_current_key(did)
+        if key is None:
+            return ("held", did)
+        return ("pxe", did, key)
+
+    async def _send_to_peer_status(self, peer_did: str, http_base: str, route: str, inner: dict, *,
+                                   eph: bool = False, legacy_payload=None, legacy_post=None,
+                                   mailbox: bool = False) -> Optional[int]:
+        """Deliver *inner* (the relay JSON for *route*) to a peer gateway.
+
+        Returns the HTTP status, or None when the peer was not reached or the
+        delivery was held (see :meth:`_pxe_plan`). *legacy_payload* (a dict or a
+        callable making one) is what a peer that never advertised PXE gets in
+        place of *inner*, posted with *legacy_post* (default: ``post_relay`` for
+        /relay, ``async_safe_post`` otherwise). *mailbox*: on failure, try the
+        sealed relay-node mailbox (R38).
+        """
+        base = (http_base or "").replace("wss://", "https://").replace("ws://", "http://").rstrip("/")
+        if not base or route not in _PXE_ROUTES:
+            return None
+        plan = await self._pxe_plan(peer_did, base, probe=route not in _INVITE_ROUTES)
+        if plan[0] == "held":
+            logger.info("a %s delivery is held: no current inbound key for %s", route, plan[1])
+            return None
+        if plan[0] == "pxe":
+            from . import network as _net
+            from . import relay_envelope as _re
+            did, (epoch, pub) = plan[1], plan[2]
+            body = inner
+            if (route == "/relay" and "relay_sig_did" not in body
+                    and body.get("content_type") in (None, "", "dm_fanout")):
+                body = self._with_gateway_url_claim(body)
+            try:
+                # TODO(F7, docs/RELAY_ENVELOPE.md "Admission"): add the admission
+                # tag computed with the key this peer gave us.
+                outer = _re.seal(body, route, did, epoch, pub, eph=1 if eph else 0)
+            except _re.EnvelopeError:
+                logger.warning("a %s delivery could not be sealed (too large or malformed)", route)
+                return None
+            status = await _net.async_safe_post_status(base + "/relay", outer)
+            box_payload, box_did = outer, did
+        else:
+            payload = legacy_payload() if callable(legacy_payload) else legacy_payload
+            if payload is None:
+                payload = inner
+            post = legacy_post
+            if post is None:
+                if route == "/relay":
+                    from . import relay as _relay_mod
+                    post = _relay_mod.post_relay
+                else:
+                    from . import network as _net
+                    post = _net.async_safe_post
+            got = await post(base + route, payload)
+            status = (200 if got else None) if isinstance(got, bool) else got
+            box_payload, box_did = payload, peer_did
+        if (status is None or not 200 <= status < 300) and mailbox and box_did:
+            try:
+                from ._gateway_mailbox import relay_fallback_url as _rfu
+                if _rfu() and hasattr(self, "_send_via_mailbox"):
+                    if await self._send_via_mailbox(box_did, box_payload):
+                        logger.info("a %s delivery went through the mailbox fallback", route)
+                        status = 200
+            except Exception as _mb_exc:
+                logger.debug("mailbox fallback failed: %s", _mb_exc)
+        return status
+
+    async def _send_to_peer(self, peer_did: str, http_base: str, route: str, inner: dict, **kw) -> bool:
+        """:meth:`_send_to_peer_status`, True when the peer gateway took it (2xx)."""
+        status = await self._send_to_peer_status(peer_did, http_base, route, inner, **kw)
+        return status is not None and 200 <= status < 300
 
     def _note_peer_pq_fields(self, did: str) -> None:
         """Remember that *did*'s gateway forwards the post-quantum ratchet fields."""
@@ -958,13 +1167,22 @@ class PodSyncMixin:
         )
         return p
 
-    def _prepare_queued_relay(self, stored: dict) -> dict:
-        """The wire payload for a stored relay: re-signed, sealed if asked."""
+    def _queued_relay_inner(self, stored: dict) -> dict:
+        """A stored relay's payload, without queue bookkeeping, re-signed so it
+        verifies now. This is what a PXE1 envelope carries (sealed at send time
+        with the peer's then current inbound key)."""
         p = {k: v for k, v in stored.items() if not k.startswith("_q_")}
         try:
             p = self._resign_queued_relay(p)
         except Exception:
             logger.debug("re-signing queued relay failed", exc_info=True)
+        return p
+
+    def _prepare_queued_relay(self, stored: dict, inner: Optional[dict] = None) -> dict:
+        """The legacy wire payload for a stored relay (a peer that never
+        advertised PXE): re-signed, and sealed to the peer gateway's
+        discovery seal key if asked (``_q_seal``)."""
+        p = self._queued_relay_inner(stored) if inner is None else inner
         if stored.get("_q_seal"):
             peer = p.get("to_webid", "")
             pub = self._resolve_peer_x25519_pub(peer) if peer else None
@@ -1025,10 +1243,9 @@ class PodSyncMixin:
     async def _attempt_queued_invite_decline(self, relay: dict, stored: dict) -> bool:
         """Retry a queued friend-request decline to the requester's gateway,
         signed afresh so the receiver's timestamp window still accepts it."""
-        from .network import async_safe_post
         try:
-            delivered = await async_safe_post(
-                relay["to_gateway_url"].rstrip("/") + "/invite/decline",
+            delivered = await self._send_to_peer(
+                str(stored.get("to_webid") or ""), relay["to_gateway_url"], "/invite/decline",
                 self._signed_invite_decline(str(stored.get("invitation_id") or "")))
         except Exception:
             delivered = False
@@ -1041,10 +1258,9 @@ class PodSyncMixin:
     async def _attempt_queued_invite_withdraw(self, relay: dict, stored: dict) -> bool:
         """Retry a queued friend-request withdrawal to the target's gateway,
         signed afresh like a queued decline."""
-        from .network import async_safe_post
         try:
-            delivered = await async_safe_post(
-                relay["to_gateway_url"].rstrip("/") + "/invite/withdraw",
+            delivered = await self._send_to_peer(
+                str(stored.get("to_webid") or ""), relay["to_gateway_url"], "/invite/withdraw",
                 self._signed_invite_withdraw(str(stored.get("invitation_id") or "")))
         except Exception:
             delivered = False
@@ -1080,10 +1296,11 @@ class PodSyncMixin:
             # Withdrawn, answered or settled meanwhile: nothing left to send.
             self._store.mark_relay_delivered(relay["id"])
             return True
-        from .network import async_safe_post_status
+        from . import network as _net
         try:
-            status = await async_safe_post_status(
-                relay["to_gateway_url"].rstrip("/") + "/invite", stored["invite"])
+            status = await self._send_to_peer_status(
+                str(stored.get("to_webid") or ""), relay["to_gateway_url"], "/invite", stored["invite"],
+                legacy_post=lambda url, body: _net.async_safe_post_status(url, body))
         except Exception:
             status = None
         # 409 is the peer saying it already has this request (an earlier try
@@ -1118,26 +1335,21 @@ class PodSyncMixin:
             return await self._attempt_queued_friend_request(relay, stored)
         sender = self._queued_relay_sender(stored)
         peer_did = stored.get("to_webid", "") or ""
-        payload: dict = {}
+        # The row keeps the inner payload and its route (/relay unless the row
+        # says otherwise), never a sealed box: each try seals afresh, so a
+        # retry after an epoch change uses the peer's current inbound key.
+        route = stored.get("_q_route") or "/relay"
         try:
-            payload = self._prepare_queued_relay(stored)
-            relay_url = relay["to_gateway_url"].rstrip("/") + "/relay"
-            from .relay import post_relay as _post_relay
-            delivered = await _post_relay(relay_url, payload)
+            inner = self._queued_relay_inner(stored)
+            # R38: when direct delivery fails, the sealed relay-node mailbox
+            # (works when the recipient gateway is unreachable / behind CGNAT).
+            delivered = await self._send_to_peer(
+                peer_did, relay["to_gateway_url"], route, inner,
+                legacy_payload=(lambda: self._prepare_queued_relay(stored, inner)) if route == "/relay" else None,
+                mailbox=True)
         except Exception:
+            logger.debug("queued relay %s failed", relay.get("id"), exc_info=True)
             delivered = False
-
-        # R38: if direct delivery failed, try the sealed relay-node mailbox
-        # (works when the recipient gateway is unreachable / behind CGNAT).
-        if not delivered and peer_did and payload:
-            try:
-                from ._gateway_mailbox import relay_fallback_url as _rfu
-                if _rfu() and hasattr(self, "_send_via_mailbox"):
-                    if await self._send_via_mailbox(peer_did, payload):
-                        delivered = True
-                        logger.info("Pending relay %s delivered via mailbox fallback", relay["id"])
-            except Exception as _mb_exc:
-                logger.debug("mailbox fallback failed: %s", _mb_exc)
 
         if delivered:
             self._store.mark_relay_delivered(relay["id"])
@@ -2993,19 +3205,23 @@ class PodSyncMixin:
         await self._post_or_queue_relay(gateway_url, payload)
 
     async def _post_or_queue_relay(self, gateway_url: str, payload: dict) -> bool:
-        """POST a signed relay; queue it for retry if it changes stored state on
-        the peer (_DURABLE_RELAY_TYPES) and the peer gateway did not take it."""
-        from .relay import post_relay
+        """Send a signed relay (PXE1 to an upgraded peer, see _send_to_peer);
+        queue it for retry if it changes stored state on the peer
+        (_DURABLE_RELAY_TYPES) and the peer gateway did not take it. Other
+        content types (presence, typing, voice, media control) travel with
+        eph = 1: the peer may drop them when nobody can take them."""
         http_base = gateway_url.replace("wss://", "https://").replace("ws://", "http://")
+        ct = payload.get("content_type", "")
         try:
-            delivered = await post_relay(http_base.rstrip("/") + "/relay", payload)
+            delivered = await self._send_to_peer(
+                payload.get("to_webid", "") or "", http_base, "/relay", payload,
+                eph=ct not in _DURABLE_RELAY_TYPES)
         except Exception as exc:
             logger.debug("relay to %s failed: %s", gateway_url, exc)
             delivered = False
         if delivered:
             self._note_peer_contact(payload.get("to_webid", "") or "", http_base)
             return True
-        ct = payload.get("content_type", "")
         if ct in _DURABLE_RELAY_TYPES and getattr(self, "_store", None):
             import secrets as _sec
             relay_id = f"{ct}:{payload.get('relay_nonce') or _sec.token_hex(8)}"[:128]

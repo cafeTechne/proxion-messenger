@@ -81,6 +81,7 @@ sealed into the spool:
 | `/relay`, `sealed_dm` | every check before unsealing; the rest waits for unlock (the sender is sealed to the gateway key) |
 | `/invite` | invite signature and expiry |
 | `/invite/decline`, `/invite/withdraw` | notice signature and 24 h window |
+| `/relay`, PXE1 envelope (`docs/RELAY_ENVELOPE.md`) | outer shape only; the box is kept unopened (route kind `pxe1`, body `u8(eph) \|\| box`, admission tag not kept) and opened at drain time with the inbound keys |
 
 A kept delivery gets what an unlocked gateway answers when nobody is online:
 `202 {"status":"stored"}` for a DM, `200 {"status":"received"}` for the rest.
@@ -90,7 +91,13 @@ but cannot be kept (an HTTPS WebID sender, an ephemeral control message, a
 full spool) gets `429` with the unlocked rate limit body, so the sender keeps
 it and retries.
 
-Limits: the unlocked body limits (128 KiB for `/relay`, 64 KiB for `/invite`,
+A PXE1 envelope is answered by its outer object alone, in both phases: `202`
+for a durable one (`eph` 0) that was kept, `200 {"status":"received"}` for an
+ephemeral one (dropped while locked), `200 {"status":"duplicate"}` for a box
+already taken (both phases remember the SHA-384 of recent boxes), `400` for a
+malformed outer object and `429` when full.
+
+Limits: the unlocked body limits (128 KiB for `/relay`, 176 KiB for a PXE1 envelope, 64 KiB for `/invite`,
 4 KiB for notices), 2000 items, 64 MiB on disk, 30 items per minute per
 source address and 600 per minute in all, on top of the unlocked handler's
 own rate limits and timeouts.
@@ -148,7 +155,8 @@ After unlock, once the gateway is listening:
    ago (the sender's retry life), and sort the rest by arrival time.
 3. For each item: skip it if its id is already in `relay_seen_ids` as
    `spool:<id>`; otherwise run the normal handler (`_handle_relay_post` and the
-   invite handlers) with signature freshness checked against the arrival time,
+   invite handlers; a PXE1 envelope is opened first and its inner object goes to
+   the handler of its route) with signature freshness checked against the arrival time,
    record `spool:<id>`, then delete the file. A `5xx` answer stops the drain and
    keeps the rest for the next unlock.
 
@@ -202,4 +210,5 @@ not get a duplicate.
   request while locked.
 - Timing: kept deliveries are sealed and fsynced, which takes about as long
   as the unlocked gateway's database write, not exactly as long.
-- Read receipts and ephemeral events sent while locked are not kept.
+- Read receipts and ephemeral events sent while locked are not kept, except a
+  read receipt that arrives inside a PXE1 envelope.

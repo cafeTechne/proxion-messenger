@@ -198,6 +198,14 @@ class InboundKeys:
             out[e] = (bytes(s), re_.unb64u(d["pub"], 4 * MLKEM1024_P384_PUB_BYTES))
         return out
 
+    def key_for(self, epoch: int) -> dict[int, tuple[bytes, bytes]]:
+        """``{epoch: (seed, pub)}`` for one epoch, or ``{}``: what opening one box needs."""
+        got = self._keys.get(epoch) if type(epoch) is int else None
+        if got is None:
+            return {}
+        s, d = got
+        return {epoch: (bytes(s), re_.unb64u(d["pub"], 4 * MLKEM1024_P384_PUB_BYTES))}
+
     def epochs(self) -> list[int]:
         return sorted(self._keys)
 

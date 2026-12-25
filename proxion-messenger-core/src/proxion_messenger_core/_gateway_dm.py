@@ -472,7 +472,7 @@ class DmHandlerMixin:
             peer_gw = self._resolve_peer_gateway(target_webid)
             if peer_gw:
                 try:
-                    from .relay import sign_relay_message, post_relay
+                    from .relay import sign_relay_message
                     from .didkey import pub_key_to_did
                     import secrets as _sec
                     gateway_did = pub_key_to_did(self.agent.identity_pub_bytes)
@@ -536,8 +536,10 @@ class DmHandlerMixin:
                         payload = inner_payload
                     # Prefer gateway_http_url from discovery; fall back to ws→http heuristic
                     http_base = peer_gw.replace("wss://", "https://").replace("ws://", "http://")
-                    relay_url = http_base.rstrip("/") + "/relay"
-                    delivered = await post_relay(relay_url, payload)
+                    # An upgraded peer gets inner_payload in a PXE1 envelope; one
+                    # that never advertised PXE gets today's payload.
+                    delivered = await self._send_to_peer(
+                        target_webid, http_base, "/relay", inner_payload, legacy_payload=payload)
                     if delivered:
                         logger.info(f"Relayed DM to {target_webid} via {peer_gw}")
                         self._note_peer_contact(target_webid, http_base)
@@ -864,7 +866,7 @@ class DmHandlerMixin:
         if not peer_gw or payload is None:
             return False
         try:
-            from .relay import sign_relay_message, post_relay
+            from .relay import sign_relay_message
             from .didkey import pub_key_to_did
             import secrets as _sec
             gateway_did = pub_key_to_did(self.agent.identity_pub_bytes)
@@ -898,6 +900,7 @@ class DmHandlerMixin:
             # dm_fanout after unsealing). Fall back to the signed-plaintext
             # relay when the seal key is unknown.
             _queued = {**relay_payload}
+            inner_payload = relay_payload
             _peer_seal_pub = self._resolve_peer_x25519_pub(to_webid)
             if _peer_seal_pub:
                 try:
@@ -915,7 +918,8 @@ class DmHandlerMixin:
                 except Exception as _se:
                     logger.debug("dm_fanout seal failed, relaying signed-plaintext: %s", _se)
             http_base = peer_gw.replace("wss://", "https://").replace("ws://", "http://")
-            delivered = await post_relay(http_base.rstrip("/") + "/relay", relay_payload)
+            delivered = await self._send_to_peer(
+                to_webid, http_base, "/relay", inner_payload, legacy_payload=relay_payload)
             if not delivered and self._store:
                 self._store.enqueue_relay(transport_id, to_webid, http_base, _queued)
                 return True

@@ -93,10 +93,21 @@ class MailboxMixin:
 
     async def _send_via_mailbox(self, recipient_did: str, payload: dict) -> bool:
         """Seal *payload* to the recipient gateway's X25519 key and POST it to the
-        configured relay node's mailbox. Returns True on success."""
+        configured relay node's mailbox. Returns True on success.
+
+        A PXE1 outer object (``_send_to_peer`` sealed it to the peer's signed
+        inbound key) goes in as its JSON text, with no second seal."""
         fallback = relay_fallback_url()
         if not fallback or not recipient_did:
             return False
+        if isinstance(payload, dict) and "pxe" in payload:
+            try:
+                from .relay import post_relay
+                return await post_relay(f"{fallback}/mailbox/{recipient_did}",
+                                        {"sealed_blob": json.dumps(payload, separators=(",", ":"))})
+            except Exception as exc:
+                logger.debug("mailbox send failed: %s", exc)
+                return False
         peer_x25519 = self._resolve_peer_x25519_pub(recipient_did)
         if not peer_x25519:
             return False
@@ -141,6 +152,12 @@ class MailboxMixin:
         from .sealed_relay import unseal_relay_payload
         for entry in blobs:
             try:
+                blob = entry["sealed_blob"]
+                if isinstance(blob, str) and blob.startswith("{"):
+                    # A PXE1 envelope: /relay opens it like a direct delivery.
+                    await self._handle_relay_post(blob.encode(), client_ip="mailbox")
+                    handled += 1
+                    continue
                 inner = unseal_relay_payload(
                     entry["sealed_blob"],
                     self._own_x25519_priv,

@@ -58,11 +58,16 @@ ROUTE_RELAY = "/relay"
 ROUTE_INVITE = "/invite"
 ROUTE_DECLINE = "/invite/decline"
 ROUTE_WITHDRAW = "/invite/withdraw"
-ROUTE_CODES = {ROUTE_RELAY: 1, ROUTE_INVITE: 2, ROUTE_DECLINE: 3, ROUTE_WITHDRAW: 4}
+# A PXE1 envelope (docs/RELAY_ENVELOPE.md), kept unopened: the body is
+# u8(eph) || box. The admission tag is not kept. It is opened at drain time
+# with the inbound keys, which are under the data key.
+ROUTE_PXE = "pxe1"
+ROUTE_CODES = {ROUTE_RELAY: 1, ROUTE_INVITE: 2, ROUTE_DECLINE: 3, ROUTE_WITHDRAW: 4, ROUTE_PXE: 5}
 ROUTE_NAMES = {v: k for k, v in ROUTE_CODES.items()}
 # Same body limits as the unlocked endpoints.
 ROUTE_LIMITS = {ROUTE_RELAY: 128 * 1024, ROUTE_INVITE: 64 * 1024,
-                ROUTE_DECLINE: 4 * 1024, ROUTE_WITHDRAW: 4 * 1024}
+                ROUTE_DECLINE: 4 * 1024, ROUTE_WITHDRAW: 4 * 1024,
+                ROUTE_PXE: 1 + 1701 + 128 * 1024}
 
 MAX_ITEMS = 2000
 MAX_BYTES = 64 * 1024 * 1024
@@ -366,6 +371,8 @@ def locked_check(route: str, body: bytes) -> bool:
     """
     if route not in ROUTE_LIMITS or not body or len(body) > ROUTE_LIMITS[route]:
         return False
+    if route == ROUTE_PXE:
+        return _pxe_ok(body)
     try:
         data = json.loads(body)
     except (ValueError, UnicodeDecodeError, RecursionError):
@@ -404,6 +411,30 @@ def _relay_ok(data: dict) -> bool:
     if ct in ENVELOPE_TYPES:
         return bool(data.get("relay_nonce")) and verify_relay_envelope(data)
     return False
+
+
+def pxe_body(eph: int, box: bytes) -> bytes:
+    """The spool body of a PXE1 envelope: ``u8(eph) || box``."""
+    return bytes([eph]) + box
+
+
+def pxe_outer(body: bytes) -> tuple[int, dict]:
+    """``(eph, outer)`` back from a spool body made by :func:`pxe_body`."""
+    from . import relay_envelope as re_
+    eph, box = body[0], bytes(body[1:])
+    return eph, {"pxe": 1, "epoch": struct.unpack(">I", box[4:8])[0], "eph": eph, "box": re_.b64u(box)}
+
+
+def _pxe_ok(body: bytes) -> bool:
+    """The envelope's shape only: the box cannot be opened while locked."""
+    from . import relay_envelope as re_
+    if len(body) < 9 or body[0] not in (0, 1):
+        return False
+    try:
+        re_.parse_outer(pxe_outer(body)[1])
+    except re_.EnvelopeError:
+        return False
+    return True
 
 
 def _invite_ok(data: dict) -> bool:
@@ -552,6 +583,11 @@ async def _dispatch(gw, rec: Record) -> str:
             status, _resp = await gw._handle_relay_post(rec.body, client_ip="spool")
         elif rec.route == ROUTE_INVITE:
             status, _resp = await gw._handle_invite_post(rec.body)
+        elif rec.route == ROUTE_PXE:
+            # Opened now, with the inbound keys; the inner object goes through
+            # the handler of its route like a delivery to the unlocked gateway.
+            _eph, outer = pxe_outer(rec.body)
+            status = await gw._pxe_open_and_dispatch(outer, "spool")
         elif rec.route == ROUTE_DECLINE:
             status, _resp = await gw._handle_invite_decline_post(rec.body)
         else:

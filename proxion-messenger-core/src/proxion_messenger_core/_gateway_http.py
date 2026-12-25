@@ -28,6 +28,38 @@ logger = logging.getLogger(__name__)
 # monotonic clock so freezing it in a test cannot stall the event loop.
 _http_rate_now = time.monotonic
 
+# ── PXE1 sealed relay envelopes (docs/RELAY_ENVELOPE.md) ───────────────────
+#
+# A plain /relay body stays capped at 128 KiB; only a PXE1 outer object may be
+# larger (its largest box is 132773 bytes, ~173 KiB as base64url).
+RELAY_PLAIN_MAX = 128 * 1024
+RELAY_PXE_MAX = 176 * 1024
+# The answers to an envelope depend only on its outer object (and the gateway
+# being busy), never on what is inside, so the network cannot tell an envelope
+# that opened from one that did not, or an unlocked gateway from a locked one.
+PXE_STORED = ("202 Accepted", '{"status":"stored"}')        # eph = 0
+PXE_RECEIVED = ("200 OK", '{"status":"received"}')          # eph = 1
+PXE_DUPLICATE = ("200 OK", '{"status":"duplicate"}')
+PXE_BUSY = ("429 Too Many Requests", '{"error":"rate limit exceeded"}')
+PXE_BAD = ("400 Bad Request", '{"error":"invalid_envelope"}')
+# Inner bodies are held to the plain endpoints' limits.
+PXE_INNER_LIMITS = {"/relay": RELAY_PLAIN_MAX, "/relay/receipt": 4096,
+                    "/invite": 64 * 1024, "/invite/decline": 4096, "/invite/withdraw": 4096}
+_PXE_SEEN_MAX = 8192
+
+
+def pxe_answer(eph: int) -> tuple[str, str]:
+    return PXE_RECEIVED if eph else PXE_STORED
+
+
+def looks_like_pxe(body: bytes) -> bool:
+    """Whether *body* is a JSON object with a ``pxe`` member (shape is checked later)."""
+    try:
+        data = json.loads(body)
+    except Exception:
+        return False
+    return isinstance(data, dict) and "pxe" in data
+
 
 async def _read_http_body(reader, n: int, timeout: float = 10.0) -> bytes:
     """Read exactly *n* bytes of request body (or until EOF/timeout).
@@ -350,7 +382,7 @@ class HttpEndpointsMixin:
 </body></html>"""
         return html_doc.encode("utf-8")
 
-    async def _handle_invite_post(self, body: bytes) -> tuple[str, str]:
+    async def _handle_invite_post(self, body: bytes, *, _sealed: bool = False) -> tuple[str, str]:
         """Handle POST /invite — receive federation invite."""
         # R9: federation quarantine mode
         if os.environ.get("PROXION_FEDERATION_QUARANTINE") == "1" and self._store:
@@ -519,7 +551,7 @@ class HttpEndpointsMixin:
             return None, None, ("400 Bad Request", '{"error":"invalid signature"}')
         return invitation_id, from_did, None
 
-    async def _handle_invite_withdraw_post(self, body: bytes) -> tuple[str, str]:
+    async def _handle_invite_withdraw_post(self, body: bytes, *, _sealed: bool = False) -> tuple[str, str]:
         """Handle POST /invite/withdraw: the requester's gateway withdrew a friend
         request it sent us. Signed by the requester's gateway key and only honored
         for a still pending request that exactly that did issued, so nobody else
@@ -548,7 +580,7 @@ class HttpEndpointsMixin:
         }))
         return "200 OK", '{"status":"ok"}'
 
-    async def _handle_invite_decline_post(self, body: bytes) -> tuple[str, str]:
+    async def _handle_invite_decline_post(self, body: bytes, *, _sealed: bool = False) -> tuple[str, str]:
         """Handle POST /invite/decline: the invitee's gateway says our request was
         ignored. Signed by the invitee's gateway key, and only honored for a still
         pending request this gateway sent to exactly that did, so nobody else can
@@ -879,15 +911,173 @@ class HttpEndpointsMixin:
                 logger.debug("device roster cert skipped", exc_info=True)
         return "200 OK", json.dumps({"devices": devices[:16]})
 
-    async def _handle_relay_post(self, body: bytes, client_ip: str = "unknown") -> tuple[str, str]:
-        """Handle POST /relay — verify signature, deliver to connected client."""
+    # ── PXE1 envelopes: the receive path (docs/RELAY_ENVELOPE.md) ──────────
+    #
+    # The unlocked gateway and the locked face (locked_front.py) share
+    # _handle_pxe_post: the outer shape check and the memory of boxes already
+    # taken. They differ in _pxe_accept: the unlocked gateway opens the box and
+    # dispatches the inner object; the locked face spools the box unopened and
+    # the drain calls _pxe_open_and_dispatch after unlock.
+
+    def _pxe_seen_memory(self) -> tuple:
+        mem = self.__dict__.get("_pxe_seen_boxes")
+        if mem is None:
+            mem = (set(), deque())
+            self.__dict__["_pxe_seen_boxes"] = mem
+        return mem
+
+    def _pxe_seen(self, digest: bytes) -> bool:
+        return digest in self._pxe_seen_memory()[0]
+
+    def _pxe_remember(self, digest: bytes) -> None:
+        seen, order = self._pxe_seen_memory()
+        if digest in seen:
+            return
+        seen.add(digest)
+        order.append(digest)
+        while len(order) > _PXE_SEEN_MAX:
+            seen.discard(order.popleft())
+
+    async def _handle_pxe_post(self, outer: dict, client_ip: str = "unknown") -> tuple[str, str]:
+        """A PXE1 outer object posted to /relay. The answer depends only on the
+        outer object: 400 for a malformed one, "duplicate" for a box taken
+        before, 429 when busy, else 202 (eph 0) or 200 (eph 1)."""
+        from . import relay_envelope as _re
         try:
-            data = json.loads(body)
+            epoch, eph, _adm, box = _re.parse_outer(outer)
+        except _re.EnvelopeError:
+            return PXE_BAD
+        # TODO(F7, docs/RELAY_ENVELOPE.md "Admission"): check the admission tag
+        # against admission.keys and charge that key's quota or the stranger
+        # quota, then drop "adm" before storing or dispatching.
+        digest = hashlib.sha384(box).digest()
+        if self._pxe_seen(digest):
+            return PXE_DUPLICATE
+        answer = await self._pxe_accept({"pxe": 1, "epoch": epoch, "eph": eph, "box": outer["box"]},
+                                        eph, client_ip)
+        if answer[0].startswith("2"):
+            self._pxe_remember(digest)
+        return answer
+
+    async def _pxe_accept(self, outer: dict, eph: int, client_ip: str) -> tuple[str, str]:
+        """Unlocked: open the box and dispatch what is inside (any inner answer
+        but busy becomes the eph answer)."""
+        status = await self._pxe_open_and_dispatch(outer, client_ip)
+        if not eph and (status.startswith("5") or status.startswith("429")):
+            return PXE_BUSY
+        return pxe_answer(eph)
+
+    async def _pxe_open_and_dispatch(self, outer: dict, client_ip: str) -> str:
+        """Open *outer* with the inbound key of its epoch and run the inner
+        object through the handler of its route. Returns the inner HTTP status;
+        a box that does not open is counted and answered as stored."""
+        from . import relay_envelope as _re
+        ks = getattr(self, "_inbound_keys", None)
+        try:
+            if ks is None:
+                raise _re.EnvelopeError()
+            route, inner = _re.open_envelope(outer, self._own_gateway_did(), ks.key_for(outer.get("epoch")))
+        except _re.EnvelopeError:
+            self._pxe_unopened = getattr(self, "_pxe_unopened", 0) + 1
+            logger.info("a sealed relay envelope did not open (%d since start)", self._pxe_unopened)
+            return PXE_STORED[0]
+        try:
+            status, _resp = await self._pxe_dispatch_inner(route, inner, client_ip)
         except Exception:
+            logger.debug("a sealed relay envelope failed in its handler", exc_info=True)
+            status = "400 Bad Request"
+        return status
+
+    async def _pxe_dispatch_inner(self, route: str, inner: dict, client_ip: str) -> tuple[str, str]:
+        """Dispatch an opened envelope's inner object as if posted to *route*."""
+        try:
+            raw = json.dumps(inner, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        except (TypeError, ValueError):
             return "400 Bad Request", '{"error":"invalid JSON"}'
+        if len(raw) > PXE_INNER_LIMITS.get(route, 0):
+            return "413 Content Too Large", '{"error":"payload_too_large"}'
+        if route == "/relay":
+            return await self._handle_relay_post(raw, client_ip=client_ip, _sealed=True, _data=inner)
+        if route == "/relay/receipt":
+            return await self._handle_relay_receipt_post(raw, _sealed=True)
+        if route == "/invite":
+            return await self._handle_invite_post(raw, _sealed=True)
+        if route == "/invite/decline":
+            return await self._handle_invite_decline_post(raw, _sealed=True)
+        if route == "/invite/withdraw":
+            return await self._handle_invite_withdraw_post(raw, _sealed=True)
+        return "400 Bad Request", '{"error":"invalid JSON"}'
+
+    async def _handle_relay_receipt_post(self, body: bytes, *, _sealed: bool = False) -> tuple[str, str]:
+        """Handle POST /relay/receipt: a peer's signed read receipt (R10.1.2).
+
+        ``_sealed``: the body came out of a PXE1 envelope (F8 will use it)."""
+        try:
+            rdata = json.loads(body)
+            from_did = rdata.get("from_did", "")
+            to_did = rdata.get("to_did", "")
+            message_id = rdata.get("message_id", "")
+            thread_id = rdata.get("thread_id", "")
+            timestamp = rdata.get("timestamp", "")
+            signature = rdata.get("signature", "")
+            if not all([from_did, to_did, message_id, timestamp, signature]):
+                return "400 Bad Request", '{"error":"missing fields"}'
+            # Reject receipts from revoked senders
+            if from_did in self._revoked_dids:
+                return "403 Forbidden", '{"error":"sender revoked"}'
+            # Verify Ed25519 signature over (from_did, to_did, message_id, "", timestamp)
+            from .relay import verify_relay_message
+            if not verify_relay_message(from_did, to_did, message_id, "", timestamp, signature):
+                return "400 Bad Request", '{"error":"invalid signature"}'
+            # Only deliver receipts from a peer we hold a relationship with,
+            # who isn't blocked by the recipient — a stranger or blocked sender
+            # gets a 200 with no delivery (no reveal), mirroring the presence/
+            # typing relay gates.
+            if (not self._authorized_relationship(from_did)
+                    or self._is_blocked_for(to_did, from_did)):
+                return "200 OK", '{"status":"ok"}'
+            receipt_event = json.dumps({
+                "type": "read_receipt",
+                "from_did": from_did,
+                "to_did": to_did,
+                "message_id": message_id,
+                "thread_id": thread_id,
+                "timestamp": timestamp,
+            })
+            # to_did is this gateway's did (federated relationships are
+            # gateway to gateway); the reader's contact lives under the
+            # local account that holds the relationship.
+            _rcpt_owner = ""
+            if self._store:
+                try:
+                    _rcpt_owner = self._store.get_relationship_owner(from_did) or ""
+                except Exception:
+                    _rcpt_owner = ""
+            await self._send_to_identity(_rcpt_owner or to_did, receipt_event)
+            return "200 OK", '{"status":"ok"}'
+        except Exception:
+            return "400 Bad Request", '{"error":"bad request"}'
+
+    async def _handle_relay_post(self, body: bytes, client_ip: str = "unknown", *,
+                                 _sealed: bool = False, _data=None) -> tuple[str, str]:
+        """Handle POST /relay — verify signature, deliver to connected client.
+
+        ``_sealed=True``: *_data* is the inner object of a PXE1 envelope that
+        opened (see :meth:`_pxe_dispatch_inner`). Quarantine and the per-IP rate
+        limit were applied to the envelope, so they are not applied again.
+        """
+        if _sealed:
+            data = _data
+            if not isinstance(data, dict) or "pxe" in data or data.get("content_type") == "sealed_dm":
+                return "400 Bad Request", '{"error":"invalid JSON"}'  # no envelope in an envelope
+        else:
+            try:
+                data = json.loads(body)
+            except Exception:
+                return "400 Bad Request", '{"error":"invalid JSON"}'
 
         # R9: federation quarantine mode
-        if os.environ.get("PROXION_FEDERATION_QUARANTINE") == "1" and self._store:
+        if not _sealed and os.environ.get("PROXION_FEDERATION_QUARANTINE") == "1" and self._store:
             import uuid as _uuid_q, hashlib as _hl_q
             _q_sha256 = _hl_q.sha256(body).hexdigest()
             if self._store.has_duplicate_quarantine_payload("relay", _q_sha256):
@@ -937,14 +1127,22 @@ class HttpEndpointsMixin:
             logger.info("Dropped relay content from blocked sender %s", _relay_from[:24])
             return "200 OK", '{"status":"received"}'
 
-        now = time.time()
-        self._prune_relay_rate_limiter(now)
-        bucket = self._relay_rate_limiter.setdefault(client_ip, deque())
-        while bucket and (now - bucket[0]) >= 60:
-            bucket.popleft()
-        if len(bucket) >= 60:
-            return "429 Too Many Requests", '{"error":"rate limit exceeded"}'
-        bucket.append(now)
+        if not _sealed:
+            now = time.time()
+            self._prune_relay_rate_limiter(now)
+            bucket = self._relay_rate_limiter.setdefault(client_ip, deque())
+            while bucket and (now - bucket[0]) >= 60:
+                bucket.popleft()
+            if len(bucket) >= 60:
+                return "429 Too Many Requests", '{"error":"rate limit exceeded"}'
+            bucket.append(now)
+
+            # A PXE1 sealed relay envelope: everything else is inside the box.
+            if isinstance(data, dict) and "pxe" in data:
+                return await self._handle_pxe_post(data, client_ip)
+        # TODO(F8, docs/RELAY_ENVELOPE.md "Pinning and downgrade", Receiving):
+        # when not _sealed, drop a plaintext relay or a sealed_dm whose sender is
+        # a contact recorded as PXE-capable, with a security event.
 
         # Reject unknown top-level keys
         _ALLOWED_RELAY_KEYS = frozenset({
@@ -1003,6 +1201,9 @@ class HttpEndpointsMixin:
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_ref_v", "native_action_v", "file_id", "author", "parent_header_digest", "operation", "expected_pub", "request_id", "payload", "to_device_id"}
         if data.get("content_type") == "native_edit":
             _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"native_edit_v", "file_id", "native_sequence", "parent_header_digest", "recipient_pub", "payload", "media_digest", "header_digest", "operation", "request_id", "expected_pub"}
+        if _sealed:
+            # The signed claim of the sender's gateway URL rides only inside a seal.
+            _ALLOWED_RELAY_KEYS = _ALLOWED_RELAY_KEYS | {"origin_gateway_url_ts", "origin_gateway_url_sig"}
         _unknown = set(data.keys()) - _ALLOWED_RELAY_KEYS
         if _unknown:
             return "400 Bad Request", '{"error":"unknown_relay_fields"}'
@@ -1710,7 +1911,7 @@ class HttpEndpointsMixin:
 
                 # Per-endpoint POST body size limits.
                 _ENDPOINT_SIZE_LIMITS = {
-                    "/relay":         128 * 1024,        # 128 KiB
+                    "/relay":         RELAY_PXE_MAX,     # 176 KiB; 128 KiB unless PXE1 (below)
                     "/invite":        128 * 1024,        # 128 KiB
                     "/invite/accept": 128 * 1024,        # 128 KiB
                     "/invite/decline": 4 * 1024,         # 4 KiB (signed decline)
@@ -1774,6 +1975,15 @@ class HttpEndpointsMixin:
                     if content_length > 0:
                         body = await _read_http_body(
                             reader, min(content_length, _ENDPOINT_SIZE_LIMITS["/relay"]), 10.0)
+                    if len(body) > RELAY_PLAIN_MAX and not looks_like_pxe(body):
+                        # Only a sealed relay envelope may use the larger limit.
+                        _413_body = b'{"error":"payload_too_large"}'
+                        writer.write(
+                            b"HTTP/1.1 413 Content Too Large\r\nContent-Type: application/json\r\n"
+                            b"Content-Length: " + str(len(_413_body)).encode() + b"\r\n\r\n" + _413_body
+                        )
+                        await writer.drain()
+                        return
                     if _check_http_rate(peer_ip, "relay"):
                         await _write_429(writer, body_read=True)
                         await writer.drain()
@@ -2209,77 +2419,17 @@ class HttpEndpointsMixin:
                     body = b""
                     if content_length > 0:
                         body = await _read_http_body(reader, min(content_length, 4096), 5.0)
-                    try:
-                        rdata = json.loads(body)
-                        from_did = rdata.get("from_did", "")
-                        to_did = rdata.get("to_did", "")
-                        message_id = rdata.get("message_id", "")
-                        thread_id = rdata.get("thread_id", "")
-                        timestamp = rdata.get("timestamp", "")
-                        signature = rdata.get("signature", "")
-                        if not all([from_did, to_did, message_id, timestamp, signature]):
-                            err = b'{"error":"missing fields"}'
-                            writer.write(b"HTTP/1.1 400 Bad Request\r\nContent-Length: " +
-                                         str(len(err)).encode() + b"\r\n\r\n" + err)
-                            await writer.drain()
-                            return
-                        # Reject receipts from revoked senders
-                        if from_did in self._revoked_dids:
-                            err = b'{"error":"sender revoked"}'
-                            writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: " +
-                                         str(len(err)).encode() + b"\r\n\r\n" + err)
-                            await writer.drain()
-                            return
-                        # Verify Ed25519 signature over (from_did, to_did, message_id, "", timestamp)
-                        from .relay import verify_relay_message
-                        if not verify_relay_message(from_did, to_did, message_id, "", timestamp, signature):
-                            err = b'{"error":"invalid signature"}'
-                            writer.write(b"HTTP/1.1 400 Bad Request\r\nContent-Length: " +
-                                         str(len(err)).encode() + b"\r\n\r\n" + err)
-                            await writer.drain()
-                            return
-                        # Only deliver receipts from a peer we hold a relationship with,
-                        # who isn't blocked by the recipient — a stranger or blocked sender
-                        # gets a 200 with no delivery (no reveal), mirroring the presence/
-                        # typing relay gates.
-                        if (not self._authorized_relationship(from_did)
-                                or self._is_blocked_for(to_did, from_did)):
-                            ok = b'{"status":"ok"}'
-                            writer.write(
-                                b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                                b"Access-Control-Allow-Origin: *\r\n"
-                                b"Content-Length: " + str(len(ok)).encode() + b"\r\n\r\n" + ok
-                            )
-                            await writer.drain()
-                            return
-                        receipt_event = json.dumps({
-                            "type": "read_receipt",
-                            "from_did": from_did,
-                            "to_did": to_did,
-                            "message_id": message_id,
-                            "thread_id": thread_id,
-                            "timestamp": timestamp,
-                        })
-                        # to_did is this gateway's did (federated relationships are
-                        # gateway to gateway); the reader's contact lives under the
-                        # local account that holds the relationship.
-                        _rcpt_owner = ""
-                        if self._store:
-                            try:
-                                _rcpt_owner = self._store.get_relationship_owner(from_did) or ""
-                            except Exception:
-                                _rcpt_owner = ""
-                        await self._send_to_identity(_rcpt_owner or to_did, receipt_event)
-                        ok = b'{"status":"ok"}'
+                    status, response = await self._handle_relay_receipt_post(body)
+                    resp_bytes = response.encode()
+                    if status.startswith("200"):
                         writer.write(
-                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
-                            b"Access-Control-Allow-Origin: *\r\n"
-                            b"Content-Length: " + str(len(ok)).encode() + b"\r\n\r\n" + ok
+                            f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n".encode()
+                            + b"Access-Control-Allow-Origin: *\r\n"
+                            + b"Content-Length: " + str(len(resp_bytes)).encode() + b"\r\n\r\n" + resp_bytes
                         )
-                    except Exception:
-                        err = b'{"error":"bad request"}'
-                        writer.write(b"HTTP/1.1 400 Bad Request\r\nContent-Length: " +
-                                     str(len(err)).encode() + b"\r\n\r\n" + err)
+                    else:
+                        writer.write(f"HTTP/1.1 {status}\r\nContent-Length: ".encode()
+                                     + str(len(resp_bytes)).encode() + b"\r\n\r\n" + resp_bytes)
                     await writer.drain()
                     return
 

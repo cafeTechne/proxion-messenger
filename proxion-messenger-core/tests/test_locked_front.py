@@ -73,7 +73,33 @@ async def _exchange(port, raw: bytes, tls=None) -> bytes:
         w.close()
 
 
-def _probes(did_gw: str) -> dict:
+def _pxe_probes(did_gw: str, epoch: int, pub: bytes, inner_did: str, inner_priv) -> dict:
+    """PXE1 envelopes: one sealed to (epoch, pub) with a well-formed but forged
+    inner DM, the same as an ephemeral one, a box of the right size that does
+    not open, and outer objects a gateway can refuse without any key."""
+    from proxion_messenger_core import relay_envelope as rel
+    inner = json.loads(_dm(inner_priv, inner_did, did_gw, "pxe-m1", "x"))
+    inner["signature"] = "AAAA" + inner["signature"][4:]
+    valid = rel.seal(inner, "/relay", did_gw, epoch, pub)
+    eph = rel.seal(dict(inner, message_id="pxe-m2"), "/relay", did_gw, epoch, pub, eph=1)
+    junk_box = b"PXE1" + epoch.to_bytes(4, "big") + bytes(range(256)) * 10 + b"\x07" * (2725 - 8 - 2560)
+    junk = {"pxe": 1, "epoch": epoch, "eph": 0, "box": rel.b64u(junk_box)}
+    return {
+        "relay_pxe_valid": _req("POST", "/relay", json.dumps(valid).encode()),
+        "relay_pxe_eph": _req("POST", "/relay", json.dumps(eph).encode()),
+        "relay_pxe_junk": _req("POST", "/relay", json.dumps(junk).encode()),
+        "relay_pxe_bad_outer": _req("POST", "/relay", json.dumps(
+            {"pxe": 1, "epoch": epoch, "eph": 0, "box": "AAAA"}).encode()),
+        "relay_pxe_extra_member": _req("POST", "/relay", json.dumps(dict(valid, x=1)).encode()),
+        # Only an envelope may be larger than 128 KiB.
+        "relay_big_plain": _req("POST", "/relay", json.dumps({"content": "x" * (130 * 1024)}).encode()),
+    }
+
+
+def _probes(did_gw: str, inbound: tuple | None = None) -> dict:
+    """*inbound*: ``(epoch, pub)`` to seal the PXE probes to; by default a key
+    the gateway does not hold (the box has the right shape and does not open)."""
+    from proxion_messenger_core.pq_kem import kem1024_keypair
     priv, did = _key()
     ts = datetime.now(timezone.utc).isoformat()
     env = {"content_type": "typing", "from_webid": did, "to_webid": did_gw, "message_id": "t1",
@@ -157,6 +183,8 @@ def _probes(did_gw: str) -> dict:
                                  b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
                                  b"Sec-WebSocket-Version: 13\r\n\r\n"),
         "garbage": b"\x16\x03\x01 nonsense\r\n\r\n",
+        **_pxe_probes(did_gw, *(inbound or (int(time.time()) // 86400, kem1024_keypair()[0])),
+                      did, priv),
     }
 
 
@@ -267,8 +295,9 @@ def test_locked_answers_match_unlocked(tmp_path, prober_env):
     diff = {k: (unlocked[k], locked[k]) for k in unlocked if unlocked[k] != locked[k]}
     assert not diff, "\n\n".join(f"{k}:\n  unlocked={str(u)[:700]}\n  locked  ={str(v)[:700]}"
                                    for k, (u, v) in diff.items())
-    # The stranger's DM was kept for unlock; nothing else was.
-    assert writer.accepted == 2, writer.accepted  # the DM and the junk sealed probe
+    # The stranger's DM was kept for unlock, and the sealed probes that have
+    # the right shape (the junk sealed_dm and the two durable PXE1 boxes).
+    assert writer.accepted == 4, writer.accepted
 
 
 # ── the spool behind the face ──────────────────────────────────────────────
@@ -395,7 +424,8 @@ def test_launcher_locked_and_unlocked_look_the_same(tmp_path):
         g.send("unlock-passphrase " + b64u(PASSPHRASE))
         g.wait_line("PROXION_GATEWAY_READY")
         i = g.wait_line("PROXION_SPOOL_DRAINED")
-        assert g.lines[i] == "PROXION_SPOOL_DRAINED 2"  # the DM and the junk sealed probe
+        # The DM, the junk sealed_dm and the two durable PXE1 boxes.
+        assert g.lines[i] == "PROXION_SPOOL_DRAINED 4"
         unlocked = asyncio.run(run_all("b"))
         assert g.stop() == 0
     finally:

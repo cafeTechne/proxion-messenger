@@ -2005,12 +2005,11 @@ class RoomHandlerMixin:
                     from datetime import datetime as _dt, timezone as _tz
                     from .relay import sign_relay_message as _sign_relay
                     from .didkey import pub_key_to_did as _p2d
-                    from .network import async_safe_post as _asp
                     _ts = _dt.now(_tz.utc).isoformat()
                     _from_did = _p2d(self.agent.identity_pub_bytes)
                     _sig = _sign_relay(self.agent.identity_key, _from_did, peer_did, message_id_read, "", _ts)
                     http_base = peer_gw.replace("wss://", "https://").replace("ws://", "http://")
-                    await _asp(http_base.rstrip("/") + "/relay/receipt", {
+                    await self._send_to_peer(peer_did, http_base, "/relay/receipt", {
                         "from_did": _from_did,
                         "to_did": peer_did,
                         "message_id": message_id_read,
