@@ -18,6 +18,7 @@
     "check:inline-styles": "node scripts/check_inline_styles.mjs",
     "check:js-colors": "node scripts/check_js_colors.mjs",
     "gen:pseudo": "node scripts/gen_pseudo_locale.mjs",
+    "bench:boot": "node scripts/bench-boot.mjs",
     "smoke:browser": "node smoke_browser.mjs",
     "smoke:webrtc": "node smoke_webrtc.mjs",
     "smoke:call": "node smoke_call.mjs",
