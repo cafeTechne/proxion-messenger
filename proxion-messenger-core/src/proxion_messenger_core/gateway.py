@@ -442,12 +442,30 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 self._own_pq_seal_pub_b64 = _b64_gw.urlsafe_b64encode(_pq_pub).rstrip(b"=").decode()
             except Exception as _pqe:
                 logger.debug("PQ seal keypair derivation failed: %s", _pqe)
+            self._derive_pq_sig_key(_raw_ed_priv)
             if self._store:
                 _gw_did_x = pub_key_to_did(agent.identity_pub_bytes)
                 self._store.save_gateway_seal_key(_gw_did_x, self._own_x25519_pub_b64)
                 self._store.migrate_seal_keys_out_of_x25519_pubs(_gw_did_x, self._own_x25519_pub_b64)
         except Exception as _xe:
             logger.debug("X25519 keypair derivation failed: %s", _xe)
+
+    def _derive_pq_sig_key(self, raw_ed_priv: bytes) -> None:
+        """The gateway's ML-DSA-87 identity key (derived from the Ed25519 seed)
+        and its cross-signed binding to the did, published in discovery."""
+        self._own_pq_sig_priv = None
+        self._own_pq_sig_pub_b64 = ""
+        self._own_pq_sig_bind: Optional[dict] = None
+        try:
+            from . import relay_envelope as _re
+            _priv = _re.derive_mldsa87_key(raw_ed_priv)
+            _did = pub_key_to_did(self.agent.identity_pub_bytes)
+            self._own_pq_sig_priv = _priv
+            self._own_pq_sig_pub_b64 = _re.b64u(_priv.public_key().public_bytes_raw())
+            # ML-DSA signing is randomised: sign once so discovery stays stable.
+            self._own_pq_sig_bind = _re.build_pq_sig_binding(_did, self.agent.identity_key, _priv)
+        except Exception as _e:
+            logger.debug("ML-DSA-87 key derivation failed: %s", _e)
 
     def _identity_replaced(self) -> None:
         """Re-derive everything computed from the identity key after /restore
@@ -2652,6 +2670,9 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             dn = self._store.get_display_name(gw_did)
             if dn:
                 data["display_name"] = dn
+        if getattr(self, "_own_pq_sig_bind", None):
+            data["pq_sig_pub"] = self._own_pq_sig_pub_b64
+            data["pq_sig_bind"] = dict(self._own_pq_sig_bind)
         # This gateway accepts and forwards the post-quantum ratchet fields.
         data["pq_dm_fields"] = 1
         return data
