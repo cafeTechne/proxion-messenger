@@ -257,17 +257,39 @@ def test_init_kek_then_unlock_kek(gateways, tmp_path):
     assert g.stop() == 0
 
 
-def test_require_vault_refuses_plaintext_data_dir(gateways, tmp_path):
+def test_require_vault_converts_plaintext_data_dir(gateways, tmp_path):
+    _sqlcipher_or_skip()
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
+    from proxion_messenger_core.didkey import pub_key_to_did
+
     data = tmp_path / "old"
     data.mkdir()
-    (data / "identity.key").write_bytes(os.urandom(32))
+    raw = os.urandom(32)
+    (data / "identity.key").write_bytes(raw)
+    did = pub_key_to_did(Ed25519PrivateKey.from_private_bytes(raw).public_key().public_bytes(
+        Encoding.Raw, PublicFormat.Raw))
     g = gateways(data, require_vault=True)
+    g.wait_line(vu.LOCKED_INIT_LINE)
+    assert "unencrypted data from an earlier version" in "\n".join(g.lines)
+    g.send("init-passphrase " + b64u(PASSPHRASE))
+    g.wait_line("PROXION_MIGRATED")
+    g.wait_line("PROXION_GATEWAY_READY")
+    assert g.address().split("@", 1)[0] == did
+    assert g.stop() == 0
+    assert is_sealed_file(data / "identity.key")
+
+
+def test_vault_with_stray_plaintext_keys_is_refused(gateways, tmp_path):
+    data = tmp_path / "gw"
+    _make_vault(data, gv.passphrase_slot(PASSPHRASE))
+    (data / "identity.key").write_bytes(os.urandom(32))
+    g = gateways(data)
+    g.wait_line(vu.LOCKED_LINE)
+    g.send("unlock-passphrase " + b64u(PASSPHRASE))
     assert g.proc.wait(60) == 2
     g.wait_line("PROXION_GATEWAY_ERROR needs_migration")
-    assert vu.LOCKED_LINE not in "\n".join(g.lines)
-    assert "migration" in "\n".join(g.lines)
-    assert not vu.vault_path(data).exists()
-    assert sorted(p.name for p in data.iterdir()) == ["identity.key"]
+    assert (data / "identity.key").stat().st_size == 32  # not adopted, not touched
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="pass_fds is POSIX only")

@@ -27,6 +27,12 @@ Status lines on stdout:
     the attempt did not open the vault. No reason is given. The next
     attempt is accepted only after a delay of 1, 2, 4 ... seconds (capped at
     60) that doubles with each consecutive failure.
+``PROXION_MIGRATING``
+    an ``init-*`` command found an unvaulted data dir and is converting it
+    (``vault_migrate``). This can take a while for a large database.
+``PROXION_MIGRATED``
+    the conversion finished and the plaintext copies were wiped; it is
+    preceded by ``PROXION_FDE_OFF`` when full-disk encryption is clearly off.
 ``PROXION_GATEWAY_READY``
     printed by the launcher once the unlocked gateway listens, as before.
 
@@ -66,11 +72,13 @@ VERB_INIT_PASSPHRASE = "init-passphrase"
 VERBS = (VERB_UNLOCK_KEK, VERB_UNLOCK_PASSPHRASE, VERB_INIT_KEK, VERB_INIT_PASSPHRASE)
 
 # Files and folders an unvaulted gateway leaves behind. Any of them means the
-# data dir is not fresh, and creating a vault next to it would leave that
-# plaintext in place.
+# data dir is not fresh: an init command then converts it (vault_migrate)
+# instead of creating a vault next to the plaintext.
 PLAINTEXT_ENTRIES = (
     "identity.key", "store.key", "identity.key.restore", "store.key.restore",
-    "proxion.db", "proxion.db-wal", "outbox", "stash", "blocklist.json",
+    "proxion.db", "proxion.db-wal", "proxion.db-shm", "proxion.db-journal",
+    "outbox", "stash", "blocklist.json", "pod_creds.json", "readstate.json",
+    "revocation.json", "logs/proxion.log",
 )
 
 # Longest accepted command line: a 4096-byte passphrase in b64u plus the verb.
@@ -177,7 +185,7 @@ def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand) -> bytearray | 
     path = vault_path(data_dir)
     try:
         if cmd.is_init:
-            if path.exists() or plaintext_leftovers(data_dir):
+            if path.exists():
                 return None
             spec = gv.device2_slot(cmd.secret) if cmd.is_kek else gv.passphrase_slot(_passphrase_arg(cmd.secret))
             Path(data_dir).mkdir(parents=True, exist_ok=True)
@@ -185,6 +193,19 @@ def try_command(data_dir: os.PathLike | str, cmd: UnlockCommand) -> bytearray | 
                 os.chmod(data_dir, 0o700)
             except OSError:
                 pass
+            from . import vault_migrate
+            if plaintext_leftovers(data_dir):
+                # An unvaulted data dir: convert it under the new vault. The
+                # launcher finishes the conversion (vault_migrate.complete_pending).
+                try:
+                    return vault_migrate.migrate(data_dir, spec)
+                except vault_migrate.MigrationError as exc:
+                    _log.error("data folder conversion failed: %s", exc)
+                    import sys
+                    print(f"Proxion: the data folder could not be converted ({exc}). Nothing was"
+                          " changed.", file=sys.stderr, flush=True)
+                    return None
+            vault_migrate.discard_unfinished(data_dir)
             _vault, dek = gv.create_vault(path, spec)
             _log.info("gateway vault created")
             return dek

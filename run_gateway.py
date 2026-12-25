@@ -7,6 +7,8 @@ With a gateway vault in the data dir (or PROXION_REQUIRE_VAULT=1) the start
 has two phases: the launcher prints PROXION_GATEWAY_LOCKED, opens nothing but
 the vault file and waits for the secret on stdin, a terminal prompt or
 ``--unlock-fd N``. See proxion_messenger_core/vault_unlock.py for the protocol.
+A data dir left by an unvaulted gateway is converted by the init command
+(proxion_messenger_core/vault_migrate.py).
 """
 import asyncio
 import os
@@ -74,12 +76,19 @@ def _parse_unlock_fd(argv) -> int | None:
 
 
 def _needs_migration(names) -> None:
-    # TODO(D8): convert an unvaulted data dir instead of refusing.
-    print("Proxion gateway could not start: this data folder holds unencrypted data from an"
-          f" earlier version ({', '.join(names)}). Converting it to an encrypted vault is the"
-          " migration step, which is not available yet. Start with an empty data folder, or"
-          " unset PROXION_REQUIRE_VAULT to keep running unencrypted.", file=sys.stderr, flush=True)
+    # A vault with plaintext key files and no conversion journal: either the
+    # journal was removed or the files were planted. Never adopt them.
+    print("Proxion gateway could not start: this data folder has an encrypted vault but also"
+          f" unencrypted files ({', '.join(names)}) that no unfinished conversion accounts for."
+          " They are not used. Move them out of the data folder to start.", file=sys.stderr, flush=True)
     print("PROXION_GATEWAY_ERROR needs_migration", flush=True)
+
+
+def _migration_notice(names) -> None:
+    print("Proxion: this data folder holds unencrypted data from an earlier version"
+          f" ({', '.join(names)}). Creating the gateway vault converts it: everything is"
+          " encrypted under the new vault and the unencrypted copies are overwritten and"
+          " deleted.", file=sys.stderr, flush=True)
 
 
 async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str):
@@ -99,8 +108,8 @@ async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str)
     if not vault_path(data_dir).exists():
         leftovers = plaintext_leftovers(data_dir)
         if leftovers:
-            _needs_migration(leftovers)
-            return EXIT_BAD_CONFIG
+            # The init command below converts the folder (vault_migrate).
+            _migration_notice(leftovers)
 
     gate = LockedGate(data_dir)
     # A locked gateway still receives: deliveries are sealed to the vault's
@@ -192,6 +201,7 @@ async def main(argv=()):
     unlock_fd = _parse_unlock_fd(argv)
 
     from proxion_messenger_core.vault_unlock import vault_mode
+    from proxion_messenger_core import vault_migrate
     dek = None
     ring = channel = spool = None
     if vault_mode(data_dir):
@@ -199,6 +209,24 @@ async def main(argv=()):
         if isinstance(locked, int):
             return locked
         dek, ring, channel, spool = locked
+        # Finish a committed conversion of an unvaulted folder (or resume one
+        # a crash interrupted) before anything opens the data.
+        try:
+            await asyncio.to_thread(vault_migrate.complete_pending, data_dir, dek)
+        except (vault_migrate.MigrationError, OSError) as exc:
+            from proxion_messenger_core.gateway_vault import zeroize
+            zeroize(dek)
+            print(f"Proxion gateway could not start: finishing the data folder conversion failed"
+                  f" ({exc}). It is retried on the next start.", file=sys.stderr, flush=True)
+            print("PROXION_GATEWAY_ERROR migration_incomplete", flush=True)
+            return EXIT_BAD_CONFIG
+    elif data_dir.exists():
+        # A conversion that crashed before its commit: the plaintext layout is
+        # still the live one, the stage is dropped.
+        try:
+            vault_migrate.discard_unfinished(data_dir)
+        except OSError:
+            pass
     try:
         return await _run_unlocked(data_dir, dek, ring, channel, spool, _log_fmt, _log_level)
     finally:

@@ -105,6 +105,7 @@ HIDDEN_IMPORTS = [
     "proxion_messenger_core.data_seal",
     "proxion_messenger_core.lifecycle",
     "proxion_messenger_core.vault_unlock",
+    "proxion_messenger_core.vault_migrate",
     "proxion_messenger_core.locked_spool",
     "proxion_messenger_core.readstate",
     "proxion_messenger_core.didkey",
