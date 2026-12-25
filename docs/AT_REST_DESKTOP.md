@@ -4,6 +4,7 @@ How the gateway protects its data directory on disk. The gateway starts
 locked, has no key until the owner supplies a secret, and from then on writes
 only encrypted data. Receiving while locked is covered separately in
 [AT_REST_SPOOL.md](AT_REST_SPOOL.md).
+Running it on a server that a person unlocks after each boot: [HEADLESS_GATEWAY.md](HEADLESS_GATEWAY.md).
 
 Code: `gateway_vault.py`, `data_seal.py`, `sealed_part.py`, `_store/_sqlcipher.py`,
 `_store/_sqlite.py`, `vault_unlock.py`, `vault_migrate.py`, `locked_spool.py`,
