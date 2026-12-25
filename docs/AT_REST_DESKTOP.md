@@ -169,8 +169,8 @@ a journal is refused.
 
 `vault_rekey.rotate_data_key(data_dir, old_dek, slots)` moves an unlocked data
 dir to a new random DEK. It is the engine for a periodic rotation and for
-re-encrypting an imported data dir under a fresh key; neither is wired to a
-command yet. The caller must hold the data dir alone (no gateway running on
+re-encrypting an imported data dir under a fresh key (`import-transfer`; the
+periodic rotation has no command yet). The caller must hold the data dir alone (no gateway running on
 it) and must pass the secrets of every slot the new vault should have: old
 slots are not carried over, so the old DEK ends up wrapped nowhere. The vault
 id is kept unless another is given.

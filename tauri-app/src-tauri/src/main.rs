@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 mod fob;
 mod gateway_unlock;
 mod transfer;
+mod transfer_flow;
 use gateway_unlock::{LockState, Phase, StatusLine, UnlockError};
 
 // ── Shared state ─────────────────────────────────────────────────────────────
@@ -195,6 +196,10 @@ async fn unlock_gateway(app: AppHandle, app_lock_kek: String) -> Result<String, 
                 if st.phase == Phase::Ready {
                     return Ok("ready".to_string());
                 }
+                // An imported data dir: transfer_confirm_deleted comes next.
+                if matches!(st.phase, Phase::TransferPending(_)) {
+                    return Ok("transfer_pending".to_string());
+                }
                 if st.failures != failures_before {
                     return Err(UnlockError::UnlockFailed.code().to_string());
                 }
@@ -235,6 +240,203 @@ fn on_gateway_status_line(app: &AppHandle, line: &StatusLine) {
         app.emit("gateway-unlock-error", UnlockError::UnlockFailed.code()).ok();
     }
     emit_gateway_status(app, &st);
+}
+
+// ── Moving the data dir to a new machine (D12) ────────────────────────────────
+//
+// The security key work is in transfer_flow.rs (with fob.rs and transfer.rs);
+// the gateway takes the lines on stdin (vault_transfer.py). The PIN and the
+// App Lock KEK come from the webview for each step and are never logged.
+
+/// Wait for a transfer status line that `done` maps to a result. Clears the
+/// last one first is the caller's job (under the same lock as the send).
+fn wait_transfer(
+    app: &AppHandle,
+    timeout: Duration,
+    done: impl Fn(&StatusLine, &Phase) -> Option<Result<String, transfer_flow::TransferError>>,
+) -> Result<String, transfer_flow::TransferError> {
+    let deadline = Instant::now() + timeout;
+    loop {
+        {
+            let lock = app.state::<GatewayLock>();
+            let st = lock.0.lock().unwrap();
+            if let Some(line) = st.last_transfer.as_ref() {
+                if let Some(r) = done(line, &st.phase) {
+                    return r;
+                }
+            }
+            if st.phase == Phase::Stopped && st.last_transfer.is_none() {
+                return Err(transfer_flow::TransferError::NotReady);
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err(transfer_flow::TransferError::Timeout);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// Send one transfer line if the gateway is in a phase `ok_phase` accepts;
+/// `next` is the phase to record. Lock order: GatewayLock, then GatewayChild.
+fn send_transfer_line(
+    app: &AppHandle,
+    line: &[u8],
+    ok_phase: impl Fn(&Phase) -> bool,
+    next: impl Fn(&Phase) -> Option<Phase>,
+) -> Result<(), transfer_flow::TransferError> {
+    let lock = app.state::<GatewayLock>();
+    let mut st = lock.0.lock().unwrap();
+    if !ok_phase(&st.phase) {
+        return Err(transfer_flow::TransferError::NotReady);
+    }
+    st.last_transfer = None;
+    let child_state = app.state::<GatewayChild>();
+    let mut guard = child_state.0.lock().unwrap();
+    let child = guard.as_mut().ok_or(transfer_flow::TransferError::Unlock(UnlockError::NoGateway))?;
+    gateway_unlock::LineSink::send(child, line)?;
+    if let Some(p) = next(&st.phase) {
+        st.phase = p;
+    }
+    Ok(())
+}
+
+/// Old machine: move this data dir out. Needs a running (unlocked) gateway,
+/// the App Lock KEK (re-entered), the security key PIN and where to write the
+/// bundle (an absolute path ending in .proxion-move). Resolves to the bundle
+/// id; the gateway exits after the export and this data dir never starts
+/// again. Errors are stable codes (TransferError::code).
+#[tauri::command]
+async fn transfer_export(app: AppHandle, app_lock_kek: String, pin: String, out_path: String) -> Result<String, String> {
+    let app_lock_kek = zeroize::Zeroizing::new(app_lock_kek);
+    let key = gateway_unlock::decode_key(&app_lock_kek).ok_or("bad_key")?;
+    drop(app_lock_kek);
+    let pin = zeroize::Zeroizing::new(pin);
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, transfer_flow::TransferError> {
+        use transfer_flow::TransferError as E;
+        if app.state::<GatewayLock>().0.lock().unwrap().phase != Phase::Ready {
+            return Err(E::NotReady);
+        }
+        let data_dir = app.path().app_data_dir().map_err(|_| E::Unlock(UnlockError::VaultUnreadable))?;
+        let (d2, vault_id) = gateway_unlock::existing_device2_kek(&key, &data_dir, &device_secret_store())?;
+        let fob = fob::ctap::CtapFob::open()?;
+        let prep = transfer_flow::prepare_export(
+            &fob, &pin, &vault_id, &d2, transfer_flow::now_secs(), std::path::Path::new(&out_path),
+        )?;
+        drop(d2);
+        let sent = send_transfer_line(&app, &prep.line, |p| *p == Phase::Ready, |_| None);
+        drop(prep.line);
+        let result = sent.and_then(|_| {
+            wait_transfer(&app, Duration::from_secs(30 * 60), |line, _| match line {
+                StatusLine::Exported(id) => Some(Ok(id.clone())),
+                StatusLine::ExportFailed(r) => Some(Err(E::ExportFailed(r.clone()))),
+                _ => None,
+            })
+        });
+        match result {
+            Ok(id) if id == prep.header.bundle_id_text() => Ok(id),
+            Ok(_) => Err(E::ExportFailed("bundle_id".into())),
+            Err(e) => {
+                // Nothing was moved: the credential made for it goes again.
+                transfer_flow::abort_export(&fob, &prep.cred, &pin);
+                Err(e)
+            }
+        }
+    })
+    .await
+    .map_err(|_| "export_failed:failed".to_string())?
+    .map_err(|e| e.code())
+}
+
+/// New machine, first start (the gateway announced LOCKED init): import a
+/// bundle instead of creating an empty vault. Needs the App Lock KEK of the
+/// new App Lock, the security key that made the bundle and its PIN.
+/// Resolves to the bundle id once the import is committed; the gateway then
+/// waits for transfer_confirm_deleted.
+#[tauri::command]
+async fn transfer_import(app: AppHandle, app_lock_kek: String, pin: String, bundle_path: String) -> Result<String, String> {
+    let app_lock_kek = zeroize::Zeroizing::new(app_lock_kek);
+    let key = gateway_unlock::decode_key(&app_lock_kek).ok_or("bad_key")?;
+    drop(app_lock_kek);
+    let pin = zeroize::Zeroizing::new(pin);
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, transfer_flow::TransferError> {
+        use transfer_flow::TransferError as E;
+        let vault_id = match &app.state::<GatewayLock>().0.lock().unwrap().phase {
+            Phase::LockedInit(Some(id)) => id.clone(),
+            _ => return Err(E::NotReady),
+        };
+        // The header is read and the key opened before a device secret is made.
+        let header = transfer_flow::read_bundle_header(std::path::Path::new(&bundle_path))?;
+        let fob = fob::ctap::CtapFob::open()?;
+        let d2 = gateway_unlock::init_device2_kek(Some(&vault_id), &key, &device_secret_store())?;
+        let prep = transfer_flow::prepare_import(
+            &fob, &pin, std::path::Path::new(&bundle_path), &d2, transfer_flow::now_secs(),
+        )?;
+        drop(d2);
+        if prep.header != header {
+            return Err(E::BundleUnreadable);
+        }
+        let want = Phase::LockedInit(Some(vault_id));
+        send_transfer_line(&app, &prep.line, |p| *p == want, |p| Some(Phase::Unlocking(Box::new(p.clone()))))?;
+        drop(prep.line);
+        let bundle_id = prep.header.bundle_id_text();
+        let id = wait_transfer(&app, Duration::from_secs(60 * 60), |line, _| match line {
+            StatusLine::TransferPending(id) => Some(Ok(id.clone())),
+            StatusLine::ImportFailed(r) => Some(Err(E::ImportFailed(r.clone()))),
+            _ => None,
+        })?;
+        if id != bundle_id {
+            return Err(E::ImportFailed("bundle_id".into()));
+        }
+        // A gateway restarted before the confirmation unlocks again by itself.
+        app.state::<GatewayLock>().0.lock().unwrap().app_lock_kek = Some(key);
+        Ok(id)
+    })
+    .await
+    .map_err(|_| "import_failed:failed".to_string())?
+    .map_err(|e| e.code())
+}
+
+/// New machine, after the import: delete the transfer credential from the
+/// security key, check twice that it is gone, then tell the gateway, which
+/// goes online. A lost key, a reset key or a deletion that does not stick
+/// leaves the import blocked; there is no other way to finish it.
+#[tauri::command]
+async fn transfer_confirm_deleted(app: AppHandle, pin: String) -> Result<String, String> {
+    let pin = zeroize::Zeroizing::new(pin);
+    tauri::async_runtime::spawn_blocking(move || -> Result<String, transfer_flow::TransferError> {
+        use transfer_flow::TransferError as E;
+        let bundle_id = match &app.state::<GatewayLock>().0.lock().unwrap().phase {
+            Phase::TransferPending(id) => id.clone(),
+            _ => return Err(E::NotReady),
+        };
+        let data_dir = app.path().app_data_dir().map_err(|_| E::NoPending)?;
+        let pending = transfer_flow::read_pending(&data_dir)?;
+        if pending.bundle_id != bundle_id {
+            return Err(E::NoPending);
+        }
+        let fob = fob::ctap::CtapFob::open()?;
+        // Sent only after the deletion was checked twice, and only while the
+        // gateway still waits for this bundle.
+        struct PendingSink<'a>(&'a AppHandle, Phase);
+        impl gateway_unlock::LineSink for PendingSink<'_> {
+            fn send(&mut self, buf: &[u8]) -> Result<(), UnlockError> {
+                send_transfer_line(self.0, buf, |p| *p == self.1, |_| None).map_err(|e| match e {
+                    transfer_flow::TransferError::Unlock(u) => u,
+                    _ => UnlockError::NotLocked,
+                })
+            }
+        }
+        let mut sink = PendingSink(&app, Phase::TransferPending(bundle_id));
+        transfer_flow::confirm_deleted(&fob, &pin, &pending, &mut sink)?;
+        wait_transfer(&app, Duration::from_secs(120), |line, phase| match (line, phase) {
+            (_, Phase::Ready) => Some(Ok("ready".to_string())),
+            (StatusLine::TransferConfirmFailed, _) => Some(Err(E::ConfirmFailed)),
+            _ => None,
+        })
+    })
+    .await
+    .map_err(|_| "confirm_failed".to_string())?
+    .map_err(|e| e.code())
 }
 
 // ── Notifications ─────────────────────────────────────────────────────────────
@@ -746,6 +948,9 @@ fn main() {
             updater_target,
             unlock_gateway,
             gateway_status,
+            transfer_export,
+            transfer_import,
+            transfer_confirm_deleted,
         ])
         .setup(|app| {
             let app_data_dir = app.path().app_data_dir()?;

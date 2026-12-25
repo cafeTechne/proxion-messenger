@@ -51,6 +51,41 @@ pub enum StatusLine {
     FdeOff,
     Ready,
     SpoolDrained(u64),
+    // Moving the data dir (transfer_flow.rs, vault_transfer.py).
+    Importing,
+    Imported(String),
+    ImportFailed(String),
+    TransferPending(String),
+    TransferConfirmed,
+    TransferConfirmFailed,
+    Exported(String),
+    ExportFailed(String),
+}
+
+impl StatusLine {
+    /// A line about a data dir move, which the transfer commands wait for.
+    pub fn is_transfer(&self) -> bool {
+        matches!(
+            self,
+            StatusLine::Importing
+                | StatusLine::Imported(_)
+                | StatusLine::ImportFailed(_)
+                | StatusLine::TransferPending(_)
+                | StatusLine::TransferConfirmed
+                | StatusLine::TransferConfirmFailed
+                | StatusLine::Exported(_)
+                | StatusLine::ExportFailed(_)
+        )
+    }
+}
+
+/// A word the gateway puts after a transfer status line: a b64u bundle id
+/// or a reason, never anything long or odd.
+fn status_word(w: &str) -> Option<String> {
+    let ok = !w.is_empty()
+        && w.len() <= 64
+        && w.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-');
+    ok.then(|| w.to_string())
 }
 
 pub fn parse_status_line(line: &str) -> Option<StatusLine> {
@@ -72,6 +107,14 @@ pub fn parse_status_line(line: &str) -> Option<StatusLine> {
         ("PROXION_MIGRATED", []) => Some(StatusLine::Migrated),
         ("PROXION_FDE_OFF", []) => Some(StatusLine::FdeOff),
         ("PROXION_SPOOL_DRAINED", [n]) => n.parse().ok().map(StatusLine::SpoolDrained),
+        ("PROXION_IMPORTING", []) => Some(StatusLine::Importing),
+        ("PROXION_IMPORTED", [w]) => status_word(w).map(StatusLine::Imported),
+        ("PROXION_IMPORT_FAILED", [w]) => status_word(w).map(StatusLine::ImportFailed),
+        ("PROXION_TRANSFER_PENDING", [w]) => status_word(w).map(StatusLine::TransferPending),
+        ("PROXION_TRANSFER_CONFIRMED", []) => Some(StatusLine::TransferConfirmed),
+        ("PROXION_TRANSFER_CONFIRM_FAILED", []) => Some(StatusLine::TransferConfirmFailed),
+        ("PROXION_EXPORTED", [w]) => status_word(w).map(StatusLine::Exported),
+        ("PROXION_EXPORT_FAILED", [w]) => status_word(w).map(StatusLine::ExportFailed),
         _ => None,
     }
 }
@@ -88,6 +131,9 @@ pub enum Phase {
     /// locked phase it was sent from (the gateway does not repeat it).
     Unlocking(Box<Phase>),
     Migrating,
+    /// An imported data dir waits until the transfer credential is deleted
+    /// from the security key (`transfer_confirm_deleted`). Holds the bundle id.
+    TransferPending(String),
     Ready,
     Stopped,
 }
@@ -100,6 +146,7 @@ impl Phase {
             Phase::LockedInit(_) => "locked_init",
             Phase::Unlocking(_) => "unlocking",
             Phase::Migrating => "migrating",
+            Phase::TransferPending(_) => "transfer_pending",
             Phase::Ready => "ready",
             Phase::Stopped => "stopped",
         }
@@ -121,11 +168,19 @@ pub struct LockState {
     /// failed attempt so a wrong key is not retried in a loop.
     pub app_lock_kek: Option<Key>,
     pub fde_off: bool,
+    /// The last data dir move status line, for the transfer commands.
+    pub last_transfer: Option<StatusLine>,
 }
 
 impl Default for LockState {
     fn default() -> Self {
-        LockState { phase: Phase::Starting, failures: 0, app_lock_kek: None, fde_off: false }
+        LockState {
+            phase: Phase::Starting,
+            failures: 0,
+            app_lock_kek: None,
+            fde_off: false,
+            last_transfer: None,
+        }
     }
 }
 
@@ -151,6 +206,22 @@ impl LockState {
                 self.failures = 0;
             }
             StatusLine::Migrated | StatusLine::SpoolDrained(_) => {}
+            StatusLine::ImportFailed(_) => {
+                // Back to LOCKED init: the gateway does not announce it again.
+                if let Phase::Unlocking(from) = &self.phase {
+                    self.phase = (**from).clone();
+                }
+            }
+            StatusLine::TransferPending(id) => self.phase = Phase::TransferPending(id.clone()),
+            StatusLine::Importing
+            | StatusLine::Imported(_)
+            | StatusLine::TransferConfirmed
+            | StatusLine::TransferConfirmFailed
+            | StatusLine::Exported(_)
+            | StatusLine::ExportFailed(_) => {}
+        }
+        if line.is_transfer() {
+            self.last_transfer = Some(line.clone());
         }
         self.phase != before
     }
@@ -358,22 +429,12 @@ pub fn send_unlock(
 ) -> Result<bool, UnlockError> {
     match phase {
         Phase::Locked => {
-            let vault_id = read_vault_id(data_dir)?;
-            let secret = store.get()?.ok_or(UnlockError::DeviceSecretMissing)?;
-            let kek = derive_gateway_kek(app_lock_kek, &secret, &vault_id);
+            let (kek, _vault_id) = existing_device2_kek(app_lock_kek, data_dir, store)?;
             write_key_command(sink, "unlock-kek", &kek)?;
             Ok(false)
         }
         Phase::LockedInit(id) => {
-            let vault_id = id.as_deref().and_then(decode_vault_id).ok_or(UnlockError::InitNeedsVaultId)?;
-            // No vault exists, so nothing depends on an older secret.
-            let secret = random_key()?;
-            store.set(&secret)?;
-            let stored = store.get()?.ok_or(UnlockError::KeychainUnavailable)?;
-            if stored[..] != secret[..] {
-                return Err(UnlockError::KeychainUnavailable);
-            }
-            let kek = derive_gateway_kek(app_lock_kek, &secret, &vault_id);
+            let kek = init_device2_kek(id.as_deref(), app_lock_kek, store)?;
             write_key_command(sink, "init-kek", &kek)?;
             Ok(true)
         }
@@ -381,10 +442,41 @@ pub fn send_unlock(
     }
 }
 
+/// The device2 KEK for a vault about to be created with the announced
+/// `vault_id` (an init, or an import of a moved data dir). Creates and stores
+/// a new device secret and reads it back before use: a keychain that silently
+/// drops it would lock the data away for good at the next start.
+pub fn init_device2_kek(
+    vault_id: Option<&str>,
+    app_lock_kek: &[u8; KEY_LEN],
+    store: &dyn SecretStore,
+) -> Result<Key, UnlockError> {
+    let vault_id = vault_id.and_then(decode_vault_id).ok_or(UnlockError::InitNeedsVaultId)?;
+    // No vault exists, so nothing depends on an older secret.
+    let secret = random_key()?;
+    store.set(&secret)?;
+    let stored = store.get()?.ok_or(UnlockError::KeychainUnavailable)?;
+    if stored[..] != secret[..] {
+        return Err(UnlockError::KeychainUnavailable);
+    }
+    Ok(derive_gateway_kek(app_lock_kek, &secret, &vault_id))
+}
+
+/// The device2 KEK of the existing vault in `data_dir` and its vault id.
+pub fn existing_device2_kek(
+    app_lock_kek: &[u8; KEY_LEN],
+    data_dir: &Path,
+    store: &dyn SecretStore,
+) -> Result<(Key, [u8; VAULT_ID_LEN]), UnlockError> {
+    let vault_id = read_vault_id(data_dir)?;
+    let secret = store.get()?.ok_or(UnlockError::DeviceSecretMissing)?;
+    Ok((derive_gateway_kek(app_lock_kek, &secret, &vault_id), vault_id))
+}
+
 // ── Tests ───────────────────────────────────────────────────────────────────
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use std::cell::RefCell;
 
@@ -456,7 +548,7 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct FakeSink(Vec<Vec<u8>>, bool);
+    pub struct FakeSink(pub Vec<Vec<u8>>, pub bool);
     impl LineSink for FakeSink {
         fn send(&mut self, buf: &[u8]) -> Result<(), UnlockError> {
             if self.1 {
@@ -467,13 +559,13 @@ mod tests {
         }
     }
 
-    struct FakeStore {
-        value: RefCell<Option<[u8; 32]>>,
-        available: bool,
-        drops_writes: bool,
+    pub struct FakeStore {
+        pub value: RefCell<Option<[u8; 32]>>,
+        pub available: bool,
+        pub drops_writes: bool,
     }
     impl FakeStore {
-        fn new(v: Option<[u8; 32]>) -> Self {
+        pub fn new(v: Option<[u8; 32]>) -> Self {
             FakeStore { value: RefCell::new(v), available: true, drops_writes: false }
         }
     }

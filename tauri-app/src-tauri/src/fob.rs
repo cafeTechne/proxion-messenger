@@ -15,7 +15,8 @@
 //! lockout, hmac-secret with separate UV and non-UV secrets, deletion, and
 //! the failure modes the gate has to catch).
 //!
-//! The Tauri commands that drive this (T8) are not wired yet.
+//! The Tauri commands that drive this are in main.rs (`transfer_export`,
+//! `transfer_import`, `transfer_confirm_deleted`) over `transfer_flow.rs`.
 #![allow(dead_code)]
 
 use sha2::{Digest, Sha256};
