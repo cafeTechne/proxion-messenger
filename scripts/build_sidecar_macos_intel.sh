@@ -40,7 +40,9 @@ export OPENSSL_DIR="$work/openssl" OPENSSL_STATIC=1
 
 # python3 -m pip: the python.org framework install ships python3/pip3 only.
 python3 -m pip install "pyinstaller==6.19.0"
-python3 -m pip install --no-binary cryptography -e "./proxion-messenger-core[gateway]"
+# sqlcipher3-wheels ships a macosx_10_13_x86_64 wheel; never build it from source.
+python3 -m pip install --no-binary cryptography --only-binary sqlcipher3-wheels -e "./proxion-messenger-core[gateway]"
+python3 scripts/check_sqlcipher_wheel.py
 so=$(python3 -c 'import cryptography.hazmat.bindings._rust as m; print(m.__file__)')
 if otool -L "$so" | grep -E 'libssl|libcrypto'; then
     echo "cryptography is linked to a shared OpenSSL" >&2

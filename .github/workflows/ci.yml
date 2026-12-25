@@ -210,6 +210,8 @@ jobs:
 
       - name: Run unit tests
         working-directory: proxion-messenger-core
+        env:
+          PROXION_REQUIRE_SQLCIPHER: "1"
         run: pytest tests/ -q --tb=short -m "not integration"
 
   build-sidecar:
@@ -233,7 +235,11 @@ jobs:
 
       - name: Install dependencies
         if: matrix.os != 'macos-15-intel'
-        run: pip install pyinstaller==6.19.0 && pip install -e "./proxion-messenger-core[gateway]"
+        run: pip install pyinstaller==6.19.0 && pip install --only-binary sqlcipher3-wheels -e "./proxion-messenger-core[gateway]"
+
+      - name: Check the sqlcipher wheel hash
+        if: matrix.os != 'macos-15-intel'
+        run: python scripts/check_sqlcipher_wheel.py
 
       - name: Build sidecar
         if: matrix.os != 'macos-15-intel'
@@ -259,6 +265,22 @@ jobs:
       - name: Check the sidecar starts (Catalina-compatible)
         if: matrix.os == 'macos-15-intel'
         run: python3 scripts/check_sidecar.py
+
+      - name: Frozen SQLCipher self-test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          out=$(./tauri-app/src-tauri/sidecar/proxion-gateway-* --self-test-sqlcipher)
+          echo "$out"
+          echo "$out" | grep -qx SQLCIPHER_SELFTEST_OK
+
+      - name: Frozen SQLCipher self-test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem tauri-app\src-tauri\sidecar\proxion-gateway-*.exe).FullName
+          $out = & $exe --self-test-sqlcipher
+          $out
+          if (-not ($out -contains 'SQLCIPHER_SELFTEST_OK')) { exit 1 }
 
       - name: Upload sidecar artifact
         uses: actions/upload-artifact@v4

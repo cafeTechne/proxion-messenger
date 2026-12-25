@@ -140,6 +140,9 @@ HIDDEN_IMPORTS = [
     "proxion_messenger_core.pop",
     "proxion_messenger_core.pq_kem",
     "proxion_messenger_core.device_xwing",
+    "proxion_messenger_core._store._sqlcipher",
+    "sqlcipher3",
+    "sqlcipher3.dbapi2",
     "cryptography",
     "cryptography.hazmat.primitives.asymmetric.ed25519",
     "cryptography.hazmat.primitives.asymmetric.x25519",
@@ -193,6 +196,9 @@ def build() -> None:
     # list is maintained (E4 determinism).
     for mod in sorted(HIDDEN_IMPORTS):
         cmd += ["--hidden-import", mod]
+
+    # The SQLCipher extension module and its bundled libs must travel with the binary.
+    cmd += ["--collect-binaries", "sqlcipher3", "--collect-submodules", "sqlcipher3"]
 
     cmd.append(str(ENTRY))
 

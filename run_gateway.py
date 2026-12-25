@@ -193,5 +193,38 @@ async def main():
     return 0
 
 
+def _self_test_sqlcipher() -> int:
+    """Prove the bundled SQLCipher driver works (CI runs this on the frozen binary)."""
+    import tempfile
+    from proxion_messenger_core._store._sqlcipher import connect_encrypted, WrongKeyError
+
+    key = os.urandom(32)
+    with tempfile.TemporaryDirectory() as d:
+        path = Path(d) / "selftest.db"
+        conn = connect_encrypted(path, key)
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.execute("CREATE VIRTUAL TABLE f USING fts5(body)")
+        conn.execute("INSERT INTO f(body) VALUES ('selftest marker')")
+        conn.commit()
+        conn.close()
+        conn = connect_encrypted(path, key)
+        hit = conn.execute("SELECT count(*) FROM f WHERE f MATCH 'marker'").fetchone()[0]
+        conn.close()
+        if hit != 1:
+            print("SQLCIPHER_SELFTEST_FAIL fts5", flush=True)
+            return 1
+        try:
+            connect_encrypted(path, os.urandom(32)).close()
+        except WrongKeyError:
+            pass
+        else:
+            print("SQLCIPHER_SELFTEST_FAIL wrong key opened", flush=True)
+            return 1
+    print("SQLCIPHER_SELFTEST_OK", flush=True)
+    return 0
+
+
 if __name__ == "__main__":
+    if "--self-test-sqlcipher" in sys.argv[1:]:
+        sys.exit(_self_test_sqlcipher())
     sys.exit(asyncio.run(main()))
