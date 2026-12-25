@@ -25,6 +25,11 @@ sha2 = "0.10"
 base64 = "0.21"
 getrandom = "0.2"
 zeroize = "1"
+# FIDO2 security key access (USB HID) for the one-time data dir transfer.
+ctap-hid-fido2 = { version = "=3.6.1", default-features = false, features = ["ring"] }
+
+[dev-dependencies]
+hmac = "0.12"
 
 [features]
 # this feature is used for production builds or when `devPath` points to the filesystem

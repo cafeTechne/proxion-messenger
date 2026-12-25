@@ -14,7 +14,9 @@ use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
 use serde::{Deserialize, Serialize};
 
+mod fob;
 mod gateway_unlock;
+mod transfer;
 use gateway_unlock::{LockState, Phase, StatusLine, UnlockError};
 
 // ── Shared state ─────────────────────────────────────────────────────────────
@@ -400,7 +402,7 @@ fn install_kind(
         // The NSIS installer leaves uninstall.exe next to the app; MSI does not.
         "windows" if exe_dir.join("uninstall.exe").is_file() => InstallKind::WindowsNsis,
         "windows" => InstallKind::WindowsMsi,
-        "linux" if appimage.map_or(false, |a| !a.is_empty()) => InstallKind::LinuxAppImage,
+        "linux" if appimage.is_some_and(|a| !a.is_empty()) => InstallKind::LinuxAppImage,
         "linux" => InstallKind::LinuxPackage,
         _ => InstallKind::Other,
     }
