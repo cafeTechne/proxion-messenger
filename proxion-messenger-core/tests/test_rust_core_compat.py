@@ -14,6 +14,7 @@ import copy
 import json
 import os
 import random
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -362,3 +363,40 @@ def test_descriptor_window_and_epoch_match(rust):
         rs = not _refused(rust("verify_descriptor", descriptor=d, did=DID, pq_sig_pub=PQ_PUB.hex(), now=now,
                                last_epoch=last))
         assert py == rs, (now, last)
+
+
+# ── the web client's wasm (pq.wasm in pq-worker.js's engine) ───────────────
+
+_WASM_JS = """
+import { readFileSync } from 'node:fs';
+import * as noble from './pq.bundle.js';
+import { createPqEngine } from './pq-worker.js';
+const hex = s => Uint8Array.from(s.match(/../g).map(b => parseInt(b, 16)));
+const toHex = u => Buffer.from(u).toString('hex');
+const engine = await createPqEngine(readFileSync('./pq.wasm'), { p384: noble.p384 });
+const [dsaSeed, msg, kemPub, kemSeed, ct] = process.argv.slice(1);
+const { handle } = await engine.run('dsa.load', { seed: hex(dsaSeed) });
+const sig = await engine.run('dsa.sign', { handle, message: hex(msg), ctx: '' });
+const enc = await engine.run('kem.encaps', { publicKey: hex(kemPub) });
+const dec = await engine.run('kem.decaps', { seed: hex(kemSeed), cipherText: hex(ct) });
+console.log(JSON.stringify({ sig: toHex(sig), ct: toHex(enc.cipherText), ss: toHex(enc.sharedSecret), dec: toHex(dec) }));
+"""
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_wasm_signatures_and_kem_cross_the_native_core(rust):
+    # Deterministic ML-DSA-87 from the wasm verifies natively (empty context,
+    # as the gateway signs), and the hybrid KEM crosses both ways.
+    web = Path(__file__).resolve().parents[2] / "web"
+    seed = re_.derive_mldsa87_seed(ED_SEED)
+    msg = re_._bind_message(DID, PQ_PUB)
+    r = rust("kem_encap", pub=PUB.hex())
+    native_ct, native_ss = r["ct"], r["ss"]
+    out = subprocess.run(["node", "--input-type=module", "-e", _WASM_JS, seed.hex(), msg.hex(), PUB.hex(), SEED.hex(), native_ct],
+                         cwd=web, capture_output=True, text=True, timeout=60, check=True)
+    data = json.loads(out.stdout.strip().splitlines()[-1])
+    binding = {**re_.build_pq_sig_binding(DID, ED, PQ), "mldsa87": re_.b64u(bytes.fromhex(data["sig"]))}
+    assert rust("verify_binding", did=DID, pq_sig_pub=re_.b64u(PQ_PUB), pq_sig_bind=binding)["ok"] is True
+    assert re_.verify_pq_sig_binding(DID, re_.b64u(PQ_PUB), binding) is True
+    assert data["dec"] == native_ss
+    assert rust("kem_decap", ct=data["ct"], seed=SEED.hex())["ss"] == data["ss"]
