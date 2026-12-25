@@ -415,7 +415,9 @@ def test_fuzz_random_outer_and_boxes_never_escape():
         elif kind == 1:
             box = bytearray(vbox)
             for _ in range(rng.randrange(1, 6)):
-                box[rng.randrange(len(box))] = rng.getrandbits(8)
+                box[rng.randrange(len(box))] ^= rng.randrange(1, 256)  # always a change
+            if bytes(box) == vbox:  # two flips of one byte can cancel out
+                box[0] ^= 1
         elif kind == 2:
             box = re_.MAGIC + (7).to_bytes(4, "big") + bytes(rng.getrandbits(8) for _ in range(len(vbox) - 8))
         else:
