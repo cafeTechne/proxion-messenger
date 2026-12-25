@@ -630,6 +630,14 @@ class FederationStoreMixin(object):
             ).fetchone()
             return bool(row and row["key_changed"])
 
+    def list_peer_pq_key_changes(self) -> list:
+        """Every pinned peer whose key changed and still awaits the owner's decision."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT peer_did, changed_pq_sig_pub FROM peer_pq_pins WHERE key_changed = 1"
+            ).fetchall()
+            return [dict(r) for r in rows]
+
     def accept_peer_pq_key_change(self, peer_did: str, expected_pq_sig_pub: str) -> bool:
         """The owner accepted the new key: pin it and clear the flag. Only the key
         the row was flagged for is accepted, so a stale prompt cannot pin another."""

@@ -400,14 +400,55 @@ class PodSyncMixin:
             self._emit_peer_pq_key_changed(peer_did, pq_sig_pub)
         return outcome
 
-    def _emit_peer_pq_key_changed(self, peer_did: str, pq_sig_pub: str) -> None:
+    def _peer_pq_key_changed_event(self, peer_did: str, pq_sig_pub: str) -> str:
         import hashlib
-        event = json.dumps({
+        return json.dumps({
             "type": self.PQ_KEY_CHANGED_EVENT,
             "peer_did": peer_did,
             "pq_sig_pub": pq_sig_pub,
             "fingerprint": hashlib.sha256(pq_sig_pub.encode("ascii")).hexdigest()[:32],
         })
+
+    async def _send_peer_pq_key_changes(self, websocket) -> None:
+        """Replay the changes still awaiting a decision to a session that may decide them."""
+        if not self._store:
+            return
+        for row in self._store.list_peer_pq_key_changes():
+            if self._may_review_peer_gateway(websocket, row["peer_did"]):
+                await websocket.send(self._peer_pq_key_changed_event(
+                    row["peer_did"], row["changed_pq_sig_pub"]))
+
+    async def _handle_accept_peer_pq_key(self, websocket, data: dict) -> None:
+        """The owner accepts a contact's new post-quantum signing key, which
+        resumes sealing to that contact. Only the key the pin was flagged for
+        is accepted, so a stale prompt cannot pin another."""
+        peer_did = data.get("peer_did", "")
+        expected = data.get("expected_pq_sig_pub", "")
+        if (not isinstance(peer_did, str) or not peer_did
+                or not isinstance(expected, str) or not expected):
+            await websocket.send(json.dumps({"type": "error", "code": "E_BAD_REQUEST",
+                "cmd": "accept_peer_pq_key", "message": "peer_did and expected_pq_sig_pub required"}))
+            return
+        if not self._store or not self._may_review_peer_gateway(websocket, peer_did):
+            await websocket.send(json.dumps({
+                "type": "error", "code": "E_FORBIDDEN", "cmd": "accept_peer_pq_key",
+                "message": "not_your_contact"}))
+            return
+        accepted = self._store.accept_peer_pq_key_change(peer_did, expected)
+        if accepted:
+            try:
+                self._store.save_security_event(
+                    "peer_pq_sig_key_accepted", "info",
+                    webid=self._client_webids.get(websocket, "") or None,
+                    details=f"peer_did={peer_did}",
+                )
+            except Exception:
+                pass
+        await websocket.send(json.dumps({
+            "type": "peer_pq_key_accepted", "peer_did": peer_did, "accepted": accepted}))
+
+    def _emit_peer_pq_key_changed(self, peer_did: str, pq_sig_pub: str) -> None:
+        event = self._peer_pq_key_changed_event(peer_did, pq_sig_pub)
         try:
             owners = set(self._store.relationship_owners(peer_did)) if self._store else set()
         except Exception:

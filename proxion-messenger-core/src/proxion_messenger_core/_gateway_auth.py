@@ -682,6 +682,8 @@ class AuthHandlerMixin:
                     # A contact seen at a new, unproven gateway URL waits for review.
                     if self._peer_gateway_changes_for(websocket):
                         await self._send_peer_gateway_changes(websocket)
+                    # A contact whose post-quantum key changed waits for a decision.
+                    await self._send_peer_pq_key_changes(websocket)
 
                 # Push pending friend requests (inbound invites awaiting acceptance).
                 # The table also holds the requests this gateway sent; those are

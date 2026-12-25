@@ -1912,6 +1912,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 await self._handle_approve_peer_gateway_change(websocket, data)
             elif cmd == "reject_peer_gateway_change":
                 await self._handle_reject_peer_gateway_change(websocket, data)
+            elif cmd == "accept_peer_pq_key":
+                await self._handle_accept_peer_pq_key(websocket, data)
             elif cmd == "get_peer_gateway_changes":
                 await self._handle_get_peer_gateway_changes(websocket, data)
             # R11 commands

@@ -97,6 +97,7 @@ _SCHEMA: dict[str, dict[str, tuple]] = {
     "revoke_session":   {"session_id": (str, _MAX_ID)},
     "create_webhook":   {"bot_name": (str, 32), "direction": (str, 16, _is_valid_direction)},
     "connect_css":      {"css_url": (str, 256, _is_https_url), "email": (str, 254)},
+    "accept_peer_pq_key": {"peer_did": (str, _MAX_ID), "expected_pq_sig_pub": (str, 4096)},
     "resolve_did":      {"did": (str, 256, _is_did_key)},
     # Pod bridge (_gateway_podbridge): the handler applies the URL policy.
     "pod_fetch":        {"req_id": (str, 64), "url": (str, 2048)},
@@ -155,7 +156,7 @@ MUTATING_COMMANDS: frozenset[str] = frozenset({
     "send_friend_request", "accept_friend_request", "decline_friend_request",
     "withdraw_friend_request", "restore_contacts",
     "revoke_contact", "block", "unblock",
-    "approve_peer_gateway_change", "reject_peer_gateway_change",
+    "approve_peer_gateway_change", "reject_peer_gateway_change", "accept_peer_pq_key",
     # calls and connectivity
     "voice_invite", "voice_answer", "ice_candidate", "voice_hangup",
     "join_voice_channel", "leave_voice_channel",
