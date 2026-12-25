@@ -4,8 +4,8 @@ When the data dir holds ``gateway-vault.json`` (or ``PROXION_REQUIRE_VAULT=1``)
 the launcher reads only the vault file, prints ``PROXION_GATEWAY_LOCKED`` and
 waits. Until unlock it opens no database and writes no log file (log records
 are kept in memory and go to the sealed log afterwards). It binds no port,
-except that a vault with a spool key gets a delivery-only listener whose
-items are sealed to that key (:class:`LockedDeliverySpool`,
+except that a vault with a spool key gets a listener that answers like the
+unlocked gateway and seals deliveries to that key (:class:`LockedDeliverySpool`,
 ``docs/AT_REST_SPOOL.md``).
 
 Unlock protocol, one command per line on stdin (or one line from
@@ -40,6 +40,12 @@ Status lines on stdout:
     preceded by ``PROXION_FDE_OFF`` when full-disk encryption is clearly off.
 ``PROXION_GATEWAY_READY``
     printed by the launcher once the unlocked gateway listens, as before.
+``PROXION_SPOOL_TAMPERED <count>``
+    after unlock: the locked-delivery key on disk had been changed, so the
+    deliveries received while locked (*count*, possibly 0) were set aside
+    unread in ``spool.tampered/``. Printed before ``PROXION_SPOOL_DRAINED``.
+``PROXION_SPOOL_DRAINED <count>``
+    after unlock: *count* deliveries received while locked were handed in.
 
 On a terminal the launcher prompts for the passphrase instead. No
 environment variable or file carries the secret.
@@ -486,28 +492,45 @@ class LockedGate:
 class LockedDeliverySpool:
     """Accept peer deliveries while locked; feed them in after unlock.
 
-    :meth:`start` binds the gateway's HTTP port for delivery POSTs only, when
-    the vault carries a spool public key and a listen address was given.
-    Each accepted delivery is sealed to that key (``locked_spool``). After
+    :meth:`start` binds the gateway's HTTP port (and its WebSocket port) when
+    the vault carries a spool public key and a listen address was given. The
+    locked gateway answers like an unlocked one (``locked_front``); each
+    accepted delivery is sealed to the spool key (``locked_spool``). After
     unlock :meth:`prepare` checks the key's MAC under the DEK (and creates a
     key for a vault that has none), and :meth:`drain` hands the items to the
     unlocked gateway. See ``docs/AT_REST_SPOOL.md``.
     """
 
     def __init__(self, data_dir: os.PathLike | str, *, host: Optional[str] = None,
-                 port: Optional[int] = None, ssl_context=None, limits: Optional[dict] = None):
+                 port: Optional[int] = None, ssl_context=None, limits: Optional[dict] = None,
+                 ws_port: Optional[int] = None, web_dir: Optional[str] = None,
+                 tls_files: Optional[tuple[str, str]] = None):
         self.data_dir = Path(data_dir)
         self.host = host
         self.port = port
+        self.ws_port = ws_port
+        self.web_dir = web_dir
         self.ssl_context = ssl_context
+        self.tls_files = tls_files
         self.limits = dict(limits or {})
         self.enabled = False
         self.listener = None
+        self.face = None
         self.keys = None
+
+    def _config(self):
+        from .gateway import GatewayConfig
+        cert, key = self.tls_files or (None, None)
+        cfg = GatewayConfig(host=self.host, http_port=self.port, web_dir=self.web_dir,
+                            ssl_certfile=cert, ssl_keyfile=key)
+        if self.ws_port is not None:
+            cfg.port = self.ws_port
+        return cfg
 
     async def start(self) -> None:
         """Begin accepting sealed deliveries while locked (if the vault allows)."""
         from . import locked_spool as ls
+        from . import locked_front as lf
         if self.host is None or self.port is None or not ls.spool_enabled():
             return
         try:
@@ -517,24 +540,46 @@ class LockedDeliverySpool:
         if vault.spool is None:
             return
         writer = ls.SpoolWriter(self.data_dir, vault.spool.pub, **self.limits)
-        listener = ls.LockedListener(writer, self.host, self.port, self.ssl_context)
+        cfg = self._config()
+        snap = lf.read_snapshot(self.data_dir)
+        if snap is not None:
+            cfg.public_url = snap.get("public_url") or None
+            cfg.http_public_url = snap.get("http_public_url") or None
+            cfg.upnp_mapped = bool(snap.get("upnp_mapped"))
+        face = lf.LockedGatewayFace(writer, cfg, snap)
+        listener = lf.LockedFrontend(face, host=self.host, http_port=self.port,
+                                     ws_port=self.ws_port, ssl_context=self.ssl_context,
+                                     web_dir=self.web_dir)
         try:
             await listener.start()
         except OSError:
             _log.warning("locked delivery listener could not bind its port; not receiving until unlock")
+            await listener.stop()
             return
+        self.port = listener.http_port
         self.listener = listener
+        self.face = face
         self.enabled = True
         _log.info("receiving sealed deliveries while locked")
 
+    @property
+    def writer(self):
+        return self.face._spool if self.face is not None else None
+
     async def stop(self) -> None:
-        """Stop accepting deliveries (before the unlocked gateway binds its ports)."""
+        """Stop accepting deliveries (just before the unlocked gateway binds its ports)."""
         if self.listener is None:
             return
         await self.listener.stop()
-        w = self.listener.writer
-        _log.info("locked delivery listener stopped: %d accepted, %d refused", w.accepted, w.refused)
+        w = self.writer
+        if w is not None:
+            _log.info("locked delivery listener stopped: %d accepted, %d refused", w.accepted, w.refused)
         self.listener = None
+
+    def hand_over(self, gateway) -> None:
+        """Carry per-process values a prober can see into the unlocked gateway."""
+        if self.face is not None:
+            self.face.hand_over(gateway)
 
     def prepare(self, dek: bytearray) -> None:
         """After unlock: verify (or create) the spool key under the DEK."""
@@ -547,17 +592,26 @@ class LockedDeliverySpool:
             _log.warning("locked delivery key could not be prepared; spooled deliveries wait")
             self.keys = ls.SpoolKeys(seed=None, pub=None)
 
+    @property
+    def set_aside(self) -> int:
+        """Deliveries moved to ``spool.tampered/`` at this unlock (0 when none)."""
+        keys = self.keys
+        return keys.set_aside if keys is not None and keys.tampered else 0
+
     async def drain(self, gateway, dek: bytearray) -> int:
         """Hand spooled deliveries to the unlocked gateway. Returns the count delivered."""
         from . import locked_spool as ls
         self.prepare(dek)
         keys = self.keys
-        if keys is None or keys.seed is None:
-            if keys is not None and keys.tampered and getattr(gateway, "_store", None) is not None:
+        if keys is not None and keys.tampered:
+            gateway._spool_tampered = keys.set_aside
+            if getattr(gateway, "_store", None) is not None:
                 try:
-                    gateway._store.save_security_event("spool_key_tampered", "critical")
+                    gateway._store.save_security_event(
+                        "spool_key_tampered", "critical", details=f"set_aside={keys.set_aside}")
                 except Exception:
                     pass
+        if keys is None or keys.seed is None:
             return 0
         result = await ls.drain(gateway, self.data_dir, keys.seed)
         if result.delivered or result.dropped or result.duplicates:

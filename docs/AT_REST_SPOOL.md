@@ -21,7 +21,10 @@ being able to read them.
   mismatch means someone changed the public key on disk. The gateway then
   drains nothing, never re-MACs the suspect key, logs a security event, moves
   the spool and the old private key unopened into `spool.tampered/`, and binds
-  a fresh keypair so the next lock period does not seal to the suspect key. A
+  a fresh keypair so the next lock period does not seal to the suspect key.
+  At most 3 such batches and 128 MiB are kept, the oldest deleted first. The
+  launcher prints `PROXION_SPOOL_TAMPERED <count>` (for the desktop app) and
+  the owner's web session shows a warning at sign-in. A
   vault with no `spool` field but leftover items, or a private key that matches
   no bound key, is handled the same way.
 - After a full drain with an empty spool the keypair is rotated, so the key
@@ -33,36 +36,91 @@ being able to read them.
 ## Locked listener
 
 Only when the vault has a `spool` field, `PROXION_LOCKED_SPOOL` is not `0`,
-and the unlocked gateway would serve HTTP on that port. TLS is used when
-`PROXION_SSL_CERT`/`PROXION_SSL_KEY` are set or the auto TLS files exist.
-With auto TLS on and no certificate yet there is no listener, since peers
-expect HTTPS there.
+and the unlocked gateway would serve HTTP on that port. It binds the HTTP and
+WebSocket ports the unlocked gateway will use, with the same TLS certificate
+(see below), and keeps them until the unlocked gateway is about to bind, so
+the ports are never closed in between.
 
-Accepted, as `POST` with a JSON body:
+A prober must not be able to tell a locked gateway from an unlocked one, so
+the locked listener runs the unlocked gateway's own HTTP handler
+(`locked_front.py`, `LockedGatewayFace`) with no database and no keys:
+
+- The app shell, static files, 404s, CORS answers, security headers, auth and
+  origin refusals, rate limits and body limits come from the same code, with
+  the same status lines, headers and bodies.
+- Requests that need state get what an unlocked gateway gives a caller it does
+  not know: an empty room is not found, a profile is the bare shape, a device
+  roster is `not_related`, a short invite link is not found.
+- The WebSocket port sends the same greeting, answers `ping`, refuses commands
+  with `Not registered` and issues the same sign-in challenge. A socket that
+  proves its key is closed with `1013 Server at capacity` (an answer a full
+  unlocked gateway also gives), since registering it needs the database.
+- A few answers need state an unlocked gateway hands to anyone: the discovery
+  document, the pod status in the WebSocket greeting, the advertised URLs. The
+  unlocked gateway keeps a copy in `public.json` (0600, outside the vault) and
+  the locked one serves it. It is kept only by a gateway bound beyond
+  loopback (one that requires sign-in); a loopback gateway has no network
+  prober and keeps nothing. It also holds SHA-256 hashes of open invitation
+  ids, so the acceptor of our own friend request is asked to retry while a
+  made-up id gets the usual "no matching pending invite".
+- Per-process values a prober can see (the ephemeral push key, the short
+  invite token) are handed from the locked to the unlocked gateway.
+
+Deliveries first go through the unlocked handler, so a malformed or forged one
+gets exactly the unlocked answer. The handler is stopped at the first point
+where it would act on state (dedup memory, sender binding, fanout, delivery to
+a session). What gets that far is checked again with public material only and
+sealed into the spool:
 
 | Path | Check while locked (public material only) |
 | --- | --- |
 | `/relay`, plain DM and `dm_fanout` | Ed25519 relay signature from a `did:key`, freshness |
 | `/relay`, envelope-signed durable types (room ops, DM edits, reactions, deletes, pins, timers, contact removal) | full envelope signature and freshness |
-| `/relay`, `sealed_dm` | opaque: only shape and size (the sender is sealed to the gateway key) |
+| `/relay`, `sealed_dm` | every check before unsealing; the rest waits for unlock (the sender is sealed to the gateway key) |
 | `/invite` | invite signature and expiry |
 | `/invite/decline`, `/invite/withdraw` | notice signature and 24 h window |
 
-Everything else, including ephemeral relays (voice, typing, presence, native
-media queries, direct control), `/invite/accept` (the acceptor creates the
-contact only on our live answer), receipts, discovery, the UI and WebSocket
-upgrades, gets the same `503` with `Retry-After: 60` and a fixed body. Senders
-already queue and retry on any non-2xx answer. Accepted items get the same
-`200 {"status":"received"}` an unlocked gateway gives a blocked or offline
-target.
+A kept delivery gets what an unlocked gateway answers when nobody is online:
+`202 {"status":"stored"}` for a DM, `200 {"status":"received"}` for the rest.
+Typing, presence and voice signals are dropped with the same `200` an unlocked
+gateway gives when nobody can take them. Anything else that passed the checks
+but cannot be kept (an HTTPS WebID sender, an ephemeral control message, a
+full spool) gets `429` with the unlocked rate limit body, so the sender keeps
+it and retries.
 
 Limits: the unlocked body limits (128 KiB for `/relay`, 64 KiB for `/invite`,
-4 KiB for notices), 2000 items, 64 MiB on disk, 30 items per minute
-per source address and 600 per minute in all, 32 open connections, 10 s to
-send headers and body. A full spool answers `503`, so senders keep the item.
+4 KiB for notices), 2000 items, 64 MiB on disk, 30 items per minute per
+source address and 600 per minute in all, on top of the unlocked handler's
+own rate limits and timeouts.
 
 Logging stays in the memory ring and records counts only, never addresses,
 sender ids or bodies.
+
+## TLS while locked
+
+The locked listener serves TLS before the vault opens, so its private key
+cannot be under the DEK. With auto TLS, a vaulted gateway makes a new
+self-signed key and certificate at every start, before the locked listener
+binds, overwrites the old key and replaces both files. The locked and the
+unlocked gateway of that run present the same certificate, so a prober cannot
+tell them apart by certificate, and a key copied from the disk stops working
+at the next start. The rotation is tied to the start, not to the unlock: a
+certificate that changed at unlock would announce the unlock. A prober can
+see that the gateway restarted, which it can already see from the port
+closing and from the per-process push key.
+
+- Trade-off: a browser that accepted the self-signed certificate asks again
+  after each restart. `PROXION_TLS_ROTATE=0` keeps the certificate (and its key
+  on disk) across starts.
+- A user-supplied `PROXION_SSL_CERT`/`PROXION_SSL_KEY` is used by both phases as
+  it is. The locked listener can only use it if the key file is readable
+  before unlock, that is, outside the vault; rotating it is up to the owner.
+- Nothing pins the gateway certificate. The MCP server trusts
+  `tls/cert.pem` as a CA file and reads it at each connection, so it follows
+  the rotation. The desktop app talks to its sidecar over loopback without TLS.
+- Key exchange is the same in both phases: `make_server_tls_context` keeps
+  OpenSSL's default groups, which put X25519MLKEM768 first with OpenSSL 3.5 and
+  later. Release builds check that with `--self-test-tls`.
 
 ## Item format
 
@@ -106,6 +164,10 @@ not get a duplicate.
   times, at a fixed disk cost, so they are not used.
 - That the gateway was locked and listening (the vault `spool` field and the
   `spool/` folder exist).
+- On a gateway bound beyond loopback, `public.json`: what the gateway tells any
+  caller (its did, display name, pod URL, advertised URLs and keys) and the
+  number of open invitations. Without the disk this is learned by asking the
+  gateway; with it, it ties the disk to that gateway without the passphrase.
 - Deleted spool files may survive on SSDs, copy-on-write file systems and
   snapshots. They stay sealed, and the key that opens them is rotated away
   after each full drain, but the old `spool.key` may survive the same way and
@@ -121,8 +183,20 @@ not get a duplicate.
 - The same writer can plant items. They still go through the full handler
   checks (signatures, relationships, blocks, dedupe) at drain time, with the
   arrival time they chose bounded to the last 2 days.
-- A remote prober can tell a locked gateway apart from an unlocked one by
-  asking for a non-delivery endpoint (`503` versus an answer). It learns that
-  the gateway has not been unlocked since it started, not when the device is
-  in use, because the gateway stays unlocked when the UI relocks.
+- A prober that already holds credentials can tell the phases apart: the
+  acceptor of our friend request is asked to retry, a contact's device roster
+  request is refused, a room join with a real code is told the code is wrong,
+  and a socket that completes the WebSocket sign-in is closed instead of
+  registered. A `sealed_dm` whose structure is valid but whose ciphertext does
+  not open is accepted while locked and refused (`sealed_relay_decrypt_failed`)
+  when unlocked; anyone can send one, so this one needs no credentials.
+- The STUN/TURN responder (`PROXION_STUN_PORT`, off by default) only runs
+  unlocked, so its UDP port is closed while locked. UPnP mapping is done by
+  the unlocked gateway only, so a gateway reachable only through UPnP is not
+  reachable while locked once the mapping has lapsed.
+- A gateway with no `public.json` yet (bound to loopback, or locked before its
+  first unlock as a public gateway) closes the connection on a discovery
+  request while locked.
+- Timing: kept deliveries are sealed and fsynced, which takes about as long
+  as the unlocked gateway's database write, not exactly as long.
 - Read receipts and ephemeral events sent while locked are not kept.

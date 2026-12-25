@@ -1,8 +1,8 @@
 """Sealed delivery spool: a locked gateway receives without being able to read.
 
 See ``docs/AT_REST_SPOOL.md`` for the design. In short: while the vault is
-locked the gateway binds its HTTP port for delivery endpoints only, checks
-each delivery with public material, and writes it sealed to an
+locked the gateway still listens (``locked_front``), checks each delivery
+with public material, and writes it sealed to an
 MLKEM1024-P384 public key whose private half is sealed under the DEK. After
 unlock :func:`drain` opens the items and feeds them, in arrival order, through
 the normal inbound handlers.
@@ -11,7 +11,6 @@ Nothing here logs an address, a sender id or a body.
 """
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 import os
@@ -67,12 +66,11 @@ ROUTE_LIMITS = {ROUTE_RELAY: 128 * 1024, ROUTE_INVITE: 64 * 1024,
 
 MAX_ITEMS = 2000
 MAX_BYTES = 64 * 1024 * 1024
+# Spools set aside after a key swap: the newest are kept, within both caps.
+QUARANTINE_MAX_BATCHES = 3
+QUARANTINE_MAX_BYTES = 2 * MAX_BYTES
 PER_SOURCE_PER_MIN = 30
 GLOBAL_PER_MIN = 600
-MAX_CONNECTIONS = 32
-IO_TIMEOUT_S = 10.0
-MAX_HEADER_LINES = 64
-MAX_LINE = 8192
 # Items older than a queued relay's retry life are dropped, not drained.
 MAX_AGE_S = 2 * 24 * 3600
 _FUTURE_SLACK_NS = 5 * 60 * 10**9
@@ -85,8 +83,6 @@ ENVELOPE_TYPES = frozenset({
     "room_emoji", "room_update",
 })
 
-_ACCEPTED_BODY = b'{"status":"received"}'
-_UNAVAILABLE_BODY = b'{"error":"unavailable","retry_after":60}'
 
 
 # ── keys ───────────────────────────────────────────────────────────────────
@@ -135,6 +131,7 @@ class SpoolKeys:
     pub: Optional[bytes]
     tampered: bool = False
     created: bool = False
+    set_aside: int = 0  # deliveries moved to spool.tampered/ by this call
 
     def wipe(self) -> None:
         gv.zeroize(self.seed)
@@ -152,25 +149,73 @@ def _bind_fresh_key(data_dir: Path, sealer: DataSealer) -> tuple[bytearray, byte
     return seed, pub
 
 
-def _quarantine(data_dir: Path) -> None:
+def _quarantine(data_dir: Path) -> int:
     """Move the spool and its private key aside, unopened, for later inspection.
 
     The old private key goes with the items: some of them may have been
-    sealed to it before the vault field was changed.
+    sealed to it before the vault field was changed. Returns the number of
+    deliveries moved. Older batches beyond the caps are deleted.
     """
     src = data_dir / SPOOL_DIR
-    has_items = src.is_dir() and any(src.iterdir())
+    items = [p for p in src.iterdir() if not p.name.startswith(".")] if src.is_dir() else []
     keys = [data_dir / n for n in (SPOOL_KEY_FILE, SPOOL_KEY_NEXT) if (data_dir / n).exists()]
-    if not has_items and not keys:
-        return
+    if not items and not keys:
+        return 0
     dest = data_dir / QUARANTINE_DIR / secrets.token_hex(8)
     dest.mkdir(mode=0o700, parents=True)
-    if has_items:
+    if src.is_dir() and any(src.iterdir()):
         os.replace(src, dest / SPOOL_DIR)
     for k in keys:
         os.replace(k, dest / k.name)
     gv._fsync_dir(dest)
     gv._fsync_dir(data_dir)
+    prune_quarantine(data_dir, keep=dest.name)
+    return len(items)
+
+
+def _tree_bytes(path: Path) -> int:
+    total = 0
+    for p in path.rglob("*"):
+        try:
+            if p.is_file():
+                total += p.stat().st_size
+        except OSError:
+            pass
+    return total
+
+
+def prune_quarantine(data_dir: os.PathLike | str, *, keep: str = "",
+                     max_batches: int = QUARANTINE_MAX_BATCHES,
+                     max_bytes: int = QUARANTINE_MAX_BYTES) -> int:
+    """Delete the oldest quarantined batches beyond the caps. Returns how many went.
+
+    The batch named *keep* (the one just set aside) is never deleted.
+    """
+    import shutil
+    root = Path(data_dir) / QUARANTINE_DIR
+    if not root.is_dir():
+        return 0
+    batches = []
+    for p in root.iterdir():
+        if p.is_dir():
+            try:
+                batches.append((p.stat().st_mtime_ns, p.name, p, _tree_bytes(p)))
+            except OSError:
+                pass
+    batches.sort(key=lambda t: (t[0], t[1]))  # oldest first
+    total = sum(b[3] for b in batches)
+    removed = 0
+    for _ns, name, path, size in list(batches):
+        if len(batches) - removed <= max_batches and total <= max_bytes:
+            break
+        if name == keep:
+            continue
+        shutil.rmtree(path, ignore_errors=True)
+        removed += 1
+        total -= size
+    if removed:
+        gv._fsync_dir(root)
+    return removed
 
 
 def prepare_keys(data_dir: os.PathLike | str, dek: bytes | bytearray) -> SpoolKeys:
@@ -192,14 +237,14 @@ def prepare_keys(data_dir: os.PathLike | str, dek: bytes | bytearray) -> SpoolKe
         if pub is not None and not gv.spool_binding_ok(vault, dek):
             _log.warning("security: the locked-delivery key in the vault was changed;"
                          " spooled deliveries are not drained")
-            _quarantine(data_dir)
+            moved = _quarantine(data_dir)
             seed, pub = _bind_fresh_key(data_dir, sealer)
             gv.zeroize(seed)
-            return SpoolKeys(seed=None, pub=pub, tampered=True, created=True)
+            return SpoolKeys(seed=None, pub=pub, tampered=True, created=True, set_aside=moved)
         if pub is None:
-            _quarantine(data_dir)  # items without a bound key cannot be trusted
+            moved = _quarantine(data_dir)  # items without a bound key cannot be trusted
             seed, pub = _bind_fresh_key(data_dir, sealer)
-            return SpoolKeys(seed=seed, pub=pub, created=True)
+            return SpoolKeys(seed=seed, pub=pub, created=True, tampered=moved > 0, set_aside=moved)
         match: Optional[bytearray] = None
         for name in (SPOOL_KEY_FILE, SPOOL_KEY_NEXT):
             got = _read_key(sealer, data_dir / name)
@@ -217,10 +262,10 @@ def prepare_keys(data_dir: os.PathLike | str, dek: bytes | bytearray) -> SpoolKe
         if match is None:
             _log.warning("security: the locked-delivery private key is missing or does not"
                          " match the vault; spooled deliveries are not drained")
-            _quarantine(data_dir)
+            moved = _quarantine(data_dir)
             seed, pub = _bind_fresh_key(data_dir, sealer)
             gv.zeroize(seed)
-            return SpoolKeys(seed=None, pub=pub, tampered=True, created=True)
+            return SpoolKeys(seed=None, pub=pub, tampered=True, created=True, set_aside=moved)
         return SpoolKeys(seed=match, pub=pub)
     finally:
         sealer.close()
@@ -472,154 +517,6 @@ class SpoolWriter:
         return True
 
 
-# ── the locked side: the listener ──────────────────────────────────────────
-
-
-def _response(status: str, body: bytes, *, cors: bool) -> bytes:
-    head = (f"HTTP/1.1 {status}\r\nContent-Type: application/json\r\n"
-            "Cache-Control: no-store\r\nConnection: close\r\n")
-    if status.startswith("503"):
-        head += "Retry-After: 60\r\n"
-    if cors:
-        head += "Access-Control-Allow-Origin: *\r\n"
-    return (head + f"Content-Length: {len(body)}\r\n\r\n").encode() + body
-
-
-_PREFLIGHT = (b"HTTP/1.1 204 No Content\r\nAccess-Control-Allow-Origin: *\r\n"
-              b"Access-Control-Allow-Methods: POST, OPTIONS\r\n"
-              b"Access-Control-Allow-Headers: Content-Type\r\nConnection: close\r\n\r\n")
-_CORS_PATHS = (ROUTE_RELAY, ROUTE_INVITE)
-
-
-class LockedListener:
-    """HTTP(S) listener a locked gateway runs. Serves delivery POSTs and nothing else."""
-
-    def __init__(self, writer: SpoolWriter, host: str, port: int, ssl_context=None):
-        self.writer = writer
-        self.host = host
-        self.port = port
-        self.ssl_context = ssl_context
-        self._server: Optional[asyncio.AbstractServer] = None
-        self._open = 0
-        self._tasks: set = set()
-        self._writers: set = set()
-
-    async def start(self) -> None:
-        self._server = await asyncio.start_server(
-            self._handle, self.host, self.port, ssl=self.ssl_context, limit=MAX_LINE,
-            ssl_handshake_timeout=IO_TIMEOUT_S if self.ssl_context else None,
-            reuse_address=True if os.name != "nt" else None)
-        if self.port == 0 and self._server.sockets:
-            self.port = self._server.sockets[0].getsockname()[1]
-
-    async def stop(self) -> None:
-        if self._server is None:
-            return
-        self._server.close()
-        for w in list(self._writers):
-            try:
-                w.close()
-            except Exception:
-                pass
-        for t in list(self._tasks):
-            t.cancel()
-        try:
-            await asyncio.wait_for(self._server.wait_closed(), 5)
-        except (asyncio.TimeoutError, Exception):
-            pass
-        self._server = None
-
-    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        task = asyncio.current_task()
-        if task is not None:
-            self._tasks.add(task)
-        self._writers.add(writer)
-        self._open += 1
-        try:
-            if self._open > MAX_CONNECTIONS:
-                out = _response("503 Service Unavailable", _UNAVAILABLE_BODY, cors=False)
-            else:
-                try:
-                    out = await asyncio.wait_for(self._request(reader, writer), IO_TIMEOUT_S)
-                except (asyncio.TimeoutError, asyncio.IncompleteReadError, asyncio.LimitOverrunError,
-                        ValueError, ConnectionError, UnicodeDecodeError):
-                    out = _response("503 Service Unavailable", _UNAVAILABLE_BODY, cors=False)
-            try:
-                writer.write(out)
-                await asyncio.wait_for(writer.drain(), IO_TIMEOUT_S)
-            except Exception:
-                pass
-        finally:
-            self._open -= 1
-            self._writers.discard(writer)
-            if task is not None:
-                self._tasks.discard(task)
-            try:
-                writer.close()
-            except Exception:
-                pass
-
-    async def _request(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> bytes:
-        line = await reader.readline()
-        parts = line.decode("latin-1").split()
-        if len(parts) != 3 or not parts[2].startswith("HTTP/1."):
-            raise ValueError("bad request line")
-        method, target = parts[0], parts[1]
-        path = target.split("?", 1)[0]
-        headers: dict[str, str] = {}
-        for _ in range(MAX_HEADER_LINES + 1):
-            h = await reader.readline()
-            if h in (b"\r\n", b"\n", b""):
-                break
-            k, sep, v = h.decode("latin-1").partition(":")
-            if not sep:
-                raise ValueError("bad header")
-            headers[k.strip().lower()] = v.strip()
-        else:
-            raise ValueError("too many headers")
-        cors = path in _CORS_PATHS
-        unavailable = _response("503 Service Unavailable", _UNAVAILABLE_BODY, cors=cors)
-        if method == "OPTIONS" and cors:
-            return _PREFLIGHT
-        if method != "POST" or path not in ROUTE_LIMITS:
-            return unavailable
-        if "transfer-encoding" in headers:
-            return unavailable
-        ctype = headers.get("content-type", "").split(";", 1)[0].strip().lower()
-        if ctype not in ("application/json", "application/ld+json"):
-            return unavailable
-        try:
-            length = int(headers.get("content-length", ""))
-        except ValueError:
-            return unavailable
-        if not (0 < length <= ROUTE_LIMITS[path]):
-            return unavailable
-        source = _source_of(writer, headers)
-        if not self.writer.admit(source):
-            self.writer.refused += 1
-            return unavailable
-        body = await reader.readexactly(length)
-        ok = await asyncio.to_thread(self._check_and_write, path, body)
-        if not ok:
-            self.writer.refused += 1
-            return unavailable
-        self.writer.accepted += 1
-        return _response("200 OK", _ACCEPTED_BODY, cors=cors)
-
-    def _check_and_write(self, route: str, body: bytes) -> bool:
-        return locked_check(route, body) and self.writer.write(route, body)
-
-
-def _source_of(writer: asyncio.StreamWriter, headers: dict) -> str:
-    peer = writer.get_extra_info("peername")
-    ip = peer[0] if isinstance(peer, tuple) and peer else ""
-    if ip in ("127.0.0.1", "::1"):
-        fwd = headers.get("x-forwarded-for", "").split(",", 1)[0].strip()
-        if fwd:
-            return fwd[:64]
-    return ip
-
-
 # ── after unlock: the drain ────────────────────────────────────────────────
 
 
@@ -720,7 +617,7 @@ async def drain(gw, data_dir: os.PathLike | str, seed: bytes | bytearray) -> Dra
 
 
 __all__ = [
-    "SpoolKeys", "SpoolWriter", "LockedListener", "Record", "DrainResult",
+    "SpoolKeys", "SpoolWriter", "Record", "DrainResult", "prune_quarantine",
     "prepare_keys", "rotate_keys", "seal_item", "open_item", "locked_check", "drain",
     "spool_enabled", "BUCKETS", "SPOOL_DIR", "SPOOL_KEY_FILE", "QUARANTINE_DIR",
 ]

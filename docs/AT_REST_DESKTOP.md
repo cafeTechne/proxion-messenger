@@ -70,7 +70,8 @@ an edited header fails before any chunk is trusted.
 | Data | Why |
 | --- | --- |
 | `gateway-vault.json` | It has to be readable to unlock. It holds wrapped keys, slot parameters and the spool public key |
-| `tls/key.pem`, `tls/cert.pem` | The locked delivery listener needs them before unlock. The key is a throwaway self-signed key (0600), not an identity |
+| `tls/key.pem`, `tls/cert.pem` | The locked listener serves TLS before unlock. With auto TLS a vaulted gateway makes a new self-signed key and cert (0600) at every start, used by both phases of that run, so a copy taken from the disk stops working at the next start (`PROXION_TLS_ROTATE=0` keeps them). A user-supplied `PROXION_SSL_CERT`/`PROXION_SSL_KEY` is used as is. Not an identity key |
+| `public.json` | The answers an unlocked gateway gives any caller (discovery document, pod status in the WebSocket greeting, advertised URLs) and SHA-256 hashes of open invitation ids, so the locked gateway can give the same answers. Only on a vaulted gateway bound beyond loopback; see AT_REST_SPOOL.md |
 | Finished downloads | The user asked for the file; it is written decrypted (a `.dec` file is renamed into place) so other programs can open it. Protect the folder with full-disk encryption |
 | `uploads/` | Staging for files the user chose to send |
 | Directory names, file counts, sizes, timestamps | Visible to anyone with the disk |
@@ -98,9 +99,11 @@ driver; `--self-test-sqlcipher` proves it on the frozen binary.
 
 With a vault in the data dir, or `PROXION_REQUIRE_VAULT=1`, the launcher runs
 two phases. Locked: it reads only the vault file, opens no database, writes no
-log file (records stay in a memory ring) and binds no port, except the
-delivery-only spool listener. Unlocked: it opens the data, replays the ring
-into the sealed log, drains the spool and starts the normal gateway.
+log file (records stay in a memory ring) and binds no port, except the locked
+listener on the HTTP and WebSocket ports, which answers like the unlocked
+gateway and seals deliveries into the spool. It keeps answering until the
+unlocked gateway binds the same ports. Unlocked: it opens the data, replays
+the ring into the sealed log, drains the spool and starts the normal gateway.
 
 One command per line on stdin (or one line from `--unlock-fd N`, POSIX only).
 On a terminal the launcher prompts instead. No environment variable or file
@@ -123,6 +126,7 @@ it is not in the sidecar's environment.
 | `PROXION_UNLOCK_FAILED` | Attempt failed, no reason given. The next attempt waits 1, 2, 4 ... up to 60 seconds |
 | `PROXION_MIGRATING` / `PROXION_MIGRATED` | An `init-*` is converting an unvaulted data dir |
 | `PROXION_FDE_OFF` | After a conversion, full-disk encryption looks off for the folder |
+| `PROXION_SPOOL_TAMPERED <n>` | The spool key on disk was changed while locked: `n` deliveries were set aside unread in `spool.tampered/`. The owner's web session is told at sign-in |
 | `PROXION_SPOOL_DRAINED <n>` | Deliveries received while locked were handled |
 | `PROXION_GATEWAY_READY` | Unlocked and listening |
 | `PROXION_GATEWAY_ERROR needs_migration` / `migration_incomplete` | Plaintext files next to a vault with no conversion journal (never adopted), or a conversion that failed and retries next start |

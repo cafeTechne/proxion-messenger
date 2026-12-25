@@ -30,6 +30,43 @@ def ensure_self_signed_cert(cert_dir: Path) -> tuple[Path, Path]:
     return cert_path, key_path
 
 
+def rotate_self_signed_cert(cert_dir: Path) -> tuple[Path, Path]:
+    """Replace the self-signed cert and key with fresh ones.
+
+    A vaulted gateway calls this at every start, before its locked listener
+    binds: the key must be readable while the vault is closed, so it lives
+    outside the vault, and rotating it bounds how long a copy taken from the
+    disk stays usable. The locked and the unlocked gateway of one run then
+    present the same certificate. The old key is overwritten before it is
+    replaced (best effort: SSDs and copy-on-write file systems may keep
+    old blocks).
+    """
+    from .gateway_vault import _atomic_write, _fsync_dir
+    cert_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(cert_dir, 0o700)
+    except OSError:
+        pass
+    cert_path = cert_dir / "cert.pem"
+    key_path = cert_dir / "key.pem"
+    cert_pem, key_pem = _make_cert()
+    _wipe_file(key_path)
+    _atomic_write(key_path, key_pem)
+    _atomic_write(cert_path, cert_pem)
+    _fsync_dir(cert_dir)
+    return cert_path, key_path
+
+
+def _wipe_file(path: Path) -> None:
+    try:
+        size = path.stat().st_size
+        with open(path, "r+b", buffering=0) as fh:
+            fh.write(b"\0" * size)
+            os.fsync(fh.fileno())
+    except OSError:
+        pass
+
+
 def _cert_still_valid(cert_path: Path) -> bool:
     try:
         from cryptography import x509
@@ -67,6 +104,22 @@ def _restrict_key_file(key_path: Path) -> None:
 
 
 def _generate(cert_path: Path, key_path: Path) -> None:
+    cert_pem, key_pem = _make_cert()
+    # Create the key owner-only from the start rather than chmod-ing after the
+    # write, so it is never briefly world-readable.
+    try:
+        key_path.unlink()
+    except FileNotFoundError:
+        pass
+    fd = os.open(str(key_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(key_pem)
+    _restrict_key_file(key_path)
+    cert_path.write_bytes(cert_pem)
+
+
+def _make_cert() -> tuple[bytes, bytes]:
+    """A new self-signed leaf: (cert PEM, key PEM)."""
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import rsa
@@ -117,14 +170,4 @@ def _generate(cert_path: Path, key_path: Path) -> None:
         serialization.PrivateFormat.TraditionalOpenSSL,
         serialization.NoEncryption(),
     )
-    # Create the key owner-only from the start rather than chmod-ing after the
-    # write, so it is never briefly world-readable.
-    try:
-        key_path.unlink()
-    except FileNotFoundError:
-        pass
-    fd = os.open(str(key_path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_BINARY", 0), 0o600)
-    with os.fdopen(fd, "wb") as fh:
-        fh.write(key_pem)
-    _restrict_key_file(key_path)
-    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    return cert.public_bytes(serialization.Encoding.PEM), key_pem

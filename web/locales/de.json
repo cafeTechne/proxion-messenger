@@ -84,6 +84,7 @@
   "room.roleUpdated": "Rolle aktualisiert: {webid} → {role}",
   "pod.connectionFailed": "Pod-Verbindung fehlgeschlagen: {message}",
   "pod.unreachable": "Pod nicht erreichbar, Nachrichten können sich verzögern",
+  "security.spoolTampered": "Jemand hat den Zustellschlüssel dieses Gateways geändert, während es gesperrt war. In dieser Zeit empfangene Nachrichten wurden ungelesen beiseitegelegt ({count}).",
   "pod.reconnected": "Pod wieder verbunden",
   "pod.credentialsRefreshed": "Pod-Zugangsdaten erfolgreich aktualisiert.",
   "pod.urlMustHttps": "Die Pod-Server-URL muss mit https:// beginnen",

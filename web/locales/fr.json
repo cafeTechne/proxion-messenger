@@ -84,6 +84,7 @@
   "room.roleUpdated": "Rôle mis à jour : {webid} → {role}",
   "pod.connectionFailed": "Échec de la connexion au pod : {message}",
   "pod.unreachable": "Pod injoignable, les messages peuvent être retardés",
+  "security.spoolTampered": "Quelqu'un a modifié la clé de livraison de cette passerelle pendant qu'elle était verrouillée. Les messages reçus pendant ce temps ont été mis de côté sans être lus ({count}).",
   "pod.reconnected": "Pod reconnecté",
   "pod.credentialsRefreshed": "Identifiants du pod actualisés avec succès.",
   "pod.urlMustHttps": "L'URL du serveur pod doit commencer par https://",

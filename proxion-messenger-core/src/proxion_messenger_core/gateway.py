@@ -170,6 +170,13 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         self._stop_event = asyncio.Event()
         # Called once run() is listening on every port (the launcher prints READY).
         self.on_listening = None
+        # Awaited just before the ports are bound (the locked listener lets go).
+        self.before_bind = None
+        # Called when state a locked restart must answer from has changed.
+        self.on_public_change = None
+        # Set at unlock when the spool key was swapped: how many deliveries
+        # were set aside unread (vault_unlock.LockedDeliverySpool.drain).
+        self._spool_tampered: Optional[int] = None
         self._http_bound = None
         
         from .blocklist import Blocklist
@@ -1939,6 +1946,9 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             self._store.save_pending_invite(
                 {**invite.to_dict(), "target_gateway": http_target}, target_did,
                 sender_webid=sender_webid)
+            # A locked restart must still know this request (locked_front.py).
+            if self.on_public_change is not None:
+                self.on_public_change()
         # Their gateway is down: queue the signed request and deliver it when
         # they are back, until the request itself expires.
         if not sent:
@@ -4060,6 +4070,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         _allowed_origins = self._allowed_ws_origins()
         from .lifecycle import GatewayBindError, wait_for_free_ports
         _serve_http_ui = bool(self.config.http_port and self.config.web_dir)
+        if self.before_bind is not None:
+            await self.before_bind()
         # After a desktop relaunch or update the previous gateway may still be
         # shutting down on these ports; PROXION_BIND_WAIT gives it time.
         _bind_wait = float(os.environ.get("PROXION_BIND_WAIT") or 0)

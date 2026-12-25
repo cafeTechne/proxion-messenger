@@ -192,6 +192,13 @@ class FederationStoreMixin(object):
                 (status,),
             ).fetchall()
             return [json.loads(r["invite_json"]) for r in rows]
+    def pending_invitation_ids(self) -> list[str]:
+        """Ids of the invites still open or answered (a locked gateway's snapshot)."""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT invitation_id FROM pending_invites WHERE status IN ('pending', 'accepted')"
+            ).fetchall()
+        return [r["invitation_id"] for r in rows if r["invitation_id"]]
     def get_pending_invite_row(self, invitation_id: str) -> Optional[dict]:
         """The pending_invites row (invite, target_did, status, created_at) or None."""
         with self._conn() as conn:

@@ -501,6 +501,9 @@ class AuthHandlerMixin:
                 except Exception:
                     logger.debug("gateway delegation cert issue skipped", exc_info=True)
             registered_msg["owner"] = bool(_is_owner)
+            # The locked-delivery key was swapped on disk: tell the owner.
+            if _is_owner and getattr(self, "_spool_tampered", None) is not None:
+                registered_msg["spool_tampered"] = int(self._spool_tampered)
             # An unclaimed public gateway: the client offers the claim banner.
             # The code itself only ever goes to the gateway log.
             if not _is_owner and self._owner_claim_open():

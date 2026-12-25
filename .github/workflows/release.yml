@@ -108,6 +108,22 @@ jobs:
           $out
           if (-not ($out -contains 'SQLCIPHER_SELFTEST_OK')) { exit 1 }
 
+      - name: Frozen TLS self-test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: |
+          out=$(./tauri-app/src-tauri/sidecar/proxion-gateway-* --self-test-tls)
+          echo "$out"
+          echo "$out" | grep -qx TLS_HYBRID_OK
+
+      - name: Frozen TLS self-test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = (Get-ChildItem tauri-app\src-tauri\sidecar\proxion-gateway-*.exe).FullName
+          $out = & $exe --self-test-tls
+          $out
+          if ($LASTEXITCODE -ne 0 -or -not ($out -contains 'TLS_HYBRID_OK')) { exit 1 }
+
       # The release body (and the updater manifest's notes) come from this
       # version's CHANGELOG.md section.
       - name: Release notes from CHANGELOG.md
@@ -135,7 +151,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libudev-dev
 
       - name: Install Tauri CLI deps
         working-directory: tauri-app

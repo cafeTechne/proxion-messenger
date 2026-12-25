@@ -85,3 +85,21 @@ def test_key_file_is_owner_only(tmp_path):
     os.chmod(key, 0o644)
     ensure_self_signed_cert(tmp_path)
     assert key.stat().st_mode & 0o077 == 0
+
+
+def test_rotate_replaces_key_and_cert(tmp_path):
+    """A vaulted gateway renews its self-signed cert at each start (D11c)."""
+    from proxion_messenger_core.tls import rotate_self_signed_cert
+    cert, key = ensure_self_signed_cert(tmp_path)
+    old_cert, old_key = cert.read_bytes(), key.read_bytes()
+    cert2, key2 = rotate_self_signed_cert(tmp_path)
+    assert (cert2, key2) == (cert, key)
+    assert cert.read_bytes() != old_cert and key.read_bytes() != old_key
+    assert not [p.name for p in tmp_path.iterdir() if p.name.startswith(".")]  # no temp left
+    if os.name != "nt":
+        assert oct(key.stat().st_mode & 0o777) == "0o600"
+    # The new pair is a working, still-valid leaf.
+    import ssl
+    ssl.create_default_context(ssl.Purpose.CLIENT_AUTH).load_cert_chain(str(cert), str(key))
+    assert ensure_self_signed_cert(tmp_path) == (cert, key)
+    assert cert.read_bytes() != old_cert

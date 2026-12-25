@@ -127,10 +127,61 @@ def test_tampered_key_refuses_drain_and_quarantines(tmp_path):
     assert (q[0] / ls.SPOOL_KEY_FILE).exists()
     assert not (d / ls.SPOOL_DIR).exists() or not any((d / ls.SPOOL_DIR).iterdir())
 
+    assert again.set_aside == 1
     spool = vu.LockedDeliverySpool(d)
     gw = _gw(tmp_path / "g.db")
     spool.keys = again
     assert asyncio.run(spool.drain(gw, dek)) == 0
+    # The owner is told at sign-in; the desktop app reads the status line.
+    assert gw._spool_tampered == 1 and spool.set_aside == 1
+
+
+def test_quarantine_keeps_the_newest_batches_within_caps(tmp_path):
+    d, dek = _vault(tmp_path)
+    q = d / ls.QUARANTINE_DIR
+    priv, did = _key()
+    for i in range(5):
+        keys = ls.prepare_keys(d, dek)
+        w = ls.SpoolWriter(d, keys.pub)
+        for j in range(i + 1):
+            assert w.write(ls.ROUTE_RELAY, _dm(priv, did, "did:key:zR", f"m{i}-{j}", "x"))
+        doc = json.loads(vu.vault_path(d).read_bytes())
+        doc["spool"]["pub"] = base64.urlsafe_b64encode(ls.kem1024_keypair()[0]).rstrip(b"=").decode()
+        vu.vault_path(d).write_text(json.dumps(doc))
+        got = ls.prepare_keys(d, dek)
+        assert got.tampered and got.set_aside == i + 1
+        got.wipe()
+        time.sleep(0.01)  # distinct mtimes
+    batches = sorted(q.iterdir(), key=lambda p: p.stat().st_mtime_ns)
+    assert len(batches) == ls.QUARANTINE_MAX_BATCHES
+    # The oldest went first: the kept ones hold 3, 4 and 5 items.
+    assert [len(list((b / ls.SPOOL_DIR).iterdir())) for b in batches] == [3, 4, 5]
+    # A byte cap smaller than the batches keeps only the newest one.
+    newest = batches[-1].name
+    assert ls.prune_quarantine(d, keep=newest, max_bytes=1) == 2
+    assert [p.name for p in q.iterdir()] == [newest]
+
+
+def test_unopenable_items_are_deleted_one_by_one_at_drain(tmp_path):
+    d, dek = _vault(tmp_path / "d")
+    keys = ls.prepare_keys(d, dek)
+    w = ls.SpoolWriter(d, keys.pub)
+    priv, did = _key()
+    assert w.write(ls.ROUTE_RELAY, _dm(priv, did, "did:key:zR", "good-1", "kept"))
+    body = _dm(priv, did, "did:key:zR", "other-key", "x")
+    other_pub, _ = ls.kem1024_keypair()
+    (d / ls.SPOOL_DIR / "other").write_bytes(ls.seal_item(other_pub, ls.ROUTE_RELAY, body))
+    flipped = bytearray(ls.seal_item(keys.pub, ls.ROUTE_RELAY, body))
+    flipped[-1] ^= 1
+    (d / ls.SPOOL_DIR / "flipped").write_bytes(bytes(flipped))
+    (d / ls.SPOOL_DIR / "short").write_bytes(b"PXQ1" + b"\0" * 100)
+
+    gw = _gw(tmp_path / "g.db")
+    res = asyncio.run(ls.drain(gw, d, keys.seed))
+    assert (res.delivered, res.dropped, res.kept) == (1, 3, 0)
+    assert _contents(gw, "good-1") == "kept"
+    assert not any((d / ls.SPOOL_DIR).iterdir())  # nothing left that could be retried
+    assert not (d / ls.QUARANTINE_DIR).exists()  # a bad item is not a key swap
 
 
 def test_interrupted_rotation_recovers(tmp_path):
@@ -299,64 +350,7 @@ def _has_table(conn, name):
     return conn.execute("SELECT 1 FROM sqlite_master WHERE name = ?", (name,)).fetchone() is not None
 
 
-# ── the listener ───────────────────────────────────────────────────────────
-
-
-async def _http(port, raw: bytes) -> tuple[int, bytes]:
-    r, w = await asyncio.open_connection("127.0.0.1", port)
-    w.write(raw)
-    await w.drain()
-    data = await asyncio.wait_for(r.read(), 15)
-    w.close()
-    head, _, body = data.partition(b"\r\n\r\n")
-    return int(head.split()[1]), body
-
-
-def _post(path, body: bytes, ctype="application/json") -> bytes:
-    return (f"POST {path} HTTP/1.1\r\nHost: x\r\nContent-Type: {ctype}\r\n"
-            f"Content-Length: {len(body)}\r\n\r\n").encode() + body
-
-
-def test_listener_serves_deliveries_only_and_rejects_when_full(tmp_path):
-    d, dek = _vault(tmp_path)
-    keys = ls.prepare_keys(d, dek)
-    priv, did = _key()
-
-    async def run():
-        w = ls.SpoolWriter(d, keys.pub, max_items=2)
-        lst = ls.LockedListener(w, "127.0.0.1", 0)
-        await lst.start()
-        try:
-            port = lst.port
-            out = {}
-            for name, raw in {
-                "root": b"GET / HTTP/1.1\r\nHost: x\r\n\r\n",
-                "discovery": b"GET /.well-known/proxion HTTP/1.1\r\nHost: x\r\n\r\n",
-                "history": b"GET /room-history/r?code=c HTTP/1.1\r\nHost: x\r\n\r\n",
-                "ws": (b"GET / HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                       b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"),
-                "devices": _post("/devices", b"{}"),
-                "accept": _post("/invite/accept", b"{}"),
-                "receipt": _post("/relay/receipt", b"{}"),
-                "bad_sig": _post("/relay", _dm(priv, did, "did:key:zR", "m0", "x")[:-3] + b'"}'),
-                "form": _post("/relay", _dm(priv, did, "did:key:zR", "m0", "x"), "text/plain"),
-                "garbage": b"\x16\x03\x01 nonsense\r\n\r\n",
-            }.items():
-                out[name] = await _http(port, raw)
-            ok1 = await _http(port, _post("/relay", _dm(priv, did, "did:key:zR", "m1", "a")))
-            ok2 = await _http(port, _post("/relay", _dm(priv, did, "did:key:zR", "m2", "b")))
-            full = await _http(port, _post("/relay", _dm(priv, did, "did:key:zR", "m3", "c")))
-            return out, ok1, ok2, full
-        finally:
-            await lst.stop()
-
-    out, ok1, ok2, full = asyncio.run(run())
-    bodies = {b for _s, b in out.values()}
-    assert all(s == 503 for s, _b in out.values()), out
-    assert len(bodies) == 1  # one fixed answer, no detail
-    assert ok1 == (200, b'{"status":"received"}') and ok2[0] == 200
-    assert full[0] == 503 and full[1] in bodies
-    assert len(list((d / ls.SPOOL_DIR).iterdir())) == 2
+# ── the writer ─────────────────────────────────────────────────────────────
 
 
 def test_writer_rate_limits_per_source(tmp_path):
@@ -415,10 +409,14 @@ def test_locked_gateway_receives_from_live_gateway_and_drains(tmp_path, monkeypa
         started.append(g)
         g.wait_line(vu.LOCKED_LINE)
         port = g.http_port
-        for url in (f"http://127.0.0.1:{port}/", f"http://127.0.0.1:{port}/.well-known/proxion"):
-            with pytest.raises(urllib.error.HTTPError) as exc:
-                urllib.request.urlopen(url, timeout=10)
-            assert exc.value.code == 503
+        # The locked gateway serves the app shell like an unlocked one. This one
+        # is bound to loopback, so it keeps no public snapshot on disk and has
+        # no discovery document to give while locked.
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=10) as resp:
+            assert resp.status == 200 and b"<html" in resp.read().lower()
+        assert not (data / "public.json").exists()
+        with pytest.raises((urllib.error.URLError, ConnectionError)):
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/.well-known/proxion", timeout=10)
 
         agent_a = AgentState.generate()
         ws_a, http_a = free_port(), free_port()

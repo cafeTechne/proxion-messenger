@@ -97,6 +97,7 @@
   "room.roleUpdated": "Role updated: {webid} → {role}",
   "pod.connectionFailed": "Pod connection failed: {message}",
   "pod.unreachable": "Pod unreachable, messages may be delayed",
+  "security.spoolTampered": "Someone changed this gateway's delivery key while it was locked. Messages received in that time were set aside unread ({count}).",
   "pod.reconnected": "Pod reconnected",
   "pod.credentialsRefreshed": "Pod credentials refreshed successfully.",
   "pod.urlMustHttps": "Pod server URL must start with https://",

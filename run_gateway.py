@@ -142,8 +142,8 @@ async def _locked_phase(data_dir: Path, unlock_fd, log_fmt: str, log_level: str)
             dek = await gate.from_stdin(channel)
     if channel is not None:
         gate.drain_queued(channel)
-    await spool.stop()
     if dek is None:
+        await spool.stop()
         _logging.getLogger("proxion.gateway").info("stopped while locked")
         return 0
     return dek, ring, channel, spool, gate.pod_password
@@ -156,14 +156,17 @@ def _web_dir() -> str | None:
 
 
 def _locked_listen_config(data_dir: Path) -> dict:
-    """Where the locked delivery listener binds: the HTTP port the unlocked
-    gateway will use, with the same TLS files, and only if it serves HTTP."""
+    """Where the locked listener binds: the HTTP and WebSocket ports the
+    unlocked gateway will use, with the same TLS files, and only if it serves
+    HTTP. It answers like the unlocked gateway (locked_front.py)."""
     port_str = os.environ.get("PROXION_HTTP_PORT", "8080")
     try:
         port = int(port_str) if port_str else 8080
+        ws_port = int(os.environ.get("PROXION_WS_PORT") or os.environ.get("PROXION_PORT", "7474"))
     except ValueError:
         return {}
-    if not port or not _web_dir():
+    web_dir = _web_dir()
+    if not port or not web_dir:
         return {}
     cert, key = os.environ.get("PROXION_SSL_CERT"), os.environ.get("PROXION_SSL_KEY")
     if not (cert and key) and _auto_tls_enabled():
@@ -182,7 +185,28 @@ def _locked_listen_config(data_dir: Path) -> dict:
         except Exception:
             return {}
     return {"host": os.environ.get("PROXION_HOST", "0.0.0.0"), "port": port,
-            "ssl_context": ssl_context}
+            "ws_port": ws_port or None, "web_dir": web_dir, "ssl_context": ssl_context,
+            "tls_files": (cert, key) if ssl_context is not None else None}
+
+
+def _rotate_locked_tls(data_dir: Path) -> None:
+    """A vaulted gateway's self-signed TLS key, fresh at every start.
+
+    The locked listener serves TLS before the vault opens, so this key cannot
+    be under the data key. It is replaced before the locked listener binds;
+    the unlocked gateway of the same run uses the same cert, so the two
+    cannot be told apart by certificate. PROXION_TLS_ROTATE=0 keeps the
+    cert (and its key on disk) across starts.
+    """
+    if os.environ.get("PROXION_SSL_CERT") or not _auto_tls_enabled():
+        return  # a user-supplied cert is the user's to rotate
+    if os.environ.get("PROXION_TLS_ROTATE", "1").strip().lower() in ("0", "false", "no", "off"):
+        return
+    try:
+        from proxion_messenger_core.tls import rotate_self_signed_cert
+        rotate_self_signed_cert(data_dir / "tls")
+    except Exception as exc:
+        print(f"Proxion: the TLS certificate could not be renewed ({exc}).", file=sys.stderr, flush=True)
 
 
 def _auto_tls_enabled() -> bool:
@@ -214,7 +238,7 @@ async def main(argv=()):
     # temporary file and renaming it leaves the temporary behind; the target
     # is intact, so drop the leftovers before anything writes.
     from proxion_messenger_core.gateway_vault import remove_stale_temps
-    for _dir in (data_dir, data_dir / "spool"):
+    for _dir in (data_dir, data_dir / "spool", data_dir / "tls"):
         remove_stale_temps(_dir)
 
     from proxion_messenger_core.vault_unlock import vault_mode
@@ -222,6 +246,7 @@ async def main(argv=()):
     dek = None
     ring = channel = spool = pod_password = None
     if vault_mode(data_dir):
+        _rotate_locked_tls(data_dir)
         locked = await _locked_phase(data_dir, unlock_fd, _log_fmt, _log_level)
         if isinstance(locked, int):
             return locked
@@ -233,6 +258,7 @@ async def main(argv=()):
         except (vault_migrate.MigrationError, OSError) as exc:
             from proxion_messenger_core.gateway_vault import zeroize
             zeroize(dek)
+            await spool.stop()
             print(f"Proxion gateway could not start: finishing the data folder conversion failed"
                   f" ({exc}). It is retried on the next start.", file=sys.stderr, flush=True)
             print("PROXION_GATEWAY_ERROR migration_incomplete", flush=True)
@@ -245,6 +271,7 @@ async def main(argv=()):
         except (vault_rekey.RekeyError, OSError) as exc:
             from proxion_messenger_core.gateway_vault import zeroize
             zeroize(dek)
+            await spool.stop()
             print(f"Proxion gateway could not start: finishing the data key rotation failed"
                   f" ({exc}). It is retried on the next start.", file=sys.stderr, flush=True)
             print("PROXION_GATEWAY_ERROR rekey_incomplete", flush=True)
@@ -260,6 +287,8 @@ async def main(argv=()):
         return await _run_unlocked(data_dir, dek, ring, channel, spool, _log_fmt, _log_level,
                                    pod_password=pod_password)
     finally:
+        if spool is not None:
+            await spool.stop()
         if dek is not None:
             from proxion_messenger_core.gateway_vault import zeroize
             zeroize(dek)
@@ -382,17 +411,33 @@ async def _run_unlocked(data_dir: Path, dek, ring, channel, spool, _log_fmt: str
             print(f"  Claim   : {_claim}", flush=True)
 
     _drain_task = None
+    _snapshot_task = None
+    keeper = None
+    if dek is not None:
+        # The answers a locked gateway gives the network (locked_front.py).
+        from proxion_messenger_core.locked_front import SnapshotKeeper
+        keeper = SnapshotKeeper(data_dir)
+        gw.on_public_change = lambda: keeper.refresh(gw)
     if spool is not None:
-        # Check the spool key before serving; drain once the gateway listens.
-        spool.prepare(dek)
+        spool.hand_over(gw)
 
-        def _ready_then_drain():
-            nonlocal _drain_task
-            _announce_ready()
+        async def _locked_lets_go():
+            # The locked listener answers until the unlocked one binds, so the
+            # ports are never closed in between. The spool key is checked
+            # once nothing writes to the spool any more.
+            await spool.stop()
+            spool.prepare(dek)
+        gw.before_bind = _locked_lets_go
+
+    def _on_listening():
+        nonlocal _drain_task, _snapshot_task
+        _announce_ready()
+        if keeper is not None:
+            keeper.refresh(gw)
+            _snapshot_task = asyncio.get_running_loop().create_task(keeper.run(gw))
+        if spool is not None:
             _drain_task = asyncio.get_running_loop().create_task(_drain_spool(spool, gw, dek))
-        gw.on_listening = _ready_then_drain
-    else:
-        gw.on_listening = _announce_ready
+    gw.on_listening = _on_listening
 
     # Remove UPnP mapping cleanly on shutdown
     if _upnp_mapped_port:
@@ -437,6 +482,9 @@ async def _drain_spool(spool, gw, dek) -> None:
     import logging as _logging
     try:
         n = await spool.drain(gw, dek)
+        if gw._spool_tampered is not None:
+            # The desktop app shows this; the web UI learns it at sign-in.
+            print(f"PROXION_SPOOL_TAMPERED {spool.set_aside}", flush=True)
         print(f"PROXION_SPOOL_DRAINED {n}", flush=True)
     except Exception:
         _logging.getLogger("proxion.gateway").warning("spool drain failed; deliveries kept for the next unlock")
@@ -475,7 +523,25 @@ def _self_test_sqlcipher() -> int:
     return 0
 
 
+def _self_test_tls() -> int:
+    """Prove the bundled OpenSSL offers hybrid post-quantum TLS (X25519MLKEM768).
+
+    CI runs this on the frozen binary so a release built against an OpenSSL
+    older than 3.5 fails instead of shipping classical-only key exchange.
+    """
+    import ssl
+    from proxion_messenger_core.network import hybrid_tls_available
+    print(ssl.OPENSSL_VERSION, flush=True)
+    if hybrid_tls_available():
+        print("TLS_HYBRID_OK", flush=True)
+        return 0
+    print("TLS_HYBRID_MISSING", flush=True)
+    return 1
+
+
 if __name__ == "__main__":
     if "--self-test-sqlcipher" in sys.argv[1:]:
         sys.exit(_self_test_sqlcipher())
+    if "--self-test-tls" in sys.argv[1:]:
+        sys.exit(_self_test_tls())
     sys.exit(asyncio.run(main(sys.argv[1:])))

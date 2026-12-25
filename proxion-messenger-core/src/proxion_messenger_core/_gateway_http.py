@@ -1515,9 +1515,11 @@ class HttpEndpointsMixin:
     # _handle_invite_post / _handle_invite_accept_post: moved to
     # _gateway_http.py (HttpEndpointsMixin).
 
-    async def _serve_http(self, web_dir: str, http_port: int):
-        """Serve the web UI as static HTTP(S), injecting the WS gateway URL.
-        Also handles POST /relay for cross-gateway message delivery.
+    def _make_http_handler(self, web_dir: str, http_port: int):
+        """The connection handler of the web UI and HTTP endpoints.
+
+        Split out of :meth:`_serve_http` so the locked gateway
+        (``locked_front``) answers with the same code as the unlocked one.
         """
         from pathlib import Path
         web_path = Path(web_dir) if web_dir is not None else None
@@ -1534,11 +1536,6 @@ class HttpEndpointsMixin:
         # a genuine local client (see the index-serving branch below).
         _token_meta = (f'<meta name="x-api-token" content="{_api_token}">'.encode()
                        if _api_token else b"")
-
-        ssl_ctx_http = None
-        if self.config.ssl_certfile and self.config.ssl_keyfile:
-            from .network import make_server_tls_context
-            ssl_ctx_http = make_server_tls_context(self.config.ssl_certfile, self.config.ssl_keyfile)
 
         _SEC_HDR = (
             b"X-Content-Type-Options: nosniff\r\n"
@@ -3421,6 +3418,17 @@ class HttpEndpointsMixin:
                     except Exception:
                         pass
 
+        return handle
+
+    async def _serve_http(self, web_dir: str, http_port: int):
+        """Serve the web UI as static HTTP(S), injecting the WS gateway URL.
+        Also handles POST /relay for cross-gateway message delivery.
+        """
+        handle = self._make_http_handler(web_dir, http_port)
+        ssl_ctx_http = None
+        if self.config.ssl_certfile and self.config.ssl_keyfile:
+            from .network import make_server_tls_context
+            ssl_ctx_http = make_server_tls_context(self.config.ssl_certfile, self.config.ssl_keyfile)
         try:
             server = await asyncio.start_server(
                 handle, self.config.host, http_port, ssl=ssl_ctx_http

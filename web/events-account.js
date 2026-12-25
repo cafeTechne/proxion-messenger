@@ -53,6 +53,12 @@ export function createAccountEvents(main) {
                     else if (String(event.webid || '').startsWith('did:key:')) appStorage.removeItem("proxion_gateway_delegation_cert");
                 } catch (_) {}
                 ownerClaim.onRegistered(event);
+                // The gateway's locked-delivery key was changed on disk while it was
+                // locked: what arrived meanwhile was set aside unread. Once per page.
+                if (event.owner && Number.isInteger(event.spool_tampered) && !main._spoolTamperedShown) {
+                    main._spoolTamperedShown = true;
+                    showToast(t('security.spoolTampered', { count: event.spool_tampered }), 'warning');
+                }
                 // Auth is complete — now safe to send all init commands that
                 // require an authenticated socket (they were withheld from onopen).
                 (function _postAuthInit() {
