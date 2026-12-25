@@ -237,6 +237,18 @@ async def main(argv=()):
                   f" ({exc}). It is retried on the next start.", file=sys.stderr, flush=True)
             print("PROXION_GATEWAY_ERROR migration_incomplete", flush=True)
             return EXIT_BAD_CONFIG
+        # Same for a data key rotation: finish a committed one, drop an
+        # uncommitted stage, so the data is never opened with mixed keys.
+        from proxion_messenger_core import vault_rekey
+        try:
+            await asyncio.to_thread(vault_rekey.complete_pending, data_dir, dek)
+        except (vault_rekey.RekeyError, OSError) as exc:
+            from proxion_messenger_core.gateway_vault import zeroize
+            zeroize(dek)
+            print(f"Proxion gateway could not start: finishing the data key rotation failed"
+                  f" ({exc}). It is retried on the next start.", file=sys.stderr, flush=True)
+            print("PROXION_GATEWAY_ERROR rekey_incomplete", flush=True)
+            return EXIT_BAD_CONFIG
     elif data_dir.exists():
         # A conversion that crashed before its commit: the plaintext layout is
         # still the live one, the stage is dropped.

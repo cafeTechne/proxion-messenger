@@ -7,7 +7,7 @@ only encrypted data. Receiving while locked is covered separately in
 Running it on a server that a person unlocks after each boot: [HEADLESS_GATEWAY.md](HEADLESS_GATEWAY.md).
 
 Code: `gateway_vault.py`, `data_seal.py`, `sealed_part.py`, `_store/_sqlcipher.py`,
-`_store/_sqlite.py`, `vault_unlock.py`, `vault_migrate.py`, `locked_spool.py`,
+`_store/_sqlite.py`, `vault_unlock.py`, `vault_migrate.py`, `vault_rekey.py`, `locked_spool.py`,
 `fsperm.py`, `run_gateway.py` (all under `proxion-messenger-core/src/proxion_messenger_core/`
 except the launcher).
 
@@ -27,7 +27,7 @@ after unlock; on disk it is wrapped by one or more vault slots.
 
 Sealed file labels: `identity`, `store`, `restore-commit`, `outbox`, `stash`,
 `blocklist`, `revocation`, `readstate`, `pod-creds`, `log`, `spool-key`,
-`vault-migration`. A label is also the AES-GCM associated data, and each
+`vault-migration`, `vault-rekey`. A label is also the AES-GCM associated data, and each
 sealed payload starts with a binding name (normally the file name) that is
 checked on open, so a sealed file cannot be swapped for another of the same
 kind.
@@ -126,6 +126,7 @@ it is not in the sidecar's environment.
 | `PROXION_SPOOL_DRAINED <n>` | Deliveries received while locked were handled |
 | `PROXION_GATEWAY_READY` | Unlocked and listening |
 | `PROXION_GATEWAY_ERROR needs_migration` / `migration_incomplete` | Plaintext files next to a vault with no conversion journal (never adopted), or a conversion that failed and retries next start |
+| `PROXION_GATEWAY_ERROR rekey_incomplete` | A committed data key rotation could not be finished (its journal does not open, or a file operation failed); retried next start, the data is not opened |
 
 Stdin EOF before unlock exits cleanly with status 0.
 
@@ -149,6 +150,48 @@ A crash before the commit leaves the plaintext layout live and discards the
 stage. A crash after it is finished on the next unlock; the data is not
 opened until the journal is gone. A vault beside plaintext key files without
 a journal is refused.
+
+## Rotating the data key
+
+`vault_rekey.rotate_data_key(data_dir, old_dek, slots)` moves an unlocked data
+dir to a new random DEK. It is the engine for a periodic rotation and for
+re-encrypting an imported data dir under a fresh key; neither is wired to a
+command yet. The caller must hold the data dir alone (no gateway running on
+it) and must pass the secrets of every slot the new vault should have: old
+slots are not carried over, so the old DEK ends up wrapped nowhere. The vault
+id is kept unless another is given.
+
+What it re-encrypts:
+
+| Data | How |
+| --- | --- |
+| `proxion.db` | `sqlcipher_export` into a copy keyed with the new `sqlcipher` subkey; wrapped columns move to the new `localstore-wrap-v1` key. The copy must pass `integrity_check` and `cipher_integrity_check` with the same tables, schema, row counts, `user_version` and `application_id`, and no wrapped secret may still open under the old key |
+| Sealed files | Key files, pod credentials, blocklist and its backup, read state, revocations, outbox, stash, quarantined spool keys: opened under the old DEK, sealed under the new one with the same label and binding name |
+| Sealed log | Record by record, keeping session ids and sequence numbers; a torn tail is cut |
+| Partial downloads | Chunk by chunk under a fresh per-file key |
+| Spool | A new keypair, bound in the new vault under the new DEK |
+
+The spool must be empty: run it after `PROXION_SPOOL_DRAINED`. Items sealed
+to the old spool key are not carried over, so a non-empty spool is refused
+and nothing changes. An unfinished conversion or restore is settled or
+refused first. Sealed files that do not open under the old DEK were
+unreadable before and are dropped and reported, except the key files, which
+stop the rotation. Unsealed and unknown files are left alone.
+
+The steps follow the migration: stage everything in `.vault-rekey/` (the new
+vault first), fsync, seal a journal under the new DEK to
+`vault-rekey.journal`, then rename the staged vault over
+`gateway-vault.json` (the commit). After every unlock, before the data is
+opened, the launcher finishes a committed rotation (each staged file is
+renamed over its original, leftovers are unlinked, then the stage and
+journal go) or drops an uncommitted stage. A staged vault still in the stage
+means uncommitted. At any crash point exactly one of the old and new secrets
+opens the vault, and it opens the whole data dir.
+
+Old files are unlinked, not overwritten: they are ciphertext under the old
+DEK, and an overwrite does not reach old blocks on an SSD or a copy-on-write
+filesystem anyway. Someone who kept the old DEK and a copy of those blocks
+can still read them. Full-disk encryption covers that.
 
 ## File permissions
 
