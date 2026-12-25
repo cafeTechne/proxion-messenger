@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createNativeRoomKeys, isRoomKeyControl, KEYS_PREFIX, KEYREQ_PREFIX, NATIVE_ROOM_ROTATE_MS } from './native-room-keys.js';
+import { createNativeRoomKeys, isRoomKeyControl, KEYS_PREFIX, KEYREQ_PREFIX, NATIVE_ROOM_ROTATE_MS, MAX_ROOM_MESSAGE_BYTES } from './native-room-keys.js';
+import { mldsa87KeyPair, mldsa87Sign } from './pq-sign.js';
 import { ed25519PubToDid } from './callsec.js';
 import { kem1024KeyPair } from './pq-kem.js';
 import { unwrapRoomKey, ROOM_E2E_PREFIX } from './room-e2e.js';
@@ -30,7 +31,7 @@ function room() {
     };
 }
 
-async function device(net, { account = null, members, cert = null, now = () => 1000 } = {}) {
+async function device(net, { account = null, members, cert = null, now = () => 1000, pq = null } = {}) {
     const kp = await crypto.subtle.generateKey('Ed25519', false, ['sign', 'verify']);
     const did = ed25519PubToDid(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey)));
     const seed = crypto.getRandomValues(new Uint8Array(32));
@@ -45,6 +46,7 @@ async function device(net, { account = null, members, cert = null, now = () => 1
         send: (roomId, content) => net.post(me, content),
         storage: memoryStorage(),
         now,
+        getPqSigner: () => (pq ? { pub: b64u(pq.publicKey), sign: (bytes, ctx) => b64u(mldsa87Sign(pq.secretKey, bytes, new TextEncoder().encode(ctx))) } : null),
     });
     me.privKey = kp.privateKey;
     me.deliver = msg => me.keys.receive(ROOM, msg, { members: members() });
@@ -145,6 +147,28 @@ describe('native room keys', () => {
         expect(await owner.keys.sync(ROOM, members)).toEqual({ rotated: false });
         t += NATIVE_ROOM_ROTATE_MS;
         expect(await owner.keys.sync(ROOM, members)).toEqual({ rotated: true, epoch: 2 });
+    });
+
+    it('keeps post-quantum signed key messages under the gateway size limit', async () => {
+        const net = room(); let members = [];
+        const owner = await device(net, { members: () => members, pq: mldsa87KeyPair() });
+        const many = [];
+        for (let i = 0; i < 6; i++) many.push(await device(net, { members: () => members }));
+        members = [owner.account, ...many.map(d => d.account)];
+        await owner.keys.create(ROOM);
+        for (const d of many) await d.keys.announce(ROOM);
+        // Removing a member rotates: one new epoch wrapped to all six remaining devices.
+        const removed = many.pop(); members = members.filter(a => a !== removed.account);
+        const start = net.log.length;
+        await owner.keys.sync(ROOM, members);
+        const keys = net.log.slice(start).filter(m => m.content.startsWith(KEYS_PREFIX));
+        expect(keys.length).toBeGreaterThan(1);
+        for (const m of keys) {
+            expect(new TextEncoder().encode(m.content).length).toBeLessThanOrEqual(MAX_ROOM_MESSAGE_BYTES);
+            expect(JSON.parse(m.content.slice(KEYS_PREFIX.length)).pq_sig).toBeTruthy();
+        }
+        const sent = await sendText(net, owner, 'six devices');
+        for (const d of many) expect((await d.keys.open(ROOM, sent)).text).toBe('six devices');
     });
 
     it('splits wraps across messages and gives shared history to a new member', async () => {

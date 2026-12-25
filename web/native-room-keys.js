@@ -20,6 +20,11 @@ export const KEYREQ_PREFIX = '[proxion-room-keyreq:v1]';
 export const KEYS_PREFIX = '[proxion-room-keys:v1]';
 export const NATIVE_ROOM_ROTATE_MS = 7 * 24 * 3600 * 1000;
 const WRAPS_PER_MESSAGE = 5, MAX_CONTROL = 32768, MAX_DEVICES = 400;
+// A gateway refuses room messages over 16 KiB (_gateway_rooms.py). Each wrap is
+// about 2.4 KB and an ML-DSA-87 signature with its key adds about 9.6 KB, so a
+// post-quantum signed message holds only a few wraps.
+export const MAX_ROOM_MESSAGE_BYTES = 16384;
+const utf8Length = s => new TextEncoder().encode(s).length;
 const PLAIN_PREFIX = 'proxion_nroom_e2e:';
 const SEALED_PREFIX = 'proxion_nroom_e2e_s:';
 const storeKey = roomId => PLAIN_PREFIX + roomId;
@@ -97,22 +102,32 @@ export function createNativeRoomKeys({ getDevice, getSigner, getPqSigner = null,
     async function postWraps(roomId, state, epoch, key, devices) {
         const signer = getSigner();
         if (!signer?.privKey) throw Error('no_signer');
-        for (let i = 0; i < devices.length; i += WRAPS_PER_MESSAGE) {
-            const wraps = {};
-            for (const { device, xwingPub } of devices.slice(i, i + WRAPS_PER_MESSAGE)) {
-                wraps[device] = await wrapRoomKey({ roomId, epoch, key, device, xwingPub });
-                if (device === getDevice()) state.wraps[epoch] = wraps[device];
-            }
-            const record = { v: ROOM_E2E_VERSION, room: roomId, owner: state.owner, epoch, history: state.history, wraps };
+        const pq = typeof getPqSigner === 'function' ? await getPqSigner() : null;
+        const wrapped = [];
+        for (const { device, xwingPub } of devices) {
+            const wrap = await wrapRoomKey({ roomId, epoch, key, device, xwingPub });
+            if (device === getDevice()) state.wraps[epoch] = wrap;
+            wrapped.push([device, wrap]);
+        }
+        const encode = async entries => {
+            const record = { v: ROOM_E2E_VERSION, room: roomId, owner: state.owner, epoch, history: state.history, wraps: Object.fromEntries(entries) };
             const proof = await signRoomKeys(record, signer.privKey, signer.signerDid);
             if (!proof) throw Error('no_signer');
             const out = { ...record, proof };
-            const pq = typeof getPqSigner === 'function' ? await getPqSigner() : null;
             if (pq?.pub && typeof pq.sign === 'function') {
                 const pq_sig = await signRoomKeysPq(record, bytes => pq.sign(bytes, ROOM_KEYS_PQ_CONTEXT));
                 if (pq_sig) { out.pq_pub = pq.pub; out.pq_sig = pq_sig; }
             }
-            await send(roomId, KEYS_PREFIX + JSON.stringify(out));
+            return KEYS_PREFIX + JSON.stringify(out);
+        };
+        // Wraps are near equal in size, so the count that fit last time is tried first.
+        let per = WRAPS_PER_MESSAGE;
+        for (let i = 0; i < wrapped.length;) {
+            let take = Math.min(per, wrapped.length - i), content = await encode(wrapped.slice(i, i + take));
+            while (utf8Length(content) > MAX_ROOM_MESSAGE_BYTES && take > 1) content = await encode(wrapped.slice(i, i + --take));
+            if (utf8Length(content) > MAX_ROOM_MESSAGE_BYTES) throw Error('keys_too_large');
+            await send(roomId, content);
+            per = take; i += take;
         }
         const issued = state.issued[epoch] ||= [];
         for (const { device } of devices) if (!issued.includes(device)) issued.push(device);
