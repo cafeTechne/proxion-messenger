@@ -75,6 +75,73 @@ try {
             console.log(name.padEnd(28) + a.total.toFixed(2).padEnd(16) + `${b.total.toFixed(2)} (${b.busy.toFixed(2)})`.padEnd(22) + c.total.toFixed(2));
         }
     }
+
+    // Flows through the app's own modules, once with noble on the page (as
+    // before pq-wasm.js) and once with the Worker. Fresh page per backend.
+    const flows = {};
+    for (const backend of ['js', 'wasm']) {
+        const p = await browser.newPage();
+        await p.goto(gw.url + 'health', { waitUntil: 'load' });
+        const cdpFlow = await p.createCDPSession();
+        flows[backend] = {};
+        for (const rate of [1, 4]) {
+            await cdpFlow.send('Emulation.setCPUThrottlingRate', { rate });
+            flows[backend][rate] = await p.evaluate(async (backend, runs) => {
+                const pq = await import('/pq-wasm.js');
+                if (backend === 'js') pq._configurePqForTesting({ worker: () => { throw Error('benchmarking noble'); } });
+                const got = await pq.pqBackend();
+                if (got !== backend) throw Error('backend ' + got);
+                const dmsig = await import('/dmsig.js'), cert = await import('/device-cert.js'), room = await import('/room-e2e.js');
+                const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+                const b58 = (bytes) => { let n = 0n; for (const b of bytes) n = n * 256n + BigInt(b); let out = ''; while (n > 0n) { out = B58[Number(n % 58n)] + out; n /= 58n; } for (const b of bytes) { if (b) break; out = '1' + out; } return out; };
+                const ed = async () => { const k = await crypto.subtle.generateKey('Ed25519', true, ['sign', 'verify']); const pub = new Uint8Array(await crypto.subtle.exportKey('raw', k.publicKey)); return { k, did: 'did:key:z' + b58(new Uint8Array([0xed, 0x01, ...pub])) }; };
+                const b64u = (b) => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+                const alice = await ed(), device = await ed();
+                const signer = await pq.loadSigner(crypto.getRandomValues(new Uint8Array(32)));
+                const pqPub = b64u(signer.publicKey);
+                const pqSign = async (bytes, ctx = 'proxion-dm-envelope-v1') => b64u(await signer.sign(bytes, ctx));
+                const members = await Promise.all(Array.from({ length: 5 }, () => pq.kemKeyPair()));
+                const me = await pq.loadKem(members[0].secretKey);
+                const median = xs => xs.slice().sort((a, b) => a - b)[Math.floor(xs.length / 2)];
+                const time = async (fn) => { for (let i = 0; i < 2; i++) await fn(i); const xs = []; for (let i = 0; i < runs; i++) { const t = performance.now(); await fn(i); xs.push(performance.now() - t); } return median(xs); };
+                return {
+                    // Send: Ed25519 + ML-DSA-87 over the canonical envelope. Receive: both verified.
+                    'DM send + receive (sign, verify)': await time(async (i) => {
+                        const env = { type: 'dm', from_webid: 'https://alice.example/profile/card#me', to: 'https://bob.example/profile/card#me', text: 'hello ' + i, id: 'm' + i, ts: 1700000000000 + i };
+                        const signed = { ...env, ...await dmsig.signDm(env, alice.k.privateKey, alice.did, { pqSign: (b) => pqSign(b) }) };
+                        if (!await dmsig.verifyDmSig(signed)) throw Error('Ed25519');
+                        if (!await dmsig.verifyEnvelopePqSig(signed, pqPub, (pub, bytes, sig) => pq.pqVerify(pub, bytes, sig, 'proxion-dm-envelope-v1'))) throw Error('ML-DSA');
+                    }),
+                    // A PQ ratchet step: encapsulate on send, decapsulate (ratchet seed) on receive.
+                    'DM PQ ratchet step (encaps, decaps)': await time(async () => {
+                        const { cipherText, sharedSecret } = await pq.kemEncapsulate(members[1].publicKey);
+                        const ss = await pq.kemDecapsulate(cipherText, members[1].secretKey);
+                        if (ss[0] !== sharedSecret[0]) throw Error('KEM');
+                    }),
+                    // Device link: the account issues and the device verifies a PQ-signed cert.
+                    'device link (issue, verify cert)': await time(async () => {
+                        const c = await cert.issueDeviceCert(alice.k.privateKey, alice.did, device.did, { pqSign: (b, ctx) => pqSign(b, ctx), pqPub });
+                        if (await cert.verifyDeviceCert(c, { requirePq: true }) !== alice.did) throw Error('cert');
+                    }),
+                    // Room epoch key to 5 member devices, opened by one.
+                    'room key to 5 devices (wrap x5, unwrap)': await time(async (i) => {
+                        const key = room.createRoomEpochKey();
+                        const wraps = [];
+                        for (const [n, m] of members.entries()) wraps.push(await room.wrapRoomKey({ roomId: 'r', epoch: i, key, device: 'd' + n, xwingPub: m.publicKey }));
+                        const back = await room.unwrapRoomKey(wraps[0], { roomId: 'r', epoch: i, device: 'd0', decapsulate: ct => me.decapsulate(ct) });
+                        if (!back || back[0] !== key[0]) throw Error('room');
+                    }),
+                };
+            }, backend, Math.max(10, Math.floor(RUNS / 2)));
+        }
+        await p.close();
+    }
+    for (const rate of [1, 4]) {
+        console.log(`\nflows at cpu x${rate}: median ms (noble on page -> wasm Worker)`);
+        for (const name of Object.keys(flows.js[rate])) {
+            console.log(name.padEnd(42) + `${flows.js[rate][name].toFixed(1)} -> ${flows.wasm[rate][name].toFixed(1)}`);
+        }
+    }
 } finally {
     await browser.close();
     await gw.stop();

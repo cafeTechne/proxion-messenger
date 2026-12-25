@@ -78,7 +78,8 @@ function workerBackend(worker) {
         try { worker.postMessage({ id, op, args }, transfer.map(b => b.buffer)); } catch (e) { pending.delete(id); reject(e); }
     });
     const secret = b => { const c = copy(b); return [c, [c]]; };
-    // Stateless operations go to noble if the Worker dies mid-session.
+    // If the Worker dies mid-session, stateless operations and new key loads go
+    // to noble; keys already loaded into it fail from then on.
     const orJs = (fn, alt) => async (...a) => { if (dead) return alt(...a); try { return await fn(...a); } catch (e) { if (dead) return alt(...a); throw e; } };
     const backend = {
         name: 'wasm',
@@ -92,7 +93,7 @@ function workerBackend(worker) {
             } catch (e) { fail(e); throw e; } finally { clearTimeout(timer); }
         },
         stop: () => fail(Error('PQ worker stopped')),
-        async loadSigner(seed) {
+        loadSigner: orJs(async seed => {
             const [s, t] = secret(bytes(seed, MLDSA87.seed, 'ML-DSA-87 seed'));
             const { handle, publicKey } = await call('dsa.load', { seed: s }, t);
             let live = true;
@@ -101,7 +102,7 @@ function workerBackend(worker) {
                 sign: (message, ctx) => live ? call('dsa.sign', { handle, message, ctx }) : Promise.reject(Error('Signer released')),
                 release() { if (live) { live = false; call('release', { handle }).catch(() => {}); } },
             };
-        },
+        }, jsBackend.loadSigner),
         verify: orJs(async (publicKey, message, signature, ctx) => {
             if (!(publicKey instanceof Uint8Array) || !(message instanceof Uint8Array) || !(signature instanceof Uint8Array)) return false;
             return await call('dsa.verify', { publicKey, message, signature, ctx }) === true;
@@ -110,7 +111,7 @@ function workerBackend(worker) {
             const [s, t] = secret(bytes(seed, MLKEM1024_P384.seed, 'MLKEM1024-P384 seed'));
             return call('kem.keygen', { seed: s }, t);
         }, jsBackend.kemPublicKey),
-        async loadKem(seed) {
+        loadKem: orJs(async seed => {
             const [s, t] = secret(bytes(seed, MLKEM1024_P384.seed, 'MLKEM1024-P384 seed'));
             const { handle, publicKey } = await call('kem.load', { seed: s }, t);
             let live = true;
@@ -119,7 +120,7 @@ function workerBackend(worker) {
                 decapsulate: cipherText => live ? call('kem.decaps', { handle, cipherText: bytes(cipherText, MLKEM1024_P384.cipherText, 'MLKEM1024-P384 ciphertext') }) : Promise.reject(Error('Key released')),
                 release() { if (live) { live = false; call('release', { handle }).catch(() => {}); } },
             };
-        },
+        }, jsBackend.loadKem),
         encapsulate: orJs(async (publicKey, eseed) => {
             bytes(publicKey, MLKEM1024_P384.publicKey, 'MLKEM1024-P384 public key');
             if (eseed !== undefined) bytes(eseed, MLKEM1024_P384.eseed, 'MLKEM1024-P384 encapsulation seed');

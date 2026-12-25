@@ -340,6 +340,8 @@ describe('pq-wasm.js', () => {
         const sig = await signer.sign(fill(10, 1), '');                       // dsa.sign
         expect(await pq.pqVerify(signer.publicKey, fill(10, 1), sig, '')).toBe(true); // dies here, noble answers
         await expect(signer.sign(fill(10, 1), '')).rejects.toThrow(/PQ worker failed/);
+        const again = await pq.loadSigner(fill(32, 7));
+        expect(toHex(await again.sign(fill(10, 1), ''))).toBe(toHex(sig));
         const kp = await pq.kemKeyPair(fill(32, 8));
         expect(toHex(kp.publicKey)).toBe(toHex(kem1024KeyPair(fill(32, 8)).publicKey));
     });
