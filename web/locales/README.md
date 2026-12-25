@@ -38,7 +38,7 @@ code and interpolate plain-text `t()` fragments (see `status-banners.js`).
    automatically.
 2. Create/extend `web/locales/<code>.json`. Copy keys from `en.json`; leave out
    any you haven't translated (they fall back to English).
-3. Add `<code>.json` to the `SHELL` list in `web/sw.js` and bump the version in its
+3. Add `<code>` to the `LOCALES` list in `web/sw.js` (only `en` is precached; the active locale is cached on demand) and bump the version in its
    `CACHE` name (`proxion-shell-vN`).
 4. Run the checks below.
 

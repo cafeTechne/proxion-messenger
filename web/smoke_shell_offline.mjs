@@ -53,8 +53,31 @@ try {
     assert.equal(await page.evaluate(async () => typeof (await import('./call-preview.js')).createCallPreview), 'function');
     assert.equal(await page.evaluate(async () => typeof (await import('./device-capture.js')).capturePreferredMedia), 'function');
     assert.equal(await page.evaluate(async () => (await import('./browser-dm-file-policy.mjs')).browserDmFileMode(document)), 'direct');
+    assert.equal(await page.evaluate(async () => (await import('./i18n.js')).getLocale()), 'en');
+    // Only English is precached; a second locale is cached once the page runs in it.
+    const cachedLocales = () => page.evaluate(async () => {
+        const cache = await caches.open((await caches.keys()).find(name => name.startsWith('proxion-shell-')));
+        return (await cache.keys()).map(r => new URL(r.url).pathname).filter(p => p.includes('/locales/')).sort();
+    });
+    assert.deepEqual(await cachedLocales(), ['/locales/en.json']);
+    await page.setOfflineMode(false);
+    await page.evaluate(() => localStorage.setItem('proxion_locale', 'de'));
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(booted, { timeout: 15000, polling: 200 });
+    await page.waitForFunction(async () => {
+        const cache = await caches.open((await caches.keys()).find(name => name.startsWith('proxion-shell-')));
+        return !!(await cache.match(new URL('locales/de.json', location.href).href));
+    }, { timeout: 20000, polling: 200 });
+    assert.deepEqual(await cachedLocales(), ['/locales/de.json', '/locales/en.json']);
+    await page.setOfflineMode(true);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(booted, { timeout: 15000, polling: 200 });
+    assert.equal(await page.evaluate(async () => (await import('./i18n.js')).getLocale()), 'de');
+    const german = await page.evaluate(async () => { const i = await import('./i18n.js'); return [i.t('applock.screenTitle'), i.t('applock.passphraseLabel')]; });
+    assert(german.every(text => text && !/^applock\./.test(text)));
+    assert.notEqual(german[0], 'Proxion is locked');
     assert.deepEqual(errors, []);
-    console.log('SMOKE PASSED: real static app and extracted capture modules boot offline with production CSP and HTTP cache disabled');
+    console.log('SMOKE PASSED: real static app and extracted capture modules boot offline in en and de with production CSP and HTTP cache disabled');
 } finally {
     await browser?.close();
     if (server) await new Promise(resolveClosed => server.close(resolveClosed));

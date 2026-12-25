@@ -60,7 +60,7 @@ describe('service worker fetch handler', () => {
     beforeEach(() => { sw = loadSW(); });
 
     it('bumps the cache name to evict stale caches on upgrade', () => {
-        expect(SRC).toContain('proxion-shell-v496');
+        expect(SRC).toContain('proxion-shell-v497');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 
@@ -173,6 +173,12 @@ describe('service worker install', () => {
         expect(sw.added).toContain('./');
         expect(sw.cacheModes.length).toBeGreaterThan(4);
         expect(new Set(sw.cacheModes)).toEqual(new Set(['reload']));
+    });
+
+    it('precaches only the English locale', async () => {
+        const sw = loadForInstall(new Set());
+        await sw.run();
+        expect(sw.added.filter((u) => u.startsWith('locales/'))).toEqual(['locales/en.json']);
     });
 
     it('still fails the install when the page itself cannot be cached', async () => {
@@ -319,5 +325,46 @@ describe('notification client selection', () => {
         const url = new URL(sw.self.clients.openWindow.mock.calls[0][0]);
         expect(url.pathname).toBe('/chat/'); expect(url.searchParams.has('thread')).toBe(false);
         expect(JSON.parse(url.searchParams.get('notification'))).toMatchObject({ id: 'notice', thread_id: 'room', recipient_tag: 'a'.repeat(64) });
+    });
+});
+
+
+describe('service worker locale caching', () => {
+    function load() {
+        const listeners = {}, added = [];
+        const cache = {
+            match: async (u) => (added.includes(u) ? {} : undefined),
+            add: async (r) => { added.push(r.url); },
+        };
+        const self = {
+            location: new URL(ORIGIN + '/'),
+            addEventListener: (type, fn) => { listeners[type] = fn; },
+            skipWaiting: () => { }, clients: { claim: () => { }, matchAll: async () => [], openWindow: vi.fn() },
+            registration: { scope: ORIGIN + '/', showNotification: async () => { } },
+        };
+        new Function('self', 'caches', 'fetch', 'URL', 'Request', 'indexedDB', SRC)(
+            self, { open: async () => cache }, async () => ({}), URL, Request, undefined,
+        );
+        const send = async (data) => {
+            let p = null;
+            listeners.message({ data, waitUntil: (x) => { p = x; } });
+            await p;
+        };
+        return { send, added };
+    }
+
+    it('caches the locale the page announces, once', async () => {
+        const sw = load();
+        await sw.send({ type: 'cache-locale', code: 'de' });
+        expect(sw.added).toEqual([ORIGIN + '/locales/de.json']);
+    });
+
+    it('ignores unknown codes and other messages', async () => {
+        const sw = load();
+        await sw.send({ type: 'cache-locale', code: '../main' });
+        await sw.send({ type: 'cache-locale', code: 'qps' });
+        await sw.send({ type: 'other', code: 'de' });
+        await sw.send(null);
+        expect(sw.added).toEqual([]);
     });
 });

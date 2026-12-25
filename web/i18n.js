@@ -114,6 +114,7 @@ export async function initI18n() {
     _messages = _locale === 'en' ? _fallback : await _fetchLocale(_locale);
     _plural = _safePluralRules(_locale);
     _mirrorForServiceWorker();
+    _announceLocale();
     return _locale;
 }
 
@@ -207,6 +208,16 @@ export function setLocale(code, { reload = true } = {}) {
 // (unavailable in the SW scope) — so mirror the locale + the tiny push string
 // set into IndexedDB, which the SW push handler CAN read at notify time (G4).
 // A localStorage copy is kept too for any same-context reader.
+// The worker precaches only English; tell it which locale this page runs in so
+// that file is cached for offline boots. Harmless without a worker.
+function _announceLocale() {
+    try {
+        const sw = typeof navigator !== 'undefined' && navigator.serviceWorker;
+        if (!sw || _locale === 'en' || !SUPPORTED_LOCALES.includes(_locale)) return;
+        sw.ready.then(reg => reg.active?.postMessage({ type: 'cache-locale', code: _locale })).catch(() => { });
+    } catch { /* ignore */ }
+}
+
 function _mirrorForServiceWorker() {
     const payload = {
         locale: _locale,

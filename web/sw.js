@@ -1,4 +1,9 @@
-const CACHE = "proxion-shell-v496";
+const CACHE = "proxion-shell-v497";
+// Only the English locale is precached. The page announces its active locale
+// (see the message handler below) and that one file is cached on demand, so a
+// first install does not download the other fifteen.
+const LOCALES = ["en", "ja", "zh-hans", "zh-hant", "ko", "de", "fr", "es", "pt", "uk", "it", "pl", "tr", "vi", "id", "ar"];
+
 const SHELL = [
   "./",
   "index.html",
@@ -10,21 +15,6 @@ const SHELL = [
   "theme.js",
   "theme-boot.js",
   "locales/en.json",
-  "locales/ja.json",
-  "locales/zh-hans.json",
-  "locales/zh-hant.json",
-  "locales/ko.json",
-  "locales/de.json",
-  "locales/fr.json",
-  "locales/es.json",
-  "locales/pt.json",
-  "locales/uk.json",
-  "locales/it.json",
-  "locales/pl.json",
-  "locales/tr.json",
-  "locales/vi.json",
-  "locales/id.json",
-  "locales/ar.json",
   "util.js",
   "e2e-secondary.js",
   "voice.js",
@@ -315,6 +305,19 @@ async function matchesShell(response) {
     return false;
   }
 }
+
+// The page tells the worker which locale it runs in; cache that file so the
+// shell boots offline in it. Anything not in LOCALES is ignored.
+self.addEventListener("message", (e) => {
+  const d = e.data;
+  if (IS_LOCAL || !d || d.type !== "cache-locale" || !LOCALES.includes(d.code)) return;
+  const url = "locales/" + d.code + ".json";
+  e.waitUntil(
+    caches.open(CACHE).then(async (c) => {
+      if (!(await c.match(new URL(url, self.location).href))) await c.add(fresh(url));
+    }).catch(() => {})
+  );
+});
 
 self.addEventListener("activate", (e) => {
   e.waitUntil(
