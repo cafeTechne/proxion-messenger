@@ -584,6 +584,12 @@ export function createRendering({
         // Push to allMessages array (virtual scroll buffer)
         const buf = _bufferIds(allMessages);
         const isNewToBuffer = !buf.ids.has(msg.message_id);
+        // A history page can land while the live copy is still being decrypted, and
+        // renders the "could not decrypt" placeholder. The decrypted copy replaces it.
+        const _prior = messageMap[msg.message_id];
+        const replacesPlaceholder = !isNewToBuffer && !!_prior && !_prior.e2e && isUndecryptable(_prior.content)
+            && !msg.e2e && typeof msg.content === 'string' && !isUndecryptable(msg.content);
+        if (replacesPlaceholder) msg = { ...msg, _refreshAttachment: true };
         if (isNewToBuffer) {
             allMessages.push(msg);
             buf.ids.add(msg.message_id);

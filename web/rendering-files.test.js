@@ -193,3 +193,23 @@ it('shows an edited native caption even when it starts with the attachment marke
   expect(isFileCaption({ file: {}, content: '📎 original.txt' })).toBe(true);
   expect(isFileCaption({ file: {}, content: '📎 my caption', native_edit_seq: 1 })).toBe(false);
 });
+
+describe('decrypted copy replaces a history placeholder', () => {
+  it('re-renders the row when the live decrypt finishes after a history page showed "could not decrypt"', () => {
+    view = { type: 'dm', id: 'bob' };
+    const feed = els['message-feed'] = mkEl();
+    const r = make();
+    const base = { message_id: 'm-late', thread_id: 'bob', from_webid: 'did:key:zBob', timestamp: '2026-01-01T00:00:00Z' };
+    r.renderMessage({ ...base, content: '[could not decrypt]', e2e: false });
+    const stale = els['msg-m-late'];
+    Object.assign(stale, { parentNode: feed, remove: vi.fn(() => { delete els['msg-m-late']; }), contains: () => false, previousElementSibling: null, nextSibling: null });
+    feed.insertBefore = node => node;
+    global.document.createDocumentFragment = () => mkEl();
+    global.document.activeElement = null;
+    r.renderMessage({ ...base, content: 'hello-b', e2e: false, _persistDm: true });
+    expect(stale.remove).toHaveBeenCalledTimes(1);
+    expect(host.allMessages.filter(m => m.message_id === 'm-late')).toHaveLength(1);
+    expect(host.allMessages[0].content).toBe('hello-b');
+    expect(host.messageMap['m-late'].content).toBe('hello-b');
+  });
+});
