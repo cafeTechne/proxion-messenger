@@ -1433,6 +1433,8 @@
   "applock.deviceUnlock": "Розблокувати пристроєм",
   "applock.passphraseLabel": "Парольна фраза",
   "applock.unlockBtn": "Розблокувати",
+  "applock.unlocking": "Розблокування. Це може тривати кілька секунд.",
+  "applock.settingUp": "Налаштування блокування. Це може тривати кілька секунд.",
   "applock.wrongPassphrase": "Неправильна парольна фраза.",
   "applock.retryWait": "Забагато спроб. Зачекайте {seconds} с перед наступною спробою.",
   "applock.deviceFailed": "Не вдалося розблокувати пристроєм. Спробуйте ще раз.",

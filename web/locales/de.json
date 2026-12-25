@@ -1417,6 +1417,8 @@
   "applock.deviceUnlock": "Mit Gerät entsperren",
   "applock.passphraseLabel": "Passphrase",
   "applock.unlockBtn": "Entsperren",
+  "applock.unlocking": "Wird entsperrt. Das kann einige Sekunden dauern.",
+  "applock.settingUp": "Sperre wird eingerichtet. Das kann einige Sekunden dauern.",
   "applock.wrongPassphrase": "Falsche Passphrase.",
   "applock.retryWait": "Zu viele Versuche. Bitte {seconds} s warten.",
   "applock.deviceFailed": "Geräteentsperrung fehlgeschlagen. Versuche es erneut.",

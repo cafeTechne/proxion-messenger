@@ -120,18 +120,34 @@ export function createAppLockUi({
         if (screen) screen.style.display = 'none';
     }
 
+    // The key derivation runs on this thread for a second or two. Show the
+    // status text, then let the browser paint it before the work starts.
+    function setBusyText(id, text) {
+        const node = el(id);
+        if (!node) return;
+        node.textContent = text;
+        node.hidden = !text;
+    }
+
+    async function paintBusy() {
+        if (typeof win.requestAnimationFrame !== 'function') return;
+        await new Promise(resolve => win.requestAnimationFrame(() => setTimeout(resolve, 0)));
+    }
+
     function setSetupBusy(busy) {
         for (const id of ['app-lock-setup-submit', 'app-lock-setup-device-btn']) {
             const btn = el(id);
             if (btn) btn.disabled = busy;
         }
         el('app-lock-setup-form')?.setAttribute?.('aria-busy', busy ? 'true' : 'false');
+        setBusyText('app-lock-setup-busy', busy ? t('applock.settingUp') : '');
     }
 
     // Creates the lock (`start` resolves true once the vault exists and is
     // open), seals what is already stored, then lets the boot continue.
     async function finishSetup(start) {
         setSetupBusy(true);
+        await paintBusy();
         try {
             let ok = false;
             // A vault made by an attempt whose later steps failed is reused.
@@ -233,11 +249,14 @@ export function createAppLockUi({
             const submitBtn = el('app-lock-submit');
             if (submitBtn) submitBtn.disabled = true;
             form.setAttribute?.('aria-busy', 'true');
+            setBusyText('app-lock-busy', t('applock.unlocking'));
+            await paintBusy();
             let ok = false;
             try { ok = both ? await appLock.unlockBoth(pass) : await appLock.unlockPassphrase(pass); }
             finally {
                 if (submitBtn) submitBtn.disabled = false;
                 form.setAttribute?.('aria-busy', 'false');
+                setBusyText('app-lock-busy', '');
             }
             if (ok) {
                 await completeUnlock();

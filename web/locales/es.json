@@ -1417,6 +1417,8 @@
   "applock.deviceUnlock": "Desbloquear con el dispositivo",
   "applock.passphraseLabel": "Frase de acceso",
   "applock.unlockBtn": "Desbloquear",
+  "applock.unlocking": "Desbloqueando. Esto puede tardar unos segundos.",
+  "applock.settingUp": "Configurando el bloqueo. Esto puede tardar unos segundos.",
   "applock.wrongPassphrase": "Frase de acceso incorrecta.",
   "applock.retryWait": "Demasiados intentos. Espera {seconds} s antes de volver a intentarlo.",
   "applock.deviceFailed": "No se pudo completar el desbloqueo del dispositivo. Inténtalo de nuevo.",

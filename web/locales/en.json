@@ -1416,6 +1416,8 @@
   "applock.deviceUnlock": "Unlock with device",
   "applock.passphraseLabel": "Passphrase",
   "applock.unlockBtn": "Unlock",
+  "applock.unlocking": "Unlocking. This can take a few seconds.",
+  "applock.settingUp": "Setting up the lock. This can take a few seconds.",
   "applock.wrongPassphrase": "Incorrect passphrase.",
   "applock.retryWait": "Too many tries. Wait {seconds}s before trying again.",
   "applock.deviceFailed": "Device unlock did not complete. Try again.",

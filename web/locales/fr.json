@@ -1417,6 +1417,8 @@
   "applock.deviceUnlock": "Déverrouiller avec l'appareil",
   "applock.passphraseLabel": "Phrase secrète",
   "applock.unlockBtn": "Déverrouiller",
+  "applock.unlocking": "Déverrouillage en cours. Cela peut prendre quelques secondes.",
+  "applock.settingUp": "Configuration du verrouillage. Cela peut prendre quelques secondes.",
   "applock.wrongPassphrase": "Phrase secrète incorrecte.",
   "applock.retryWait": "Trop de tentatives. Patientez {seconds} s avant de réessayer.",
   "applock.deviceFailed": "Le déverrouillage de l'appareil a échoué. Réessayez.",

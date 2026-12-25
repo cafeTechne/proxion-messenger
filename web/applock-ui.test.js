@@ -50,7 +50,7 @@ function makeDom() {
         'app-lock-setup-rule', 'app-lock-setup-error', 'app-lock-setup-submit', 'app-lock-setup-device-btn',
         'applock-on-panel', 'applock-lock-now-btn', 'applock-add-device-btn', 'applock-device-slots',
         'applock-idle-select', 'applock-change-form', 'applock-change-passphrase', 'applock-change-confirm',
-        'applock-change-error', 'app-lock-both-hint',
+        'applock-change-error', 'app-lock-both-hint', 'app-lock-busy', 'app-lock-setup-busy',
         'applock-both-form', 'applock-both-status', 'applock-both-fields', 'applock-both-passphrase',
         'applock-both-error', 'applock-both-on-btn', 'applock-both-off-btn', 'applock-both-add-btn',
     ];
@@ -267,6 +267,27 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
         await makeUi().requireUnlockAtBoot();
         expect(appLock.state().unlocked).toBe(true);
         expect(dom.el('app-lock-screen').style.display).not.toBe('flex');
+    });
+
+    it('shows a status while the passphrase is being derived and clears it after', async () => {
+        await appLock.enable('correct-horse-1');
+        appLock.lock();
+        const ui = makeUi();
+        const boot = ui.requireUnlockAtBoot();
+        await Promise.resolve();
+        const real = appLock.unlockPassphrase.bind(appLock);
+        let during = null;
+        appLock.unlockPassphrase = async pass => {
+            const busy = dom.el('app-lock-busy');
+            during = { text: busy.textContent, hidden: busy.hidden };
+            return real(pass);
+        };
+        dom.el('app-lock-passphrase').value = 'correct-horse-1';
+        await dom.el('app-lock-form').trigger('submit');
+        await boot;
+        expect(during).toEqual({ text: 'applock.unlocking', hidden: false });
+        expect(dom.el('app-lock-busy').hidden).toBe(true);
+        expect(dom.el('app-lock-busy').textContent).toBe('');
     });
 
     it('locks stores before boot unlock, shows device button first when enrolled, handles wrong passphrase, and unlocks', async () => {

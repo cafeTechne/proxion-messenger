@@ -1556,6 +1556,7 @@
           <label class="field-label" for="app-lock-setup-confirm" data-i18n="applock.confirmPassphrase">Confirm passphrase</label>
           <input type="password" id="app-lock-setup-confirm" class="input" autocomplete="new-password" aria-describedby="app-lock-setup-error" required>
           <p id="app-lock-setup-error" class="field-error" role="alert"></p>
+          <p id="app-lock-setup-busy" class="app-lock-busy" role="status" hidden></p>
           <button type="submit" id="app-lock-setup-submit" class="btn btn--accent btn--block" data-i18n="applock.setupBtn">Set app lock</button>
         </form>
         <button type="button" id="app-lock-setup-device-btn" class="btn btn--outline btn--block mt-3" hidden data-i18n="applock.setupDevice">Use device unlock instead</button>
@@ -1573,6 +1574,7 @@
           <label class="field-label" for="app-lock-passphrase" data-i18n="applock.passphraseLabel">Passphrase</label>
           <input type="password" id="app-lock-passphrase" class="input" autocomplete="current-password" aria-describedby="app-lock-error">
           <p id="app-lock-error" class="field-error" role="alert"></p>
+          <p id="app-lock-busy" class="app-lock-busy" role="status" hidden></p>
           <button type="submit" id="app-lock-submit" class="btn btn--accent btn--block" data-i18n="applock.unlockBtn">Unlock</button>
         </form>
         <button type="button" id="app-lock-wipe-btn" class="btn btn--ghost btn--block btn--danger-text mt-3" data-i18n="applock.wipeBtn">Erase local data</button>

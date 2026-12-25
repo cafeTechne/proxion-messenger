@@ -728,6 +728,17 @@ main { background: var(--surface-0); }
    flash the row. The flash holds still under reduced motion and becomes an
    outline in forced colors, where backgrounds are overridden. */
 .message { scroll-margin-block: var(--space-6); }
+/* Off-screen rows skip layout and paint. "auto" remembers a row's last real
+   height, so the scrollbar and scroll-to-bottom settle after the first view.
+   Paint containment would clip the hover bar that sits above the row, so the
+   clip is widened by the bar's offset. No shrinking: a skipped row has no content
+   size, so a flex column would otherwise squeeze it. */
+.message {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 56px;
+    flex-shrink: 0;
+    overflow-clip-margin: 20px;
+}
 .message.message--jumped { animation: msg-jumped 1.6s ease-out; }
 @keyframes msg-jumped { from, 30% { background: var(--slate-700); } }
 @media (prefers-reduced-motion: reduce) {
@@ -758,6 +769,15 @@ main { background: var(--surface-0); }
     animation: msg-sending-spin 0.7s linear infinite;
 }
 @keyframes msg-sending-spin { to { transform: rotate(360deg); } }
+/* App Lock key derivation status (the spinner shares the sending keyframes). */
+.app-lock-busy { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: var(--text-sm); color: var(--text-secondary); }
+.app-lock-busy[hidden] { display: none; }
+.app-lock-busy::before {
+    content: ""; flex-shrink: 0; width: 1em; height: 1em;
+    border: 2px solid var(--slate-600); border-top-color: var(--accent);
+    border-radius: var(--radius-pill);
+    animation: msg-sending-spin 0.7s linear infinite;
+}
 /* R66: send-failure state — a message that never confirmed */
 .message.msg-failed { opacity: 1; }
 /* No "sent" check until the echo confirms; queued-offline sends say so. */
