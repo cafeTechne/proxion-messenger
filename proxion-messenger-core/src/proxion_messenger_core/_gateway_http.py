@@ -3594,9 +3594,10 @@ class HttpEndpointsMixin:
                 _STATIC_SEC_HDR = _SEC_HDR.replace(
                     b"connect-src 'self' ws: wss:;", b"connect-src 'self' ws: wss: https:;", 1)
                 fname = "index.html" if path in ("/", "/index.html") else path.lstrip("/")
-                # Only App Lock's Argon2 Worker may compile WebAssembly; a dedicated
-                # Worker takes its CSP from its own script response, the page does not.
-                if fname == "argon2-worker.js":
+                # Only the two wasm Workers (App Lock's Argon2, the post-quantum
+                # operations) may compile WebAssembly; a dedicated Worker takes its
+                # CSP from its own script response, the page does not.
+                if fname in ("argon2-worker.js", "pq-worker.js"):
                     _STATIC_SEC_HDR = _STATIC_SEC_HDR.replace(
                         b"script-src 'self';", b"script-src 'self' 'wasm-unsafe-eval';", 1)
                 if web_path is None:

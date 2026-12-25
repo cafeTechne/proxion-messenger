@@ -38,6 +38,19 @@ describe('web bundle', () => {
         expect(first.outputs.filter(f => !ENTRIES.includes(f)).every(f => /^chunk-[A-Z0-9]+\.js$/.test(f))).toBe(true);
     });
 
+    it('keeps the wasm Workers and their modules', () => {
+        for (const name of ['argon2-worker.js', 'argon2.wasm', 'pq-worker.js', 'pq.wasm']) {
+            expect(existsSync(join(a, name)), name).toBe(true);
+        }
+        for (const name of ['argon2.wasm', 'pq.wasm']) expect(readFileSync(join(a, name))).toEqual(readFileSync(join(WEB, name)));
+        // The PQ Worker imports only chunks the bundle serves, never pq.bundle.js.
+        const worker = readFileSync(join(a, 'pq-worker.js'), 'utf8');
+        const imports = [...worker.matchAll(/from\s*"\.\/([^"]+)"/g)].map(m => m[1]);
+        for (const name of imports) expect(existsSync(join(a, name)), name).toBe(true);
+        expect(worker).not.toContain('pq.bundle.js');
+        expect(worker).toContain('pq.wasm');
+    });
+
     it('serves no bundled source module', () => {
         for (const gone of ['applock-gate.js', 'applock-ui.js', 'i18n.js', 'e2e.js', 'pq.bundle.js', 'opfs-stream-sink.js']) {
             expect(existsSync(join(a, gone))).toBe(false);

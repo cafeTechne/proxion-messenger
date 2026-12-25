@@ -3,6 +3,8 @@
 // ML-KEM-1024 (FIPS 203) exported for the known-answer tests.
 export { ml_kem1024 } from '@noble/post-quantum/ml-kem.js';
 export { ml_kem1024_p384 } from '@noble/post-quantum/hybrid.js';
+// P-384 alone, for the hybrid's curve half next to the wasm ML-KEM (pq-worker.js).
+export { p384 } from '@noble/curves/nist.js';
 // ML-DSA-87 (FIPS 204) signatures, used next to Ed25519.
 export { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 // Argon2id (RFC 9106) for the app-lock passphrase.

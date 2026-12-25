@@ -8,6 +8,10 @@
 //   boot.js                the page entry: App Lock screen and its modules
 //   main.js                the app, imported by boot.js once the lock is shown
 //   opfs-stream-worker.js  the module worker for streamed downloads
+//   pq-worker.js           the module worker for post-quantum operations; it
+//                          shares the noble chunk with the page
+// argon2-worker.js imports nothing, so it stays a plain file, and the .wasm
+// modules are copied as they are.
 // Shared code goes to chunk-<hash>.js. The bundled source modules are left out
 // of outDir, and sw.js gets a SHELL list of what outDir actually serves. The
 // output depends only on the input files: the same tree gives the same bytes.
@@ -20,7 +24,7 @@ import { join, relative, resolve } from 'node:path';
 import { skipBuildFile } from './build-web.mjs';
 import { verifyAuthBundleFiles, verifyPqBundleFiles } from './build-authn.mjs';
 
-export const ENTRIES = ['boot.js', 'main.js', 'opfs-stream-worker.js'];
+export const ENTRIES = ['boot.js', 'main.js', 'opfs-stream-worker.js', 'pq-worker.js'];
 const SHELL_BLOCK = /const SHELL = \[([\s\S]*?)\];/;
 const CACHE_LINE = /const CACHE = "([^"]+)";/;
 

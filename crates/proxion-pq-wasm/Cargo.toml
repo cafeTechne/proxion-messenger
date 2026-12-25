@@ -1,0 +1,33 @@
+[package]
+name = "proxion-pq-wasm"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "AGPL-3.0-or-later"
+description = "ML-KEM-1024 and ML-DSA-87 for the web client, built for wasm32 with a raw C ABI"
+publish = false
+
+[lib]
+name = "proxion_pq_wasm"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# RustCrypto ML-KEM and ML-DSA without getrandom or PKCS#8: the module takes
+# all randomness from its caller. sha3, shake and zeroize are their own
+# dependencies, named here for the hybrid KEM's SHAKE256 expansion and SHA3-256
+# combiner and for wiping buffers.
+ml-kem = { version = "=0.3.8", default-features = false, features = ["alloc", "zeroize"] }
+ml-dsa = { version = "=0.1.3", default-features = false, features = ["alloc", "zeroize"] }
+sha3 = { version = "=0.12.0", default-features = false }
+shake = { version = "=0.1.0", default-features = false, features = ["zeroize"] }
+zeroize = { version = "=1.9.2" }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+debug = false
+incremental = false

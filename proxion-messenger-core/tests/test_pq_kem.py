@@ -67,3 +67,32 @@ if (mode === 'encap') {
     )
     data2 = json.loads(out2.stdout.strip().splitlines()[-1])
     assert data2["ss"] == py_ss.hex()
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+def test_mlkem1024_p384_wasm_interop():
+    # The web client's wasm Worker engine (pq.wasm + WebCrypto P-384) both ways.
+    seed = hashlib.sha256(b"cross-lang-kem1024-wasm").digest()
+    js_script = """
+import { readFileSync } from 'node:fs';
+import * as noble from './pq.bundle.js';
+import { createPqEngine } from './pq-worker.js';
+const hex = s => Uint8Array.from(s.match(/../g).map(b => parseInt(b, 16)));
+const toHex = u => Buffer.from(u).toString('hex');
+const engine = await createPqEngine(readFileSync('./pq.wasm'), { p384: noble.p384 });
+const [seed, ct] = process.argv.slice(1);
+const publicKey = await engine.run('kem.keygen', { seed: hex(seed) });
+const enc = await engine.run('kem.encaps', { publicKey });
+const ss = await engine.run('kem.decaps', { seed: hex(seed), cipherText: hex(ct) });
+console.log(JSON.stringify({ pk: toHex(publicKey), ct: toHex(enc.cipherText), ss: toHex(enc.sharedSecret), dec: toHex(ss) }));
+"""
+    py_pk, py_sk = kem1024_keypair(seed)
+    py_ct, py_ss = kem1024_encapsulate(py_pk)
+    out = subprocess.run(
+        ["node", "--input-type=module", "-e", js_script, seed.hex(), py_ct.hex()],
+        cwd=WEB, capture_output=True, text=True, timeout=60, check=True,
+    )
+    data = json.loads(out.stdout.strip().splitlines()[-1])
+    assert data["pk"] == py_pk.hex()
+    assert kem1024_decapsulate(bytes.fromhex(data["ct"]), py_sk).hex() == data["ss"]
+    assert data["dec"] == py_ss.hex()

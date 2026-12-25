@@ -111,20 +111,22 @@ async def test_static_csp_lets_the_client_reach_its_pod(http_server):
 
 
 @pytest.mark.asyncio
-async def test_only_the_argon2_worker_may_compile_wasm(http_server, tmp_path):
-    # App Lock's Argon2id runs as WebAssembly in a dedicated Worker, which takes
-    # its CSP from its own script response. The page keeps script-src 'self'.
+async def test_only_the_wasm_workers_may_compile_wasm(http_server, tmp_path):
+    # App Lock's Argon2id and the post-quantum operations run as WebAssembly in
+    # dedicated Workers, which take their CSP from their own script responses.
+    # The page, and every module it loads, keeps script-src 'self'.
     port = http_server
-    for name in ("argon2-wasm.js", "argon2-worker.js", "main.js"):
+    for name in ("argon2-wasm.js", "argon2-worker.js", "pq-wasm.js", "pq-worker.js", "pq-worker.js.map", "main.js"):
         (tmp_path / "web" / name).write_text("// js\n")
 
     def script_src(headers):
         csp = headers.get("content-security-policy", "")
         return next(d for d in csp.split(";") if d.strip().startswith("script-src")).split()
 
-    for path in ("/index.html", "/argon2-wasm.js", "/main.js", "/health"):
+    for path in ("/index.html", "/argon2-wasm.js", "/pq-wasm.js", "/pq-worker.js.map", "/main.js", "/health"):
         _, headers, _ = await _http_get(port, path)
         assert script_src(headers) == ["script-src", "'self'"], path
-    status, headers, _ = await _http_get(port, "/argon2-worker.js")
-    assert " 200 " in status
-    assert script_src(headers) == ["script-src", "'self'", "'wasm-unsafe-eval'"]
+    for path in ("/argon2-worker.js", "/pq-worker.js"):
+        status, headers, _ = await _http_get(port, path)
+        assert " 200 " in status, path
+        assert script_src(headers) == ["script-src", "'self'", "'wasm-unsafe-eval'"], path

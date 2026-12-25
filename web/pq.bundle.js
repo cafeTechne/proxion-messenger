@@ -7091,5 +7091,6 @@ export {
   argon2idAsync,
   ml_dsa87,
   ml_kem1024,
-  ml_kem1024_p384
+  ml_kem1024_p384,
+  p384
 };

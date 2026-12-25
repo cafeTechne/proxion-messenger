@@ -78,8 +78,9 @@ def test_every_sw_shell_entry_is_served(gw_port):
     assert not missing, missing
 
 
-def test_argon2_wasm_served_as_wasm(gw_port):
-    status, headers, body = _get(gw_port, "/argon2.wasm", "proxion.example.com")
+@pytest.mark.parametrize("path", ["/argon2.wasm", "/pq.wasm"])
+def test_wasm_served_as_wasm(gw_port, path):
+    status, headers, body = _get(gw_port, path, "proxion.example.com")
     assert status == 200
     assert headers["content-type"] == "application/wasm"
     assert body[:4] == b"\0asm"
