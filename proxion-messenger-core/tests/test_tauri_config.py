@@ -20,6 +20,10 @@ _REPO_URL_RE = r"^https://github\.com/cafeTechne/proxion-messenger"
 # Registered commands with no web caller, each with a reason.
 _UNUSED_OK = {
     "quit_app": "tray 'quit' menu item handles exit in Rust; kept for IPC parity",
+    # Data dir move (D12): the screens that call these are still to come.
+    "transfer_export": "move UI not built yet",
+    "transfer_import": "move UI not built yet",
+    "transfer_confirm_deleted": "move UI not built yet",
 }
 
 
