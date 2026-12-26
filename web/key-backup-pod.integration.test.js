@@ -10,7 +10,7 @@ import { startCss, provisionAccount, makeAuthSession } from './scripts/css-harne
 import { createKeyBackupPod, keyBackupUrl, keyBackupContainerUrl } from './key-backup-pod.js';
 import { encryptBackup, decryptBackup, generateRecoveryCode, b64u } from './key-backup.js';
 import { argon2idWasm } from './argon2-worker.js';
-import { accessControlUrl, buildAcpAcr } from './acl.js';
+import { accessControlUrl } from './acl.js';
 
 const LIVE = !!process.env.PROXION_LIVE_POD;
 const WASM = readFileSync(fileURLToPath(new URL('./argon2.wasm', import.meta.url)));
@@ -90,8 +90,15 @@ describe.skipIf(!LIVE).each(['wac', 'acp'])('key backup pod copy (live CSS, %s)'
             Link: '<http://www.w3.org/ns/ldp#BasicContainer>; rel="type"' }, body: '' });
         const parentAcl = accessControlUrl((await aliceSession.fetch(parent, { method: 'HEAD' })).headers.get('link'), parent);
         const open = accessControl === 'acp'
-            ? buildAcpAcr(alice.webId, [], parent, 'acl:Read', 'acl:Read').replace(
-                'acp:memberAccessControl <#owner-ac>.', 'acp:memberAccessControl <#owner-ac>, <#public-ac>.')
+            ? '@prefix acp: <http://www.w3.org/ns/solid/acp#>.\n@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n'
+                + `<> a acp:AccessControlResource; acp:resource <${parent}>; acp:accessControl <#owner-ac>, <#public-ac>;\n`
+                + '   acp:memberAccessControl <#owner-ac>, <#public-ac>.\n'
+                + '<#owner-ac> a acp:AccessControl; acp:apply <#owner-policy>.\n'
+                + `<#owner-policy> a acp:Policy; acp:allow acl:Read, acl:Write, acl:Control; acp:anyOf <#owner-matcher>.\n`
+                + `<#owner-matcher> a acp:Matcher; acp:agent <${alice.webId}>.\n`
+                + '<#public-ac> a acp:AccessControl; acp:apply <#public-policy>.\n'
+                + '<#public-policy> a acp:Policy; acp:allow acl:Read; acp:anyOf <#public-matcher>.\n'
+                + '<#public-matcher> a acp:Matcher; acp:agent acp:PublicAgent.\n'
             : '@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n@prefix foaf: <http://xmlns.com/foaf/0.1/>.\n'
                 + `<#owner> a acl:Authorization; acl:agent <${alice.webId}>; acl:accessTo <${parent}>; acl:default <${parent}>; acl:mode acl:Read, acl:Write, acl:Control.\n`
                 + `<#public> a acl:Authorization; acl:agentClass foaf:Agent, acl:AuthenticatedAgent; acl:accessTo <${parent}>; acl:default <${parent}>; acl:mode acl:Read.\n`;

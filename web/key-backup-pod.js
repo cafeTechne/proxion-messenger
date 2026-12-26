@@ -10,7 +10,7 @@
 //
 // Network goes through the injected authenticated `fetch` (solidSession.fetch in
 // the app); the session shape matches friendio.js and room-voice-io.js.
-import { accessControlUrl, detectAclModel } from './acl.js';
+import { accessControlUrl, detectAclModel, buildAcpAcr } from './acl.js';
 import { parseEnvelope } from './key-backup.js';
 
 export const KEY_BACKUP_CONTAINER = 'proxion/recovery/';
@@ -35,26 +35,14 @@ export function ownerOnlyWacAcl(ownerWebId, containerUrl) {
 }
 
 /**
- * ACP access control resource for the recovery container. ACP grants add up down
- * the tree (an ancestor's acp:memberAccessControl also applies here), unlike WAC
- * where the nearest ACL replaces inherited ones. So besides allowing the owner,
- * it denies every mode to any agent that is not the owner, on the container and
- * its members; in ACP a deny overrides any allow, including inherited ones.
+ * ACP access control resource for the recovery container: the owner alone, with
+ * every mode denied to any other agent on the container and its members, so a
+ * grant inherited from an ancestor (ACP adds them up, unlike WAC) cannot reach it.
  * Verified against CSS with a public member grant on proxion/.
  */
 export function ownerOnlyAcpAcr(ownerWebId, containerUrl) {
     if (!isWebId(ownerWebId)) throw Error('Invalid owner WebID');
-    return '@prefix acp: <http://www.w3.org/ns/solid/acp#>.\n@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n\n'
-        + `<> a acp:AccessControlResource; acp:resource <${containerUrl}>;\n`
-        + '   acp:accessControl <#owner-ac>, <#others-ac>;\n'
-        + '   acp:memberAccessControl <#owner-ac>, <#others-ac>.\n\n'
-        + '<#owner-ac> a acp:AccessControl; acp:apply <#owner-policy>.\n'
-        + '<#owner-policy> a acp:Policy; acp:allow acl:Read, acl:Write, acl:Control; acp:anyOf <#owner-matcher>.\n'
-        + `<#owner-matcher> a acp:Matcher; acp:agent <${ownerWebId}>.\n`
-        + '<#others-ac> a acp:AccessControl; acp:apply <#others-policy>.\n'
-        + '<#others-policy> a acp:Policy; acp:deny acl:Read, acl:Write, acl:Append, acl:Control;\n'
-        + '   acp:allOf <#anyone>; acp:noneOf <#owner-matcher>.\n'
-        + '<#anyone> a acp:Matcher; acp:agent acp:PublicAgent.\n';
+    return buildAcpAcr(ownerWebId, [], containerUrl);
 }
 
 /**

@@ -72,7 +72,7 @@ export function createFriendIo({ fetch, getSession, getSigner }) {
             model = detectAclModel(link, aclUrl) || 'wac';
         } catch { /* WAC convention */ }
         if (!current(captured) || new URL(aclUrl).origin !== new URL(captured.root).origin) return false;
-        const body = model === 'acp' ? buildAcpAcr(captured.webId, peer ? [peer] : [], url)
+        const body = model === 'acp' ? buildAcpAcr(captured.webId, peer ? [peer] : [], url, 'acl:Read', null, { denyBelow: !container })
             : `@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n<#owner> a acl:Authorization; acl:agent <${captured.webId}>; acl:accessTo <${url}>; ${container ? `acl:default <${url}>; ` : ''}acl:mode acl:Read, acl:Write, acl:Control.\n`
                 + (peer ? `<#peer> a acl:Authorization; acl:agent <${peer}>; acl:accessTo <${url}>; acl:mode acl:Read.\n` : '');
         try {

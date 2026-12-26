@@ -82,6 +82,15 @@ function _isWebId(w) {
     return typeof w === 'string' && /^https?:\/\/\S+$/.test(w) && !/[\s<>"]/.test(w);
 }
 
+const ACP_MODES = ['acl:Read', 'acl:Write', 'acl:Append', 'acl:Control'];
+
+// Split a Turtle mode list ('acl:Read, acl:Append') into known ACP modes.
+function _modes(list) {
+    const modes = String(list || '').split(',').map((m) => m.trim()).filter(Boolean);
+    if (!modes.every((m) => ACP_MODES.includes(m))) throw new Error('Unsupported access mode');
+    return modes;
+}
+
 /**
  * Build an ACP Access Control Resource (turtle) granting the owner full control
  * and each member the modes in `memberModes` (default acl:Read), over the
@@ -89,53 +98,67 @@ function _isWebId(w) {
  * Policy v0.9.0. For a shared chat container, pass `acl:Read, acl:Write,
  * acl:Append` so participants can POST (the ACP analogue of buildChatAcl).
  *
- * NOTE (R100 A2): authored from the spec and structurally unit-tested, but NOT
- * yet verified against a live Inrupt ESS. The exact ACR association (acp:resource
- * vs. link-only), memberAccessControl semantics, and content type may need
- * adjustment once tested on a real ACP server. Until then this only activates
- * when a server advertises the ACP model, so it cannot affect WAC servers (CSS).
+ * ACP grants add up down the tree: an ancestor's acp:memberAccessControl still
+ * applies here, unlike WAC where the nearest ACL replaces inherited ones. So the
+ * ACR also denies, to every agent that is neither the owner nor a member, each
+ * mode this audience does not grant them; in ACP a deny overrides any allow,
+ * inherited ones included. On the resource itself that is every mode except
+ * `publicModes`; on its members it is every mode. The deny never matches the
+ * owner or a member (acp:noneOf), so ancestors cannot widen or narrow them here.
+ * Verified against CSS with public and authenticated member grants on an ancestor.
+ *
+ * A deny also overrides allows written further down: a descendant's own ACR cannot
+ * grant past its ancestor's member deny. So a container whose descendants get a
+ * wider audience of their own (rooms/<id>/ and its voice.json roster, the friends
+ * containers and each peer's file) passes `{ denyBelow: false }`: the deny then
+ * covers the container itself only, and its children inherit only the allows.
  */
-export function buildAcpAcr(ownerWebId, memberWebIds, resourceUrl, memberModes = 'acl:Read', publicModes = null) {
+export function buildAcpAcr(ownerWebId, memberWebIds, resourceUrl, memberModes = 'acl:Read', publicModes = null,
+    { denyBelow = true } = {}) {
     if (!_isWebId(ownerWebId)) throw new Error('Invalid owner WebID');
-    const members = (memberWebIds || []).filter(_isWebId);
-    const memberAgents = members.map((w) => `<${w}>`).join(', ');
-    const membersBlock = members.length > 0
-        ? `\n<#members-ac> a acp:AccessControl; acp:apply <#members-policy>.\n` +
-          `<#members-policy> a acp:Policy; acp:allow ${memberModes}; acp:anyOf <#members-matcher>.\n` +
-          `<#members-matcher> a acp:Matcher; acp:agent ${memberAgents}.\n`
+    if (!_isWebId(resourceUrl)) throw new Error('Invalid resource URL');
+    const members = [...new Set((memberWebIds || []).filter(_isWebId))].filter((w) => w !== ownerWebId);
+    const granted = _modes(memberModes);
+    const open = publicModes ? _modes(publicModes) : [];
+    const hasMembers = members.length > 0 && granted.length > 0;
+    const membersBlock = hasMembers
+        ? `<#members-ac> a acp:AccessControl; acp:apply <#members-policy>.\n` +
+          `<#members-policy> a acp:Policy; acp:allow ${granted.join(', ')}; acp:anyOf <#members-matcher>.\n` +
+          `<#members-matcher> a acp:Matcher; acp:agent ${members.map((w) => `<${w}>`).join(', ')}.\n`
         : '';
     // Optional public grant (the ACP analogue of WAC's foaf:Agent authorization):
     // a matcher on acp:PublicAgent. Used for the public-Append drop-box inboxes.
-    const publicBlock = publicModes
-        ? `\n<#public-ac> a acp:AccessControl; acp:apply <#public-policy>.\n` +
-          `<#public-policy> a acp:Policy; acp:allow ${publicModes}; acp:anyOf <#public-matcher>.\n` +
+    // It stays on the resource only: propagating public acl:Append to children
+    // would let a third party tamper another sender's dropped envelope in a
+    // drop-box inbox. The WAC equivalent withholds it too.
+    const publicBlock = open.length
+        ? `<#public-ac> a acp:AccessControl; acp:apply <#public-policy>.\n` +
+          `<#public-policy> a acp:Policy; acp:allow ${open.join(', ')}; acp:anyOf <#public-matcher>.\n` +
           `<#public-matcher> a acp:Matcher; acp:agent acp:PublicAgent.\n`
         : '';
-    // acp:accessControl applies to the container itself; acp:memberAccessControl
-    // is inherited by its members (children). The public grant must stay on the
-    // container only: propagating public acl:Append to children would let a third
-    // party tamper another sender's dropped envelope in a drop-box inbox. The WAC
-    // equivalent withholds it too. Owner + members are intended on both levels.
-    const accessControls = ['<#owner-ac>',
-        ...(members.length > 0 ? ['<#members-ac>'] : []),
-        ...(publicModes ? ['<#public-ac>'] : []),
-    ].join(', ');
-    const memberControls = ['<#owner-ac>',
-        ...(members.length > 0 ? ['<#members-ac>'] : []),
-    ].join(', ');
-    return (
-        `@prefix acp: <http://www.w3.org/ns/solid/acp#>.\n` +
-        `@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n\n` +
-        `<> a acp:AccessControlResource;\n` +
-        `   acp:resource <${resourceUrl}>;\n` +
-        `   acp:accessControl ${accessControls};\n` +
-        `   acp:memberAccessControl ${memberControls}.\n\n` +
-        `<#owner-ac> a acp:AccessControl; acp:apply <#owner-policy>.\n` +
-        `<#owner-policy> a acp:Policy;\n` +
-        `   acp:allow acl:Read, acl:Write, acl:Control;\n` +
-        `   acp:anyOf <#owner-matcher>.\n` +
-        `<#owner-matcher> a acp:Matcher; acp:agent <${ownerWebId}>.\n` +
-        membersBlock +
-        publicBlock
-    );
+    const allowed = ['<#owner-matcher>', ...(hasMembers ? ['<#members-matcher>'] : [])].join(', ');
+    const deny = (name, modes) => `<#${name}> a acp:AccessControl; acp:apply <#${name.replace(/-ac$/, '-policy')}>.\n`
+        + `<#${name.replace(/-ac$/, '-policy')}> a acp:Policy; acp:deny ${modes.join(', ')};\n`
+        + `   acp:allOf <#anyone>; acp:noneOf ${allowed}.\n`;
+    const closedHere = ACP_MODES.filter((m) => !open.includes(m));
+    // Without a public grant one deny covers both levels.
+    const shared = !open.length && denyBelow;
+    const hereDeny = shared ? 'others-ac' : (closedHere.length ? 'others-here-ac' : null);
+    const childDeny = denyBelow ? (shared ? 'others-ac' : 'others-children-ac') : null;
+    const accessControls = ['<#owner-ac>', ...(hasMembers ? ['<#members-ac>'] : []),
+        ...(open.length ? ['<#public-ac>'] : []), ...(hereDeny ? [`<#${hereDeny}>`] : [])].join(', ');
+    const memberControls = ['<#owner-ac>', ...(hasMembers ? ['<#members-ac>'] : []),
+        ...(childDeny ? [`<#${childDeny}>`] : [])].join(', ');
+    return '@prefix acp: <http://www.w3.org/ns/solid/acp#>.\n@prefix acl: <http://www.w3.org/ns/auth/acl#>.\n\n'
+        + `<> a acp:AccessControlResource; acp:resource <${resourceUrl}>;\n`
+        + `   acp:accessControl ${accessControls};\n`
+        + `   acp:memberAccessControl ${memberControls}.\n\n`
+        + '<#owner-ac> a acp:AccessControl; acp:apply <#owner-policy>.\n'
+        + '<#owner-policy> a acp:Policy; acp:allow acl:Read, acl:Write, acl:Control; acp:anyOf <#owner-matcher>.\n'
+        + `<#owner-matcher> a acp:Matcher; acp:agent <${ownerWebId}>.\n`
+        + membersBlock
+        + publicBlock
+        + (hereDeny && hereDeny !== childDeny ? deny(hereDeny, closedHere) : '')
+        + (childDeny ? deny(childDeny, ACP_MODES) : '')
+        + (hereDeny || childDeny ? '<#anyone> a acp:Matcher; acp:agent acp:PublicAgent.\n' : '');
 }

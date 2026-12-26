@@ -482,7 +482,8 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
             // Route by the server's access-control model: ACP for ESS-style servers,
             // WAC otherwise (CSS/NSS).
             const body = model === 'acp'
-                ? buildAcpAcr(ownerWebId, memberWebIds, containerUrl)
+                // denyBelow: false, as rooms/<id>/voice.json grants voice members its own Read.
+                ? buildAcpAcr(ownerWebId, memberWebIds, containerUrl, 'acl:Read', null, { denyBelow: false })
                 : buildWacAcl(ownerWebId, memberWebIds, containerUrl);
             const res = await fetch(url, {
                 method: 'PUT',

@@ -128,6 +128,103 @@ describe('buildAcpAcr', () => {
         expect(member).toContain('<#owner-ac>');
         expect(member).not.toContain('<#public-ac>');
     });
+
+    // ACP grants add up down the tree, so each ACR denies everyone outside its
+    // audience. These read the generated Turtle back policy by policy.
+    const ALL = ['acl:Read', 'acl:Write', 'acl:Append', 'acl:Control'];
+    function policy(acr, control) {
+        const ac = acr.match(new RegExp(`<#${control}> a acp:AccessControl; acp:apply <#([\\w-]+)>\\.`));
+        if (!ac) return null;
+        const body = acr.match(new RegExp(`<#${ac[1]}> a acp:Policy;([^]*?)\\.\\n`))[1];
+        const list = (key) => (body.match(new RegExp(`acp:${key} ([^;]*)`))?.[1] || '').split(',').map((x) => x.trim()).filter(Boolean);
+        return { allow: list('allow'), deny: list('deny'), allOf: list('allOf'), anyOf: list('anyOf'), noneOf: list('noneOf') };
+    }
+    const controls = (acr, predicate) => acControls(acr, predicate).split(',').map((x) => x.trim().slice(2, -1));
+    const denies = (acr, predicate) => controls(acr, predicate).map((c) => policy(acr, c)).filter((p) => p.deny.length);
+
+    it('owner only: every mode denied to everyone but the owner, on the resource and its members', () => {
+        const acr = buildAcpAcr(OWNER, [], RES);
+        for (const level of ['accessControl', 'memberAccessControl']) {
+            const [d, ...rest] = denies(acr, level);
+            expect(rest).toEqual([]);
+            expect(d.deny).toEqual(ALL);
+            expect(d.allOf).toEqual(['<#anyone>']);
+            expect(d.noneOf).toEqual(['<#owner-matcher>']);
+            expect(d.anyOf).toEqual([]);
+        }
+        expect(acr).toContain('<#anyone> a acp:Matcher; acp:agent acp:PublicAgent.');
+        expect(acr.match(/acp:allow /g)).toHaveLength(1);
+        expect(acr).not.toMatch(/AuthenticatedAgent|members-|public-/);
+    });
+
+    it('owner + members: the deny spares the members, so they keep their grant', () => {
+        const M2 = 'https://carol.example/profile/card#me';
+        const acr = buildAcpAcr(OWNER, [M1, M2, M1, OWNER], RES, 'acl:Read, acl:Append');
+        expect(acr).toContain(`<#members-matcher> a acp:Matcher; acp:agent <${M1}>, <${M2}>.`);
+        for (const level of ['accessControl', 'memberAccessControl']) {
+            expect(controls(acr, level)).toEqual(['owner-ac', 'members-ac', 'others-ac']);
+            const [d] = denies(acr, level);
+            expect(d.deny).toEqual(ALL);
+            expect(d.noneOf).toEqual(['<#owner-matcher>', '<#members-matcher>']);
+        }
+        expect(policy(acr, 'members-ac').allow).toEqual(['acl:Read', 'acl:Append']);
+    });
+
+    it('drop box: public may Append to the container only; nothing else for non-members', () => {
+        const acr = buildAcpAcr(OWNER, [], RES, 'acl:Read', 'acl:Append');
+        expect(controls(acr, 'accessControl')).toEqual(['owner-ac', 'public-ac', 'others-here-ac']);
+        expect(controls(acr, 'memberAccessControl')).toEqual(['owner-ac', 'others-children-ac']);
+        expect(policy(acr, 'public-ac')).toMatchObject({ allow: ['acl:Append'], anyOf: ['<#public-matcher>'] });
+        expect(policy(acr, 'others-here-ac')).toMatchObject({ deny: ['acl:Read', 'acl:Write', 'acl:Control'],
+            allOf: ['<#anyone>'], noneOf: ['<#owner-matcher>'] });
+        expect(policy(acr, 'others-children-ac')).toMatchObject({ deny: ALL, noneOf: ['<#owner-matcher>'] });
+    });
+
+    it('drop box with a reader: the reader is spared both denies and reads the children', () => {
+        const acr = buildAcpAcr(OWNER, [M1], RES, 'acl:Read', 'acl:Append');
+        expect(controls(acr, 'memberAccessControl')).toEqual(['owner-ac', 'members-ac', 'others-children-ac']);
+        for (const c of ['others-here-ac', 'others-children-ac']) {
+            expect(policy(acr, c).noneOf).toEqual(['<#owner-matcher>', '<#members-matcher>']);
+        }
+        expect(policy(acr, 'others-here-ac').deny).not.toContain('acl:Append');
+    });
+
+    it('public read resource: others may only Read the resource itself', () => {
+        const acr = buildAcpAcr(OWNER, [], RES, 'acl:Read', 'acl:Read');
+        expect(policy(acr, 'public-ac').allow).toEqual(['acl:Read']);
+        expect(policy(acr, 'others-here-ac').deny).toEqual(['acl:Write', 'acl:Append', 'acl:Control']);
+        expect(policy(acr, 'others-children-ac').deny).toEqual(ALL);
+    });
+
+    it('denyBelow: false keeps the deny on the container only, so a child ACR can widen', () => {
+        const acr = buildAcpAcr(OWNER, [M1], RES, 'acl:Read', null, { denyBelow: false });
+        expect(controls(acr, 'accessControl')).toEqual(['owner-ac', 'members-ac', 'others-here-ac']);
+        expect(controls(acr, 'memberAccessControl')).toEqual(['owner-ac', 'members-ac']);
+        expect(policy(acr, 'others-here-ac')).toMatchObject({ deny: ALL, noneOf: ['<#owner-matcher>', '<#members-matcher>'] });
+        expect(acr).not.toContain('others-children');
+        const open = buildAcpAcr(OWNER, [], RES, 'acl:Read', 'acl:Read', { denyBelow: false });
+        expect(controls(open, 'memberAccessControl')).toEqual(['owner-ac']);
+        expect(policy(open, 'others-here-ac').deny).toEqual(['acl:Write', 'acl:Append', 'acl:Control']);
+    });
+
+    it('a member grant with no modes leaves members under the deny', () => {
+        const acr = buildAcpAcr(OWNER, [M1], RES, '');
+        expect(acr).not.toContain('members-');
+        expect(policy(acr, 'others-ac').noneOf).toEqual(['<#owner-matcher>']);
+    });
+
+    it('rejects injected agents, resource URLs and modes', () => {
+        const inject = 'https://evil.example/#me>; acp:agent acp:PublicAgent; <x:y';
+        expect(() => buildAcpAcr(inject, [], RES)).toThrow();
+        expect(() => buildAcpAcr(OWNER, [], `${RES}> ; acp:accessControl <#x`)).toThrow();
+        expect(() => buildAcpAcr(OWNER, [], 'javascript:alert(1)')).toThrow();
+        expect(() => buildAcpAcr(OWNER, [M1], RES, 'acl:Read; acp:anyOf <#public-matcher>')).toThrow();
+        expect(() => buildAcpAcr(OWNER, [], RES, 'acl:Read', 'acl:Read, acp:Everything')).toThrow();
+        const acr = buildAcpAcr(OWNER, [inject, 'https://ok.example/a b', M1], RES);
+        expect(acr).not.toContain('evil.example');
+        expect(acr).not.toContain('ok.example');
+        expect(acr.match(/acp:PublicAgent/g)).toHaveLength(1);
+    });
 });
 
 // ── discoverAccessControl + grant routing (network wrapper in pod.js) ────────
