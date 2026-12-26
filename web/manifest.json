@@ -2,6 +2,7 @@
   "name": "Proxion",
   "short_name": "Proxion",
   "description": "Sovereign messaging on your Solid Pod",
+  "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -19,7 +20,13 @@
       "src": "icons/icon-512.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "icons/maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "icons/icon-192.svg",
@@ -40,6 +47,8 @@
       "purpose": "maskable"
     }
   ],
-  "categories": ["social", "productivity"],
-  "screenshots": []
+  "categories": [
+    "social",
+    "productivity"
+  ]
 }

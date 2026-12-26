@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v502";
+const CACHE = "proxion-shell-v503";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -243,6 +243,7 @@ const SHELL = [
   "icons/icon-512.png",
   "icons/apple-touch-icon-180.png",
   "icons/maskable-512.svg",
+  "icons/maskable-512.png",
   "vendor/qrcode.min.js",
   "vendor/jsQR.min.js",
 ];

@@ -81,12 +81,26 @@ const smallTargets = (p, roots, min) => p.evaluate((rs, m) => {
   return out;
 }, roots, min);
 
-async function openPage(browser, url, viewport, name) {
+// Headless Chromium has no on-screen keyboard, so a phone page gets a
+// controllable stand-in for window.visualViewport (a replaceable attribute).
+// The smoke shrinks it the way a keyboard would and checks the real layout.
+function fakeVisualViewport() {
+  const vv = new EventTarget();
+  vv.offsetTop = 0; vv.offsetLeft = 0; vv.pageTop = 0; vv.pageLeft = 0; vv.scale = 1;
+  Object.defineProperty(vv, 'width', { get: () => innerWidth });
+  let height = null;
+  Object.defineProperty(vv, 'height', { get: () => (height == null ? innerHeight : height) });
+  vv.setKeyboard = (px) => { height = px == null ? null : innerHeight - px; vv.dispatchEvent(new Event('resize')); };
+  Object.defineProperty(window, 'visualViewport', { value: vv, configurable: true });
+}
+
+async function openPage(browser, url, viewport, name, { fakeKeyboard = false } = {}) {
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
   page._errs = [];
   page.on('pageerror', (e) => page._errs.push(`${name}: ${e.message}`));
   await page.setViewport(viewport);
+  if (fakeKeyboard) await page.evaluateOnNewDocument(fakeVisualViewport);
   await page.evaluateOnNewDocument((n) => {
     localStorage.setItem('proxion_display_name', n);
     localStorage.setItem('proxion_pod_setup_skipped', '1');
@@ -136,7 +150,7 @@ try {
 
   // ---- phone ----
   step = 'phone-load';
-  const p = await openPage(browser, gw.url, phone, 'Phone');
+  const p = await openPage(browser, gw.url, phone, 'Phone', { fakeKeyboard: true });
   allErrs.push(p);
   await noOverflow(p, 'phone, welcome screen, sidebar closed');
 
@@ -202,6 +216,27 @@ try {
   const hdrSmall = await smallTargets(p, ['#chat-header', '#message-form'], MIN_TARGET);
   check(hdrSmall.length === 0, `header/composer controls under ${MIN_TARGET}px: ${hdrSmall.join('; ')}`);
 
+  step = 'phone-keyboard';
+  // A keyboard covering everything below 336px: the composer must sit fully
+  // inside the visible part, and go back down when the keyboard closes.
+  const VISIBLE = 336;
+  await p.evaluate((h) => visualViewport.setKeyboard(innerHeight - h), VISIBLE);
+  check(await until(p, (h) => {
+    const f = document.getElementById('message-form').getBoundingClientRect();
+    return f.top >= 0 && f.bottom <= h + 0.5;
+  }, VISIBLE, 3000), `composer not inside the ${VISIBLE}px visible viewport: ${JSON.stringify(await rectOf(p, '#message-form'))}`);
+  const kbCovered = await p.evaluate(() => {
+    const f = document.getElementById('message-form').getBoundingClientRect();
+    const el = document.elementFromPoint(f.left + f.width / 2, f.top + f.height / 2);
+    return el && el.closest('#message-form') ? null : (el ? (el.id || el.tagName) : 'null');
+  });
+  check(kbCovered === null, `composer covered with the keyboard open by ${kbCovered}`);
+  check(await p.evaluate(() => document.activeElement && document.activeElement.id === 'message-input'), 'composer lost focus when the keyboard opened');
+  await noOverflow(p, 'phone, keyboard open');
+  await p.evaluate(() => visualViewport.setKeyboard(null));
+  check(await until(p, () => document.getElementById('message-form').getBoundingClientRect().bottom > innerHeight - 120, null, 3000),
+    `composer did not return to the bottom after the keyboard closed: ${JSON.stringify(await rectOf(p, '#message-form'))}`);
+
   step = 'phone-settings';
   await p.tap('#menu-toggle');
   await until(p, () => document.getElementById('sidebar').classList.contains('active'));
@@ -264,5 +299,5 @@ try {
   await gw.stop?.();
 }
 if (failures.length) { console.error(`SMOKE FAILED: ${failures.length} problem(s)`); process.exit(1); }
-console.log(`SMOKE PASSED: phone 390x844 and tablet 768x1024 layout (no overflow, drawer, composer, create+send, ${MIN_TARGET}px targets, 769 breakpoint)`);
+console.log(`SMOKE PASSED: phone 390x844 and tablet 768x1024 layout (no overflow, drawer, composer, keyboard inset, create+send, ${MIN_TARGET}px targets, 769 breakpoint)`);
 process.exit(0);
