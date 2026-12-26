@@ -167,7 +167,6 @@
   "edit.historyLoadFailed": "履歴を読み込めませんでした。",
   "contact.enterAddress": "アドレスを入力してください。",
   "sidebar.empty.rooms": "ルームはまだありません。",
-  "sidebar.empty.createRoom": "ルームを作成",
   "sidebar.empty.dms": "ダイレクトメッセージはまだありません。",
   "sidebar.empty.addSomeone": "誰かを追加",
   "feed.noMessages": "メッセージはまだありません。",

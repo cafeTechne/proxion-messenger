@@ -183,7 +183,6 @@
   "contact.webIdNeedsPod": "Це Solid WebID. Під’єднайте под у налаштуваннях, щоб писати користувачам браузерної версії.",
   "contact.notAWebId": "Це не схоже на Solid WebID. Зазвичай WebID має вигляд https://pod.example/alice/profile/card#me.",
   "sidebar.empty.rooms": "Кімнат ще немає.",
-  "sidebar.empty.createRoom": "Створити кімнату",
   "sidebar.empty.dms": "Особистих повідомлень ще немає.",
   "sidebar.empty.addSomeone": "Додати контакт",
   "feed.noMessages": "Повідомлень ще немає.",

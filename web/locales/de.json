@@ -156,7 +156,6 @@
   "edit.historyLoadFailed": "Verlauf konnte nicht geladen werden.",
   "contact.enterAddress": "Bitte gib eine Adresse ein.",
   "sidebar.empty.rooms": "Noch keine Räume.",
-  "sidebar.empty.createRoom": "Raum erstellen",
   "sidebar.empty.dms": "Noch keine Direktnachrichten.",
   "sidebar.empty.addSomeone": "Jemanden hinzufügen",
   "feed.noMessages": "Noch keine Nachrichten.",

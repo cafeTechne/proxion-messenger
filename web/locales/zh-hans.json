@@ -167,7 +167,6 @@
   "edit.historyLoadFailed": "无法加载历史记录。",
   "contact.enterAddress": "请输入一个地址。",
   "sidebar.empty.rooms": "还没有房间。",
-  "sidebar.empty.createRoom": "创建一个房间",
   "sidebar.empty.dms": "还没有私信。",
   "sidebar.empty.addSomeone": "添加某人",
   "feed.noMessages": "还没有消息。",

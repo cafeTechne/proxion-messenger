@@ -174,7 +174,6 @@
   "edit.historyLoadFailed": "تعذّر تحميل السجل.",
   "contact.enterAddress": "يُرجى إدخال عنوان.",
   "sidebar.empty.rooms": "لا توجد غرف بعد.",
-  "sidebar.empty.createRoom": "إنشاء غرفة",
   "sidebar.empty.dms": "لا توجد رسائل مباشرة بعد.",
   "sidebar.empty.addSomeone": "إضافة شخص",
   "feed.noMessages": "لا توجد رسائل بعد.",

@@ -2515,7 +2515,7 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         .solidchat-item:hover, .solidchat-item:focus-visible { background: var(--slate-800); }
         .solidchat-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .solidchat-item-role { font-size: var(--text-2xs); color: var(--text-secondary); flex-shrink: 0; }
-        .solidchat-empty { list-style: none; padding: var(--space-2) var(--space-2); font-size: var(--text-sm); color: var(--text-secondary); }
+        .solidchat-empty { list-style: none; padding: var(--space-1) var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); text-align: center; }
         .solidchat-badge { font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: var(--tracking-caps);
             background: var(--slate-700); color: var(--slate-200);
             padding: 2px var(--space-2); border-radius: 10px; flex-shrink: 0; }
@@ -2851,6 +2851,8 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; opacity: 0.5
 .settings-hint--block { margin: 0 0 var(--space-2); }
 .settings-hint[hidden], .settings-inline [hidden] { display: none; }
 .settings-save-status { min-height: 1.2em; margin: calc(-1 * var(--space-2)) 0 var(--space-2); font-size: var(--text-xs); color: var(--color-success-soft); }
+/* Empty until a save reports: take no room, but stay rendered so the live region announces. */
+.settings-save-status:empty { min-height: 0; margin: 0; }
 .settings-status-line { margin: 0 0 var(--space-2); font-size: var(--text-md); color: var(--slate-500); }
 .settings-status-line--ok { color: var(--color-success-soft); }
 .settings-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0 0 var(--space-3); }

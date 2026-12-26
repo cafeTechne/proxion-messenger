@@ -156,7 +156,6 @@
   "edit.historyLoadFailed": "Impossible de charger l'historique.",
   "contact.enterAddress": "Veuillez saisir une adresse.",
   "sidebar.empty.rooms": "Pas encore de salon.",
-  "sidebar.empty.createRoom": "Créer un salon",
   "sidebar.empty.dms": "Pas encore de messages privés.",
   "sidebar.empty.addSomeone": "Ajouter quelqu'un",
   "feed.noMessages": "Pas encore de messages.",

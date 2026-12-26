@@ -167,7 +167,6 @@
   "edit.historyLoadFailed": "Geçmiş yüklenemedi.",
   "contact.enterAddress": "Lütfen bir adres girin.",
   "sidebar.empty.rooms": "Henüz oda yok.",
-  "sidebar.empty.createRoom": "Bir oda oluştur",
   "sidebar.empty.dms": "Henüz doğrudan mesaj yok.",
   "sidebar.empty.addSomeone": "Birini ekle",
   "feed.noMessages": "Henüz mesaj yok.",

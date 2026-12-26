@@ -167,7 +167,6 @@
   "edit.historyLoadFailed": "기록을 불러올 수 없습니다.",
   "contact.enterAddress": "주소를 입력하세요.",
   "sidebar.empty.rooms": "아직 방이 없습니다.",
-  "sidebar.empty.createRoom": "방 만들기",
   "sidebar.empty.dms": "아직 다이렉트 메시지가 없습니다.",
   "sidebar.empty.addSomeone": "누군가 추가하기",
   "feed.noMessages": "아직 메시지가 없습니다.",

@@ -171,7 +171,6 @@
   "edit.historyLoadFailed": "Nie można załadować historii.",
   "contact.enterAddress": "Wprowadź adres.",
   "sidebar.empty.rooms": "Brak jeszcze pokoi.",
-  "sidebar.empty.createRoom": "Utwórz pokój",
   "sidebar.empty.dms": "Brak jeszcze wiadomości prywatnych.",
   "sidebar.empty.addSomeone": "Dodaj kogoś",
   "feed.noMessages": "Brak jeszcze wiadomości.",

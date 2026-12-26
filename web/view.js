@@ -51,7 +51,7 @@ function _setActiveNavRow(li) {
 // Sidebar empty-state CTAs, keyed by list id (G3/G4). These rows are the only
 // sidebar empty states; each fires the section's existing header button.
 const _SIDEBAR_EMPTY = {
-    "room-list": { msg: "sidebar.empty.rooms", label: "sidebar.empty.createRoom", btn: "create-room-btn" },
+    "room-list": { msg: "sidebar.empty.rooms", label: "control.createRoom", btn: "create-room-btn" },
     "dm-list":   { msg: "sidebar.empty.dms", label: "sidebar.empty.addSomeone", btn: "add-peer-btn" },
 };
 

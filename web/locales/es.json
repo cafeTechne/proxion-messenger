@@ -156,7 +156,6 @@
   "edit.historyLoadFailed": "No se pudo cargar el historial.",
   "contact.enterAddress": "Introduce una dirección.",
   "sidebar.empty.rooms": "Aún no hay salas.",
-  "sidebar.empty.createRoom": "Crear una sala",
   "sidebar.empty.dms": "Aún no hay mensajes directos.",
   "sidebar.empty.addSomeone": "Añadir a alguien",
   "feed.noMessages": "Aún no hay mensajes.",
