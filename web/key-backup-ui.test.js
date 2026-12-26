@@ -1,0 +1,331 @@
+// Browser key backup settings (key-backup-ui.js) with a stand-in document, a
+// fake pod and a fast stand-in for Argon2id; the v2 format itself is covered
+// with the real Argon2id in key-backup.test.js.
+import { describe, it, expect, vi } from 'vitest';
+import { createKeyBackupUi, buildAccountSection, backupFileName, KeyBackupUnavailableError, KEPT_KEY_NAME } from './key-backup-ui.js';
+import { decryptBackup, accountSection, parseEnvelope, b64u } from './key-backup.js';
+import { ed25519FromSeed, x25519FromSeed } from './seed-keys.js';
+
+const WEBID = 'https://alice.pod.example/profile/card#me';
+const ROOT = 'https://alice.pod.example/';
+const rand = (n) => b64u(crypto.getRandomValues(new Uint8Array(n)));
+
+// Same call shape as argon2-wasm.js; SHA-256 keeps the tests fast.
+const fakeArgon2 = vi.fn(async (pass, salt) => {
+    const both = new Uint8Array(pass.length + salt.length);
+    both.set(pass); both.set(salt, pass.length);
+    return new Uint8Array(await crypto.subtle.digest('SHA-256', both));
+});
+
+function element(id) {
+    const attrs = {};
+    return {
+        id, hidden: false, disabled: false, checked: false, value: '', textContent: '', style: {}, listeners: {},
+        addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+        fire(type) { for (const fn of this.listeners[type] || []) fn({ target: this }); },
+        setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return attrs[k] ?? null; }, removeAttribute(k) { delete attrs[k]; },
+        insertAdjacentElement() {}, focus() {},
+    };
+}
+function makeDoc() {
+    const els = {};
+    return {
+        els,
+        getElementById: (id) => (els[id] ||= element(id)),
+        createElement: () => element(''),
+    };
+}
+function memoryStorage() {
+    const m = new Map();
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)),
+        setItemDurable: async (k, v) => { m.set(k, String(v)); }, removeItem: (k) => m.delete(k), map: m };
+}
+
+let fixedKeys = null;
+async function account({ includePeers } = {}) {
+    fixedKeys ||= { ed25519_seed: rand(32), x25519_priv: rand(32), xwing_seed: rand(32), mldsa87_seed: rand(32) };
+    return buildAccountSection({ webId: WEBID, podRoot: ROOT, keys: { ...fixedKeys },
+        pubs: { xwing: fixedPubs.xwing, mldsa87: fixedPubs.mldsa87 },
+        peers: includePeers ? { 'https://bob.example/profile/card#me': { x25519: rand(32), verified: true } } : null });
+}
+const fixedPubs = { xwing: rand(1665), mldsa87: rand(2592) };
+
+function fakePod(overrides = {}) {
+    return {
+        save: vi.fn(async () => ({ ok: true, etag: '"e1"' })),
+        load: vi.fn(async () => ({ envelope: '{}', etag: '"e0"' })),
+        remove: vi.fn(async () => ({ ok: true, existed: true })),
+        scheduleRefresh: vi.fn(async (producer) => { await producer(); return { ok: true, etag: '"e2"' }; }),
+        cancelRefresh: vi.fn(),
+        ...overrides,
+    };
+}
+
+function fixture(options = {}) {
+    const doc = makeDoc();
+    const storage = options.storage || memoryStorage();
+    const pod = options.pod || fakePod();
+    const download = vi.fn();
+    const confirmAnswer = options.confirm ?? true;
+    const showConfirm = vi.fn((msg, onOk, onCancel) => (confirmAnswer ? onOk() : onCancel()));
+    const collectAccount = vi.fn(options.collectAccount || account);
+    const ui = createKeyBackupUi({ doc, pod, argon2: fakeArgon2, collectAccount, storage, showConfirm, download,
+        canKeepKey: options.canKeepKey || (() => true), enabled: options.enabled || (() => true), now: () => new Date(2026, 11, 26) });
+    ui.wire();
+    const el = (id) => doc.getElementById(id);
+    const click = (id) => el(id).fire('click');
+    return { ui, doc, el, click, pod, storage, download, showConfirm, collectAccount };
+}
+const settle = () => new Promise((r) => setTimeout(r, 0));
+async function untilIdle(h) { for (let i = 0; i < 50 && h.el('key-backup-modal-status').textContent.endsWith('…'); i++) await settle(); }
+
+describe('buildAccountSection', () => {
+    it('recomputes the classical public keys from the seeds and leaves peers out by default', async () => {
+        const keys = { ed25519_seed: rand(32), x25519_priv: rand(32), xwing_seed: rand(32), mldsa87_seed: rand(32) };
+        const s = await buildAccountSection({ webId: WEBID, podRoot: ROOT, keys, pubs: fixedPubs });
+        const dec = (v) => Uint8Array.from(atob(v.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - v.length % 4) % 4)), c => c.charCodeAt(0));
+        expect(s.pubs.ed25519).toBe(b64u((await ed25519FromSeed(dec(keys.ed25519_seed))).pubBytes));
+        expect(s.pubs.x25519).toBe((await x25519FromSeed(dec(keys.x25519_priv))).pub);
+        expect(s).toMatchObject({ type: 'browser-account', webId: WEBID, podRoot: ROOT, epoch: 0, keys });
+        expect(Object.hasOwn(s, 'peers')).toBe(false);
+    });
+
+    it('refuses missing keys and drops peers whose cached keys are malformed', async () => {
+        const keys = { ed25519_seed: rand(32), x25519_priv: null, xwing_seed: rand(32), mldsa87_seed: rand(32) };
+        await expect(buildAccountSection({ webId: WEBID, podRoot: ROOT, keys, pubs: fixedPubs })).rejects.toBeInstanceOf(KeyBackupUnavailableError);
+        await expect(buildAccountSection({ webId: WEBID, podRoot: ROOT, keys: { ...keys, x25519_priv: rand(32) }, pubs: { xwing: null, mldsa87: fixedPubs.mldsa87 } }))
+            .rejects.toBeInstanceOf(KeyBackupUnavailableError);
+        const peers = { good: { x25519: rand(32), xwing: rand(1665), verified: true }, short: { x25519: rand(31), verified: true }, noXwing: { x25519: rand(32), xwing: 'x', verified: 'yes' } };
+        const s = await buildAccountSection({ webId: WEBID, podRoot: ROOT, keys: { ...keys, x25519_priv: rand(32) }, pubs: fixedPubs, peers });
+        expect(Object.keys(s.peers).sort()).toEqual(['good', 'noXwing']);
+        expect(s.peers.noXwing).toEqual({ x25519: peers.noXwing.x25519, verified: false });
+    });
+
+    it('names downloads by date', () => {
+        expect(backupFileName(new Date(2026, 0, 5))).toBe('proxion-key-backup-20260105.json');
+    });
+});
+
+describe('key backup dialog', () => {
+    it('shows a grouped code and enables saving only after the user confirms storing it', () => {
+        const h = fixture();
+        h.click('key-backup-create-btn');
+        expect(h.el('key-backup-modal').style.display).toBe('flex');
+        expect(h.el('key-backup-code').textContent).toMatch(/^([2-9A-HJKMNP-TV-Z]{4}-){6}[2-9A-HJKMNP-TV-Z]{4}$/);
+        expect(h.el('key-backup-save-btn').disabled).toBe(true);
+        expect(h.el('key-backup-download-btn').disabled).toBe(true);
+        expect(h.el('key-backup-peers').checked).toBe(false);
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        expect(h.el('key-backup-save-btn').disabled).toBe(false);
+        expect(h.el('key-backup-download-btn').disabled).toBe(false);
+        h.click('key-backup-close-btn');
+        expect(h.el('key-backup-code').textContent).toBe('');
+        expect(h.el('key-backup-modal').style.display).toBe('none');
+    });
+
+    it('downloads a file that opens with the shown code and holds no peers by default', async () => {
+        const h = fixture();
+        h.click('key-backup-create-btn');
+        const code = h.el('key-backup-code').textContent;
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.downloadFile();
+        expect(h.download).toHaveBeenCalledTimes(1);
+        const [, envelope, name] = h.download.mock.calls[0];
+        expect(name).toBe('proxion-key-backup-20261226.json');
+        const opened = await decryptBackup({ envelope, secret: code, argon2: fakeArgon2, expectWebId: WEBID });
+        expect(accountSection(opened).keys).toEqual(fixedKeys);
+        expect(Object.hasOwn(accountSection(opened), 'peers')).toBe(false);
+        expect(h.collectAccount).toHaveBeenCalledWith({ includePeers: false });
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.downloaded');
+        expect(h.pod.save).not.toHaveBeenCalled();
+    });
+
+    it('saves to the pod and downloads the same backup with one key derivation, and keeps the derived key sealed', async () => {
+        const h = fixture();
+        h.click('key-backup-create-btn');
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        fakeArgon2.mockClear();
+        await h.ui.saveToPod();
+        await h.ui.downloadFile();
+        expect(fakeArgon2).toHaveBeenCalledTimes(1);
+        expect(h.pod.save).toHaveBeenCalledTimes(1);
+        expect(h.pod.save.mock.calls[0][0]).toBe(h.download.mock.calls[0][1]);
+        const kept = JSON.parse(h.storage.getItem(KEPT_KEY_NAME));
+        expect(kept).toMatchObject({ v: 1, secret: 'code', peers: false, webId: WEBID, m: 65536, t: 3, p: 1 });
+        expect(kept.key).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        // Closing the dialog wipes the in-memory key, not the kept copy.
+        h.click('key-backup-close-btn');
+        expect(h.storage.getItem(KEPT_KEY_NAME)).not.toBe(null);
+    });
+
+    it('asks before replacing an existing pod copy and writes with its etag', async () => {
+        const save = vi.fn().mockResolvedValueOnce({ ok: false, reason: 'conflict', status: 412 }).mockResolvedValue({ ok: true, etag: '"e1"' });
+        const h = fixture({ pod: fakePod({ save }) });
+        h.click('key-backup-create-btn');
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        expect(h.showConfirm).toHaveBeenCalledTimes(1);
+        expect(h.showConfirm.mock.calls[0][3]).toMatchObject({ title: 'keyBackup.replaceTitle', danger: true });
+        expect(h.pod.load).toHaveBeenCalledTimes(1);
+        expect(save.mock.calls[1][1]).toEqual({ etag: '"e0"' });
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.saved');
+    });
+
+    it('leaves an existing pod copy alone when the user declines to replace it', async () => {
+        const save = vi.fn(async () => ({ ok: false, reason: 'conflict', status: 412 }));
+        const h = fixture({ pod: fakePod({ save }), confirm: false });
+        h.click('key-backup-create-btn');
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        expect(save).toHaveBeenCalledTimes(1);
+        expect(h.pod.load).not.toHaveBeenCalled();
+        expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(null);
+    });
+
+    it('reports a failed save without keeping the key', async () => {
+        const h = fixture({ pod: fakePod({ save: vi.fn(async () => ({ ok: false, reason: 'acl' })) }) });
+        h.click('key-backup-create-btn');
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.saveFailed');
+        expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(null);
+    });
+
+    it('says when the keys cannot be backed up yet', async () => {
+        const h = fixture({ collectAccount: async () => { throw new KeyBackupUnavailableError(); } });
+        h.click('key-backup-create-btn');
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await h.ui.downloadFile();
+        expect(h.download).not.toHaveBeenCalled();
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.keysUnavailable');
+    });
+
+    it('uses a passphrase only when both entries match, and marks the header as a passphrase', async () => {
+        const h = fixture();
+        h.click('key-backup-create-btn');
+        h.click('key-backup-use-passphrase');
+        expect(h.el('key-backup-code-step').hidden).toBe(true);
+        expect(h.el('key-backup-passphrase-step').hidden).toBe(false);
+        h.el('key-backup-passphrase').value = 'correct horse'; h.el('key-backup-passphrase').fire('input');
+        h.el('key-backup-passphrase-repeat').value = 'correct hors'; h.el('key-backup-passphrase-repeat').fire('input');
+        expect(h.el('key-backup-save-btn').disabled).toBe(true);
+        expect(h.el('key-backup-passphrase-repeat').getAttribute('aria-invalid')).toBe('true');
+        h.el('key-backup-passphrase-repeat').value = 'correct horse'; h.el('key-backup-passphrase-repeat').fire('input');
+        expect(h.el('key-backup-save-btn').disabled).toBe(false);
+        await h.ui.downloadFile();
+        const envelope = h.download.mock.calls[0][1];
+        expect(parseEnvelope(envelope).header).toMatchObject({ secret: 'passphrase', t: 4 });
+        await expect(decryptBackup({ envelope, secret: 'correct horse', argon2: fakeArgon2 })).resolves.toBeTruthy();
+        // Back to a code: the passphrase fields are cleared.
+        h.click('key-backup-use-code');
+        expect(h.el('key-backup-passphrase').value).toBe('');
+        expect(h.el('key-backup-save-btn').disabled).toBe(true);
+    });
+
+    it('includes contacts and verification marks only when asked', async () => {
+        const h = fixture();
+        h.click('key-backup-create-btn');
+        const code = h.el('key-backup-code').textContent;
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        h.el('key-backup-peers').checked = true;
+        await h.ui.downloadFile();
+        expect(h.collectAccount).toHaveBeenCalledWith({ includePeers: true });
+        const opened = await decryptBackup({ envelope: h.download.mock.calls[0][1], secret: code, argon2: fakeArgon2 });
+        expect(Object.keys(accountSection(opened).peers)).toEqual(['https://bob.example/profile/card#me']);
+    });
+
+    it('does nothing in a build without browser key backup', () => {
+        const h = fixture({ enabled: () => false });
+        h.click('key-backup-create-btn');
+        expect(h.el('key-backup-modal').style.display).toBeUndefined();
+        expect(h.ui.isOpen()).toBe(false);
+    });
+
+    it('does not keep the derived key when storage is not sealed', async () => {
+        const h = fixture({ canKeepKey: () => false });
+        h.click('key-backup-create-btn');
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        expect(h.pod.save).toHaveBeenCalledTimes(1);
+        expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(null);
+    });
+});
+
+describe('deleting the pod copy', () => {
+    it('deletes after confirmation and forgets the kept key', async () => {
+        const h = fixture();
+        h.storage.setItem(KEPT_KEY_NAME, JSON.stringify({ v: 1, key: rand(32), salt: rand(16) }));
+        await h.ui.removePodCopy();
+        expect(h.showConfirm.mock.calls[0][0]).toBe('keyBackup.deleteBody');
+        expect(h.pod.cancelRefresh).toHaveBeenCalled();
+        expect(h.pod.remove).toHaveBeenCalledTimes(1);
+        expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(null);
+        expect(h.el('key-backup-status').textContent).toBe('keyBackup.deleted');
+    });
+
+    it('says when there was no pod copy, and keeps everything when declined or failed', async () => {
+        const none = fixture({ pod: fakePod({ remove: vi.fn(async () => ({ ok: true, existed: false })) }) });
+        await none.ui.removePodCopy();
+        expect(none.el('key-backup-status').textContent).toBe('keyBackup.noPodCopy');
+
+        const declined = fixture({ confirm: false });
+        await declined.ui.removePodCopy();
+        expect(declined.pod.remove).not.toHaveBeenCalled();
+
+        const failed = fixture({ pod: fakePod({ remove: vi.fn(async () => ({ ok: false, reason: 'unavailable' })) }) });
+        failed.storage.setItem(KEPT_KEY_NAME, JSON.stringify({ v: 1, key: rand(32), salt: rand(16) }));
+        await failed.ui.removePodCopy();
+        expect(failed.el('key-backup-status').textContent).toBe('keyBackup.deleteFailed');
+        expect(failed.storage.getItem(KEPT_KEY_NAME)).not.toBe(null);
+    });
+});
+
+describe('background refresh of the pod copy', () => {
+    async function savedFixture(options) {
+        const h = fixture(options);
+        h.click('key-backup-create-btn');
+        const code = h.el('key-backup-code').textContent;
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        h.click('key-backup-close-btn');
+        await untilIdle(h);
+        return { ...h, code };
+    }
+
+    it('does nothing when this browser did not save a pod copy', async () => {
+        const h = fixture();
+        expect(await h.ui.keysMayHaveChanged()).toBe(null);
+        expect(h.collectAccount).not.toHaveBeenCalled();
+        expect(h.pod.scheduleRefresh).not.toHaveBeenCalled();
+    });
+
+    it('skips the pod when nothing in the backup changed', async () => {
+        const h = await savedFixture();
+        expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: true, unchanged: true });
+        expect(h.pod.scheduleRefresh).not.toHaveBeenCalled();
+    });
+
+    it('re-encrypts changed keys under the kept key, so the original code still opens it', async () => {
+        const h = await savedFixture();
+        const before = h.storage.getItem(KEPT_KEY_NAME);
+        fixedKeys = { ...fixedKeys, xwing_seed: rand(32) };
+        let envelope;
+        h.pod.scheduleRefresh.mockImplementation(async (producer) => { envelope = await producer(); return { ok: true, etag: '"e2"' }; });
+        fakeArgon2.mockClear();
+        expect((await h.ui.keysMayHaveChanged()).ok).toBe(true);
+        const opened = await decryptBackup({ envelope, secret: h.code, argon2: fakeArgon2 });
+        expect(accountSection(opened).keys.xwing_seed).toBe(fixedKeys.xwing_seed);
+        expect(JSON.parse(h.storage.getItem(KEPT_KEY_NAME)).digest).not.toBe(JSON.parse(before).digest);
+        expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: true, unchanged: true });
+    });
+
+    it('forgets the kept key when the pod copy was deleted elsewhere, and never recreates it', async () => {
+        const h = await savedFixture();
+        fixedKeys = { ...fixedKeys, mldsa87_seed: rand(32) };
+        h.pod.scheduleRefresh.mockResolvedValue({ ok: false, reason: 'missing' });
+        expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: false, reason: 'missing' });
+        expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(null);
+        expect(h.pod.save).toHaveBeenCalledTimes(1);
+    });
+});

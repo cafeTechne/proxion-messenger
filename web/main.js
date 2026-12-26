@@ -5,7 +5,7 @@ import { solidSession, initSolidAuth, solidLogin, solidLogout, podStorageRoot, d
 import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
-    e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal,
+    e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal, exportRecoverableKeys, exportPeerKeys,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
@@ -152,6 +152,9 @@ import {
 import { createPairing } from './pairing.js';
 import { createOwnerClaim } from './ownerclaim.js';
 import { createRecovery, importErrorKey } from './recovery.js';
+import { createKeyBackupUi, buildAccountSection, KEPT_KEY_NAME } from './key-backup-ui.js';
+import { createKeyBackupPod } from './key-backup-pod.js';
+import { argon2id } from './argon2-wasm.js';
 import { createGifTray, saveFavorite, pushAllGifsToPod, gifSetSealer, gifReseal, gifResealDatabase } from './gifs.js';
 import { needsDownscale, downscaleImage, measureMedia, inlineFileLimit, ROOM_FILE_BYTES } from './media-resize.js';
 import { attachGifMotion } from './gifmotion.js';
@@ -8286,6 +8289,7 @@ import { appStorage } from './sealed-local.js';
             // set the same mark (isPeerVerified), so both refresh together.
             const _markVerified = (peerId) => {
                 if (!peerId || !markPeerVerified(peerId)) return;
+                _refreshKeyBackup();
                 _updateIdentityFingerprint(peerId);
                 _updateE2EStatus(peerId);
                 // In a DM every "unverified" shield in the feed is this contact's.
@@ -8308,6 +8312,27 @@ import { appStorage } from './sealed-local.js';
             // settings + onboarding entry points) — moved to recovery.js.
             const recovery = createRecovery({ showToast, showPromptModal, showConfirm, enabled: () => transport.supports('recovery') });
             recovery.wireRecovery({ getSocket: () => socket });
+
+            // Browser key backup (docs/KEY_BACKUP.md): created only when asked;
+            // a pod copy this browser saved is re-encrypted when its keys change.
+            const _keyBackupSession = () => ({ id: _webRoomSessionId(), webId: solidSession.info.webId, root: podStorageRoot(),
+                ready: !!solidSession.info.isLoggedIn && tabLock.isLeader() });
+            const keyBackup = createKeyBackupUi({
+                pod: createKeyBackupPod({ fetch: (url, options) => solidSession.fetch(url, options), getSession: _keyBackupSession }),
+                argon2: argon2id,
+                collectAccount: async ({ includePeers }) => buildAccountSection({
+                    webId: solidSession.info.webId, podRoot: podStorageRoot(), epoch: 0,
+                    keys: await exportRecoverableKeys(),
+                    pubs: { xwing: myXwingPubB64u(), mldsa87: myPqSignerPubB64u() },
+                    peers: includePeers ? exportPeerKeys() : null,
+                }),
+                storage: appStorage, storageName: () => e2eScopedKey(KEPT_KEY_NAME), canKeepKey: () => appStorage.isActive(),
+                showToast, showConfirm, enabled: () => transport.supports('key-backup'),
+            });
+            keyBackup.wire();
+            const _refreshKeyBackup = () => { if (_keyBackupSession().ready) keyBackup.keysMayHaveChanged().catch(() => {}); };
+            _refreshKeyBackup();
+            onPeerPubChanged(_refreshKeyBackup);
 
             // Wire up E2E verify modal buttons
             document.getElementById('dm-e2e-verify-btn')?.addEventListener('click', () => {

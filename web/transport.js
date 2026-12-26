@@ -34,7 +34,10 @@
 // disappearing messages, bans, and the member moderation menu), nor is an owner
 // leaving their own room ('owner-leave'; the owner deletes it instead). The
 // room options menu checks these when it decides what to offer.
-const _WEB_ONLY_SUPPORTED = new Set(['rooms', 'history', 'invites', 'dm', 'presence', 'calls', 'room-voice']);
+const _WEB_ONLY_SUPPORTED = new Set(['rooms', 'history', 'invites', 'dm', 'presence', 'calls', 'room-voice', 'key-backup']);
+// Features only the browser build has. The desktop gateway backs up its own
+// keys (the `recovery` feature), so it does not offer the browser key backup.
+const _BROWSER_ONLY = new Set(['key-backup']);
 
 export class NotSupported extends Error {
     constructor(op) {
@@ -89,7 +92,7 @@ export function createGatewayTransport({ connection }) {
     if (!connection) throw new Error('createGatewayTransport requires a connection');
     return {
         mode: 'gateway',
-        supports(_feature) { return true; },
+        supports(feature) { return !_BROWSER_ONLY.has(feature); },
         send(payload) { return connection.socketSendOrQueue(payload); },
         // In gateway mode the realtime paths are ordinary commands over the WS,
         // built by main.js and sent through the same queue.
@@ -158,6 +161,8 @@ const _FEATURE_CONTROLS = {
     // section configures the gateway socket; the browser build has neither.
     sessions: ['settings-sec-devices'],
     'gateway-connection': ['settings-sec-connection'],
+    // The gateway recovery kit (/backup, /restore). The browser key backup
+    // (`key-backup`) is shown by applyTransportGating instead.
     recovery: ['settings-backup-actions', 'settings-backup-hint', 'ob-restore-kit', 'ob-save-kit-btn'],
 };
 
@@ -219,8 +224,10 @@ export function applyTransportGating(transport, doc) {
         }
     }
     const root = d.documentElement;
-    const browserRecovery = d.getElementById('settings-browser-recovery-hint');
-    if (browserRecovery) browserRecovery.hidden = transport.supports('recovery');
+    // The browser key backup starts hidden in the markup, so the desktop app
+    // never shows it.
+    const keyBackup = d.getElementById('settings-key-backup');
+    if (keyBackup) keyBackup.hidden = !transport.supports('key-backup');
     if (root && root.classList) {
         for (const cls of gatedRootClasses(transport)) root.classList.add(cls);
     }

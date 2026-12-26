@@ -397,7 +397,7 @@ async function _materializeIdentity(record, keyId, context) {
 /**
  * The raw private keys a key backup needs (base64url), read fresh from storage:
  * { ed25519_seed, x25519_priv, xwing_seed, mldsa87_seed }. A key that is not
- * seed-held, or missing, is null. Needs App Lock open. Not shown anywhere yet.
+ * seed-held, or missing, is null. Needs App Lock open. Read by key-backup-ui.js.
  */
 export async function exportRecoverableKeys() {
     if (!_sealer) throw new E2EDecryptError('E2E state locked');
@@ -812,6 +812,32 @@ export function isPeerVerified(peerId) {
     if (!pub) return false;
     const v = appStorage.getItem(e2eScopedKey('proxion_e2e_verified_' + peerId));
     return v === pub || v === '1';
+}
+
+/**
+ * Cached peer keys and verification marks of the signed-in account, for a key
+ * backup that includes them: { peerId: { x25519, xwing?, verified } }, at most
+ * `limit` peers. Values are as cached; the caller checks their encoding.
+ */
+export function exportPeerKeys(limit = 2000) {
+    const webId = _currentWebId();
+    if (!webId) return {};
+    const prefix = 'proxion_e2e_peer_pub_', suffix = '::' + webId;
+    const names = [];
+    for (let i = 0; i < appStorage.length; i++) {
+        const name = appStorage.key(i);
+        if (name && name.startsWith(prefix) && name.endsWith(suffix)) names.push(name);
+    }
+    const out = {};
+    for (const name of names.sort()) {
+        if (Object.keys(out).length >= limit) break;
+        const peerId = name.slice(prefix.length, -suffix.length);
+        const x25519 = peerId && _peerPub(peerId);
+        if (!x25519) continue;
+        const xwing = _peerXwing(peerId);
+        out[peerId] = { x25519, ...(xwing ? { xwing } : {}), verified: isPeerVerified(peerId) };
+    }
+    return out;
 }
 
 export function markPeerVerified(peerId) {

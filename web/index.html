@@ -909,7 +909,16 @@
                 </div>
               </div>
               <p id="settings-backup-hint" class="settings-hint settings-hint--block" data-i18n="settings.backup.hint">Your identity keys live on this device. Keep a backup so you can restore them if the device is lost.</p>
-              <p id="settings-browser-recovery-hint" hidden class="settings-hint settings-hint--block" data-i18n="settings.backup.browserHint">Your pod stores room data. Encryption keys and some DM history remain in this browser. Browser key backup and restore are not available yet. Keep this browser's data to retain access to encrypted history.</p>
+              <div id="settings-key-backup" hidden>
+                <h5 class="settings-subhead" data-i18n="keyBackup.heading">Key backup</h5>
+                <p class="settings-hint settings-hint--block" data-i18n="keyBackup.hint">Your encryption keys live in this browser. A key backup lets you get them back if this browser's data is lost. Rooms and archived DMs in your pod open again with the keys. DM history kept only in this browser does not come back.</p>
+                <p class="settings-hint settings-hint--block" data-i18n="keyBackup.tradeoff">Anyone with a copy of the backup and its code can use your keys. Without a backup, clearing this browser's data ends access to them.</p>
+                <div class="settings-actions">
+                  <button type="button" id="key-backup-create-btn" class="btn btn--slate" data-i18n="keyBackup.create">Create key backup</button>
+                  <button type="button" id="key-backup-delete-btn" class="btn btn--outline" data-i18n="keyBackup.deletePod">Delete pod copy</button>
+                </div>
+                <p id="key-backup-status" class="settings-hint" role="status" aria-live="polite"></p>
+              </div>
               <div id="settings-backup-actions" class="settings-actions">
                 <button id="settings-backup-btn" class="btn btn--slate" data-i18n="btn.downloadIdentityBackup">Download identity backup</button>
                 <button id="settings-verify-btn" class="btn btn--outline" data-i18n="btn.verifyRecoveryKit">Verify a recovery kit</button>
@@ -1171,6 +1180,43 @@
           <a class="link-quiet me-auto" id="recovery-custom-pp" href="#" data-i18n="recovery.useCustom">Use my own passphrase instead</a>
           <button type="button" id="recovery-cancel-btn" data-modal-cancel class="btn btn--slate btn--lg" data-i18n="btn.cancel">Cancel</button>
           <button type="button" id="recovery-download-btn" disabled class="btn btn--accent btn--lg" data-i18n="btn.downloadRecoveryKit">Download recovery kit</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Browser key backup (key-backup-ui.js): recovery code or passphrase, then pod and/or file -->
+    <div id="key-backup-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="key-backup-title" style="display:none;">
+      <div class="modal__panel modal__panel--sm">
+        <h3 id="key-backup-title" class="modal__title" data-i18n="keyBackup.create">Create key backup</h3>
+        <div id="key-backup-code-step">
+          <p class="modal__desc" data-i18n="keyBackup.codeExplain">This recovery code opens your key backup. Write it down and keep it somewhere safe. It is shown only once.</p>
+          <p class="readout readout--code readout--groups mb-2" id="key-backup-code"></p>
+          <button type="button" id="key-backup-copy-btn" class="btn btn--slate btn--sm mb-4" data-i18n="btn.copyCode">Copy code</button>
+          <label class="check-row">
+            <input type="checkbox" id="key-backup-confirm">
+            <span data-i18n="recovery.confirmSaved">I have written down my recovery code</span>
+          </label>
+          <button type="button" id="key-backup-use-passphrase" class="btn btn--link mb-4" data-i18n="keyBackup.usePassphrase">Use a passphrase instead</button>
+        </div>
+        <div id="key-backup-passphrase-step" hidden>
+          <p class="modal__desc" data-i18n="keyBackup.passphraseExplain">Choose a passphrase to open this backup. It is not stored anywhere.</p>
+          <p class="modal__desc" data-i18n="keyBackup.passphraseWarning">A weak passphrase on a pod copy can be guessed offline by whoever holds your pod, including your pod host.</p>
+          <label for="key-backup-passphrase" class="settings-field-label" data-i18n="keyBackup.passphrase">Passphrase</label>
+          <input type="password" id="key-backup-passphrase" class="settings-input" autocomplete="new-password" spellcheck="false">
+          <label for="key-backup-passphrase-repeat" class="settings-field-label" data-i18n="keyBackup.passphraseRepeat">Repeat passphrase</label>
+          <input type="password" id="key-backup-passphrase-repeat" class="settings-input" autocomplete="new-password" spellcheck="false">
+          <button type="button" id="key-backup-use-code" class="btn btn--link mb-4" data-i18n="keyBackup.useCode">Use a recovery code instead</button>
+        </div>
+        <label class="check-row check-row--flush">
+          <input type="checkbox" id="key-backup-peers">
+          <span data-i18n="keyBackup.includePeers">Include contacts and verification marks</span>
+        </label>
+        <p class="settings-hint settings-hint--block" data-i18n="keyBackup.peersHint">Verification marks show whom you compared keys with, which usually means you met. Contacts are also kept in your pod.</p>
+        <p id="key-backup-modal-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
+        <div class="btn-row modal__footer">
+          <button type="button" id="key-backup-close-btn" data-modal-cancel class="btn btn--slate btn--lg me-auto" data-i18n="btn.close">Close</button>
+          <button type="button" id="key-backup-download-btn" disabled class="btn btn--outline btn--lg" data-i18n="keyBackup.download">Download file</button>
+          <button type="button" id="key-backup-save-btn" disabled class="btn btn--accent btn--lg" data-i18n="keyBackup.savePod">Save to my pod</button>
         </div>
       </div>
     </div>

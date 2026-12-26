@@ -198,6 +198,26 @@ describe('UI gating', () => {
         expect(navs['settings-sec-profile'].style.display).toBeUndefined();
     });
 
+    it('shows the browser key backup only in the web build, and the gateway recovery kit only on the desktop', () => {
+        const gateway = createGatewayTransport({ connection: { socketSendOrQueue() {} } });
+        const web = createPodTransport();
+        expect(web.supports('key-backup')).toBe(true);
+        expect(web.supports('recovery')).toBe(false);
+        expect(gateway.supports('key-backup')).toBe(false);
+        expect(gateway.supports('recovery')).toBe(true);
+        const doc = (section) => ({
+            getElementById: (id) => (id === 'settings-key-backup' ? section : null),
+            querySelectorAll: () => [],
+            documentElement: { classList: { add() {} } },
+        });
+        const inWeb = { hidden: true }, inGateway = { hidden: true };
+        applyTransportGating(web, doc(inWeb));
+        applyTransportGating(gateway, doc(inGateway));
+        expect(inWeb.hidden).toBe(false);
+        expect(inGateway.hidden).toBe(true);
+        expect(gatedControlIds(gateway)).toEqual([]);
+    });
+
     it('marks the document root to hide the dynamic message controls in the web build', () => {
         expect(gatedRootClasses(createPodTransport())).toEqual([
             'gate-no-edit', 'gate-no-reactions', 'gate-no-pins', 'gate-no-polls', 'gate-no-delete',

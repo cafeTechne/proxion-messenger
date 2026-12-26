@@ -1,8 +1,9 @@
 // Account lifecycle in the browser build, against a live CSS pod: a new account
 // with no name is asked for one, the name shows in the header and survives a
 // reload, "Sign out of pod" really signs out, a second account signed in on
-// the same browser shows its own name (not the first's), and a second device
-// signing in as the first account gets its name back from the pod profile.
+// the same browser shows its own name (not the first's), a second device
+// signing in as the first account gets its name back from the pod profile, and
+// a key backup saved to the pod is owner-only and can be deleted again.
 //
 //   node web/smoke_web_account.mjs
 // Needs Chrome (or PROXION_CHROME), openssl, and npx (for CSS). Self-skips if
@@ -87,6 +88,43 @@ try {
   });
   if (reloaded.header === 'Alice Smoke' && reloaded.settings !== 'flex') ok('after reload the header shows the name and nothing asks again');
   else fail(`after reload: ${JSON.stringify(reloaded)}`);
+
+  // ── Key backup: save an owner-only pod copy, then delete it ──
+  step = 'key backup';
+  const backupUrl = alice.storageRoot + 'proxion/recovery/key-backup.json';
+  await page.evaluate(() => document.getElementById('settings-btn').click());
+  const shown = await page.evaluate(() => ({
+    section: !document.getElementById('settings-key-backup').hidden,
+    kit: getComputedStyle(document.getElementById('settings-backup-actions')).display,
+  }));
+  if (shown.section && shown.kit === 'none') ok('Settings shows the browser key backup and hides the desktop recovery kit');
+  else fail(`backup section: ${JSON.stringify(shown)}`);
+  await page.evaluate(() => document.getElementById('key-backup-create-btn').click());
+  const code = await page.evaluate(() => document.getElementById('key-backup-code').textContent);
+  if (/^([2-9A-Z]{4}-){6}[2-9A-Z]{4}$/.test(code)) ok('Create key backup shows a 28-symbol recovery code');
+  else fail(`recovery code: ${JSON.stringify(code)}`);
+  await page.click('#key-backup-confirm');
+  await page.click('#key-backup-save-btn');
+  await page.waitForFunction(() => /pod/i.test(document.getElementById('key-backup-modal-status').textContent)
+    && !document.getElementById('key-backup-modal-status').textContent.endsWith('…'), { timeout: 60000 });
+  const saved = await page.evaluate(() => document.getElementById('key-backup-modal-status').textContent);
+  const anon = await fetch(backupUrl).then((r) => r.status).catch(() => 0);
+  if (saved === 'Saved to your pod.' && anon === 401) ok('the backup is saved to the pod and an anonymous read gets 401');
+  else fail(`save: status=${JSON.stringify(saved)} anonymous=${anon}`);
+  await page.click('#key-backup-close-btn');
+  const deleteAndRead = async () => {
+    await page.evaluate(() => { document.getElementById('key-backup-status').textContent = ''; document.getElementById('key-backup-delete-btn').click(); });
+    await page.waitForSelector('#confirm-ok', { visible: true, timeout: 5000 });
+    await page.click('#confirm-ok');
+    await page.waitForFunction(() => document.getElementById('key-backup-status').textContent !== '', { timeout: 20000 });
+    return page.evaluate(() => document.getElementById('key-backup-status').textContent);
+  };
+  const first = await deleteAndRead();
+  const again = await deleteAndRead();
+  if (first === 'Pod copy deleted.' && again === 'There was no key backup in your pod.') ok('Delete pod copy removes the backup from the pod');
+  else fail(`delete: first=${JSON.stringify(first)} again=${JSON.stringify(again)}`);
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('settings-modal').style.display !== 'flex', { timeout: 5000 }).catch(() => {});
 
   // ── Sign out of pod actually signs out ──
   step = 'sign out';

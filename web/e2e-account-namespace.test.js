@@ -35,7 +35,7 @@ vi.mock('./auth.js', () => ({
 vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 
 import {
-    initE2E, _resetForTesting, myX25519PubB64u, cachePeerPub, ratchetEncrypt, fetchAndCachePeerPub, saveRatchetState, pendingDmReceives, saveDmSendJob, listDmSendJobs,
+    initE2E, _resetForTesting, myX25519PubB64u, cachePeerPub, markPeerVerified, exportPeerKeys, ratchetEncrypt, fetchAndCachePeerPub, saveRatchetState, pendingDmReceives, saveDmSendJob, listDmSendJobs,
 } from './e2e.js';
 
 const WEBID_A = 'https://alice.example/profile/card#me';
@@ -161,6 +161,17 @@ describe('E2E per-account identity namespacing', () => {
         expect(localStorage.getItem('proxion_e2e_state_bob::' + WEBID_A)).toBeTruthy();
         expect(localStorage.getItem('proxion_e2e_state_bob')).toBe(null);   // not the bare key
         expect(localStorage.getItem('proxion_e2e_peer_pub_bob::' + WEBID_A)).toBe(peerPub);
+    });
+
+    it('exports only the signed-in account\'s peer keys and verification marks for a key backup', async () => {
+        await boot(WEBID_A);
+        cachePeerPub('bob', 'BOBPUB');
+        cachePeerPub('carol', 'CAROLPUB');
+        markPeerVerified('carol');
+        expect(exportPeerKeys()).toEqual({ bob: { x25519: 'BOBPUB', verified: false }, carol: { x25519: 'CAROLPUB', verified: true } });
+        expect(Object.keys(exportPeerKeys(1))).toEqual(['bob']);
+        await boot(WEBID_B);
+        expect(exportPeerKeys()).toEqual({});
     });
 
     it('first account migrates legacy peer caches into its namespace; a second account cannot see them', async () => {
