@@ -218,11 +218,13 @@ try {
   console.log('  ✓ a pending microphone request exposes Cancel; late capture ends without placing the call');
 
   step = 'device-failures'; await alice.bringToFront();
-  for (const name of ['NotAllowedError', 'NotFoundError', 'NotReadableError']) {
+  // A blocked permission gets a plain explanation; other faults name the error.
+  const faultText = { NotAllowedError: 'Microphone access is blocked', NotFoundError: 'NotFoundError', NotReadableError: 'NotReadableError' };
+  for (const name of Object.keys(faultText)) {
     step = 'device-' + name + '-error';
     await alice.evaluate(name => { window.__callMediaFault = name; window.__toasts = []; }, name);
     await alice.evaluate(() => document.getElementById('start-call-btn').click());
-    await alice.waitForFunction(name => window.__toasts.some(text => text.includes(name)), { timeout: 15000, polling: 200 }, name);
+    await alice.waitForFunction(text => window.__toasts.some(toast => toast.includes(text)), { timeout: 15000, polling: 200 }, faultText[name]);
     step = 'device-' + name + '-teardown';
     await alice.waitForFunction(() => getComputedStyle(document.getElementById('voice-widget')).display === 'none', { timeout: 15000, polling: 200 });
     if (await bob.evaluate(() => getComputedStyle(document.getElementById('voice-banner')).display !== 'none')) throw Error('Device failure rang the peer');
