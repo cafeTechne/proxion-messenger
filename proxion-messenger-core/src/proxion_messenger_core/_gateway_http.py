@@ -118,6 +118,32 @@ FILE_RELAY_BYTES_PER_MIN = 128 * 1024 * 1024
 _REPLY_TO_ID_RE = __import__("re").compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
+# Relay fields the handlers treat as text. A peer that sends another JSON type
+# for one of them gets a 400 here instead of an exception later, which dropped
+# the connection without an answer.
+_RELAY_TEXT_FIELDS = (
+    "from_webid", "to_webid", "message_id", "content", "timestamp", "relay_nonce",
+    "display_name", "from_display_name", "signature", "origin_gateway_url",
+    "sender_webid", "message_scope", "content_type", "relay_sig_did", "relay_ts",
+    "room_id",
+)
+
+
+def _relay_shape_ok(data) -> bool:
+    """A /relay body is a JSON object whose text fields are text (or null)."""
+    if not isinstance(data, dict):
+        return False
+    for k in _RELAY_TEXT_FIELDS:
+        v = data.get(k)
+        if v is not None and not isinstance(v, str):
+            return False
+    f = data.get("file")
+    if f is not None and not (isinstance(f, dict)
+                              and isinstance(f.get("data_b64", ""), str)):
+        return False
+    return True
+
+
 def _relay_reply_to_id(data) -> str | None:
     """The reply_to_id of a relayed message when it is a well-formed message id,
     else None (a malformed pointer is dropped, the message itself still delivers)."""
@@ -1127,6 +1153,10 @@ class HttpEndpointsMixin:
             # Reject receipts from revoked senders
             if from_did in self._revoked_dids:
                 return "403 Forbidden", '{"error":"sender revoked"}'
+            # Receipts come from did:key contacts only; another form would be
+            # resolved by a blocking network fetch inside verify_relay_message.
+            if not isinstance(from_did, str) or not from_did.startswith("did:key:"):
+                return "400 Bad Request", '{"error":"invalid signature"}'
             # Verify Ed25519 signature over (from_did, to_did, message_id, "", timestamp)
             from .relay import verify_relay_message
             if not verify_relay_message(from_did, to_did, message_id, "", timestamp, signature):
@@ -1181,6 +1211,8 @@ class HttpEndpointsMixin:
                 data = json.loads(body)
             except Exception:
                 return "400 Bad Request", '{"error":"invalid JSON"}'
+        if not _relay_shape_ok(data):
+            return "400 Bad Request", '{"error":"invalid_relay_fields"}'
         # The content type as posted (a sealed_dm is replaced by what it holds).
         _outer_ct = data.get("content_type") if isinstance(data, dict) else None
 
@@ -1556,6 +1588,8 @@ class HttpEndpointsMixin:
             if isinstance(data, dict) and data.get("content_type") == "dm_fanout":
                 return await self._handle_dm_fanout_relay(
                     data, downgrade_answer=self._pxe_downgrade_answer("sealed_dm"))
+            if not _relay_shape_ok(data):
+                return "400 Bad Request", '{"error":"invalid_relay_fields"}'
 
         # Post-quantum ratchet fields: exact lengths, checked after unsealing. A
         # peer gateway that sends them also accepts them (see _peer_pq_fields).
@@ -1611,6 +1645,10 @@ class HttpEndpointsMixin:
         if not all([from_webid, to_webid, message_id, content, timestamp, signature]):
             return "400 Bad Request", '{"error":"missing fields"}'
 
+        # Only a did:key sender is accepted below; refuse any other before
+        # verify_relay_message would resolve it with a blocking network fetch.
+        if not isinstance(from_webid, str) or not from_webid.startswith("did:key:"):
+            return "401 Unauthorized", '{"error":"from_webid mismatch"}'
         # Verify Ed25519 signature (include message_scope if present in payload)
         _message_scope = data.get("message_scope", "")
         from .relay import verify_relay_message

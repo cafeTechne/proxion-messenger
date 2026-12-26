@@ -110,26 +110,55 @@ class RoomHandlerMixin:
         client = self._pod_client()
         if not client:
             return
+        from .pod_room_store import PodRoomStore
+        try:
+            meta_uri = PodRoomStore(None)._room_meta_uri(room_id)
+        except ValueError:
+            return
+        held = self._room_pod_held(room_id)
         async with self._pod_sync_sem:
+            meta = {
+                "room_id": room_id,
+                "name": name,
+                "code": code,
+                "history_mode": history_mode,
+                "creator_webid": creator_webid,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
             try:
-                from .pod_room_store import PodRoomStore
                 store = PodRoomStore(client)
                 loop = asyncio.get_event_loop()
                 await loop.run_in_executor(
                     None, store.ensure_room_container, room_id, creator_webid, []
                 )
-                meta = {
-                    "room_id": room_id,
-                    "name": name,
-                    "code": code,
-                    "history_mode": history_mode,
-                    "creator_webid": creator_webid,
-                    "created_at": datetime.now(timezone.utc).isoformat(),
-                }
                 await loop.run_in_executor(None, store.write_room_meta, room_id, meta)
                 logger.info(f"Initialized room {room_id} on pod")
             except Exception as exc:
+                # Until the container and its ACL are in place nothing of this
+                # room goes to the pod (room.json carries the invite code). The
+                # queued room.json marks it for _ensure_pod_room_containers.
                 logger.debug(f"_init_room_on_pod failed [{room_id}]: {exc}")
+                self._queue_pod_put(meta_uri, json.dumps(meta))
+                return
+            if self._store:
+                self._store.clear_pending_pod_op(meta_uri)
+        if held:
+            # Room writes held back while the ACL was missing can go now.
+            asyncio.create_task(self._flush_pending_pod_ops())
+
+    def _room_pod_held(self, room_id: str) -> bool:
+        """True while the room's pod container or ACL could not be set up
+        (_init_room_on_pod queued its room.json). Its pod writes wait."""
+        if not self._store:
+            return False
+        try:
+            from .pod_room_store import PodRoomStore
+            uri = PodRoomStore(None)._room_meta_uri(room_id)
+        except ValueError:
+            return False
+        return any(op.get("uri") == uri and op.get("op") == "put"
+                   and '"deleted": true' not in (op.get("body") or "")
+                   for op in self._store.list_pending_pod_ops())
 
     def _forget_room_on_pod(self, room_id: str) -> None:
         """Mark a deleted room as deleted on the pod so the next start does not
@@ -205,14 +234,27 @@ class RoomHandlerMixin:
         client = self._pod_client()
         if not client:
             return
+        from .pod_room_store import PodRoomStore
+        try:
+            uri = PodRoomStore(None)._message_uri(room_id, message.get("message_id") or "")
+        except ValueError:
+            return
+        if self._room_pod_held(room_id):
+            self._queue_pod_put(uri, json.dumps(message))
+            return
         async with self._pod_sync_sem:
             try:
-                from .pod_room_store import PodRoomStore
                 store = PodRoomStore(client)
                 loop = asyncio.get_event_loop()
                 await loop.run_in_executor(None, store.write_message, room_id, message)
+                if self._store:
+                    self._store.clear_pending_pod_op(uri)
             except Exception as exc:
+                # Queued and retried when the pod is back (_flush_pending_pod_ops).
                 logger.debug(f"pod room write-through failed [{room_id}]: {exc}")
+                self._queue_pod_put(uri, json.dumps(message))
+                return
+        self._kick_pod_flush()
 
     async def _edit_room_message_on_pod(
         self, room_id: str, message_id: str, new_content: str, edited_at: str
@@ -238,11 +280,17 @@ class RoomHandlerMixin:
         False when the pod is unreachable, so the expiry sweep can keep the local
         row until the pod delete actually succeeds (avoids orphaning an object
         that a later backfill would re-import)."""
+        from .pod_room_store import PodRoomStore
+        if self._store:
+            try:
+                # A write still queued from an outage must not bring it back.
+                self._store.clear_pending_pod_op(PodRoomStore(None)._message_uri(room_id, message_id))
+            except ValueError:
+                pass
         client = self._pod_client()
         if not client:
             return False
         try:
-            from .pod_room_store import PodRoomStore
             store = PodRoomStore(client)
             loop = asyncio.get_event_loop()
             await loop.run_in_executor(None, store.delete_message, room_id, message_id)

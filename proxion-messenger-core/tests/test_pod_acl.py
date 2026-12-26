@@ -80,8 +80,10 @@ class TestRoomContainerAcl:
             store.ensure_room_container("room-456")  # no owner_webid
             assert not mock_acl.called
 
-    def test_acl_failure_does_not_raise(self):
-        """ACL errors are logged but must not abort room creation."""
+    def test_acl_failure_raises(self):
+        """An ACL error is raised so the caller does not write room data into a
+        container still under inherited rules. The gateway keeps the room
+        locally and retries the pod setup (test_failpath_pod_outage.py)."""
         from proxion_messenger_core.pod_room_store import PodRoomStore
 
         client = MagicMock()
@@ -97,7 +99,7 @@ class TestRoomContainerAcl:
         with patch(
             "proxion_messenger_core.pod_room_store.set_acl_multi_auto",
             side_effect=RuntimeError("pod down"),
-        ):
+        ), pytest.raises(RuntimeError):
             store.ensure_room_container("room-789", owner_webid="did:key:owner")
 
 class TestSetAclMulti:

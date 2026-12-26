@@ -955,7 +955,12 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
             candidates = val if isinstance(val, set) else {val}
             result = [ws for ws in candidates if ws in self.clients]
         if not result and identity and identity == self._own_gateway_did():
-            return [ws for ws in self.clients]
+            # Only the owner's own sessions. With auth enforced that is a socket
+            # proven as an owner; otherwise any socket that registered. A socket
+            # that never registered gets nothing.
+            if self._auth_enforced():
+                return [ws for ws in self.clients if self._is_pod_owner_socket(ws)]
+            return [ws for ws in self.clients if ws in self._client_webids]
         return result
 
     def _sockets_for_exact(self, identity: str) -> list:
@@ -1070,7 +1075,11 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         if not self.clients:
             return
         message = json.dumps(event)
+        # With auth enforced, a socket that has not registered is anonymous.
+        _registered_only = self._auth_enforced()
         for client in list(self.clients):
+            if _registered_only and client not in self._client_webids:
+                continue
             try:
                 await client.send(message)
             except Exception as exc:
@@ -3174,6 +3183,16 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
 
         from ._gateway_http import _utc_iso
         timestamp = _utc_iso(timestamp)
+        # A sender gateway with a fast clock would date the message after
+        # everything written later and pin it to the end of the history. Old
+        # times stay: a queued or spooled message keeps when it was written.
+        from datetime import timedelta as _td
+        _now = datetime.now(timezone.utc)
+        try:
+            if datetime.fromisoformat(timestamp) > _now + _td(minutes=5):
+                timestamp = _now.isoformat()
+        except (ValueError, TypeError):
+            timestamp = _now.isoformat()
         event = {
             "type": "message",
             "source": "relay",
@@ -3801,6 +3820,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         # first-use TOFU seed claiming to be the owner must not grant it (see the
         # _relay_sender_established capture in the relay dispatch).
         if self._store:
+            if self._message_outside_thread(message_id, room_id):
+                return "403 Forbidden", '{"error":"not_message_author"}'
             _sender = self._store.get_message_sender(message_id)
             _owner_authority = (self._room_owner(room_id) == from_webid
                                 and bool(data.get("_relay_sender_established")))
@@ -3824,6 +3845,13 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 pass
         return "200 OK", '{"status":"ok"}'
 
+    def _message_outside_thread(self, message_id: str, thread_id: str) -> bool:
+        """Whether a stored *message_id* belongs to a thread other than *thread_id*.
+        update_message and delete_message act on any id in the store, so a relay
+        scoped to one room must not reach a message somewhere else."""
+        row = self._store.get_message(message_id) if self._store else None
+        return bool(row) and row.get("thread_id") != thread_id
+
     async def _handle_room_delete_relay(self, data: dict) -> tuple[str, str]:
         """Inbound relayed message delete — remove from local store and deliver to room members."""
         room_id    = data.get("room_id", "")
@@ -3840,6 +3868,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
         # owner-authority branch is only honored when the signer binding was
         # ALREADY established, mirroring the edit relay: a fresh first-use TOFU
         # seed claiming to be the owner must not grant delete-any authority.
+        if self._store and self._message_outside_thread(message_id, room_id):
+            return "403 Forbidden", '{"error":"not_message_author"}'
         if self._store and from_webid:
             _sender = self._store.get_message_sender(message_id)
             _owner_authority = (self._room_owner(room_id) == from_webid

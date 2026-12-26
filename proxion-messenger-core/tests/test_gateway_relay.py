@@ -785,9 +785,11 @@ async def test_handle_invite_post_includes_display_name(gateway):
     )
     invite_bytes = json.dumps(invite.to_dict()).encode()
 
-    # Wire up a connected socket so broadcast reaches it
+    # Wire up a connected, registered socket so broadcast reaches it (an
+    # anonymous socket gets nothing once auth is enforced).
     ws = MagicMock(); ws.send = AsyncMock()
     gateway.clients.add(ws)
+    gateway._client_webids[ws] = gateway._own_gateway_did()
 
     status, _ = await gateway._handle_invite_post(invite_bytes)
     assert status.startswith("200"), f"Expected 200, got: {status}"

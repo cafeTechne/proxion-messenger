@@ -2466,15 +2466,40 @@ class PodSyncMixin:
         errored, so a failed device delete or revocation tombstone is not lost to
         resurrection on the next reconnect."""
         client = self._pod_client()
-        if not client or not self._store:
+        if not client or not self._store or getattr(self, "_pod_flush_running", False):
             return
+        self._pod_flush_running = True
+        try:
+            await self._flush_pending_pod_ops_once(client)
+        finally:
+            self._pod_flush_running = False
+
+    def _kick_pod_flush(self) -> None:
+        """A pod write just landed: if writes were queued while it was down,
+        send them now instead of at the next reconnect."""
+        if getattr(self, "_pod_ops_queued", False) and not getattr(self, "_pod_flush_running", False):
+            self._pod_ops_queued = False
+            asyncio.create_task(self._flush_pending_pod_ops())
+
+    def _queue_pod_put(self, uri: str, body: str) -> None:
+        """Queue a pod write that failed, for _flush_pending_pod_ops."""
+        if self._store:
+            self._store.record_pending_pod_op(uri, "put", body)
+            self._pod_ops_queued = True
+
+    async def _flush_pending_pod_ops_once(self, client) -> None:
         from .solid_client import SolidError
         loop = asyncio.get_event_loop()
+        held_rooms = set()
+        unreachable = 0
         for op in self._store.list_pending_pod_ops():
             uri = op.get("uri", "")
             kind = op.get("op", "")
             if not uri or not kind:
                 continue
+            if uri.startswith("stash://pod/rooms/") and self._room_pod_held(uri.split("/")[4]):
+                held_rooms.add(uri.split("/")[4])
+                continue  # waits for the room's ACL (_init_room_on_pod)
             async with self._pod_sync_sem:
                 try:
                     if kind == "delete":
@@ -2499,6 +2524,23 @@ class PodSyncMixin:
                 except Exception as exc:
                     logger.debug("_flush_pending_pod_ops: retry failed for %s: %s", uri, exc)
                     self._store.bump_pending_pod_op_attempt(uri)
+                    self._pod_ops_queued = True
+                    _status = getattr(exc, "status_code", None)
+                    if isinstance(_status, int) and 400 <= _status < 500:
+                        unreachable = 0
+                        continue
+                    unreachable += 1
+                    if unreachable >= 3:
+                        break  # the pod is still unreachable: keep the rest queued
+                else:
+                    unreachable = 0
+        # Set the held rooms up again; each flushes its writes once it has its ACL.
+        for room_id in held_rooms:
+            room = self._local_rooms.get(room_id)
+            if room:
+                asyncio.create_task(self._init_room_on_pod(
+                    room_id, room.get("name", ""), room.get("creator_webid", ""),
+                    code=room.get("code", ""), history_mode=room.get("history_mode", "none")))
 
     async def _sync_profile_to_pod(
         self, identity: str, display_name: str = "", x25519_pub: str = ""
@@ -2544,16 +2586,22 @@ class PodSyncMixin:
             return
         import hashlib as _hl
         thread_key = _hl.sha256(thread_id.encode()).hexdigest()[:16]
+        payload = json.dumps({**message, "thread_id": thread_id}).encode("utf-8")
+        uri = f"stash://pod/local_dms/{thread_key}/{message_id}.json"
         async with self._pod_sync_sem:
             try:
                 loop = asyncio.get_event_loop()
-                payload = json.dumps({**message, "thread_id": thread_id}).encode("utf-8")
-                uri = f"stash://pod/local_dms/{thread_key}/{message_id}.json"
                 await loop.run_in_executor(
                     None, lambda: client.put(uri, payload, content_type="application/json")
                 )
+                if self._store:
+                    self._store.clear_pending_pod_op(uri)
             except Exception as exc:
+                # Queued and retried when the pod is back (_flush_pending_pod_ops).
                 logger.debug("_sync_local_dm_to_pod failed [%s]: %s", thread_id[:20], exc)
+                self._queue_pod_put(uri, payload.decode("utf-8"))
+                return
+        self._kick_pod_flush()
 
     async def _delete_local_dm_on_pod(self, thread_id: str, message_id: str) -> None:
         """Remove a gateway-relayed DM message from the pod after expiry/delete.
@@ -2563,14 +2611,19 @@ class PodSyncMixin:
         stash://pod/local_dms/{sha256(thread_id)[:16]}/{message_id}.json
         """
         client = self._pod_client()
-        if not client or not message_id:
+        if not message_id:
             return False
         import hashlib as _hl
         thread_key = _hl.sha256(thread_id.encode()).hexdigest()[:16]
+        uri = f"stash://pod/local_dms/{thread_key}/{message_id}.json"
+        if self._store:
+            # A write still queued from an outage must not bring it back.
+            self._store.clear_pending_pod_op(uri)
+        if not client:
+            return False
         async with self._pod_sync_sem:
             try:
                 loop = asyncio.get_event_loop()
-                uri = f"stash://pod/local_dms/{thread_key}/{message_id}.json"
                 from .solid_client import SolidError
                 def _del() -> bool:
                     try:
@@ -3066,7 +3119,8 @@ class PodSyncMixin:
         except Exception:
             existing = []
         for room_id, room in list(self._local_rooms.items()):
-            if room_id not in existing:
+            # A room whose ACL failed has a container but is still held.
+            if room_id not in existing or self._room_pod_held(room_id):
                 asyncio.create_task(self._init_room_on_pod(
                     room_id,
                     room["name"],

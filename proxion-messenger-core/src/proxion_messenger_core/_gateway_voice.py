@@ -1139,4 +1139,11 @@ class VoiceHandlerMixin:
         leaver_webid = self._client_webids.get(websocket, "")
         if not channel_id or not leaver_webid:
             return
+        # Another open tab of the same account may have taken the call over; a
+        # stale tab hanging up must not drop it (closing that tab does not).
+        ch = self._voice_channels.get(channel_id) or {}
+        minfo = ch.get("members", {}).get(leaver_webid)
+        mws = minfo.get("ws") if isinstance(minfo, dict) else minfo
+        if mws is not None and mws is not websocket and mws in self.clients:
+            return
         await self._depart_voice_channel(channel_id, leaver_webid)

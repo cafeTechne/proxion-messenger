@@ -145,8 +145,10 @@ class PodRoomStore:
                     subject_modes=["Read", "Append"],
                 )
             except Exception as exc:
+                # Raised, not swallowed: the caller must not write room data
+                # into a container still under the pod's inherited rules.
                 logger.warning("Failed to set room ACL for %s: %s", room_id, exc)
-                return
+                raise
             # Read the ACL back so a write the pod accepted but did not apply (a
             # 2xx that stored nothing, or an ACP pod ignoring a WAC document)
             # surfaces here instead of silently leaving the room readable. A pod

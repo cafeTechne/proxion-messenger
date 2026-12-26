@@ -192,6 +192,12 @@ class DmHandlerMixin:
             if self._auth_enforced() and _caller not in (self._own_gateway_did(), _peer):
                 await websocket.send(json.dumps({"type": "error", "message": "Not a participant in this DM"}))
                 return
+            # update_message is a global UPDATE by id: only the author may edit,
+            # as on the local edit path.
+            _author = self._store.get_message_sender(message_id) if self._store else None
+            if _author is not None and _author != _caller:
+                await websocket.send(json.dumps({"type": "error", "message": "Cannot edit another user's message"}))
+                return
             if self._store:
                 try:
                     self._store.update_message(message_id, content,
@@ -515,13 +521,13 @@ class DmHandlerMixin:
                         try:
                             from .sealed_relay import seal_relay_payload as _seal
                             _sealed = _seal(self._with_gateway_url_claim(inner_payload), _peer_x25519)
+                            # The body and its signature ride only inside the seal,
+                            # as on the fanout and retry paths.
                             payload = {
                                 "to_webid": target_webid,
                                 "message_id": message_id,
                                 "timestamp": ts,
                                 "relay_nonce": relay_nonce,
-                                "signature": sig,
-                                "content": content,
                                 "content_type": "sealed_dm",
                                 "sealed_payload": _sealed,
                             }
