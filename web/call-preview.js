@@ -1,5 +1,5 @@
 import { t } from './i18n.js';
-import { audioLevel } from './voice.js';
+import { audioLevel, micFailureMessage } from './voice.js';
 import { mapDevices, preferredDeviceId } from './devices.js';
 import { capturePreferredMedia } from './device-capture.js';
 import { appStorage } from './sealed-local.js';
@@ -81,10 +81,10 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
             if (!isCurrent()) { closeStale(); return false; }
             element('preview-join')?.focus();
             return true;
-        } catch {
+        } catch (error) {
             if (!isCurrent()) { closeStale(); return false; }
             ready(false);
-            showToast(t('voice.previewError'), 'error');
+            showToast(['NotAllowedError', 'NotSupportedError'].includes(error?.name) ? micFailureMessage(error) : t('voice.previewError'), 'error');
             await populateDevices(isCurrent);
             if (!isCurrent()) closeStale();
             return false;

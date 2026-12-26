@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import { webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { createVoice, CallState, audioLevel } from './voice.js';
+import { createVoice, CallState, audioLevel, micFailureMessage } from './voice.js';
 import { extractFingerprint, verifyFingerprint, ed25519PubToDid } from './callsec.js';
 
 describe('audioLevel (speaking detection)', () => {
@@ -1078,4 +1078,51 @@ it('does not signal an old call when its timeout fires under replaced credential
     voice._startCallTimeout(); scope = 'replacement'; await vi.advanceTimersByTimeAsync(30000);
     expect(sent).toEqual([]); expect(voice.state._callState).toBe(CallState.IDLE);
   } finally { voice.hangupCleanup(); vi.useRealTimers(); }
+});
+
+describe('iOS and WKWebView capture handling', () => {
+  it('explains unsupported and blocked capture in plain words', () => {
+    expect(micFailureMessage({ name: 'NotSupportedError' })).toBe('voice.mediaUnsupported');
+    expect(micFailureMessage({ name: 'NotAllowedError' })).toBe('voice.micBlocked');
+    expect(micFailureMessage({ name: 'AbortError' })).toBe('voice.micError');
+  });
+  it('shows the unsupported state when navigator.mediaDevices is missing', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+    Object.defineProperty(global, 'navigator', { configurable: true, value: {} });
+    const showToast = vi.fn(), { voice } = makeVoice({ showToast });
+    expect(await voice.getMedia()).toBeNull();
+    expect(showToast).toHaveBeenCalledWith('voice.mediaUnsupported', 'error');
+    if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator;
+  });
+  it('replaces an ended microphone track on return to the foreground', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+    const fresh = { kind: 'audio', readyState: 'live', enabled: true, stop: vi.fn() };
+    const freshStream = { getTracks: () => [fresh], getAudioTracks: () => [fresh], getVideoTracks: () => [] };
+    Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: { getUserMedia: vi.fn(async () => freshStream) } } });
+    const old = { kind: 'audio', readyState: 'ended' };
+    const tracks = [old], stream = { getAudioTracks: () => tracks.filter(t => t.kind === 'audio'),
+      removeTrack: t => tracks.splice(tracks.indexOf(t), 1), addTrack: t => tracks.push(t) };
+    const sender = { track: old, replaceTrack: vi.fn(async () => {}) };
+    const shareAudio = { track: { kind: 'audio', readyState: 'live' }, replaceTrack: vi.fn(async () => {}) };
+    const { voice } = makeVoice();
+    voice.state.localStream = stream; voice.state.pc = { getSenders: () => [sender, shareAudio] }; voice.state.isMuted = true;
+    expect(await voice.recoverLocalAudio()).toBe(true);
+    expect(sender.replaceTrack).toHaveBeenCalledWith(fresh);
+    expect(shareAudio.replaceTrack).not.toHaveBeenCalled();
+    expect(tracks).toEqual([fresh]); expect(fresh.enabled).toBe(false);
+    if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator;
+  });
+  it('tells the user when the ended microphone cannot be re-acquired, and ignores live tracks', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(global, 'navigator');
+    Object.defineProperty(global, 'navigator', { configurable: true, value: { mediaDevices: {
+      getUserMedia: vi.fn(async () => { throw new DOMException('blocked', 'NotAllowedError'); }) } } });
+    const showToast = vi.fn(), { voice } = makeVoice({ showToast });
+    voice.state.pc = { getSenders: () => [] };
+    voice.state.localStream = { getAudioTracks: () => [{ kind: 'audio', readyState: 'live' }] };
+    expect(await voice.recoverLocalAudio()).toBe(false); expect(showToast).not.toHaveBeenCalled();
+    voice.state.localStream = { getAudioTracks: () => [{ kind: 'audio', readyState: 'ended' }] };
+    expect(await voice.recoverLocalAudio()).toBe(false);
+    expect(showToast).toHaveBeenCalledWith('voice.micLost', 'error');
+    if (descriptor) Object.defineProperty(global, 'navigator', descriptor); else delete global.navigator;
+  });
 });

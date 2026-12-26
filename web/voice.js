@@ -39,6 +39,13 @@ export function audioLevel(data) {
     return Math.sqrt(sum / data.length);
 }
 
+// Capture failures that need a plain explanation instead of a raw DOMException name.
+export function micFailureMessage(err) {
+    if (err?.name === 'NotSupportedError') return t('voice.mediaUnsupported');
+    if (err?.name === 'NotAllowedError') return t('voice.micBlocked');
+    return t('voice.micError', { error: (err && err.name ? err.name : err) });
+}
+
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
         getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
@@ -473,7 +480,7 @@ export function createVoice(deps) {
                 } catch (err) {
                     if (current()) {
                         state._mediaDenied = true;
-                        showToast(t('voice.micError', { error: (err && err.name ? err.name : err) }), "error");
+                        showToast(micFailureMessage(err), "error");
                     }
                     return null;
                 } finally { if (_pendingMedia === request) _pendingMedia = null; }
@@ -637,6 +644,33 @@ export function createVoice(deps) {
             _updateCallUI();
             return state.videoEnabled;
         }
+
+        // iOS ends the microphone track when the page is backgrounded. On return to
+        // the foreground, swap a fresh track into every audio sender if the call is
+        // still up; otherwise tell the user the microphone stopped.
+        async function recoverLocalAudio() {
+            const stream = state.localStream;
+            const old = stream?.getAudioTracks?.().find(track => track.readyState === 'ended');
+            if (!old) return false;
+            const pcs = [state.pc, ...Object.values(state.peerConnections || {})].filter(Boolean);
+            if (!pcs.length) return false;
+            const epoch = _lifecycleEpoch, actor = getSelfWebId?.(), scope = getSessionId();
+            const current = () => epoch === _lifecycleEpoch && actor === getSelfWebId?.() && scope === getSessionId()
+                && state.localStream === stream && pcs.some(pc => pc === state.pc || Object.values(state.peerConnections || {}).includes(pc));
+            let fresh;
+            try { fresh = await capturePreferredMedia({ current }); }
+            catch { if (current()) showToast(t('voice.micLost'), 'error'); return false; }
+            const track = fresh.getAudioTracks()[0];
+            if (!current() || !track) { fresh.getTracks().forEach(candidate => candidate.stop()); return false; }
+            track.enabled = !state.isMuted;
+            for (const pc of pcs) for (const sender of pc.getSenders?.() || []) {
+                if (sender.track === old) { try { await sender.replaceTrack(track); } catch (_) { /* Peer closed. */ } }
+            }
+            try { stream.removeTrack(old); stream.addTrack(track); } catch (_) { /* Stream shape is best effort. */ }
+            return true;
+        }
+        const _onVisible = () => { if (globalThis.document?.visibilityState === 'visible') void recoverLocalAudio(); };
+        globalThis.document?.addEventListener?.('visibilitychange', _onVisible);
 
         async function getTurnCredentials(username, secret) {
             const enc = new TextEncoder();
@@ -1793,6 +1827,7 @@ export function createVoice(deps) {
         _getIceServers,
         testConnectivity,
         getMedia,
+        recoverLocalAudio,
         toggleCamera,
         recapSenders,
         getQualityProfile,

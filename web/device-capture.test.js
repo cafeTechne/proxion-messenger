@@ -96,3 +96,6 @@ it('keeps successful fallback capture when repaired preferences cannot be saved'
     h.storage.setItem.mockImplementation(() => { throw Error('storage refused'); });
     expect(await h.capture()).toBe(h.stream); expect(h.tracks[0].stop).not.toHaveBeenCalled();
 });
+it.each([undefined, {}])('reports NotSupportedError when mediaDevices is %j', async mediaDevices => {
+    await expect(capturePreferredMedia({ mediaDevices })).rejects.toMatchObject({ name: 'NotSupportedError' });
+});

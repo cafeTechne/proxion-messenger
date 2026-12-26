@@ -5,6 +5,8 @@ import { appStorage } from './sealed-local.js';
 // discovery proves that ID disappeared and an available replacement exists.
 export async function capturePreferredMedia({ audio = true, video = false, current = () => true,
     mediaDevices = globalThis.navigator?.mediaDevices, storage = () => appStorage } = {}) {
+    // Insecure contexts and old WKWebViews expose no mediaDevices at all.
+    if (typeof mediaDevices?.getUserMedia !== 'function') throw new DOMException('Media capture is unavailable', 'NotSupportedError');
     const read = key => { try { return storage().getItem(key) || ''; } catch { return ''; } };
     const saved = { cameraId: video ? read('proxion_cam_id') : '', micId: audio ? read('proxion_mic_id') : '' };
     const constraints = ids => ({ ...mediaConstraints({ ...ids, video }), ...(!audio ? { audio: false } : {}) });

@@ -142,3 +142,11 @@ it.each([['proxion_cam_id', 'video', 'videoinput'], ['proxion_mic_id', 'audio', 
     expect(h.preferences.get(key)).toBe('replacement');
     expect(h.media.getUserMedia).toHaveBeenCalledTimes(2);
 });
+it('explains a blocked or unsupported microphone in the preview instead of the generic error', async () => {
+    const h = harness(); h.media.getUserMedia.mockRejectedValueOnce(new DOMException('no', 'NotAllowedError'));
+    await h.open(vi.fn()); expect(h.toast).toHaveBeenLastCalledWith(expect.stringContaining('voice.micBlocked'), 'error');
+    h.close();
+    const bare = createCallPreview({ document: h.doc, window: h.host, mediaDevices: undefined, storage: () => h.storage,
+        getContext: () => 'x', showToast: h.toast });
+    await bare.open(vi.fn()); expect(h.toast).toHaveBeenLastCalledWith(expect.stringContaining('voice.mediaUnsupported'), 'error');
+});

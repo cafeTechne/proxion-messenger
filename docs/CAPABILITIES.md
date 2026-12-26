@@ -51,6 +51,14 @@ automation cover fixtures; physical devices, solidcommunity.net and the live
 Pages deployment remain separate signoff items. Screen capture, media devices
 and real-network call traversal also depend on platform support and permissions.
 
+### Calls on iOS Safari and the home-screen app
+
+- Microphone and camera capture start only from a tap (Call, Join voice, Answer, Camera). Nothing requests media on load or from a timer.
+- Capture needs HTTPS and `navigator.mediaDevices`. Where it is missing, joining a call shows an unsupported message instead of failing silently. A blocked permission shows a message naming the system setting.
+- iOS ends the microphone track when the app is backgrounded and has no background WebRTC audio. On return to the foreground the client swaps a fresh track into the call; if iOS refuses without a tap, a message asks the user to leave and rejoin the call.
+- Output device selection (`setSinkId`) is not offered. Audio plays through the system route chosen in iOS.
+- The client sets no codec preferences, so Safari negotiates H.264 alongside VP8 and VP9.
+
 Open a Solid room and choose **Join voice** to enter its channel. Room membership
 is sufficient; a separate friend request is not required. An older room gains
 voice resources when its owner opens it in the updated browser app. Joining
