@@ -125,20 +125,33 @@ class RoomHandlerMixin:
                 "creator_webid": creator_webid,
                 "created_at": datetime.now(timezone.utc).isoformat(),
             }
+            if room_id not in self._local_rooms:
+                return  # deleted while this waited: its tombstone is queued
             try:
                 store = PodRoomStore(client)
                 loop = asyncio.get_event_loop()
                 await loop.run_in_executor(
                     None, store.ensure_room_container, room_id, creator_webid, []
                 )
+                if room_id not in self._local_rooms:
+                    return
                 await loop.run_in_executor(None, store.write_room_meta, room_id, meta)
                 logger.info(f"Initialized room {room_id} on pod")
             except Exception as exc:
+                logger.debug(f"_init_room_on_pod failed [{room_id}]: {exc}")
+                if room_id not in self._local_rooms:
+                    # Deleted meanwhile: queueing room.json would replace the
+                    # tombstone (or hold a room that no longer exists).
+                    return
                 # Until the container and its ACL are in place nothing of this
                 # room goes to the pod (room.json carries the invite code). The
                 # queued room.json marks it for _ensure_pod_room_containers.
-                logger.debug(f"_init_room_on_pod failed [{room_id}]: {exc}")
                 self._queue_pod_put(meta_uri, json.dumps(meta))
+                return
+            if room_id not in self._local_rooms:
+                # Deleted while room.json was being written, which may have
+                # landed over the tombstone: write the tombstone again.
+                self._forget_room_on_pod(room_id)
                 return
             if self._store:
                 self._store.clear_pending_pod_op(meta_uri)

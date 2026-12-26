@@ -2599,10 +2599,17 @@ class PodSyncMixin:
         # Set the held rooms up again; each flushes its writes once it has its ACL.
         for room_id in held_rooms:
             room = self._local_rooms.get(room_id)
-            if room:
-                asyncio.create_task(self._init_room_on_pod(
-                    room_id, room.get("name", ""), room.get("creator_webid", ""),
-                    code=room.get("code", ""), history_mode=room.get("history_mode", "none")))
+            if not room:
+                # Left over from a room deleted while its pod setup was still
+                # running: nothing of it may go to the pod now.
+                prefix = f"stash://pod/rooms/{room_id}/"
+                for op in self._store.list_pending_pod_ops():
+                    if (op.get("uri") or "").startswith(prefix):
+                        self._store.clear_pending_pod_op(op["uri"])
+                continue
+            asyncio.create_task(self._init_room_on_pod(
+                room_id, room.get("name", ""), room.get("creator_webid", ""),
+                code=room.get("code", ""), history_mode=room.get("history_mode", "none")))
 
     async def _sync_profile_to_pod(
         self, identity: str, display_name: str = "", x25519_pub: str = ""

@@ -50,6 +50,19 @@ async def _collect(ws, seconds):
     return out
 
 
+async def _until(ws, pred, timeout=20.0):
+    """Read until a message matching *pred* arrives; returns [it], or [] at the deadline."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            m = json.loads(await asyncio.wait_for(ws.recv(), timeout=0.1))
+        except asyncio.TimeoutError:
+            continue
+        if pred(m):
+            return [m]
+    return []
+
+
 async def _drain(ws):
     await _collect(ws, 0.2)
 
@@ -86,7 +99,11 @@ async def test_same_dm_sent_twice_at_once_arrives_once(tmp_path, peer_up):
             await _drain(t)
         if not peer_up:
             await asyncio.gather(tab1.send(cmd), tab2.send(cmd))
-            await _collect(tab1, 1.0)
+            # Each tab's attempt fails (a refused connect takes about 2 s on
+            # Windows) and is queued; wait for both, so none is still in flight.
+            await asyncio.gather(*(_until(t, lambda m: m.get("type") == "relay_pending"
+                                          and m.get("message_id") == mid)
+                                   for t in (tab1, tab2)))
             rows = [r["id"] for r in gw_a._store.get_pending_relays()]
             assert rows == [mid], rows
             start_gateway(gw_b, ws_b, http_b)
@@ -97,8 +114,10 @@ async def test_same_dm_sent_twice_at_once_arrives_once(tmp_path, peer_up):
                 await asyncio.gather(tab1.send(cmd), tab2.send(cmd))
             else:
                 await _run_on(h_a, gw_a._relay_retry_pass())
-            got = [m for m in await _collect(conn_b, 2.0)
-                   if m.get("type") == "message" and m.get("message_id") == mid]
+            is_it = lambda m: m.get("type") == "message" and m.get("message_id") == mid
+            got = await _until(conn_b, is_it)
+            # A second copy would come right behind the first.
+            got += [m for m in await _collect(conn_b, 1.0) if is_it(m)]
             assert len(got) == 1, got
         assert gw_a._store.get_pending_relays() == []
         for g in (gw_a, gw_b):

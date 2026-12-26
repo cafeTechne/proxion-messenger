@@ -151,3 +151,58 @@ async def test_room_deleted_while_pod_offline_stays_deleted(tmp_path):
 
     gw3 = await _cold_restore(tmp_path, pod, "cold.db")
     assert room_id not in gw3._local_rooms
+
+
+@pytest.mark.parametrize("pod_ok", [False, True])
+@pytest.mark.asyncio
+async def test_room_deleted_while_its_pod_setup_runs_stays_deleted(tmp_path, monkeypatch, pod_ok):
+    """The room's pod setup (container, ACL, room.json) is still running when
+    the room is deleted. Its late result must not overwrite the tombstone or
+    leave the live room.json queued."""
+    import threading
+    from proxion_messenger_core.pod_room_store import PodRoomStore
+    pod = _FakePod()
+    gw = _new_gateway(tmp_path / "gw.db")
+    _attach(gw, pod)
+    rid, owner = "room-race", "did:key:zOwner"
+    gw._local_rooms[rid] = {"name": "R", "members": set(), "creator_webid": owner, "code": "h"}
+    gw._store.save_room(rid, "R", "h", "", "none", owner)
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_ensure(self, room_id, owner_webid="", member_webids=None):
+        entered.set()
+        release.wait(10)
+        if not pod_ok:
+            raise SolidError("ACL write failed", status_code=500)
+
+    monkeypatch.setattr(PodRoomStore, "ensure_room_container", slow_ensure)
+    init = asyncio.create_task(gw._init_room_on_pod(rid, "R", owner, code="h"))
+    assert await _wait(entered.is_set)
+    gw._local_rooms.pop(rid)
+    gw._store.delete_room(rid)
+    gw._forget_room_on_pod(rid)
+    meta_uri = f"stash://pod/rooms/{rid}/room.json"
+    assert await _wait(lambda: meta_uri in pod.store and not gw._store.list_pending_pod_ops())
+    release.set()
+    await init
+    assert await _wait(lambda: not gw._store.list_pending_pod_ops())
+    meta = json.loads(pod.store[meta_uri])
+    assert meta.get("deleted") is True and "code" not in meta
+    await gw._flush_pending_pod_ops()
+    gw2 = await _cold_restore(tmp_path, pod, "cold.db")
+    assert rid not in gw2._local_rooms
+
+
+@pytest.mark.asyncio
+async def test_flush_drops_queued_writes_of_a_room_that_no_longer_exists(tmp_path):
+    pod = _FakePod()
+    gw = _new_gateway(tmp_path / "gw.db")
+    _attach(gw, pod)
+    rid = "room-orphan"
+    meta_uri = f"stash://pod/rooms/{rid}/room.json"
+    msg_uri = f"stash://pod/rooms/{rid}/messages/m1.json"
+    gw._store.record_pending_pod_op(meta_uri, "put", json.dumps({"room_id": rid, "code": "h"}))
+    gw._store.record_pending_pod_op(msg_uri, "put", json.dumps({"message_id": "m1"}))
+    await gw._flush_pending_pod_ops()
+    assert gw._store.list_pending_pod_ops() == []
+    assert meta_uri not in pod.store and msg_uri not in pod.store
