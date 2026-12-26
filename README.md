@@ -56,6 +56,9 @@ screen sharing, files, reactions, replies, and more, on Windows, macOS, Linux, a
   or the [latest release](../../releases/latest).
 - **macOS with [Homebrew](https://brew.sh):** `brew install cafeTechne/proxion/proxion`
 - **In your browser:** Proxion also runs as an installable web app.
+- **Phone or tablet:** open the [web app](https://cafetechne.github.io/proxion-messenger/app/) and add it to
+  your home screen (Safari: Share, then Add to Home Screen; Android Chrome: Install app). On iPhone and iPad the
+  home-screen install also keeps Safari from clearing your data after a week without use.
 
 Desktop packaging is outside the current browser MVP acceptance target.
 Unsigned releases may trigger operating-system prompts. Verify downloads using
