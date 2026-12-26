@@ -248,7 +248,13 @@ class RoomHandlerMixin:
                 loop = asyncio.get_event_loop()
                 await loop.run_in_executor(None, store.write_message, room_id, message)
                 if self._store:
-                    self._store.clear_pending_pod_op(uri)
+                    _pending = self._store.get_pending_pod_op(uri)
+                    if _pending and _pending.get("op") == "edit":
+                        # Edited while this write was in flight: the queued
+                        # edit still has to be applied on top of it.
+                        self._pod_ops_queued = True
+                    else:
+                        self._store.clear_pending_pod_op(uri)
             except Exception as exc:
                 # Queued and retried when the pod is back (_flush_pending_pod_ops).
                 logger.debug(f"pod room write-through failed [{room_id}]: {exc}")
@@ -259,19 +265,35 @@ class RoomHandlerMixin:
     async def _edit_room_message_on_pod(
         self, room_id: str, message_id: str, new_content: str, edited_at: str
     ) -> None:
-        """Update a room message on the pod after a local edit."""
+        """Update a room message on the pod after a local edit.
+
+        While the pod is down the edit is queued like a write. When the
+        original write (or an earlier edit) is still queued the edit is folded
+        into it, so the flush cannot put the old text back."""
+        from .pod_room_store import PodRoomStore
+        try:
+            uri = PodRoomStore(None)._message_uri(room_id, message_id)
+        except ValueError:
+            return
+        fields = {"content": new_content, "edited_at": edited_at}
+        if self._store and self._store.get_pending_pod_op(uri) is not None:
+            self._queue_pod_edit(uri, fields)
+            return
         client = self._pod_client()
         if not client:
             return
-        try:
-            from .pod_room_store import PodRoomStore
-            store = PodRoomStore(client)
-            loop = asyncio.get_event_loop()
-            await loop.run_in_executor(
-                None, store.update_message, room_id, message_id, new_content, edited_at
-            )
-        except Exception as exc:
-            logger.debug(f"pod room edit failed [{room_id}/{message_id}]: {exc}")
+        async with self._pod_sync_sem:
+            try:
+                store = PodRoomStore(client)
+                loop = asyncio.get_event_loop()
+                await loop.run_in_executor(
+                    None, store.update_message, room_id, message_id, new_content, edited_at
+                )
+            except Exception as exc:
+                logger.debug(f"pod room edit failed [{room_id}/{message_id}]: {exc}")
+                self._queue_pod_edit(uri, fields)
+                return
+        self._kick_pod_flush()
 
     async def _delete_room_message_on_pod(self, room_id: str, message_id: str) -> bool:
         """Remove a room message from the pod after a local delete.

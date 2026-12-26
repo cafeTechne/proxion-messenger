@@ -165,6 +165,7 @@ def verify_relay_message(
     sig_key_version: Optional[int] = None,
     store=None,
     relay_ts: str = "",
+    resolved_pub_hex: str = "",
 ) -> bool:
     """
     Verify a relay message signature.
@@ -195,6 +196,9 @@ def verify_relay_message(
         bound into the signature and the clock-skew window applies to it; the
         message ``timestamp`` must then only be no later than the window and no
         older than ``QUEUED_RELAY_MAX_AGE``.
+    resolved_pub_hex:
+        Ed25519 key hex already resolved for an HTTPS ``from_webid`` (see
+        :func:`async_verify_relay_message`); skips the blocking lookup.
     """
     try:
         from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -203,9 +207,13 @@ def verify_relay_message(
             from .didkey import did_to_pub_key
             pub_bytes = did_to_pub_key(from_webid)
         else:
-            # HTTPS WebID: resolve public key from profile or discovery document
-            from .webid_verify import get_webid_pub_hex
-            pub_hex = get_webid_pub_hex(from_webid)
+            # HTTPS WebID: resolve public key from profile or discovery document,
+            # unless the caller already resolved it off the event loop.
+            if resolved_pub_hex:
+                pub_hex = resolved_pub_hex
+            else:
+                from .webid_verify import get_webid_pub_hex
+                pub_hex = get_webid_pub_hex(from_webid)
             if not pub_hex:
                 return False
             pub_bytes = bytes.fromhex(pub_hex)
@@ -310,6 +318,29 @@ def verify_relay_message(
         return True
     except Exception:
         return False
+
+
+async def async_verify_relay_message(*args, peer_ip: str = "", **kwargs) -> bool:
+    """:func:`verify_relay_message` for code on the event loop.
+
+    A did:key sender is checked inline (no I/O). An HTTPS WebID sender's key
+    is resolved by :func:`webid_verify.async_get_webid_pub_hex` (worker thread,
+    bounded cache, per-*peer_ip* rate limit, capped concurrent lookups) before
+    the signature check.
+    """
+    from_webid = args[0] if args else kwargs.get("from_webid", "")
+    if not isinstance(from_webid, str) or not from_webid:
+        return False
+    if from_webid.startswith("did:key:"):
+        return verify_relay_message(*args, **kwargs)
+    if not from_webid.startswith(("https://", "http://")):
+        return False
+    from .webid_verify import async_get_webid_pub_hex
+    pub_hex = await async_get_webid_pub_hex(from_webid, peer_ip=peer_ip)
+    if not pub_hex:
+        return False
+    kwargs["resolved_pub_hex"] = pub_hex
+    return verify_relay_message(*args, **kwargs)
 
 
 # ── Full-payload envelope signature (ephemeral content_type relays) ─────────────

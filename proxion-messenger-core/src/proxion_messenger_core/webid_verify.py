@@ -14,9 +14,11 @@ HTTP fetches during a relay burst.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import threading
 import time
-from collections import deque
+from collections import OrderedDict, deque
 from typing import Optional
 from urllib.parse import urlparse, urljoin
 
@@ -25,27 +27,69 @@ from .network import safe_get
 logger = logging.getLogger(__name__)
 
 _TTL_SECONDS = 86400  # 24 hours
+# A failed lookup is remembered for a shorter time, so an outage at the
+# sender's pod does not lock it out for a day.
+_NEGATIVE_TTL_SECONDS = 300
+# Senders pick the WebID, so the cache is bounded: the oldest entry goes first.
+_CACHE_MAX = 1024
 
-# Cache: webid → (pub_hex or None, fetched_at)
-_cache: dict[str, tuple[Optional[str], float]] = {}
+# Cache: webid → (pub_hex or None, fetched_at), oldest first
+_cache: "OrderedDict[str, tuple[Optional[str], float]]" = OrderedDict()
 
 # Rate-limit: per-peer-IP sliding window of new resolution timestamps
-_rate_windows: dict[str, deque] = {}
+_rate_windows: "OrderedDict[str, deque]" = OrderedDict()
 _RATE_LIMIT_WINDOW = 60.0   # seconds
 _RATE_LIMIT_MAX = 10        # max new WebID resolutions per IP per window
+_RATE_WINDOWS_MAX = 4096    # peer IPs tracked at once
+
+# Lookups running in worker threads at once (async path). Past this a new
+# lookup is refused rather than queued, so a flood of slow WebIDs cannot
+# hold up the threads that the rest of the gateway shares.
+_MAX_CONCURRENT_LOOKUPS = 4
+_inflight: dict[str, "asyncio.Future"] = {}
 
 
 def _check_webid_rate_limit(peer_ip: str, now: float) -> bool:
     """Return True if the resolution is within rate limits, False if exceeded."""
     if not peer_ip:
         return True  # internal / unknown caller — always allow
-    window = _rate_windows.setdefault(peer_ip, deque())
+    window = _rate_windows.get(peer_ip)
+    if window is None:
+        window = _rate_windows[peer_ip] = deque()
+        while len(_rate_windows) > _RATE_WINDOWS_MAX:
+            _rate_windows.popitem(last=False)
     while window and now - window[0] >= _RATE_LIMIT_WINDOW:
         window.popleft()
     if len(window) >= _RATE_LIMIT_MAX:
         return False
     window.append(now)
     return True
+
+
+# Worker threads write the cache while the event loop reads it.
+_cache_lock = threading.Lock()
+
+
+def _cache_lookup(webid: str, now: float) -> tuple[bool, Optional[str]]:
+    """Return (hit, pub_hex) for a fresh cache entry; drops a stale one."""
+    with _cache_lock:
+        entry = _cache.get(webid)
+        if entry is None:
+            return False, None
+        pub_hex, fetched_at = entry
+        ttl = _TTL_SECONDS if pub_hex else _NEGATIVE_TTL_SECONDS
+        if fetched_at and now - fetched_at < ttl:
+            return True, pub_hex
+        _cache.pop(webid, None)
+        return False, None
+
+
+def _cache_store(webid: str, pub_hex: Optional[str], now: float) -> None:
+    with _cache_lock:
+        _cache[webid] = (pub_hex, now)
+        _cache.move_to_end(webid)
+        while len(_cache) > _CACHE_MAX:
+            _cache.popitem(last=False)
 
 
 def _pod_url_from_webid(webid: str) -> Optional[str]:
@@ -137,8 +181,8 @@ def get_webid_pub_hex(
     """
     now = _now if _now is not None else time.time()
 
-    cached_hex, fetched_at = _cache.get(webid, (None, 0.0))
-    if fetched_at and now - fetched_at < _TTL_SECONDS:
+    hit, cached_hex = _cache_lookup(webid, now)
+    if hit:
         return cached_hex
 
     # Cache miss → new network resolution: apply rate limit
@@ -155,9 +199,51 @@ def get_webid_pub_hex(
     if not result:
         result = _fetch_profile_card(webid)
 
-    _cache[webid] = (result, now)
+    _cache_store(webid, result, now)
     if result:
         logger.debug("webid_verify: resolved %s → %s…", webid, result[:16])
     else:
         logger.warning("webid_verify: could not resolve public key for %s", webid)
     return result
+
+
+async def async_get_webid_pub_hex(webid: str, peer_ip: str = "") -> Optional[str]:
+    """Event-loop-safe :func:`get_webid_pub_hex`.
+
+    A cache hit answers at once. A miss is rate-limited per *peer_ip*, joins a
+    lookup already running for the same WebID, and otherwise runs the blocking
+    fetches in a worker thread. When ``_MAX_CONCURRENT_LOOKUPS`` lookups are
+    already running it answers None (the relay is refused and the sender
+    retries later).
+    """
+    hit, cached_hex = _cache_lookup(webid, time.time())
+    if hit:
+        return cached_hex
+    running = _inflight.get(webid)
+    if running is not None:
+        try:
+            return await asyncio.shield(running)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            return None
+    if not _check_webid_rate_limit(peer_ip, time.time()):
+        logger.warning("webid_verify: rate limit exceeded for peer IP %s", peer_ip or "<unknown>")
+        return None
+    if len(_inflight) >= _MAX_CONCURRENT_LOOKUPS:
+        logger.warning("webid_verify: %d lookups already running, refusing %s",
+                       len(_inflight), webid)
+        return None
+    fut = asyncio.ensure_future(asyncio.to_thread(get_webid_pub_hex, webid))
+    _inflight[webid] = fut
+
+    def _done(_f, _key=webid, _mine=fut):
+        if _inflight.get(_key) is _mine:
+            _inflight.pop(_key, None)
+    fut.add_done_callback(_done)
+    try:
+        return await asyncio.shield(fut)
+    except asyncio.CancelledError:
+        raise
+    except Exception:
+        return None

@@ -278,6 +278,17 @@ class SecurityStoreMixin(object):
                 conn.execute("DELETE FROM pod_pending_ops WHERE uri=?", (uri,))
             except Exception:
                 pass
+    def get_pending_pod_op(self, uri: str) -> Optional[dict]:
+        """The queued pod op for *uri*, or None."""
+        if not uri:
+            return None
+        with self._conn() as conn:
+            try:
+                self._ensure_pod_pending_ops_table(conn)
+                row = conn.execute("SELECT * FROM pod_pending_ops WHERE uri=?", (uri,)).fetchone()
+                return dict(row) if row else None
+            except Exception:
+                return None
     def list_pending_pod_ops(self, limit: int = 500) -> list[dict]:
         """Return queued pod ops oldest first (for retry on reconnect)."""
         with self._conn() as conn:

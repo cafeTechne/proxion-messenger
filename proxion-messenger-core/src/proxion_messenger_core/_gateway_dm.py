@@ -929,15 +929,18 @@ class DmHandlerMixin:
             return False
 
     async def _handle_dm_fanout_relay(self, data: dict, *, sealed: bool = False,
-                                      downgrade_answer=None) -> tuple:
+                                      downgrade_answer=None, peer_ip: str = "") -> tuple:
         """Inbound relayed per-device DM fanout envelope from a peer gateway.
 
         Verifies the scope-bound relay signature, dedups on the transport id,
         then emits the standard dm_fanout event to the target identity's local
         sockets (each device filters by to_device_id). The payload stays opaque
         E2E ciphertext end to end.
+
+        An HTTPS WebID sender is resolved off the event loop; *peer_ip* (the
+        connecting address, when there is one) sets its lookup rate limit.
         """
-        from .relay import verify_relay_message
+        from .relay import async_verify_relay_message
         from_webid = data.get("from_webid", "")
         to_webid = data.get("to_webid", "")
         transport_id = data.get("message_id", "")
@@ -949,10 +952,10 @@ class DmHandlerMixin:
             return "400 Bad Request", '{"error":"missing fields"}'
         if len(content) > 65536:
             return "400 Bad Request", '{"error":"content_too_large"}'
-        if not verify_relay_message(
+        if not await async_verify_relay_message(
             from_webid, to_webid, transport_id, content, timestamp, signature,
             relay_nonce, message_scope="dm-fanout",
-            relay_ts=str(data.get("relay_ts") or ""),
+            relay_ts=str(data.get("relay_ts") or ""), peer_ip=peer_ip,
         ):
             return "400 Bad Request", '{"error":"invalid signature"}'
         # sealed: it came out of a PXE1 envelope; downgrade_answer: it did not,

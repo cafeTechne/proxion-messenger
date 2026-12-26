@@ -129,6 +129,23 @@ _RELAY_TEXT_FIELDS = (
 )
 
 
+def _query_flag(query: str, name: str) -> bool:
+    """True when the query string carries ``name=1`` as its own parameter."""
+    from urllib.parse import parse_qs
+    try:
+        return "1" in parse_qs(query or "", keep_blank_values=True).get(name, [])
+    except Exception:
+        return False
+
+
+def _lookup_peer_ip(client_ip: str) -> str:
+    """The connecting address for the WebID lookup rate limit, or "" for an
+    internal replay (spool, mailbox) that has no single peer address."""
+    if not client_ip or client_ip in ("unknown", "spool", "mailbox"):
+        return ""
+    return client_ip
+
+
 def _relay_shape_ok(data) -> bool:
     """A /relay body is a JSON object whose text fields are text (or null)."""
     if not isinstance(data, dict):
@@ -1566,7 +1583,8 @@ class HttpEndpointsMixin:
         # picks the envelope addressed to it.
         if data.get("content_type") == "dm_fanout":
             return await self._handle_dm_fanout_relay(
-                data, sealed=_sealed, downgrade_answer=None if _sealed else self._pxe_downgrade_answer(_outer_ct))
+                data, sealed=_sealed, downgrade_answer=None if _sealed else self._pxe_downgrade_answer(_outer_ct),
+                peer_ip=_lookup_peer_ip(client_ip))
 
         # ── Sealed DM relay — decrypt before processing ──
         if data.get("content_type") == "sealed_dm":
@@ -1587,7 +1605,8 @@ class HttpEndpointsMixin:
             # route to the fanout handler, not fall through to the plain-DM path.
             if isinstance(data, dict) and data.get("content_type") == "dm_fanout":
                 return await self._handle_dm_fanout_relay(
-                    data, downgrade_answer=self._pxe_downgrade_answer("sealed_dm"))
+                    data, downgrade_answer=self._pxe_downgrade_answer("sealed_dm"),
+                    peer_ip=_lookup_peer_ip(client_ip))
             if not _relay_shape_ok(data):
                 return "400 Bad Request", '{"error":"invalid_relay_fields"}'
 
@@ -2328,7 +2347,7 @@ class HttpEndpointsMixin:
                         _q = _mb_qs(_query_string)
                         _mb_status, _mb_resp = await self._handle_mailbox_drain(
                             _mb_did, _q.get("sig", [""])[0], _q.get("ts", [""])[0],
-                            _q.get("nonce", [""])[0])
+                            _q.get("nonce", [""])[0], peer_ip=peer_ip or "")
                     _mb_bytes = _mb_resp.encode()
                     writer.write(
                         f"HTTP/1.1 {_mb_status}\r\n".encode()
@@ -3169,17 +3188,26 @@ class HttpEndpointsMixin:
                                          b"Content-Length: " + str(len(err)).encode() + b"\r\n\r\n" + err)
                             await writer.drain()
                             return
-                    # Check for dry_run query parameter (Round 6)
-                    _dry_run_r = "dry_run=1" in parts[1] if len(parts) > 1 else False
+                    _dry_run_r = _query_flag(_query_string, "dry_run")
+                    # Opening a kit (scrypt for v1 PEMs and v2) runs in a worker
+                    # thread so it does not stall other clients. Replies carry a
+                    # fixed code; the cause is logged here only.
                     try:
                         from .persist import AgentState as _AS
                         if _is_v2_r:
-                            # Every failure is KeyBackupError with one message (400 below).
                             new_agent = await asyncio.to_thread(_kb2_r.import_agent, body, _pp_r)
                         elif _rk_priv_r is not None:
-                            new_agent = _AS.import_backup(body, recipient_privkey=_rk_priv_r)
+                            new_agent = await asyncio.to_thread(
+                                _AS.import_backup, body, recipient_privkey=_rk_priv_r)
                         else:
-                            new_agent = _AS.import_backup(body, _pp_r.encode("utf-8"))
+                            new_agent = await asyncio.to_thread(
+                                _AS.import_backup, body, _pp_r.encode("utf-8"))
+                    except Exception as exc:
+                        logger.warning("restore: kit did not open (%s: %s)", type(exc).__name__, exc)
+                        await _write_json(writer, 400, {"error": "backup_unopenable"})
+                        await writer.drain()
+                        return
+                    try:
                         if _dry_run_r:
                             # Dry-run mode: validate but don't persist
                             dry_resp = json.dumps({"dry_run": True, "valid": True}).encode()
@@ -3208,11 +3236,9 @@ class HttpEndpointsMixin:
                             writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
                                          + _NO_STORE_HDR
                                          + b"Content-Length: " + str(len(ok)).encode() + b"\r\n\r\n" + ok)
-                    except Exception as exc:
-                        err = json.dumps({"error": str(exc)}).encode()
-                        writer.write(b"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\n"
-                                     + _NO_STORE_HDR
-                                     + b"Content-Length: " + str(len(err)).encode() + b"\r\n\r\n" + err)
+                    except Exception:
+                        logger.exception("restore: the opened kit could not be applied")
+                        await _write_json(writer, 500, {"error": "restore_failed"})
                     await writer.drain()
                     return
 
@@ -3346,7 +3372,7 @@ class HttpEndpointsMixin:
                         await writer.drain()
                         return
                     # Check for dry_run query parameter (Round 6)
-                    _dry_run_i = "dry_run=1" in parts[1] if len(parts) > 1 else False
+                    _dry_run_i = _query_flag(_query_string, "dry_run")
                     # The account restoring its own export (ticket minted on its
                     # socket). Without one the gateway operator imports and rows
                     # with no local owner go to the gateway identity.

@@ -120,6 +120,21 @@ def _remote_device_entry(d: dict) -> dict:
             entry["device_certs"] = certs
     return entry
 
+
+def _apply_pod_edit(body, fields_json):
+    """*body* (a JSON object as text) with the JSON object *fields_json* set
+    on it, as text; None when either is not a JSON object."""
+    try:
+        obj = json.loads(body) if isinstance(body, (str, bytes)) else None
+        fields = json.loads(fields_json) if isinstance(fields_json, (str, bytes)) else None
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(obj, dict) or not isinstance(fields, dict):
+        return None
+    obj.update(fields)
+    return json.dumps(obj)
+
+
 class PodSyncMixin:
 
     # ── Identity / Relationship helpers ─────────────────────────────────────
@@ -2482,10 +2497,45 @@ class PodSyncMixin:
             asyncio.create_task(self._flush_pending_pod_ops())
 
     def _queue_pod_put(self, uri: str, body: str) -> None:
-        """Queue a pod write that failed, for _flush_pending_pod_ops."""
+        """Queue a pod write that failed, for _flush_pending_pod_ops.
+
+        An edit of the same object queued meanwhile is folded into the body,
+        so the write cannot undo it."""
         if self._store:
+            pending = self._store.get_pending_pod_op(uri)
+            if pending and pending.get("op") == "edit":
+                body = _apply_pod_edit(body, pending.get("body")) or body
             self._store.record_pending_pod_op(uri, "put", body)
             self._pod_ops_queued = True
+
+    def _queue_pod_edit(self, uri: str, fields: dict) -> None:
+        """Queue an edit (fields to set on a JSON object on the pod).
+
+        A queued write of the object takes the fields itself, a queued edit is
+        merged with them (later wins), and a queued delete is left alone.
+        Otherwise an "edit" op is queued, which the flush applies by
+        read-modify-write."""
+        if not self._store:
+            return
+        pending = self._store.get_pending_pod_op(uri)
+        kind = (pending or {}).get("op")
+        if kind == "delete":
+            return
+        if kind == "put":
+            merged = _apply_pod_edit(pending.get("body"), json.dumps(fields))
+            if merged is not None:
+                self._store.record_pending_pod_op(uri, "put", merged,
+                                                  pending.get("content_type") or "application/json")
+                self._pod_ops_queued = True
+                return
+        if kind == "edit":
+            merged = _apply_pod_edit(pending.get("body"), json.dumps(fields))
+            if merged is not None:
+                self._store.record_pending_pod_op(uri, "edit", merged)
+                self._pod_ops_queued = True
+                return
+        self._store.record_pending_pod_op(uri, "edit", json.dumps(fields))
+        self._pod_ops_queued = True
 
     async def _flush_pending_pod_ops_once(self, client) -> None:
         from .solid_client import SolidError
@@ -2517,6 +2567,18 @@ class PodSyncMixin:
                             None,
                             lambda u=uri, b=body, c=ctype: client.put(u, b, content_type=c),
                         )
+                    elif kind == "edit":
+                        def _edit(u=uri, fields=op.get("body") or ""):
+                            try:
+                                current = client.get(u)
+                            except SolidError as e:
+                                if e.status_code == 404:
+                                    return  # never landed (or deleted): nothing to edit
+                                raise
+                            merged = _apply_pod_edit(current.decode("utf-8", errors="replace"), fields)
+                            if merged is not None:
+                                client.put(u, merged.encode("utf-8"), content_type="application/json")
+                        await loop.run_in_executor(None, _edit)
                     else:
                         self._store.clear_pending_pod_op(uri)
                         continue

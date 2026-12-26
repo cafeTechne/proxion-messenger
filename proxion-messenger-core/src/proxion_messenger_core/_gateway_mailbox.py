@@ -63,9 +63,10 @@ class MailboxMixin:
         return "200 OK", json.dumps({"status": "stored", "blob_id": blob_id})
 
     async def _handle_mailbox_drain(self, recipient_did: str, sig: str, ts: str,
-                                    nonce: str) -> tuple[str, str]:
+                                    nonce: str, peer_ip: str = "") -> tuple[str, str]:
         """GET /mailbox/{did} — return + delete blobs. Requires a signature
-        proving control of recipient_did. Relay-node only."""
+        proving control of recipient_did. Relay-node only. An HTTPS WebID
+        recipient is resolved off the event loop, rate-limited by *peer_ip*."""
         if not relay_node_enabled() or not self._store:
             return "404 Not Found", '{"error":"mailbox_disabled"}'
         if not recipient_did or not sig or not ts or not nonce:
@@ -82,9 +83,9 @@ class MailboxMixin:
             return "401 Unauthorized", '{"error":"bad_timestamp"}'
         # Verify the drainer controls recipient_did by checking a signature over
         # (recipient_did, recipient_did, "mailbox-drain", "", ts, nonce).
-        from .relay import verify_relay_message
-        if not verify_relay_message(recipient_did, recipient_did, "mailbox-drain",
-                                    "", ts, sig, nonce):
+        from .relay import async_verify_relay_message
+        if not await async_verify_relay_message(recipient_did, recipient_did, "mailbox-drain",
+                                                "", ts, sig, nonce, peer_ip=peer_ip):
             return "401 Unauthorized", '{"error":"bad_signature"}'
         blobs = self._store.drain_mailbox(recipient_did)
         return "200 OK", json.dumps({"blobs": blobs})

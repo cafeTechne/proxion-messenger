@@ -283,7 +283,7 @@ def test_gateway_backup_v2_export_and_restore(tmp_path, monkeypatch):
     # (The backup endpoints allow 5 calls a minute per address and gateway.)
     assert httpx.get(f"{http_b}/backup?format=v3", headers={"Origin": http_b, "x-proxion-passphrase": "pw"}).status_code == 400
     bad = httpx.post(f"{http_b}/restore", content=r.content, headers={**ob, "x-proxion-passphrase": "wrong"})
-    assert bad.status_code == 400 and bad.json()["error"] == MESSAGE
+    assert bad.status_code == 400 and bad.json() == {"error": "backup_unopenable"}
     ok = httpx.post(f"{http_b}/restore", content=r.content, headers={**ob, "x-proxion-passphrase": code.lower()})
     assert ok.status_code == 200, ok.text
     assert gw_b.agent.identity_pub_bytes == agent_a.identity_pub_bytes
