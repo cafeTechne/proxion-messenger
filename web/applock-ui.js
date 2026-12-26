@@ -6,6 +6,7 @@
 import { passphraseProblem, MIN_PASSPHRASE_CHARS } from './applock.js';
 
 const isLoopback = host => host === 'localhost' || host === '[::1]' || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host || '');
+const PAINT_WAIT_MS = 100;
 
 /**
  * Test-only: browser smokes inject window.__proxionAppLockTestPassphrase from an
@@ -129,9 +130,16 @@ export function createAppLockUi({
         node.hidden = !text;
     }
 
+    // A background tab may never run animation frames, so do not wait on
+    // one for longer than a short timeout.
     async function paintBusy() {
         if (typeof win.requestAnimationFrame !== 'function') return;
-        await new Promise(resolve => win.requestAnimationFrame(() => setTimeout(resolve, 0)));
+        await new Promise(resolve => {
+            let done = false;
+            const finish = () => { if (!done) { done = true; resolve(); } };
+            const timer = setTimeout(finish, PAINT_WAIT_MS);
+            win.requestAnimationFrame(() => setTimeout(() => { clearTimeout(timer); finish(); }, 0));
+        });
     }
 
     function setSetupBusy(busy) {

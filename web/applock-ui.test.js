@@ -192,6 +192,19 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
         expect(dom.el('app-lock-setup-passphrase').value).toBe('');
     });
 
+    it('finishes setup in a background tab that never runs animation frames', async () => {
+        const win = Object.create(dom.win);
+        win.requestAnimationFrame = () => 0;
+        const ui = makeUi({ win });
+        const boot = ui.requireUnlockAtBoot();
+        await Promise.resolve(); await Promise.resolve();
+        dom.el('app-lock-setup-passphrase').value = 'long enough one';
+        dom.el('app-lock-setup-confirm').value = 'long enough one';
+        await dom.el('app-lock-setup-form').trigger('submit');
+        await boot;
+        expect(appLock.state()).toMatchObject({ enabled: true, unlocked: true });
+    });
+
     it('a setup whose last step failed can be retried without making a second vault', async () => {
         let fail = true;
         setAllSealers = vi.fn(async sealer => { if (sealer && fail) { fail = false; throw Error('disk'); } });
