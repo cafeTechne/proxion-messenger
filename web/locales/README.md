@@ -70,5 +70,6 @@ German, Spanish and French also set `completeKeys: true`. Their newer join,
 friendship, transfer, pending-send and transcript controls have key and placeholder
 coverage. The browser locale smoke exercises their language picker, reload,
 privacy confirmation and narrow layouts. They remain drafts pending native review.
-Other draft locales retain English fallback for untranslated keys. Native review
+Every other shipped locale also sets `completeKeys: true` and covers all canonical
+keys as a draft translation. Native review
 is tracked separately in [GAP-07](../../docs/OPEN_GAPS.md#gap-07).

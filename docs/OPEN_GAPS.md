@@ -33,8 +33,8 @@ format and retention choices. Linked devices never receive file copies.
 
 ## GAP-07: translations
 
-French, German, Spanish and Ukrainian have full key coverage. The other draft
-locales lack about 200 keys each. Every locale still needs review by a native
+Every shipped locale has full key coverage, enforced by `completeKeys` in
+`check:i18n`. Every locale still needs review by a native
 speaker, and RTL needs a check in a real browser.
 
 ## GAP-09: dependency advisories and packaged desktop
