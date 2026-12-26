@@ -26,6 +26,7 @@ export function createMessageEvents(main) {
             t, transport, unreadCounts, unreadMentions, unsealCopy, unsealList, updatePresence,
             updateRoomPreview, updateSidebarBadge, userPresence, voice,
         } = main;
+        const _badgeHost = (el) => el.querySelector('.read-receipt')?.parentNode || _statusHost(el);
         switch (event.type) {
             case "message": {
                 // Web build: our own DM came back from the pod drop. It carries
@@ -196,7 +197,7 @@ export function createMessageEvents(main) {
                     badge.className = "relay-pending-badge";
                     badge.title = t('relay.queuedHint');
                     _setStatusBadge(badge, 'clock', t('relay.queued'));
-                    _statusHost(el).appendChild(badge);
+                    _badgeHost(el).appendChild(badge);
                 }
                 break;
             }
@@ -225,7 +226,7 @@ export function createMessageEvents(main) {
                         || (() => {
                             const b = document.createElement("span");
                             b.className = "relay-pending-badge";
-                            _statusHost(msgEl).appendChild(b);
+                            _badgeHost(msgEl).appendChild(b);
                             return b;
                         })();
                     _setStatusBadge(badge, 'exclamation-triangle', t('relay.failedShort'));
@@ -309,7 +310,7 @@ export function createMessageEvents(main) {
                         // A DM delivered straight away never got a queued badge.
                         if (!badge && main.messageMap[event.message_id]?.from_webid === main.selfWebId) {
                             badge = document.createElement("span");
-                            _statusHost(msgEl).appendChild(badge);
+                            _badgeHost(msgEl).appendChild(badge);
                         }
                         if (badge) {
                             _setStatusBadge(badge, 'check-double', t('receipt.read'));

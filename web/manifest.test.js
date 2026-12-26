@@ -41,4 +41,20 @@ describe('web app manifest', () => {
         const sw = readFileSync(join(here, 'sw.js'), 'utf8');
         for (const icon of manifest.icons.filter(i => i.type === 'image/png')) expect(sw).toContain(`"${icon.src}"`);
     });
+
+    it('lists wide and narrow screenshots that exist with matching PNG sizes and stay out of the precache shell', () => {
+        expect(Array.isArray(manifest.screenshots)).toBe(true);
+        const factors = new Set(manifest.screenshots.map(s => s.form_factor));
+        expect(factors.has('wide')).toBe(true);
+        expect(factors.has('narrow')).toBe(true);
+        const sw = readFileSync(join(here, 'sw.js'), 'utf8');
+        for (const shot of manifest.screenshots) {
+            const path = join(here, shot.src);
+            expect(existsSync(path), shot.src).toBe(true);
+            expect(shot.type, shot.src).toBe('image/png');
+            expect(shot.label, shot.src).toBeTruthy();
+            expect(pngSize(path), shot.src).toBe(shot.sizes);
+            expect(sw, shot.src).not.toContain(`"${shot.src}"`);
+        }
+    });
 });

@@ -151,6 +151,19 @@ export function mediaSizeAttrs(file) {
     return d ? ` width="${d.width}" height="${d.height}" style="--media-w: ${d.width}; --media-h: ${d.height}"` : '';
 }
 
+// Keep trailing inline metadata (edited badge, delivery tick) inside the last
+// list item or blockquote so it sits right after the last line of text in both
+// LTR and RTL instead of aligning to the widest earlier line.
+export function appendInlineMeta(renderedText, metaHtml) {
+    if (!metaHtml) return `<span class="msg-text" dir="auto">${renderedText}</span>`;
+    const m = /(<\/li><\/(?:ul|ol)>|<\/blockquote>)$/.exec(renderedText);
+    if (m) {
+        const cut = renderedText.length - m[1].length;
+        return `<span class="msg-text" dir="auto">${renderedText.slice(0, cut)}${metaHtml}${m[1]}</span>`;
+    }
+    return `<span class="msg-text" dir="auto">${renderedText}</span>${metaHtml}`;
+}
+
 // The gateway's text for a file message ("📎" or "📎 name"). The attachment
 // card already shows the file, so this caption is not rendered as text.
 export function isFileCaption(msg) {
@@ -974,7 +987,7 @@ export function createRendering({
             // The card names the file; the "📎 name" caption would repeat it.
             bodyHtml += `<div id="msgc-${msgIdEsc}" class="msg-content msg-content--file"><span class="msg-text" dir="auto"></span>${editedHtml}${receiptHtml}</div>`;
         } else {
-            bodyHtml += `<div id="msgc-${msgIdEsc}" class="msg-content"><span class="msg-text" dir="auto">${renderedText}</span>${editedHtml}${receiptHtml}</div>`;
+            bodyHtml += `<div id="msgc-${msgIdEsc}" class="msg-content">${appendInlineMeta(renderedText, `${editedHtml}${receiptHtml}`)}</div>`;
         }
 
         if (fileHtml) bodyHtml += fileHtml.replace('<div class="attachment', `<div id="msgf-${msgIdEsc}" class="attachment`);

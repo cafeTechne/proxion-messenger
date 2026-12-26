@@ -47,6 +47,22 @@
       "purpose": "maskable"
     }
   ],
+  "screenshots": [
+    {
+      "src": "screenshots/desktop-room.png",
+      "sizes": "1280x800",
+      "type": "image/png",
+      "form_factor": "wide",
+      "label": "Room conversation on desktop"
+    },
+    {
+      "src": "screenshots/mobile-room.png",
+      "sizes": "780x1688",
+      "type": "image/png",
+      "form_factor": "narrow",
+      "label": "Room conversation on mobile"
+    }
+  ],
   "categories": [
     "social",
     "productivity"

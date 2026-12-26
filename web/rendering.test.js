@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   createRendering, captureScrollAnchor, restoreScrollAnchor, isFeedAtBottom, attachmentHtml,
-  replySnippet, replyQuoteHtml, highlightMentions, dateLabel, timeHtml, GROUP_WINDOW_MS,
+  appendInlineMeta, replySnippet, replyQuoteHtml, highlightMentions, dateLabel, timeHtml, GROUP_WINDOW_MS,
 } from './rendering.js';
 
 // Minimal DOM element stub supporting the operations rendering.js uses.
@@ -1111,6 +1111,34 @@ describe('native reply quote cache lookup', () => {
     expect(host.allMessages.some(row => row.message_id === id && row.file)).toBe(false);
   });
 
+});
+
+describe('appendInlineMeta', () => {
+  const tick = '<span class="read-receipt" data-msg-id="m1">ok</span>';
+
+  it('keeps inline metadata after plain text and trailing code blocks', () => {
+    expect(appendInlineMeta('plain line', tick))
+      .toBe(`<span class="msg-text" dir="auto">plain line</span>${tick}`);
+    expect(appendInlineMeta('intro<pre class="code-block"><code>x = 1</code></pre>', tick))
+      .toBe(`<span class="msg-text" dir="auto">intro<pre class="code-block"><code>x = 1</code></pre></span>${tick}`);
+  });
+
+  it('places inline metadata inside the last list item for bulleted and numbered lists', () => {
+    expect(appendInlineMeta('Checklist:<ul class="md-list"><li>a</li><li>b</li></ul>', tick))
+      .toBe(`<span class="msg-text" dir="auto">Checklist:<ul class="md-list"><li>a</li><li>b${tick}</li></ul></span>`);
+    expect(appendInlineMeta('<ol class="md-list" start="3"><li>first</li><li>second</li></ol>', tick))
+      .toBe(`<span class="msg-text" dir="auto"><ol class="md-list" start="3"><li>first</li><li>second${tick}</li></ol></span>`);
+  });
+
+  it('places inline metadata inside a trailing blockquote', () => {
+    expect(appendInlineMeta('intro<blockquote class="md-quote">line 1<br>line 2</blockquote>', tick))
+      .toBe(`<span class="msg-text" dir="auto">intro<blockquote class="md-quote">line 1<br>line 2${tick}</blockquote></span>`);
+  });
+
+  it('leaves the span bare when there is no inline metadata', () => {
+    expect(appendInlineMeta('<ul class="md-list"><li>a</li></ul>', ''))
+      .toBe('<span class="msg-text" dir="auto"><ul class="md-list"><li>a</li></ul></span>');
+  });
 });
 
 describe('reference focus during background history merge', () => {

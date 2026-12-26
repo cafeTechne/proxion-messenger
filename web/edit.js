@@ -174,6 +174,8 @@ export function createEdit({ getSocket, getActiveView, getClientDid, getMessageM
                     const span = document.createElement('span');
                     span.className = 'msg-text'; span.setAttribute('dir', 'auto');
                     span.innerText = newContent.trim(); inp.replaceWith(span);
+                    const moved = state._origTextEl?.querySelectorAll?.('.edited-badge, .read-receipt, .relay-pending-badge, .relay-delivered, .relay-read');
+                    if (moved?.length) span.after(...moved);
                 }
                 msgEl.querySelector('.edit-actions')?.remove();
             }

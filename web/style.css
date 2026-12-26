@@ -1556,7 +1556,7 @@ button {
 .relay-pending-badge svg, .relay-read svg, .revoked-badge svg, .read-receipt svg { width: 13px; height: 13px; }
 .relay-read { margin-inline-start: var(--space-1); color: var(--color-success-soft); }
 /* A relay status (queued, delivered, read, failed) says more than the sent tick. */
-:is(.msg-content, .audio-message):has(.relay-pending-badge, .relay-read) > .read-receipt { display: none; }
+:is(.msg-content, .audio-message):has(.relay-pending-badge, .relay-read) .read-receipt { display: none; }
 .relay-pending-badge.relay-failed { color: var(--color-danger-soft); opacity: 0.9; cursor: help; }
 } /* components */
 
@@ -2656,9 +2656,11 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
            costing its own line. */
         .read-receipt { margin-inline-start: var(--space-2); font-size: var(--text-2xs); color: var(--slate-600); user-select: none; }
         .read-receipt.read { color: var(--color-success-soft); }
-        /* Text that ends in a list, quote or code block: keep the tick beside
-           the block's last line instead of alone on a line under it. */
-        .msg-content:has(> .msg-text > :is(ul, ol, blockquote, pre):last-child) { display: flex; align-items: flex-end; }
+        /* Text that ends in a code block: keep the tick beside the block's last
+           line instead of alone on a line under it (lists and quotes carry the
+           tick inside their last item). */
+        .msg-content:has(> .msg-text > pre:last-child) { display: flex; align-items: flex-end; }
+        .msg-content:has(> .msg-text > pre:last-child) > .msg-text { min-width: 0; }
         .msg-text > :is(ul, ol, blockquote, pre):last-child { margin-bottom: 0; }
         .seen-by-row { margin-top: var(--space-1); font-size: var(--text-2xs); color: var(--text-secondary); }
 
