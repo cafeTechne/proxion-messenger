@@ -1,0 +1,224 @@
+# Browser key backup (format v2)
+
+A key backup lets the browser build restore its account keys after the
+device's browser storage is lost or cleared. It is one encrypted file, opened
+with a generated recovery code or a passphrase the user chooses. The user
+decides where copies go: their own pod, a downloaded file, or both. Nothing is
+created automatically.
+
+Code: `web/key-backup.js` (format, parser, encrypt and decrypt; no DOM, network
+or storage) and `web/key-backup.test.js`. Argon2id comes from `web/argon2-wasm.js`
+(the same WebAssembly build App Lock uses, with its JS fallback), passed in by
+the caller.
+
+Status: the format, `web/key-backup.js` and its tests exist. The pod copy and
+restore sections below specify behaviour the app does not ship yet; until then
+the browser settings say that key backup is not available.
+
+The desktop gateway's `/backup` (ProxionBackup v1, `persist.py`) is a separate,
+older format. v2 does not read or write it.
+
+## Envelope
+
+The file is one JSON object with exactly these four members:
+
+```json
+{"@type":"ProxionKeyBackup","v":2,"hdr":"<b64u(H)>","ct":"<b64u(C)>"}
+```
+
+- `hdr` is the base64url encoding of the header bytes `H`.
+- `ct` is the base64url encoding of the AES-256-GCM ciphertext `C` with its
+  16-byte tag appended.
+- base64url is unpadded and canonical: padding, `+` or `/`, impossible lengths
+  and nonzero unused trailing bits are refused.
+- Any other member, a missing member or a wrong type makes the file unreadable.
+- The envelope string is at most about 1.4 MB (the largest bucket below, plus
+  the header).
+
+## Header
+
+`H` is UTF-8 JSON in exactly this form and key order, with no whitespace:
+
+```json
+{"v":2,"kdf":{"alg":"argon2id","m":65536,"t":3,"p":1,"salt":"<b64u 16 bytes>"},"aead":"A256GCM","iv":"<b64u 12 bytes>","secret":"code"}
+```
+
+| Field | Meaning | Accepted values |
+| --- | --- | --- |
+| `v` | header version | `2` |
+| `kdf.alg` | password hash | `"argon2id"` (version 0x13) |
+| `kdf.m` | Argon2id memory in KiB | integer, 65536 (64 MiB) to 1048576 (1 GiB) |
+| `kdf.t` | Argon2id passes | integer, 3 to 16 for codes, 4 to 16 for passphrases |
+| `kdf.p` | Argon2id lanes | `1` |
+| `kdf.salt` | Argon2id and HKDF salt | 16 random bytes |
+| `aead` | cipher | `"A256GCM"` |
+| `iv` | AES-GCM nonce | 12 random bytes, new for every encryption |
+| `secret` | what opens it | `"code"` or `"passphrase"` |
+
+The header holds no WebID, pod address, names or times. The parser re-serialises
+what it read and requires the same bytes, so reordered keys, whitespace and
+duplicate keys are refused. Headers over 512 bytes are refused.
+
+Parameters below the minimums are refused before Argon2id runs. A copy of the
+file edited to cheaper settings therefore does not open; it cannot be made
+cheaper to try codes against, because the header is also authenticated (next
+section). Upper bounds keep a hostile file from asking a phone for gigabytes of
+memory or minutes of work.
+
+## Keys and encryption
+
+```
+pass  = UTF-8(NFKC(secret))            code: the 28 symbols without separators
+ikm   = Argon2id(pass, salt, m, t, p=1, 32 bytes)
+key   = HKDF-SHA-384(ikm, salt, info = "proxion-key-backup-v2", 32 bytes)
+C     = AES-256-GCM(key, iv, plaintext, additional data = H)
+```
+
+- The additional data is the exact header bytes, so any change to the header
+  (parameters, salt, nonce, secret kind) makes decryption fail.
+- The AES key is imported into WebCrypto as non-extractable. The Argon2id output,
+  the HKDF output and the passphrase bytes are overwritten after use.
+- Defaults: codes use m = 64 MiB, t = 3. Passphrases use m = 64 MiB, t = 4, and
+  callers may raise m where the device has the memory.
+- The derived key can be kept (sealed by App Lock) to re-encrypt an updated
+  backup without asking for the secret again. Each re-encryption uses a new
+  nonce under the same salt and key.
+
+## Recovery codes
+
+- 28 symbols from `23456789ABCDEFGHJKMNPQRSTVWXYZ` (digits and capitals without
+  0, 1, I, L, O and U), shown as 7 groups of 4: `XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX`.
+- 28 x log2(30) = 137.4 bits, generated with `crypto.getRandomValues` and
+  rejection sampling (bytes 240 and above are discarded), so every symbol is
+  equally likely.
+- Typed input is NFKC-normalised, upper-cased, and spaces, hyphens, dashes,
+  dots and underscores are removed. Lower case, full-width forms and pasted
+  codes with other separators give the same 28 symbols. Anything else (wrong
+  length, a lookalike such as `O` or `1`) is not a code.
+
+Passphrases are NFKC-normalised and otherwise used as typed (no trimming, no
+case folding), at most 1024 characters.
+
+## Plaintext
+
+The decrypted bytes are UTF-8 JSON:
+
+```json
+{"v":2,"sections":[{"type":"browser-account", ...}],"pad":"000...0"}
+```
+
+- `pad` is a run of `0` characters that brings the plaintext to exactly one
+  bucket size: 16 KiB, 64 KiB, 256 KiB or 1 MiB, the smallest that fits. The
+  ciphertext length shows only the bucket. A ciphertext whose length is not a
+  bucket plus 16 is refused without decrypting.
+- `sections` holds 1 to 16 objects, each with a string `type`. Exactly one is
+  `browser-account`. Sections of other types are kept as they are, for later
+  versions.
+
+`browser-account` has exactly these members (`peers` optional):
+
+| Member | Content |
+| --- | --- |
+| `webId` | the account's WebID (http or https URL) |
+| `podRoot` | the pod root URL |
+| `epoch` | key epoch, integer from 0; see restore rules |
+| `keys` | `ed25519_seed`, `x25519_priv`, `xwing_seed`, `mldsa87_seed`: 32 bytes each, base64url |
+| `pubs` | `ed25519` (32), `x25519` (32), `xwing` (MLKEM1024-P384, 1665), `mldsa87` (2592) bytes, base64url |
+| `peers` | optional map from peer id to `{x25519, xwing?, verified}`, at most 2000 entries |
+
+`peers` (contacts and verification marks) is off by default. Verification marks
+record that two people compared keys, which usually means they met, so the user
+has to choose to include them.
+
+## What is in a backup and what is not
+
+Included: the account identity and key-agreement seeds above, their public keys
+for checking, and optionally peer keys and verification marks.
+
+Left out, on purpose:
+
+- **Ratchet state.** It would let anyone holding the backup and its code read
+  past DMs, undoing forward secrecy. It is also always stale: resuming old
+  chains would reuse message keys. After a restore every DM session starts with
+  a fresh X-Wing handshake to the same identity, which peers do not see as a key
+  change.
+- **Solid room keyrings.** Room key files in the pod are wrapped to the account
+  X-Wing key, so restoring `xwing_seed` opens them again from the pod.
+- **Native room epoch keys, DM history and prepared media.** History that lives
+  only on the lost device is gone. What can come back: pod room messages,
+  pod-archived DMs if that option was on, and a downloaded transcript.
+
+## Pod copy
+
+The pod copy is stored at `{podRoot}proxion/recovery/key-backup.json`, with an
+ACL that grants read and write to the owner's WebID only (no public or
+authenticated-agent access). Updates use `If-Match` so two devices do not
+overwrite each other. Changing the code re-encrypts the pod copy; downloaded
+files keep opening with the code they were made with until the keys inside
+them are rotated. Deleting the backup deletes the pod copy and forgets the
+kept derived key.
+
+## Restore rules
+
+1. The user signs in to their pod. If no keys exist locally and a pod copy
+   exists, Restore is offered next to Start fresh. A downloaded file can be
+   imported the same way.
+2. The backup is opened with the code or passphrase. Every failure to open it
+   (unparseable file, refused parameters, wrong secret, edited header, changed
+   or truncated ciphertext, malformed plaintext) gives one error,
+   `KeyBackupError`, with one message. The error does not say which check
+   failed.
+3. The `browser-account` section's `webId` must equal the signed-in WebID.
+   Otherwise restore stops with `KeyBackupAccountMismatchError`. This error is
+   only reachable after a successful decryption with the right secret, so it
+   tells a guesser nothing.
+4. Public keys are recomputed from the seeds and compared with `pubs` and with
+   the published `proxion/identity/x25519-pub.json`. If the backup is older than
+   the keys currently published, the user is told and chooses.
+5. The seeds are stored sealed, CryptoKeys are imported as non-extractable, a
+   fresh state key is made, old state blobs in the pod are ignored, and new
+   sessions are set up with every peer.
+6. The restoring device publishes a higher `epoch` in `x25519-pub.json`. A device
+   still holding the old keys that sees a higher epoch shows "Keys were restored
+   on another device" and stops publishing. This prevents two live copies of
+   one identity, and it alerts the owner if someone else restored their backup.
+
+## Threat model
+
+**Pod host, or someone who seized the pod.** They hold the pod copy and can try
+secrets offline. Against a generated code this means searching 137 bits, each
+guess costing 64 MiB and three Argon2id passes. Against a passphrase the cost
+per guess is the same order but the search space is whatever the user chose:
+a weak passphrase can be found. This is why the code is the default and the
+passphrase option carries a one-line warning in the app. The file reveals the
+bucket size and the KDF settings, not the WebID or contents.
+
+**Someone with a downloaded file.** Same as above. A file cannot be revoked:
+it stays usable until the keys inside it are rotated.
+
+**Script injection in the page (XSS).** Code running in the app's origin while
+the account is unlocked can read the seeds, as it can read the PQ seeds today.
+A backup does not widen this.
+
+**Coercion.** Someone who forces the user to hand over the code and can read
+the pod copy gets the identity and all pod room history the account key opens.
+They do not get past DMs (no ratchet state in the backup). Mitigations: backups
+are opt-in and can be deleted; rotating keys makes old copies useless; a
+restore elsewhere bumps the epoch, which the user's own devices show.
+
+**Device destruction no longer ends access.** Without a backup, destroying the
+device destroys the keys. With one, the code plus a copy restores them. Users
+who want the first property should not make a backup, or should delete the pod
+copy and keep no file.
+
+## Checks
+
+`web/key-backup.test.js` runs real Argon2id (64 MiB, t = 3 and t = 4) and covers:
+round trips with codes and passphrases, wrong secrets, a header with lowered
+memory, passes or lanes (refused before Argon2id runs), a header changed to
+other valid values (refused by authentication), flipped ciphertext and tag
+bytes, truncation, unknown, missing and mistyped fields in the envelope and the
+header, non-canonical base64url and JSON, oversized fields, bucket sizes,
+authenticated but malformed plaintext, WebID mismatch, the code alphabet,
+length and symbol distribution, and NFKC equivalence for codes and
+passphrases.
