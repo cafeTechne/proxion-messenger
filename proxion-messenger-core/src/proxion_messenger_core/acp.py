@@ -115,8 +115,15 @@ def set_acp_multi_policy(pod_client: "SolidClient", resource_url: str, owner_web
                      for i, webid in enumerate(subjects) if webid != owner_webid]
     discovered, model = _access_control(pod_client, resource)
     acr_url = discovered if model == "acp" else resource + ".acr"
+    # ACP grants add up down the tree: an ancestor's acp:memberAccessControl still
+    # applies here, unlike WAC where the nearest ACL replaces inherited ones. So the
+    # ACR also denies every mode, here and on members, to any agent that is neither
+    # the owner nor a subject; in ACP a deny overrides any allow, inherited ones
+    # included. The deny never matches the owner or a subject (acp:noneOf).
+    deny_modes = ["acl:Read", "acl:Write", "acl:Append", "acl:Control"]
+    exempt = [f"#{name}-matcher" for name, _, _ in controls]
     if turtle:
-        refs = ", ".join(f"<#{name}-ac>" for name, _, _ in controls)
+        refs = ", ".join([*(f"<#{name}-ac>" for name, _, _ in controls), "<#others-ac>"])
         body = (
             "@prefix acp: <http://www.w3.org/ns/solid/acp#> .\n"
             "@prefix acl: <http://www.w3.org/ns/auth/acl#> .\n\n"
@@ -127,18 +134,30 @@ def set_acp_multi_policy(pod_client: "SolidClient", resource_url: str, owner_web
             body += (f"<#{name}-ac> a acp:AccessControl ; acp:apply <#{name}-policy> .\n"
                      f"<#{name}-policy> a acp:Policy ; acp:allow {', '.join('acl:' + m for m in grants)} ; acp:anyOf <#{name}-matcher> .\n"
                      f"<#{name}-matcher> a acp:Matcher ; acp:agent <{agent}> .\n")
+        body += ("<#others-ac> a acp:AccessControl ; acp:apply <#others-policy> .\n"
+                 f"<#others-policy> a acp:Policy ; acp:deny {', '.join(deny_modes)} ;\n"
+                 f"    acp:allOf <#anyone> ; acp:noneOf {', '.join(f'<{ref}>' for ref in exempt)} .\n"
+                 "<#anyone> a acp:Matcher ; acp:agent acp:PublicAgent .\n")
         content_type = "text/turtle"
     else:
         policy = {
             "@context": {"@vocab": "http://www.w3.org/ns/solid/acp#",
                          "acp": "http://www.w3.org/ns/solid/acp#", "acl": "http://www.w3.org/ns/auth/acl#",
-                         "allow": {"@id": "acp:allow", "@type": "@id"}},
+                         "allow": {"@id": "acp:allow", "@type": "@id"},
+                         "deny": {"@id": "acp:deny", "@type": "@id"},
+                         "agent": {"@id": "acp:agent", "@type": "@id"}},
             "@type": "acp:AccessControlResource", "resource": {"@id": resource},
-            "accessControl": [{"@id": f"#{name}-ac", "@type": "acp:AccessControl",
-                               "apply": {"@type": "acp:Policy", "allow": ["acl:" + mode for mode in grants],
-                                         "anyOf": {"@type": "acp:Matcher", "agent": {"@id": agent}}}}
-                              for name, agent, grants in controls],
-            "memberAccessControl": [{"@id": f"#{name}-ac"} for name, _, _ in controls],
+            "accessControl": [*({"@id": f"#{name}-ac", "@type": "acp:AccessControl",
+                                 "apply": {"@type": "acp:Policy", "allow": ["acl:" + mode for mode in grants],
+                                           "anyOf": {"@id": f"#{name}-matcher", "@type": "acp:Matcher",
+                                                     "agent": {"@id": agent}}}}
+                                for name, agent, grants in controls),
+                              {"@id": "#others-ac", "@type": "acp:AccessControl",
+                               "apply": {"@type": "acp:Policy", "deny": deny_modes,
+                                         "allOf": {"@id": "#anyone", "@type": "acp:Matcher",
+                                                   "agent": "acp:PublicAgent"},
+                                         "noneOf": [{"@id": ref} for ref in exempt]}}],
+            "memberAccessControl": [*({"@id": f"#{name}-ac"} for name, _, _ in controls), {"@id": "#others-ac"}],
         }
         body = json.dumps(policy)
         content_type = "application/ld+json"

@@ -56,14 +56,20 @@ def test_all_members_and_empty_membership_are_written_once(encoding, members):
     if encoding == "css":
         doc = json.loads(body)
         controls = doc["accessControl"]
-        assert len(controls) == len(members) + 1
+        assert len(controls) == len(members) + 2
         assert {control["@id"] for control in controls} == {control["@id"] for control in doc["memberAccessControl"]}
         assert controls[0]["apply"]["allow"] == ["acl:Read", "acl:Write", "acl:Control"]
-        for control in controls[1:]:
+        for control in controls[1:-1]:
             assert control["apply"]["allow"] == ["acl:Read", "acl:Append"]
+        deny = controls[-1]["apply"]
+        assert deny["deny"] == ["acl:Read", "acl:Write", "acl:Append", "acl:Control"]
+        assert deny["allOf"]["agent"] == "acp:PublicAgent"
+        assert [ref["@id"] for ref in deny["noneOf"]] == [c["apply"]["anyOf"]["@id"] for c in controls[:-1]]
     else:
         assert "acp:memberAccessControl" in body
-        assert body.count("a acp:Matcher") == len(members) + 1
+        assert body.count("a acp:Matcher") == len(members) + 2
+        assert "acp:deny acl:Read, acl:Write, acl:Append, acl:Control" in body
+        assert "acp:allOf <#anyone> ; acp:noneOf <#owner-matcher>" in body
 
 
 def test_off_origin_access_control_link_is_rejected_before_writing():
