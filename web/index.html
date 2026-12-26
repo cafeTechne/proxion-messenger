@@ -766,7 +766,7 @@
               <div class="settings-actions">
                 <button type="button" id="settings-dm-transcript-btn" class="btn btn--outline" aria-describedby="dm-transcript-hint" data-i18n="dm.transcriptDownload">Download DM transcript</button>
               </div>
-              <p id="dm-transcript-hint" class="settings-hint" data-i18n="dm.transcriptHint">Save retained DM text as a readable JSON file. Attachment bytes and recovery keys are excluded.</p>
+              <p id="dm-transcript-hint" class="settings-hint settings-hint--block mb-3" data-i18n="dm.transcriptHint">Save retained DM text as a readable JSON file. Attachment bytes and recovery keys are excluded.</p>
               <!-- R61: opt-in DM archive to the pod (off by default). Label and hint
                    are separate i18n spans: data-i18n sets textContent, so the inline
                    hint markup cannot share a value with the label. -->
@@ -782,7 +782,7 @@
 
               <div id="settings-applock-card" class="mt-4">
                 <h5 class="settings-subhead" data-i18n="applock.title">App lock</h5>
-                <p class="settings-hint" data-i18n="applock.hint">Encrypts local messages, keys, bookmarks, and downloaded files on this device with a key only your passphrase or device unlock can open.</p>
+                <p class="settings-hint settings-hint--block" data-i18n="applock.hint">Encrypts local messages, keys, bookmarks, and downloaded files on this device with a key only your passphrase or device unlock can open.</p>
 
                 <div id="applock-on-panel" hidden>
                   <p class="settings-readout mb-2" id="applock-status-text" data-i18n="applock.statusUnlocked">Status: unlocked</p>
@@ -794,7 +794,7 @@
 
                   <form id="applock-both-form" class="mb-3" aria-labelledby="applock-both-title" aria-describedby="applock-both-hint applock-both-status" novalidate>
                     <p id="applock-both-title" class="field-label" data-i18n="applock.bothTitle">Require both to unlock</p>
-                    <p id="applock-both-hint" class="settings-hint" data-i18n="applock.bothHint">When this is on, unlocking needs your passphrase and a device unlock together. Neither one alone opens your data.</p>
+                    <p id="applock-both-hint" class="settings-hint settings-hint--block" data-i18n="applock.bothHint">When this is on, unlocking needs your passphrase and a device unlock together. Neither one alone opens your data.</p>
                     <p id="applock-both-status" class="settings-readout mb-2"></p>
                     <div id="applock-both-fields" hidden>
                       <label class="field-label" for="applock-both-passphrase" data-i18n="applock.currentPassphrase">Current passphrase</label>
@@ -833,9 +833,9 @@
 
             <section id="settings-sec-pending" class="settings-section" aria-labelledby="settings-h-pending" tabindex="-1">
               <h4 id="settings-h-pending" class="section-label" data-i18n="outbox.title">Pending direct messages</h4>
-              <p class="settings-hint" data-i18n="outbox.hint">Review this device's saved sends. Stopping an unsent message does not recall a delivered message.</p>
+              <p class="settings-hint settings-hint--block" data-i18n="outbox.hint">Review this device's saved sends. Stopping an unsent message does not recall a delivered message.</p>
               <div class="settings-actions"><button type="button" id="dm-outbox-refresh" class="btn btn--slate" data-i18n="outbox.refresh">Refresh pending messages</button></div>
-              <p id="dm-outbox-status" class="settings-hint" role="status" aria-live="polite"></p>
+              <p id="dm-outbox-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
               <ul id="dm-outbox-rows" class="settings-readout"></ul>
             </section>
             <section id="settings-sec-pod" class="settings-section" aria-labelledby="settings-h-pod" tabindex="-1">
@@ -869,20 +869,20 @@
                 </div>
               </div>
               <h5 class="settings-subhead" data-i18n="storage.title">Pod capacity</h5>
-              <p class="settings-hint" data-i18n="storage.hint">Capacity is reported by your provider. Unknown values do not mean unlimited space. Browser storage is separate.</p>
+              <p class="settings-hint settings-hint--block" data-i18n="storage.hint">Capacity is reported by your provider. Unknown values do not mean unlimited space. Browser storage is separate.</p>
               <div class="settings-actions"><button type="button" id="pod-capacity-refresh" class="btn btn--slate" data-i18n="storage.refresh">Refresh capacity</button></div>
               <dl class="settings-readout">
                 <dt data-i18n="storage.used">Used</dt><dd id="pod-capacity-used"></dd>
                 <dt data-i18n="storage.limit">Limit</dt><dd id="pod-capacity-limit"></dd>
                 <dt data-i18n="storage.remaining">Remaining</dt><dd id="pod-capacity-remaining"></dd>
               </dl>
-              <p id="pod-capacity-status" class="settings-hint" role="status" aria-live="polite"></p>
+              <p id="pod-capacity-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
               <p id="pod-capacity-source" class="settings-readout settings-readout--small"></p>
               <h5 class="settings-subhead" data-i18n="inventory.title">Stored room files</h5>
-              <p class="settings-hint" data-i18n="inventory.hint">Review shared room chunks and legacy copies on your own pod. A missing verified reference does not mean a file is unused.</p>
+              <p class="settings-hint settings-hint--block" data-i18n="inventory.hint">Review shared room chunks and legacy copies on your own pod. A missing verified reference does not mean a file is unused.</p>
               <div class="settings-actions"><button type="button" id="asset-inventory-refresh" class="btn btn--slate" data-i18n="inventory.refresh">Refresh stored rooms</button></div>
-              <p id="asset-inventory-status" class="settings-hint" role="status" aria-live="polite"></p>
-              <p class="settings-hint" data-i18n="storage.cleanupHint">Room members may depend on these files. References are not fully checked. Download stored pieces before removing them; a piece or transcript export is not a complete attachment backup. Only versioned files can be removed. File cleanup and binary downloads require the browser client.</p>
+              <p id="asset-inventory-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
+              <p class="settings-hint settings-hint--block" data-i18n="storage.cleanupHint">Room members may depend on these files. References are not fully checked. Download stored pieces before removing them; a piece or transcript export is not a complete attachment backup. Only versioned files can be removed. File cleanup and binary downloads require the browser client.</p>
               <div id="asset-inventory-browser" hidden>
                 <label for="asset-inventory-rooms" class="settings-field-label" data-i18n="inventory.room">Room storage</label>
                 <select id="asset-inventory-rooms" class="settings-input"></select>
@@ -993,7 +993,7 @@
                   <input id="calls-relay-pass" class="settings-input" type="password" autocomplete="off" placeholder="password" data-i18n-attr="placeholder:conn.relay.passPlaceholder">
                 </div>
                 <div class="settings-actions">
-                  <button id="calls-relay-save" class="btn btn--accent" data-i18n="conn.relay.save">Save relay</button>
+                  <button id="calls-relay-save" class="btn btn--slate" data-i18n="conn.relay.save">Save relay</button>
                   <button id="calls-relay-clear" class="btn btn--outline" data-i18n="conn.relay.clear">Remove relay</button>
                 </div>
                 <label for="files-route-select" class="settings-field-label" data-i18n="files.route.label">File transfers</label>
@@ -1184,8 +1184,8 @@
           <input type="checkbox" id="recovery-confirm-saved">
           <span data-i18n="recovery.confirmSaved">I have written down my recovery code</span>
         </label>
+        <p class="mt-2 mb-0"><a class="link-quiet" id="recovery-custom-pp" href="#" data-i18n="recovery.useCustom">Use my own passphrase instead</a></p>
         <div class="btn-row modal__footer">
-          <a class="link-quiet me-auto" id="recovery-custom-pp" href="#" data-i18n="recovery.useCustom">Use my own passphrase instead</a>
           <button type="button" id="recovery-cancel-btn" data-modal-cancel class="btn btn--slate btn--lg" data-i18n="btn.cancel">Cancel</button>
           <button type="button" id="recovery-download-btn" disabled class="btn btn--accent btn--lg" data-i18n="btn.downloadRecoveryKit">Download recovery kit</button>
         </div>
@@ -1194,7 +1194,7 @@
 
     <!-- Browser key backup (key-backup-ui.js): recovery code or passphrase, then pod and/or file -->
     <div id="key-backup-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="key-backup-title" style="display:none;">
-      <div class="modal__panel modal__panel--sm">
+      <div class="modal__panel modal__panel--md">
         <h3 id="key-backup-title" class="modal__title" data-i18n="keyBackup.create">Create key backup</h3>
         <div id="key-backup-code-step">
           <p class="modal__desc" data-i18n="keyBackup.codeExplain">This recovery code opens your key backup. Write it down and keep it somewhere safe. It is shown only once.</p>
@@ -1341,7 +1341,7 @@
           <button id="solidchat-discover-btn" type="button" class="btn btn--slate" data-i18n="solidchat.find">Find</button>
         </div>
         <ul class="plain-list" id="solidchat-discover-list" aria-label="Discovered chats" data-i18n-attr="aria-label:solidchat.discoveredChats"></ul>
-        <div class="btn-row">
+        <div class="btn-row modal__footer">
           <button id="solidchat-dialog-close" data-modal-cancel type="button" class="btn btn--slate btn--lg" data-i18n="btn.close">Close</button>
         </div>
       </div>
@@ -1636,7 +1636,7 @@
         <form id="app-lock-setup-form" novalidate>
           <label class="field-label" for="app-lock-setup-passphrase" data-i18n="applock.newPassphrase">New passphrase</label>
           <input type="password" id="app-lock-setup-passphrase" class="input mb-2" autocomplete="new-password" aria-describedby="app-lock-setup-rule app-lock-setup-error" required>
-          <p id="app-lock-setup-rule" class="settings-hint"></p>
+          <p id="app-lock-setup-rule" class="settings-hint settings-hint--block"></p>
           <label class="field-label" for="app-lock-setup-confirm" data-i18n="applock.confirmPassphrase">Confirm passphrase</label>
           <input type="password" id="app-lock-setup-confirm" class="input" autocomplete="new-password" aria-describedby="app-lock-setup-error" required>
           <p id="app-lock-setup-error" class="field-error" role="alert"></p>
