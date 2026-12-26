@@ -1792,11 +1792,7 @@ class HttpEndpointsMixin:
             # Off the loop, and the relay reply does not wait for it.
             self._spawn_push_fanout(
                 self._store.get_push_subscriptions(to_webid),
-                {
-                    "type": "message",
-                    "thread_id": cert_id or from_webid,
-                    "display_name": display_name,
-                },
+                {"type": "message", "thread_id": cert_id or from_webid},
                 _vpk_dm, _vsub_dm,
             )
 

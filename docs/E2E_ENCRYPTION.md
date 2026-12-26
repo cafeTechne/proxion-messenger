@@ -125,7 +125,13 @@ Not covered by this encryption layer:
   fields (`_gateway_dm.py` `_handle_local_dm` builds and stores this event). On the
   gateway-free path the recipient's pod stores the full envelope, including sender
   WebID, display name and timestamp, until the recipient deletes it. Push
-  notifications carry a thread id and display name (`_push_offline_dm`). For
+  notifications are content-free wake-ups: the payload carries only a type, a
+  thread id and a hash of the recipient account (`webpush.py` `WAKE_KEYS`;
+  `send_web_push` drops any other key). For a DM the thread id is the sender's
+  identifier, so the push service can still link a wake-up to a contact if
+  payload encryption fails; display names and room names are never sent. The
+  service worker never reads message text from a push and shows a generic
+  notification. For
   sealed edits, reactions and files the gateway also sees the id of the message
   acted on, who reacted, an opaque reaction token per reaction, and the
   ciphertext length (which reveals the edit or file size to within the 16-byte tag).

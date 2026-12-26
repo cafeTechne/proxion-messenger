@@ -60,7 +60,7 @@ describe('service worker fetch handler', () => {
     beforeEach(() => { sw = loadSW(); });
 
     it('bumps the cache name to evict stale caches on upgrade', () => {
-        expect(SRC).toContain('proxion-shell-v507');
+        expect(SRC).toContain('proxion-shell-v508');
         expect(SRC).not.toContain('proxion-shell-v242');
     });
 
@@ -366,5 +366,48 @@ describe('service worker locale caching', () => {
         await sw.send({ type: 'other', code: 'de' });
         await sw.send(null);
         expect(sw.added).toEqual([]);
+    });
+});
+
+describe('push handler is a content-free wake-up', () => {
+    async function push(data) {
+        const sw = loadSW();
+        const shown = [];
+        sw.self.registration.showNotification = async (title, opts) => { shown.push({ title, opts }); };
+        let pending;
+        sw.listeners.push({ data, waitUntil: (p) => { pending = p; } });
+        await pending;
+        return shown;
+    }
+    const json = (value) => ({ json: () => value });
+
+    it('ignores any title, body or name in the payload', async () => {
+        const [n] = await push(json({
+            type: 'message', thread_id: 'room-1', title: 'Alice', body: 'meet at 6',
+            display_name: 'Alice', room_name: 'Family', text: 'secret',
+        }));
+        expect(n.title).toBe('Proxion');
+        expect(n.opts.body).toBe('New message');
+        const all = JSON.stringify(n);
+        for (const leak of ['Alice', 'meet at 6', 'Family', 'secret']) expect(all).not.toContain(leak);
+        expect(n.opts.tag).toBe('proxion-room-1');
+        expect(n.opts.data).toMatchObject({ thread_id: 'room-1', type: 'message', recipient_tag: '' });
+    });
+
+    it('shows a generic notification for an empty or unreadable payload', async () => {
+        for (const data of [null, json(null), json('text body'), json([1]), { json: () => { throw new Error('not json'); } }]) {
+            const [n] = await push(data);
+            expect(n.title).toBe('Proxion');
+            expect(n.opts.body).toBe('New message');
+            expect(n.opts.tag).toBe('proxion-msg');
+            expect(n.opts.data.thread_id).toBe('');
+        }
+    });
+
+    it('keeps invite and missed-call kinds and drops unknown kinds and non-string ids', async () => {
+        expect((await push(json({ type: 'invite', body: 'x' })))[0].opts).toMatchObject({ body: 'New chat invitation', tag: 'proxion-invite' });
+        expect((await push(json({ type: 'missed_call' })))[0].opts).toMatchObject({ body: 'Missed call', tag: 'proxion-missed-call' });
+        const [n] = await push(json({ type: '<b>x</b>', thread_id: { evil: 1 }, recipient_tag: 7 }));
+        expect(n.opts.data).toMatchObject({ type: 'message', thread_id: '', recipient_tag: '' });
     });
 });

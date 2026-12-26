@@ -8,6 +8,7 @@
 import { announce } from './a11y.js';
 import { t } from './i18n.js';
 import { icon } from './icons.js';
+import { notificationPromptGate } from './push.js';
 
 export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, navigateToThread, getScope = () => '' }) {
     // Desktop notifications default to enabled if the host doesn't inject a
@@ -185,9 +186,13 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
     // Call only in context (a user gesture that shows why notifications help),
     // never on load: browsers quiet or auto-block prompts nobody asked for.
     // Resolves to the permission state ("unsupported" without the API).
+    // On iOS/iPadOS only the installed Home Screen app can receive web push, so
+    // a tab never prompts and resolves to "needs-install".
     async function requestNotifPermission() {
-        if (!("Notification" in window)) return "unsupported";
+        const gate = notificationPromptGate();
+        if (gate === "needs-install" || gate === "unsupported") return gate;
         if (Notification.permission !== "default") return Notification.permission;
+        if (gate === "needs-gesture") return Notification.permission;
         try {
             return (await Notification.requestPermission()) || Notification.permission;
         } catch {

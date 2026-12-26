@@ -458,14 +458,11 @@ class DmHandlerMixin:
                     _vpk = getattr(self, "_vapid_private_pem", None)
                     _vsub = getattr(self, "_vapid_subject", None)
                     if _vpk and _vsub:
-                        _sender_name = self._name_for(websocket, sender_webid)
+                        # Thread id only: a display name would identify the
+                        # contact to the push relay.
                         await self._push_offline_fanout(
                             _subs,
-                            {
-                                "type": "message",
-                                "thread_id": thread_id,
-                                "display_name": _sender_name,
-                            },
+                            {"type": "message", "thread_id": thread_id},
                             _vpk, _vsub,
                         )
             # Try cross-gateway relay
@@ -640,8 +637,7 @@ class DmHandlerMixin:
                                                            to_device_id, entry.get("payload"))
                     if accepted and not account_sockets and to_webid not in _pushed_accounts:
                         _pushed_accounts.add(to_webid)
-                        await self._push_offline_dm(to_webid, from_webid,
-                                                    self._name_for(websocket, from_webid))
+                        await self._push_offline_dm(to_webid, from_webid)
             if accepted:
                 delivered.append({"to_webid": to_webid, "to_device_id": to_device_id})
 
@@ -823,7 +819,7 @@ class DmHandlerMixin:
         except Exception:
             pass
 
-    async def _push_offline_dm(self, to_webid: str, from_webid: str, display_name: str = "") -> None:
+    async def _push_offline_dm(self, to_webid: str, from_webid: str) -> None:
         """Web-push an offline account about a DM, honoring server-side mutes.
         Mirrors the plain local_dm push block — the fanout path never pushed,
         so a phone with the app closed missed multi-device DMs entirely."""
@@ -842,11 +838,7 @@ class DmHandlerMixin:
             return
         await self._push_offline_fanout(
             _subs,
-            {
-                "type": "message",
-                "thread_id": from_webid,
-                "display_name": display_name or from_webid[:12],
-            },
+            {"type": "message", "thread_id": from_webid},
             _vpk, _vsub,
         )
 

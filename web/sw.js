@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v507";
+const CACHE = "proxion-shell-v508";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -193,6 +193,7 @@ const SHELL = [
   "sendqueue.js",
   "podqueue.js",
   "notify.js",
+  "notify-channel.js",
   "polls.js",
   "room-emoji.js",
   "meme.js",
@@ -418,24 +419,33 @@ function _i18nPush() {
   });
 }
 
-// R13.9: Web Push notification support
+// Web Push: a content-free wake-up by contract. The payload may carry only a
+// type, a thread id and a recipient tag; any title, body or name in it is
+// ignored, an empty or unreadable payload is fine, and the notification text
+// always comes from the local i18n mirror. Push relays never carry plaintext.
+const PUSH_KINDS = new Set(["message", "dm", "invite", "missed_call"]);
+function _wakeFields(event) {
+  let data = null;
+  try { data = event.data ? event.data.json() : null; } catch (_) { data = null; }
+  if (!data || typeof data !== "object" || Array.isArray(data)) data = {};
+  const str = (v, max) => (typeof v === "string" && v.length <= max ? v : "");
+  const type = PUSH_KINDS.has(data.type) ? data.type : "message";
+  return { type, thread_id: str(data.thread_id, 4096), recipient_tag: str(data.recipient_tag, 128) };
+}
+
 self.addEventListener("push", (event) => {
   event.waitUntil((async () => {
-    let data = {};
-    try { data = event.data ? event.data.json() : {}; } catch (_) { }
+    const wake = _wakeFields(event);
     const i18n = await _i18nPush();
-    const threadId = data.thread_id || "";
-    const isInvite = data.type === "invite";
-    const isMissedCall = data.type === "missed_call";
+    const threadId = wake.thread_id;
+    const isInvite = wake.type === "invite";
+    const isMissedCall = wake.type === "missed_call";
     await self.registration.showNotification(
-      data.title || "Proxion",
+      "Proxion",
       {
-        // Server-provided body wins; otherwise the localized default. Invitations and
-        // missed calls carry no content (privacy); the body comes from the i18n mirror.
-        body: data.body
-          || (isMissedCall ? ((i18n && i18n.missedCall) || "Missed call")
-            : isInvite ? ((i18n && i18n.newInvite) || "New chat invitation")
-              : ((i18n && i18n.newMessage) || "New message")),
+        body: isMissedCall ? ((i18n && i18n.missedCall) || "Missed call")
+          : isInvite ? ((i18n && i18n.newInvite) || "New chat invitation")
+            : ((i18n && i18n.newMessage) || "New message"),
         // PNG, not SVG — several platforms ignore SVG notification icons.
         // Relative so they resolve under the SW scope at any base path.
         icon: "icons/icon-192.png",
@@ -445,7 +455,7 @@ self.addEventListener("push", (event) => {
         tag: isMissedCall ? "proxion-missed-call" : isInvite ? "proxion-invite" : (threadId ? ("proxion-" + threadId) : "proxion-msg"),
         renotify: true,
         data: {
-          thread_id: threadId, type: data.type || "message", recipient_tag: data.recipient_tag || "",
+          thread_id: threadId, type: wake.type, recipient_tag: wake.recipient_tag,
           created_at: Date.now(), id: crypto.randomUUID()
         },
       }

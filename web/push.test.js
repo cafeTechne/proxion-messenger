@@ -1,6 +1,6 @@
 // push.test.js — closed-app push reachability status (R78 L1). Pure helpers.
 import { describe, it, expect, vi } from 'vitest';
-import { isPrivateHost, closedAppPushStatus, createPush } from './push.js';
+import { isPrivateHost, closedAppPushStatus, pushStatusKey, notificationPromptGate, createPush } from './push.js';
 
 describe('isPrivateHost', () => {
     it('distinguishes DNS names from IPv6 prefixes and covers the link-local range', () => {
@@ -36,6 +36,64 @@ describe('closedAppPushStatus', () => {
     });
     it('is off when the origin is unparseable', () => {
         expect(closedAppPushStatus({ origin: 'not a url', permission: 'granted' })).toBe('off');
+    });
+});
+
+describe('closedAppPushStatus with a probed channel', () => {
+    const pub = 'https://proxion.example';
+    it('reports pod support whatever the permission', () => {
+        expect(closedAppPushStatus({ origin: pub, permission: 'default', channel: 'pod-webpush' })).toBe('pod-supported');
+    });
+    it('says plainly when nothing sends closed-app pushes', () => {
+        expect(closedAppPushStatus({ origin: pub, permission: 'granted', channel: 'none' })).toBe('unavailable');
+        expect(closedAppPushStatus({ origin: pub, permission: 'default', channel: 'none' })).toBe('unavailable');
+        expect(closedAppPushStatus({ origin: 'http://localhost:8080', permission: 'granted', channel: 'none' })).toBe('in-app-only');
+    });
+    it('keeps the permission check for a gateway sender', () => {
+        expect(closedAppPushStatus({ origin: pub, permission: 'granted', channel: 'gateway' })).toBe('on');
+        expect(closedAppPushStatus({ origin: pub, permission: 'default', channel: 'gateway' })).toBe('off');
+    });
+    it('puts the iOS install requirement first', () => {
+        expect(closedAppPushStatus({ origin: pub, permission: 'granted', channel: 'gateway', needsInstall: true })).toBe('needs-install');
+    });
+});
+
+describe('pushStatusKey', () => {
+    it('maps each status to its Settings line', () => {
+        expect(pushStatusKey('needs-install', { web: true })).toBe('push.iosInstall');
+        expect(pushStatusKey('pod-supported', { web: true })).toBe('push.podWebPush');
+        expect(pushStatusKey('unavailable', { web: true })).toBe('push.podNoWebPush');
+        expect(pushStatusKey('unavailable')).toBe('push.bgNoSender');
+        expect(pushStatusKey('pending', { web: true })).toBe('push.foregroundOnly');
+        expect(pushStatusKey('in-app-only')).toBe('push.bgInAppOnly');
+        expect(pushStatusKey('on', { registered: true })).toBe('push.bgOn');
+        expect(pushStatusKey('on')).toBe('push.bgPending');
+        expect(pushStatusKey('off')).toBe('push.bgOff');
+    });
+});
+
+describe('notificationPromptGate (iOS and user gesture)', () => {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+    const win = (standalone = false, extra = {}) => ({ Notification: {}, matchMedia: (q) => ({ matches: standalone && q === '(display-mode: standalone)' }), ...extra });
+    it('never offers the prompt in an iOS Safari tab', () => {
+        expect(notificationPromptGate({ win: win(), nav: { userAgent: IPHONE, standalone: false } })).toBe('needs-install');
+        // iOS Safari tabs have no Notification API at all.
+        expect(notificationPromptGate({ win: {}, nav: { userAgent: IPHONE, standalone: false } })).toBe('needs-install');
+        // iPadOS reports a Mac user agent.
+        expect(notificationPromptGate({ win: win(), nav: { userAgent: 'Macintosh', platform: 'MacIntel', maxTouchPoints: 5 } })).toBe('needs-install');
+    });
+    it('offers it inside the installed Home Screen app', () => {
+        expect(notificationPromptGate({ win: win(), nav: { userAgent: IPHONE, standalone: true } })).toBe('allowed');
+        expect(notificationPromptGate({ win: win(true), nav: { userAgent: IPHONE } })).toBe('allowed');
+    });
+    it('needs a live user gesture where the browser reports one', () => {
+        const nav = (isActive) => ({ userAgent: IPHONE, standalone: true, userActivation: { isActive } });
+        expect(notificationPromptGate({ win: win(), nav: nav(false) })).toBe('needs-gesture');
+        expect(notificationPromptGate({ win: win(), nav: nav(true) })).toBe('allowed');
+        expect(notificationPromptGate({ win: win(), nav: { userAgent: 'Firefox', userActivation: { isActive: false } } })).toBe('needs-gesture');
+    });
+    it('is unsupported without the Notification API off iOS', () => {
+        expect(notificationPromptGate({ win: {}, nav: { userAgent: 'Firefox' } })).toBe('unsupported');
     });
 });
 

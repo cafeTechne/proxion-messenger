@@ -1,0 +1,30 @@
+{
+  "source": "The Community Solid Server 7.3.1 capture with a WebPushChannel2023 subscription service added, in the form a pod that supports the channel advertises it.",
+  "root": "https://pod.example/",
+  "link": "<https://pod.example/.acl>; rel=\"acl\", <https://pod.example/.well-known/solid>; rel=\"http://www.w3.org/ns/solid/terms#storageDescription\"",
+  "description": [
+    {
+      "@id": "https://pod.example/",
+      "@type": ["http://www.w3.org/ns/pim/space#Storage"],
+      "http://www.w3.org/ns/solid/notifications#subscription": [
+        { "@id": "https://pod.example/.notifications/WebSocketChannel2023/" },
+        { "@id": "https://pod.example/.notifications/WebPushChannel2023/" }
+      ]
+    },
+    {
+      "@id": "https://pod.example/.notifications/WebSocketChannel2023/",
+      "http://www.w3.org/ns/solid/notifications#channelType": [
+        { "@id": "http://www.w3.org/ns/solid/notifications#WebSocketChannel2023" }
+      ]
+    },
+    {
+      "@id": "https://pod.example/.notifications/WebPushChannel2023/",
+      "http://www.w3.org/ns/solid/notifications#channelType": [
+        { "@id": "http://www.w3.org/ns/solid/notifications#WebPushChannel2023" }
+      ],
+      "http://www.w3.org/ns/solid/notifications#feature": [
+        { "@id": "http://www.w3.org/ns/solid/notifications#endAt" }
+      ]
+    }
+  ]
+}

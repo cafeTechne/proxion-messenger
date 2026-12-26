@@ -1,8 +1,9 @@
 """WebPush VAPID notification bridge.
 
-Sends privacy-preserving push notifications to offline users.  The push payload
-contains only a type + thread_id + display_name — never message content — so
-that push provider infrastructure sees minimal metadata.
+Sends content-free wake-up pushes to offline users. The payload carries only a
+type, a thread id and a recipient tag (see :data:`WAKE_KEYS`): never message
+content, display names or room names, so push relays (Apple, Google, Mozilla)
+learn as little as possible even if payload encryption were misconfigured.
 
 Falls back gracefully when ``py_vapid`` / ``pywebpush`` is not installed.
 
@@ -11,7 +12,7 @@ Usage
     priv_pem, pub_b64 = generate_vapid_keypair()
     ok = send_web_push(
         subscription={"endpoint": "...", "keys": {"p256dh": "...", "auth": "..."}},
-        payload={"type": "message", "thread_id": "...", "display_name": "Alice"},
+        payload={"type": "message", "thread_id": "..."},
         vapid_private_pem=priv_pem,
         vapid_subject="mailto:admin@example.com",
     )
@@ -50,6 +51,16 @@ def is_safe_push_endpoint(endpoint: str) -> bool:
         return False
     from .network import _resolve_safe_ip
     return _resolve_safe_ip(endpoint) is not None
+
+
+# The only keys a wake-up push may carry. send_web_push drops anything else, so a
+# caller cannot leak a name or content to the push service by accident.
+WAKE_KEYS = ("type", "thread_id", "recipient_tag")
+
+
+def wake_payload(payload: dict) -> dict:
+    """Reduce *payload* to the content-free wake-up keys (:data:`WAKE_KEYS`)."""
+    return {k: payload[k] for k in WAKE_KEYS if k in (payload or {})}
 
 
 def generate_vapid_keypair() -> tuple[str, str]:
@@ -97,7 +108,7 @@ def send_web_push(
     subscription:
         Browser push subscription: {endpoint, keys: {p256dh, auth}}.
     payload:
-        Dict to send as JSON (privacy-preserving; no message content).
+        Dict to send as JSON; reduced to :data:`WAKE_KEYS` before sending.
     vapid_private_pem:
         PEM-encoded ES256 private key.
     vapid_subject:
@@ -130,7 +141,7 @@ def send_web_push(
                 logger.warning("WebPush expired subscription cleanup failed", exc_info=True)
 
     try:
-        payload_bytes = json.dumps(payload).encode("utf-8")
+        payload_bytes = json.dumps(wake_payload(payload)).encode("utf-8")
         resp = webpush(
             subscription_info=subscription,
             data=payload_bytes,

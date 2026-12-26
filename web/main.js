@@ -136,7 +136,8 @@ import { purgeWebAccount, adoptWebAccount, shouldPromptForName, markNamePrompted
 import { createRendering, replyQuoteHtml, replySnippet } from './rendering.js';
 import { createView, appendSidebarEmpty, mergeDmSnapshot, dropSupersededContactRows } from './view.js';
 import { createInvite, isLoopbackUrl, addressIsOnHost, stashPendingJoin, readPendingJoin, PENDING_JOIN_KEY } from './invite.js';
-import { createPush, closedAppPushStatus } from './push.js';
+import { createPush, closedAppPushStatus, pushStatusKey, notificationPromptGate } from './push.js';
+import { createNotifyChannel } from './notify-channel.js';
 import { subscribeWebhook, watchResource } from './notify.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
 import { createWebDm, createSenderVerifier, peerPodRootFromWebId, isDmPeerWebId, isDirectFileText } from './webdm.js';
@@ -2803,6 +2804,7 @@ import { appStorage } from './sealed-local.js';
                 if (desktopNotifEnabled) {
                     requestNotifPermission().then((perm) => {
                         if (perm === "granted") push.enablePush().then(updatePushStatus);
+                        else if (perm === "needs-install") showToast(t('push.iosInstall'));
                     });
                 } else {
                     push.disablePush().then(updatePushStatus);
@@ -7532,14 +7534,33 @@ import { appStorage } from './sealed-local.js';
         // the app closed. Closed-app push needs the gateway to be publicly reachable; a
         // loopback/private origin means the pod's CSS can never POST it, so we say so
         // rather than silently no-op.
+        // The closed-app sender is probed (notify-channel.js), not guessed: the
+        // pod's storage description in web mode, the gateway's VAPID key otherwise.
+        function _notifyChannel() {
+            return (_notifyChannel.instance ||= createNotifyChannel({
+                getContext: () => {
+                    const web = transport.mode === 'web';
+                    const root = web ? (solidSession.info.isLoggedIn && podStorageRoot()) : null;
+                    if (web && !root) return null;
+                    return {
+                        scope: web ? 'web\n' + solidSession.info.webId + '\n' + root : 'gateway\n' + location.origin,
+                        mode: web ? 'web' : 'gateway', root, origin: location.origin,
+                        vapidUrl: gatewayUrl('/vapid-public-key'),
+                        fetch: web ? (url, options) => solidSession.fetch(url, options) : (url, options) => fetch(url, options),
+                    };
+                },
+                onChange: () => updatePushStatus(),
+            }));
+        }
         function updatePushStatus() {
             const el = document.getElementById('settings-push-status');
             if (!el) return;
-            const state = closedAppPushStatus();
-            const key = transport.mode === 'web' ? 'push.foregroundOnly'
-                : state === 'on' ? (push.isRegistered() ? 'push.bgOn' : 'push.bgPending')
-                : state === 'in-app-only' ? 'push.bgInAppOnly' : 'push.bgOff';
-            el.textContent = t(key);
+            const web = transport.mode === 'web';
+            const channel = _notifyChannel().get();
+            const needsInstall = notificationPromptGate() === 'needs-install';
+            const state = web && !channel && !needsInstall ? 'pending'
+                : closedAppPushStatus({ channel: channel || undefined, needsInstall });
+            el.textContent = t(pushStatusKey(state, { web, registered: push.isRegistered() }));
         }
 
         // R77: subscribe our inbox to CSS's WebhookChannel2023 with sendTo pointing at

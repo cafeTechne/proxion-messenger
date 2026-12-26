@@ -11,6 +11,7 @@
 import { gatewayUrl } from './util.js';
 import { isPrivatePodHost } from './ssrf.js';
 import { appStorage } from './sealed-local.js';
+import { isIos, isStandalone } from './install-prompt.js';
 
 // A host that a remote pod's CSS could never POST (loopback / private / mDNS). If the
 // app is served from such an origin, the gateway is not publicly reachable, so
@@ -22,21 +23,54 @@ export function isPrivateHost(host) {
     return isPrivatePodHost(`https://${authority}/`);
 }
 
-// Whether an invitation can reach the user with the app CLOSED:
-//   'off'         — no notification permission, so no push at all.
-//   'in-app-only' — served from a loopback/private origin, so the gateway is not
-//                   reachable by the pod; live updates work while open, nothing when closed.
-//   'on'          — public origin meets a reachability prerequisite only;
-//                   registration and actual delivery must be checked separately.
-export function closedAppPushStatus({ origin, permission } = {}) {
+// Whether a message can reach the user with the app CLOSED. `channel` is the
+// notify-channel.js probe result; without it the origin is the only evidence.
+//   'needs-install' iOS/iPadOS outside the Home Screen app: no web push there.
+//   'pod-supported' the pod offers WebPushChannel2023; Proxion does not
+//                   subscribe to it yet, so delivery is while open only.
+//   'unavailable'   probed, and nothing sends web push for this session.
+//   'in-app-only'   served from a loopback/private origin, so the gateway is not
+//                   reachable by the pod; live updates work while open.
+//   'off'           no notification permission, so no push at all.
+//   'on'            a sender exists and permission is granted; registration and
+//                   actual delivery must be checked separately.
+export function closedAppPushStatus({ origin, permission, channel, needsInstall = false } = {}) {
+    if (needsInstall) return "needs-install";
     const o = origin || (typeof location !== "undefined" ? location.origin : "");
+    let host;
+    try { host = new URL(o).hostname; } catch { return "off"; }
+    if (channel === "pod-webpush") return "pod-supported";
+    if (channel === "none") return isPrivateHost(host) ? "in-app-only" : "unavailable";
     const perm = permission || (typeof Notification !== "undefined" ? Notification.permission : "default");
     if (perm !== "granted") return "off";
-    try {
-        return isPrivateHost(new URL(o).hostname) ? "in-app-only" : "on";
-    } catch {
-        return "off";
+    return isPrivateHost(host) ? "in-app-only" : "on";
+}
+
+// The Settings line for a closedAppPushStatus result. `web` is the gateway-less
+// mode; `registered` is whether the gateway confirmed this subscription.
+export function pushStatusKey(status, { web = false, registered = false } = {}) {
+    switch (status) {
+        case "needs-install": return "push.iosInstall";
+        case "pod-supported": return "push.podWebPush";
+        case "unavailable": return web ? "push.podNoWebPush" : "push.bgNoSender";
+        case "in-app-only": return web ? "push.podNoWebPush" : "push.bgInAppOnly";
+        case "on": return web ? "push.foregroundOnly" : registered ? "push.bgOn" : "push.bgPending";
+        case "pending": return web ? "push.foregroundOnly" : "push.bgPending";
+        default: return web ? "push.foregroundOnly" : "push.bgOff";
     }
+}
+
+// Whether the notification permission prompt may be shown now.
+//   'needs-install' iOS/iPadOS in a browser tab: web push needs the Home Screen app.
+//   'unsupported'   no Notification API.
+//   'needs-gesture' no transient user activation (browsers block or quiet those).
+//   'allowed'       ask.
+export function notificationPromptGate({ win = globalThis.window, nav = globalThis.navigator } = {}) {
+    if (isIos(nav) && !isStandalone(win, nav)) return "needs-install";
+    if (!win || !("Notification" in win)) return "unsupported";
+    const activation = nav?.userActivation;
+    if (activation && typeof activation.isActive === "boolean" && !activation.isActive) return "needs-gesture";
+    return "allowed";
 }
 
 export function createPush({ getSocket }) {

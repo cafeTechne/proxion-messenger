@@ -1,0 +1,26 @@
+{
+  "source": "Hand-written in the compact JSON-LD shape of the Solid Notifications Protocol storage description, for a JavaScript Solid Server pod at a sub-path. Not captured from a live server.",
+  "root": "https://jss.example/alice/",
+  "link": "<https://jss.example/alice/.acl>; rel=\"acl\", <https://jss.example/alice/.well-known/solid>; rel=\"http://www.w3.org/ns/solid/terms#storageDescription\", <http://www.w3.org/ns/pim/space#Storage>; rel=\"type\"",
+  "description": {
+    "@context": {
+      "notify": "http://www.w3.org/ns/solid/notifications#",
+      "pim": "http://www.w3.org/ns/pim/space#",
+      "subscription": { "@id": "notify:subscription", "@type": "@id" },
+      "channelType": { "@id": "notify:channelType", "@type": "@id" },
+      "feature": { "@id": "notify:feature", "@type": "@id" }
+    },
+    "@graph": [
+      {
+        "@id": "https://jss.example/alice/",
+        "@type": "pim:Storage",
+        "subscription": ["https://jss.example/.notifications/WebSocketChannel2023/"]
+      },
+      {
+        "@id": "https://jss.example/.notifications/WebSocketChannel2023/",
+        "channelType": "notify:WebSocketChannel2023",
+        "feature": ["notify:accept", "notify:endAt", "notify:rate", "notify:state"]
+      }
+    ]
+  }
+}

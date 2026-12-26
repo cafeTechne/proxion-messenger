@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createNotifications } from './notifications.js';
 
 // Minimal DOM + Notification/window stubs (the suite runs under node, no jsdom).
@@ -260,6 +260,32 @@ describe('requestNotifPermission', () => {
     const { requestNotifPermission } = make();
     await expect(requestNotifPermission()).resolves.toBe('denied');
     expect(requestPermission).not.toHaveBeenCalled();
+  });
+});
+
+describe('requestNotifPermission gating', () => {
+  const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1';
+  const realNavigator = globalThis.navigator;
+  const setNav = (nav) => Object.defineProperty(globalThis, 'navigator', { value: nav, configurable: true, writable: true });
+  afterEach(() => setNav(realNavigator));
+  it('does not prompt in an iOS Safari tab and says the app must be installed', async () => {
+    const requestPermission = vi.fn(async () => 'granted');
+    global.Notification = { permission: 'default', requestPermission };
+    global.window = { Notification: global.Notification, matchMedia: () => ({ matches: false }) };
+    setNav({ userAgent: IPHONE, standalone: false });
+    await expect(make().requestNotifPermission()).resolves.toBe('needs-install');
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+  it('prompts inside the installed iOS app during a user gesture only', async () => {
+    const requestPermission = vi.fn(async () => 'granted');
+    global.Notification = { permission: 'default', requestPermission };
+    global.window = { Notification: global.Notification, matchMedia: () => ({ matches: false }) };
+    setNav({ userAgent: IPHONE, standalone: true, userActivation: { isActive: false } });
+    await expect(make().requestNotifPermission()).resolves.toBe('default');
+    expect(requestPermission).not.toHaveBeenCalled();
+    setNav({ userAgent: IPHONE, standalone: true, userActivation: { isActive: true } });
+    await expect(make().requestNotifPermission()).resolves.toBe('granted');
+    expect(requestPermission).toHaveBeenCalledOnce();
   });
 });
 

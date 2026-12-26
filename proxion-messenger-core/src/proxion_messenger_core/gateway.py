@@ -3222,12 +3222,8 @@ class ProxionGateway(RoomDirectMixin, StreamSinkGatewayMixin, NativeReferenceGat
                 _push_subs.extend(self._store.get_push_subscriptions(_mid) or [])
             # send_web_push blocks on the network (up to 10 s per subscription);
             # run it off the loop and do not hold the peer's relay reply for it.
-            self._spawn_push_fanout(_push_subs, {
-                "type": "message",
-                "thread_id": room_id,
-                "display_name": display_name,
-                "room_name": room.get("name", ""),
-            }, _vpk, _vsub)
+            self._spawn_push_fanout(_push_subs, {"type": "message", "thread_id": room_id},
+                                    _vpk, _vsub)
 
         return "200 OK", '{"status":"delivered"}' if delivered else '{"status":"offline"}'
 

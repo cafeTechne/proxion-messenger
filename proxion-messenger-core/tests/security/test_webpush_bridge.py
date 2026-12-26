@@ -39,7 +39,7 @@ def test_web_push_sent_when_recipient_offline():
                 "endpoint": "https://push.example.com/abc",
                 "keys": {"p256dh": "abc==", "auth": "def=="},
             },
-            payload={"type": "message", "thread_id": "dm-001", "display_name": "Bob"},
+            payload={"type": "message", "thread_id": "dm-001"},
             vapid_private_pem="fake_pem",
             vapid_subject="mailto:admin@example.com",
         )

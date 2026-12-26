@@ -1,0 +1,71 @@
+{
+  "source": "Community Solid Server 7.3.1 (web/scripts/css-harness.mjs), GET /.well-known/solid with Accept: application/ld+json; origin rewritten to https://pod.example",
+  "root": "https://pod.example/",
+  "link": "<http://www.w3.org/ns/pim/space#Storage>; rel=\"type\", <http://www.w3.org/ns/ldp#Container>; rel=\"type\", <http://www.w3.org/ns/ldp#BasicContainer>; rel=\"type\", <http://www.w3.org/ns/ldp#Resource>; rel=\"type\", <https://pod.example/.meta>; rel=\"describedby\", <https://pod.example/.notifications/StreamingHTTPChannel2023/https%3A%2F%2Fpod.example%2F>; rel=\"http://www.w3.org/ns/solid/terms#updatesViaStreamingHttp2023\", <https://pod.example/.acl>; rel=\"acl\", <https://pod.example/.well-known/solid>; rel=\"http://www.w3.org/ns/solid/terms#storageDescription\"",
+  "description": [
+    {
+      "@id": "https://pod.example/",
+      "@type": [
+        "http://www.w3.org/ns/pim/space#Storage"
+      ],
+      "http://www.w3.org/ns/solid/notifications#subscription": [
+        {
+          "@id": "https://pod.example/.notifications/WebSocketChannel2023/"
+        },
+        {
+          "@id": "https://pod.example/.notifications/WebhookChannel2023/"
+        }
+      ]
+    },
+    {
+      "@id": "https://pod.example/.notifications/WebSocketChannel2023/",
+      "http://www.w3.org/ns/solid/notifications#channelType": [
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#WebSocketChannel2023"
+        }
+      ],
+      "http://www.w3.org/ns/solid/notifications#feature": [
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#accept"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#endAt"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#rate"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#startAt"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#state"
+        }
+      ]
+    },
+    {
+      "@id": "https://pod.example/.notifications/WebhookChannel2023/",
+      "http://www.w3.org/ns/solid/notifications#channelType": [
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#WebhookChannel2023"
+        }
+      ],
+      "http://www.w3.org/ns/solid/notifications#feature": [
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#accept"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#endAt"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#rate"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#startAt"
+        },
+        {
+          "@id": "http://www.w3.org/ns/solid/notifications#state"
+        }
+      ]
+    }
+  ]
+}
