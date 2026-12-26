@@ -11,12 +11,22 @@ or storage) and `web/key-backup.test.js`. Argon2id comes from `web/argon2-wasm.j
 (the same WebAssembly build App Lock uses, with its JS fallback), passed in by
 the caller.
 
-Status: the format, `web/key-backup.js` and its tests exist. The pod copy and
-restore sections below specify behaviour the app does not ship yet; until then
-the browser settings say that key backup is not available.
+Status: the format, the pod copy and the browser settings to create, save,
+download and delete a backup exist (`web/key-backup-ui.js`, Settings, Backup
+and recovery). The restore section below specifies behaviour the app does not
+ship yet.
 
-The desktop gateway's `/backup` (ProxionBackup v1, `persist.py`) is a separate,
-older format. v2 does not read or write it.
+The desktop gateway writes the same v2 format with a `desktop-agent` section
+(see [Desktop gateway](#desktop-gateway)); its older ProxionBackup v1
+(`persist.py`) stays the default of `/backup` and is a separate format that v2
+does not read or write.
+
+`proxion_messenger_core/key_backup_v2.py` is the Python implementation of the
+format. Shared fixtures in `proxion-messenger-core/tests/fixtures/key-backup-v2/`
+(made by `web/scripts/gen-key-backup-fixtures.mjs`, plus one made by the Python
+side) are opened by both `web/key-backup.test.js` and
+`tests/test_key_backup_v2.py`, so a file written by either opens on the other
+and both refuse the same broken files.
 
 ## Envelope
 
@@ -112,8 +122,8 @@ The decrypted bytes are UTF-8 JSON:
   ciphertext length shows only the bucket. A ciphertext whose length is not a
   bucket plus 16 is refused without decrypting.
 - `sections` holds 1 to 16 objects, each with a string `type`. Exactly one is
-  `browser-account`. Sections of other types are kept as they are, for later
-  versions.
+  an account section: `browser-account`, or `desktop-agent` for a gateway
+  backup. Sections of other types are kept as they are, for later versions.
 
 `browser-account` has exactly these members (`peers` optional):
 
@@ -129,6 +139,37 @@ The decrypted bytes are UTF-8 JSON:
 `peers` (contacts and verification marks) is off by default. Verification marks
 record that two people compared keys, which usually means they met, so the user
 has to choose to include them.
+
+## Desktop gateway
+
+`GET /backup?format=v2` exports the gateway's keys as a v2 file
+(`proxion-key-backup.json`). It has the same access checks, rate limit and
+daily budget as the v1 export. The secret is required and is sent as the v1
+passphrase is (`X-Proxion-Passphrase` header, or the `passphrase` query
+parameter): `secret=passphrase` (the default, t = 4) or `secret=code` (the
+value must be a recovery code, t = 3). There is no unencrypted v2 export and no
+`recipient_key` mode for v2. Without `format`, `/backup` still writes v1.
+
+`POST /restore` takes a v2 file as well as a v1 kit, with the passphrase or
+code in the same header. Every failure to open it answers 400 with the one
+`KeyBackupError` message.
+
+The `desktop-agent` section has exactly these members:
+
+| Member | Content |
+| --- | --- |
+| `keys` | `ed25519_seed` (identity) and `x25519_store` (store key): 32 bytes each, base64url |
+| `pubs` | `ed25519` (32), `x25519_store` (32), `mldsa87` (2592), `pq_seal` (MLKEM1024-P384, 1665) bytes, base64url |
+
+The gateway's X25519 seal key, its ML-DSA-87 identity key and its
+MLKEM1024-P384 seal key are derived from the Ed25519 seed, so the seed restores
+them; `mldsa87` and `pq_seal` are their public keys, which restore recomputes
+and compares (a mismatch is the uniform error). The daily inbound KEM keys are
+left out, like ratchet state: they rotate, and a restored gateway makes new
+ones. The section holds no WebID, pod address or names.
+
+The browser module does not read `desktop-agent` yet and refuses such a file
+with its uniform error; a gateway backup is for a gateway.
 
 ## What is in a backup and what is not
 
@@ -176,6 +217,29 @@ never recreates one that was deleted. Changing the code re-encrypts the pod copy
 files keep opening with the code they were made with until the keys inside
 them are rotated. Deleting the backup deletes the pod copy and forgets the
 kept derived key.
+
+## In the browser app
+
+Settings, Backup and recovery, Key backup (`web/key-backup-ui.js`; the desktop
+app keeps its own recovery kit and does not show this):
+
+- **Create key backup** shows a new recovery code once. Saving is enabled after
+  the user ticks that they wrote it down. A passphrase can be chosen instead;
+  the dialog then states that a weak passphrase on a pod copy can be guessed
+  offline by whoever holds the pod.
+- **Include contacts and verification marks** is off each time the dialog
+  opens.
+- **Save to my pod** and **Download file** can both be used for one backup:
+  Argon2id runs once and both get the same file. If the pod already has a
+  copy, the user is asked before it is replaced.
+- After a save to the pod, the derived key, the KDF settings, the peers choice
+  and a SHA-256 of the backed-up section are kept in App Lock sealed storage
+  (`proxion_key_backup_key`, per account). At sign-in, when a peer key changes
+  and when a contact is verified, the app compares that hash with the current
+  keys and re-encrypts the pod copy only when they differ. Nothing is kept when
+  the backup was only downloaded.
+- **Delete pod copy** asks first, deletes the file and forgets the kept key.
+- `epoch` is 0 until restore publishes a higher one.
 
 ## Restore rules
 
@@ -241,3 +305,8 @@ header, non-canonical base64url and JSON, oversized fields, bucket sizes,
 authenticated but malformed plaintext, WebID mismatch, the code alphabet,
 length and symbol distribution, and NFKC equivalence for codes and
 passphrases.
+
+`tests/test_key_backup_v2.py` opens the shared fixtures (every valid one with
+each listed form of its secret; every refused one with the uniform error, and
+Argon2id runs only for the cases that need the secret), mirrors the parser and
+code checks, and runs the gateway export and restore over HTTP.

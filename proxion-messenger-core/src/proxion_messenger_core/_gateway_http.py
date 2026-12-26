@@ -2871,6 +2871,48 @@ class HttpEndpointsMixin:
                             _qs_params_bk[_k_bk] = _urlparse_bk.unquote_plus(_v_bk)
                     _backup_mode = _qs_params_bk.get("mode", "passphrase")
                     _recipient_pubkey = _qs_params_bk.get("recipient_pubkey", "").strip()
+                    _format_bk = _qs_params_bk.get("format", "v1")
+                    if _format_bk not in ("v1", "v2"):
+                        await _write_json(writer, 400, {"error": "invalid_backup_format",
+                                                         "detail": "format must be v1 or v2"})
+                        await writer.drain()
+                        return
+                    if _format_bk == "v2":
+                        # Key backup v2 (docs/KEY_BACKUP.md): opened with a passphrase or
+                        # a recovery code, never written without one.
+                        _secret_kind_bk = _qs_params_bk.get("secret", "passphrase")
+                        _secret_bk = headers_raw.get(b"x-proxion-passphrase", b"").decode("utf-8", errors="replace")
+                        if not _secret_bk:
+                            _secret_bk = _qs_params_bk.get("passphrase", "")
+                        if _backup_mode != "passphrase" or _recipient_pubkey or _secret_kind_bk not in ("passphrase", "code"):
+                            await _write_json(writer, 400, {"error": "invalid_backup_mode",
+                                                             "detail": "format v2 takes a passphrase or a recovery code"})
+                            await writer.drain()
+                            return
+                        if not _secret_bk:
+                            await _write_json(writer, 400, {"error": "passphrase required"})
+                            await writer.drain()
+                            return
+                        from . import key_backup_v2 as _kb2
+                        if _secret_kind_bk == "code" and _kb2.normalise_code(_secret_bk) is None:
+                            await _write_json(writer, 400, {"error": "invalid_recovery_code"})
+                            await writer.drain()
+                            return
+                        try:
+                            backup_bytes = (await asyncio.to_thread(
+                                _kb2.export_agent, self.agent, _secret_bk, _secret_kind_bk)).encode("utf-8")
+                        except ValueError:
+                            await _write_json(writer, 400, {"error": "invalid_passphrase"})
+                            await writer.drain()
+                            return
+                        writer.write(
+                            b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                            + _NO_STORE_HDR
+                            + b"Content-Disposition: attachment; filename=\"proxion-key-backup.json\"\r\n"
+                            b"Content-Length: " + str(len(backup_bytes)).encode() + b"\r\n\r\n" + backup_bytes
+                        )
+                        await writer.drain()
+                        return
                     if _backup_mode not in ("passphrase", "recipient_key"):
                         await _write_json(writer, 400, {"error": "invalid_backup_mode",
                                                          "detail": "mode must be passphrase or recipient_key"})
@@ -3052,8 +3094,12 @@ class HttpEndpointsMixin:
                     # A kit is either passphrase-encrypted (the default) or sealed to an
                     # escrow X25519 key (/backup?mode=recipient_key). Read the mode from
                     # the kit so each asks for the secret it actually needs.
+                    # A v2 key backup (docs/KEY_BACKUP.md) is opened with the passphrase
+                    # or recovery code sent the same way as a v1 passphrase.
+                    from . import key_backup_v2 as _kb2_r
+                    _is_v2_r = _kb2_r.is_v2_envelope(body)
                     try:
-                        _kit_mode_r = json.loads(body.decode("utf-8")).get("backup_mode", "passphrase")
+                        _kit_mode_r = "passphrase" if _is_v2_r else json.loads(body.decode("utf-8")).get("backup_mode", "passphrase")
                     except Exception:
                         _kit_mode_r = "passphrase"  # import_backup reports the parse error
                     _pp_r = ""
@@ -3093,7 +3139,10 @@ class HttpEndpointsMixin:
                     _dry_run_r = "dry_run=1" in parts[1] if len(parts) > 1 else False
                     try:
                         from .persist import AgentState as _AS
-                        if _rk_priv_r is not None:
+                        if _is_v2_r:
+                            # Every failure is KeyBackupError with one message (400 below).
+                            new_agent = await asyncio.to_thread(_kb2_r.import_agent, body, _pp_r)
+                        elif _rk_priv_r is not None:
                             new_agent = _AS.import_backup(body, recipient_privkey=_rk_priv_r)
                         else:
                             new_agent = _AS.import_backup(body, _pp_r.encode("utf-8"))

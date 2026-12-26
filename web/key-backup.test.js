@@ -319,3 +319,31 @@ describe('account binding', () => {
         expect(KEY_BACKUP_INFO).toBe('proxion-key-backup-v2');
     });
 });
+
+// Shared with the Python side (proxion-messenger-core/tests/test_key_backup_v2.py).
+// Made by scripts/gen-key-backup-fixtures.mjs, except python-code.json, which
+// the Python module wrote: opening it here checks the other direction.
+describe('shared fixtures', () => {
+    const dir = new URL('../proxion-messenger-core/tests/fixtures/key-backup-v2/', import.meta.url);
+    const load = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, dir)), 'utf8'));
+
+    for (const name of ['code.json', 'passphrase.json', 'peers-64k.json', 'python-code.json']) {
+        it(`${name} opens with every form of its secret`, async () => {
+            const fx = load(name);
+            expect(ctBytes(fx.envelope).length).toBe(fx.bucket + 16);
+            for (const secret of [fx.secret, ...fx.alt_secrets]) {
+                expect(await open(fx.envelope, secret)).toEqual(fx.plaintext);
+            }
+        });
+    }
+
+    it('invalid.json cases fail alike, and only those that need the secret run the KDF', async () => {
+        const cases = load('invalid.json');
+        expect(cases.length).toBeGreaterThanOrEqual(4);
+        for (const c of cases) {
+            realArgon2.mockClear();
+            await opensNot(open(c.envelope, c.secret));
+            expect(realArgon2.mock.calls.length > 0, c.name).toBe(c.kdf_runs);
+        }
+    });
+});
