@@ -51,6 +51,18 @@ def _gw(tmp_path, name, port):
     )
 
 
+async def _until_sent(ws, types, needle, timeout=10.0):
+    """Wait until ``ws`` was sent an event of one of ``types`` containing ``needle``.
+    Relays are delivered asynchronously, so slow runners need more than a tick."""
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    while loop.time() < deadline:
+        if any(needle in json.dumps(e) for t in types for e in _events(ws, t)):
+            return True
+        await asyncio.sleep(0.02)
+    return False
+
+
 async def _register(gw, ws, did):
     gw.clients.add(ws)
     await gw.process_command(ws, {"cmd": "register", "did": did, "display_name": "D"})
@@ -113,9 +125,7 @@ async def test_cross_gateway_group_voice_mesh_forms(tmp_path, noauth_env, monkey
         "cmd": "voice_invite", "target_webid": alice,
         "session_id": "sess-1", "sdp_offer": "OFFER_SDP",
     })
-    await asyncio.sleep(0.05)
-    invites = _events(ws_a, "voice_signal") + _events(ws_a, "voice_invite")
-    assert any("OFFER_SDP" in json.dumps(e) for e in invites), \
+    assert await _until_sent(ws_a, ("voice_signal", "voice_invite"), "OFFER_SDP"), \
         "Alice must receive Bob's cross-gateway group-voice offer"
 
     # 4) Alice answers Bob → routes back to GB.
@@ -124,9 +134,7 @@ async def test_cross_gateway_group_voice_mesh_forms(tmp_path, noauth_env, monkey
         "cmd": "voice_answer", "target_webid": bob,
         "session_id": "sess-1", "sdp_answer": "ANSWER_SDP",
     })
-    await asyncio.sleep(0.05)
-    answers = _events(ws_b, "voice_signal") + _events(ws_b, "voice_answer")
-    assert any("ANSWER_SDP" in json.dumps(e) for e in answers), \
+    assert await _until_sent(ws_b, ("voice_signal", "voice_answer"), "ANSWER_SDP"), \
         "Bob must receive Alice's cross-gateway group-voice answer"
 
     # 5) ICE candidates route too (Bob → Alice).
@@ -135,7 +143,5 @@ async def test_cross_gateway_group_voice_mesh_forms(tmp_path, noauth_env, monkey
         "cmd": "ice_candidate", "target_webid": alice,
         "session_id": "sess-1", "candidate": "CAND_XYZ",
     })
-    await asyncio.sleep(0.05)
-    ices = _events(ws_a, "voice_signal") + _events(ws_a, "ice_candidate")
-    assert any("CAND_XYZ" in json.dumps(e) for e in ices), \
+    assert await _until_sent(ws_a, ("voice_signal", "ice_candidate"), "CAND_XYZ"), \
         "Alice must receive Bob's cross-gateway ICE candidate"
