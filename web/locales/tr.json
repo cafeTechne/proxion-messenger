@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "Saklanan indirme özgün dosyayla eşleşmiyor. Alıcı ilerlemeyi atıp yeniden deneyebilir.",
   "directFiles.resumeFailed": "İndirme yeniden bağlanamadı. İki kişinin de çevrimiçi olduğunu kontrol edip İndirmeye devam et'i tekrar deneyin.",
   "directFiles.compact": "Aktarım günlüğünü sıkıştır",
+  "directFiles.maintenance": "Aktarım depolaması",
   "directFiles.compactConfirm": "Tamamlanan aktarım kayıtları sıkıştırılsın mı? Bekleyen gönderimler, kayıtlı dosyalar ve saklanan indirme ilerlemesi korunur.",
   "directFiles.compacted": "{count} tamamlanan aktarım arşivlendi.",
   "directFiles.compactEmpty": "Henüz sıkıştırılabilecek tamamlanmış aktarım kaydı yok. Bekleyen işler korunur.",

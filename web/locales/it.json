@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "Il download conservato non corrisponde al file originale. Il destinatario può scartare l'avanzamento e riprovare.",
   "directFiles.resumeFailed": "Non è stato possibile riconnettere il download. Controlla che entrambe le persone siano online e riprova Riprendi download.",
   "directFiles.compact": "Compatta registro trasferimenti",
+  "directFiles.maintenance": "Archiviazione trasferimenti",
   "directFiles.compactConfirm": "Compattare i record dei trasferimenti completati? Gli invii in sospeso, i file salvati e l'avanzamento dei download conservato restano.",
   "directFiles.compacted": "Archiviati {count} trasferimenti completati.",
   "directFiles.compactEmpty": "Nessun record di trasferimento completato può ancora essere compattato. Il lavoro in sospeso è conservato.",

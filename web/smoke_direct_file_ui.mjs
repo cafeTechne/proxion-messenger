@@ -570,7 +570,7 @@ try {
     const dropsBeforeCompact = writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/')).length;
     for (const [index, page] of pages.entries()) {
         await page.bringToFront(); await page.$$eval('.toast__close', buttons => buttons.forEach(button => button.click()));
-        await page.click('#direct-file-compact'); await page.waitForSelector('#confirm-modal', { visible: true });
+        await page.evaluate(() => { document.getElementById('direct-file-maintenance').open = true; }); await page.click('#direct-file-compact'); await page.waitForSelector('#confirm-modal', { visible: true });
         await page.click('#confirm-cancel'); await page.waitForSelector('#confirm-modal', { hidden: true });
         assert.equal((await page.evaluate(peer => window.proxionDirectFiles.usage(peer), index ? alice.webId : bob.webId)).journal.archived, 0);
         const pending = (await items(page, index ? alice.webId : bob.webId)).find(item => item.phase === 'waiting-peer');
@@ -580,7 +580,7 @@ try {
             const gate = new Promise(resolve => { window.releaseJournalMaintenance = resolve; });
             controls.compact = async (...args) => { try { await gate; return await compact(...args); } finally { controls.compact = compact; } };
         });
-        await page.click('#direct-file-compact'); await page.waitForSelector('#confirm-modal', { visible: true }); await page.click('#confirm-ok');
+        await page.evaluate(() => { document.getElementById('direct-file-maintenance').open = true; }); await page.click('#direct-file-compact'); await page.waitForSelector('#confirm-modal', { visible: true }); await page.click('#confirm-ok');
         await page.waitForSelector('#confirm-modal', { hidden: true });
         await page.waitForFunction(id => document.querySelector(`[data-direct-transfer="${id}"] [data-direct-action="cancel"]`)?.disabled, {}, pending.offer.transferId);
         await page.evaluate(() => window.releaseJournalMaintenance());

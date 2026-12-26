@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "Le téléchargement conservé ne correspond pas au fichier d’origine. Le destinataire peut supprimer sa progression et réessayer.",
   "directFiles.resumeFailed": "Le téléchargement n’a pas pu se reconnecter. Vérifiez que les deux personnes sont en ligne et réessayez de le reprendre.",
   "directFiles.compact": "Compacter le journal des transferts",
+  "directFiles.maintenance": "Stockage des transferts",
   "directFiles.compactConfirm": "Compacter les enregistrements des transferts terminés ? Les envois en attente, les fichiers enregistrés et la progression des téléchargements sont conservés.",
   "directFiles.compacted": "{count} transferts terminés archivés.",
   "directFiles.compactEmpty": "Aucun transfert terminé ne peut encore être compacté. Le travail en attente est conservé.",

@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "Bản tải xuống đã giữ không khớp với tệp gốc. Người nhận có thể bỏ tiến độ và thử lại.",
   "directFiles.resumeFailed": "Không thể kết nối lại để tải xuống. Hãy kiểm tra cả hai người đều trực tuyến và thử Tiếp tục tải xuống lần nữa.",
   "directFiles.compact": "Nén nhật ký chuyển",
+  "directFiles.maintenance": "Bộ nhớ truyền tệp",
   "directFiles.compactConfirm": "Nén các bản ghi chuyển đã hoàn tất? Các lần gửi đang chờ, tệp đã lưu và tiến độ tải xuống đã giữ được giữ lại.",
   "directFiles.compacted": "Đã lưu trữ {count} lần chuyển đã hoàn tất.",
   "directFiles.compactEmpty": "Chưa có bản ghi chuyển đã hoàn tất nào để nén. Việc đang chờ được giữ lại.",

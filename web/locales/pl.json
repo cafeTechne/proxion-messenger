@@ -1352,6 +1352,7 @@
   "directFiles.resumeChanged": "Zachowane pobieranie nie pasuje do oryginalnego pliku. Odbiorca może odrzucić postęp i spróbować ponownie.",
   "directFiles.resumeFailed": "Nie udało się ponownie połączyć pobierania. Sprawdź, czy obie osoby są online, i spróbuj ponownie Wznów pobieranie.",
   "directFiles.compact": "Kompaktuj dziennik przesyłania",
+  "directFiles.maintenance": "Pamięć przesyłania",
   "directFiles.compactConfirm": "Skompaktować wpisy ukończonych przesyłań? Oczekujące wysyłki, zapisane pliki i zachowany postęp pobierania zostają.",
   "directFiles.compacted": "Zarchiwizowano ukończone przesyłania: {count}.",
   "directFiles.compactEmpty": "Żadne wpisy ukończonych przesyłań nie mogą jeszcze zostać skompaktowane. Oczekująca praca jest zachowana.",

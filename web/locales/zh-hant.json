@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "保留的下載與原始檔案不相符。接收方可以捨棄進度後重試。",
   "directFiles.resumeFailed": "下載無法重新連線。請確認雙方都在線上，然後再次嘗試「繼續下載」。",
   "directFiles.compact": "壓縮傳輸日誌",
+  "directFiles.maintenance": "傳輸儲存空間",
   "directFiles.compactConfirm": "要壓縮已完成的傳輸紀錄嗎？待傳送內容、已儲存的檔案和保留的下載進度都會保留。",
   "directFiles.compacted": "已封存 {count} 筆已完成的傳輸。",
   "directFiles.compactEmpty": "尚無可壓縮的已完成傳輸紀錄。待處理的工作會保留。",

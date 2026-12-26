@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "O download retido não corresponde ao arquivo original. O destinatário pode descartar o progresso e tentar de novo.",
   "directFiles.resumeFailed": "Não foi possível reconectar o download. Confirme que as duas pessoas estão online e tente Retomar download de novo.",
   "directFiles.compact": "Compactar diário de transferências",
+  "directFiles.maintenance": "Armazenamento de transferências",
   "directFiles.compactConfirm": "Compactar os registros de transferências concluídas? Os envios pendentes, os arquivos salvos e o progresso de download retido são mantidos.",
   "directFiles.compacted": "{count} transferências concluídas arquivadas.",
   "directFiles.compactEmpty": "Ainda não há registros de transferências concluídas para compactar. O trabalho pendente é mantido.",

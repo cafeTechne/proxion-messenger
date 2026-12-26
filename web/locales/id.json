@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "Unduhan yang dipertahankan tidak cocok dengan file asli. Penerima dapat membuang kemajuannya dan mencoba lagi.",
   "directFiles.resumeFailed": "Unduhan tidak dapat tersambung kembali. Pastikan kedua orang online dan coba Lanjutkan unduhan lagi.",
   "directFiles.compact": "Padatkan jurnal transfer",
+  "directFiles.maintenance": "Penyimpanan transfer",
   "directFiles.compactConfirm": "Padatkan catatan transfer yang selesai? Pengiriman tertunda, file tersimpan, dan kemajuan unduhan yang dipertahankan tetap ada.",
   "directFiles.compacted": "{count} transfer selesai diarsipkan.",
   "directFiles.compactEmpty": "Belum ada catatan transfer selesai yang dapat dipadatkan. Pekerjaan tertunda dipertahankan.",

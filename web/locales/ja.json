@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "保持されたダウンロードが元のファイルと一致しません。受信者は進行状況を破棄して再試行できます。",
   "directFiles.resumeFailed": "ダウンロードを再接続できませんでした。双方がオンラインであることを確認して、もう一度「ダウンロードを再開」を試してください。",
   "directFiles.compact": "転送ジャーナルを圧縮",
+  "directFiles.maintenance": "転送ストレージ",
   "directFiles.compactConfirm": "完了した転送記録を圧縮しますか? 保留中の送信、保存済みファイル、保持されたダウンロードの進行状況は保持されます。",
   "directFiles.compacted": "完了した転送 {count} 件をアーカイブしました。",
   "directFiles.compactEmpty": "圧縮できる完了済みの転送記録はまだありません。保留中の作業は保持されます。",

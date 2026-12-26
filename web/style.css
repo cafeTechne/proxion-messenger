@@ -3258,10 +3258,18 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 /* !important: the connection and pod banners are shown with an inline display. */
 #banner-slot > .banner.banner--suppressed { display: none !important; }
 
+.inline-notice { padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
 .direct-file-transfers { display: grid; max-height: min(18rem, 25vh); overflow-y: auto; }
 .direct-file-transfers[hidden] { display: none; }
 .direct-file-storage[hidden] { display: none; }
 .direct-file-storage { margin: 0; padding-inline: var(--space-3); font-size: var(--text-sm); }
+/* Cache and journal counters are maintenance detail: collapsed by default,
+   and gone entirely when no direct conversation is open. */
+.direct-file-maintenance { padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
+.direct-file-maintenance:has(> .direct-file-storage[hidden]) { display: none; }
+.direct-file-maintenance > summary { cursor: pointer; padding-block: var(--space-1); }
+.direct-file-maintenance[open] > .direct-file-storage { padding-inline: 0; }
+.direct-file-maintenance > .btn { margin-block: var(--space-1) var(--space-2); }
 .direct-file-row [hidden] { display: none !important; }
 .direct-file-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); padding-block: var(--space-2); border-block-end: 1px solid var(--border); }
 .direct-file-row:last-child { border-block-end: 0; }
@@ -3590,6 +3598,8 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 .btn--lg { font-size: var(--text-base); }
 .btn--hero { padding: var(--space-3) var(--space-5); font-size: var(--text-base); }
 .btn--block { display: flex; width: 100%; }
+/* The display above outranks the UA [hidden] rule, so restate it. */
+.btn[hidden] { display: none; }
 .btn--icon {
     width: var(--icon-btn); min-width: var(--icon-btn); height: var(--icon-btn); min-height: 0;
     padding: 0; line-height: 0; flex-shrink: 0;

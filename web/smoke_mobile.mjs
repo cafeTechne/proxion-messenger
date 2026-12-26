@@ -190,6 +190,13 @@ try {
   check(await p.evaluate(() => document.activeElement && document.activeElement.id === 'menu-toggle'), 'Escape did not return focus to #menu-toggle');
   await settle();
 
+  step = 'hidden-elements';
+  // An author display rule (e.g. .btn) outranks the UA [hidden] rule; nothing
+  // marked hidden may still render.
+  const shown = await p.evaluate(() => [...document.querySelectorAll('[hidden]')]
+    .filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.id || e.className));
+  check(shown.length === 0, `elements marked hidden still render: ${shown.join(', ')}`);
+
   step = 'phone-composer';
   await p.tap('#message-input');
   const form = await rectOf(p, '#message-form');

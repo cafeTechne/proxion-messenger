@@ -1339,6 +1339,7 @@
   "directFiles.resumeChanged": "The retained download does not match the original file. The recipient can discard its progress and retry.",
   "directFiles.resumeFailed": "The download could not reconnect. Check that both people are online and try Resume download again.",
   "directFiles.compact": "Compact transfer journal",
+  "directFiles.maintenance": "Transfer storage",
   "directFiles.compactConfirm": "Compact completed transfer records? Pending sends, saved files and retained download progress are kept.",
   "directFiles.compacted": "Archived {count} completed transfers.",
   "directFiles.compactEmpty": "No completed transfer records can be compacted yet. Pending work is kept.",

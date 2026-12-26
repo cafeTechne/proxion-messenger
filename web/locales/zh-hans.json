@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "保留的下载与原始文件不匹配。接收方可以放弃进度后重试。",
   "directFiles.resumeFailed": "下载无法重新连接。请确认双方都在线，然后再次尝试“继续下载”。",
   "directFiles.compact": "压缩传输日志",
+  "directFiles.maintenance": "传输存储",
   "directFiles.compactConfirm": "要压缩已完成的传输记录吗？待发送内容、已保存的文件和保留的下载进度都会保留。",
   "directFiles.compacted": "已归档 {count} 个已完成的传输。",
   "directFiles.compactEmpty": "暂无可压缩的已完成传输记录。待处理的工作会保留。",

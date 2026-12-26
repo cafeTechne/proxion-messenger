@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "Der behaltene Download stimmt nicht mit der Originaldatei überein. Der Empfänger kann den Fortschritt verwerfen und es erneut versuchen.",
   "directFiles.resumeFailed": "Der Download konnte keine neue Verbindung herstellen. Prüfe, ob beide Personen online sind, und versuche erneut, ihn fortzusetzen.",
   "directFiles.compact": "Übertragungsjournal komprimieren",
+  "directFiles.maintenance": "Übertragungsspeicher",
   "directFiles.compactConfirm": "Abgeschlossene Übertragungsdatensätze komprimieren? Ausstehende Sendungen, gespeicherte Dateien und aufbewahrter Download-Fortschritt bleiben erhalten.",
   "directFiles.compacted": "{count} abgeschlossene Übertragungen archiviert.",
   "directFiles.compactEmpty": "Noch keine abgeschlossenen Übertragungsdatensätze zum Komprimieren. Ausstehende Vorgänge bleiben erhalten.",

@@ -1340,6 +1340,7 @@
   "directFiles.resumeChanged": "La descarga conservada no coincide con el archivo original. El destinatario puede descartar su progreso y volver a intentarlo.",
   "directFiles.resumeFailed": "No se pudo volver a conectar la descarga. Comprueba que ambas personas estén en línea e intenta reanudarla de nuevo.",
   "directFiles.compact": "Compactar registro de transferencias",
+  "directFiles.maintenance": "Almacenamiento de transferencias",
   "directFiles.compactConfirm": "¿Compactar los registros de transferencias finalizadas? Se conservan los envíos pendientes, los archivos guardados y el progreso de descarga retenido.",
   "directFiles.compacted": "Se archivaron {count} transferencias finalizadas.",
   "directFiles.compactEmpty": "Aún no hay registros finalizados que se puedan compactar. Se conserva el trabajo pendiente.",
