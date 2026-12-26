@@ -1617,6 +1617,13 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 #pod-storage-banner.visible { display: flex; }
 #pod-storage-banner .banner__text { flex-basis: 100%; overflow-wrap: anywhere; }
 #pod-storage-banner .banner__action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+/* Keys restored on another device (key-clone-notice.js): two sentences, so the
+   text takes the first row and the action and close button wrap below it. */
+#key-clone-banner { display: none; flex-wrap: wrap; }
+#key-clone-banner.visible { display: flex; }
+#key-clone-banner .banner__text { flex-basis: 100%; overflow-wrap: anywhere; }
+#key-clone-banner .banner__action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#key-clone-banner .banner__close { margin-inline-start: auto; }
 
 /* 13.7: Inline image preview */
 .msg-image-preview {

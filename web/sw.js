@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v506";
+const CACHE = "proxion-shell-v507";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -169,6 +169,7 @@ const SHELL = [
   "key-backup-pod.js",
   "key-backup-ui.js",
   "key-backup-restore.js",
+  "key-clone-notice.js",
   "gifs.js",
   "media-resize.js",
   "gifmotion.js",

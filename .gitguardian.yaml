@@ -1,6 +1,6 @@
 version: 2
 secret:
   ignored_paths:
-    # Key backup test vectors: random keys for example.test accounts, opened by
+    # Key backup test vectors: random keys for made-up accounts on pod.example, opened by
     # both the browser and Python test suites.
     - proxion-messenger-core/tests/fixtures/key-backup-v2/**

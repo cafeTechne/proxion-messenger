@@ -432,7 +432,7 @@ export async function exportRecoverableKeys() {
 // x25519-pub.json carries `epoch`. A restore publishes a higher one, so a
 // contact can tell a fresh session start after a restore from a stale replay,
 // and a device still holding the same keys can see that they were restored
-// elsewhere (it then stops publishing: see _publishPubToPod).
+// elsewhere (it then stops publishing key documents: see mayPublishKeys).
 const _KEY_EPOCH = 'proxion_e2e_key_epoch';
 const _PEER_EPOCH = 'proxion_e2e_peer_epoch_';
 const _MAX_EPOCH = 2 ** 31;
@@ -454,6 +454,69 @@ export function keyEpoch() { _syncRuntime(); return _storedEpoch(e2eScopedKey(_K
 export function keyEpochStatus() {
     const local = keyEpoch(), published = _publishedEpoch;
     return { local, published: published ? published.epoch : null, ahead: !!published?.ours && published.epoch > local };
+}
+
+// Notified with keyEpochStatus() whenever `ahead` changes (the restored-elsewhere notice).
+const _epochListeners = new Set();
+export function onKeyEpochStatus(fn) { _epochListeners.add(fn); return () => _epochListeners.delete(fn); }
+let _lastAhead = false;
+function _setPublishedEpoch(next) {
+    _publishedEpoch = next;
+    const status = keyEpochStatus();
+    if (status.ahead === _lastAhead) return;
+    _lastAhead = status.ahead;
+    _epochListeners.forEach(fn => { try { fn(status); } catch { /* UI only */ } });
+}
+
+let _epochRead = null;   // the in-flight read of this account's x25519-pub.json
+// One GET, no writes. A missing document clears what was known; a failed read
+// keeps it, so a device known to be behind stays behind while the pod is away.
+async function _readPublishedEpoch(context) {
+    const root = typeof podStorageRoot === 'function' ? podStorageRoot() : null;
+    if (!root || !solidSession?.info?.isLoggedIn || !_myPubB64u) return;
+    let got = null, doc = null;
+    try {
+        got = await solidSession.fetch(root + 'proxion/identity/x25519-pub.json', { cache: 'no-store' });
+        if (got?.ok) doc = await got.json();
+    } catch { return; }
+    context.assert();
+    if (got?.status === 404) { _setPublishedEpoch(null); return; }
+    if (!got?.ok) return;
+    _setPublishedEpoch(doc && typeof doc === 'object' && typeof doc.pub === 'string'
+        ? { epoch: _epochOf(doc.epoch) ?? 0, ours: doc.pub === _myPubB64u } : null);
+}
+// Joins a read under way for the same context; a read for an older one is not
+// trusted (it stops at its own context check without recording anything).
+function _readEpochOnce(context) {
+    if (_epochRead?.generation !== context.generation) {
+        const run = _readPublishedEpoch(context).catch(() => {}).finally(() => { if (_epochRead?.run === run) _epochRead = null; });
+        _epochRead = { run, generation: context.generation };
+    }
+    return _epochRead.run;
+}
+
+/**
+ * Reads the published key epoch again (one GET, no writes) and returns
+ * keyEpochStatus(). Does nothing before the keys are loaded.
+ */
+export async function refreshKeyEpochStatus() {
+    const context = _cryptoContext();
+    if (_initDone && context.current()) await _readEpochOnce(context);
+    return keyEpochStatus();
+}
+
+/**
+ * False while this account's keys are published with a higher epoch than this
+ * browser holds (restored on another device). Every write of a key document
+ * (x25519-pub.json, signer.json) asks this first; it waits for keys that are
+ * loading and a read that is under way, and reads once when nothing is known yet.
+ */
+export async function mayPublishKeys() {
+    let context = _cryptoContext();
+    // Keys still loading: wait, so the comparison has this browser's key.
+    if (!_initDone && _initPromise) { await _initPromise.catch(() => {}); context = _cryptoContext(); }
+    if (_initDone && context.current() && (_epochRead || _publishedEpoch === null)) await _readEpochOnce(context);
+    return !keyEpochStatus().ahead;
 }
 
 const _peerEpoch = peerId => _storedEpoch(e2eScopedKey(_PEER_EPOCH + peerId)) ?? 0;
@@ -525,7 +588,7 @@ export async function importRecoveredKeys(keys, { epoch }) {
     // Forget what is loaded; the next initE2E opens the restored keys.
     _myPrivKey = _myPubB64u = _stateEncKey = null; _dropPqKeys();
     for (const k in _stateCache) delete _stateCache[k];
-    _initDone = false; _initPromise = null; e2eSupported = false; _publishedEpoch = null;
+    _initDone = false; _initPromise = null; e2eSupported = false; _setPublishedEpoch(null);
     _runtimeGeneration++;
 }
 
@@ -846,26 +909,18 @@ async function _publishPubToPod(context) {
     if (!root || !solidSession?.info?.isLoggedIn) return;
     const url = root + 'proxion/identity/x25519-pub.json';
     const epoch = keyEpoch();
-    let published = null;
-    try {
-        const got = await solidSession.fetch(url, { cache: 'no-store' });
-        if (got?.ok) published = await got.json();
-    } catch { published = null; }
+    await _readEpochOnce(context);
     context.assert();
-    if (published && typeof published === 'object' && typeof published.pub === 'string') {
-        const ours = published.pub === _myPubB64u;
-        _publishedEpoch = { epoch: _epochOf(published.epoch) ?? 0, ours };
-        // These keys were restored on another device, which published a higher
-        // epoch: do not take the document back (docs/KEY_BACKUP.md, rule 6).
-        if (ours && _publishedEpoch.epoch > epoch) return;
-    }
+    // These keys were restored on another device, which published a higher
+    // epoch: do not take the document back (docs/KEY_BACKUP.md, rule 6).
+    if (keyEpochStatus().ahead) return;
     const res = await solidSession.fetch(url, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: 1, pub: _myPubB64u, ...(_myXwingPubB64u ? { xwing_pub: _myXwingPubB64u } : {}), epoch }),
     });
     if (!context.current() || !res || !res.ok) return;
-    _publishedEpoch = { epoch, ours: true };
+    _setPublishedEpoch({ epoch, ours: true });
     // A peer must READ this public X25519 key from our pod to discover it without a
     // gateway; give it a public-read ACL so it does not inherit proxion/'s owner-only
     // default and 403 the peer. Public data only (the X25519 public key).
@@ -1948,6 +2003,7 @@ export function _resetForTesting() {
     _initDone = false;
     _initPromise = null;
     e2eSupported = false;
+    _publishedEpoch = null; _epochRead = null; _lastAhead = false;
     _keyDbPromise?.then(db => db.close(), () => {});
     _keyDbPromise = null;
     for (const k in _stateCache) delete _stateCache[k];

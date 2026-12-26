@@ -190,6 +190,20 @@ describe('banner slot priority', () => {
     expect(suppressed(els['backup-nudge'])).toBe(true);
   });
 
+  it('puts the keys-restored-elsewhere notice right below the connection banner', () => {
+    els['conn-banner'] = mkBanner({ display: 'none' });
+    els['key-clone-banner'] = mkBanner({ visible: true });
+    els['pod-storage-banner'] = mkBanner({ visible: true });
+    els['backup-nudge'] = mkBanner({ visible: true });
+    expect(applyBannerPriority(global.document)).toBe('key-clone-banner');
+    expect(suppressed(els['pod-storage-banner'])).toBe(true);
+    els['conn-banner'].style.display = 'flex';
+    expect(applyBannerPriority(global.document)).toBe('conn-banner');
+    expect(suppressed(els['key-clone-banner'])).toBe(true);
+    delete els['key-clone-banner'];
+    delete els['pod-storage-banner'];
+  });
+
   it('un-suppresses a banner once the one above it goes away', () => {
     els['conn-banner'] = mkBanner({ display: 'flex' });
     els['pod-connect-banner'] = mkBanner({ display: 'flex' });

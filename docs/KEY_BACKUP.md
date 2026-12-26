@@ -15,7 +15,8 @@ Status: the format, the pod copy, and the browser settings to create, save,
 download, delete and restore a backup exist (`web/key-backup-ui.js` and
 `web/key-backup-restore.js`; Settings, Backup and recovery). Restore is also
 offered at sign-in. A device that sees its own keys published with a higher
-epoch stops publishing; the notice it should show is not built yet.
+epoch shows that they were restored on another device and stops publishing
+them (see [Restored on another device](#restored-on-another-device)).
 
 The desktop gateway writes the same v2 format with a `desktop-agent` section
 (see [Desktop gateway](#desktop-gateway)); its older ProxionBackup v1
@@ -291,10 +292,10 @@ Restore (`web/key-backup-restore.js`):
    already knows as a different one keeps that key.
 6. The restoring device publishes `epoch` = max(published epoch, backup epoch)
    + 1 in `x25519-pub.json`. A device still holding the same keys that sees its
-   key published with a higher epoch stops publishing, so it does not take the
-   document back. It should also show "Keys were restored on another device";
-   that notice is not built yet. This prevents two live copies of one
-   identity, and it alerts the owner if someone else restored their backup.
+   key published with a higher epoch shows "Keys were restored on another
+   device" and stops publishing, so it does not take the document back. This
+   keeps one publishing copy of the identity, and it alerts the owner if
+   someone else restored their backup.
 7. Contacts keep their sessions until the restored device writes. Its first
    message starts a new session (an X-Wing handshake to the same identity, so
    no key change and no lost verification mark). A contact's established
@@ -302,6 +303,40 @@ Restore (`web/key-backup-restore.js`):
    sender's published signer and the sender's `x25519-pub.json`, read at that
    moment, names the same key with a higher epoch than the session started
    under. A replayed older start therefore cannot take a session over.
+
+## Restored on another device
+
+`web/key-clone-notice.js`, `web/e2e.js` (`keyEpochStatus`, `refreshKeyEpochStatus`,
+`mayPublishKeys`).
+
+- **Detection.** The browser compares the published `x25519-pub.json` with its
+  own keys: same X25519 key and a higher `epoch` than this browser holds means
+  the keys were restored elsewhere. A different key is not a restore of these
+  keys (someone started fresh) and changes nothing here.
+- **When it is read.** At start (the read before publishing), when the app
+  comes back to the foreground (focus or visibility, at most once per 30 s), and
+  every 15 minutes while the page is visible. Each read is one `GET` with
+  `cache: no-store` and writes nothing. A failed read keeps what was known; a
+  missing document clears it.
+- **What stops.** While the published epoch is ahead the browser does not write
+  `x25519-pub.json` or `signer.json` (every path asks `mayPublishKeys` first and
+  waits for keys that are still loading), and it does not re-encrypt the pod
+  backup copy. A backup the user saves by hand is still allowed.
+- **What goes on.** The browser keeps its keys and keeps reading: pod rooms open
+  and DMs on its old sessions still decrypt until each contact moves to the
+  restored device's new session (rule 7); a DM it reads is removed from the
+  inbox as on any device. Nothing is wiped automatically. If
+  the restore was someone else, the owner still has working keys on this
+  device to act with.
+- **The notice.** A banner, not a dialog: "Keys were restored on another
+  device." and one line on what that means (this browser stopped publishing; if
+  the user did not restore them, someone has the backup and its code: delete the
+  pod copy, then make a new identity or restore again). **Key backup settings**
+  opens Settings, Backup and recovery. Closing it hides it for this browser
+  session; only the dismissed epoch is kept in `sessionStorage`, so a later
+  restore at a higher epoch shows it again.
+- **Restoring here again** publishes an epoch above the other device's, which
+  then sees the notice in turn.
 
 ## Threat model
 
@@ -324,7 +359,9 @@ A backup does not widen this.
 the pod copy gets the identity and all pod room history the account key opens.
 They do not get past DMs (no ratchet state in the backup). Mitigations: backups
 are opt-in and can be deleted; rotating keys makes old copies useless; a
-restore elsewhere bumps the epoch, which the user's own devices show.
+restore elsewhere bumps the epoch, which the user's own devices show when they
+are next online and open. A device that is closed, offline or seized never sees
+it: the notice is an alert, not a revocation.
 
 **Device destruction no longer ends access.** Without a backup, destroying the
 device destroys the keys. With one, the code plus a copy restores them. Users
@@ -349,11 +386,18 @@ published, the next epoch) and the restore dialog. `web/e2e-key-restore.test.js`
 checks that restored seeds give the same public keys on a wiped browser, that
 sessions and queued sends are dropped, the published epoch, peers and
 verification marks, and that a device whose keys were restored elsewhere stops
-publishing. `web/e2e-pq.test.js` checks that a contact takes a restored
+publishing: re-reading the epoch with one GET, a failed read keeping the state,
+waiting for keys still loading, and no write after a reload.
+`web/key-clone-notice.test.js` covers the banner (shown, Settings action,
+dismissed per session and per epoch) and when the epoch is read again;
+`web/key-backup-ui.test.js` that the pod copy is not re-encrypted meanwhile. `web/e2e-pq.test.js` checks that a contact takes a restored
 sender's new session only on a higher key epoch. `web/smoke_key_backup_restore.mjs`
 runs it end to end against a local Community Solid Server: a backup saved on one
 browser profile is restored in a new one, the encrypted room's pod history
 opens, and the DM continues both ways without a key change on either side.
+The first profile stays open: it shows the notice when it comes back to the
+foreground, and after a reload it still shows it and has rewritten neither
+`x25519-pub.json` nor `signer.json` (their ETags do not change).
 
 `tests/test_key_backup_v2.py` opens the shared fixtures (every valid one with
 each listed form of its secret; every refused one with the uniform error, and

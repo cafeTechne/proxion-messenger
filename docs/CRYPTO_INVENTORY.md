@@ -36,6 +36,8 @@ Status columns:
 | Gateway database at rest | `_store/_sqlcipher.py` | SQLCipher 4: AES-256-CBC, HMAC-SHA-512 per page, raw 256-bit key | yes | level (CBC, not GCM) |
 | Gateway spool public key binding | `gateway_vault.py` | HMAC-SHA-384 under a data-key subkey | yes | yes |
 | Locked-gateway delivery spool | `locked_spool.py` | MLKEM1024-P384 + HKDF-SHA-384 + AES-256-GCM | hybrid | yes |
+| Key backup v2 encryption (browser and gateway) | `web/key-backup.js`, `key_backup_v2.py` | HKDF-SHA-384 (salt = the Argon2id salt, info `proxion-key-backup-v2`, 32 bytes), AES-256-GCM, 96-bit random nonce, additional data = the exact header bytes | yes | yes |
+| Key backup v2 secret | `web/key-backup.js`, `key_backup_v2.py` | Argon2id v0x13, p = 1, 16-byte salt; recovery code: 64 MiB, 3 passes; passphrase: 64 MiB, 4 passes; files asking for less than 64 MiB or 3 passes are refused | yes | no (not in suite) |
 
 A 256-bit symmetric key keeps about 128 bits of strength against Grover's
 algorithm. SHA-256 inside HKDF and HMAC is not broken by known quantum attacks;

@@ -26,9 +26,11 @@ const ROOT = 'https://restore.example/';
 const PUB_URL = ROOT + 'proxion/identity/x25519-pub.json';
 const puts = [];
 let publishedDoc = null;
+let getFails = false;
 const session = {
     info: { isLoggedIn: true, webId: WEBID },
     fetch: vi.fn(async (url, opts = {}) => {
+        if (getFails && !opts.method && url === PUB_URL) throw new TypeError('Failed to fetch');
         if (opts.method === 'PUT' && url === PUB_URL) { puts.push(JSON.parse(opts.body)); publishedDoc = JSON.parse(opts.body); }
         if (!opts.method && url === PUB_URL) {
             return publishedDoc ? { ok: true, status: 200, json: async () => publishedDoc } : { ok: false, status: 404, json: async () => null };
@@ -47,6 +49,7 @@ vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 import {
     initE2E, _resetForTesting, e2eSetSealer, myX25519PubB64u, myXwingPubB64u, myPqSignerPubB64u, saveRatchetState, loadRatchetState,
     exportRecoverableKeys, importRecoveredKeys, importPeerKeys, hasLocalAccountKeys, keyEpoch, keyEpochStatus,
+    refreshKeyEpochStatus, mayPublishKeys, onKeyEpochStatus,
     isPeerVerified, cachedPeerPub, peerXwingPub, cachePeerPub, saveDmSendJob, listDmSendJobs,
 } from './e2e.js';
 import { b64u } from './key-backup.js';
@@ -86,6 +89,7 @@ describe('restoring E2E keys from a backup', () => {
         await wipe();
         puts.length = 0;
         publishedDoc = null;
+        getFails = false;
     });
 
     it('gives the same public keys on a wiped browser, publishes a higher epoch and starts no old session', async () => {
@@ -173,5 +177,70 @@ describe('restoring E2E keys from a backup', () => {
         await boot();
         expect(puts.at(-1)).toMatchObject({ pub: mine.pub, epoch: 0 });
         expect(keyEpochStatus().ahead).toBe(false);
+    });
+
+    const pubGets = () => session.fetch.mock.calls.filter(([url, opts = {}]) => url === PUB_URL && !opts.method).length;
+
+    it('reads the published epoch again while running, with one GET and no writes', async () => {
+        const mine = await boot();
+        const seen = [];
+        const off = onKeyEpochStatus(status => seen.push(status.ahead));
+        try {
+            puts.length = 0;
+            const before = pubGets();
+            expect(await refreshKeyEpochStatus()).toEqual({ local: 0, published: 0, ahead: false });
+            expect(seen).toEqual([]);
+            // Another device restores the same keys.
+            publishedDoc = { version: 1, pub: mine.pub, xwing_pub: mine.xwing, epoch: 2 };
+            expect(await refreshKeyEpochStatus()).toEqual({ local: 0, published: 2, ahead: true });
+            expect(seen).toEqual([true]);
+            expect(pubGets() - before).toBe(2);
+            expect(puts).toEqual([]);
+            // A failed read keeps what is known: still behind.
+            getFails = true;
+            expect((await refreshKeyEpochStatus()).ahead).toBe(true);
+            expect(await mayPublishKeys()).toBe(false);
+            getFails = false;
+            // Someone else's key published: not ours, so publishing is allowed again.
+            publishedDoc = { version: 1, pub: rand(32), epoch: 3 };
+            expect((await refreshKeyEpochStatus()).ahead).toBe(false);
+            expect(seen).toEqual([true, false]);
+            expect(await mayPublishKeys()).toBe(true);
+            expect(puts).toEqual([]);
+        } finally { off(); }
+    });
+
+    it('lets key documents be written only when the published epoch is not ahead', async () => {
+        const mine = await boot();
+        expect(await mayPublishKeys()).toBe(true);
+        publishedDoc = { version: 1, pub: mine.pub, xwing_pub: mine.xwing, epoch: 5 };
+        // A read under way is joined, not repeated.
+        const before = pubGets();
+        const [status, may] = await Promise.all([refreshKeyEpochStatus(), mayPublishKeys()]);
+        expect(status.ahead).toBe(true);
+        expect(may).toBe(false);
+        expect(pubGets() - before).toBe(1);
+        // A reload (App Lock unlock, sign-in) does not publish either.
+        puts.length = 0;
+        await boot();
+        expect(puts).toEqual([]);
+        expect(await mayPublishKeys()).toBe(false);
+        // The document was deleted: nothing published is ahead, publishing resumes.
+        publishedDoc = null;
+        expect((await refreshKeyEpochStatus()).published).toBe(null);
+        expect(await mayPublishKeys()).toBe(true);
+    });
+
+    it('reads before the first write when nothing is known yet', async () => {
+        const mine = await boot();
+        publishedDoc = { version: 1, pub: mine.pub, xwing_pub: mine.xwing, epoch: 1 };
+        _resetForTesting();
+        e2eSetSealer(await createRecordSealer(sealerKey), { required: true });
+        puts.length = 0;
+        const init = initE2E();
+        expect(await mayPublishKeys()).toBe(false);   // waits for the keys, then reads
+        await init;
+        await settle();
+        expect(puts).toEqual([]);
     });
 });

@@ -206,7 +206,8 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
   | (b) settings and device state | every other `proxion_*` name (gateway and relay addresses, relay credentials, devices, call and file settings, sync toggles, onboarding and banner flags, push subscription id) and the older `soundEnabled`, `desktopNotifEnabled`, `dmHistoryEnabled`, `notifAskedInContext`, `theme` | Sealed. |
 
   sessionStorage holds per-tab flags only (`proxion_nat_warned`,
-  `proxion_nat_dismissed`, `proxion_open_cert_after_load`). The one IndexedDB
+  `proxion_nat_dismissed`, `proxion_open_cert_after_load`, and
+  `proxion_key_clone_dismissed`, a key epoch number). The one IndexedDB
   database kept plain on purpose is `proxion-i18n`: the translated notification
   strings the service worker reads, which hold no user data.
 - **Limits.** An Ed25519 key that is the account (`did:key` on a gateway) or a
@@ -222,3 +223,19 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
   they index or scan by them, as listed above. Code running in the page (XSS) while unlocked can read the seeds, as it already
   could the post-quantum seeds. An attacker with live memory access while the app
   is unlocked can read the in-memory data key until the app locks or closes.
+- **Key backups (`web/key-backup*.js`, [KEY_BACKUP.md](KEY_BACKUP.md)).** A
+  browser key backup holds the seed-held classical keys and the post-quantum
+  seeds, so code running in the page while unlocked can copy all of them into a
+  backup or read them directly; a backup adds no new reach for it. A pod copy is
+  encrypted under Argon2id (64 MiB, at least 3 passes) of the recovery code or
+  passphrase: a generated code is 137 bits, but a weak passphrase can be guessed
+  offline by the pod host or whoever seizes the pod. Someone who coerces the
+  user into giving up the code and can read the pod copy gets the identity and
+  the pod room history the account key opens, not past DMs (no ratchet state is
+  backed up). A backup is opt-in and the pod copy can be deleted. A restore
+  publishes a higher key epoch in `x25519-pub.json`; any other browser still
+  holding the same keys reads it at start, on returning to the foreground and
+  every 15 minutes while visible, shows "Keys were restored on another device",
+  and stops writing `x25519-pub.json`, `signer.json` and the pod backup copy. It
+  keeps its keys and keeps reading. A device that is offline, closed or seized
+  never sees the epoch, so the notice is an alert, not a revocation.

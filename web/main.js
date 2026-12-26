@@ -7,6 +7,7 @@ import {
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
     e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal, exportRecoverableKeys, exportPeerKeys,
     freshPeerKeyEpoch, keyEpoch, hasLocalAccountKeys, importRecoveredKeys, importPeerKeys,
+    keyEpochStatus, refreshKeyEpochStatus, onKeyEpochStatus, mayPublishKeys,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
@@ -156,6 +157,7 @@ import { createRecovery, importErrorKey } from './recovery.js';
 import { createKeyBackupUi, buildAccountSection, KEPT_KEY_NAME } from './key-backup-ui.js';
 import { createKeyBackupPod } from './key-backup-pod.js';
 import { createKeyBackupRestore, applyRestore } from './key-backup-restore.js';
+import { createKeyCloneNotice } from './key-clone-notice.js';
 import { argon2id } from './argon2-wasm.js';
 import { createGifTray, saveFavorite, pushAllGifsToPod, gifSetSealer, gifReseal, gifResealDatabase } from './gifs.js';
 import { needsDownscale, downscaleImage, measureMedia, inlineFileLimit, ROOM_FILE_BYTES } from './media-resize.js';
@@ -8373,9 +8375,21 @@ import { appStorage } from './sealed-local.js';
                     peers: includePeers ? exportPeerKeys() : null,
                 }),
                 storage: appStorage, storageName: () => e2eScopedKey(KEPT_KEY_NAME), canKeepKey: () => appStorage.isActive(),
-                showToast, showConfirm, enabled: () => transport.supports('key-backup'),
+                showToast, showConfirm, enabled: () => transport.supports('key-backup'), mayRefresh: () => mayPublishKeys(),
             });
             keyBackup.wire();
+            // Keys restored on another device: say so, and keep checking
+            // while the app runs (docs/KEY_BACKUP.md, restore rule 6).
+            if (transport.supports('key-backup')) {
+                createKeyCloneNotice({
+                    getStatus: keyEpochStatus, refresh: refreshKeyEpochStatus, subscribe: onKeyEpochStatus,
+                    openSettings: () => {
+                        document.getElementById('settings-btn')?.click();
+                        _settingsNav.showSection('settings-sec-backup');
+                        document.getElementById('key-restore-btn')?.focus();
+                    },
+                }).start();
+            }
             const _refreshKeyBackup = () => { if (_keyBackupSession().ready) keyBackup.keysMayHaveChanged().catch(() => {}); };
             _refreshKeyBackup();
             onPeerPubChanged(_refreshKeyBackup);
@@ -8864,8 +8878,10 @@ import { appStorage } from './sealed-local.js';
                     window.proxionWebRooms = webRoomSync;   // for smokes
                     // R107: publish this device's DM signer identity so peers can
                     // verify our DMs really came from us.
-                    _refreshDirectFileCapability = () => {
-                        if (clientDid) podPublishSigner(clientDid, accountDid, { directFileVersion: _directFileProtocolEnabled && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
+                    // Not while these keys were restored on another device (mayPublishKeys).
+                    _refreshDirectFileCapability = async () => {
+                        if (!clientDid || !await mayPublishKeys().catch(() => false) || !clientDid) return;
+                        await podPublishSigner(clientDid, accountDid, { directFileVersion: _directFileProtocolEnabled && _browserDirectFiles?.available() && typeof indexedDB !== 'undefined' && e2eSupported && !accountDid ? 1 : 0,
                             directFileResumeVersion: 1, directFileAvailabilityVersion: 1, directFileRecoveryVersion: 1, directFileStreamVersion: 1, directFilePqVersion: 1,
                             pqSigner: myPqSignerPubB64u() }).catch(() => {});
                     };

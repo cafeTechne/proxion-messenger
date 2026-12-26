@@ -86,7 +86,10 @@ function saveFile(doc, envelope, name) {
 }
 
 export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, collectAccount, storage, storageName = () => KEPT_KEY_NAME,
-    canKeepKey = () => true, showToast = () => {}, showConfirm, enabled = () => true, download = saveFile, now = () => new Date() }) {
+    canKeepKey = () => true, showToast = () => {}, showConfirm, enabled = () => true, download = saveFile, now = () => new Date(),
+    // False while this browser's keys were restored on another device (e2e.js
+    // mayPublishKeys): the pod copy is then left as the other device wrote it.
+    mayRefresh = async () => true }) {
     const $ = (id) => doc?.getElementById?.(id) || null;
     const confirmAsync = (message, opts) => new Promise((resolve) => {
         if (!showConfirm) { resolve(true); return; }
@@ -271,12 +274,13 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
     async function keysMayHaveChanged() {
         if (!enabled()) return null;
         const kept = readKept();
-        if (!kept) return null;
+        if (!kept || !(await mayRefresh())) return null;
         let section;
         try { section = await collectAccount({ includePeers: kept.peers }); } catch { return null; }
         if (section.webId !== kept.webId) return null;
         if ((await digestOf(section)) === kept.digest) return { ok: true, unchanged: true };
         const result = await pod.scheduleRefresh(async () => {
+            if (!(await mayRefresh())) throw new KeyBackupUnavailableError();
             const latest = await collectAccount({ includePeers: kept.peers });
             const derived = derivedFrom(kept);
             try {

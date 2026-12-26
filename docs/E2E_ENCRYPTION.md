@@ -148,14 +148,32 @@ Not covered by this encryption layer:
 
 ## 3. Identities and keys
 
-Each browser holds two independent long-term key pairs. Neither is derived from the
-other.
+Each browser holds these long-term keys, each from its own random seed. None is
+derived from another.
 
-| Key | Algorithm | Created in | Stored | Purpose |
-|---|---|---|---|---|
-| Identity signing key | Ed25519 | `main.js` `generateOrLoadIdentity` | IndexedDB `proxion-identity`, record `identity`, non-extractable `CryptoKey` | Gateway auth challenge, envelope signatures, call fingerprint signatures, device certificates |
-| Encryption identity key | X25519 | `e2e.js` `_genIdentity` | IndexedDB `proxion-e2e-keys`, store `keys`, non-extractable `CryptoKey` | Recipient side of session setup |
-| State key | AES-256-GCM | `e2e.js` `_genIdentity` | Same record as the X25519 key | Encrypts ratchet state at rest |
+| Key | Algorithm | Created in | Stored | Purpose | In a key backup |
+|---|---|---|---|---|---|
+| Identity signing key | Ed25519 | `main.js` `generateOrLoadIdentity` | IndexedDB `proxion-identity`, record `identity`: seed sealed under App Lock (`seed-keys.js`), imported as a non-extractable `CryptoKey` | Gateway auth challenge, envelope signatures, call fingerprint signatures, device certificates | Yes (`ed25519_seed`) |
+| Encryption identity key | X25519 | `e2e.js` `_genIdentity` | IndexedDB `proxion-e2e-keys`, store `keys`: seed sealed under App Lock, imported as a non-extractable `CryptoKey` | Recipient side of session setup | Yes (`x25519_priv`) |
+| State key | AES-256-GCM | `e2e.js` `_genIdentity` | Same record as the X25519 key | Encrypts ratchet state at rest | No: a restore makes a new one |
+| PQ KEM key | MLKEM1024-P384 | `e2e.js` `_loadXwing` | Seed in `proxion-e2e-keys`, sealed under the state key and App Lock | PQ part of session setup ([6.8](#68-post-quantum-hybrid)), room key wraps | Yes (`xwing_seed`) |
+| PQ signing key | ML-DSA-87 | `e2e.js` `_loadXwing` | As the PQ KEM seed | `pq_sig` on pod envelopes | Yes (`mldsa87_seed`) |
+
+A browser key backup ([KEY_BACKUP.md](KEY_BACKUP.md)) holds the four seeds marked
+above, their public keys for checking, a key epoch, and, only if the user ticks it,
+cached peer keys and verification marks. It leaves out:
+
+- **Ratchet state** (root, chain and skipped message keys). A backup holding it
+  would let anyone with the backup and its code read past DMs, and resumed chains
+  would reuse message keys. After a restore every contact gets a new session
+  through a fresh handshake to the same identity keys, so no key change is shown.
+- **Solid room keyrings.** Room key files in the pod are wrapped to the account's
+  MLKEM1024-P384 key, so the restored `xwing_seed` opens them again.
+- **Native room epoch keys, short-lived ratchet `pq_pub` keys, DM history and
+  prepared media.**
+
+A restore publishes `epoch` in `x25519-pub.json` one above the published and the
+backed-up epoch ([4.1](#41-publication)).
 
 - The identity is the Ed25519 public key as a `did:key` (multicodec prefix `0xed 0x01`
   followed by the 32-byte key, base58btc with a `z` prefix; `main.js`
@@ -196,8 +214,15 @@ After initialization, a signed-in client writes its X25519 public key to its own
 PUT {podRoot}proxion/identity/x25519-pub.json
 Content-Type: application/json
 
-{"version": 1, "pub": "<base64url X25519 public key>"}
+{"version": 1, "pub": "<base64url X25519 public key>", "xwing_pub": "<base64url MLKEM1024-P384 public key>", "epoch": 0}
 ```
+
+`epoch` is the key epoch: 0 for keys made on this browser, raised by each key
+backup restore. Before writing, the client reads the document. If it names this
+browser's own key with a higher epoch, the keys were restored on another device:
+the client then writes neither this file nor `signer.json`, shows a notice, and
+reads the epoch again on returning to the foreground and every 15 minutes
+(`e2e.js` `mayPublishKeys`, `key-clone-notice.js`).
 
 It then writes an access control resource for that file granting the owner Read,
 Write and Control and granting public Read (`foaf:Agent`), scoped with

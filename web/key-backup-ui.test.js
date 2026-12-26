@@ -70,7 +70,8 @@ function fixture(options = {}) {
     const showConfirm = vi.fn((msg, onOk, onCancel) => (confirmAnswer ? onOk() : onCancel()));
     const collectAccount = vi.fn(options.collectAccount || account);
     const ui = createKeyBackupUi({ doc, pod, argon2: fakeArgon2, collectAccount, storage, showConfirm, download,
-        canKeepKey: options.canKeepKey || (() => true), enabled: options.enabled || (() => true), now: () => new Date(2026, 11, 26) });
+        canKeepKey: options.canKeepKey || (() => true), enabled: options.enabled || (() => true), now: () => new Date(2026, 11, 26),
+        ...(options.mayRefresh ? { mayRefresh: options.mayRefresh } : {}) });
     ui.wire();
     const el = (id) => doc.getElementById(id);
     const click = (id) => el(id).fire('click');
@@ -327,5 +328,29 @@ describe('background refresh of the pod copy', () => {
         expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: false, reason: 'missing' });
         expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(null);
         expect(h.pod.save).toHaveBeenCalledTimes(1);
+    });
+
+    it('leaves the pod copy alone while the keys were restored on another device', async () => {
+        let may = true;
+        const h = await savedFixture({ mayRefresh: async () => may });
+        const kept = h.storage.getItem(KEPT_KEY_NAME);
+        fixedKeys = { ...fixedKeys, xwing_seed: rand(32) };
+        may = false;
+        h.collectAccount.mockClear();
+        expect(await h.ui.keysMayHaveChanged()).toBe(null);
+        expect(h.collectAccount).not.toHaveBeenCalled();
+        expect(h.pod.scheduleRefresh).not.toHaveBeenCalled();
+        // Superseded between scheduling and the debounced run: the run writes nothing.
+        may = true;
+        let produced;
+        h.pod.scheduleRefresh.mockImplementation(async (producer) => {
+            may = false;
+            try { produced = await producer(); } catch (err) { produced = err; }
+            return { ok: false, reason: 'unavailable' };
+        });
+        expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: false, reason: 'unavailable' });
+        expect(produced).toBeInstanceOf(KeyBackupUnavailableError);
+        expect(h.pod.save).toHaveBeenCalledTimes(1);
+        expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(kept);
     });
 });

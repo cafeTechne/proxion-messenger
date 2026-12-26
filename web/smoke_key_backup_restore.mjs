@@ -1,13 +1,16 @@
 // Key backup restore in the browser build, against a live CSS pod. Alice talks
 // to Bob in a DM and in an encrypted room, both verify each other, and Alice
-// saves a key backup (with contacts and verification marks) to her pod. Her
-// browser profile is then thrown away. In a new profile she signs in, is
-// offered the pod copy next to Start fresh, restores it with her code, and:
+// saves a key backup (with contacts and verification marks) to her pod. In a
+// new browser profile she signs in, is offered the pod copy next to Start
+// fresh, restores it with her code, and:
 //   - her public keys are the ones Bob knows, and x25519-pub.json has epoch 1
 //   - her verification mark for Bob is back
 //   - the encrypted room's history opens again
 //   - the DM continues in both directions: Bob sees no key change and keeps
 //     his verification mark, and takes her new session (higher key epoch)
+//   - the old profile, still open, shows "Keys were restored on another
+//     device" and does not write x25519-pub.json or signer.json again, also
+//     after a reload
 //
 //   node web/smoke_key_backup_restore.mjs
 // Needs Chrome (or PROXION_CHROME), openssl, and npx (for CSS). Self-skips if
@@ -88,6 +91,14 @@ const podJson = (page, url) => page.evaluate(async (u) => {
   const res = await (await import('./auth.js')).solidSession.fetch(u, { cache: 'no-store' });
   return res.ok ? res.json() : null;
 }, url);
+const podEtag = (page, url) => page.evaluate(async (u) => {
+  const res = await (await import('./auth.js')).solidSession.fetch(u, { method: 'HEAD', cache: 'no-store' });
+  return res.ok ? res.headers.get('etag') || res.headers.get('last-modified') : null;
+}, url);
+const cloneBanner = () => {
+  const el = document.getElementById('key-clone-banner');
+  return { shown: !!el && getComputedStyle(el).display !== 'none', text: el?.innerText || '' };
+};
 const refreshRoom = (page, id) => page.evaluate((rid) => window.proxionWebRooms?.refresh(rid), id).catch(() => {});
 const seesRoomText = (txt) => Array.from(document.querySelectorAll('#message-feed .message')).some((el) => (el.textContent || '').includes(txt));
 
@@ -170,9 +181,9 @@ try {
   if (saved !== 'Saved to your pod.') throw Error('backup save: ' + saved);
   ok('Alice saved a key backup with contacts and verification marks to her pod');
 
-  // ── Lose the browser: a new profile signs in ──
-  step = 'wipe';
-  await ctxA.close();
+  // ── A new browser profile signs in; the old one stays open ──
+  step = 'new profile';
+  if ((await pageA.evaluate(cloneBanner)).shown) throw Error('the restored-elsewhere notice shows before any restore');
   const pageB = await (await browser.createBrowserContext()).newPage();
   pageB.on('pageerror', (e) => errs.push('B: ' + e.message));
   const logB = [];
@@ -220,6 +231,39 @@ try {
   } else fail('restored keys: ' + JSON.stringify({ before, after, published }));
   if (after.verified) ok('Alice\'s verification mark for Bob came back with the backup');
   else fail('Alice lost her verification mark for Bob');
+
+  // ── The old profile learns that its keys were restored elsewhere ──
+  step = 'old profile';
+  const pubUrl = alice.storageRoot + 'proxion/identity/x25519-pub.json';
+  const signerUrl = alice.storageRoot + 'proxion/identity/signer.json';
+  await sleep(1500);   // signer.json is published after sign-in
+  const tagsBefore = { pub: await podEtag(pageB, pubUrl), signer: await podEtag(pageB, signerUrl) };
+  if (!tagsBefore.pub || !tagsBefore.signer) throw Error('no etag for the key documents: ' + JSON.stringify(tagsBefore));
+  await pageA.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  if (await waitFor(pageA, () => getComputedStyle(document.getElementById('key-clone-banner')).display !== 'none', null, 15000)) {
+    const banner = await pageA.evaluate(cloneBanner);
+    if (banner.text.includes('Keys were restored on another device.')) ok('the old profile shows "Keys were restored on another device" when it comes back to the foreground');
+    else fail('notice text: ' + JSON.stringify(banner.text));
+  } else fail('the old profile shows no notice after the restore');
+  await pageA.reload({ waitUntil: 'networkidle2', timeout: 30000 });
+  if (!await waitFor(pageA, () => typeof window.proxionWebDm === 'object', null, 30000)) throw Error('the old profile did not start after a reload');
+  const shownAfterReload = await waitFor(pageA, () => getComputedStyle(document.getElementById('key-clone-banner')).display !== 'none', null, 15000);
+  await sleep(4000);   // the reload's key publish and signer publish would have run by now
+  const pubAfter = await podJson(pageB, pubUrl);
+  const tagsAfter = { pub: await podEtag(pageB, pubUrl), signer: await podEtag(pageB, signerUrl) };
+  if (shownAfterReload && pubAfter?.epoch === 1 && pubAfter?.pub === before.pub
+      && tagsAfter.pub === tagsBefore.pub && tagsAfter.signer === tagsBefore.signer) {
+    ok('after a reload the old profile still shows the notice and writes neither x25519-pub.json nor signer.json');
+  } else fail('old profile after reload: ' + JSON.stringify({ shownAfterReload, pubAfter: pubAfter && { epoch: pubAfter.epoch, same: pubAfter.pub === before.pub }, tagsBefore, tagsAfter }));
+  await pageA.evaluate(() => document.getElementById('key-clone-settings').click());
+  const settingsOpen = await waitFor(pageA, () => document.getElementById('settings-modal')?.style.display === 'flex'
+    && !document.getElementById('settings-key-backup').hidden, null, 10000);
+  await pageA.evaluate(() => document.getElementById('settings-cancel-btn')?.click());
+  await pageA.evaluate(() => document.getElementById('key-clone-dismiss').click());
+  const dismissed = !(await pageA.evaluate(cloneBanner)).shown;
+  if (settingsOpen && dismissed) ok('the notice opens Settings > Key backup and can be dismissed');
+  else fail('notice actions: ' + JSON.stringify({ settingsOpen, dismissed }));
+  await ctxA.close();
 
   step = 'room history';
   const listed = await waitFor(pageB, (rid) => !!document.getElementById('nav-' + rid), roomId, 40000);

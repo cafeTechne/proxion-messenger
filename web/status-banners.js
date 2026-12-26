@@ -19,6 +19,7 @@ import { appStorage } from './sealed-local.js';
 // changes and hides every active banner below the top one.
 export const BANNER_PRIORITY = [
     ['conn-banner', (el) => !!el.style?.display && el.style.display !== 'none'],
+    ['key-clone-banner', (el) => !!el.classList?.contains('visible')],
     ['pod-storage-banner', (el) => !!el.classList?.contains('visible')],
     ['owner-claim-banner', (el) => !!el.classList?.contains('visible')],
     ['join-pending-banner', (el) => !!el.classList?.contains('visible')],
