@@ -176,3 +176,26 @@ export async function exportIdentitySeed({ sealer, idb = globalThis.indexedDB })
         db.close();
     }
 }
+
+/**
+ * Replaces this browser's Ed25519 identity with one from a key backup (the
+ * record stays sealed under App Lock). Returns the DID. For key backup restore only.
+ */
+export async function storeIdentitySeed({ sealer, seed, didFromPub, idb = globalThis.indexedDB }) {
+    if (!sealer) throw Error('App lock is locked');
+    const keys = await ed25519FromSeed(seed32(seed));
+    const did = didFromPub(keys.pubBytes);
+    const next = await _sealedRecord(sealer, seed, did);
+    const db = await _openIdentityDb(idb);
+    try {
+        await new Promise((resolve, reject) => {
+            const tx = db.transaction(ID_STORE, 'readwrite');
+            tx.objectStore(ID_STORE).put(next, ID_KEY);
+            tx.oncomplete = () => resolve();
+            tx.onabort = tx.onerror = () => reject(tx.error || Error('Key storage failed'));
+        });
+    } finally {
+        db.close();
+    }
+    return did;
+}

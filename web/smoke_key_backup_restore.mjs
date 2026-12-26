@@ -1,0 +1,259 @@
+// Key backup restore in the browser build, against a live CSS pod. Alice talks
+// to Bob in a DM and in an encrypted room, both verify each other, and Alice
+// saves a key backup (with contacts and verification marks) to her pod. Her
+// browser profile is then thrown away. In a new profile she signs in, is
+// offered the pod copy next to Start fresh, restores it with her code, and:
+//   - her public keys are the ones Bob knows, and x25519-pub.json has epoch 1
+//   - her verification mark for Bob is back
+//   - the encrypted room's history opens again
+//   - the DM continues in both directions: Bob sees no key change and keeps
+//     his verification mark, and takes her new session (higher key epoch)
+//
+//   node web/smoke_key_backup_restore.mjs
+// Needs Chrome (or PROXION_CHROME), openssl, and npx (for CSS). Self-skips if
+// the cert or CSS cannot be produced.
+
+import { existsSync } from 'fs';
+import { resolve, join } from 'path';
+import { fileURLToPath } from 'url';
+import puppeteer from 'puppeteer-core';
+import './scripts/smoke-applock-hook.mjs';
+import { skipSmoke } from './scripts/smoke-status.mjs';
+import { startCss, provisionAccount } from './scripts/css-harness.mjs';
+import { buildAndServeHttps, signIn, settleName, consentClick } from './scripts/e2e-signin.mjs';
+
+const HERE = resolve(fileURLToPath(new URL('.', import.meta.url)));
+const CHROME = [
+  process.env.PROXION_CHROME,
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Microsoft/Edge/Application/msedge.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome', '/usr/bin/chromium',
+].filter(Boolean).find((p) => p && existsSync(p));
+if (!CHROME) skipSmoke('No Chrome/Edge found; set PROXION_CHROME.');
+
+let step = 'init';
+const fail = (m) => { console.error(`  \u2717 [${step}] ${m}`); process.exitCode = 1; };
+const ok = (m) => console.log(`  \u2713 ${m}`);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const tag = () => Math.random().toString(36).slice(2, 8);
+
+let browser = null, served = null, css = null;
+async function cleanup() {
+  try { if (browser) await browser.close(); } catch { /**/ }
+  try { if (served) served.server.close(); } catch { /**/ }
+  try { if (css) css.stop(); } catch { /**/ }
+}
+
+const waitFor = (page, fn, arg, ms = 20000) => page.waitForFunction(fn, { timeout: ms, polling: 500 }, arg).then(() => true, () => false);
+const feedHas = (text) => (document.getElementById('message-feed')?.innerText || '').includes(text);
+async function drainUntil(page, check, arg, tries = 15) {
+  for (let i = 0; i < tries; i++) {
+    try { await page.evaluate(() => window.proxionWebDm && Promise.all(Array.from({ length: 3 }, () => window.proxionWebDm.drainOnce()))); } catch { /**/ }
+    if (await page.evaluate(check, arg).catch(() => false)) return true;
+    await sleep(1200);
+  }
+  return false;
+}
+const openThread = (page, webid) => page.evaluate((w) => { document.getElementById('nav-' + w)?.querySelector('.dm-item-body')?.click(); }, webid);
+async function addPeer(page, webid) {
+  await page.evaluate(() => document.getElementById('add-peer-btn').click());
+  await page.waitForSelector('#add-peer-input', { visible: true, timeout: 10000 });
+  await page.type('#add-peer-input', webid);
+  await page.click('#add-peer-submit-btn');
+  await page.waitForFunction((w) => !!document.getElementById('nav-' + w), { timeout: 15000 }, webid);
+}
+async function sendDm(page, text) {
+  await page.focus('#message-input');
+  await page.keyboard.type(text);
+  await page.keyboard.press('Enter');
+  await sleep(600);
+  const prompted = await page.evaluate(() => { const m = document.getElementById('confirm-modal'); return !!m && getComputedStyle(m).display !== 'none'; });
+  if (prompted) throw Error('the DM was about to go out unencrypted');
+  return page.waitForFunction((t) => Array.from(document.querySelectorAll('#message-feed [id^="msg-"]'))
+    .some((el) => el.innerText.includes(t) && !el.classList.contains('msg-pending')), { timeout: 20000 }, text)
+    .then(() => true).catch(() => false);
+}
+// The app's own e2e.js module instance (the web build serves modules unbundled).
+const verify = (page, peer) => page.evaluate(async (p) => { const m = await import('./e2e.js'); return m.markPeerVerified(p) && m.isPeerVerified(p); }, peer);
+const isVerified = (page, peer) => page.evaluate(async (p) => (await import('./e2e.js')).isPeerVerified(p), peer);
+const keysOf = (page) => page.evaluate(async () => {
+  const m = await import('./e2e.js');
+  await m.initE2E();
+  return { pub: m.myX25519PubB64u(), xwing: m.myXwingPubB64u(), epoch: m.keyEpoch() };
+});
+const podJson = (page, url) => page.evaluate(async (u) => {
+  const res = await (await import('./auth.js')).solidSession.fetch(u, { cache: 'no-store' });
+  return res.ok ? res.json() : null;
+}, url);
+const refreshRoom = (page, id) => page.evaluate((rid) => window.proxionWebRooms?.refresh(rid), id).catch(() => {});
+const seesRoomText = (txt) => Array.from(document.querySelectorAll('#message-feed .message')).some((el) => (el.textContent || '').includes(txt));
+
+try {
+  step = 'serve';
+  served = await buildAndServeHttps(HERE, join(HERE, 'scripts', 'build-web.mjs'), { keepLocalPodCsp: true });
+  if (!served) { await cleanup(); skipSmoke('could not build/serve over https (openssl?).'); }
+  ok('built + serving the web app over https');
+
+  step = 'css';
+  css = await startCss({ allowSelfSignedClientId: true }).catch(() => null);
+  if (!css) { await cleanup(); skipSmoke('no CSS pod available (offline / npx blocked).'); }
+  const stamp = Date.now();
+  const alice = await provisionAccount(css.url, { email: `alice-${stamp}@test.example`, password: 'pw-12345678', label: 'alice' });
+  const bob = await provisionAccount(css.url, { email: `bob-${stamp}@test.example`, password: 'pw-12345678', label: 'bob' });
+  ok('CSS pod up + two accounts provisioned');
+
+  browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox', '--disable-gpu', '--ignore-certificate-errors'] });
+  const ctxA = await browser.createBrowserContext();
+  const pageA = await ctxA.newPage();
+  const pageP = await (await browser.createBrowserContext()).newPage();
+  const errs = [], bobWarnings = [];
+  pageA.on('pageerror', (e) => errs.push('A: ' + e.message));
+  pageP.on('pageerror', (e) => errs.push('Bob: ' + e.message));
+  pageP.on('console', (m) => { if (m.text().includes('peer key changed')) bobWarnings.push(m.text()); });
+
+  step = 'signin';
+  await signIn(pageA, { appOrigin: served.origin, cssUrl: css.url, cookies: alice.cookies, name: 'Alice Restore' });
+  await signIn(pageP, { appOrigin: served.origin, cssUrl: css.url, cookies: bob.cookies, name: 'Bob Restore' });
+  await sleep(2500);   // inboxes and E2E keys published
+  ok('Alice and Bob signed in');
+
+  // ── An encrypted room with one message ──
+  step = 'room';
+  await pageA.evaluate(() => document.getElementById('create-room-btn').click());
+  await pageA.waitForSelector('#room-name-input', { visible: true, timeout: 10000 });
+  if (!await pageA.evaluate(() => document.getElementById('room-e2e-toggle').checked)) throw Error('room encryption is not on by default');
+  await pageA.type('#room-name-input', 'restore-' + tag());
+  await pageA.click('#room-create-submit');
+  await pageA.waitForFunction(() => (document.getElementById('room-invite-url')?.textContent || '').includes('?join='), { timeout: 20000 });
+  const invite = await pageA.$eval('#room-invite-url', (el) => el.textContent.trim());
+  const roomId = decodeURIComponent(new URL(invite).searchParams.get('join').split('~')[0]);
+  await pageA.click('#room-create-done-btn');
+  await pageA.waitForFunction((rid) => !!document.getElementById('nav-' + rid), { timeout: 30000 }, roomId);
+  await pageA.evaluate((rid) => document.getElementById('nav-' + rid).querySelector('.room-item-body').click(), roomId);
+  await waitFor(pageA, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
+  const roomText = 'room-before-' + tag();
+  await pageA.focus('#message-input'); await pageA.type('#message-input', roomText); await pageA.keyboard.press('Enter');
+  if (!await waitFor(pageA, seesRoomText, roomText)) throw Error('the room message did not show');
+  await sleep(2000);   // written to the pod in the background
+  ok('Alice wrote a message in an encrypted room');
+
+  // ── A DM in both directions, then both verify ──
+  step = 'dm';
+  await addPeer(pageA, bob.webId);
+  await openThread(pageA, bob.webId);
+  if (!await sendDm(pageA, 'dm-1')) throw Error('dm-1 was not delivered');
+  if (!await drainUntil(pageP, (w) => !!document.getElementById('nav-' + w), alice.webId)) throw Error('dm-1 never reached Bob');
+  await openThread(pageP, alice.webId);
+  if (!await waitFor(pageP, feedHas, 'dm-1', 10000)) throw Error('Bob cannot read dm-1');
+  if (!await sendDm(pageP, 'dm-2')) throw Error('dm-2 was not delivered');
+  if (!await drainUntil(pageA, feedHas, 'dm-2')) throw Error('Alice never read dm-2');
+  const markA = await verify(pageA, bob.webId);
+  const markP = await verify(pageP, alice.webId);
+  if (!markA || !markP) throw Error(`verification marks: alice=${markA} bob=${markP}`);
+  const before = await keysOf(pageA);
+  ok('Alice and Bob exchanged E2E DMs and verified each other');
+
+  // ── Alice saves a key backup with contacts and verification marks ──
+  step = 'backup';
+  await pageA.evaluate(() => document.getElementById('settings-btn').click());
+  await pageA.evaluate(() => document.getElementById('key-backup-create-btn').click());
+  const code = await pageA.evaluate(() => document.getElementById('key-backup-code').textContent);
+  await pageA.click('#key-backup-confirm');
+  await pageA.click('#key-backup-peers');
+  await pageA.click('#key-backup-save-btn');
+  await pageA.waitForFunction(() => /pod/i.test(document.getElementById('key-backup-modal-status').textContent)
+    && !document.getElementById('key-backup-modal-status').textContent.endsWith('…'), { timeout: 60000 });
+  const saved = await pageA.evaluate(() => document.getElementById('key-backup-modal-status').textContent);
+  if (saved !== 'Saved to your pod.') throw Error('backup save: ' + saved);
+  ok('Alice saved a key backup with contacts and verification marks to her pod');
+
+  // ── Lose the browser: a new profile signs in ──
+  step = 'wipe';
+  await ctxA.close();
+  const pageB = await (await browser.createBrowserContext()).newPage();
+  pageB.on('pageerror', (e) => errs.push('B: ' + e.message));
+  const logB = [];
+  pageB.on('console', (m) => { if (m.type() === 'warn' || m.type() === 'error') logB.push(m.text()); });
+  const cssHost = new URL(css.url).hostname;
+  for (const [name, value] of Object.entries(alice.cookies)) await pageB.setCookie({ name, value, domain: cssHost, path: '/' });
+  await pageB.goto(served.origin + '?mode=web', { waitUntil: 'networkidle2', timeout: 30000 });
+  await sleep(500);
+  await pageB.evaluate((u) => { window.proxionWebLogin(u); }, css.url);
+  await pageB.waitForSelector('input[name="webId"]', { timeout: 25000 });
+  await pageB.click('input[name="webId"]');
+  await consentClick(pageB, '#authorize');
+  const offered = await waitFor(pageB, () => document.getElementById('key-restore-modal')?.style.display === 'flex', null, 30000);
+  const offer = await pageB.evaluate(() => ({
+    pod: !document.getElementById('key-restore-pod-btn').hidden,
+    file: !document.getElementById('key-restore-file-btn').hidden,
+    fresh: document.getElementById('key-restore-cancel-btn').textContent,
+    engines: typeof window.proxionWebDm,
+  }));
+  if (offered && offer.pod && offer.file && offer.fresh === 'Start fresh' && offer.engines === 'undefined') {
+    ok('a new browser is offered the pod key backup and a file next to Start fresh, before anything starts');
+  } else throw Error('restore offer: ' + JSON.stringify({ offered, ...offer }));
+
+  step = 'restore';
+  await pageB.click('#key-restore-pod-btn');
+  const label = await pageB.$eval('#key-restore-secret-label', (el) => el.textContent);
+  await pageB.type('#key-restore-secret', 'AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG');
+  await pageB.click('#key-restore-submit-btn');
+  await pageB.waitForFunction(() => /does not open/.test(document.getElementById('key-restore-status').textContent), { timeout: 60000 });
+  ok(`a wrong ${label.toLowerCase()} is refused with a plain message`);
+  await pageB.$eval('#key-restore-secret', (el) => { el.value = ''; el.dispatchEvent(new Event('input')); });
+  await pageB.type('#key-restore-secret', code.toLowerCase());
+  await pageB.keyboard.press('Enter');
+  if (!await waitFor(pageB, () => typeof window.proxionWebDm === 'object', null, 60000)) {
+    const where = await pageB.evaluate(() => ({ modal: document.getElementById('key-restore-modal').style.display,
+      status: document.getElementById('key-restore-status').textContent, confirm: getComputedStyle(document.getElementById('confirm-modal')).display }));
+    throw Error('the app did not start after the restore: ' + JSON.stringify(where) + '\n    ' + logB.slice(-8).join('\n    '));
+  }
+  await settleName(pageB);
+  const after = { ...await keysOf(pageB), verified: await isVerified(pageB, bob.webId) };
+  await sleep(1500);   // x25519-pub.json is published after init
+  const published = await podJson(pageB, alice.storageRoot + 'proxion/identity/x25519-pub.json');
+  if (after.pub === before.pub && after.xwing === before.xwing && after.epoch === 1 && published?.pub === before.pub && published?.epoch === 1) {
+    ok('the restored browser has the same public keys and publishes key epoch 1');
+  } else fail('restored keys: ' + JSON.stringify({ before, after, published }));
+  if (after.verified) ok('Alice\'s verification mark for Bob came back with the backup');
+  else fail('Alice lost her verification mark for Bob');
+
+  step = 'room history';
+  const listed = await waitFor(pageB, (rid) => !!document.getElementById('nav-' + rid), roomId, 40000);
+  if (!listed) throw Error('the room is not in the restored sidebar');
+  await pageB.evaluate((rid) => document.getElementById('nav-' + rid).querySelector('.room-item-body').click(), roomId);
+  let history = false;
+  for (let i = 0; i < 15 && !history; i++) { await refreshRoom(pageB, roomId); history = await waitFor(pageB, seesRoomText, roomText, 2000); }
+  if (history) ok('the encrypted room\'s pod history opens with the restored keys');
+  else fail('room history after restore: ' + JSON.stringify((await pageB.evaluate(() => document.getElementById('message-feed')?.innerText || '')).slice(0, 300)));
+
+  step = 'dm after restore';
+  if (!await waitFor(pageB, (w) => !!document.getElementById('nav-' + w), bob.webId, 15000)) await addPeer(pageB, bob.webId);
+  await openThread(pageB, bob.webId);
+  await waitFor(pageB, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
+  if (!await sendDm(pageB, 'dm-3')) throw Error('dm-3 was not delivered');
+  if (await drainUntil(pageP, feedHas, 'dm-3')) ok('Bob reads Alice\'s first DM from the restored browser');
+  else fail('Bob never read dm-3');
+  const bobView = { verified: await isVerified(pageP, alice.webId),
+    peerEpoch: await pageP.evaluate(async (p) => (await (await import('./e2e.js')).loadRatchetState(p))?.peerEpoch ?? null, alice.webId) };
+  if (bobView.verified && !bobWarnings.length && bobView.peerEpoch === 1) ok('Bob sees no key change, keeps his verification mark, and took the session started at key epoch 1');
+  else fail('Bob after the restore: ' + JSON.stringify({ ...bobView, bobWarnings }));
+  if (!await sendDm(pageP, 'dm-4')) throw Error('dm-4 was not delivered');
+  if (await drainUntil(pageB, feedHas, 'dm-4')) ok('Alice reads Bob\'s reply: both now share the new session');
+  else fail('the restored browser never read dm-4');
+  if (!await sendDm(pageB, 'dm-5') || !await drainUntil(pageP, feedHas, 'dm-5')) fail('the DM did not keep going after the reply');
+  else ok('the DM keeps going in both directions');
+
+  if (errs.length) fail('page errors:\n    ' + errs.slice(0, 8).join('\n    '));
+  else ok('no uncaught page errors');
+
+  console.log(process.exitCode ? '\nSMOKE FAILED' : '\nSMOKE PASSED');
+} catch (e) {
+  fail(e && e.stack ? e.stack : String(e));
+  console.log('\nSMOKE FAILED');
+} finally {
+  await cleanup();
+}

@@ -215,6 +215,22 @@ describe('createWebDm receive', () => {
         expect(deleted).toEqual(['https://me/proxion/dm-inbox/d1']);
     });
 
+    it('lets only a verified drop ask for the sender\'s key epoch (restored keys)', async () => {
+        const envelope = (id) => ({ from_webid: 'https://bob.example/profile/card#me', message_id: id, content: 'CT', e2e: true,
+            nonce: 'N', msg_num: 0, pn: 0, ratchet_pub: 'RP', x25519_pub: 'XP', signer: 'did:key:z', sig: 'S' });
+        for (const verified of [true, false]) {
+            const { dm, e2e } = harness({ verifySender: async () => verified, drops: [{ url: 'u-' + verified, envelope: envelope('m-' + verified) }] });
+            e2e.peerKeyEpoch = vi.fn(async () => 2);
+            e2e.hasSession = vi.fn(async () => true);
+            await dm.drainOnce();
+            const opts = e2e.ratchetDecrypt.mock.calls[0][6];
+            if (verified) {
+                expect(await opts.peerKeyEpoch()).toBe(2);
+                expect(e2e.peerKeyEpoch).toHaveBeenCalledWith('https://bob.example/profile/card#me', 'https://bob.example/');
+            } else expect(opts.peerKeyEpoch).toBeUndefined();
+        }
+    });
+
     it('does NOT cache the peer pub for an unverified e2e drop (first-contact MitM)', async () => {
         // An attacker can drop a signed-looking e2e envelope into our public-Append
         // inbox. If verifySender rejects it, its x25519_pub must not seed the trusted

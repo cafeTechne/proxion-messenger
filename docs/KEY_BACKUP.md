@@ -11,10 +11,11 @@ or storage) and `web/key-backup.test.js`. Argon2id comes from `web/argon2-wasm.j
 (the same WebAssembly build App Lock uses, with its JS fallback), passed in by
 the caller.
 
-Status: the format, the pod copy and the browser settings to create, save,
-download and delete a backup exist (`web/key-backup-ui.js`, Settings, Backup
-and recovery). The restore section below specifies behaviour the app does not
-ship yet.
+Status: the format, the pod copy, and the browser settings to create, save,
+download, delete and restore a backup exist (`web/key-backup-ui.js` and
+`web/key-backup-restore.js`; Settings, Backup and recovery). Restore is also
+offered at sign-in. A device that sees its own keys published with a higher
+epoch stops publishing; the notice it should show is not built yet.
 
 The desktop gateway writes the same v2 format with a `desktop-agent` section
 (see [Desktop gateway](#desktop-gateway)); its older ProxionBackup v1
@@ -239,7 +240,28 @@ app keeps its own recovery kit and does not show this):
   keys and re-encrypts the pod copy only when they differ. Nothing is kept when
   the backup was only downloaded.
 - **Delete pod copy** asks first, deletes the file and forgets the kept key.
-- `epoch` is 0 until restore publishes a higher one.
+- `epoch` is the key epoch this browser holds: 0 until a restore.
+
+Restore (`web/key-backup-restore.js`):
+
+- **At sign-in.** Before any key is made, a browser that holds no keys for the
+  signed-in account checks for a pod copy. If there is one, it offers
+  **Restore from key backup** and **Restore from a file** next to **Start
+  fresh**. Escape does not choose. Without a pod copy nothing is shown and new
+  keys are made as before.
+- **In Settings.** **Restore keys** offers the pod copy (when there is one) and
+  a file. It always asks before replacing this browser's keys, and the page
+  reloads after the restore.
+- The dialog asks for a recovery code or a passphrase, whichever the file's
+  header names. A file that is not a key backup, a wrong secret and another
+  account's backup each get their own plain message (the last only after the
+  backup has opened, rule 3).
+- If the account publishes other keys than the backup holds, the dialog says
+  the backup is probably older and that contacts would see a key change. The
+  user restores anyway or cancels.
+- After a restore, each contact gets a new session with the next message the
+  user sends. Messages a contact sent to the old session before that cannot be
+  read in the restored browser.
 
 ## Restore rules
 
@@ -255,16 +277,31 @@ app keeps its own recovery kit and does not show this):
    Otherwise restore stops with `KeyBackupAccountMismatchError`. This error is
    only reachable after a successful decryption with the right secret, so it
    tells a guesser nothing.
-4. Public keys are recomputed from the seeds and compared with `pubs` and with
-   the published `proxion/identity/x25519-pub.json`. If the backup is older than
-   the keys currently published, the user is told and chooses.
-5. The seeds are stored sealed, CryptoKeys are imported as non-extractable, a
-   fresh state key is made, old state blobs in the pod are ignored, and new
-   sessions are set up with every peer.
-6. The restoring device publishes a higher `epoch` in `x25519-pub.json`. A device
-   still holding the old keys that sees a higher epoch shows "Keys were restored
-   on another device" and stops publishing. This prevents two live copies of
-   one identity, and it alerts the owner if someone else restored their backup.
+4. Public keys are recomputed from the seeds and compared with `pubs` (a
+   mismatch is the uniform `KeyBackupError`) and with the published
+   `proxion/identity/x25519-pub.json`. If the published X25519 or X-Wing key
+   differs from the backup's, the backup is older than the keys currently
+   published: the user is told and chooses.
+5. The Ed25519 seed, the X25519 key and the post-quantum seeds are stored
+   sealed under App Lock, CryptoKeys are imported as non-extractable, and a
+   fresh state key is made. This account's ratchet sessions and queued DM sends
+   in the browser are dropped, old state blobs in the pod no longer decrypt and
+   are ignored, and a kept backup key is forgotten. Peers in the backup are
+   cached again with their verification marks; a peer whose key the browser
+   already knows as a different one keeps that key.
+6. The restoring device publishes `epoch` = max(published epoch, backup epoch)
+   + 1 in `x25519-pub.json`. A device still holding the same keys that sees its
+   key published with a higher epoch stops publishing, so it does not take the
+   document back. It should also show "Keys were restored on another device";
+   that notice is not built yet. This prevents two live copies of one
+   identity, and it alerts the owner if someone else restored their backup.
+7. Contacts keep their sessions until the restored device writes. Its first
+   message starts a new session (an X-Wing handshake to the same identity, so
+   no key change and no lost verification mark). A contact's established
+   session is replaced by such a start only if the envelope is signed by the
+   sender's published signer and the sender's `x25519-pub.json`, read at that
+   moment, names the same key with a higher epoch than the session started
+   under. A replayed older start therefore cannot take a session over.
 
 ## Threat model
 
@@ -305,6 +342,18 @@ header, non-canonical base64url and JSON, oversized fields, bucket sizes,
 authenticated but malformed plaintext, WebID mismatch, the code alphabet,
 length and symbol distribution, and NFKC equivalence for codes and
 passphrases.
+
+`web/key-backup-restore.test.js` covers opening a backup for restore (wrong
+code, another account, seeds that do not match their public keys, older than
+published, the next epoch) and the restore dialog. `web/e2e-key-restore.test.js`
+checks that restored seeds give the same public keys on a wiped browser, that
+sessions and queued sends are dropped, the published epoch, peers and
+verification marks, and that a device whose keys were restored elsewhere stops
+publishing. `web/e2e-pq.test.js` checks that a contact takes a restored
+sender's new session only on a higher key epoch. `web/smoke_key_backup_restore.mjs`
+runs it end to end against a local Community Solid Server: a backup saved on one
+browser profile is restored in a new one, the encrypted room's pod history
+opens, and the DM continues both ways without a key change on either side.
 
 `tests/test_key_backup_v2.py` opens the shared fixtures (every valid one with
 each listed form of its secret; every refused one with the uniform error, and

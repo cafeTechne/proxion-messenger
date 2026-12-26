@@ -364,8 +364,11 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                 // decrypts only under an existing session, whose keys only the peer
                 // it was set up with can produce (the AEAD tag must verify, and a
                 // failed decrypt leaves the stored state unchanged).
+                // A signed first message on an established session is adopted only
+                // when the sender's pod shows a key restore (a higher key epoch).
+                const peerKeyEpoch = sender_verified && e2e.peerKeyEpoch ? { peerKeyEpoch: () => e2e.peerKeyEpoch(from, peerPodRootFromWebId(from)) } : {};
                 content = await e2e.ratchetDecrypt(from, env.content, env.nonce, env.msg_num, env.ratchet_pub, env.pn || 0,
-                    { allowInit: sender_verified, pqTransport: true, ...pqHeader(env),
+                    { allowInit: sender_verified, pqTransport: true, ...pqHeader(env), ...peerKeyEpoch,
                         ...(context.recoverable ? { receiveId: context.fingerprint, current: context.current } : {}) });
             }
         } catch (err) {

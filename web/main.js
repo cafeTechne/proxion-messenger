@@ -6,6 +6,7 @@ import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
     e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal, exportRecoverableKeys, exportPeerKeys,
+    freshPeerKeyEpoch, keyEpoch, hasLocalAccountKeys, importRecoveredKeys, importPeerKeys,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
@@ -154,6 +155,7 @@ import { createOwnerClaim } from './ownerclaim.js';
 import { createRecovery, importErrorKey } from './recovery.js';
 import { createKeyBackupUi, buildAccountSection, KEPT_KEY_NAME } from './key-backup-ui.js';
 import { createKeyBackupPod } from './key-backup-pod.js';
+import { createKeyBackupRestore, applyRestore } from './key-backup-restore.js';
 import { argon2id } from './argon2-wasm.js';
 import { createGifTray, saveFavorite, pushAllGifsToPod, gifSetSealer, gifReseal, gifResealDatabase } from './gifs.js';
 import { needsDownscale, downscaleImage, measureMedia, inlineFileLimit, ROOM_FILE_BYTES } from './media-resize.js';
@@ -180,7 +182,7 @@ import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
 import { showConfirm, showPromptModal, installFieldErrorSync, setFieldError } from './dialogs.js';
 import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportTranscript, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal, dmHistoryResealDatabase } from './dmhistory.js';
-import { loadDeviceIdentity } from './seed-keys.js';
+import { loadDeviceIdentity, storeIdentitySeed } from './seed-keys.js';
 import { appLockGate, bindAppLockHooks } from './applock-gate.js';
 import { createGatewayUnlock, gatewayStateMessage } from './gateway-unlock.js';
 import { unsealCopy, unsealList, mergeSearchHits, previewText, isSealedCopy } from './dmtext.js';
@@ -8228,6 +8230,44 @@ import { appStorage } from './sealed-local.js';
                 }
             }).catch(() => {});
         }
+        // Key backup restore (docs/KEY_BACKUP.md, restore rules): offered at
+        // sign-in before any key is made, and in Settings > Key backup.
+        const _keyRestoreSession = () => ({ id: 'key-restore\n' + solidSession.info.webId + '\n' + podStorageRoot(),
+            webId: solidSession.info.webId, root: podStorageRoot(), ready: !!solidSession.info.isLoggedIn && tabLock.isLeader() });
+        const _keyRestorePod = createKeyBackupPod({ fetch: (url, options) => solidSession.fetch(url, options), getSession: _keyRestoreSession });
+        const keyRestore = createKeyBackupRestore({
+            argon2: argon2id,
+            loadPodCopy: () => _keyRestorePod.load(),
+            readPublished: async () => {
+                const root = podStorageRoot();
+                if (!root || !solidSession.info.isLoggedIn) return null;
+                const res = await solidSession.fetch(root + 'proxion/identity/x25519-pub.json', { cache: 'no-store' });
+                if (!res.ok) return null;
+                const published = await res.json();
+                return published?.version === 1 && typeof published.pub === 'string' ? published : null;
+            },
+            webId: () => solidSession.info.webId,
+            hasLocalKeys: () => hasLocalAccountKeys(),
+            apply: (result) => applyRestore(result, {
+                storeIdentity: async (seed) => {
+                    const did = await storeIdentitySeed({ sealer: _appLock.sealer(), seed, didFromPub: _pubBytesToDid });
+                    _identityPrivKey = null;
+                    clientDid = did;
+                    appStorage.setItem('proxion_identity_did', did);
+                },
+                importKeys: (keys, options) => importRecoveredKeys(keys, options),
+                importPeers: (peers) => importPeerKeys(peers),
+                forgetKeptKey: () => appStorage.removeItem(e2eScopedKey(KEPT_KEY_NAME)),
+            }),
+            showConfirm,
+            enabled: () => transport.supports('key-backup'),
+            // From Settings the page reloads, so nothing keeps the replaced keys loaded.
+            onRestored: (mode) => {
+                if (mode === 'settings') setTimeout(() => window.location.reload(), 800);
+                else showToast(t('keyRestore.done'));
+            },
+        });
+        keyRestore.wire();
         (async () => {
             // Wait here while another tab is the active one; nothing below
             // (pod sign-in, E2E init, the gateway socket) runs in a waiting tab.
@@ -8261,6 +8301,12 @@ import { appStorage } from './sealed-local.js';
             // The signed-in account's stores are named after it, so its own
             // plain leftovers can only be found now, before anything reads them.
             await _sealAppLockLeftovers().catch(() => {});
+            // Before anything makes keys: a browser without keys for this account
+            // may restore them from the pod's key backup instead.
+            if (podWebId && transport.mode === 'web') {
+                await discoverStorageRoot().catch(() => null);
+                await keyRestore.offerAtSignIn().catch((err) => { console.warn('[Proxion] key restore offer failed:', err); });
+            }
             if (podWebId) await onPodLoggedIn(podWebId);
             else initPodSettingsPanel(); // re-sync now that auth state is known
             // Returning from the in-wizard "Sign in to your pod" OIDC redirect: the
@@ -8321,7 +8367,7 @@ import { appStorage } from './sealed-local.js';
                 pod: createKeyBackupPod({ fetch: (url, options) => solidSession.fetch(url, options), getSession: _keyBackupSession }),
                 argon2: argon2id,
                 collectAccount: async ({ includePeers }) => buildAccountSection({
-                    webId: solidSession.info.webId, podRoot: podStorageRoot(), epoch: 0,
+                    webId: solidSession.info.webId, podRoot: podStorageRoot(), epoch: keyEpoch(),
                     keys: await exportRecoverableKeys(),
                     pubs: { xwing: myXwingPubB64u(), mldsa87: myPqSignerPubB64u() },
                     peers: includePeers ? exportPeerKeys() : null,
@@ -8538,7 +8584,7 @@ import { appStorage } from './sealed-local.js';
                     const webDm = createWebDm({
                         getGeneration: () => authContext().epoch,
                         pod: { podEnsureDmInbox, podDropDm, podReadDmDrops, podDeleteDmDrop, podDmDropExists },
-                        e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession },
+                        e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession, peerKeyEpoch: freshPeerKeyEpoch },
                         notify: { watchResource },
                         handleEvent: (ev) => _handleEventAsync(ev, true),
                         getSelfWebId: () => selfWebId,

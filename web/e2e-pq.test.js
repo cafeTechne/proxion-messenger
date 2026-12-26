@@ -333,4 +333,65 @@ describe('crossed session starts (both sides write first)', () => {
         expect(crossedSeen).toEqual([restart.ratchetPub + ':0']);
         expect(JSON.stringify(kept)).toBe(established);
     });
+
+    it('adopts a fresh start from a contact who restored the same keys, only on a higher key epoch', async () => {
+        const kim = await become('rk'), lee = await become('rl');
+        cachePeerPub('rk', kim.pub); cachePeerXwing('rk', kim.xwing);
+        await become('rk');
+        cachePeerPub('rl', lee.pub); cachePeerXwing('rl', lee.xwing);
+        const hello = await ratchetEncrypt('rl', 'hello', { pq: true });
+        await become('rl');
+        expect(await open('rk', hello)).toBe('hello');
+        const answer = await ratchetEncrypt('rk', 'answer', { pq: true });
+        await become('rk');
+        expect(await open('rl', answer)).toBe('answer');   // Kim's session has received: established
+
+        // Lee restores the same keys in a browser with no sessions (a key backup).
+        await become('rl');
+        parties.rl.ls = Object.fromEntries(Object.entries(parties.rl.ls).filter(([k]) => !k.startsWith('proxion_e2e_state_')));
+        storage = parties.rl.ls;
+        expect(await become('rl')).toEqual(lee);
+        const restart = await ratchetEncrypt('rk', 'after restore', { pq: true });
+        const second = await ratchetEncrypt('rk', 'second after restore', { pq: true });
+        expect(restart.kem).toBeTruthy();
+
+        // Same epoch as the session: read, not adopted (a replayed start cannot take over).
+        await become('rk');
+        const epochAt = (n) => ({ peerKeyEpoch: async () => n });
+        expect(await open('rl', restart, epochAt(0))).toBe('after restore');
+        expect((await loadRatchetState('rl')).crossedSeen).toEqual([restart.ratchetPub + ':0']);
+        // A higher published epoch: the new session replaces the old one.
+        expect(await open('rl', second, epochAt(1))).toBe('second after restore');
+        const adopted = await loadRatchetState('rl');
+        expect(adopted.peerEpoch).toBe(1);
+        expect(adopted.theirRatchetPub).toBe(restart.ratchetPub);
+        await expect(open('rl', second, epochAt(2))).rejects.toThrow(E2EDecryptError);   // no replay
+        const reply = await ratchetEncrypt('rl', 'welcome back', { pq: true });
+        await become('rl');
+        expect(await open('rk', reply)).toBe('welcome back');
+        const next = await ratchetEncrypt('rk', 'one session again', { pq: true });
+        await become('rk');
+        expect(await open('rl', next)).toBe('one session again');
+    });
+
+    it('does not adopt when the epoch cannot be read', async () => {
+        const a = await become('ea'), b = await become('eb');
+        cachePeerPub('ea', a.pub); cachePeerXwing('ea', a.xwing);
+        const first = await ratchetEncrypt('ea', 'x', { pq: true });   // b to a
+        await become('ea');
+        cachePeerPub('eb', b.pub); cachePeerXwing('eb', b.xwing);
+        expect(await open('eb', first)).toBe('x');
+        const ack = await ratchetEncrypt('eb', 'ack', { pq: true });
+        await become('eb');
+        expect(await open('ea', ack)).toBe('ack');
+        parties.eb.ls = Object.fromEntries(Object.entries(parties.eb.ls).filter(([k]) => !k.startsWith('proxion_e2e_state_')));
+        await become('eb');
+        const restart = await ratchetEncrypt('ea', 'restart', { pq: true });
+        await become('ea');
+        const { ver: _v, ...was } = await loadRatchetState('eb');
+        expect(await open('eb', restart, { peerKeyEpoch: async () => { throw Error('offline'); } })).toBe('restart');
+        const { ver: _w, crossedSeen, ...kept } = await loadRatchetState('eb');
+        expect(crossedSeen).toEqual([restart.ratchetPub + ':0']);
+        expect(kept).toEqual(was);
+    });
 });

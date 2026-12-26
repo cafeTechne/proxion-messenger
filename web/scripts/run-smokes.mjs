@@ -27,7 +27,7 @@ export const GROUPS = {
                     'smoke_call.mjs', 'smoke_pairing.mjs', 'smoke_tabs.mjs', 'smoke_native_direct_files.mjs', 'smoke_native_room_files.mjs'],
   // Independent required native tiers, plus the full interaction gate.
   'native-references': ['native-references'],
-  'pod-session': ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_desktop_direct_dm.mjs', 'smoke_legacy_reshare.mjs', 'smoke_web_signedin.mjs', 'smoke_web_session.mjs', 'smoke_web_account.mjs', 'smoke_cross_mode_call.mjs', 'smoke_web_dm.mjs'],
+  'pod-session': ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_desktop_direct_dm.mjs', 'smoke_legacy_reshare.mjs', 'smoke_web_signedin.mjs', 'smoke_web_session.mjs', 'smoke_web_account.mjs', 'smoke_key_backup_restore.mjs', 'smoke_cross_mode_call.mjs', 'smoke_web_dm.mjs'],
   // The gateway-less web build against a local Solid server (fetched with npx).
   pod: ['smoke_direct_file_ui.mjs', 'smoke_direct_file_dm.mjs', 'smoke_desktop_direct_dm.mjs', 'smoke_legacy_reshare.mjs', 'smoke_web_nogw.mjs', 'smoke_web_signedin.mjs', 'smoke_web_join.mjs', 'smoke_web_join_link.mjs',
         'smoke_room_attachments.mjs', 'smoke_dm_attachments.mjs', 'smoke_asset_inventory.mjs', 'smoke_pod_storage.mjs', 'smoke_web_room_voice.mjs', 'smoke_web_dm.mjs', 'smoke_web_friends.mjs', 'smoke_web_account.mjs', 'smoke_web_rooms.mjs', 'smoke_web_session.mjs',

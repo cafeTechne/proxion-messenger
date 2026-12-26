@@ -19,6 +19,7 @@ import { unwrapRoomKey } from './room-e2e.js';
 import { isSealedRecord } from './applock-vault.js';
 import { appStorage } from './sealed-local.js';
 import { x25519FromSeed, aesFromRaw, newSeed, exportIdentitySeed } from './seed-keys.js';
+import { unb64uStrict } from './key-backup.js';
 
 export class E2EDecryptError extends Error {
     constructor(msg) { super(msg); this.name = 'E2EDecryptError'; }
@@ -104,7 +105,7 @@ function _syncRuntime() {
         _myPrivKey = _myPubB64u = _stateEncKey = null; _dropPqKeys();
         // Another account: end the PQ Worker and any key still in it.
         resetPq();
-        _initDone = false; e2eSupported = false;
+        _initDone = false; e2eSupported = false; _publishedEpoch = null;
         for (const key in _stateCache) delete _stateCache[key];
     }
     const active = !!_activityCheck();
@@ -243,7 +244,7 @@ const _LEGACY_CLAIM_KEY = 'proxion_e2e_legacy_claimed';   // WebID that claimed 
 // Peer-scoped localStorage families that must not bleed across accounts.
 const _LS_PEER_PREFIXES = [
     'proxion_e2e_state_', 'proxion_e2e_peer_pub_', 'proxion_e2e_verified_', 'proxion_verified_',
-    'proxion_e2e_peer_xwing_', 'proxion_e2e_peer_pq_',
+    'proxion_e2e_peer_xwing_', 'proxion_e2e_peer_pq_', 'proxion_e2e_peer_epoch_',
 ];
 
 function _currentWebId() {
@@ -425,6 +426,129 @@ export async function exportRecoverableKeys() {
     out.mldsa87_seed = await seedOf(keyId + '::mldsa').catch(() => null);
     context.assert();
     return out;
+}
+
+// ── Key epoch and restore (docs/KEY_BACKUP.md, restore rules) ───────────────
+// x25519-pub.json carries `epoch`. A restore publishes a higher one, so a
+// contact can tell a fresh session start after a restore from a stale replay,
+// and a device still holding the same keys can see that they were restored
+// elsewhere (it then stops publishing: see _publishPubToPod).
+const _KEY_EPOCH = 'proxion_e2e_key_epoch';
+const _PEER_EPOCH = 'proxion_e2e_peer_epoch_';
+const _MAX_EPOCH = 2 ** 31;
+const _epochOf = v => (Number.isSafeInteger(v) && v >= 0 && v <= _MAX_EPOCH ? v : null);
+const _storedEpoch = name => {
+    const v = appStorage.getItem(name);
+    return typeof v === 'string' && /^\d{1,10}$/.test(v) ? _epochOf(Number(v)) : null;
+};
+let _publishedEpoch = null;   // { epoch, ours } last read from this account's x25519-pub.json
+
+/** This account's key epoch in this browser (0 until a restore). */
+export function keyEpoch() { _syncRuntime(); return _storedEpoch(e2eScopedKey(_KEY_EPOCH)) ?? 0; }
+
+/**
+ * The epoch this browser holds and the one last read from the published key
+ * document. `ahead` is true when the published document names this browser's
+ * own key with a higher epoch: the keys were restored on another device.
+ */
+export function keyEpochStatus() {
+    const local = keyEpoch(), published = _publishedEpoch;
+    return { local, published: published ? published.epoch : null, ahead: !!published?.ours && published.epoch > local };
+}
+
+const _peerEpoch = peerId => _storedEpoch(e2eScopedKey(_PEER_EPOCH + peerId)) ?? 0;
+// Sessions remember the contact's key epoch when they start (see _crossedInitDecrypt).
+const _withPeerEpoch = (state, peerId) => { const e = _peerEpoch(peerId); if (e) state.peerEpoch = e; return state; };
+
+/**
+ * True when this browser holds E2E keys for the signed-in account (or cannot
+ * tell). Creates nothing. Used before init to offer a restore.
+ */
+export async function hasLocalAccountKeys() {
+    const context = _cryptoContext();
+    if (!context.webId) return true;
+    const keyId = _LEGACY_ID + '::' + context.webId;
+    if (appStorage.getItem('proxion_e2e_x25519_priv_jwk::' + context.webId)) return true;
+    try {
+        if (await _idbGetKeys(keyId)) return true;
+        // An unclaimed legacy identity would become this account's at init.
+        const owner = _legacyClaimant();
+        return (!owner || owner === context.webId) && !!(await _loadLegacyIdentity());
+    } catch { return true; }
+}
+
+/**
+ * Replaces this account's E2E keys with ones from a key backup: the X25519 DM
+ * key and the post-quantum seeds are stored sealed under App Lock, with a new
+ * state key. Ratchet sessions and DM send jobs of this account are dropped
+ * (they were sealed under the old state key, and a backup never carries them),
+ * so every contact gets a new session. Old pod state blobs no longer decrypt
+ * and are ignored. `epoch` is published at the next init.
+ */
+export async function importRecoveredKeys(keys, { epoch }) {
+    if (!_sealer) throw new E2EDecryptError('E2E state locked');
+    const context = _cryptoContext();
+    if (!context.webId) throw new E2EContextError();
+    if (_epochOf(epoch) === null) throw new TypeError('Bad key epoch');
+    const x = unb64uStrict(keys?.x25519_priv, 32);
+    const xw = unb64uStrict(keys?.xwing_seed, MLKEM1024_P384.seed);
+    const ml = unb64uStrict(keys?.mldsa87_seed, MLDSA87.seed);
+    if (!x || !xw || !ml) throw new TypeError('Bad restored keys');
+    const keyId = _LEGACY_ID + '::' + context.webId;
+    const stateRaw = newSeed();
+    const records = [];
+    try {
+        records.push([keyId, await _sealedIdentityRecord(_sealer, x, stateRaw, keyId)]);
+        const stateKey = await aesFromRaw(stateRaw);
+        for (const [recKey, seed] of [[keyId + '::xwing', xw], [keyId + '::mldsa', ml]]) {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, stateKey, seed));
+            records.push([recKey, { v: 2, sealed: await _sealer.seal({ v: 1, iv: b64uEnc(iv), ct: b64uEnc(ct) }, 'e2e-seed', recKey) }]);
+        }
+    } finally { x.fill(0); xw.fill(0); ml.fill(0); stateRaw.fill(0); }
+    context.assert();
+    const db = await _openKeyDb();
+    await new Promise((resolve, reject) => {
+        const tx = db.transaction(_KEY_STORE, 'readwrite'), store = tx.objectStore(_KEY_STORE);
+        for (const [recKey, value] of records) store.put(value, recKey);
+        tx.oncomplete = () => resolve();
+        tx.onabort = tx.onerror = () => reject(tx.error || Error('Key storage failed'));
+    });
+    const suffix = '::' + context.webId;
+    for (const key of Array.from({ length: appStorage.length }, (_, i) => appStorage.key(i))) {
+        if (key?.endsWith(suffix) && (key.startsWith('proxion_e2e_state_') || key.startsWith(_SEND_JOB_PREFIX))) appStorage.removeItem(key);
+    }
+    appStorage.removeItem('proxion_e2e_x25519_priv_jwk' + suffix);
+    appStorage.removeItem('proxion_e2e_x25519_pub_b64u' + suffix);
+    appStorage.setItem(_KEY_EPOCH + suffix, String(epoch));
+    await appStorage.flush?.();
+    // Forget what is loaded; the next initE2E opens the restored keys.
+    _myPrivKey = _myPubB64u = _stateEncKey = null; _dropPqKeys();
+    for (const k in _stateCache) delete _stateCache[k];
+    _initDone = false; _initPromise = null; e2eSupported = false; _publishedEpoch = null;
+    _runtimeGeneration++;
+}
+
+/**
+ * Peer keys and verification marks from a key backup. A contact whose key this
+ * browser already knows as a different one keeps the key it has (the backup's
+ * is older). Returns how many were taken.
+ */
+export function importPeerKeys(peers, limit = 2000) {
+    if (!_currentWebId() || !peers || typeof peers !== 'object' || Array.isArray(peers)) return 0;
+    let taken = 0;
+    for (const [peerId, p] of Object.entries(peers).slice(0, limit)) {
+        if (!peerId || peerId.length > 2048 || peerId.includes('::') || /[\s\u0000-\u001f]/.test(peerId)) continue;
+        if (!p || typeof p !== 'object' || !unb64uStrict(p.x25519, 32)) continue;
+        const prev = _peerPub(peerId);
+        if (prev && prev !== p.x25519) continue;
+        appStorage.setItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId), p.x25519);
+        if (typeof p.xwing === 'string' && unb64uStrict(p.xwing, MLKEM1024_P384.publicKey)) cachePeerXwing(peerId, p.xwing);
+        if (p.verified === true) appStorage.setItem(e2eScopedKey('proxion_e2e_verified_' + peerId), p.x25519);
+        if (!prev) _peerPubListeners.forEach(fn => { try { fn(peerId); } catch { /* ignore */ } });
+        taken++;
+    }
+    return taken;
 }
 
 // Generate a fresh identity + state key record: seed-held under App Lock when
@@ -721,12 +845,27 @@ async function _publishPubToPod(context) {
     const root = typeof podStorageRoot === 'function' ? podStorageRoot() : null;
     if (!root || !solidSession?.info?.isLoggedIn) return;
     const url = root + 'proxion/identity/x25519-pub.json';
+    const epoch = keyEpoch();
+    let published = null;
+    try {
+        const got = await solidSession.fetch(url, { cache: 'no-store' });
+        if (got?.ok) published = await got.json();
+    } catch { published = null; }
+    context.assert();
+    if (published && typeof published === 'object' && typeof published.pub === 'string') {
+        const ours = published.pub === _myPubB64u;
+        _publishedEpoch = { epoch: _epochOf(published.epoch) ?? 0, ours };
+        // These keys were restored on another device, which published a higher
+        // epoch: do not take the document back (docs/KEY_BACKUP.md, rule 6).
+        if (ours && _publishedEpoch.epoch > epoch) return;
+    }
     const res = await solidSession.fetch(url, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ version: 1, pub: _myPubB64u, ...(_myXwingPubB64u ? { xwing_pub: _myXwingPubB64u } : {}) }),
+        body: JSON.stringify({ version: 1, pub: _myPubB64u, ...(_myXwingPubB64u ? { xwing_pub: _myXwingPubB64u } : {}), epoch }),
     });
     if (!context.current() || !res || !res.ok) return;
+    _publishedEpoch = { epoch, ours: true };
     // A peer must READ this public X25519 key from our pod to discover it without a
     // gateway; give it a public-read ACL so it does not inherit proxion/'s owner-only
     // default and 403 the peer. Public data only (the X25519 public key).
@@ -849,12 +988,12 @@ export function markPeerVerified(peerId) {
 
 // via: { fetch, ownRoot, current? } reads through another pod fetch (the desktop client's
 // gateway pod bridge, gwpod.js) instead of the Solid session.
-export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null) {
+export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null, { fresh = false } = {}) {
     const cryptoContext = _cryptoContext();
     const session = solidSession;
     const webId = _currentWebId();
     const sessionId = session?.info?.sessionId;
-    const doFetch = via ? via.fetch : (u) => session.fetch(u);
+    const doFetch = via ? via.fetch : (fresh ? (u) => session.fetch(u, { cache: 'no-store' }) : (u) => session.fetch(u));
     const ownRoot = via ? via.ownRoot : podStorageRoot();
     if (!peerPodRoot || !(via || solidSession?.info?.isLoggedIn)) return false;
     if (!isPeerPodRootAllowed(peerPodRoot, ownRoot)) return false;   // SSRF gate, see ssrf.js
@@ -872,10 +1011,22 @@ export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null) {
         if (data?.version === 1 && typeof data.pub === 'string') {
             cachePeerPub(peerId, data.pub);
             if (typeof data.xwing_pub === 'string') cachePeerXwing(peerId, data.xwing_pub);
+            appStorage.setItem(e2eScopedKey(_PEER_EPOCH + peerId), String(_epochOf(data.epoch) ?? 0));
             return true;
         }
     } catch {}
     return false;
+}
+
+/**
+ * A contact's key epoch read now from its pod, or null. Null too when the
+ * published key is not the one cached here: a restore keeps the same keys, so
+ * a different key is a key change, not a restore.
+ */
+export async function freshPeerKeyEpoch(peerId, peerPodRoot) {
+    const known = peerId ? _peerPub(peerId) : null;
+    if (!known || !(await fetchAndCachePeerPub(peerId, peerPodRoot, null, { fresh: true }))) return null;
+    return _peerPub(peerId) === known ? _peerEpoch(peerId) : null;
 }
 
 // ── State persistence (pod-first + localStorage cache) ────────────────────────
@@ -1535,7 +1686,7 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         // post-quantum session; other transports keep the classical handshake.
         const peerXwing = opts.pq === true && opts.pqInit !== false && _myXwing ? (opts.peerXwing || _peerXwing(peerId)) : null;
         const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
-        state = await _initSenderState(peerPubB64u, peerXwing, version);
+        state = _withPeerEpoch(await _initSenderState(peerPubB64u, peerXwing, version), peerId);
     } else if (state.pendingDhRatchet) {
         state = await _dhRatchetSend(state, opts.pq === true && !!_myXwing);
     }
@@ -1646,7 +1797,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             }
             const kem = opts.pqTransport === true ? opts.kem || null : null;
             const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
-            state = await _initReceiverState(ratchetPubB64u, identityKey, kem, version);
+            state = _withPeerEpoch(await _initReceiverState(ratchetPubB64u, identityKey, kem, version), peerId);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
             try {
                 state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true || opts.pqSteps === true ? opts : null);
@@ -1762,6 +1913,22 @@ async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, ms
         const state = { ...started };
         for (const field of carry) if (before[field] !== undefined) state[field] = before[field];
         return { plain, state };
+    }
+    // The contact restored its keys elsewhere (docs/KEY_BACKUP.md): its new device
+    // cannot read this established session, and its signed first message starts
+    // a new one. Adopted only when the contact's pod now publishes a higher key
+    // epoch than this session started under, so replaying an older start cannot
+    // take a session over. The peer queue is held while the epoch is read.
+    if (!unanswered && typeof opts.peerKeyEpoch === 'function') {
+        let epoch = null;
+        try { epoch = await opts.peerKeyEpoch(); } catch { epoch = null; }
+        if (_epochOf(epoch) !== null && epoch > (before.peerEpoch || 0)) {
+            const state = { ...started, peerEpoch: epoch };
+            // Keep the save counter rising, or an older copy in the pod would win on load.
+            if (Number.isSafeInteger(before.ver)) state.ver = before.ver;
+            for (const field of ['pendingReceives', 'pendingReceiveData', 'pqSelf', 'pqSelfPrev']) if (before[field] !== undefined) state[field] = before[field];
+            return { plain, state };
+        }
     }
     // Our start won (or we already have the session): read only, never replay.
     const state = { ...before, crossedSeen: [...(before.crossedSeen || []), seenKey].slice(-CROSSED_SEEN_MAX) };

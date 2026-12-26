@@ -916,6 +916,7 @@
                 <div class="settings-actions">
                   <button type="button" id="key-backup-create-btn" class="btn btn--slate" data-i18n="keyBackup.create">Create key backup</button>
                   <button type="button" id="key-backup-delete-btn" class="btn btn--outline" data-i18n="keyBackup.deletePod">Delete pod copy</button>
+                  <button type="button" id="key-restore-btn" class="btn btn--outline" data-i18n="keyRestore.open">Restore keys</button>
                 </div>
                 <p id="key-backup-status" class="settings-hint" role="status" aria-live="polite"></p>
               </div>
@@ -1217,6 +1218,31 @@
           <button type="button" id="key-backup-close-btn" data-modal-cancel class="btn btn--slate btn--lg me-auto" data-i18n="btn.close">Close</button>
           <button type="button" id="key-backup-download-btn" disabled class="btn btn--outline btn--lg" data-i18n="keyBackup.download">Download file</button>
           <button type="button" id="key-backup-save-btn" disabled class="btn btn--accent btn--lg" data-i18n="keyBackup.savePod">Save to my pod</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Key backup restore (key-backup-restore.js): at sign-in on a browser without keys, or from Settings -->
+    <div id="key-restore-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="key-restore-title" style="display:none;">
+      <div class="modal__panel modal__panel--sm">
+        <h3 id="key-restore-title" class="modal__title" data-i18n="keyRestore.title">Restore your keys</h3>
+        <div id="key-restore-choose-step">
+          <p id="key-restore-intro" class="modal__desc"></p>
+          <div class="btn-stack mb-4">
+            <button type="button" id="key-restore-pod-btn" hidden class="btn btn--accent btn--lg btn--block" data-i18n="keyRestore.fromPod">Restore from key backup</button>
+            <button type="button" id="key-restore-file-btn" class="btn btn--outline btn--lg btn--block" data-i18n="keyRestore.fromFile">Restore from a file</button>
+          </div>
+          <input type="file" id="key-restore-file-input" hidden accept=".json,application/json">
+        </div>
+        <div id="key-restore-secret-step" hidden>
+          <p id="key-restore-secret-explain" class="modal__desc"></p>
+          <label for="key-restore-secret" id="key-restore-secret-label" class="settings-field-label"></label>
+          <input type="password" id="key-restore-secret" class="settings-input" autocomplete="off" autocorrect="off" spellcheck="false">
+        </div>
+        <p id="key-restore-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
+        <div class="btn-row modal__footer">
+          <button type="button" id="key-restore-cancel-btn" data-modal-cancel class="btn btn--slate btn--lg me-auto" data-i18n="btn.cancel">Cancel</button>
+          <button type="button" id="key-restore-submit-btn" hidden disabled class="btn btn--accent btn--lg" data-i18n="keyRestore.submit">Restore</button>
         </div>
       </div>
     </div>
