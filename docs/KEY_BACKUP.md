@@ -150,10 +150,29 @@ Left out, on purpose:
 
 ## Pod copy
 
-The pod copy is stored at `{podRoot}proxion/recovery/key-backup.json`, with an
-ACL that grants read and write to the owner's WebID only (no public or
-authenticated-agent access). Updates use `If-Match` so two devices do not
-overwrite each other. Changing the code re-encrypts the pod copy; downloaded
+The pod copy is stored at `{podRoot}proxion/recovery/key-backup.json`
+(`web/key-backup-pod.js`). Before the file is first written, the app creates
+`proxion/recovery/` and writes its access control, so the file is owner-only
+from the moment it exists:
+
+- WAC: one authorization for the owner's WebID (read, write, control) on the
+  container and, through `acl:default`, everything in it. No public or
+  authenticated-agent grant. The nearest ACL replaces inherited ones, so a
+  broader grant on `proxion/` does not reach the file.
+- ACP: grants add up down the tree, so the access control resource allows the
+  owner and also denies every mode to any agent that is not the owner, on the
+  container and its members. A deny overrides inherited allows.
+
+`web/key-backup-pod.integration.test.js` checks both models against a local
+Community Solid Server: anonymous requests get 401 and a second WebID gets 403
+for the file, its container and its access control, also when `proxion/` grants
+public read to its members.
+
+The first write uses `If-None-Match: *` and later ones `If-Match`, so two
+devices do not overwrite each other; a 412 is reported as a conflict and the
+caller re-reads. Background re-encryption is debounced (2 s), retries once
+after re-reading on a conflict, and only updates an existing pod copy: it
+never recreates one that was deleted. Changing the code re-encrypts the pod copy; downloaded
 files keep opening with the code they were made with until the keys inside
 them are rotated. Deleting the backup deletes the pod copy and forgets the
 kept derived key.
