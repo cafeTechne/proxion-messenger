@@ -224,6 +224,23 @@ describe('replacing this browser\'s keys', () => {
         } finally { off(); }
     });
 
+    it('reads a contact\'s key document through the desktop pod bridge with the same window', async () => {
+        await boot();
+        const newPub = rand(32);
+        const bridged = [];
+        const via = { ownRoot: 'https://pod.example/me/', current: () => true,
+            fetch: async (url) => { bridged.push(url); return { ok: true, json: async () => ({ version: 1, pub: newPub, epoch: 1 }) }; } };
+        const before = session.fetch.mock.calls.length;
+        expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT, { via })).toBe(true);
+        expect(cachedPeerPub(PEER)).toBe(newPub);
+        expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT, { via })).toBe(false);
+        expect(bridged).toEqual([PEER_URL]);
+        markPeerKeyStale(PEER);
+        expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT, { via })).toBe(true);
+        expect(bridged).toHaveLength(2);
+        expect(session.fetch.mock.calls.length).toBe(before);
+    });
+
     it('opens a call-inbox drop sealed to the X-Wing key it replaced', async () => {
         const first = await boot();
         const late = await sealDrop({ type: 'call_offer', n: 1 }, { to: WEBID, xwingPub: first.xwing });

@@ -9,7 +9,7 @@ const ROOT = 'https://pod.example/me/';
 const BOB = 'https://pod.example/bob/profile/card#me';
 
 // A fake gateway: answers pod_fetch from a route table, records everything.
-function harness({ routes = {}, prevSigner = null, known = () => true, fetchAndCachePeerPub, onEvent, e2eExtras = {}, receipts } = {}) {
+function harness({ routes = {}, prevSigner = null, known = () => true, fetchAndCachePeerPub, refreshPeerKeyIfStale, onEvent, e2eExtras = {}, receipts } = {}) {
     const sent = [], events = [];
     let cm = null;
     const answer = (m) => {
@@ -32,7 +32,7 @@ function harness({ routes = {}, prevSigner = null, known = () => true, fetchAndC
         e2e: { cachePeerPub: vi.fn(), ratchetDecrypt: vi.fn(), hasSession: async () => false, ...e2eExtras }, receipts,
         isBlocked: () => false, isKnownSender: (w) => known(w), onMessageRequest: vi.fn(),
         getContacts: () => [BOB, 'did:key:zGatewayContact'],
-        getMyPub: () => 'PUB', fetchAndCachePeerPub,
+        getMyPub: () => 'PUB', fetchAndCachePeerPub, refreshPeerKeyIfStale,
         onStateChange: () => {},
     });
     return { cm, sent, events, setRoute: (k, v) => { routes[k] = v; } };
@@ -61,6 +61,21 @@ describe('createCrossMode', () => {
         await ready(h);
         await h.cm.fetchPeerPub(BOB);
         const via = lookup.mock.calls[0][2];
+        expect(via.current()).toBe(true);
+        h.cm.onReconnect();
+        expect(via.current()).toBe(false);
+    });
+    it('reads a contact key again through the bridge before a DM, only when ready', async () => {
+        const refresh = vi.fn(async () => true);
+        const h = harness({ refreshPeerKeyIfStale: refresh });
+        expect(await h.cm.refreshPeerPub(BOB)).toBe(false);
+        expect(refresh).not.toHaveBeenCalled();
+        await ready(h);
+        expect(await h.cm.refreshPeerPub(BOB)).toBe(true);
+        expect(await h.cm.refreshPeerPub('did:key:zGatewayContact')).toBe(false);
+        expect(refresh).toHaveBeenCalledTimes(1);
+        const [peer, root, { via }] = refresh.mock.calls[0];
+        expect([peer, root]).toEqual([BOB, 'https://pod.example/bob/']);
         expect(via.current()).toBe(true);
         h.cm.onReconnect();
         expect(via.current()).toBe(false);

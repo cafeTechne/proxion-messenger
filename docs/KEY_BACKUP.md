@@ -451,7 +451,9 @@ someone else's hands.
   message stays deleted for every member, edits and reactions stay, and the
   user's messages keep the verified mark. A lost `If-Match` race is read and
   tried again; what the pod does not take stays listed and is tried at a later
-  start. Readers try each proof of a node (at most 4). An entry signed by the
+  start. Readers try the proofs of a node as described in
+  [POD_DATA_MODEL.md](POD_DATA_MODEL.md) ("Planted proofs"), so values other
+  members append cannot hide a genuine one. An entry signed by the
   replaced signer that was not listed, or whose bytes changed since, is not
   signed again and not accepted, so an entry planted with a stolen backup's
   signer after the replace started is refused. Until a listed entry is signed
@@ -484,6 +486,8 @@ someone else's hands.
   reads the key document again without the cache when its last such read is
   more than 10 minutes old, or when a DM drop to that contact failed
   (`refreshPeerKeyIfStale`, `markPeerKeyStale`; no polling in the background).
+  The desktop app does the same for a browser-build contact, reading through
+  its gateway's pod bridge (`crossmode.js` `refreshPeerPub`).
   A session records the key it was made with (`peerKey`), and a send to a
   contact whose cached key is now another starts a new session to the new key,
   with the X-Wing handshake as at any start. Sealed edits and reactions, which
@@ -498,7 +502,10 @@ someone else's hands.
   session it holds could have produced it (none, or only its own unanswered
   start) shows once in the thread as "Could not decrypt this message on this
   device." It is not tried again in that page and stays in the inbox, since a
-  device that restored the same keys may still hold the session.
+  device that restored the same keys may still hold the session. The same holds
+  for a copy sent to a linked device (a fanout copy) on a session that device
+  does not hold: shown once when the sender is verified, left in the inbox, not
+  tried again in that page.
 - **Limits.** A contact who writes within 10 minutes of their last read of the
   key document still uses the old session; those messages cannot be read with
   the new keys, and a device holding the old session state could read them.

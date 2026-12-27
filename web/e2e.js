@@ -1216,7 +1216,8 @@ export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null, { fr
             cachePeerPub(peerId, data.pub);
             if (typeof data.xwing_pub === 'string') cachePeerXwing(peerId, data.xwing_pub);
             appStorage.setItem(e2eScopedKey(_PEER_EPOCH + peerId), String(_epochOf(data.epoch) ?? 0));
-            if (fresh && !via) _peerKeyReadAt.set(e2eScopedKey(peerId), Date.now());
+            // A read through the gateway pod bridge (via) goes to the pod without a cache.
+            if (fresh) _peerKeyReadAt.set(e2eScopedKey(peerId), Date.now());
             return true;
         }
     } catch {}
@@ -1244,13 +1245,14 @@ export function markPeerKeyStale(peerId) { if (peerId) _peerKeyReadAt.delete(e2e
  * by cachePeerPub (verification cleared, onPeerKeyChanged), and the next
  * ratchetEncrypt then starts a new session to it. Resolves true when it read,
  * false when the copy was fresh enough or the pod could not be read (the cached
- * key is used then; a send is never held up by an unreachable pod).
+ * key is used then; a send is never held up by an unreachable pod). `via`
+ * reads through the desktop client's gateway pod bridge (crossmode.js).
  */
-export async function refreshPeerKeyIfStale(peerId, peerPodRoot, { maxAgeMs = PEER_KEY_FRESH_MS } = {}) {
+export async function refreshPeerKeyIfStale(peerId, peerPodRoot, { maxAgeMs = PEER_KEY_FRESH_MS, via = null } = {}) {
     if (!peerId || !peerPodRoot) return false;
     const at = _peerKeyReadAt.get(e2eScopedKey(peerId));
     if (at !== undefined && Date.now() - at < maxAgeMs) return false;
-    return fetchAndCachePeerPub(peerId, peerPodRoot, null, { fresh: true });
+    return fetchAndCachePeerPub(peerId, peerPodRoot, via, { fresh: true });
 }
 
 /**

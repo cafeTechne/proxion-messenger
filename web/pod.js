@@ -1009,6 +1009,7 @@ const _rooms = createPodRoomIo({
     fetchPeerSigner: (root) => _io.podFetchPeerSigner(root),
     roomCrypto: podRoomKeys,
     acceptRetired: (entry, signer) => podRoomResign.accepts(entry, signer),
+    retiredSigners: () => podRoomResign.signers(),
 });
 
 const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, podStorageRoot());   // SSRF gate

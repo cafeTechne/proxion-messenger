@@ -38,6 +38,8 @@ export function createCrossMode({
     verifyDmSig, verifyFanoutSig, verifyDeviceCert, e2e, persistMessage, receipts,
     isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
     getContacts, getMyPub, fetchAndCachePeerPub, onStateChange = () => {}, getSelfId = () => getClientDid(),
+    // Before a DM: read the contact's key document again when the last read is old (e2e.js).
+    refreshPeerKeyIfStale = null,
     isAllowedCaller = isKnownSender, signerCapabilities = null, getControlHandlers = null,
     // Room direct-file controls that arrive in this device's signal inbox.
     handleRoomFileControl = null,
@@ -277,6 +279,10 @@ export function createCrossMode({
         webId: () => _state.webid,
         fetchPeerPub: (peerId) => (_state.ready && fetchAndCachePeerPub
             ? fetchAndCachePeerPub(peerId, peerPodRootFromWebId(peerId), via())
+            : Promise.resolve(false)),
+        // The bounded key re-read web mode does before a DM (e2e.js PEER_KEY_FRESH_MS).
+        refreshPeerPub: (peerId) => (_state.ready && refreshPeerKeyIfStale && isDmPeerWebId(peerId)
+            ? refreshPeerKeyIfStale(peerId, peerPodRootFromWebId(peerId), { via: via() })
             : Promise.resolve(false)),
         subscribeContact: (w) => {
             if (_presence && isDmPeerWebId(w)) _presence.subscribeContact(w);

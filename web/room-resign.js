@@ -24,7 +24,7 @@
 // listed the same way as room key files (room-e2e-keys.js): URL, ETag, SHA-256
 // of the exact bytes and signer, and signed again with PUT If-Match while they
 // are byte for byte the listed file.
-import { parseLongChatJsonLd, P, iriRef, escapeTurtleLiteral } from './longchat.js';
+import { parseLongChatJsonLd, P, iriRef, escapeTurtleLiteral, proofSignerOf } from './longchat.js';
 import { parseMessageChanges, CHANGE_PAYLOAD } from './room-changes.js';
 import {
     verifyLongChatProof, verifyLongChatDeleteProof, verifyLongChatChange,
@@ -65,21 +65,23 @@ const messagePayload = m => ({ id: m.iri, created: m.timestamp || '', content: m
  * The signed entries of `me` in a parsed day file (JSON-LD), proofs not yet
  * checked: messages by `me`, every delete tombstone (a room owner deletes
  * others' messages too; the signer check keeps only this account's), and
- * changes whose actor is `me`.
+ * changes whose actor is `me`. With `signers`, only proofs that name one of
+ * them are kept, so values planted on the node cost no signature check.
  */
-export function signedEntries(json, me) {
+export function signedEntries(json, me, signers = null) {
     const out = [];
+    const named = proof => !signers || signers.includes(proofSignerOf(proof));
     for (const m of parseLongChatJsonLd(json)) {
         if (!m.iri) continue;
         if (m.from_webid === me) {
-            for (const proof of m.proofs || []) out.push({ kind: 'message', subject: m.iri, payload: messagePayload(m), proof });
+            for (const proof of (m.proofs || []).filter(named)) out.push({ kind: 'message', subject: m.iri, payload: messagePayload(m), proof });
         }
         for (const deletedIso of m.deleted_ats || []) {
-            for (const proof of m.delete_proofs || []) out.push({ kind: 'delete', subject: m.iri, payload: { iri: m.iri, deletedIso }, proof });
+            for (const proof of (m.delete_proofs || []).filter(named)) out.push({ kind: 'delete', subject: m.iri, payload: { iri: m.iri, deletedIso }, proof });
         }
     }
     for (const change of parseMessageChanges(json)) {
-        if (change.actor !== me) continue;
+        if (change.actor !== me || !named(change.proof)) continue;
         const { proof, ...payload } = change;
         out.push({ kind: 'change', subject: change.id, payload, proof });
     }
@@ -281,7 +283,7 @@ export function createRoomResign({ fetch, getWebId, getSigner, fetchPeerSigner, 
                 if (day.missing) return;
                 bytes += day.bytes;
                 const hashes = [];
-                for (const entry of signedEntries(day.json, me)) {
+                for (const entry of signedEntries(day.json, me, [trusted])) {
                     if (entries + hashes.length >= limits.entries) { truncated = true; break; }
                     if (await entrySigner(entry) !== trusted) continue;
                     const hash = await entryHash(entry);
@@ -307,7 +309,7 @@ export function createRoomResign({ fetch, getWebId, getSigner, fetchPeerSigner, 
             if (!day.ok) return day.reason === 'forbidden' || day.reason === 'too_large' || day.reason === 'invalid' ? { drop: true } : { keep: true };
             if (day.missing) return { drop: true };
             if (!day.etag) return { keep: true };
-            const all = signedEntries(day.json, me);
+            const all = signedEntries(day.json, me, [signer.signerDid, file.signer]);
             // Entries already signed by the current signer (an earlier attempt landed).
             const done = new Set();
             for (const entry of all) {
@@ -382,6 +384,11 @@ export function createRoomResign({ fetch, getWebId, getSigner, fetchPeerSigner, 
         return listed;
     }
 
+    /** The signers of the listed entries: a proof naming another needs no check. */
+    async function signers() {
+        return new Set((await load()).filter(f => !f.pins).map(f => f.signer));
+    }
+
     function setSealer(sealer, { required = !!sealer } = {}) {
         _sealer = sealer || null;
         _sealRequired = !!sealer || !!required;
@@ -415,5 +422,5 @@ export function createRoomResign({ fetch, getWebId, getSigner, fetchPeerSigner, 
         return true;
     }
 
-    return { prepare, cancel, resignPending, accepts, setSealer, reseal, pending: async () => (await load()).length };
+    return { prepare, cancel, resignPending, accepts, signers, setSealer, reseal, pending: async () => (await load()).length };
 }

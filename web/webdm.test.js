@@ -663,6 +663,38 @@ describe('drops written to a session this device does not hold (keys replaced he
         expect(other.deleted).toEqual([]);
     });
 
+    function staleFanoutHarness({ verified = true, result = { stale: true, thread_id: 'https://bob' } } = {}) {
+        const deleted = [], events = [], notices = [];
+        const drop = { url: 'https://me/proxion/dm-inbox/f1', envelope: {
+            kind: 'fanout', from_webid: 'https://bob', message_id: 'old-copy', to_device_id: 'dev-me',
+            timestamp: '2026-12-26T11:00:00.000Z', payload: { content: 'CT', e2e: true, nonce: 'N', from_device_id: 'bob-1' } } };
+        const dm = createWebDm({
+            pod: { podEnsureDmInbox: async () => 'https://me/proxion/dm-inbox/', podDropDm: async () => true,
+                podReadDmDrops: async () => [drop], podDeleteDmDrop: async (url) => { deleted.push(url); return true; } },
+            e2e: { cachePeerPub: vi.fn(), hasSession: async () => true }, notify: { watchResource: () => () => {} },
+            handleEvent: (e) => { events.push(e); return result; },
+            getSelfWebId: () => 'https://me/profile/card#me', getMyDeviceId: () => 'dev-me',
+            verifySender: async () => verified, onUndecryptableDrop: (info) => notices.push(info),
+        });
+        return { dm, deleted, events, notices };
+    }
+
+    it('shows a linked-device copy on a session this device does not hold once, and leaves it', async () => {
+        const { dm, deleted, events, notices } = staleFanoutHarness();
+        await dm.drainOnce();
+        await dm.drainOnce();
+        expect(notices).toEqual([{ from_webid: 'https://bob', message_id: 'old-copy', timestamp: '2026-12-26T11:00:00.000Z', thread_id: 'https://bob' }]);
+        expect(events).toHaveLength(1);
+        expect(deleted).toEqual([]);
+    });
+
+    it('stays silent for an unverified linked-device copy on such a session', async () => {
+        const { dm, deleted, notices } = staleFanoutHarness({ verified: false });
+        await dm.drainOnce();
+        expect(notices).toEqual([]);
+        expect(deleted).toEqual([]);
+    });
+
     it('marks the contact\'s keys for a fresh read when a drop to them fails', async () => {
         const markPeerKeyStale = vi.fn();
         const dm = createWebDm({

@@ -287,9 +287,33 @@ authenticate the change separately.
 signed again without rewriting anything: a message gets a `px:resignProof`
 literal (same format and signed fields as `sec:proofValue`, which stays the only
 `sec:proofValue`), a tombstone a second `px:deleteProof`, and a change a second
-`px:changePayload` with the same JSON and a new `proof`. Readers try each proof
-of a node (at most four) and accept the node when one verifies for the author's
-published signer.
+`px:changePayload` with the same JSON and a new `proof`. Readers accept the node
+when one of its proofs verifies for the author's published signer.
+
+**Planted proofs.** Members hold Append on day files, so anyone can add values
+of these predicates to another member's node. Readers (`web/longchat.js`
+`verifyLongChatMessages`, `web/room-changes.js` `applyMessageChanges`) keep a
+planted value from displacing a genuine one, with bounded work:
+
+- Every distinct value is a candidate (up to 256 per predicate on a node, more
+  than a 512 KiB day file holds for one message). `sec:proofValue` values come
+  first, then `px:resignProof`, each in the order the pod serves them, where a
+  value appended later follows the ones written with the message. A value that
+  also occurs elsewhere in the file (a copy of an older literal, which a pod may
+  serve first) is moved after the values unique to the node.
+- A proof is `<did:key>|<signature>`. Only proofs naming a signer the reader
+  would accept (the author's published signer; for a tombstone also the room
+  owner's) cost a signature check. Proofs naming any other signer are skipped
+  without one, except that the browser that replaced its keys also checks them,
+  after the others, against the entries it listed.
+- Checks run in rounds: each node gets its first check before any node gets a
+  second. A node gets at most 16 checks; checks after each node's first share a
+  budget of 512 per day file. Work for a file is therefore at most one check
+  per message, tombstone or signed change, plus 512.
+- Signed changes are grouped by node and signed fields, so a planted value
+  with other fields on a genuine change node is a change of its own and does
+  not stand in for the genuine one. The file-wide cap on parsed changes (4000)
+  is above what a 512 KiB day file holds.
 
 ### The Long Chat container layout
 

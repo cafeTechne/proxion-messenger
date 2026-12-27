@@ -3,11 +3,13 @@
 import { projectRoomVotes } from './room-polls.js';
 import { POLL_EMOJI } from './polls.js';
 import { verifyLongChatChange } from './dmsig.js';
-import { NS, escapeTurtleLiteral, iriRef } from './longchat.js';
+import { NS, escapeTurtleLiteral, iriRef, literalCounts, proofSignerOf, tryProofCandidates, createProofBudget, PROOF_LIMITS } from './longchat.js';
 
 export const CHANGE_TYPE = NS.px + 'MessageChange';
 export const CHANGE_PAYLOAD = NS.px + 'changePayload';
-const MAX_CHANGES = 1000;
+// A 512 KiB day file holds fewer well-formed changes than this, so the cap never
+// decides which genuine change is read; the proof checks are bounded separately.
+const MAX_CHANGES = 4000;
 // An edit in an encrypted room is stored sealed (room-e2e.js); 16 KiB of text seals to under this.
 export const MAX_SEALED_EDIT_BYTES = 24576;
 export const isReactionChange = kind => kind === 'react' || kind === 'unreact';
@@ -26,15 +28,25 @@ export function changeOps(change) {
     ] };
 }
 
+/**
+ * Well-formed changes in a day file, proofs not yet checked. A change node can
+ * carry several values (a re-sign adds one; any member can append more), so the
+ * values of one node keep pod order with those unique in the file first, and at
+ * most PROOF_LIMITS.candidates distinct values of a node are read.
+ */
 export function parseMessageChanges(json) {
     const nodes = Array.isArray(json) ? json : Array.isArray(json?.['@graph']) ? json['@graph'] : [json];
     const changes = [];
+    const counts = literalCounts(nodes, 20000);
     for (const node of nodes.slice(0, 20000)) {
         const values = node?.[CHANGE_PAYLOAD];
-        for (const value of (Array.isArray(values) ? values : values ? [values] : [])) {
+        const raws = [...new Set((Array.isArray(values) ? values : values ? [values] : [])
+            .map(value => typeof value === 'string' ? value : value?.['@value'])
+            .filter(raw => typeof raw === 'string' && raw.length <= 65536))];
+        const ordered = [...raws.filter(raw => counts.get(raw) <= 1), ...raws.filter(raw => counts.get(raw) > 1)]
+            .slice(0, PROOF_LIMITS.candidates);
+        for (const raw of ordered) {
             if (changes.length >= MAX_CHANGES) return changes;
-            const raw = typeof value === 'string' ? value : value?.['@value'];
-            if (typeof raw !== 'string' || raw.length > 65536) continue;
             try {
                 const c = JSON.parse(raw);
                 if (c.id !== node['@id'] || !['edit', 'delete', 'react', 'unreact', 'vote'].includes(c.kind)) continue;
@@ -53,33 +65,54 @@ export function parseMessageChanges(json) {
     return changes;
 }
 
-export async function applyMessageChanges(messages, json, { ownerWebId, fetchPeerSigner, peerPodRoot, openEdit = null, acceptRetired = null }) {
+export async function applyMessageChanges(messages, json, { ownerWebId, fetchPeerSigner, peerPodRoot, openEdit = null, acceptRetired = null, retiredSigners = null, proofBudget = null }) {
     if (typeof fetchPeerSigner !== 'function' || typeof peerPodRoot !== 'function') return messages;
     const byTarget = new Map(messages.map(m => [m.iri, m]));
     const signers = new Map(), valid = new Map();
+    const signerFor = async (actor) => {
+        const root = peerPodRoot(actor);
+        if (!root) return null;
+        if (!signers.has(root)) {
+            try { signers.set(root, await fetchPeerSigner(root)); }
+            catch { signers.set(root, null); }
+        }
+        return signers.get(root)?.signer || null;
+    };
+    const withRetired = typeof acceptRetired === 'function';
+    // One job per signed change (node and signed fields): its proofs, those
+    // naming the actor's published signer first (see PROOF_LIMITS in longchat.js).
+    const byChange = new Map();
     for (const change of parseMessageChanges(json)) {
         const message = byTarget.get(change.target);
         if (!message || !change.id.startsWith(change.target.split('#')[0] + '#change-')) continue;
         if (change.kind !== 'vote' && !isReactionChange(change.kind) && change.actor !== message.from_webid
             && !(change.kind === 'delete' && change.actor === ownerWebId)) continue;
+        const named = proofSignerOf(change.proof);
+        if (!named) continue;
+        const signer = await signerFor(change.actor);
+        if (named !== signer && !(withRetired && (!(retiredSigners instanceof Set) || retiredSigners.has(named)))) continue;
+        const fields = { ...change };
+        delete fields.proof;
+        const key = JSON.stringify(Object.keys(fields).sort().map(k => [k, fields[k]]));
+        if (!byChange.has(key)) byChange.set(key, { named: [], others: [] });
+        byChange.get(key)[named === signer ? 'named' : 'others'].push({ change, signer });
+    }
+    const accept = async ({ change, signer }) => {
         const recovered = await verifyLongChatChange(change);
-        if (!recovered) continue;
-        const root = peerPodRoot(change.actor);
-        if (!root) continue;
-        if (!signers.has(root)) {
-            try { signers.set(root, await fetchPeerSigner(root)); }
-            catch { signers.set(root, null); }
-        }
-        const signer = signers.get(root)?.signer;
+        if (!recovered) return false;
         if (!signer || recovered !== signer) {
             // A change this browser listed before it replaced its keys (room-resign.js).
             const { proof, ...payload } = change;
-            if (typeof acceptRetired !== 'function'
-                || !await acceptRetired({ kind: 'change', subject: change.id, payload, proof }, recovered)) continue;
+            if (!withRetired || !await acceptRetired({ kind: 'change', subject: change.id, payload, proof }, recovered)) return false;
         }
         if (!valid.has(change.target)) valid.set(change.target, []);
         valid.get(change.target).push(change);
-    }
+        return true;
+    };
+    // The proofs of one change are its signature and its re-signs, so the change
+    // is done once one of them is accepted.
+    const jobs = [...byChange.values()].map(({ named, others }) => ({ candidates: [...named, ...others], attempt: accept }));
+    await tryProofCandidates(jobs, proofBudget || createProofBudget());
     for (const message of messages) {
         message.reactions = {};
         message.reaction_versions = {};

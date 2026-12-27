@@ -2205,7 +2205,7 @@ import { appStorage } from './sealed-local.js';
                         : signDm(env, _identityPrivKey, clientDid, { pqSign: pqSignBytes });
                 },
                 verifyDmSig, verifyFanoutSig, verifyDeviceCert,
-                e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession },
+                e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession, markPeerKeyStale },
                 persistMessage: (m) => dmHistorySave({ ...m, thread_id: m.thread_id }),
                 receipts: _dmReceipts,
                 isBlocked: (w) => blocks.isBlocked(w),
@@ -2223,7 +2223,7 @@ import { appStorage } from './sealed-local.js';
                 },
                 getContacts: () => Object.keys(localDmPeers || {}),
                 getMyPub: () => myX25519PubB64u(),
-                fetchAndCachePeerPub,
+                fetchAndCachePeerPub, refreshPeerKeyIfStale,
                 onStateChange: (st) => { _showCrossModeState(st); crossRooms?.onState(st); _syncDesktopDirect(st); },
                 handleRoomFileControl: signal => _desktopDirect?.rooms?.receivePeerDrop(signal),
                 peerXwingPub, openSealedDrop,
@@ -3783,7 +3783,7 @@ import { appStorage } from './sealed-local.js';
                 // Gateway fanout is semi-trusted key distribution; a pod-drop fanout
                 // is only trusted once webdm has verified its envelope signature.
                 if (p.x25519_pub && (!fromPod || event.sender_verified)) cachePeerPub(pid, p.x25519_pub);
-                let text = p.content;
+                let text = p.content, staleSession = false;
                 if (p.e2e && p.nonce) {
                     try {
                         // A pod-drop copy may start a session only when webdm
@@ -3801,6 +3801,7 @@ import { appStorage } from './sealed-local.js';
                         if (isSealedPlain(text)) text = '[could not decrypt]';
                     } catch (err) {
                         text = err instanceof E2EDecryptError ? '[could not decrypt]' : '[decryption error]';
+                        staleSession = err?.name === 'E2EStaleSessionError';
                     }
                 }
                 // Self-sync copy (sent from another of our own devices): the thread
@@ -3814,6 +3815,9 @@ import { appStorage } from './sealed-local.js';
                 const threadId = isSelfCopy
                     ? (p.thread_id || peerDidToCertId[p.thread_peer] || p.thread_peer)
                     : (peerDidToCertId[fromAcct] || fromAcct);
+                // Written on a session this device does not hold: webdm shows it
+                // once as unreadable (verified senders only) and leaves the drop.
+                if (fromPod && staleSession) return { stale: true, thread_id: threadId };
                 if (fromPod && isUndecryptable(text)) return false;
                 const message = {
                     type: "message",
@@ -6218,9 +6222,11 @@ import { appStorage } from './sealed-local.js';
         async function _requireDmKey(peerId, optInId) {
             // A contact who replaced their keys is found before this DM is
             // encrypted, so it goes to a new session (e2e.js PEER_KEY_FRESH_MS).
-            if (transport.mode === 'web' && isDmPeerWebId(peerId) && isE2EEnabled(peerId)) {
-                await Promise.race([refreshPeerKeyIfStale(peerId, peerPodRootFromWebId(peerId)).catch(() => false),
-                    new Promise(resolve => setTimeout(resolve, 5000))]);
+            if (isDmPeerWebId(peerId) && isE2EEnabled(peerId) && (transport.mode === 'web' || crossMode?.isReady())) {
+                const read = transport.mode === 'web'
+                    ? refreshPeerKeyIfStale(peerId, peerPodRootFromWebId(peerId))
+                    : crossMode.refreshPeerPub(peerId);
+                await Promise.race([read.catch(() => false), new Promise(resolve => setTimeout(resolve, 5000))]);
             }
             const mode = await resolveDmSendMode(peerId, {
                 hasKey: (id) => isE2EEnabled(id),
@@ -8840,7 +8846,7 @@ import { appStorage } from './sealed-local.js';
                         // were replaced: the message shows as unreadable, not silently missing.
                         onUndecryptableDrop: (info) => {
                             _handleEventAsync({
-                                type: 'message', thread_id: info.from_webid, from_webid: info.from_webid,
+                                type: 'message', thread_id: info.thread_id || info.from_webid, from_webid: info.from_webid,
                                 message_id: typeof info.message_id === 'string' && info.message_id ? info.message_id : 'undecryptable-' + Math.random().toString(36).slice(2),
                                 content: UNDECRYPTABLE, timestamp: typeof info.timestamp === 'string' && !isNaN(Date.parse(info.timestamp)) ? info.timestamp : new Date().toISOString(),
                                 source: 'local_dm', local: true, sender_verified: true,

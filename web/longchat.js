@@ -432,18 +432,6 @@ function firstLiteral(node, predicate) {
     return null;
 }
 
-// At most this many proofs or tombstone dates of one node are tried.
-const MAX_NODE_PROOFS = 4;
-function literalsOf(node, predicate, max = MAX_NODE_PROOFS) {
-    const out = [];
-    for (const v of valuesOf(node, predicate)) {
-        const value = v && typeof v === 'object' && '@value' in v ? v['@value'] : v;
-        if (typeof value === 'string' && !out.includes(value)) out.push(value);
-        if (out.length >= max) break;
-    }
-    return out;
-}
-
 function firstId(node, predicate) {
     for (const v of valuesOf(node, predicate)) {
         if (v && typeof v === 'object' && v['@id']) return v['@id'];
@@ -546,8 +534,106 @@ export function reconcileRoomHistory(local = [], pod = []) {
 // alongside the byte cap on the fetched body in pod.podReadChatDayAt.
 const MAX_LONGCHAT_NODES = 5000;
 
+// Proof candidates. Day files are append-only for members, so anyone can add
+// values to another member's node; a genuine proof must never be pushed out by
+// planted ones. Readers therefore keep every distinct value (up to `candidates`
+// per predicate, a bound well above what 512 KiB holds on one node), order them
+// so planted values come last, check only proofs whose embedded signer is one
+// the reader would accept, and spend at most `node` checks per node. The first
+// check of each node always runs (one per node, as for a node with one proof);
+// further checks share `extra` per day file.
+export const PROOF_LIMITS = Object.freeze({ candidates: 256, node: 16, extra: 512 });
+
+const literalValue = v => (v && typeof v === 'object' && '@value' in v ? v['@value'] : v);
+
+/**
+ * How often each string value occurs in a day file. A value that also occurs
+ * on another node or predicate (a copy of an older literal, which the pod then
+ * orders before the genuine one) is tried after the values unique to the node.
+ */
+export function literalCounts(json, maxNodes = MAX_LONGCHAT_NODES) {
+    const counts = new Map();
+    for (const node of nodesOf(json).slice(0, maxNodes)) {
+        if (!node || typeof node !== 'object') continue;
+        for (const [key, raw] of Object.entries(node)) {
+            if (key === '@id' || key === '@type') continue;
+            for (const v of Array.isArray(raw) ? raw : [raw]) {
+                const value = literalValue(v);
+                if (typeof value === 'string') counts.set(value, (counts.get(value) || 0) + 1);
+            }
+        }
+    }
+    return counts;
+}
+
+// Distinct string values of a predicate, those unique in the file first, in pod order.
+function literalsOf(node, predicate, counts = null, max = PROOF_LIMITS.candidates) {
+    const unique = [], shared = [], seen = new Set();
+    for (const v of valuesOf(node, predicate)) {
+        const value = literalValue(v);
+        if (typeof value !== 'string' || seen.has(value)) continue;
+        seen.add(value);
+        (counts && (counts.get(value) || 0) > 1 ? shared : unique).push(value);
+    }
+    return [...unique, ...shared].slice(0, max);
+}
+
+/** The signer did:key a "<did:key>|<sig>" proof names, or null. No crypto. */
+export function proofSignerOf(proof) {
+    if (typeof proof !== 'string' || proof.length > 512) return null;
+    const bar = proof.indexOf('|');
+    return bar > 0 && bar < proof.length - 1 ? proof.slice(0, bar) : null;
+}
+
+/** A per day file budget for the extra proof checks (see PROOF_LIMITS). */
+export function createProofBudget(extra = PROOF_LIMITS.extra) {
+    return { extra, used: 0 };
+}
+
+/**
+ * Try each job's candidates in rounds: every node gets its first check before
+ * any node gets a second, so one node stuffed with junk cannot use up the
+ * budget other nodes need. `job.attempt(candidate)` resolves true when the
+ * candidate is accepted; the job then stops. Mutates `job.done`.
+ */
+export async function tryProofCandidates(jobs, budget = createProofBudget(), perNode = PROOF_LIMITS.node) {
+    for (let round = 0; round < perNode; round++) {
+        let tried = false;
+        for (const job of jobs) {
+            if (job.done || round >= job.candidates.length) continue;
+            if (round > 0) {
+                if (budget.extra <= 0) return;
+                budget.extra--;
+            }
+            budget.used++;
+            tried = true;
+            if (await job.attempt(job.candidates[round])) job.done = true;
+        }
+        if (!tried) return;
+    }
+}
+
+/**
+ * Candidates that name an accepted signer, in order, then (when this reader
+ * also accepts entries listed before a key replace) those naming a listed
+ * signer. `retired` is a Set of listed signers, or true for any signer.
+ */
+export function orderBySigner(proofs, accepted, retired = null) {
+    const ok = new Set(accepted.filter(Boolean));
+    const named = [], others = [];
+    for (const proof of proofs) {
+        const signer = proofSignerOf(proof);
+        if (!signer) continue;
+        if (ok.has(signer)) named.push(proof);
+        else if (retired === true || (retired instanceof Set && retired.has(signer))) others.push(proof);
+    }
+    return [...named, ...others];
+}
+
+
 export function parseLongChatJsonLd(json, threadId = '') {
     const out = [];
+    const counts = literalCounts(json);
     for (const node of nodesOf(json).slice(0, MAX_LONGCHAT_NODES)) {
         if (!node || typeof node !== 'object') continue;
         // A reaction is a schema:LikeAction that ALSO carries sioc:content (the
@@ -575,9 +661,11 @@ export function parseLongChatJsonLd(json, threadId = '') {
         // (and authorized signer -> maker) asynchronously by verifyLongChatMessages
         // on the read path, since that needs a pod fetch. Absent on SolidOS /
         // POD-CHAT messages, which read as unverified but are never dropped.
-        const proof = firstLiteral(node, P.proofValue);
-        // Every proof is tried: one may be a re-sign after a key replace.
-        const proofs = [...literalsOf(node, P.proofValue), ...literalsOf(node, P.resignProof)].slice(0, MAX_NODE_PROOFS);
+        // Every proof is a candidate (one may be a re-sign after a key replace):
+        // sec:proofValue values first, then px:resignProof, each in pod order.
+        const signed = literalsOf(node, P.proofValue, counts);
+        const proof = signed[0] || null;
+        const proofs = [...new Set([...signed, ...literalsOf(node, P.resignProof, counts)])];
         out.push({
             message_id: id.includes('#') ? id.slice(id.lastIndexOf('#') + 1) : id,
             // The full message IRI is the signed `id` field; keep it so the proof
@@ -589,8 +677,8 @@ export function parseLongChatJsonLd(json, threadId = '') {
             deleted: false,
             deleted_at: deletedAt || null,
             delete_proof: deleteProof || null,
-            deleted_ats: literalsOf(node, P.dateDeleted),
-            delete_proofs: literalsOf(node, P.deleteProof),
+            deleted_ats: literalsOf(node, P.dateDeleted, counts),
+            delete_proofs: literalsOf(node, P.deleteProof, counts),
             proof: proof || null,
             proofs,
             // Default to unverified; verifyLongChatMessages upgrades a valid,
@@ -636,7 +724,7 @@ export function parseLongChatJsonLd(json, threadId = '') {
  * unit-testable without a live pod. Mutates each message in place and returns the
  * same array. peerPodRoot(webid) -> pod root; fetchPeerSigner(root) -> { signer }.
  */
-export async function verifyLongChatMessages(messages, { fetchPeerSigner, peerPodRoot, ownerWebId, acceptRetired = null } = {}) {
+export async function verifyLongChatMessages(messages, { fetchPeerSigner, peerPodRoot, ownerWebId, acceptRetired = null, retiredSigners = null, proofBudget = null } = {}) {
     if (typeof fetchPeerSigner !== 'function' || typeof peerPodRoot !== 'function') return messages || [];
     const signerCache = new Map();   // pod root -> published signer doc (dedupe fetches within a read)
     // The published signer did:key for a WebID (or null), memoised per read.
@@ -649,41 +737,65 @@ export async function verifyLongChatMessages(messages, { fetchPeerSigner, peerPo
     };
     // An entry this browser listed before it replaced its keys (room-resign.js)
     // counts until it is signed again; nothing else signed by a retired signer does.
-    const retired = (entry, signer) => typeof acceptRetired === 'function' ? acceptRetired(entry, signer) : false;
+    const withRetired = typeof acceptRetired === 'function';
+    const retired = (entry, signer) => withRetired ? acceptRetired(entry, signer) : false;
+    // Proofs naming another signer are checked only for those entries.
+    const retiredNamed = withRetired ? (retiredSigners instanceof Set ? retiredSigners : true) : null;
+    const jobs = [];
     for (const m of messages || []) {
         if (!m || !m.iri) continue;
         // Message signature: authorizes signer -> foaf:maker (covers from_display_name).
-        const proofs = Array.isArray(m.proofs) ? m.proofs.slice(0, MAX_NODE_PROOFS) : (m.proof ? [m.proof] : []);
-        if (m.from_webid) {
+        const proofs = Array.isArray(m.proofs) ? m.proofs : (m.proof ? [m.proof] : []);
+        if (m.from_webid && proofs.length) {
+            const published = await publishedSignerFor(m.from_webid);
             const payload = { id: m.iri, created: m.timestamp || '', content: m.content || '', maker: m.from_webid, from_display_name: m.from_display_name || '' };
-            for (const proof of proofs) {
-                const signer = await verifyLongChatProof(payload, proof);
-                if (!signer) continue;
-                if (signer === await publishedSignerFor(m.from_webid)
-                    || await retired({ kind: 'message', subject: m.iri, payload, proof }, signer)) { m.sender_verified = true; break; }
-            }
+            jobs.push({
+                candidates: orderBySigner(proofs, [published], retiredNamed),
+                attempt: async (proof) => {
+                    const signer = await verifyLongChatProof(payload, proof);
+                    if (!signer) return false;
+                    if (signer === published || await retired({ kind: 'message', subject: m.iri, payload, proof }, signer)) {
+                        m.sender_verified = true;
+                        return true;
+                    }
+                    return false;
+                },
+            });
         }
         // Soft-delete: honour the tombstone only when its proof verifies for an
         // authorized signer (the maker, or the room owner when known).
-        const dates = Array.isArray(m.deleted_ats) ? m.deleted_ats.slice(0, MAX_NODE_PROOFS) : (m.deleted_at ? [m.deleted_at] : []);
-        const deleteProofs = Array.isArray(m.delete_proofs) ? m.delete_proofs.slice(0, MAX_NODE_PROOFS) : (m.delete_proof ? [m.delete_proof] : []);
-        tombstones: for (const deletedIso of dates) {
-            for (const proof of deleteProofs) {
-                const payload = { iri: m.iri, deletedIso };
-                const signer = await verifyLongChatDeleteProof(payload, proof);
-                if (!signer) continue;
-                const makerSigner = await publishedSignerFor(m.from_webid);
-                const ownerSigner = ownerWebId ? await publishedSignerFor(ownerWebId) : null;
-                if ((makerSigner && signer === makerSigner) || (ownerSigner && signer === ownerSigner)
-                    || await retired({ kind: 'delete', subject: m.iri, payload, proof }, signer)) {
-                    m.deleted = true;
-                    m.deleted_at = deletedIso;
-                    m.content = '';
-                    break tombstones;
+        const dates = Array.isArray(m.deleted_ats) ? m.deleted_ats : (m.deleted_at ? [m.deleted_at] : []);
+        const deleteProofs = Array.isArray(m.delete_proofs) ? m.delete_proofs : (m.delete_proof ? [m.delete_proof] : []);
+        if (dates.length && deleteProofs.length) {
+            const makerSigner = m.from_webid ? await publishedSignerFor(m.from_webid) : null;
+            const ownerSigner = ownerWebId ? await publishedSignerFor(ownerWebId) : null;
+            const named = orderBySigner(deleteProofs, [makerSigner, ownerSigner], retiredNamed);
+            const candidates = [];
+            for (const deletedIso of dates) {
+                for (const proof of named) {
+                    if (candidates.length >= PROOF_LIMITS.node) break;
+                    candidates.push({ deletedIso, proof });
                 }
             }
+            jobs.push({
+                candidates,
+                attempt: async ({ deletedIso, proof }) => {
+                    const payload = { iri: m.iri, deletedIso };
+                    const signer = await verifyLongChatDeleteProof(payload, proof);
+                    if (!signer) return false;
+                    if ((makerSigner && signer === makerSigner) || (ownerSigner && signer === ownerSigner)
+                        || await retired({ kind: 'delete', subject: m.iri, payload, proof }, signer)) {
+                        m.deleted = true;
+                        m.deleted_at = deletedIso;
+                        m.content = '';
+                        return true;
+                    }
+                    return false;
+                },
+            });
         }
     }
+    await tryProofCandidates(jobs, proofBudget || createProofBudget());
     return messages || [];
 }
 

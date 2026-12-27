@@ -298,6 +298,12 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         } catch { /* the request UI is best effort; the drop stays */ }
     }
 
+    function _markStale(key, from) {
+        if (_stale.size >= MAX_STALE) _stale.delete(_stale.values().next().value);
+        _stale.add(key);
+        console.warn('[webdm] drop from', from, 'was written to a session this device does not hold');
+    }
+
     async function _handleEnvelope(url, env, context) {
         const from = env && env.from_webid;
         if (!from) return;
@@ -316,6 +322,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         // claim. Reuse the app's dm_fanout handler for the per-device decrypt.
         if (env.kind === 'fanout') {
             if (getMyDeviceId && env.to_device_id && env.to_device_id !== getMyDeviceId()) return;
+            if (_stale.has(context.key)) return;
             const status = await _senderStatus(env);
             if (!context.current()) return;
             if (_unknown && status === 'verified') { _messageRequest(env); return; }
@@ -347,6 +354,19 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                 _dmReplay: !!_consumed.get(context.key)?.recovering,
             });
             if (handled === false) return;
+            // A copy written on a session this device does not hold: as for an
+            // inbox drop, shown once when the sender is verified, never retried here.
+            if (handled?.stale) {
+                if (!verified) return;
+                _markStale(context.key, from);
+                if (onUndecryptableDrop && context.current()) {
+                    try {
+                        onUndecryptableDrop({ from_webid: from, message_id: env.message_id, timestamp: env.timestamp,
+                            ...(typeof handled.thread_id === 'string' && handled.thread_id ? { thread_id: handled.thread_id } : {}) });
+                    } catch { /* notice is best effort */ }
+                }
+                return;
+            }
             if (context.recoverable) _consumed.set(context.key, { acknowledged: false, recovering: true, url });
             if (handled?.persisted !== false) await _remember(context);
             if (context.recoverable && handled?.persisted === false) return;
@@ -399,9 +419,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
             // Written on a session this device does not hold, by a sender who has
             // not yet seen this browser's new keys: say so in the thread once.
             if (err && err.name === 'E2EStaleSessionError' && sender_verified) {
-                if (_stale.size >= MAX_STALE) _stale.delete(_stale.values().next().value);
-                _stale.add(context.key);
-                console.warn('[webdm] drop from', from, 'was written to a session this device does not hold');
+                _markStale(context.key, from);
                 if (onUndecryptableDrop && context.current()) {
                     try { onUndecryptableDrop({ from_webid: from, message_id: env.message_id, timestamp: env.timestamp }); } catch { /* notice is best effort */ }
                 }
