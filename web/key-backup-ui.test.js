@@ -22,9 +22,9 @@ function element(id) {
     return {
         id, hidden: false, disabled: false, checked: false, value: '', textContent: '', style: {}, listeners: {},
         addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
-        fire(type) { for (const fn of this.listeners[type] || []) fn({ target: this }); },
+        fire(type, extra = {}) { for (const fn of this.listeners[type] || []) fn({ target: this, preventDefault() {}, ...extra }); },
         setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return attrs[k] ?? null; }, removeAttribute(k) { delete attrs[k]; },
-        insertAdjacentElement() {}, focus() {},
+        insertAdjacentElement() {}, focused: false, focus() { this.focused = true; },
     };
 }
 function makeDoc() {
@@ -203,25 +203,49 @@ describe('key backup dialog', () => {
         expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.keysUnavailable');
     });
 
-    it('uses a passphrase only when both entries match, and marks the header as a passphrase', async () => {
+    it('uses a passphrase only when it meets the 12-char minimum and matches, reports short input, and submits on Enter', async () => {
         const h = fixture();
         h.click('key-backup-create-btn');
         h.click('key-backup-use-passphrase');
         expect(h.el('key-backup-code-step').hidden).toBe(true);
         expect(h.el('key-backup-passphrase-step').hidden).toBe(false);
+        expect(h.el('key-backup-passphrase-rule').textContent).toBe('applock.passphraseRule');
+
+        // Short passphrases show a field error and keep Save / Download disabled, even when repeated.
+        h.el('key-backup-passphrase').value = 'short'; h.el('key-backup-passphrase').fire('input');
+        h.el('key-backup-passphrase-repeat').value = 'short'; h.el('key-backup-passphrase-repeat').fire('input');
+        expect(h.el('key-backup-save-btn').disabled).toBe(true);
+        expect(h.el('key-backup-download-btn').disabled).toBe(true);
+        expect(h.el('key-backup-passphrase').getAttribute('aria-invalid')).toBe('true');
+        expect(h.el('key-backup-passphrase-error').textContent).toBe('applock.passphraseTooShort');
+        h.el('key-backup-passphrase-repeat').fire('keydown', { key: 'Enter' });
+        await settle();
+        expect(h.pod.save).not.toHaveBeenCalled();
+
+        // Valid length clears the error, mismatch still blocks, matching enables and Enter submits.
         h.el('key-backup-passphrase').value = 'correct horse'; h.el('key-backup-passphrase').fire('input');
+        expect(h.el('key-backup-passphrase').getAttribute('aria-invalid')).toBe(null);
+        expect(h.el('key-backup-passphrase-error').textContent).toBe('');
         h.el('key-backup-passphrase-repeat').value = 'correct hors'; h.el('key-backup-passphrase-repeat').fire('input');
         expect(h.el('key-backup-save-btn').disabled).toBe(true);
         expect(h.el('key-backup-passphrase-repeat').getAttribute('aria-invalid')).toBe('true');
         h.el('key-backup-passphrase-repeat').value = 'correct horse'; h.el('key-backup-passphrase-repeat').fire('input');
         expect(h.el('key-backup-save-btn').disabled).toBe(false);
+        expect(h.el('key-backup-download-btn').disabled).toBe(false);
         await h.ui.downloadFile();
         const envelope = h.download.mock.calls[0][1];
         expect(parseEnvelope(envelope).header).toMatchObject({ secret: 'passphrase', t: 4 });
         await expect(decryptBackup({ envelope, secret: 'correct horse', argon2: fakeArgon2 })).resolves.toBeTruthy();
-        // Back to a code: the passphrase fields are cleared.
+
+        // Enter on repeat submits to the pod when valid.
+        h.el('key-backup-passphrase-repeat').fire('keydown', { key: 'Enter' });
+        for (let i = 0; i < 50 && h.el('key-backup-modal-status').textContent !== 'keyBackup.saved'; i++) await settle();
+        expect(h.pod.save).toHaveBeenCalledTimes(1);
+
+        // Back to a code: the passphrase fields and errors are cleared.
         h.click('key-backup-use-code');
         expect(h.el('key-backup-passphrase').value).toBe('');
+        expect(h.el('key-backup-passphrase').getAttribute('aria-invalid')).toBe(null);
         expect(h.el('key-backup-save-btn').disabled).toBe(true);
     });
 

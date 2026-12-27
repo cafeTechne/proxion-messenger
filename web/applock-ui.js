@@ -28,6 +28,7 @@ export function createAppLockUi({
     // early gate calls only this, before any other store exists.
     openStorage = async () => {},
     clearCaches = () => {},
+    closeSensitiveDialogs = () => {},
     showConfirm,
     showToast,
     t,
@@ -296,6 +297,7 @@ export function createAppLockUi({
                 title: t('applock.wipeTitle'),
                 confirmLabel: t('applock.wipeConfirm'),
                 danger: true,
+                aboveLock: true,
             });
         });
     }
@@ -498,6 +500,7 @@ export function createAppLockUi({
 
         appLock.onChange(st => {
             if (st.enabled && !st.unlocked) {
+                closeSensitiveDialogs();
                 clearCaches();
                 setAllSealers(null, { required: true }).catch(() => {});
                 showLockScreen();

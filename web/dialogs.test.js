@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { showConfirm, showPromptModal, cancelDialog, installDialogDismiss, fieldInvalidState } from './dialogs.js';
+import { showConfirm, showPromptModal, cancelOpenDialogs, cancelDialog, installDialogDismiss, fieldInvalidState } from './dialogs.js';
 
 // i18n's t() returns the key itself when no locale is loaded.
 
@@ -339,5 +339,16 @@ describe('modal close chrome and footer wrapping (items 23 and 25)', () => {
 
   it('resets .modal__footer > .me-auto on narrow phones inside @layer utilities', () => {
     expect(css).toMatch(/@media\s*\(max-width:\s*480px\)\s*\{\s*\.modal__footer\s*>\s*\.me-auto\s*\{\s*margin-inline-end:\s*0;\s*\}\s*\}/);
+  });
+
+  it('places #confirm-modal on the confirm layer above stacked modals and supports aboveLock + cancelOpenDialogs', () => {
+    expect(html).toMatch(/id="confirm-modal"[^>]*class="[^"]*\bmodal--confirm\b[^"]*"/);
+    const cancel = vi.fn();
+    showConfirm('Erase?', () => {}, cancel, { aboveLock: true }, doc);
+    expect(els['confirm-modal'].classList.contains('modal--above-lock')).toBe(true);
+    cancelOpenDialogs(doc);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(els['confirm-modal'].style.display).toBe('none');
+    expect(els['confirm-modal'].classList.contains('modal--above-lock')).toBe(false);
   });
 });

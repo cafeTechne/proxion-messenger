@@ -260,6 +260,21 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         close(state.mode === 'signin' ? 'fresh' : 'cancelled');
     }
 
+    function closeForLock() {
+        if (!state) return;
+        if (state.mode === 'signin') {
+            // Do not resolve 'fresh' on lock, which would generate new keys behind the lock.
+            state.envelope = null; state.kind = null; state.busy = false;
+            state = null;
+            const input = $(ID.secret); if (input) input.value = '';
+            setStatus(null);
+            const modal = $(ID.modal);
+            if (modal) { modal.removeAttribute('data-modal-persistent'); closeDialog(modal); }
+            return;
+        }
+        close('cancelled');
+    }
+
     function wire() {
         if (!doc) return;
         $(ID.open)?.addEventListener('click', () => { openFromSettings(); });
@@ -272,5 +287,5 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         $(ID.cancel)?.addEventListener('click', cancel);
     }
 
-    return { wire, offerAtSignIn, openFromSettings, fromPod, fromFile, useEnvelope, submit, cancel, isOpen: () => !!state };
+    return { wire, offerAtSignIn, openFromSettings, fromPod, fromFile, useEnvelope, submit, cancel, close: closeForLock, isOpen: () => !!state };
 }

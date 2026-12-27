@@ -116,12 +116,12 @@ export function createNotifications({ getSoundEnabled, getDesktopNotifEnabled, n
         container.appendChild(el);
 
         let hideTimer = null, hovered = false, focused = false;
-        // Errors linger longer (they may need reading or acting on), and an
-        // error that offers an action stays until the user deals with it.
+        // Errors and warnings linger longer (they may need reading or acting on),
+        // and one that offers an action stays until the user deals with it.
         // Hovering or focusing pauses the countdown so a toast never vanishes
         // mid-read, and clicking the body still dismisses it.
-        const sticky = kind === "error" && !!action;
-        const dwell = kind === "error" ? 8000 : 3500;
+        const sticky = (kind === "error" || kind === "warning") && !!action;
+        const dwell = (kind === "error" || kind === "warning") ? 8000 : 3500;
         const disarm = () => { if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; } };
         const arm = () => { disarm(); if (!sticky && !hovered && !focused && !entry.removed) hideTimer = setTimeout(() => entry.remove(), dwell); };
         const entry = {

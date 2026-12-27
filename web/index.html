@@ -145,7 +145,7 @@
     <div id="toast-container"></div>
 
     <!-- Round 47: Generic confirm dialog -->
-    <div id="confirm-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg" style="display:none;">
+    <div id="confirm-modal" class="modal modal--confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg" style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <h3 id="confirm-title" class="modal__title" data-i18n="confirm.title">Are you sure?</h3>
         <p class="modal__body" id="confirm-msg"></p>
@@ -1219,7 +1219,7 @@
           This code encrypts your recovery kit. Write it down and keep it somewhere
           safe. You will need it to restore your identity, and it is shown only once.
         </p>
-        <p class="readout readout--code mb-2" id="recovery-code-display"></p>
+        <p class="readout readout--code readout--groups mb-2" id="recovery-code-display"></p>
         <button type="button" id="recovery-copy-btn" class="btn btn--slate btn--sm mb-4" data-i18n="btn.copyCode">Copy code</button>
         <label class="check-row check-row--flush">
           <input type="checkbox" id="recovery-confirm-saved">
@@ -1255,7 +1255,8 @@
           <p class="modal__desc" data-i18n="keyBackup.passphraseExplain">Choose a passphrase to open this key backup. It is not stored anywhere.</p>
           <p class="modal__desc" data-i18n="keyBackup.passphraseWarning">A weak passphrase on a pod copy can be guessed offline by whoever holds your pod, including your pod host.</p>
           <label for="key-backup-passphrase" class="settings-field-label" data-i18n="keyBackup.passphrase">Passphrase</label>
-          <input type="password" id="key-backup-passphrase" class="settings-input" autocomplete="new-password" spellcheck="false">
+          <input type="password" id="key-backup-passphrase" class="settings-input" autocomplete="new-password" spellcheck="false" aria-describedby="key-backup-passphrase-rule">
+          <p id="key-backup-passphrase-rule" class="settings-hint settings-hint--block"></p>
           <label for="key-backup-passphrase-repeat" class="settings-field-label" data-i18n="keyBackup.passphraseRepeat">Repeat passphrase</label>
           <input type="password" id="key-backup-passphrase-repeat" class="settings-input" autocomplete="new-password" spellcheck="false">
           <button type="button" id="key-backup-use-code" class="btn btn--link mb-4" data-i18n="keyBackup.useCode">Use a recovery code instead</button>
@@ -1664,7 +1665,7 @@
           <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
         </div>
         <p class="modal__desc mb-4" data-i18n="e2e.verifyHint">Compare this number with your contact in person or on a call. If it matches on both screens, mark them as verified. It is the same number shown under the chat header.</p>
-        <div class="readout readout--code mb-4" id="e2e-modal-safety-number">— — — —</div>
+        <div class="readout readout--code readout--groups mb-4" id="e2e-modal-safety-number">— — — —</div>
         <div class="prose-muted prose-muted--xs">
           <div><span data-i18n="e2e.yourKey">Your key</span>: <span class="mono" id="e2e-modal-my-key"></span></div>
           <div><span data-i18n="e2e.theirKey">Their key</span>: <span class="mono" id="e2e-modal-their-key"></span></div>
@@ -1678,7 +1679,7 @@
     </div>
 
     <!-- App lock setup (shown before any store opens when this device has no lock yet; required) -->
-    <div id="app-lock-setup-screen" class="modal" role="dialog" aria-modal="true" aria-labelledby="app-lock-setup-title" aria-describedby="app-lock-setup-hint app-lock-setup-loss" data-modal-persistent style="display:none;">
+    <div id="app-lock-setup-screen" class="modal modal--applock" role="dialog" aria-modal="true" aria-labelledby="app-lock-setup-title" aria-describedby="app-lock-setup-hint app-lock-setup-loss" data-modal-persistent style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <h3 id="app-lock-setup-title" class="modal__title" data-i18n="applock.setupTitle">Set an app lock</h3>
         <p id="app-lock-setup-hint" class="modal__desc mb-2" data-i18n="applock.setupHint">Proxion encrypts the messages, keys, and files it keeps on this device. Only your app lock opens them.</p>
@@ -1698,7 +1699,7 @@
     </div>
 
     <!-- App lock screen (shown before any store opens when this device is locked) -->
-    <div id="app-lock-screen" class="modal" role="dialog" aria-modal="true" aria-labelledby="app-lock-title" data-modal-persistent style="display:none;">
+    <div id="app-lock-screen" class="modal modal--applock" role="dialog" aria-modal="true" aria-labelledby="app-lock-title" data-modal-persistent style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <h3 id="app-lock-title" class="modal__title" data-i18n="applock.screenTitle">Proxion is locked</h3>
         <p class="modal__desc mb-4" data-i18n="applock.screenHint">Unlock this device to decrypt your local messages, keys, and saved files.</p>

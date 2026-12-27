@@ -72,4 +72,33 @@ describe('pairing_approved on the new device', () => {
         expect(els['onboarding-modal'].style.display).toBe('none');
         vi.useRealTimers();
     });
+
+    it('deny() clears pairing codes, QR box, safety numbers, input, and hides modals', () => {
+        const els = {
+            'device-link-modal': { style: { display: 'flex' } },
+            'pair-device-modal': { style: { display: 'flex' } },
+            'device-link-approve-row': { style: { display: 'flex' } },
+            'device-link-code': { textContent: 'PAIR-1234' },
+            'device-link-status': { textContent: 'Scan' },
+            'device-link-safety': { textContent: '12345678' },
+            'device-link-qr': { innerHTML: '<canvas></canvas>' },
+            'pair-device-status': { textContent: 'Waiting' },
+            'pair-device-safety': { textContent: '12345678' },
+            'pair-code-input': { value: 'PAIR-1234' },
+        };
+        global.document = { getElementById: (id) => els[id] || null };
+        const sent = [];
+        global.WebSocket = { OPEN: 1 };
+        const p = make({ socket: { readyState: 1, send: (s) => sent.push(JSON.parse(s)) } });
+        p.beginAsNewDevice('PAIR-1234');
+        p.deny();
+        expect(sent.some((m) => m.cmd === 'pair_cancel' && m.pairing_code === 'PAIR-1234')).toBe(true);
+        expect(els['device-link-modal'].style.display).toBe('none');
+        expect(els['pair-device-modal'].style.display).toBe('none');
+        expect(els['device-link-code'].textContent).toBe('');
+        expect(els['device-link-qr'].innerHTML).toBe('');
+        expect(els['device-link-safety'].textContent).toBe('');
+        expect(els['pair-device-safety'].textContent).toBe('');
+        expect(els['pair-code-input'].value).toBe('');
+    });
 });

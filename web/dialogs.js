@@ -26,7 +26,7 @@ const confirmationRequests = new WeakMap();
 const prompts = new WeakMap();
 
 export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = document) {
-    const { title, confirmLabel, cancelLabel, danger = false, checkLabel } = opts || {};
+    const { title, confirmLabel, cancelLabel, danger = false, checkLabel, aboveLock = false } = opts || {};
     const $ = (id) => doc.getElementById(id);
     const modal = $('confirm-modal');
     const okBtn = $('confirm-ok');
@@ -61,11 +61,13 @@ export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = docum
     }
     okBtn.disabled = !!(checkLabel && check);
 
+    modal.classList?.toggle('modal--above-lock', !!aboveLock);
     let active = true;
     const finish = (confirmed) => {
         if (!active) return;
         active = false;
         confirmations.delete(modal);
+        modal.classList?.toggle('modal--above-lock', false);
         okBtn.onclick = null; cancelBtn.onclick = null;
         if (check) check.onchange = null;
         closeDialog(modal);
@@ -82,7 +84,7 @@ export function showConfirm(message, onConfirm, onCancel, opts = {}, doc = docum
 function _buildPromptModal(doc) {
     const modal = doc.createElement('div');
     modal.id = 'prompt-modal';
-    modal.className = 'modal modal--stacked';
+    modal.className = 'modal modal--confirm';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
     modal.setAttribute('aria-labelledby', 'prompt-title');
@@ -159,6 +161,19 @@ export function showPromptModal(message, opts = {}, doc = document) {
             if (active && modal.style.display !== 'none') input.focus();
         }, 50);
     });
+}
+
+// Cancel any open shared confirm or prompt dialog and clear prompt input
+// (used when locking the app so secrets and stale prompts cannot linger).
+export function cancelOpenDialogs(doc = document) {
+    const confirmModal = doc.getElementById('confirm-modal');
+    if (confirmModal) confirmations.get(confirmModal)?.(false);
+    const promptModal = doc.getElementById('prompt-modal');
+    if (promptModal) {
+        const input = doc.getElementById('prompt-input');
+        if (input) input.value = '';
+        prompts.get(promptModal)?.(null);
+    }
 }
 
 // ---- Dismissal for data-dismissable dialogs ----

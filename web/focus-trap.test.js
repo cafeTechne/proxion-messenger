@@ -53,6 +53,18 @@ describe('topmostDialog', () => {
     const b = withCancelQuery(node({ zIndex: '1002' }));
     expect(topmostDialog(root([a, b]), getStyle)).toBe(b);
   });
+  it('picks an earlier-in-DOM confirm dialog over a later stacked modal by stacking order', () => {
+    const confirm = withCancelQuery(node({ zIndex: '1500' }));
+    const keyBackup = withCancelQuery(node({ zIndex: '1400' }));
+    expect(topmostDialog(root([confirm, keyBackup]), getStyle)).toBe(confirm);
+  });
+  it('respects ancestor stacking contexts when comparing z-index', () => {
+    const nested = withCancelQuery(node({ zIndex: '9999' }));
+    const lowLayer = node({ zIndex: '10', children: [nested] });
+    const topModal = withCancelQuery(node({ zIndex: '1100' }));
+    const r = { querySelectorAll: () => [nested, topModal], body: node({ children: [lowLayer, topModal] }) };
+    expect(topmostDialog(r, getStyle)).toBe(topModal);
+  });
   it('returns null when nothing is open', () => {
     const a = withCancelQuery(node({ display: 'none' }));
     expect(topmostDialog(root([a]), getStyle)).toBeNull();

@@ -6,7 +6,7 @@
 import { t } from './i18n.js';
 import { icon } from './icons.js';
 
-export function createPqKeyNotice({ getSocket, showConfirm, showToast, getActivePeer, resolveName, compareSafetyNumber, getScope = () => '', doc = document }) {
+export function createPqKeyNotice({ getSocket, showConfirm, showToast, getActivePeer, resolveName, compareSafetyNumber, openPeerDm, getScope = () => '', doc = document }) {
     const pending = new Map();      // peer did -> { peer_did, pq_sig_pub, fingerprint }
     const announced = new Map();    // peer did -> key already toasted on this page
 
@@ -40,7 +40,10 @@ export function createPqKeyNotice({ getSocket, showConfirm, showToast, getActive
         pending.set(c.peer_did, c);
         if (announced.get(c.peer_did) !== c.pq_sig_pub) {
             announced.set(c.peer_did, c.pq_sig_pub);
-            showToast?.(t('pqkey.toast', { name: nameOf(c) }), 'warning');
+            const opts = openPeerDm
+                ? { action: { label: t('dmMedia.openConversation'), onClick: () => openPeerDm(c.peer_did) } }
+                : undefined;
+            showToast?.(t('pqkey.toast', { name: nameOf(c) }), 'warning', opts);
         }
         renderBar(getActivePeer?.());
     }

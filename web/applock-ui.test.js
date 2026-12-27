@@ -104,7 +104,7 @@ const fastVaultOps = {
 };
 
 describe('app lock screen, settings, and idle and visibility relock', () => {
-    let storage, dom, clock, timers, appLock, setAllSealers, sealLeftovers, clearCaches, confirmCalls, showToast, onWiped;
+    let storage, dom, clock, timers, appLock, setAllSealers, sealLeftovers, clearCaches, closeSensitiveDialogs, confirmCalls, confirmOpts, showToast, onWiped;
 
     beforeEach(() => {
         storage = makeStorage();
@@ -115,7 +115,9 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
         setAllSealers = vi.fn(async () => {});
         sealLeftovers = vi.fn(async () => {});
         clearCaches = vi.fn();
+        closeSensitiveDialogs = vi.fn();
         confirmCalls = [];
+        confirmOpts = [];
         showToast = vi.fn();
         onWiped = vi.fn();
 
@@ -139,7 +141,8 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
             setAllSealers,
             sealLeftovers,
             clearCaches,
-            showConfirm: (_body, onOk) => confirmCalls.push(onOk),
+            closeSensitiveDialogs,
+            showConfirm: (_body, onOk, _onCancel, opts) => { confirmCalls.push(onOk); confirmOpts.push(opts); },
             showToast,
             t: (k, v) => v ? `${k}:${JSON.stringify(v)}` : k,
             onWiped,
@@ -342,9 +345,34 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
 
         await dom.el('app-lock-wipe-btn').trigger('click');
         expect(confirmCalls).toHaveLength(1);
+        expect(confirmOpts[0]?.aboveLock).toBe(true);
         await confirmCalls[0]();
         expect(appLock.state().enabled).toBe(false);
         expect(onWiped).toHaveBeenCalledOnce();
+    });
+
+    it('closes sensitive dialogs before showing the lock screen, and puts lock screens on modal--applock', async () => {
+        const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+        for (const id of ['app-lock-setup-screen', 'app-lock-screen']) {
+            expect(html).toMatch(new RegExp(`id="${id}"[^>]*class="[^"]*\\bmodal--applock\\b[^"]*"`));
+        }
+        await appLock.enable('pass-word-1 extra');
+        const order = [];
+        const ui = makeUi({
+            closeSensitiveDialogs: () => {
+                order.push(['closeSensitiveDialogs', dom.el('app-lock-screen').style.display || 'none']);
+            },
+            clearCaches: () => {
+                order.push(['clearCaches', dom.el('app-lock-screen').style.display || 'none']);
+            },
+        });
+        ui.startActivityWatch();
+        appLock.lock();
+        expect(order).toEqual([
+            ['closeSensitiveDialogs', 'none'],
+            ['clearCaches', 'none'],
+        ]);
+        expect(dom.el('app-lock-screen').style.display).toBe('flex');
     });
 
     it('settings: device unlock, passphrase change rules, idle timeout, and no way to turn the lock off', async () => {

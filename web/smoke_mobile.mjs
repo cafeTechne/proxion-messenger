@@ -257,6 +257,103 @@ try {
   await p.keyboard.press('Escape');
   await until(p, () => getComputedStyle(document.getElementById('settings-modal')).display === 'none');
 
+  step = 'phone-rtl-codes';
+  // Verify safety numbers, recovery codes, key-backup codes, and fingerprints
+  // render LTR-isolated, never split mid-group, and keep LTR group order at
+  // 390px in both en (LTR) and ar (RTL).
+  for (const [locale, dir] of [['en', 'ltr'], ['ar', 'rtl']]) {
+    const res = await p.evaluate((loc, d) => {
+      document.documentElement.lang = loc;
+      document.documentElement.dir = d;
+      const checkElement = (el, text, sepRe) => {
+        el.textContent = text;
+        const cs = getComputedStyle(el);
+        const textNode = el.firstChild;
+        const issues = [];
+        if (cs.direction !== 'ltr') issues.push(`direction=${cs.direction}`);
+        if (cs.unicodeBidi !== 'isolate') issues.push(`unicodeBidi=${cs.unicodeBidi}`);
+        const groups = [];
+        let idx = 0;
+        for (const part of text.split(sepRe)) {
+          const start = text.indexOf(part, idx);
+          idx = start + part.length;
+          const range = document.createRange();
+          range.setStart(textNode, start);
+          range.setEnd(textNode, start + part.length);
+          const rects = Array.from(range.getClientRects()).filter((r) => r.width > 0 && r.height > 0);
+          if (rects.length !== 1) issues.push(`group "${part}" split into ${rects.length} lines`);
+          if (rects.length) groups.push({ part, left: rects[0].left, top: rects[0].top });
+        }
+        for (let i = 1; i < groups.length; i++) {
+          const prev = groups[i - 1], cur = groups[i];
+          const sameLine = Math.abs(cur.top - prev.top) < 4;
+          if (sameLine ? cur.left <= prev.left : cur.top < prev.top) {
+            issues.push(`out of LTR order between "${prev.part}" and "${cur.part}"`);
+          }
+        }
+        return issues;
+      };
+
+      const out = {};
+      // Safety number
+      const verifyModal = document.getElementById('e2e-verify-modal');
+      verifyModal.style.display = 'flex';
+      out.safetyNumber = checkElement(
+        document.getElementById('e2e-modal-safety-number'),
+        '73103 23927 40555 73500 90737 18359',
+        / /,
+      );
+      verifyModal.style.display = 'none';
+
+      // Recovery code
+      const recModal = document.getElementById('recovery-kit-modal');
+      recModal.style.display = 'flex';
+      out.recoveryCode = checkElement(
+        document.getElementById('recovery-code-display'),
+        'ABCD-EFGH-JKMN-PQRS-TVWX',
+        /-/,
+      );
+      recModal.style.display = 'none';
+
+      // Key backup code
+      const kbModal = document.getElementById('key-backup-modal');
+      kbModal.style.display = 'flex';
+      out.keyBackupCode = checkElement(
+        document.getElementById('key-backup-code'),
+        'ABCD-EFGH-JKMN-PQRS-TVWX-2345-6789',
+        /-/,
+      );
+      kbModal.style.display = 'none';
+
+      // PQ key bar fingerprint
+      const pqBar = document.getElementById('pq-key-bar');
+      const fp = document.createElement('code');
+      fp.className = 'pq-key-bar__fingerprint';
+      pqBar.replaceChildren(fp);
+      pqBar.hidden = false;
+      out.pqFingerprint = checkElement(fp, '0123 4567 89ab cdef 0123 4567 89ab cdef', / /);
+      pqBar.replaceChildren();
+      pqBar.hidden = true;
+
+      // Contact profile fingerprint
+      const profileDrawer = document.getElementById('contact-profile-panel');
+      profileDrawer.style.display = 'block';
+      out.contactFingerprint = checkElement(
+        document.getElementById('contact-profile-fingerprint'),
+        '0123 4567 89ab cdef 0123 4567 89ab cdef',
+        / /,
+      );
+      profileDrawer.style.display = 'none';
+
+      return { out, overflow: document.documentElement.scrollWidth > window.innerWidth };
+    }, locale, dir);
+    for (const [k, issues] of Object.entries(res.out)) {
+      check(issues.length === 0, `390px ${locale} ${k}: ${issues.join('; ')}`);
+    }
+    check(!res.overflow, `390px ${locale} codes check caused horizontal overflow`);
+  }
+  await p.evaluate(() => { document.documentElement.lang = 'en'; document.documentElement.dir = 'ltr'; });
+
   // ---- tablet ----
   step = 'tablet';
   const t = await openPage(browser, gw.url, tablet, 'Tablet');

@@ -65,6 +65,7 @@ export function appLockGate(options = {}) {
             // app under it is wired up by the time it shows.
             openStorage: async sealer => { await appStorage.setSealer(sealer); await hooksBound; },
             clearCaches: hook('clearCaches'),
+            closeSensitiveDialogs: hook('closeSensitiveDialogs'),
             showConfirm,
             showToast: hook('showToast'),
             t,

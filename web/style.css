@@ -3233,16 +3233,19 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 } /* components */
 
 @layer tokens {
-/* ── Layering scale. Menus open from the page; dialogs sit above them;
-   confirm/prompt and other dialogs that open on top of a dialog use the
-   stacked layer. The first-run gates sit below ordinary dialogs because the
-   wizard opens room-create, pairing and the recovery kit on top of itself. ── */
+/* Layering scale. Menus open from the page; dialogs sit above them;
+   feature modals that stack on top of a dialog use the stacked layer; shared
+   confirm/prompt dialogs sit above stacked modals; toasts sit above those;
+   App Lock screens sit above every modal and toast. First-run gates sit below
+   ordinary dialogs so the wizard can open modals on top of itself. */
 :root {
     --z-menu: 1300;
     --z-modal-gate: 1050;
     --z-modal: 1100;
     --z-modal-stacked: 1400;
+    --z-modal-confirm: 1500;
     --z-toast: 2000;
+    --z-modal-applock: 2200;
     /* Solid destructive fill: white text clears 4.5:1 (--color-danger does not). */
     --color-danger-strong: #b91c1c;
     /* Status fills for toasts and banners. Each passes 4.5:1 with its text
@@ -3361,7 +3364,10 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
     background: var(--scrim);
 }
 .modal--stacked { z-index: var(--z-modal-stacked); }
+.modal--confirm { z-index: var(--z-modal-confirm); }
 .modal--gate { z-index: var(--z-modal-gate); }
+.modal--applock { z-index: var(--z-modal-applock); }
+.modal--above-lock { z-index: calc(var(--z-modal-applock) + 10); }
 /* "Open in another tab" (tablock.js): above every other gate, onboarding included. */
 .modal.tab-notice { display: flex; z-index: calc(var(--z-modal-gate) + 10); }
 .msg-undecryptable { font-style: italic; color: var(--text-secondary); }
@@ -3745,17 +3751,19 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
     background: var(--slate-900); border-radius: var(--radius-sm);
     cursor: text; -webkit-user-select: all; user-select: all;
 }
-.readout--mono { font-family: var(--font-mono); color: var(--slate-50); }
+.readout--mono { font-family: var(--font-mono); color: var(--slate-50); direction: ltr; unicode-bidi: isolate; }
 .readout--copy { cursor: pointer; }
 .readout--code {
     font-family: var(--font-mono); font-size: var(--text-lg); text-align: center;
     color: var(--text-primary); padding: var(--space-3); border: 1px solid var(--slate-600);
+    direction: ltr; unicode-bidi: isolate;
 }
-/* Long grouped codes wrap at their hyphens, never inside a group. */
+/* Long grouped codes and safety numbers wrap between groups, never inside a group. */
 .readout--groups { word-break: normal; overflow-wrap: anywhere; }
 .code-success {
     margin: 0 0 var(--space-3); font-family: var(--font-mono); font-size: var(--text-xl);
     text-align: center; color: var(--color-success-soft); font-variant-numeric: tabular-nums;
+    direction: ltr; unicode-bidi: isolate;
 }
 .prose-muted { margin: 0 0 var(--space-3); font-size: var(--text-md); color: var(--text-secondary); overflow-wrap: anywhere; }
 .prose-muted--sm { font-size: var(--text-sm); }
@@ -3879,7 +3887,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
     padding: var(--space-1) var(--space-4); border-bottom: 1px solid var(--border);
     font-size: var(--text-xs); color: var(--text-secondary);
 }
-.fingerprint-words { font-family: var(--font-mono); letter-spacing: var(--tracking-caps); }
+.fingerprint-words { font-family: var(--font-mono); letter-spacing: var(--tracking-caps); direction: ltr; unicode-bidi: isolate; word-break: normal; overflow-wrap: anywhere; }
 .gateway-change-bar:not([hidden]) {
     display: flex; flex-direction: column; gap: var(--space-1);
     padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--border);
@@ -3894,7 +3902,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 .pq-key-bar__icon { display: inline-flex; flex-shrink: 0; }
 .pq-key-bar__row { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: baseline; }
 .pq-key-bar__warning { margin: 0; }
-.pq-key-bar__fingerprint { font-family: var(--font-mono); overflow-wrap: anywhere; }
+.pq-key-bar__fingerprint { font-family: var(--font-mono); direction: ltr; unicode-bidi: isolate; word-break: normal; overflow-wrap: anywhere; }
 .pq-key-bar__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .gateway-change-bar__actions { display: flex; gap: var(--space-2); }
 #e2e-modal-verify.is-verified { background: var(--color-success-tint); color: var(--color-success-soft); opacity: 1; }
@@ -3939,6 +3947,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 .contact-name { margin: 0 0 var(--space-1); text-align: center; font-weight: var(--weight-semibold); color: var(--slate-50); }
 .drawer-label { margin-bottom: 2px; }
 .drawer-value { margin: 0 0 var(--space-2); font-size: var(--text-xs); color: var(--text-secondary); word-break: break-all; }
+#contact-profile-fingerprint { word-break: normal; overflow-wrap: anywhere; direction: ltr; unicode-bidi: isolate; }
 .drawer-note { margin: 0 0 var(--space-3); font-size: var(--text-sm); font-style: italic; color: var(--slate-500); }
 /* Classes for markup built in JS (rendering.js, members.js, view.js, lists). */
 .avatar-wrap { position: relative; display: inline-block; }
@@ -3985,7 +3994,7 @@ nav li.has-unread { font-weight: var(--weight-semibold); }
 .grow { flex: 1; }
 .text-center { text-align: center; }
 .text-secondary { color: var(--text-secondary); }
-.mono { font-family: var(--font-mono); }
+.mono { font-family: var(--font-mono); direction: ltr; unicode-bidi: isolate; }
 .u-break { word-break: break-all; }
 .is-clickable { cursor: pointer; }
 } /* utilities */

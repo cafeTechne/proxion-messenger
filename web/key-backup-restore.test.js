@@ -268,4 +268,31 @@ describe('restore dialog', () => {
         h.el('key-restore-cancel-btn').fire('click');
         expect(await offered).toBe('fresh');
     });
+
+    it('close() clears secret input and closes the dialog without starting fresh at sign-in', async () => {
+        const { envelope } = await backup();
+        const s = fixture({ pod: { envelope } });
+        const settingsPromise = s.r.openFromSettings();
+        await settle();
+        s.r.fromPod();
+        s.type('secret-code');
+        s.r.close();
+        expect(await settingsPromise).toBe('cancelled');
+        expect(s.r.isOpen()).toBe(false);
+        expect(s.el('key-restore-secret').value).toBe('');
+        expect(s.el('key-restore-modal').style.display).toBe('none');
+
+        const si = fixture({ pod: { envelope } });
+        let settled = null;
+        si.r.offerAtSignIn().then((v) => { settled = v; });
+        await settle();
+        si.r.fromPod();
+        si.type('secret-code');
+        si.r.close();
+        await settle();
+        expect(settled).toBe(null);
+        expect(si.r.isOpen()).toBe(false);
+        expect(si.el('key-restore-secret').value).toBe('');
+        expect(si.el('key-restore-modal').style.display).toBe('none');
+    });
 });

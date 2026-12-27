@@ -191,6 +191,38 @@ try {
   if (saved !== 'Saved to your pod.') throw Error('backup save: ' + saved);
   ok('Alice saved a key backup with contacts and verification marks to her pod');
 
+  // Regression (confirm above stacked key-backup modal): saving again hits a
+  // pod-overwrite conflict and opens #confirm-modal from #key-backup-modal.
+  // The confirm must paint at the viewport centre, take focus, and take Escape.
+  step = 'backup-confirm-stack';
+  await pageA.click('#key-backup-save-btn');
+  if (!await waitFor(pageA, () => getComputedStyle(document.getElementById('confirm-modal')).display !== 'none', null, 30000)) {
+    throw Error('pod overwrite confirm did not open from #key-backup-modal');
+  }
+  await waitFor(pageA, () => document.getElementById('confirm-modal')?.contains(document.activeElement), null, 5000);
+  const stackCheck = await pageA.evaluate(() => {
+    const confirm = document.getElementById('confirm-modal');
+    const center = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+    return {
+      centerInConfirm: !!(center && confirm && confirm.contains(center)),
+      centerId: center?.id || center?.className || center?.tagName || null,
+      focusedInConfirm: !!(confirm && confirm.contains(document.activeElement)),
+      focusedId: document.activeElement?.id || null,
+    };
+  });
+  if (!stackCheck.centerInConfirm || !stackCheck.focusedInConfirm) {
+    throw Error('confirm from #key-backup-modal not on top or unfocused: ' + JSON.stringify(stackCheck));
+  }
+  await pageA.keyboard.press('Escape');
+  const confirmClosed = await waitFor(pageA, () => getComputedStyle(document.getElementById('confirm-modal')).display === 'none', null, 5000);
+  const backupStillOpen = await pageA.evaluate(() => getComputedStyle(document.getElementById('key-backup-modal')).display !== 'none');
+  if (!confirmClosed || !backupStillOpen) {
+    throw Error('Escape did not close confirm above #key-backup-modal: ' + JSON.stringify({ confirmClosed, backupStillOpen }));
+  }
+  await pageA.click('#key-backup-close-btn');
+  await pageA.click('#settings-cancel-btn');
+  ok('confirm opened from #key-backup-modal paints at centre, gets focus, and takes Escape');
+
   // ── A new browser profile signs in; the old one stays open ──
   step = 'new profile';
   if ((await pageA.evaluate(cloneBanner)).shown) throw Error('the restored-elsewhere notice shows before any restore');

@@ -178,6 +178,25 @@ describe('showToast', () => {
     expect(container.children).toHaveLength(0);
   });
 
+  it('gives warning toasts an 8s dwell and makes warning toasts with an action sticky', () => {
+    const { showToast } = make();
+    showToast('heads up', 'warning');
+    vi.advanceTimersByTime(4000);
+    expect(container.children).toHaveLength(1);
+    vi.advanceTimersByTime(4400);
+    expect(container.children).toHaveLength(0);
+
+    const onClick = vi.fn();
+    showToast('key changed', 'warning', { action: { label: 'Open conversation', onClick } });
+    vi.advanceTimersByTime(60000);
+    expect(container.children).toHaveLength(1);
+    const action = container.children[0].children.find(c => c.classes.has('toast__action'));
+    action.fire('click');
+    expect(onClick).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(400);
+    expect(container.children).toHaveLength(0);
+  });
+
   it('a toast that dropped off the cap can be shown again', () => {
     const { showToast } = make();
     ['a', 'b', 'c', 'd'].forEach(m => showToast(m));

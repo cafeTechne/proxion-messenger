@@ -20,9 +20,9 @@ const button = (n, action) => all(n).find(c => c.dataset.action === action);
 const ALICE = 'did:key:z6MkAlice';
 const EVENT = { type: 'peer_pq_key_changed', peer_did: ALICE, pq_sig_pub: 'NEWKEY', fingerprint: 'ab12cd34' };
 
-let sent, toasts, confirms, compared, bar, active, scope;
+let sent, toasts, confirms, compared, openedDms, bar, active, scope;
 function make() {
-    sent = []; toasts = []; confirms = []; compared = [];
+    sent = []; toasts = []; confirms = []; compared = []; openedDms = [];
     bar = node('div'); bar.hidden = true;
     const doc = {
         getElementById: (id) => (id === 'pq-key-bar' ? bar : null),
@@ -34,10 +34,11 @@ function make() {
         getSocket: () => socket,
         getScope: () => scope,
         showConfirm: (msg, onOk, onCancel, opts) => confirms.push({ msg, onOk, opts }),
-        showToast: (m, kind) => toasts.push([m, kind]),
+        showToast: (m, kind, opts) => toasts.push([m, kind, opts]),
         getActivePeer: () => active,
         resolveName: () => 'Alice',
         compareSafetyNumber: (did) => compared.push(did),
+        openPeerDm: (did) => openedDms.push(did),
         doc,
     });
 }
@@ -62,11 +63,16 @@ describe('post-quantum key change notice', () => {
         expect(bar.hidden).toBe(false);
     });
 
-    it('toasts once per new key', () => {
+    it('toasts once per new key with a warning action that opens that contact DM', () => {
         const n = make();
         n.handleChanged(EVENT);
         n.handleChanged(EVENT);
-        expect(toasts).toEqual([['pqkey.toast', 'warning']]);
+        expect(toasts).toHaveLength(1);
+        expect(toasts[0][0]).toBe('pqkey.toast');
+        expect(toasts[0][1]).toBe('warning');
+        expect(toasts[0][2]?.action?.label).toBe('dmMedia.openConversation');
+        toasts[0][2].action.onClick();
+        expect(openedDms).toEqual([ALICE]);
         n.handleChanged({ ...EVENT, pq_sig_pub: 'OTHER' });
         expect(toasts.length).toBe(2);
     });
@@ -115,7 +121,7 @@ describe('post-quantum key change notice', () => {
         n.handleChanged(EVENT);
         n.handleAccepted({ type: 'peer_pq_key_accepted', peer_did: ALICE, accepted: true });
         expect(bar.hidden).toBe(true);
-        expect(toasts.at(-1)).toEqual(['pqkey.accepted', undefined]);
+        expect(toasts.at(-1).slice(0, 2)).toEqual(['pqkey.accepted', undefined]);
     });
 
     it('keeps the notice and says so when the accept was refused', () => {

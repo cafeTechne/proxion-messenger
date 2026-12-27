@@ -185,7 +185,7 @@ import { initSettingsNav, openSettingsSection, createDebouncedSaver } from './se
 import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
-import { showConfirm, showPromptModal, installFieldErrorSync, setFieldError } from './dialogs.js';
+import { showConfirm, showPromptModal, cancelOpenDialogs, installFieldErrorSync, setFieldError } from './dialogs.js';
 import { dmHistoryApplyNativeAction, dmHistoryDeleteNativeLocal, dmHistoryNativeState, dmHistoryResolveNativeReply, dmHistoryApplyNativeEdit, dmHistorySave, dmHistorySaveFile, dmHistoryDirectRestoreSnapshot, dmHistoryDirectRestoreCurrent, dmHistoryRestoreDirectFile, dmHistoryLoad, dmHistoryDelete, dmHistoryUpdateContent, dmHistoryGetEdits, dmHistoryDeleteThread, dmHistoryDeleteBefore, dmHistorySetEnabled, dmHistoryClearAll, dmHistoryExportTranscript, applyLocalRecord, isExpired, dmHistoryGet, dmHistorySearch, dmHistoryEnabled, dmHistorySetDelivery, dmHistoryUndelivered, dmHistorySetSealer, dmHistoryReseal, dmHistoryResealDatabase } from './dmhistory.js';
 import { loadDeviceIdentity, storeIdentitySeed } from './seed-keys.js';
 import { appLockGate, bindAppLockHooks } from './applock-gate.js';
@@ -321,9 +321,16 @@ import { appStorage } from './sealed-local.js';
         // loading this module. It gets the store callbacks here, and nothing
         // below runs until the lock is open and the sealed localStorage has its
         // sealer.
+        const _sensitiveClosers = new Set();
         bindAppLockHooks({
             setAllSealers: (sealer, options) => _setAllAppLockSealers(sealer, options),
             sealLeftovers: sealer => _sealAppLockLeftovers(sealer),
+            closeSensitiveDialogs: () => {
+                cancelOpenDialogs();
+                for (const close of _sensitiveClosers) {
+                    try { close(); } catch { /* best-effort lock cleanup */ }
+                }
+            },
             clearCaches: () => {
                 allMessages = [];
                 messageMap = {};
@@ -1375,12 +1382,19 @@ import { appStorage } from './sealed-local.js';
         _resetGatewayReviews = () => gatewayChanges.reset();
         // A contact's post-quantum signing key changed: sealing to them is paused
         // until the user accepts it (after comparing the safety number).
+        const _openPeerDmFromNotice = (peerId) => {
+            if (document.getElementById('settings-modal')?.style.display === 'flex') {
+                document.getElementById('settings-cancel-btn')?.click();
+            }
+            _openDirectMessage(peerId);
+        };
         const pqKeyNotice = createPqKeyNotice({
             getSocket: () => socket, getScope: () => _referenceScope(), showConfirm, showToast,
             getActivePeer: () => (activeView && (activeView.type === "dm" || activeView.type === "local_dm"))
                 ? (activeView.peerWebid || activeView.peerDid || null) : null,
             resolveName: (did) => resolvePeerName(did),
             compareSafetyNumber: (did) => _openVerifyModal(did),
+            openPeerDm: (did) => _openPeerDmFromNotice(did),
         });
         // Solid conversations: cross-app shared chats (SolidOS / POD-CHAT). A
         // distinct plaintext mode, separate from E2E DMs and gateway rooms.
@@ -2697,6 +2711,7 @@ import { appStorage } from './sealed-local.js';
             },
         });
         _resetPairing = () => pairing.deny();
+        _sensitiveClosers.add(() => pairing.deny());
         // Gateway ownership: claim banner / link and the Settings owner list.
         const ownerClaim = createOwnerClaim({
             send: (msg) => {
@@ -6917,9 +6932,13 @@ import { appStorage } from './sealed-local.js';
             document.getElementById("add-peer-modal").style.display = "none";
             _addPeerPurpose = 'contact'; _addPeerDialogGeneration++;
         });
-        document.getElementById("copy-modal-close-btn").addEventListener("click", () => {
-            document.getElementById("copy-modal").style.display = "none";
-        });
+        function _closeCopyModal() {
+            const ta = document.getElementById("copy-modal-text");
+            if (ta) ta.value = "";
+            closeDialog(document.getElementById("copy-modal"));
+        }
+        _sensitiveClosers.add(_closeCopyModal);
+        document.getElementById("copy-modal-close-btn").addEventListener("click", _closeCopyModal);
         document.getElementById("copy-modal-copy-btn").addEventListener("click", () => {
             const ta = document.getElementById("copy-modal-text");
             ta.focus(); ta.select();
@@ -8326,6 +8345,7 @@ import { appStorage } from './sealed-local.js';
             },
         });
         keyRestore.wire();
+        _sensitiveClosers.add(() => keyRestore.close());
         (async () => {
             // Wait here while another tab is the active one; nothing below
             // (pod sign-in, E2E init, the gateway socket) runs in a waiting tab.
@@ -8413,6 +8433,7 @@ import { appStorage } from './sealed-local.js';
             // settings + onboarding entry points) — moved to recovery.js.
             const recovery = createRecovery({ showToast, showPromptModal, showConfirm, enabled: () => transport.supports('recovery') });
             recovery.wireRecovery({ getSocket: () => socket });
+            _sensitiveClosers.add(() => recovery.closeKitModal());
 
             // Browser key backup (docs/KEY_BACKUP.md): created only when asked;
             // a pod copy this browser saved is re-encrypted when its keys change.
@@ -8432,6 +8453,7 @@ import { appStorage } from './sealed-local.js';
                 showToast, showConfirm, enabled: () => transport.supports('key-backup'), mayRefresh: () => mayPublishKeys(),
             });
             keyBackup.wire();
+            _sensitiveClosers.add(() => keyBackup.close());
             // Keys restored on another device: say so, and keep checking
             // while the app runs (docs/KEY_BACKUP.md, restore rule 6).
             const _openKeyBackupSettings = (focusId) => {
@@ -8501,7 +8523,11 @@ import { appStorage } from './sealed-local.js';
             // A contact's key was replaced by another: their verification mark is
             // gone (cachePeerPub), and the user is told once.
             onPeerKeyChanged((peerId) => {
-                showToast(t('keyChange.toast', { name: localDmPeers[peerId]?.display_name || dmFallbackName(peerId) }));
+                showToast(
+                    t('keyChange.toast', { name: localDmPeers[peerId]?.display_name || dmFallbackName(peerId) }),
+                    'warning',
+                    { action: { label: t('dmMedia.openConversation'), onClick: () => _openPeerDmFromNotice(peerId) } },
+                );
             });
             document.getElementById('e2e-modal-cancel')?.addEventListener('click', () => {
                 document.getElementById('e2e-verify-modal').style.display = 'none';
@@ -8629,7 +8655,12 @@ import { appStorage } from './sealed-local.js';
             // dialog, which is what the focus trap watches: a class toggle over
             // an inline display:none left it untrapped, with Tab walking the
             // page behind it and focus not returned to the image on close.
-            const _closeLightbox = () => closeDialog(document.getElementById("lightbox"));
+            const _closeLightbox = () => {
+                const lbImg = document.getElementById("lightbox-img");
+                if (lbImg) lbImg.removeAttribute("src");
+                closeDialog(document.getElementById("lightbox"));
+            };
+            _sensitiveClosers.add(_closeLightbox);
             document.getElementById("lightbox-close")?.addEventListener("click", _closeLightbox);
             document.getElementById("lightbox")?.addEventListener("click", (e) => {
                 if (e.target === document.getElementById("lightbox")) _closeLightbox();

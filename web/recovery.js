@@ -16,6 +16,7 @@
 import { t } from './i18n.js';
 import { gatewayUrl } from './util.js';
 import { appStorage } from './sealed-local.js';
+import { closeDialog } from './focus-trap.js';
 
 // Digits + uppercase minus lookalikes (0, 1, I, L, O, U): 30 chars.
 export const CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTVWXYZ";
@@ -143,10 +144,13 @@ export function createRecovery({ showToast, showPromptModal, showConfirm, enable
 
     function _closeKitModal() {
         const modal = document.getElementById('recovery-kit-modal');
-        if (modal) modal.style.display = 'none';
-        // Drop the code from the DOM once the modal closes — shown only once.
+        if (modal) closeDialog(modal);
+        // Drop the code from the DOM once the modal closes (shown only once).
         const codeEl = document.getElementById('recovery-code-display');
         if (codeEl) codeEl.textContent = '';
+        const cb = document.getElementById('recovery-confirm-saved');
+        if (cb) cb.checked = false;
+        _setDownloadEnabled(false);
         _code = null;
     }
 
@@ -265,5 +269,5 @@ export function createRecovery({ showToast, showPromptModal, showConfirm, enable
         document.getElementById('ob-save-kit-btn')?.addEventListener('click', openKitModal);
     }
 
-    return { openKitModal, wireRecovery };
+    return { openKitModal, closeKitModal: _closeKitModal, wireRecovery };
 }

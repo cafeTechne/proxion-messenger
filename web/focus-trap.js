@@ -257,15 +257,33 @@ function shownWithin(el, stopAt, getStyle) {
     return el.isConnected !== false && visibility !== 'hidden' && visibility !== 'collapse';
 }
 
+function stackingOrder(el, root, getStyle) {
+    const order = [];
+    for (let n = el; n && n !== root && n.nodeType !== 9; n = n.parentElement) {
+        const z = parseInt(getStyle(n).zIndex, 10);
+        if (!Number.isNaN(z)) order.push(z);
+    }
+    order.reverse();
+    return order.length ? order : [0];
+}
+
+function compareStacking(a, b) {
+    const len = Math.max(a.length, b.length);
+    for (let i = 0; i < len; i++) {
+        const diff = (a[i] ?? 0) - (b[i] ?? 0);
+        if (diff !== 0) return diff;
+    }
+    return 0;
+}
+
 export function topmostDialog(root = document, getStyle = (el) => getComputedStyle(el)) {
     let top = null;
-    let topZ = -Infinity;
+    let topOrder = null;
     for (const el of root.querySelectorAll(MODAL_SEL)) {
         if (!shownWithin(el, null, getStyle)) continue;
-        const z = parseInt(getStyle(el).zIndex, 10);
-        const zi = Number.isNaN(z) ? 0 : z;
-        // Ties go to the later element in DOM order (opened over the earlier).
-        if (zi >= topZ) { top = el; topZ = zi; }
+        const order = stackingOrder(el, root, getStyle);
+        // Higher stacking order wins; ties go to the later element in DOM order.
+        if (!topOrder || compareStacking(order, topOrder) >= 0) { top = el; topOrder = order; }
     }
     return top;
 }

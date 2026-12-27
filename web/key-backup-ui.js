@@ -19,6 +19,7 @@
 import { t } from './i18n.js';
 import { closeDialog } from './focus-trap.js';
 import { setFieldError } from './dialogs.js';
+import { passphraseProblem, MIN_PASSPHRASE_CHARS } from './applock.js';
 import { generateRecoveryCode, deriveBackupKey, encryptBackup, b64u, unb64uStrict, SECTION_BROWSER_ACCOUNT, retiredXwingSection } from './key-backup.js';
 import { ed25519FromSeed, x25519FromSeed } from './seed-keys.js';
 
@@ -27,7 +28,7 @@ const ID = {
     section: 'settings-key-backup', create: 'key-backup-create-btn', remove: 'key-backup-delete-btn', status: 'key-backup-status',
     modal: 'key-backup-modal', codeStep: 'key-backup-code-step', code: 'key-backup-code', copy: 'key-backup-copy-btn',
     confirm: 'key-backup-confirm', usePassphrase: 'key-backup-use-passphrase', passStep: 'key-backup-passphrase-step',
-    pass: 'key-backup-passphrase', pass2: 'key-backup-passphrase-repeat', useCode: 'key-backup-use-code',
+    pass: 'key-backup-passphrase', passRule: 'key-backup-passphrase-rule', pass2: 'key-backup-passphrase-repeat', useCode: 'key-backup-use-code',
     peers: 'key-backup-peers', modalStatus: 'key-backup-modal-status', save: 'key-backup-save-btn',
     download: 'key-backup-download-btn', close: 'key-backup-close-btn',
     change: 'key-backup-change-btn', title: 'key-backup-title', changeNote: 'key-backup-change-note',
@@ -138,16 +139,22 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
     const setStatus = (id, key) => { const el = $(id); if (el) el.textContent = key ? t(key) : ''; };
     const passphraseOk = () => {
         const a = $(ID.pass)?.value || '', b = $(ID.pass2)?.value || '';
-        return !!a && a === b;
+        return !passphraseProblem(a) && a === b;
     };
     function syncButtons() {
         if (!state) return;
         const ready = !state.busy && (state.mode === 'code' ? !!$(ID.confirm)?.checked : passphraseOk());
         for (const id of [ID.save, ID.download]) { const b = $(id); if (b) b.disabled = !ready; }
-        const pass2 = $(ID.pass2);
-        if (pass2 && state.mode === 'passphrase') {
-            const mismatch = !!pass2.value && pass2.value !== ($(ID.pass)?.value || '');
-            setFieldError(pass2, mismatch ? t('keyBackup.passphraseMismatch') : '', doc);
+        const pass = $(ID.pass), pass2 = $(ID.pass2);
+        if (state.mode === 'passphrase') {
+            if (pass) {
+                const problem = pass.value ? passphraseProblem(pass.value) : null;
+                setFieldError(pass, problem ? t(problem, { min: MIN_PASSPHRASE_CHARS }) : '', doc);
+            }
+            if (pass2) {
+                const mismatch = !!pass2.value && pass2.value !== (pass?.value || '');
+                setFieldError(pass2, mismatch ? t('keyBackup.passphraseMismatch') : '', doc);
+            }
         }
     }
     function dropSecret() {
@@ -162,8 +169,14 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         const codeStep = $(ID.codeStep), passStep = $(ID.passStep);
         if (codeStep) codeStep.hidden = mode !== 'code';
         if (passStep) passStep.hidden = mode !== 'passphrase';
-        if (mode === 'code') { const p = $(ID.pass), p2 = $(ID.pass2); if (p) p.value = ''; if (p2) { p2.value = ''; setFieldError(p2, '', doc); } }
-        else { const cb = $(ID.confirm); if (cb) cb.checked = false; }
+        if (mode === 'code') {
+            const p = $(ID.pass), p2 = $(ID.pass2);
+            if (p) { p.value = ''; setFieldError(p, '', doc); }
+            if (p2) { p2.value = ''; setFieldError(p2, '', doc); }
+        } else {
+            const cb = $(ID.confirm); if (cb) cb.checked = false;
+            const rule = $(ID.passRule); if (rule) rule.textContent = t('applock.passphraseRule', { min: MIN_PASSPHRASE_CHARS });
+        }
         setStatus(ID.modalStatus, null);
         ($(mode === 'code' ? ID.confirm : ID.pass))?.focus?.();
         syncButtons();
@@ -179,6 +192,8 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         const codeStep = $(ID.codeStep), passStep = $(ID.passStep);
         if (codeStep) codeStep.hidden = false;
         if (passStep) passStep.hidden = true;
+        const rule = $(ID.passRule);
+        if (rule) rule.textContent = t('applock.passphraseRule', { min: MIN_PASSPHRASE_CHARS });
         // Changing the code is for the pod copy only: no file from this dialog.
         const title = $(ID.title);
         if (title) { title.setAttribute('data-i18n', change ? 'keyBackup.changeCode' : 'keyBackup.create'); title.textContent = t(change ? 'keyBackup.changeCode' : 'keyBackup.create'); }
@@ -211,8 +226,7 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         dropSecret();
         state = null;
         const codeEl = $(ID.code); if (codeEl) codeEl.textContent = '';
-        for (const id of [ID.pass, ID.pass2]) { const el = $(id); if (el) el.value = ''; }
-        const p2 = $(ID.pass2); if (p2) setFieldError(p2, '', doc);
+        for (const id of [ID.pass, ID.pass2]) { const el = $(id); if (el) { el.value = ''; setFieldError(el, '', doc); } }
         setStatus(ID.modalStatus, null);
         const title = $(ID.title);
         if (title) { title.setAttribute('data-i18n', 'keyBackup.create'); title.textContent = t('keyBackup.create'); }
@@ -371,8 +385,24 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
             navigator.clipboard?.writeText(state.code.formatted).then(() => showToast(t('recovery.copied'))).catch(() => {});
         });
         $(ID.confirm)?.addEventListener('change', syncButtons);
+        const onPassKeydown = (e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (!state || state.busy || state.mode !== 'passphrase') return;
+            const pass = $(ID.pass), pass2 = $(ID.pass2);
+            const problem = passphraseProblem(pass?.value || '');
+            if (problem) {
+                setFieldError(pass, t(problem, { min: MIN_PASSPHRASE_CHARS }), doc);
+                pass?.focus?.();
+                return;
+            }
+            if (passphraseOk()) { saveToPod(); return; }
+            pass2?.focus?.();
+        };
         $(ID.pass)?.addEventListener('input', () => { dropSecret(); syncButtons(); });
+        $(ID.pass)?.addEventListener('keydown', onPassKeydown);
         $(ID.pass2)?.addEventListener('input', syncButtons);
+        $(ID.pass2)?.addEventListener('keydown', onPassKeydown);
         $(ID.usePassphrase)?.addEventListener('click', () => setMode('passphrase'));
         $(ID.useCode)?.addEventListener('click', () => setMode('code'));
         $(ID.save)?.addEventListener('click', () => { saveToPod(); });

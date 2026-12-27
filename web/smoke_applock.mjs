@@ -561,14 +561,65 @@ async function main() {
     assert(sealedBack.name === NAME_MARKER, 'Display name not readable after unlock: ' + sealedBack.name);
     assert(sealedBack.verified === true, 'Verified mark lost after unlock');
 
-    // Lock now -> Wipe local data behind confirm
+    // Lock now: first verify App Lock layers sit above every modal and toast,
+    // and that open sensitive dialogs (recovery kit with its code, copy modal,
+    // lightbox) close and clear their secrets before the lock screen shows.
+    const zCheck = await page.evaluate(() => {
+      const zOf = (id) => parseInt(getComputedStyle(document.getElementById(id)).zIndex, 10) || 0;
+      const lockZ = zOf('app-lock-screen');
+      const setupZ = zOf('app-lock-setup-screen');
+      const below = ['settings-modal', 'key-backup-modal', 'recovery-kit-modal', 'key-restore-modal',
+        'device-link-modal', 'copy-modal', 'lightbox', 'confirm-modal', 'toast-container'];
+      const bad = below.filter((id) => zOf(id) >= lockZ || zOf(id) >= setupZ).map((id) => `${id}:${zOf(id)}`);
+      return { lockZ, setupZ, bad };
+    });
+    assert(zCheck.bad.length === 0, `App Lock layer (${zCheck.lockZ}/${zCheck.setupZ}) not above: ${zCheck.bad.join(', ')}`);
+
     await page.click('#settings-btn');
-    await page.click('[data-settings-target="settings-sec-privacy"]');
-    await page.click('#applock-lock-now-btn');
+    await page.waitForSelector('[data-settings-target="settings-sec-backup"]', { visible: true, timeout: 10000 });
+    await page.click('[data-settings-target="settings-sec-backup"]');
+    await page.waitForFunction(() => document.querySelector('.dot')?.classList.contains('online'), { timeout: 15000 });
+    await page.evaluate(() => document.getElementById('settings-backup-btn')?.click());
+    await page.waitForFunction(() => document.getElementById('recovery-kit-modal')?.style.display === 'flex'
+      && (document.getElementById('recovery-code-display')?.textContent || '').length > 0, { timeout: 10000 });
+    await page.evaluate(() => {
+      const copy = document.getElementById('copy-modal');
+      const ta = document.getElementById('copy-modal-text');
+      if (ta) ta.value = 'sensitive-copy-secret';
+      if (copy) copy.style.display = 'flex';
+      const lb = document.getElementById('lightbox');
+      const img = document.getElementById('lightbox-img');
+      if (img) img.src = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+      if (lb) lb.style.display = 'flex';
+      document.getElementById('applock-lock-now-btn')?.click();
+    });
     await page.waitForFunction(() => document.getElementById('app-lock-screen')?.style.display === 'flex', { timeout: 10000 });
+    const afterLock = await page.evaluate(() => {
+      const screen = document.getElementById('app-lock-screen');
+      const center = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+      return {
+        recoveryHidden: document.getElementById('recovery-kit-modal')?.style.display === 'none',
+        recoveryCode: document.getElementById('recovery-code-display')?.textContent || '',
+        copyHidden: document.getElementById('copy-modal')?.style.display === 'none',
+        copyVal: document.getElementById('copy-modal-text')?.value || '',
+        lightboxHidden: document.getElementById('lightbox')?.style.display === 'none',
+        lightboxSrc: document.getElementById('lightbox-img')?.getAttribute('src'),
+        centerInLock: !!(center && screen && screen.contains(center)),
+      };
+    });
+    assert(afterLock.recoveryHidden && afterLock.recoveryCode === '', 'recovery-kit modal or code left open on lock: ' + JSON.stringify(afterLock));
+    assert(afterLock.copyHidden && afterLock.copyVal === '', 'copy modal or text left open on lock: ' + JSON.stringify(afterLock));
+    assert(afterLock.lightboxHidden && !afterLock.lightboxSrc, 'lightbox or image left open on lock: ' + JSON.stringify(afterLock));
+    assert(afterLock.centerInLock, 'App Lock screen is not the element at viewport centre: ' + JSON.stringify(afterLock));
 
     await page.click('#app-lock-wipe-btn');
     await page.waitForSelector('#confirm-ok', { visible: true, timeout: 10000 });
+    const confirmOnTop = await page.evaluate(() => {
+      const confirm = document.getElementById('confirm-modal');
+      const center = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
+      return !!(center && confirm && confirm.contains(center));
+    });
+    assert(confirmOnTop, 'wipe confirm did not paint above #app-lock-screen');
     await page.click('#confirm-ok');
     await page.waitForFunction(() => !localStorage.getItem('proxion_applock_vault'), { timeout: 15000 });
 

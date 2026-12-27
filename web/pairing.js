@@ -3,6 +3,7 @@
 import { t } from './i18n.js';
 import { issueDeviceCert, verifyDeviceCert } from './device-cert.js';
 import { appStorage } from './sealed-local.js';
+import { closeDialog } from './focus-trap.js';
 
 export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, getPqSigner = null, getGatewayUrl,
     showToast, refreshDevices, getScope = () => '' }) {
@@ -33,8 +34,12 @@ export function createPairing({ getSocket, getClientDid, getIdentityPrivKey, get
     }
     function closeAll() {
         clearTimeout(reloadTimer); reloadTimer = null;
-        display('device-link-modal', 'none'); display('pair-device-modal', 'none');
-        text('device-link-safety', ''); text('pair-device-safety', '');
+        closeDialog($('device-link-modal')); closeDialog($('pair-device-modal'));
+        display('device-link-approve-row', 'none');
+        text('device-link-code', ''); text('device-link-status', ''); text('device-link-safety', '');
+        text('pair-device-status', ''); text('pair-device-safety', '');
+        const qr = $('device-link-qr'); if (qr) qr.innerHTML = '';
+        const input = $('pair-code-input'); if (input) input.value = '';
         state.active = null;
     }
     function deny() {
