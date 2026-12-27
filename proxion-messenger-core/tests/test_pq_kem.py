@@ -52,7 +52,7 @@ if (mode === 'encap') {
     # JS keygen + encapsulate -> Python decapsulate
     out = subprocess.run(
         ["node", "--input-type=module", "-e", js_script, "encap", seed.hex()],
-        cwd=WEB, capture_output=True, text=True, timeout=60, check=True,
+        cwd=WEB, capture_output=True, encoding="utf-8", timeout=60, check=True,
     )
     data = json.loads(out.stdout.strip().splitlines()[-1])
     py_pk, py_sk = kem1024_keypair(seed)
@@ -63,7 +63,7 @@ if (mode === 'encap') {
     py_ct, py_ss = kem1024_encapsulate(py_pk)
     out2 = subprocess.run(
         ["node", "--input-type=module", "-e", js_script, "decap", py_ct.hex(), seed.hex()],
-        cwd=WEB, capture_output=True, text=True, timeout=60, check=True,
+        cwd=WEB, capture_output=True, encoding="utf-8", timeout=60, check=True,
     )
     data2 = json.loads(out2.stdout.strip().splitlines()[-1])
     assert data2["ss"] == py_ss.hex()
@@ -90,7 +90,7 @@ console.log(JSON.stringify({ pk: toHex(publicKey), ct: toHex(enc.cipherText), ss
     py_ct, py_ss = kem1024_encapsulate(py_pk)
     out = subprocess.run(
         ["node", "--input-type=module", "-e", js_script, seed.hex(), py_ct.hex()],
-        cwd=WEB, capture_output=True, text=True, timeout=60, check=True,
+        cwd=WEB, capture_output=True, encoding="utf-8", timeout=60, check=True,
     )
     data = json.loads(out.stdout.strip().splitlines()[-1])
     assert data["pk"] == py_pk.hex()

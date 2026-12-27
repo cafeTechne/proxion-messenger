@@ -43,7 +43,7 @@ console.log(JSON.stringify({ pk: Buffer.from(publicKey).toString('hex'), sig: Bu
 @pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 def test_browser_mldsa87_signature_verifies_in_the_gateway():
     seed = hashlib.sha256(b"cross-language-mldsa87").digest()
-    out = subprocess.run(["node", "--input-type=module", "-e", SCRIPT_87, seed.hex()], cwd=WEB, capture_output=True, text=True, timeout=60, check=True)
+    out = subprocess.run(["node", "--input-type=module", "-e", SCRIPT_87, seed.hex()], cwd=WEB, capture_output=True, encoding="utf-8", timeout=60, check=True)
     data = json.loads(out.stdout.strip().splitlines()[-1])
     key = mldsa.MLDSA87PrivateKey.from_seed_bytes(seed)
     assert len(data["pk"]) // 2 == 2592
@@ -80,7 +80,7 @@ def test_wasm_mldsa87_signatures_verify_in_the_gateway_and_back():
     py_sig = key.sign(b"gateway", b"proxion-room-keys-v1")
     out = subprocess.run(["node", "--input-type=module", "-e", WASM_SCRIPT_87, seed.hex(),
                           key.public_key().public_bytes_raw().hex(), py_sig.hex()],
-                         cwd=WEB, capture_output=True, text=True, timeout=60, check=True)
+                         cwd=WEB, capture_output=True, encoding="utf-8", timeout=60, check=True)
     data = json.loads(out.stdout.strip().splitlines()[-1])
     assert key.public_key().public_bytes_raw().hex() == data["pk"]
     assert data["ok"] is True

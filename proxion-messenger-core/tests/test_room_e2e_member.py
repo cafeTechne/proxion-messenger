@@ -57,7 +57,7 @@ for await (const line of createInterface({ input: process.stdin })) {
 class Owner:
     def __init__(self, pq):
         self.p = subprocess.Popen(["node", "--input-type=module", "-e", OWNER, "pq" if pq else "classic"],
-                                  cwd=WEB, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                                  cwd=WEB, stdin=subprocess.PIPE, stdout=subprocess.PIPE, encoding="utf-8")
 
     def __call__(self, **req):
         self.p.stdin.write(json.dumps(req) + "\n")

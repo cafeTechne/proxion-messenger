@@ -12,6 +12,7 @@ async def main(url: str) -> None:
     agent = mcp_server._load_agent()
     client = GatewayClient(url, agent, display_name="Agent", rooms=mcp_server._agent_rooms(agent))
     await client.connect()
+    sys.stdin.reconfigure(encoding='utf-8')  # Node writes UTF-8, whatever the console uses
     loop = asyncio.get_running_loop()
     while line := await loop.run_in_executor(None, sys.stdin.readline):
         request = json.loads(line)

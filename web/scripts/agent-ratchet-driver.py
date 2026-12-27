@@ -12,6 +12,7 @@ from proxion_messenger_core.room_e2e import b64u
 identity, kem_seed = X25519PrivateKey.generate(), bytes(range(32))
 session = None
 
+sys.stdin.reconfigure(encoding='utf-8')  # Node writes UTF-8, whatever the console uses
 for line in sys.stdin:
     req = json.loads(line)
     try:
