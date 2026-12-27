@@ -17,9 +17,6 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
-tauri-plugin-dialog = "2"
-tauri-plugin-notification = "2"
-tauri-plugin-process = "2"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 hkdf = "0.12"
@@ -28,11 +25,15 @@ base64 = "0.21"
 getrandom = "0.2"
 zeroize = "1"
 
-# Desktop only: the tray, autostart, single instance, the gateway sidecar, the
+# Desktop only: the tray, autostart, native dialogs and notifications, restart,
+# single instance, the gateway sidecar, the
 # updater, the OS keychain and the security key transfer. The mobile build runs
 # the web-mode bundle with none of them.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-autostart = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-notification = "2"
+tauri-plugin-process = "2"
 tauri-plugin-shell = "2"
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
