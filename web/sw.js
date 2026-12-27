@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v520";
+const CACHE = "proxion-shell-v521";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -94,6 +94,7 @@ const SHELL = [
   "routed-direct-files.js",
   "room-e2e.js",
   "room-e2e-keys.js",
+  "room-resign.js",
   "device-xwing.js",
   "native-room-keys.js",
   "native-room-e2e.js",

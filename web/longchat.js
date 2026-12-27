@@ -90,6 +90,9 @@ export const P = Object.freeze({
     // canceledIso } respectively).
     reactProof: NS.px + 'reactProof',
     cancelProof: NS.px + 'cancelProof',
+    // A message proof added after "Replace my keys" (room-resign.js): the same
+    // signed fields under the new signer, appended next to sec:proofValue.
+    resignProof: NS.px + 'resignProof',
 });
 
 // Characters that must never survive into a Turtle literal or IRI. Built from
@@ -429,6 +432,18 @@ function firstLiteral(node, predicate) {
     return null;
 }
 
+// At most this many proofs or tombstone dates of one node are tried.
+const MAX_NODE_PROOFS = 4;
+function literalsOf(node, predicate, max = MAX_NODE_PROOFS) {
+    const out = [];
+    for (const v of valuesOf(node, predicate)) {
+        const value = v && typeof v === 'object' && '@value' in v ? v['@value'] : v;
+        if (typeof value === 'string' && !out.includes(value)) out.push(value);
+        if (out.length >= max) break;
+    }
+    return out;
+}
+
 function firstId(node, predicate) {
     for (const v of valuesOf(node, predicate)) {
         if (v && typeof v === 'object' && v['@id']) return v['@id'];
@@ -561,6 +576,8 @@ export function parseLongChatJsonLd(json, threadId = '') {
         // on the read path, since that needs a pod fetch. Absent on SolidOS /
         // POD-CHAT messages, which read as unverified but are never dropped.
         const proof = firstLiteral(node, P.proofValue);
+        // Every proof is tried: one may be a re-sign after a key replace.
+        const proofs = [...literalsOf(node, P.proofValue), ...literalsOf(node, P.resignProof)].slice(0, MAX_NODE_PROOFS);
         out.push({
             message_id: id.includes('#') ? id.slice(id.lastIndexOf('#') + 1) : id,
             // The full message IRI is the signed `id` field; keep it so the proof
@@ -572,7 +589,10 @@ export function parseLongChatJsonLd(json, threadId = '') {
             deleted: false,
             deleted_at: deletedAt || null,
             delete_proof: deleteProof || null,
+            deleted_ats: literalsOf(node, P.dateDeleted),
+            delete_proofs: literalsOf(node, P.deleteProof),
             proof: proof || null,
+            proofs,
             // Default to unverified; verifyLongChatMessages upgrades a valid,
             // authorized signature to true. Marked, never a reason to drop.
             sender_verified: false,
@@ -616,7 +636,7 @@ export function parseLongChatJsonLd(json, threadId = '') {
  * unit-testable without a live pod. Mutates each message in place and returns the
  * same array. peerPodRoot(webid) -> pod root; fetchPeerSigner(root) -> { signer }.
  */
-export async function verifyLongChatMessages(messages, { fetchPeerSigner, peerPodRoot, ownerWebId } = {}) {
+export async function verifyLongChatMessages(messages, { fetchPeerSigner, peerPodRoot, ownerWebId, acceptRetired = null } = {}) {
     if (typeof fetchPeerSigner !== 'function' || typeof peerPodRoot !== 'function') return messages || [];
     const signerCache = new Map();   // pod root -> published signer doc (dedupe fetches within a read)
     // The published signer did:key for a WebID (or null), memoised per read.
@@ -627,26 +647,39 @@ export async function verifyLongChatMessages(messages, { fetchPeerSigner, peerPo
         const iddoc = signerCache.get(root);
         return (iddoc && iddoc.signer) || null;
     };
+    // An entry this browser listed before it replaced its keys (room-resign.js)
+    // counts until it is signed again; nothing else signed by a retired signer does.
+    const retired = (entry, signer) => typeof acceptRetired === 'function' ? acceptRetired(entry, signer) : false;
     for (const m of messages || []) {
         if (!m || !m.iri) continue;
         // Message signature: authorizes signer -> foaf:maker (covers from_display_name).
-        if (m.proof && m.from_webid) {
-            const signer = await verifyLongChatProof(
-                { id: m.iri, created: m.timestamp || '', content: m.content || '', maker: m.from_webid, from_display_name: m.from_display_name || '' },
-                m.proof,
-            );
-            if (signer && signer === await publishedSignerFor(m.from_webid)) m.sender_verified = true;
+        const proofs = Array.isArray(m.proofs) ? m.proofs.slice(0, MAX_NODE_PROOFS) : (m.proof ? [m.proof] : []);
+        if (m.from_webid) {
+            const payload = { id: m.iri, created: m.timestamp || '', content: m.content || '', maker: m.from_webid, from_display_name: m.from_display_name || '' };
+            for (const proof of proofs) {
+                const signer = await verifyLongChatProof(payload, proof);
+                if (!signer) continue;
+                if (signer === await publishedSignerFor(m.from_webid)
+                    || await retired({ kind: 'message', subject: m.iri, payload, proof }, signer)) { m.sender_verified = true; break; }
+            }
         }
         // Soft-delete: honour the tombstone only when its proof verifies for an
         // authorized signer (the maker, or the room owner when known).
-        if (m.deleted_at && m.delete_proof) {
-            const signer = await verifyLongChatDeleteProof({ iri: m.iri, deletedIso: m.deleted_at }, m.delete_proof);
-            if (signer) {
+        const dates = Array.isArray(m.deleted_ats) ? m.deleted_ats.slice(0, MAX_NODE_PROOFS) : (m.deleted_at ? [m.deleted_at] : []);
+        const deleteProofs = Array.isArray(m.delete_proofs) ? m.delete_proofs.slice(0, MAX_NODE_PROOFS) : (m.delete_proof ? [m.delete_proof] : []);
+        tombstones: for (const deletedIso of dates) {
+            for (const proof of deleteProofs) {
+                const payload = { iri: m.iri, deletedIso };
+                const signer = await verifyLongChatDeleteProof(payload, proof);
+                if (!signer) continue;
                 const makerSigner = await publishedSignerFor(m.from_webid);
                 const ownerSigner = ownerWebId ? await publishedSignerFor(ownerWebId) : null;
-                if ((makerSigner && signer === makerSigner) || (ownerSigner && signer === ownerSigner)) {
+                if ((makerSigner && signer === makerSigner) || (ownerSigner && signer === ownerSigner)
+                    || await retired({ kind: 'delete', subject: m.iri, payload, proof }, signer)) {
                     m.deleted = true;
+                    m.deleted_at = deletedIso;
                     m.content = '';
+                    break tombstones;
                 }
             }
         }

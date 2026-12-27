@@ -24,6 +24,7 @@ import {
 } from './podio.js';
 import { createPodRoomIo, buildSparqlUpdate, buildN3Patch, patchFormatFor } from './podroomio.js';
 import { createRoomKeyring } from './room-e2e-keys.js';
+import { createRoomResign } from './room-resign.js';
 import { appStorage } from './sealed-local.js';
 
 const SAFE_ID_RE = /^[\w-]{1,128}$/;
@@ -986,6 +987,19 @@ export const podRoomKeys = createRoomKeyring({
     myXwingPub: async () => (await _e2e()).myXwingPubB64u(),
     openWrap: async (wrap, binding) => (await _e2e()).openRoomKeyWrap(wrap, binding),
 });
+// Replace my keys: this account's signed entries in room day files, listed
+// before the replace and signed again with the new signer (room-resign.js).
+export const podRoomResign = createRoomResign({
+    fetch: (url, opts) => {
+        if (!isPeerPodRootAllowed(url, podStorageRoot())) return Promise.reject(Error('Pod disallowed'));
+        return solidSession.fetch(url, opts);
+    },
+    getWebId: () => solidSession?.info?.webId,
+    getSigner: () => _longChatSigner,
+    fetchPeerSigner: (root, options) => _io.podFetchPeerSigner(root, options),
+    peerPodRoot: peerPodRootFromWebId,
+    isOwnContainer: (container) => { const root = podStorageRoot(); return !!root && container.startsWith(root); },
+});
 const _rooms = createPodRoomIo({
     fetch: (url, opts) => solidSession.fetch(url, opts),
     isLoggedIn: () => !!solidSession?.info?.isLoggedIn,
@@ -994,6 +1008,7 @@ const _rooms = createPodRoomIo({
     getSigner: () => _longChatSigner,
     fetchPeerSigner: (root) => _io.podFetchPeerSigner(root),
     roomCrypto: podRoomKeys,
+    acceptRetired: (entry, signer) => podRoomResign.accepts(entry, signer),
 });
 
 const _peerRootAllowed = (peerRoot) => isPeerPodRootAllowed(peerRoot, podStorageRoot());   // SSRF gate

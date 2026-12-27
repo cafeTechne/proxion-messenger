@@ -10,7 +10,7 @@ import {
     keyEpochStatus, refreshKeyEpochStatus, onKeyEpochStatus, mayPublishKeys,
     refreshPeerKeyIfStale, markPeerKeyStale, exportRetiredXwingSeeds,
 } from './e2e.js';
-import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
+import { podRoomKeys, podRoomResign, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
          podWriteMessageJsonLd, podDeleteMessage, podWriteRoomMembers,
          podWriteReactions,
@@ -1695,6 +1695,7 @@ import { appStorage } from './sealed-local.js';
         e2eSetSealer(sealer, { required });
         _nativeReactionStore.setSealer(sealer, { required });
         podRoomKeys.setSealer(sealer, { required });
+        podRoomResign.setSealer(sealer, { required });
         await _nativeRoomKeys.setSealer(sealer, { required });
         _streamCursors?.setSealer(sealer, { required });
     }
@@ -1752,6 +1753,7 @@ import { appStorage } from './sealed-local.js';
             (_from, to) => resealDirectFileBytes(globalThis.indexedDB, to),
             (from, to) => _nativeReactionStore.reseal(from, to),
             (from, to) => podRoomKeys.reseal(from, to),
+            (from, to) => podRoomResign.reseal(from, to),
             (from, to) => _nativeRoomKeys.reseal(from, to),
         ], sealer);
         return renamed && swept;
@@ -8485,14 +8487,23 @@ import { appStorage } from './sealed-local.js';
                     // This account's room key files, verified while the old signer
                     // is still published, are listed now and signed again with the
                     // new one; nothing else signed by the old signer is trusted later.
-                    const listed = await podRoomKeys.prepareResign(await _ownedRoomContainers());
+                    const owned = await _ownedRoomContainers();
+                    const listed = await podRoomKeys.prepareResign(owned);
                     if (!listed.ok) throw Error('room keys unavailable: ' + listed.reason);
+                    // The same for this account's messages, deletes, edits and
+                    // reactions in the day files of every room it is in.
+                    const rooms = [...owned, ...Object.values(_remoteRooms).map(r => r?.container)]
+                        .filter(c => typeof c === 'string').map(container => ({ container }));
+                    const entries = await podRoomResign.prepare(rooms);
+                    const cancel = () => Promise.all([podRoomKeys.cancelResign(), podRoomResign.cancel()]).catch(() => {});
+                    if (!entries.ok) { await cancel(); throw Error('room entries unavailable: ' + entries.reason); }
                     try { await _storeAccountKeys({ section: { keys }, epoch }); }
-                    catch (err) { await podRoomKeys.cancelResign().catch(() => {}); throw err; }
+                    catch (err) { await cancel(); throw err; }
                     await generateOrLoadIdentity();
                     if (_identityPrivKey && clientDid) podSetLongChatSigner({ privKey: _identityPrivKey, signerDid: clientDid });
                     // What the pod could not take now is retried at the next start.
                     await podRoomKeys.resignPending().catch(() => null);
+                    await podRoomResign.resignPending().catch(() => null);
                 },
                 // Everything holding the old keys starts again with the new ones.
                 reload: () => setTimeout(() => window.location.reload(), 800),
@@ -8505,6 +8516,7 @@ import { appStorage } from './sealed-local.js';
             keyReplace.wire();
             if (_keyBackupSession().ready) keyReplace.resume().catch(() => {});
             podRoomKeys.resignPending().catch(() => {});
+            podRoomResign.resignPending().catch(() => {});
             const _refreshKeyBackup = () => { if (_keyBackupSession().ready) keyBackup.keysMayHaveChanged().catch(() => {}); };
             _refreshKeyBackup();
             onPeerPubChanged(_refreshKeyBackup);

@@ -14,6 +14,7 @@
 //     webId()                 -> our WebID, or null
 //     getSigner()             -> { privKey, signerDid } for Long Chat proofs, or null
 //     fetchPeerSigner(root)   -> a maker's published signer (podio podFetchPeerSigner)
+//     acceptRetired(entry, signer) -> optional: an entry listed before a key replace (room-resign.js)
 
 import { parsePoll, POLL_EMOJI } from './polls.js';
 import { createPodPins } from './room-pins.js';
@@ -118,7 +119,7 @@ export function patchFormatFor(acceptPatch) {
 // localized notice in its place (the same marker DMs use, see e2e-secondary.js).
 export const ROOM_UNDECRYPTABLE = '[could not decrypt]';
 
-export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSigner = () => null, fetchPeerSigner, roomCrypto = null, transientRetryMs = [250, 1000] }) {
+export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSigner = () => null, fetchPeerSigner, roomCrypto = null, acceptRetired = null, transientRetryMs = [250, 1000] }) {
     // Writes that are safe to repeat (a whole-document rewrite, an exact
     // DELETE DATA) are retried after a gateway or pod 502/503/504 or a network
     // error, a bounded number of times, so one dropped connection does not
@@ -622,6 +623,8 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
                 fetchPeerSigner,
                 peerPodRoot: peerPodRootFromWebId,
                 ownerWebId,
+                // Entries listed before this browser replaced its keys (room-resign.js).
+                acceptRetired,
                 // Sealed edits are bound to the message and its author, like the message.
                 openEdit: (content, message, actor) => openRoomText(containerUrl, ownerWebId, { content, message_id: message.message_id, from_webid: actor }),
             };

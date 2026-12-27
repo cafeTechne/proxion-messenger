@@ -282,6 +282,15 @@ bytes the original signature covered, so a legacy in-place edited message also r
 unverified. Pod-native signed revisions preserve the original message proof and
 authenticate the change separately.
 
+**After a key replace.** When an author replaces their keys
+([KEY_BACKUP.md](KEY_BACKUP.md#replacing-keys)), their earlier entries are
+signed again without rewriting anything: a message gets a `px:resignProof`
+literal (same format and signed fields as `sec:proofValue`, which stays the only
+`sec:proofValue`), a tombstone a second `px:deleteProof`, and a change a second
+`px:changePayload` with the same JSON and a new `proof`. Readers try each proof
+of a node (at most four) and accept the node when one verifies for the author's
+published signer.
+
 ### The Long Chat container layout
 
 Carrying the right terms is not enough for another app to *open* a Proxion room;

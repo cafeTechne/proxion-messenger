@@ -432,14 +432,49 @@ someone else's hands.
   a replace, and the next descriptor the owner writes is signed with the new
   key. "Replace my keys" exists only in the browser build, which does not
   rehost rooms on a gateway, so descriptors are not listed for re-signing.
-- **Old room messages.** Message, delete and reaction proofs in a room's day
-  files are checked against the signer the author publishes now; there is no
-  record of which signer was published when. After a replace the user's
-  earlier room messages show without the verified mark, a deletion or
-  reaction they signed before is no longer honoured (a message they deleted
-  shows again, their old reactions are gone), and a room file offer of theirs
-  from before can no longer be downloaded. The old signer is not accepted for
-  these, because whoever holds a stolen backup holds it too.
+- **Room messages, deletes, edits and reactions.** Each is signed with the
+  author's Ed25519 key in the room's day files (`YYYY/MM/DD/chat.ttl`): a
+  message's `sec:proofValue`, a delete tombstone's `px:deleteProof`, and a
+  signed change (`px:changePayload`: edit, delete, reaction, poll vote), each
+  checked against the signer the author publishes now. Before the new keys
+  are stored, the day files of every room the user is in (their own and the
+  ones they joined) are read newest first, and the user's entries that verify
+  for the signer still published are listed: day file URL, signer, and the
+  SHA-256 of each entry's signed fields and proof (sealed under App Lock,
+  `web/room-resign.js`). Right after the new keys are stored, exactly those
+  entries are signed again with the new signer. Day files are shared and
+  members hold only Append, so nothing is rewritten: each entry gets one more
+  statement with the same signed fields under the new signer (a
+  `px:resignProof` next to the message's `sec:proofValue`, a second
+  `px:deleteProof`, or a second `px:changePayload` on the same change), one
+  PATCH per day file with `If-Match` on the version just read, so a deleted
+  message stays deleted for every member, edits and reactions stay, and the
+  user's messages keep the verified mark. A lost `If-Match` race is read and
+  tried again; what the pod does not take stays listed and is tried at a later
+  start. Readers try each proof of a node (at most 4). An entry signed by the
+  replaced signer that was not listed, or whose bytes changed since, is not
+  signed again and not accepted, so an entry planted with a stolen backup's
+  signer after the replace started is refused. Until a listed entry is signed
+  again, this browser reads it as before. The work is bounded (200 rooms, 400
+  days per room, 1500 day files, 48 MiB and 4000 entries in all; four reads
+  at a time); entries past a bound keep their old proof. If the user's own pod
+  cannot be read, nothing is replaced and the app says so; a joined room whose
+  pod cannot be read is skipped. The replace shows "Making new keys…" while
+  this runs.
+- **Room file offers.** An offer names the sending device (its signer
+  did:key) inside the signed offer, and a transfer is a live connection to
+  that device or to a member holding the file. An offer from before a replace
+  names a device that no longer exists, and changing it would make a new
+  offer, not a new proof of the old one, so these offers are not signed again:
+  the message itself keeps its verified mark, but the file cannot be
+  downloaded and has to be shared again (offers last at most seven days).
+- **Room pins.** The pins of the user's own rooms (`pins.json`, one file
+  signed by the owner) are listed and signed again like room key files: URL,
+  ETag, SHA-256 of the exact bytes and signer, then `PUT` with `If-Match` while
+  the file is byte for byte the listed one. Pins of a joined room belong to its
+  owner and are not touched.
+- **Not signed again.** Reactions written by older versions as
+  `schema:LikeAction` mirrors, which the app no longer reads.
 - **Call signals.** A call-inbox drop sealed to the replaced X-Wing key (a
   contact who had not yet read the new keys) is opened with the kept seeds too
   (`openSealedDrop`).

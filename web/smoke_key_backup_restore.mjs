@@ -16,6 +16,9 @@
 //   - the old profile now shows "Your keys were replaced on another device" and
 //     stays silent, also after a reload
 //   - the encrypted room's history still opens
+//   - Bob, a member of the room, still sees the room message Alice deleted
+//     before the replace as deleted, her reaction from before, and her message
+//     as verified: her entries were signed again with the new signer
 //   - Bob writes first: a DM he sends within ten minutes of his last read of
 //     her key document goes to the old session and shows as "could not
 //     decrypt" in the new browser; his next DM after that reads her keys again,
@@ -111,6 +114,23 @@ const cloneBanner = () => {
 };
 const refreshRoom = (page, id) => page.evaluate((rid) => window.proxionWebRooms?.refresh(rid), id).catch(() => {});
 const seesRoomText = (txt) => Array.from(document.querySelectorAll('#message-feed .message')).some((el) => (el.textContent || '').includes(txt));
+const promptOpen = () => { const m = document.getElementById('confirm-modal'); return !!m && getComputedStyle(m).display !== 'none'; };
+// What a room member computes from the day file: proofs checked against the
+// signers published now (read without the cache), deletes, edits and reactions applied.
+const memberRoomView = (page, a) => page.evaluate(async ({ dayUrl, owner, del, kept }) => {
+  const [lc, rc, pod, auth, webdm] = await Promise.all([import('./longchat.js'), import('./room-changes.js'),
+    import('./pod.js'), import('./auth.js'), import('./webdm.js')]);
+  const res = await auth.solidSession.fetch(dayUrl, { headers: { Accept: 'application/ld+json' }, cache: 'no-store' });
+  if (!res.ok) return { status: res.status };
+  const json = await res.json();
+  const trust = { fetchPeerSigner: (root) => pod.podFetchPeerSigner(root, { fresh: true }), peerPodRoot: webdm.peerPodRootFromWebId, ownerWebId: owner };
+  const messages = await lc.verifyLongChatMessages(lc.parseLongChatJsonLd(json), trust);
+  await rc.applyMessageChanges(messages, json, trust);
+  const d = messages.find((m) => m.message_id === del), k = messages.find((m) => m.message_id === kept);
+  return { found: !!d && !!k, deleted: !!d?.deleted, deletedVerified: !!d?.sender_verified,
+    reacted: (k?.reactions?.['\u{1F44D}'] || []).includes(owner), verified: !!k?.sender_verified,
+    resigned: JSON.stringify(json).includes(lc.P.resignProof) };
+}, a);
 
 try {
   step = 'serve';
@@ -160,6 +180,16 @@ try {
   if (!await waitFor(pageA, seesRoomText, roomText)) throw Error('the room message did not show');
   await sleep(2000);   // written to the pod in the background
   ok('Alice wrote a message in an encrypted room');
+  // Bob joins it.
+  await pageP.evaluate(() => document.getElementById('join-room-btn').click());
+  await pageP.waitForSelector('#join-room-input', { visible: true, timeout: 10000 });
+  await pageP.type('#join-room-input', invite);
+  await pageP.click('#join-room-submit-btn');
+  if (!await waitFor(pageA, promptOpen, null, 40000)) throw Error('the join prompt never appeared');
+  await pageA.click('#confirm-ok');
+  await waitFor(pageA, () => getComputedStyle(document.getElementById('confirm-modal')).display === 'none', null, 10000);
+  if (!await waitFor(pageP, (rid) => !!document.getElementById('nav-' + rid), roomId, 40000)) throw Error('Bob never got the room');
+  ok('Bob joined the room');
 
   // ── A DM in both directions, then both verify ──
   step = 'dm';
@@ -332,6 +362,30 @@ try {
   if (!await sendDm(pageB, 'dm-5') || !await drainUntil(pageP, feedHas, 'dm-5')) fail('the DM did not keep going after the reply');
   else ok('the DM keeps going in both directions');
 
+  // ── Before the replace: Alice deletes a room message and reacts to another ──
+  step = 'room entries';
+  await pageB.evaluate((rid) => document.getElementById('nav-' + rid).querySelector('.room-item-body').click(), roomId);
+  await waitFor(pageB, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
+  const deletedText = 'room-deleted-' + tag();
+  await pageB.focus('#message-input'); await pageB.type('#message-input', deletedText); await pageB.keyboard.press('Enter');
+  if (!await waitFor(pageB, seesRoomText, deletedText)) throw Error('the message to delete did not show');
+  await sleep(2000);   // written to the pod in the background
+  const entries = await pageB.evaluate(async ({ rid, gone, keep }) => {
+    const [pod, lc, auth] = await Promise.all([import('./pod.js'), import('./longchat.js'), import('./auth.js')]);
+    const container = lc.chatRootUrl(auth.podStorageRoot(), rid), owner = auth.solidSession.info.webId;
+    const msgs = await pod.podReadChatRecentAt(container, 2, rid, owner);
+    const d = msgs.find((m) => m.content === gone), k = msgs.find((m) => m.content === keep);
+    if (!d || !k) return { found: msgs.map((m) => m.content) };
+    const removed = await pod.podChangeMessageAt(container, d.message_id, d.timestamp, { kind: 'delete', expectedRevision: d.revision_id || '' }, owner);
+    const reacted = await pod.podChangeMessageAt(container, k.message_id, k.timestamp, { kind: 'react', content: '\u{1F44D}' }, owner);
+    return { dayUrl: lc.dayFileAt(container, d.timestamp), owner, del: d.message_id, kept: k.message_id, removed: removed.ok, reacted: reacted.ok,
+      sameDay: lc.dayFileAt(container, d.timestamp) === lc.dayFileAt(container, k.timestamp) };
+  }, { rid: roomId, gone: deletedText, keep: roomText });
+  if (!entries.removed || !entries.reacted || !entries.sameDay) throw Error('room delete and reaction: ' + JSON.stringify(entries));
+  const bobBefore = await memberRoomView(pageP, entries);
+  if (bobBefore.found && bobBefore.deleted && bobBefore.reacted && bobBefore.verified) ok('Bob sees Alice\'s room message deleted, her reaction, and her message verified');
+  else throw Error('Bob\'s room view before the replace: ' + JSON.stringify(bobBefore));
+
   // ── The restored browser replaces its keys ──
   step = 'replace';
   const backupUrl = alice.storageRoot + 'proxion/recovery/key-backup.json';
@@ -398,6 +452,15 @@ try {
   for (let i = 0; i < 15 && !roomAfter; i++) { await refreshRoom(pageB, roomId); roomAfter = await waitFor(pageB, seesRoomText, roomText, 2000); }
   if (roomAfter) ok('the encrypted room\'s history still opens after the keys were replaced');
   else fail('room history after replace');
+  let bobAfterReplace = null;
+  for (let i = 0; i < 10; i++) {
+    bobAfterReplace = await memberRoomView(pageP, entries);
+    if (bobAfterReplace.deleted && bobAfterReplace.reacted && bobAfterReplace.verified) break;
+    await sleep(1000);
+  }
+  if (bobAfterReplace.found && bobAfterReplace.deleted && bobAfterReplace.reacted && bobAfterReplace.verified && bobAfterReplace.resigned) {
+    ok('after the replace Bob still sees the deleted room message as deleted, Alice\'s reaction, and her message verified (signed again)');
+  } else fail('Bob\'s room view after the replace: ' + JSON.stringify(bobAfterReplace));
 
   step = 'dm after replace';
   // Bob writes first, before he has read Alice's new keys.

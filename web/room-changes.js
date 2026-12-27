@@ -53,7 +53,7 @@ export function parseMessageChanges(json) {
     return changes;
 }
 
-export async function applyMessageChanges(messages, json, { ownerWebId, fetchPeerSigner, peerPodRoot, openEdit = null }) {
+export async function applyMessageChanges(messages, json, { ownerWebId, fetchPeerSigner, peerPodRoot, openEdit = null, acceptRetired = null }) {
     if (typeof fetchPeerSigner !== 'function' || typeof peerPodRoot !== 'function') return messages;
     const byTarget = new Map(messages.map(m => [m.iri, m]));
     const signers = new Map(), valid = new Map();
@@ -71,7 +71,12 @@ export async function applyMessageChanges(messages, json, { ownerWebId, fetchPee
             catch { signers.set(root, null); }
         }
         const signer = signers.get(root)?.signer;
-        if (!signer || recovered !== signer) continue;
+        if (!signer || recovered !== signer) {
+            // A change this browser listed before it replaced its keys (room-resign.js).
+            const { proof, ...payload } = change;
+            if (typeof acceptRetired !== 'function'
+                || !await acceptRetired({ kind: 'change', subject: change.id, payload, proof }, recovered)) continue;
+        }
         if (!valid.has(change.target)) valid.set(change.target, []);
         valid.get(change.target).push(change);
     }
