@@ -5354,7 +5354,16 @@ import { appStorage } from './sealed-local.js';
             if (!banner || !label) return;
             if (!ms) { banner.classList.remove('active'); return; }
             const labels = {30000:t('disappear.30s'),300000:t('disappear.5m'),3600000:t('disappear.1h'),86400000:t('disappear.1d'),604800000:t('disappear.1w')};
-            label.textContent = labels[ms] || (ms/1000 + 's');
+            const duration = labels[ms] || (ms/1000 + 's');
+            const sentinel = '\0';
+            const parts = t('disappear.banner', { duration: sentinel }).split(sentinel);
+            if (parts.length === 2) {
+                const strong = document.createElement('strong');
+                strong.textContent = duration;
+                label.replaceChildren(parts[0], strong, parts[1]);
+            } else {
+                label.textContent = t('disappear.banner', { duration });
+            }
             banner.classList.add('active');
         }
 

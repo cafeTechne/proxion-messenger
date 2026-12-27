@@ -1250,10 +1250,10 @@ export function createVoice(deps) {
                                   disconnected: bad, failed: bad, closed: "var(--slate-600)" };
             // The status dot is colour-only; pair it with a word so the connection
             // state is not lost to colour-blind or screen-reader users.
-            const stateWord = { connected: "connected", completed: "connected",
-                                connecting: "connecting", checking: "connecting",
-                                disconnected: "disconnected", failed: "connection failed",
-                                closed: "left" };
+            const stateWordKey = { connected: 'voice.peerState.connected', completed: 'voice.peerState.connected',
+                                   connecting: 'voice.peerState.connecting', checking: 'voice.peerState.connecting',
+                                   disconnected: 'voice.peerState.disconnected', failed: 'voice.peerState.failed',
+                                   closed: 'voice.peerState.left' };
             const tile = (attrs, name, colorSeed, title, stateHtml, cls = "") =>
                 `<div class="vc-tile${cls}" role="listitem" ${attrs} title="${escHtml(title)}">
                     <span class="vc-tile__avatar" style="background:${webidColor(colorSeed)}" aria-hidden="true">${escHtml(avatarInitial(name))}</span>
@@ -1270,7 +1270,7 @@ export function createVoice(deps) {
             }
             html += Object.entries(state._channelParticipants).map(([webid, info]) => {
                 const color = stateColor[info.state] || "var(--text-secondary)";
-                const word = stateWord[info.state] || "unknown";
+                const word = t(stateWordKey[info.state] || 'voice.peerState.unknown');
                 return tile(`data-vc-webid="${escHtml(webid)}"`, info.name, webid,
                     `${nameWithIdTag(info.name, webid)}: ${word}`,
                     `<span class="vc-tile__state"><span class="vc-pill__dot" style="background:${color}" aria-hidden="true"></span>${escHtml(word)}</span>`);

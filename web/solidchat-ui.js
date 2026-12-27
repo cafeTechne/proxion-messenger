@@ -85,7 +85,7 @@ export function createSolidChatUI({ model, getMyWebId = () => '', showToast = ()
             title.textContent = c.title || shortWebId(c.id);   // textContent: safe
             const role = document.createElement('span');
             role.className = 'solidchat-item-role';
-            role.textContent = c.role === 'host' ? 'hosting' : 'joined';
+            role.textContent = t(c.role === 'host' ? 'solidchat.role.hosting' : 'solidchat.role.joined');
             item.append(title, role);
             item.addEventListener('click', () => onOpen && onOpen(c.id));
             li.appendChild(item);

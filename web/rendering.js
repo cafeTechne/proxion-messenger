@@ -933,7 +933,7 @@ export function createRendering({
         if (!isGrouped) {
             const suffixHtml = suffix ? `<span class="id-suffix">·${escHtml(suffix)}</span>` : "";
             const botBadge = msg.is_bot ? `<span class="bot-badge">BOT</span>` : "";
-            const importedBadge = msg.imported ? `<span class="msg-badge-imported">Imported</span>` : "";
+            const importedBadge = msg.imported ? `<span class="msg-badge-imported">${escHtml(t('msg.imported'))}</span>` : "";
             // R11.2.3: unverified shield for DID contacts not yet verified
             const isVerified = !msg.from_webid || msg.from_webid === selfWebId ||
                 isPeerVerified(msg.from_webid);
