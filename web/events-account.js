@@ -6,7 +6,7 @@ export function createAccountEvents(main) {
             _dmOutbox, _gatewayReceives, _nativeEdits, _nativeRefs, _pendingSendsUi,
             _publishDeviceXwing, _respondToAuthChallenge, _syncNativeDirect, _syncNativeRoomDirect, _updateSettingsPodDot, accountSync,
             accountTransfer, blocks, clearButtonBusy, escHtml, flushPending, formatTimestamp, gatewayUrl,
-            getLocale, inlineNotice, invite, obGoto, obReopenStep, onPodLoggedIn, ownerClaim, push,
+            getLocale, inlineNotice, invite, obGoto, obReopenStep, onPodLoggedIn, openSettingsToPod, ownerClaim, push,
             restorePersisted, scheduledComposer, sendStatus, setButtonBusy, setGatewayStun, setPodBanner,
             showConfirm, showOnboarding, showToast, solidChat, solidSession, subscribeWebhook, t, tn, transport,
             updateMyAddressBar, updatePushStatus, voice,
@@ -302,7 +302,11 @@ export function createAccountEvents(main) {
                 break;
             case "pod_auth_error": {
                 if (event.message) console.warn("[Proxion] pod auth error:", event.message);
-                showToast(t('toast.podAuthExpired'), "warning");
+                showToast(
+                    t('toast.podAuthExpired'),
+                    "error",
+                    openSettingsToPod ? { action: { label: t('control.settings'), onClick: openSettingsToPod } } : undefined,
+                );
                 break;
             }
             case "pod_auth_restored": {

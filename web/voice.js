@@ -49,7 +49,7 @@ export function micFailureMessage(err) {
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
         getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
-        canJoinRoomChannel = () => true, joinRoomChannel, onRoomChannelReady, leaveRoomChannel, getScreenStream, useRoomChannel = () => !!joinRoomChannel } = deps;
+        canJoinRoomChannel = () => true, joinRoomChannel, onRoomChannelReady, leaveRoomChannel, getScreenStream, useRoomChannel = () => !!joinRoomChannel, openCallSettings } = deps;
     let _cameraEpoch = 0, _lifecycleEpoch = 0, _startupEpoch = 0, _pendingMedia = null, _mediaOwner = null;
     const _peerStarts = new Map();
     let _joiningChannel = null;
@@ -938,11 +938,13 @@ export function createVoice(deps) {
                     // doesn't spam.
                     if (!peerPc._proxionFailToasted) {
                         peerPc._proxionFailToasted = true;
+                        const needsRelay = !state._turnConfigured;
                         showToast(
-                            state._turnConfigured
-                                ? t('voice.connectionTrouble', { peer: targetWebid.slice(0, 20) })
-                                : t('voice.noRelay'),
-                            "error");
+                            needsRelay
+                                ? t('voice.noRelay')
+                                : t('voice.connectionTrouble', { peer: targetWebid.slice(0, 20) }),
+                            "error",
+                            needsRelay && openCallSettings ? { action: { label: t('control.settings'), onClick: openCallSettings } } : undefined);
                     }
                     // Recovery: restartIce() alone is a no-op here — it only flags the
                     // next offer, and this codebase renegotiates by tearing down and
@@ -1406,7 +1408,11 @@ export function createVoice(deps) {
                     // No relay + a failed call almost always means a restrictive network
                     // (symmetric NAT / firewall) with no direct path. Tell the user the
                     // actual fix rather than a dead-end "connection lost".
-                    showToast(state._turnConfigured ? t('voice.connectionLost') : t('voice.noRelay'), "error");
+                    const needsRelay = !state._turnConfigured;
+                    showToast(
+                        needsRelay ? t('voice.noRelay') : t('voice.connectionLost'),
+                        "error",
+                        needsRelay && openCallSettings ? { action: { label: t('control.settings'), onClick: openCallSettings } } : undefined);
                     _doHangup();
                 }
             };

@@ -18,6 +18,12 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         if (preview) preview.ready = value;
         const button = element('preview-join'); if (button) button.disabled = !value;
     }
+    function setError(message) {
+        const el = element('preview-error'); if (el) el.textContent = message || '';
+    }
+    function setVoiceFallback(visible) {
+        const button = element('preview-voice-only'); if (button) button.hidden = !visible;
+    }
     function stopStream() {
         if (frame !== null) { host.cancelAnimationFrame(frame); frame = null; }
         if (meter) { try { meter.close()?.catch(() => {}); } catch { /* Already closed. */ } meter = null; }
@@ -71,7 +77,7 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
     }
     function close() {
         const former = preview;
-        ++epoch; ready(false); preview = null;
+        ++epoch; ready(false); setError(''); setVoiceFallback(false); preview = null;
         stopStream();
         const dialog = element('call-preview'); if (dialog) dialog.style.display = 'none';
         try { former?.opener?.focus?.(); } catch { /* Opener may have been removed. */ }
@@ -81,7 +87,7 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         if (!current(ticket)) { close(); return false; }
         const isCurrent = () => stamp === epoch && current(ticket);
         const closeStale = () => { if (preview === ticket && stamp === epoch) close(); };
-        ready(false); stopStream();
+        ready(false); setError(''); setVoiceFallback(false); stopStream();
         try {
             const acquired = await capturePreferredMedia({ video: true, current: isCurrent, mediaDevices, storage });
             if (!isCurrent()) { acquired.getTracks().forEach(track => track.stop()); closeStale(); return false; }
@@ -96,17 +102,31 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         } catch (error) {
             if (!isCurrent()) { closeStale(); return false; }
             ready(false);
-            showToast(['NotAllowedError', 'NotSupportedError'].includes(error?.name) ? micFailureMessage(error) : t('voice.previewError'), 'error');
+            const message = ['NotAllowedError', 'NotSupportedError'].includes(error?.name)
+                ? micFailureMessage(error) : t('voice.previewError');
+            setError(message);
+            showToast(message, 'error');
+            const showFallback = !!ticket.onVoiceFallback && error?.name !== 'NotSupportedError';
+            setVoiceFallback(showFallback);
             await populateDevices(isCurrent);
-            if (!isCurrent()) closeStale();
+            if (!isCurrent()) { closeStale(); return false; }
+            const cameraSelect = element('preview-camera');
+            const focusTarget = (cameraSelect?.options?.length > 1 ? cameraSelect : null)
+                || (showFallback ? element('preview-voice-only') : null)
+                || element('preview-cancel');
+            focusTarget?.focus?.();
             return false;
         }
     }
-    async function open(onJoin) {
+    async function open(onJoin, { onVoiceFallback } = {}) {
         close();
         const dialog = element('call-preview');
         if (!dialog) return false;
-        preview = { context: getContext(), onJoin, opener: doc.activeElement, ready: false };
+        preview = {
+            context: getContext(), onJoin,
+            onVoiceFallback: typeof onVoiceFallback === 'function' ? onVoiceFallback : null,
+            opener: doc.activeElement, ready: false,
+        };
         dialog.style.display = 'flex';
         return refresh();
     }
@@ -116,6 +136,12 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         if (!ticket.ready || element('preview-join')?.disabled) return false;
         close(); ticket.onJoin?.(); return true;
     }
+    function joinVoiceOnly() {
+        const ticket = preview;
+        if (!current(ticket)) { close(); return false; }
+        if (!ticket.onVoiceFallback || element('preview-voice-only')?.hidden) return false;
+        close(); ticket.onVoiceFallback(); return true;
+    }
     for (const [id, key] of [['preview-camera', 'proxion_cam_id'], ['preview-mic', 'proxion_mic_id']]) {
         element(id)?.addEventListener('change', event => {
             if (!current(preview)) { close(); return; }
@@ -124,8 +150,9 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         });
     }
     element('preview-cancel')?.addEventListener('click', close);
+    element('preview-voice-only')?.addEventListener('click', joinVoiceOnly);
     element('preview-join')?.addEventListener('click', join);
     element('call-preview')?.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
     host.addEventListener('pagehide', close);
-    return { open, close, refresh, join };
+    return { open, close, refresh, join, joinVoiceOnly };
 }

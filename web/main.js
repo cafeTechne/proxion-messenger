@@ -180,7 +180,7 @@ import { createMeme } from './meme.js';
 import { inlineNotice, feedEmptyState, showFeedNotice } from './states.js';
 import { icon } from './icons.js';
 import { closeTopmostDialog, closeDialog } from './focus-trap.js';
-import { initSettingsNav, createDebouncedSaver } from './settings-panel.js';
+import { initSettingsNav, openSettingsSection, createDebouncedSaver } from './settings-panel.js';
 import { makeListNavigable, announce } from './a11y.js';
 import { buildPageTitle, viewLabel, createFaviconBadge, jumpToMessage } from './wayfinding.js';
 import { openMenu, closeMenu, refreshMenu, isMenuOpen } from './menu.js';
@@ -851,6 +851,7 @@ import { appStorage } from './sealed-local.js';
             // Desktop: browser-build contacts call us at our pod's WebID.
             getOwnWebIds: () => (crossMode && crossMode.webId() ? [crossMode.webId()] : []),
             onCallStateChange: (st) => { if (crossMode) crossMode.setCallActive(st !== 'idle'); },
+            openCallSettings: () => _openSettingsSection('settings-calls-section'),
         });
         _resetRoomVoice = () => voice.leaveVoiceChannel();
         // A browser-build (WebID) contact signs a call with the key their pod's
@@ -3278,6 +3279,7 @@ import { appStorage } from './sealed-local.js';
             document.getElementById("settings-modal").style.display = "none";
         }
         const _settingsNav = initSettingsNav(document);
+        const _openSettingsSection = (id) => openSettingsSection(_settingsNav, id, document);
         initInstallRow(document, createInstallController());
         document.getElementById('settings-storage-backup-link')?.addEventListener('click', () => _settingsNav.showSection('settings-sec-backup'));
         function _savedGwUrl() {
@@ -4046,6 +4048,7 @@ import { appStorage } from './sealed-local.js';
                 get obGoto() { return obGoto; },
                 get obReopenStep() { return obReopenStep; },
                 get onPodLoggedIn() { return onPodLoggedIn; },
+                get openSettingsToPod() { return () => _openSettingsSection('settings-sec-pod'); },
                 get ownerClaim() { return ownerClaim; },
                 get push() { return push; },
                 get restorePersisted() { return restorePersisted; },
@@ -5449,7 +5452,10 @@ import { appStorage } from './sealed-local.js';
         document.getElementById("start-video-call-btn")?.addEventListener("click", () => {
             if (!activeView || (activeView.type !== "dm" && activeView.type !== "local_dm")) return;
             const target = activeView.id;
-            openCallPreview(() => voice.initWebRTC(target, null, true, null, true));
+            openCallPreview(
+                () => voice.initWebRTC(target, null, true, null, true),
+                { onVoiceFallback: () => voice.initWebRTC(target, null, true) },
+            );
         });
         document.getElementById("camera-btn")?.addEventListener("click", () => {
             voice.toggleCamera();
@@ -6837,7 +6843,9 @@ import { appStorage } from './sealed-local.js';
                 return true;
             }
             if (transport.mode !== 'web' && !crossMode?.isReady()) {
-                showToast(t('contact.webIdNeedsPod'));
+                showToast(t('contact.webIdNeedsPod'), 'error', {
+                    action: { label: t('control.settings'), onClick: () => _openSettingsSection('settings-sec-pod') },
+                });
                 return true;
             }
             if (transport.mode === 'web') {
@@ -8365,8 +8373,8 @@ import { appStorage } from './sealed-local.js';
             _showKeyRotationNotice();
             requestPersistentStorage().catch(() => {});
 
-            // The safety-number bar and the Verify dialog show the same number and
-            // set the same mark (isPeerVerified), so both refresh together.
+            // Verification only happens inside #e2e-verify-modal alongside the
+            // safety-number comparison instructions.
             const _markVerified = (peerId) => {
                 if (!peerId || !markPeerVerified(peerId)) return;
                 _refreshKeyBackup();
@@ -8375,9 +8383,6 @@ import { appStorage } from './sealed-local.js';
                 // In a DM every "unverified" shield in the feed is this contact's.
                 document.querySelectorAll('#message-feed .msg-trust-icon').forEach(el => el.remove());
             };
-            document.getElementById('fingerprint-verify-btn')?.addEventListener('click', () => {
-                _markVerified(e2eStatus.state._fingerprintBarDid);
-            });
 
             // R11.3.2: Logout all other devices button
             document.getElementById('settings-logout-all-btn')?.addEventListener('click', () => {
@@ -8465,10 +8470,12 @@ import { appStorage } from './sealed-local.js';
             _refreshKeyBackup();
             onPeerPubChanged(_refreshKeyBackup);
 
-            // Wire up E2E verify modal buttons
-            document.getElementById('dm-e2e-verify-btn')?.addEventListener('click', () => {
+            // Wire up E2E verify modal triggers (#dm-e2e-status badge and Verify button)
+            const _openActiveVerifyModal = () => {
                 if (activeView?.peerWebid) _openVerifyModal(activeView.peerWebid);
-            });
+            };
+            document.getElementById('dm-e2e-status')?.addEventListener('click', _openActiveVerifyModal);
+            document.getElementById('dm-e2e-verify-btn')?.addEventListener('click', _openActiveVerifyModal);
             // The badge is set when a DM opens; a peer key that arrives while it is
             // open (their first reply) must flip it to E2E without a reopen.
             onPeerPubChanged((peerId) => {

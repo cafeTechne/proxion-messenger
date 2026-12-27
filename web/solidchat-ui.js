@@ -29,6 +29,7 @@ function shortWebId(webid) {
 // use the default so they can assert on stable English without loading a locale.
 const _EN = {
     'solidchat.emptyList': 'No Solid conversations yet. Use + to host one, discover a contact’s chats by WebID, or invite someone to their Solid inbox.',
+    'solidchat.new': 'New Solid conversation',
     'solidchat.created': 'Conversation created. Share its link to invite others.',
     'solidchat.joined': 'Joined the conversation.',
     'solidchat.noChatsFound': 'No chats found for that WebID.',
@@ -58,11 +59,18 @@ export function createSolidChatUI({ model, getMyWebId = () => '', showToast = ()
         listEl.innerHTML = '';
         const convs = model.listConversations();
         if (!convs.length) {
-            // Must be an <li> — a <ul> may only contain <li> (WCAG list rule).
+            // Must be an <li>; a <ul> may only contain <li> (WCAG list rule).
             const li = document.createElement('li');
-            li.className = 'solidchat-empty';
-            // Point at what the + dialog can do, so discovery and invites are findable.
-            li.textContent = t('solidchat.emptyList');
+            li.className = 'sidebar-empty';
+            const msg = document.createElement('p');
+            msg.className = 'state-msg state-empty';
+            msg.textContent = t('solidchat.emptyList');
+            const cta = document.createElement('button');
+            cta.type = 'button';
+            cta.className = 'state-cta';
+            cta.textContent = t('solidchat.new');
+            cta.addEventListener('click', () => document.getElementById?.('solidchat-new-btn')?.click());
+            li.append(msg, cta);
             listEl.appendChild(li);
             return;
         }

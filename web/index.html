@@ -206,7 +206,7 @@
             <span data-i18n="btn.scanQr">Scan QR code</span>
           </button>
           <input type="file" id="scan-qr-input" accept="image/*" capture="environment" hidden>
-          <span class="inline-error" id="scan-qr-error" style="display:none;"></span>
+          <span class="inline-error" id="scan-qr-error" role="alert" style="display:none;"></span>
         </div>
         <div class="btn-row modal__footer">
           <button type="button" id="add-peer-cancel-btn" data-modal-cancel class="btn btn--slate btn--lg" data-i18n="btn.cancel">Cancel</button>
@@ -475,7 +475,7 @@
                     <h2 id="chat-header-name" data-i18n="heading.welcome">Welcome</h2>
                     <div id="chat-header-subtitle" class="chat-header-subtitle" hidden></div>
                 </div>
-                <div id="chat-header-actions"><span class="badge e2e-badge" id="dm-e2e-status" style="display:none;" title="End-to-end encrypted" data-i18n-attr="title:ui.endEndEncrypted"></span>
+                <div id="chat-header-actions"><button type="button" class="badge e2e-badge" id="dm-e2e-status" style="display:none;" title="End-to-end encrypted" data-i18n-attr="title:ui.endEndEncrypted"></button>
                 <button class="btn btn--quiet btn--success-text" id="dm-e2e-verify-btn" title="Verify contact identity" style="display:none;" data-i18n-attr="title:ui.verifyContactIdentity" data-i18n="btn.verify">Verify</button>
                 <span class="header-note" id="pod-sync-indicator" style="display:none;"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14" class="icon"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 15a4.5 4.5 0 0 0 4.5 4.5H18a3.75 3.75 0 0 0 1.332-7.257 3 3 0 0 0-3.758-3.848 5.25 5.25 0 0 0-10.233 2.33A4.502 4.502 0 0 0 2.25 15Z"/></svg> <span data-i18n="ui.podSyncing">Syncing…</span></span>
                 <button id="invite-btn" aria-label="Copy room invite link" title="Copy room invite link" style="display:none;" data-i18n-attr="title:ui.copyRoomInviteLink;aria-label:ui.copyRoomInviteLink"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M13.19 8.688a4.5 4.5 0 0 1 1.242 7.244l-4.5 4.5a4.5 4.5 0 0 1-6.364-6.364l1.757-1.757m13.35-.622 1.757-1.757a4.5 4.5 0 0 0-6.364-6.364l-4.5 4.5a4.5 4.5 0 0 0 1.242 7.244"/></svg></button>
@@ -535,11 +535,10 @@
                 <video class="call-video call-video--tile call-video--mirror" id="vc-local-video" autoplay playsinline muted style="display:none;"></video>
               </div>
             </div>
-            <!-- R11.2.2: Safety number bar (DM only) -->
+            <!-- R11.2.2: Safety number bar (DM only, collapsed by default; verify in modal) -->
             <div class="fingerprint-bar" id="fingerprint-bar" style="display:none;">
               <span class="eyebrow" data-i18n="e2e.safetyNumber">Safety number</span>
               <span class="fingerprint-words" id="fingerprint-words"></span>
-              <button class="btn btn--slate btn--sm ms-auto" id="fingerprint-verify-btn" data-i18n="btn.markAsVerified">Mark as verified</button>
             </div>
             <!-- A contact's unproven gateway address change, for review -->
             <div id="gateway-change-bar" class="gateway-change-bar" role="alert" hidden></div>
@@ -1308,6 +1307,7 @@
       <div class="modal__panel modal__panel--sm">
         <h3 id="call-preview-title" class="modal__title" data-i18n="preview.title">Check your camera and microphone</h3>
         <video class="call-video call-video--cover call-video--mirror" id="preview-video" autoplay playsinline muted></video>
+        <p id="preview-error" class="field-error" role="alert"></p>
         <div class="row my-2">
           <span class="meter-label" data-i18n="preview.mic">Mic</span>
           <div class="meter"><div class="meter__fill" id="preview-mic-level" role="meter" aria-label="Microphone level" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-i18n-attr="aria-label:preview.micLevel"></div></div>
@@ -1318,6 +1318,7 @@
         <select id="preview-mic" class="input mb-0"></select>
         <div class="btn-row modal__footer">
           <button id="preview-cancel" data-modal-cancel type="button" class="btn btn--slate btn--lg" data-i18n="btn.cancel">Cancel</button>
+          <button id="preview-voice-only" type="button" class="btn btn--slate btn--lg" hidden data-i18n="ui.voiceCall">Voice call</button>
           <button id="preview-join" type="button" class="btn btn--accent btn--lg" data-i18n="preview.join">Join call</button>
         </div>
       </div>

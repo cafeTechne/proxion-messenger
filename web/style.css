@@ -637,9 +637,16 @@ main { background: var(--surface-0); }
 #shortcut-modal td { vertical-align: top; padding-block: var(--space-1); }
 #shortcut-modal td:first-child { white-space: nowrap; padding-inline-end: var(--space-4); }
 /* DM encryption badge: green only once the conversation is encrypted. */
-#dm-e2e-status { background: var(--color-success-tint); color: var(--color-success-soft); white-space: nowrap; flex-shrink: 0; }
+#chat-header-actions > #dm-e2e-status {
+    background: var(--color-success-tint); color: var(--color-success-soft);
+    white-space: nowrap; flex-shrink: 0;
+    border: none; cursor: pointer;
+    padding: var(--space-1) var(--space-2);
+    min-width: 0; height: auto; gap: var(--space-1);
+}
+#chat-header-actions > #dm-e2e-status:disabled { cursor: default; opacity: 1; }
 #dm-e2e-status svg { vertical-align: -2px; }
-#dm-e2e-status[data-state="none"] { background: var(--surface-2); color: var(--text-secondary); }
+#chat-header-actions > #dm-e2e-status[data-state="none"] { background: var(--surface-2); color: var(--text-secondary); }
 @media (max-width: 768px) {
     /* Lock only on phones; the words remain for screen readers. */
     #dm-e2e-status[data-state="none"] .e2e-label {
@@ -1299,6 +1306,7 @@ button {
        the body, so no horizontal body scroll is introduced. */
     #sidebar > header button,
     .sidebar-identity button,
+    #chat-header-actions > #dm-e2e-status { min-height: 44px; padding-inline: var(--space-3); }
     #chat-header > #menu-toggle,
     #chat-header-actions > button,
     #message-form > button[type="submit"],
@@ -1584,7 +1592,7 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 @layer components {
 /* Directional icons (back, reply, forward) point the other way in RTL. */
 :root[dir="rtl"] .icon-dir { transform: scaleX(-1); }
-#chat-header-actions > button:not(#leave-room-btn):not(#delete-room-btn) > svg { width: 18px; height: 18px; }
+#chat-header-actions > button:not(#leave-room-btn):not(#delete-room-btn):not(#dm-e2e-status) > svg { width: 18px; height: 18px; }
 #sidebar header button svg,
 .compose-actions svg,
 .voice-record-btn svg,
@@ -3888,7 +3896,7 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 .pq-key-bar__fingerprint { font-family: var(--font-mono); overflow-wrap: anywhere; }
 .pq-key-bar__actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .gateway-change-bar__actions { display: flex; gap: var(--space-2); }
-#fingerprint-verify-btn.is-verified { background: var(--color-success-tint); color: var(--color-success-soft); opacity: 1; }
+#e2e-modal-verify.is-verified { background: var(--color-success-tint); color: var(--color-success-soft); opacity: 1; }
 
 .voice-recording-bar__hint { font-size: var(--text-md); color: var(--text-secondary); }
 #scheduled-msgs-list { margin-top: var(--space-2); max-height: 120px; overflow-y: auto; font-size: var(--text-md); color: var(--text-secondary); }

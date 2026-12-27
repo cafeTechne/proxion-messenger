@@ -98,3 +98,13 @@ export function initSettingsNav(doc = document) {
         showSection,
     };
 }
+
+// Open the Settings dialog if needed, then jump to a section (expanding
+// #settings-advanced when the target lives inside it).
+export function openSettingsSection(nav, id, doc = document) {
+    const modal = doc.getElementById('settings-modal');
+    if (!modal || modal.style.display !== 'flex') {
+        doc.getElementById('settings-btn')?.click();
+    }
+    nav?.showSection(id);
+}

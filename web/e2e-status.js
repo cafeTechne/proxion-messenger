@@ -30,7 +30,8 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
             el.innerHTML = (verified ? '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75 11.25 15 15 9.75m-3-7.036A11.959 11.959 0 0 1 3.598 6 11.99 11.99 0 0 0 3 9.749c0 5.592 3.824 10.29 9 11.623 5.176-1.332 9-6.03 9-11.622 0-1.31-.21-2.571-.598-3.751h-.152c-3.196 0-6.1-1.248-8.25-3.285Z"/></svg>' : '<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25z"/></svg>') + ' E2E';
             el.title = verified ? t('e2e.tip.verified') : t('e2e.tip.encrypted');
             el.dataset.state = verified ? 'verified' : 'encrypted';
-            el.style.display = 'inline';
+            el.disabled = false;
+            el.style.display = 'inline-flex';
             // Whether this conversation's session began with the post-quantum handshake.
             const shown = ++pqRevision;
             delete el.dataset.pq;
@@ -47,7 +48,8 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
             el.textContent = t('e2e.plain');
             el.title = t('e2e.tip.plain');
             el.dataset.state = 'none';
-            el.style.display = 'inline';
+            el.disabled = true;
+            el.style.display = 'inline-flex';
             if (btn) btn.style.display = 'none';
         } else if (peerId && e2eSupported) {
             // Open lock plus the words; on phones CSS keeps only the lock visible
@@ -57,48 +59,38 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
             el.title = t('e2e.tip.notExchanged');
             // Not encrypted yet: neutral, never the green the encrypted state uses.
             el.dataset.state = 'none';
-            el.style.display = 'inline';
+            el.disabled = true;
+            el.style.display = 'inline-flex';
             if (btn) btn.style.display = 'none';
         } else {
+            el.disabled = true;
             el.style.display = 'none';
             if (btn) btn.style.display = 'none';
         }
     }
 
-    // The safety-number bar shows the same number as the Verify dialog: one
-    // number per contact, computed here from the two E2E keys, so the gateway
-    // has no say in it. Hidden until both keys are known.
+    // Keep #fingerprint-bar collapsed by default; the safety number and
+    // verification flow live inside #e2e-verify-modal so contacts are only
+    // marked verified alongside the comparison instructions.
     async function _updateIdentityFingerprint(peerId) {
         const bar = document.getElementById("fingerprint-bar");
         const wordsEl = document.getElementById("fingerprint-words");
-        const verifyBtn = document.getElementById("fingerprint-verify-btn");
-        if (!bar || !wordsEl || !verifyBtn) return;
         const stamp = ++revision, scope = getScope();
         const current = () => stamp === revision && scope === getScope();
-        bar.style.display = 'none';
+        if (bar) bar.style.display = 'none';
         const myPub = myX25519PubB64u();
         let theirPub;
         try { theirPub = peerId ? appStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)) : null; }
         catch { state._fingerprintBarDid = null; return; }
         state._fingerprintBarDid = peerId || null;
         if (!peerId || !myPub || !theirPub) {
-            bar.style.display = "none";
+            if (wordsEl) wordsEl.textContent = '';
             return;
         }
         let sn;
-        try { sn = await safetyNumber(myPub, theirPub); } catch (_) { if (current()) bar.style.display = "none"; return; }
+        try { sn = await safetyNumber(myPub, theirPub); } catch (_) { return; }
         if (!current() || state._fingerprintBarDid !== peerId) return;   // another thread opened meanwhile
-        wordsEl.textContent = sn;
-        if (isPeerVerified(peerId)) {
-            verifyBtn.innerHTML = icon('check', { size: 14 }) + ' ' + escHtml(t('e2e.verified'));
-            verifyBtn.classList.add("is-verified");
-            verifyBtn.disabled = true;
-        } else {
-            verifyBtn.textContent = t('e2e.markVerified');
-            verifyBtn.classList.remove("is-verified");
-            verifyBtn.disabled = false;
-        }
-        bar.style.display = "flex";
+        if (wordsEl) wordsEl.textContent = sn;
     }
 
     async function _openVerifyModal(peerId) {
@@ -114,10 +106,26 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
 
         const shorten = s => s.slice(0, 12) + '…' + s.slice(-4);
         const modal = document.getElementById('e2e-verify-modal');
-        document.getElementById('e2e-modal-my-key').textContent    = shorten(myPub);
-        document.getElementById('e2e-modal-their-key').textContent  = shorten(theirPub);
-        document.getElementById('e2e-modal-safety-number').textContent = sn;
-        document.getElementById('e2e-modal-current-peer').value    = peerId;
+        const myKeyEl = document.getElementById('e2e-modal-my-key');
+        const theirKeyEl = document.getElementById('e2e-modal-their-key');
+        const snEl = document.getElementById('e2e-modal-safety-number');
+        const peerEl = document.getElementById('e2e-modal-current-peer');
+        const verifyBtn = document.getElementById('e2e-modal-verify');
+        if (myKeyEl) myKeyEl.textContent = shorten(myPub);
+        if (theirKeyEl) theirKeyEl.textContent = shorten(theirPub);
+        if (snEl) snEl.textContent = sn;
+        if (peerEl) peerEl.value = peerId;
+        if (verifyBtn) {
+            if (isPeerVerified(peerId)) {
+                verifyBtn.innerHTML = icon('check', { size: 14 }) + ' ' + escHtml(t('e2e.verified'));
+                verifyBtn.classList.add('is-verified');
+                verifyBtn.disabled = true;
+            } else {
+                verifyBtn.textContent = t('e2e.markVerified');
+                verifyBtn.classList.remove('is-verified');
+                verifyBtn.disabled = false;
+            }
+        }
         if (modal) modal.style.display = 'flex';
     }
 

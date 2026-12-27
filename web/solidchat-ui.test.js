@@ -73,11 +73,26 @@ describe('shortWebId', () => {
 });
 
 describe('renderList', () => {
-    it('shows an empty state when there are no conversations', () => {
+    it('shows a sidebar-empty state with a state-cta button when there are no conversations', () => {
+        const newBtn = { click: vi.fn() };
+        global.document = {
+            createElement: () => mkEl(),
+            getElementById: (id) => (id === 'solidchat-new-btn' ? newBtn : null),
+        };
         const ui = createSolidChatUI({ model: fakeModel() });
         const list = mkEl();
         ui.renderList(list, () => {});
-        expect(harvest(list).text.join(' ')).toMatch(/no solid conversations/i);
+        expect(list._children).toHaveLength(1);
+        const li = list._children[0];
+        expect(li.className).toBe('sidebar-empty');
+        expect(li._children[0].className).toBe('state-msg state-empty');
+        expect(li._children[0].textContent).toMatch(/no solid conversations/i);
+        const cta = li._children[1];
+        expect(cta.className).toBe('state-cta');
+        expect(cta.type).toBe('button');
+        expect(cta.textContent).toBe('New Solid conversation');
+        cta._on.click();
+        expect(newBtn.click).toHaveBeenCalledOnce();
     });
 
     it('renders one item per conversation with its title as text, not html', () => {

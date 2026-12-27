@@ -81,6 +81,7 @@ function makeVoice(over = {}) {
     getUseDefaultRelay: () => over.useDefaultRelay ?? false,
     joinRoomChannel: over.joinRoomChannel, leaveRoomChannel: over.leaveRoomChannel,
     onRoomChannelReady: over.onRoomChannelReady,
+    openCallSettings: over.openCallSettings,
   });
   return { voice, sent };
 }
@@ -317,11 +318,12 @@ describe('ICE-failure handling (silent-drop regressions)', () => {
     expect(sent.some((m) => m.cmd === 'voice_hangup')).toBe(true);
   });
 
-  it('1:1 call: with no relay, the failure toast points at the real fix', async () => {
+  it('1:1 call: with no relay, the failure toast points at the real fix with a sticky Settings action', async () => {
     installRTC();
     const toasts = [];
+    const openCallSettings = vi.fn();
     // Disable the default public relay to exercise the genuinely-no-relay path.
-    const { voice } = makeVoice({ showToast: (m) => toasts.push(m), useDefaultRelay: false });
+    const { voice } = makeVoice({ showToast: (m, kind, opts) => toasts.push({ m, kind, opts }), useDefaultRelay: false, openCallSettings });
     voice.state.localStream = { getTracks: () => [{ stop() {} }] };
 
     await voice.initWebRTC('cert1', 'sess1', true);   // no fetch, no client TURN → STUN only
@@ -332,8 +334,34 @@ describe('ICE-failure handling (silent-drop regressions)', () => {
     pc.oniceconnectionstatechange();
 
     // The no-relay variant (key returned verbatim since no locale is loaded in tests).
-    expect(toasts).toContain('voice.noRelay');
-    expect(toasts).not.toContain('voice.connectionLost');
+    const hit = toasts.find((entry) => entry.m === 'voice.noRelay');
+    expect(hit).toBeTruthy();
+    expect(hit.kind).toBe('error');
+    expect(hit.opts?.action?.label).toBe('control.settings');
+    hit.opts.action.onClick();
+    expect(openCallSettings).toHaveBeenCalledOnce();
+    expect(toasts.some((entry) => entry.m === 'voice.connectionLost')).toBe(false);
+  });
+
+  it('group voice channel: with no relay, ICE failure attaches a sticky Settings action', async () => {
+    installRTC();
+    const toasts = [];
+    const openCallSettings = vi.fn();
+    const { voice } = makeVoice({ showToast: (m, kind, opts) => toasts.push({ m, kind, opts }), useDefaultRelay: false, openCallSettings });
+    voice.state._inVoiceChannel = 'room1';
+    voice.state.localStream = { getTracks: () => [{ stop() {} }] };
+
+    const peerPc = await voice.initWebRTCForPeer('did:key:zPeer', 'sess-g', true);
+    expect(voice.state._turnConfigured).toBe(false);
+    peerPc.iceConnectionState = 'failed';
+    peerPc.oniceconnectionstatechange();
+
+    const hit = toasts.find((entry) => entry.m === 'voice.noRelay');
+    expect(hit).toBeTruthy();
+    expect(hit.kind).toBe('error');
+    expect(hit.opts?.action?.label).toBe('control.settings');
+    hit.opts.action.onClick();
+    expect(openCallSettings).toHaveBeenCalledOnce();
   });
 
   it('1:1 call: REFUSES a tampered media channel (bound signer, bad fingerprint sig)', async () => {

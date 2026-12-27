@@ -186,3 +186,44 @@ it('throttles aria-valuenow updates on the mic meter and resets it to 0 on close
     expect(bar.style.width).toBe('0%');
     expect(bar.getAttribute('aria-valuenow')).toBe('0');
 });
+
+it('shows inline error, focuses a usable control, and offers audio-only fallback on camera failure', async () => {
+    const h = harness(), join = vi.fn(), fallback = vi.fn();
+    h.media.getUserMedia.mockRejectedValueOnce(new DOMException('busy', 'NotReadableError'));
+    h.media.enumerateDevices.mockResolvedValueOnce([{ kind: 'videoinput', deviceId: 'c1', label: 'Cam 1' }]);
+
+    await h.open(join, { onVoiceFallback: fallback });
+    expect(h.element('preview-error').textContent).toBe('voice.previewError');
+    expect(h.element('preview-join').disabled).toBe(true);
+    expect(h.element('preview-voice-only').hidden).toBe(false);
+    expect(h.element('preview-voice-only').focus).toHaveBeenCalledOnce();
+
+    // Clicking the audio-only fallback closes the preview, clears the error, and calls fallback once.
+    h.element('preview-voice-only').click();
+    h.element('preview-voice-only').click();
+    expect(fallback).toHaveBeenCalledOnce();
+    expect(join).not.toHaveBeenCalled();
+    expect(h.element('call-preview').style.display).toBe('none');
+    expect(h.element('preview-error').textContent).toBe('');
+    expect(h.element('preview-voice-only').hidden).toBe(true);
+});
+
+it('focuses #preview-camera when multiple cameras exist on failure, or #preview-cancel when no fallback is provided', async () => {
+    const h = harness();
+    h.media.getUserMedia.mockRejectedValueOnce(new DOMException('busy', 'NotReadableError'));
+    h.media.enumerateDevices.mockResolvedValueOnce([
+        { kind: 'videoinput', deviceId: 'c1', label: 'Cam 1' },
+        { kind: 'videoinput', deviceId: 'c2', label: 'Cam 2' },
+    ]);
+    await h.open(vi.fn(), { onVoiceFallback: vi.fn() });
+    expect(h.element('preview-camera').focus).toHaveBeenCalledOnce();
+    h.close();
+
+    // Without a fallback callback (or on NotSupportedError), fallback stays hidden and Cancel gets focus.
+    const h2 = harness();
+    h2.media.getUserMedia.mockRejectedValueOnce(new DOMException('no', 'NotSupportedError'));
+    await h2.open(vi.fn(), { onVoiceFallback: vi.fn() });
+    expect(h2.element('preview-error').textContent).toContain('voice.mediaUnsupported');
+    expect(h2.element('preview-voice-only').hidden).toBe(true);
+    expect(h2.element('preview-cancel').focus).toHaveBeenCalledOnce();
+});

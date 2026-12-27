@@ -36,3 +36,23 @@ describe('registered: the locked-delivery key was swapped', () => {
         expect(toasts).toEqual([]);
     });
 });
+
+describe('pod_auth_error: actionable error toast', () => {
+    it('shows a sticky error toast with a Settings action that opens pod settings', () => {
+        const calls = [];
+        const openSettingsToPod = vi.fn();
+        const main = stubMain({
+            t: (key) => key,
+            openSettingsToPod,
+            showToast: (msg, kind, opts) => calls.push({ msg, kind, opts }),
+        });
+        const handle = createAccountEvents(main);
+        handle({ type: 'pod_auth_error', message: '401' });
+        expect(calls).toHaveLength(1);
+        expect(calls[0].msg).toBe('toast.podAuthExpired');
+        expect(calls[0].kind).toBe('error');
+        expect(calls[0].opts?.action?.label).toBe('control.settings');
+        calls[0].opts.action.onClick();
+        expect(openSettingsToPod).toHaveBeenCalledOnce();
+    });
+});

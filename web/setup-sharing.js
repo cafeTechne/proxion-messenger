@@ -74,20 +74,28 @@ export function setupSharing(main) {
             const file = e.target.files[0];
             const errEl = document.getElementById('scan-qr-error');
             if (!file) return;
-            const bitmap = await createImageBitmap(file);
-            const canvas = document.createElement('canvas');
-            canvas.width = bitmap.width;
-            canvas.height = bitmap.height;
-            const ctx = canvas.getContext('2d');
-            ctx.drawImage(bitmap, 0, 0);
-            const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const result = typeof jsQR !== 'undefined' ? jsQR(imgData.data, imgData.width, imgData.height) : null;
-            scanInput.value = '';
+            let result = null;
+            let bitmap = null;
+            try {
+                bitmap = await createImageBitmap(file);
+                const canvas = document.createElement('canvas');
+                canvas.width = bitmap.width;
+                canvas.height = bitmap.height;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(bitmap, 0, 0);
+                const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                result = typeof jsQR !== 'undefined' ? jsQR(imgData.data, imgData.width, imgData.height) : null;
+            } catch (_) {
+                result = null;
+            } finally {
+                bitmap?.close?.();
+                scanInput.value = '';
+            }
             if (!result) {
                 if (errEl) { errEl.textContent = t('qr.notFound'); errEl.style.display = 'inline'; }
                 return;
             }
-            if (errEl) errEl.style.display = 'none';
+            if (errEl) { errEl.textContent = ''; errEl.style.display = 'none'; }
             // extract proxion_address from invite URL param "from"
             let address = result.data;
             try {
@@ -132,18 +140,34 @@ export function setupSharing(main) {
     if (pairScan) {
         pairScan.addEventListener('change', async (e) => {
             const file = e.target.files[0]; if (!file) return;
-            const bitmap = await createImageBitmap(file);
-            const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
-            const cx = c.getContext('2d'); cx.drawImage(bitmap, 0, 0);
-            const img = cx.getImageData(0, 0, c.width, c.height);
-            const res = typeof jsQR !== 'undefined' ? jsQR(img.data, img.width, img.height) : null;
-            pairScan.value = '';
-            if (!res) return;
+            const statusEl = document.getElementById('pair-device-status');
+            let res = null;
+            let bitmap = null;
             try {
-                const obj = JSON.parse(res.data);
+                bitmap = await createImageBitmap(file);
+                const c = document.createElement('canvas'); c.width = bitmap.width; c.height = bitmap.height;
+                const cx = c.getContext('2d'); cx.drawImage(bitmap, 0, 0);
+                const img = cx.getImageData(0, 0, c.width, c.height);
+                res = typeof jsQR !== 'undefined' ? jsQR(img.data, img.width, img.height) : null;
+            } catch (_) {
+                res = null;
+            } finally {
+                bitmap?.close?.();
+                pairScan.value = '';
+            }
+            if (!res) {
+                if (statusEl) statusEl.textContent = t('qr.notFound');
+                return;
+            }
+            let obj = null;
+            try { obj = JSON.parse(res.data); } catch (_) { /* not a pairing QR */ }
+            if (obj && obj.code) {
                 const inp = document.getElementById('pair-code-input');
-                if (obj && obj.code && inp) inp.value = obj.code;
-            } catch (_) { /* not a pairing QR */ }
+                if (inp) { inp.value = obj.code; inp.focus?.(); }
+                if (statusEl && statusEl.textContent === t('qr.notFound')) statusEl.textContent = '';
+            } else if (statusEl) {
+                statusEl.textContent = t('qr.notFound');
+            }
         });
     }
 }
