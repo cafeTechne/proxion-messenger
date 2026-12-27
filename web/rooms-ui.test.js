@@ -82,3 +82,56 @@ describe('banned members can be listed and unbanned', () => {
     expect(handler).toContain("cmd: 'get_room_bans'");
   });
 });
+
+describe('room options menu proxies integrations on phones', () => {
+  const html = readFileSync(fileURLToPath(new URL('./index.html', import.meta.url)), 'utf8');
+  const css = readFileSync(fileURLToPath(new URL('./style.css', import.meta.url)), 'utf8');
+
+  it('wires #room-opt-integrations with data-proxy-for and hides #integrations-btn on phones', () => {
+    expect(html).toMatch(/<button id="room-opt-integrations" role="menuitem" data-proxy-for="integrations-btn" hidden data-i18n="ui\.roomIntegrations">/);
+    expect(css).toMatch(/@media \(max-width: 768px\)\s*\{\s*#chat-header-actions :is\([^)]*#integrations-btn[^)]*\)\s*\{\s*display:\s*none !important;\s*\}/);
+    const obsIdx = src.indexOf('const _obs = new MutationObserver(_syncRoomOptionsBtn);');
+    expect(obsIdx).toBeGreaterThan(-1);
+    expect(src.slice(obsIdx, obsIdx + 260)).toContain('"integrations-btn"');
+  });
+
+  it('mirrors #integrations-btn visibility into #room-opt-integrations only at phone width', () => {
+    const start = src.indexOf('function _syncRoomOptionsBtn()');
+    const end = src.indexOf('\n        }\n', start) + '\n        }\n'.length;
+    const fnSrc = src.slice(start, end);
+
+    const optBtn = { style: { display: 'none' } };
+    const intBtn = { style: { display: 'inline-block' } };
+    const intProxy = { dataset: { proxyFor: 'integrations-btn' }, hidden: true };
+    const mainEl = { classList: { contains: () => false } };
+    const phoneQuery = { matches: true };
+    const byId = { 'room-options-btn': optBtn, 'integrations-btn': intBtn };
+    const doc = {
+      getElementById: (id) => byId[id] || null,
+      querySelector: (sel) => {
+        if (sel === 'main') return mainEl;
+        if (sel.includes('[data-proxy-for]:not([hidden])')) return intProxy.hidden ? null : intProxy;
+        return null;
+      },
+      querySelectorAll: (sel) => (sel === '#room-options-menu [data-proxy-for]' ? [intProxy] : []),
+    };
+    const sync = new Function('document', '_phoneQuery', '_closeRoomOptionsMenu', `${fnSrc}; return _syncRoomOptionsBtn;`)(doc, phoneQuery, () => {});
+
+    // Phone + open room + visible integrations button -> proxy shown, options button visible.
+    sync();
+    expect(intProxy.hidden).toBe(false);
+    expect(optBtn.style.display).toBe('');
+
+    // Non-owner or DM (integrations button hidden) -> proxy hidden, options button hidden.
+    intBtn.style.display = 'none';
+    sync();
+    expect(intProxy.hidden).toBe(true);
+    expect(optBtn.style.display).toBe('none');
+
+    // Desktop width -> proxy stays hidden even when integrations button is visible in the header.
+    intBtn.style.display = 'inline-block';
+    phoneQuery.matches = false;
+    sync();
+    expect(intProxy.hidden).toBe(true);
+  });
+});

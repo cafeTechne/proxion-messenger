@@ -113,9 +113,20 @@ export function createProfile({ getSocket, showToast, getUserPresence, getMessag
             if (el) el.hidden = self;
         }
         updateFriendAction(document.getElementById('profile-add-friend-btn'), webid);
+        const pad = 8;
+        const vw = window.innerWidth || 0;
+        const vh = window.innerHeight || 0;
         card.classList.add("show");
-        card.style.left = Math.min(x, window.innerWidth - 310) + "px";
-        card.style.top = Math.min(y, window.innerHeight - 250) + "px";
+        // Reset to the viewport edge before measuring so a previous right-edge
+        // position cannot shrink-wrap the popover narrower than its true width.
+        card.style.left = "0px";
+        card.style.top = "0px";
+        const w = card.offsetWidth || 300;
+        const h = card.offsetHeight || 240;
+        const rtl = document.documentElement?.dir === "rtl";
+        const rawX = rtl ? x - w : x;
+        card.style.left = Math.max(pad, Math.min(rawX, vw - w - pad)) + "px";
+        card.style.top = Math.max(pad, Math.min(y, vh - h - pad)) + "px";
     }
 
     function profileCardOpenDM() {

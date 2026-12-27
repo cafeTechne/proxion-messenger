@@ -5834,7 +5834,7 @@ import { appStorage } from './sealed-local.js';
                     if (isMenuOpen(_roMenu) && !_roMenu.contains(e.target) && !_roBtn.contains(e.target)) _closeRoomOptionsMenu();
                 });
                 const _obs = new MutationObserver(_syncRoomOptionsBtn);
-                ["leave-room-btn", "delete-room-btn", "invite-btn", "dm-e2e-verify-btn"].forEach(id => {
+                ["leave-room-btn", "delete-room-btn", "invite-btn", "integrations-btn", "dm-e2e-verify-btn"].forEach(id => {
                     const b = document.getElementById(id);
                     if (b) _obs.observe(b, { attributes: true, attributeFilter: ["style"] });
                 });
@@ -5983,10 +5983,15 @@ import { appStorage } from './sealed-local.js';
             const text = document.getElementById('conn-banner-text');
             const btn = document.getElementById('conn-retry-btn');
             const dot = document.querySelector('.dot');
+            const presenceLabel = document.getElementById('self-presence-label');
             if (!banner) return;
             if (state === 'ok') {
                 banner.style.display = 'none';
                 if (dot) dot.className = 'dot online';
+                if (presenceLabel) {
+                    presenceLabel.textContent = t('conn.online');
+                    presenceLabel.setAttribute('data-i18n', 'conn.online');
+                }
                 return;
             }
             const msg = state === 'expired' ? t('session.expired')
@@ -5998,6 +6003,10 @@ import { appStorage } from './sealed-local.js';
             }
             banner.style.display = 'flex';
             if (dot) dot.className = 'dot offline';
+            if (presenceLabel) {
+                presenceLabel.textContent = t('conn.offline');
+                presenceLabel.setAttribute('data-i18n', 'conn.offline');
+            }
             announce(msg, state === 'expired');
         }
 
@@ -8920,6 +8929,11 @@ import { appStorage } from './sealed-local.js';
                         blockStore: _webBlockStore,
                     });
                     document.querySelector(".dot").className = "dot online";
+                    const _selfLabel = document.getElementById("self-presence-label");
+                    if (_selfLabel) {
+                        _selfLabel.textContent = t('conn.online');
+                        _selfLabel.setAttribute('data-i18n', 'conn.online');
+                    }
                     // Notice a lapsed session, an unreachable pod and a lost
                     // network instead of sending into them (podhealth.js).
                     solidSession.fetch = _podStorage.wrap(solidSession.fetch.bind(solidSession));

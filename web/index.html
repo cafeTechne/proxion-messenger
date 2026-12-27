@@ -327,7 +327,7 @@
 
       <div id="room-approval-status" class="banner banner--info" role="status" aria-live="polite">
         <span class="banner__text" data-room-request-status></span>
-        <button type="button" class="banner__action">Retry now</button>
+        <button type="button" class="banner__action" data-i18n="conn.retryNow">Retry now</button>
       </div>
 
       <div id="pod-connect-banner" class="banner banner--info" role="status" style="display:none;">
@@ -359,7 +359,8 @@
             </header>
             <div class="sidebar-identity">
                 <div id="self-presence">
-                    <span class="dot offline"></span>
+                    <span class="dot offline" aria-hidden="true"></span>
+                    <span class="sr-only" id="self-presence-label" data-i18n="conn.offline">Offline</span>
                     <span id="username">Connecting…</span>
                 </div>
                 <div class="address-bar" id="my-address-bar" style="display:none;">
@@ -494,6 +495,7 @@
                 <button id="room-opt-invite" role="menuitem" data-proxy-for="invite-btn" hidden data-i18n="ui.copyRoomInviteLink">Copy room invite link</button>
                 <button id="room-opt-pins" role="menuitem" data-proxy-for="pin-panel-btn" hidden data-i18n="ui.pinnedMessages">Pinned messages</button>
                 <button id="room-opt-saved" role="menuitem" data-proxy-for="saved-panel-btn" hidden data-i18n="ui.savedMessages">Saved messages</button>
+                <button id="room-opt-integrations" role="menuitem" data-proxy-for="integrations-btn" hidden data-i18n="ui.roomIntegrations">Room integrations</button>
                 <button id="room-opt-verify" role="menuitem" data-proxy-for="dm-e2e-verify-btn" hidden data-i18n="ui.verifyContactIdentity">Verify contact identity</button>
                 <button id="room-opt-disappear" role="menuitem" hidden data-i18n="ui.disappearingMessagesEllipsis">Disappearing messages…</button>
                 <button id="room-opt-edit" role="menuitem" hidden data-i18n="ui.roomNameTopicEllipsis">Name and topic…</button>

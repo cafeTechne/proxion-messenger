@@ -23,6 +23,7 @@ export const BANNER_PRIORITY = [
     ['pod-storage-banner', (el) => !!el.classList?.contains('visible')],
     ['owner-claim-banner', (el) => !!el.classList?.contains('visible')],
     ['join-pending-banner', (el) => !!el.classList?.contains('visible')],
+    ['room-approval-status', (el) => !!el.classList?.contains('visible')],
     ['nat-warning-banner', () => true],
     ['backup-nudge', (el) => !!el.classList?.contains('visible')],
     ['pod-connect-banner', (el) => !!el.style?.display && el.style.display !== 'none'],

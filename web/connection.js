@@ -392,6 +392,17 @@ export function createConnection({
     }
 
     // Drop the current socket, whatever its state, and connect fresh.
+    function _setSelfPresence(online) {
+        const dot = document.querySelector(".dot");
+        if (dot) dot.className = online ? "dot online" : "dot offline";
+        const label = document.getElementById("self-presence-label");
+        if (label) {
+            const key = online ? "conn.online" : "conn.offline";
+            label.textContent = t(key);
+            label.setAttribute?.("data-i18n", key);
+        }
+    }
+
     function _restart() {
         if (state._reconnectTimer) { clearInterval(state._reconnectTimer); state._reconnectTimer = null; }
         if (state._retryTimeout) { clearTimeout(state._retryTimeout); state._retryTimeout = null; }
@@ -403,8 +414,7 @@ export function createConnection({
             _requeueHeld(oldSocket);
             try { oldSocket.close(); } catch(e) {}
             _detach(oldSocket);
-            const dot = document.querySelector(".dot");
-            if (dot) dot.className = "dot offline";
+            _setSelfPresence(false);
         }
         connect();
     }
@@ -468,7 +478,7 @@ export function createConnection({
             state._wasConnected = true;
             state._reconnectDelay = 3000;
             state._failures = 0;
-            document.querySelector(".dot").className = "dot online";
+            _setSelfPresence(true);
             const _connName = appStorage.getItem("proxion_display_name");
             document.getElementById("username").innerText = _connName || t('conn.online');
             document.getElementById("conn-banner").style.display = "none";
@@ -551,7 +561,7 @@ export function createConnection({
                     if (appStorage.getItem('proxion_delegation_cert')) _wasLinked = true;
                     appStorage.removeItem('proxion_delegation_cert');
                 } catch (_) { /* storage unavailable */ }
-                document.querySelector(".dot").className = "dot offline";
+                _setSelfPresence(false);
                 document.getElementById("username").innerText = t('conn.offline');
                 const _b = document.getElementById("conn-banner");
                 _bannerText(_b, t(_wasLinked ? 'conn.deviceUnlinked' : 'conn.identityRevoked'));
@@ -563,7 +573,7 @@ export function createConnection({
             if (state._wasConnected) announce(t('conn.lost'), true);
             state._wasConnected = false;
             state._failures++;
-            document.querySelector(".dot").className = "dot offline";
+            _setSelfPresence(false);
             const banner = document.getElementById("conn-banner");
             // First attempt: retry immediately. Subsequent attempts: exponential backoff.
             const retryMs = state._reconnectDelay === 3000 ? 0 : state._reconnectDelay;

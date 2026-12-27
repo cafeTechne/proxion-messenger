@@ -14,7 +14,7 @@ const ALLOW = [
   ['.feed-welcome', 'padding', 'roomy first-run welcome, larger than the top of the scale'],
   ['.empty-state', 'padding', 'roomy empty state, larger than the top of the scale'],
   ['main > #message-feed', 'padding-inline', '960px is the reading column width, not a spacing step'],
-  ['main > #message-form, main > #reply-bar, main > #typing-indicator', 'padding-inline', 'same 960px column'],
+  ['main > #message-form, main > #reply-bar, main > #typing-indicator, main > #voice-recording-bar, main > #direct-file-hint, main > #direct-file-maintenance, main > #direct-file-transfers, main > #room-direct-file-transfers, main > #native-room-direct-file-transfers', 'padding-inline', 'same 960px column'],
 ];
 
 const css = readFileSync(fileURLToPath(new URL('../style.css', import.meta.url)), 'utf8')

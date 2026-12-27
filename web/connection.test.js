@@ -183,8 +183,12 @@ describe('reconnect banner', () => {
 
   it('a successful connect resets the failure count and hides the banner', async () => {
     withRetryButton();
+    const attrs = {};
+    els['self-presence-label'] = mkEl({ setAttribute: (k, v) => { attrs[k] = v; } });
     const c = make();
     startOffline(c);
+    expect(els['self-presence-label'].textContent).toBe('conn.offline');
+    expect(attrs['data-i18n']).toBe('conn.offline');
     vi.advanceTimersByTime(6000);
     const ws = hostSocket;
     ws.readyState = FakeWS.OPEN;
@@ -192,6 +196,8 @@ describe('reconnect banner', () => {
     expect(c.state._failures).toBe(0);
     expect(els['conn-banner'].style.display).toBe('none');
     expect(els.username.innerText).toBe('conn.online');
+    expect(els['self-presence-label'].textContent).toBe('conn.online');
+    expect(attrs['data-i18n']).toBe('conn.online');
   });
 });
 

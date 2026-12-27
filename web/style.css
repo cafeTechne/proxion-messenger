@@ -476,7 +476,7 @@ body {
     border-radius: 50%;
 }
 .dot.online { background: var(--color-success); box-shadow: 0 0 8px var(--color-success); }
-.dot.offline { background: var(--slate-500); }
+.dot.offline { background: transparent; box-shadow: inset 0 0 0 2px var(--slate-500); }
 } /* components */
 
 @layer layout {
@@ -1107,7 +1107,13 @@ main.no-view :is(#message-form, #pin-panel-btn, #typing-indicator) { display: no
     main > #message-feed { padding-inline: max(0px, calc((100% - 960px) / 2)); }
     main > #message-form,
     main > #reply-bar,
-    main > #typing-indicator {
+    main > #typing-indicator,
+    main > #voice-recording-bar,
+    main > #direct-file-hint,
+    main > #direct-file-maintenance,
+    main > #direct-file-transfers,
+    main > #room-direct-file-transfers,
+    main > #native-room-direct-file-transfers {
         padding-inline: calc(max(0px, calc((100% - 960px) / 2)) + var(--space-4));
     }
 }
@@ -1278,7 +1284,7 @@ button {
    menu items to the same width), so the room name keeps most of the header
    and a DM's call buttons still fit. */
 @media (max-width: 768px) {
-    #chat-header-actions :is(#invite-btn, #pin-panel-btn, #saved-panel-btn, #dm-e2e-verify-btn) { display: none !important; }
+    #chat-header-actions :is(#invite-btn, #pin-panel-btn, #saved-panel-btn, #integrations-btn, #dm-e2e-verify-btn) { display: none !important; }
 }
 @media (pointer: coarse) {
     #room-options-btn { min-width: 44px; min-height: 44px; }
@@ -1723,6 +1729,15 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 .poll-opt:disabled { cursor: default; opacity: 0.7; }
 .poll-opt:not(:disabled):hover { border-color: var(--slate-500); }
 .poll-opt[aria-pressed="true"] { border-color: var(--accent); }
+.poll-opt[aria-pressed="true"]::after {
+    content: "\2713";
+    content: "\2713" / "";
+    position: relative;
+    flex-shrink: 0;
+    color: var(--accent-text);
+    font-weight: var(--weight-bold);
+    line-height: var(--leading-none);
+}
 .poll-opt-bar {
     position: absolute;
     inset-block: 0;
@@ -1869,14 +1884,14 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         /* Presence dots: system colors, and the shape carries the state so it is
            not color-only. Online is filled, away is half filled, busy is filled
            with Highlight, offline is an empty ring. */
-        .dot, .avatar-presence {
+        .dot, .avatar-presence, .profile-status-dot {
             forced-color-adjust: none;
             background: Canvas; border-color: Canvas;
             box-shadow: 0 0 0 1px CanvasText;
         }
-        .dot.online, .avatar-presence.online { background: CanvasText; }
-        .avatar-presence.away { background: linear-gradient(90deg, CanvasText 50%, Canvas 50%); }
-        .avatar-presence.busy { background: Highlight; }
+        .dot.online, .avatar-presence.online, .profile-status-dot.online { background: CanvasText; }
+        .avatar-presence.away, .profile-status-dot.away { background: linear-gradient(90deg, CanvasText 50%, Canvas 50%); }
+        .avatar-presence.busy, .profile-status-dot.busy { background: linear-gradient(transparent 36%, Canvas 36% 64%, transparent 64%) center / 62% 100% no-repeat, Highlight; }
         /* Buttons painted as a bare fill lose their edge once the fill is forced to
            ButtonFace, and so do icon-only buttons. Menu rows and the settings nav
            read as lists and keep their container's frame. !important because many
@@ -2084,26 +2099,32 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         }
         .avatar-presence {
             position: absolute;
-            width: 8px;
-            height: 8px;
+            width: 10px;
+            height: 10px;
             border-radius: 50%;
             bottom: -1px;
             inset-inline-end: -1px;
             border: 2px solid var(--slate-900);
-            background: var(--slate-500);  /* offline (grey) */
+            /* Non-color presence cues: hollow ring for offline, solid disc for
+               online, half-filled circle for away, inner dash for busy. */
+            background: var(--surface-0);
+            box-shadow: inset 0 0 0 1.5px var(--slate-500);
         }
         .avatar-presence.online {
-            background: var(--color-success);  /* online (green) */
+            background: var(--color-success);
+            box-shadow: none;
         }
         .avatar-presence.away {
-            background: var(--color-presence-away);
+            background: linear-gradient(90deg, var(--color-presence-away) 50%, var(--surface-0) 50%);
+            box-shadow: inset 0 0 0 1.5px var(--color-presence-away);
         }
         .avatar-presence.busy {
-            background: var(--color-danger);  /* busy (red) */
+            background: linear-gradient(transparent 36%, var(--surface-0) 36% 64%, transparent 64%) center / 62% 100% no-repeat, var(--color-danger);
+            box-shadow: none;
         }
         /* While this client is disconnected nobody's presence is known, so the
            last-seen green dots go grey instead of claiming people are online. */
-        :root:has(#self-presence .dot.offline) :is(.avatar-presence, .profile-status-dot, .mo-presence) { background: var(--slate-500); }
+        :root:has(#self-presence .dot.offline) :is(.avatar-presence, .profile-status-dot, .mo-presence) { background: var(--slate-500); background-image: radial-gradient(circle, var(--surface-0) 38%, transparent 44%); box-shadow: inset 0 0 0 1.5px var(--slate-500); }
         .reactions {
             display: flex;
             gap: var(--space-1);
@@ -2545,7 +2566,8 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
             border: 1px solid var(--border);
             border-radius: 12px;
             padding: var(--space-4);
-            min-width: 280px;
+            min-width: min(280px, calc(100vw - 16px));
+            max-width: calc(100vw - 16px);
             z-index: 1001;
             box-shadow: var(--shadow-md);
             animation: popoverFadeIn var(--dur-2) var(--ease-out);
@@ -2603,14 +2625,22 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
             color: var(--text-secondary);
         }
         .profile-status-dot {
-            width: 8px;
-            height: 8px;
+            width: 10px;
+            height: 10px;
             border-radius: 50%;
-            background: var(--slate-500);
+            flex-shrink: 0;
+            background: var(--surface-0);
+            box-shadow: inset 0 0 0 2px var(--slate-500);
         }
-        .profile-status-dot.online { background: var(--color-success); }
-        .profile-status-dot.away { background: var(--color-presence-away); }
-        .profile-status-dot.busy { background: var(--color-danger); }
+        .profile-status-dot.online { background: var(--color-success); box-shadow: none; }
+        .profile-status-dot.away {
+            background: linear-gradient(90deg, var(--color-presence-away) 50%, var(--surface-0) 50%);
+            box-shadow: inset 0 0 0 1.5px var(--color-presence-away);
+        }
+        .profile-status-dot.busy {
+            background: linear-gradient(transparent 36%, var(--surface-0) 36% 64%, transparent 64%) center / 62% 100% no-repeat, var(--color-danger);
+            box-shadow: none;
+        }
         .profile-custom-status {
             font-size: var(--text-sm);
             color: var(--text-secondary);
@@ -2628,10 +2658,11 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         }
         .profile-actions {
             display: flex;
+            flex-wrap: wrap;
             gap: var(--space-2);
         }
         .profile-btn {
-            flex: 1;
+            flex: 1 1 auto;
             background: var(--accent);
             color: var(--color-on-accent);
             border: none;
@@ -2840,8 +2871,8 @@ button:is(:disabled, [aria-disabled="true"]) { cursor: not-allowed; opacity: 0.5
     background: var(--slate-900); color: var(--slate-50);
     border: 1px solid var(--slate-700); border-radius: var(--radius-sm);
 }
-.settings-inline { display: flex; gap: var(--space-2); align-items: flex-start; }
-.settings-inline > .settings-input { flex: 1; min-width: 0; }
+.settings-inline { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: flex-start; margin-bottom: var(--space-3); }
+.settings-inline > .settings-input { flex: 1 1 12rem; min-width: 0; margin-bottom: 0; }
 .settings-inline > .btn { flex-shrink: 0; white-space: nowrap; height: 36px; padding-block: 0; font-size: var(--text-md); }
 .asset-inventory-results { overflow-x: auto; max-height: 40vh; overflow-y: auto; }
 .asset-inventory-table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
@@ -3185,10 +3216,11 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
     .settings-danger-row .btn { flex-shrink: 0; }
 }
 /* Very narrow settings pane: an input and its button stack cleanly without
-   flex-basis: 0% collapsing the input height on the vertical axis. */
+   flex-basis collapsing the input height on the vertical axis. */
 @container settings (max-width: 320px) {
-    .settings-inline { flex-direction: column; align-items: stretch; margin-bottom: var(--space-3); }
-    .settings-inline > .settings-input { flex: 0 0 auto; margin-bottom: 0; }
+    .settings-inline { flex-direction: column; align-items: stretch; }
+    .settings-inline > .settings-input { flex: 0 0 auto; }
+    .settings-inline > .btn { white-space: normal; height: auto; min-height: 36px; padding-block: var(--space-1); }
 }
 } /* components */
 
@@ -4025,6 +4057,52 @@ h1, h2, h3, h4, .modal__title, .empty-state-title { text-wrap: balance; }
 .msg-expire-countdown svg, .forwarded-banner svg, .dm-close-btn svg,
 .toast__close svg, .banner__close svg, .gif-remove svg, .sidebar-icon-btn svg,
 .mute-icon svg, #disappear-banner svg, #pod-sync-indicator svg { stroke-width: 2; }
+/* Coarse-pointer touch targets for controls defined across components above
+   (WCAG 2.5.5/2.5.8). Placed at the end of the components layer so equal-
+   specificity base rules earlier in the file never override the 44px minimum. */
+@media (pointer: coarse) {
+    .msg-actions .icon-btn,
+    .modal__close,
+    .settings-close,
+    #members-panel-close,
+    #solidchat-back-btn,
+    #lightbox-close,
+    #voice-record-cancel,
+    #profile-card-close,
+    .search-panel__close,
+    .toast__close,
+    .banner__close,
+    .gif-toggle,
+    .gif-remove {
+        min-width: var(--touch-target);
+        min-height: var(--touch-target);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .gif-remove { padding: 0; }
+    :is(.msg-actions .icon-btn, .modal__close, .settings-close,
+        #members-panel-close, #solidchat-back-btn, #lightbox-close,
+        #voice-record-cancel, #profile-card-close, .search-panel__close,
+        .toast__close, .banner__close, .gif-toggle, .gif-remove,
+        .vw-controls button) svg {
+        flex: 0 0 auto;
+    }
+    .vw-controls button,
+    #voice-widget .vw-controls button {
+        min-width: var(--touch-target);
+        min-height: var(--touch-target);
+    }
+    .link-btn {
+        min-width: var(--touch-target);
+        min-height: var(--touch-target);
+        display: inline-flex;
+        align-items: center;
+    }
+    #pin-list .link-btn,
+    #saved-list .link-btn { text-align: start; }
+    .picker-item { min-height: var(--touch-target); }
+}
 } /* components */
 
 @layer overrides {

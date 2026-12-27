@@ -75,6 +75,33 @@ describe('showProfileCard / hideProfileCard', () => {
     profile.hideProfileCard();
     expect(profile.state.profileCardActive).toBe(null);
   });
+  it('measures card size and clamps both axes inside a 390px phone viewport', () => {
+    global.window = { innerWidth: 390, innerHeight: 844 };
+    global.document.documentElement = { dir: 'ltr' };
+    els['profile-card'] = mkEl({ offsetWidth: 320, offsetHeight: 260 });
+    const { profile } = make();
+    // Near bottom-right edge: clamped with an 8px gutter.
+    profile.showProfileCard('did:key:zBob', 'Bob', 360, 750);
+    expect(els['profile-card'].style.left).toBe('62px');
+    expect(els['profile-card'].style.top).toBe('576px');
+    // Near top-left edge or negative coordinate: floored at 8px.
+    profile.showProfileCard('did:key:zBob', 'Bob', -10, 2);
+    expect(els['profile-card'].style.left).toBe('8px');
+    expect(els['profile-card'].style.top).toBe('8px');
+  });
+  it('flips horizontally in RTL and clamps to the viewport floor', () => {
+    global.window = { innerWidth: 1000, innerHeight: 800 };
+    global.document.documentElement = { dir: 'rtl' };
+    els['profile-card'] = mkEl({ offsetWidth: 320, offsetHeight: 240 });
+    const { profile } = make();
+    // Anchor near right edge in RTL: popover opens toward the inline-end (left).
+    profile.showProfileCard('did:key:zBob', 'Bob', 900, 120);
+    expect(els['profile-card'].style.left).toBe('580px');
+    expect(els['profile-card'].style.top).toBe('120px');
+    // Anchor near left edge in RTL: does not clip past 8px.
+    profile.showProfileCard('did:key:zBob', 'Bob', 100, 120);
+    expect(els['profile-card'].style.left).toBe('8px');
+  });
 });
 
 describe('profileCardOpenDM', () => {

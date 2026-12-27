@@ -218,6 +218,30 @@ describe('banner slot priority', () => {
     els['conn-banner'] = mkBanner({ display: 'none' });
     expect(applyBannerPriority(global.document)).toBe(null);
   });
+
+  it('includes room-approval-status below join-pending-banner and above NAT/backup/pod banners', () => {
+    els['conn-banner'] = mkBanner({ display: 'none' });
+    els['join-pending-banner'] = mkBanner();
+    els['room-approval-status'] = mkBanner({ visible: true });
+    els['nat-warning-banner'] = mkBanner();
+    els['backup-nudge'] = mkBanner({ visible: true });
+    els['pod-connect-banner'] = mkBanner({ display: 'flex' });
+
+    expect(applyBannerPriority(global.document)).toBe('room-approval-status');
+    expect(suppressed(els['room-approval-status'])).toBe(false);
+    expect(suppressed(els['nat-warning-banner'])).toBe(true);
+    expect(suppressed(els['backup-nudge'])).toBe(true);
+    expect(suppressed(els['pod-connect-banner'])).toBe(true);
+
+    // A higher-priority banner suppresses room-approval-status, and clearing it restores it.
+    els['join-pending-banner']._cls.add('visible');
+    expect(applyBannerPriority(global.document)).toBe('join-pending-banner');
+    expect(suppressed(els['room-approval-status'])).toBe(true);
+
+    els['join-pending-banner']._cls.delete('visible');
+    expect(applyBannerPriority(global.document)).toBe('room-approval-status');
+    expect(suppressed(els['room-approval-status'])).toBe(false);
+  });
 });
 
 describe('pod banner snooze', () => {
