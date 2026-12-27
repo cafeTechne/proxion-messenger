@@ -72,6 +72,24 @@ describe('restored-elsewhere notice', () => {
         expect(h.shown()).toBe(true);
     });
 
+    it('says "replaced" when the higher epoch names another key, and "restored" when it names this one', () => {
+        const h = fixture({ ahead: true });
+        const textEl = () => {
+            const attrs = {};
+            return { textContent: '', setAttribute: (k, v) => { attrs[k] = v; }, getAttribute: (k) => attrs[k] ?? null };
+        };
+        h.doc.els['key-clone-title'] = textEl();
+        h.doc.els['key-clone-body'] = textEl();
+        h.setStatus({ published: 2, replaced: true });
+        h.notice.start();
+        expect(h.shown()).toBe(true);
+        expect(h.doc.els['key-clone-title'].textContent).toBe('keyClone.replacedTitle');
+        expect(h.doc.els['key-clone-body'].getAttribute('data-i18n')).toBe('keyClone.replacedBody');
+        h.publish({ ahead: true, published: 3, replaced: false });
+        expect(h.doc.els['key-clone-title'].textContent).toBe('keyClone.title');
+        expect(h.doc.els['key-clone-body'].textContent).toBe('keyClone.body');
+    });
+
     it('opens Settings from the banner', () => {
         const h = fixture({ ahead: true });
         h.notice.start();

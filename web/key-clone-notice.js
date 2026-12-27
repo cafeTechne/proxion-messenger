@@ -1,7 +1,8 @@
-// "Keys were restored on another device" (docs/KEY_BACKUP.md, restore rule 6).
+// "Keys were restored on another device" (docs/KEY_BACKUP.md, restore rule 6),
+// or "replaced" when the published key at that higher epoch is another one.
 //
-// When the account's x25519-pub.json names this browser's own key with a higher
-// epoch than this browser holds, the keys were restored elsewhere. This browser
+// When the account's x25519-pub.json has a higher epoch than this browser
+// holds, the keys were restored (same key) or replaced (another key) elsewhere. This browser
 // then stops publishing key documents (e2e.js mayPublishKeys) and shows a
 // persistent banner until the user dismisses it for this browser session (a
 // later restore, at a higher epoch, shows it again). The published epoch is read again when the app comes back to the foreground and
@@ -11,11 +12,14 @@
 // (refreshKeyEpochStatus), `subscribe(fn)` (onKeyEpochStatus), `openSettings()`
 // and `session` (sessionStorage; it keeps only the dismissed epoch, no account).
 
+import { t } from './i18n.js';
+
 export const RECHECK_MS = 15 * 60 * 1000;
 // Focus and visibility events often come in pairs; one read covers both.
 export const MIN_GAP_MS = 30 * 1000;
 const DISMISS_KEY = 'proxion_key_clone_dismissed';
-const ID = { banner: 'key-clone-banner', settings: 'key-clone-settings', dismiss: 'key-clone-dismiss' };
+const ID = { banner: 'key-clone-banner', settings: 'key-clone-settings', dismiss: 'key-clone-dismiss', title: 'key-clone-title', body: 'key-clone-body' };
+const TEXT = { restored: ['keyClone.title', 'keyClone.body'], replaced: ['keyClone.replacedTitle', 'keyClone.replacedBody'] };
 
 export function createKeyCloneNotice({ doc = globalThis.document, win = globalThis.window, getStatus, refresh, subscribe = () => () => {},
     openSettings = () => {}, session = globalThis.sessionStorage, now = () => Date.now(),
@@ -31,6 +35,13 @@ export function createKeyCloneNotice({ doc = globalThis.document, win = globalTh
     }
     function sync(status = getStatus()) {
         const show = !!status?.ahead && !dismissed(status);
+        if (show) {
+            const keys = TEXT[status.replaced ? 'replaced' : 'restored'];
+            [ID.title, ID.body].forEach((id, i) => {
+                const el = $(id);
+                if (el && el.getAttribute?.('data-i18n') !== keys[i]) { el.setAttribute('data-i18n', keys[i]); el.textContent = t(keys[i]); }
+            });
+        }
         const banner = $(ID.banner);
         if (banner && banner.classList.contains('visible') !== show) banner.classList.toggle('visible', show);
         return show;

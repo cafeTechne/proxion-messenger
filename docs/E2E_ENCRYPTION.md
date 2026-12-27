@@ -224,9 +224,11 @@ Content-Type: application/json
 ```
 
 `epoch` is the key epoch: 0 for keys made on this browser, raised by each key
-backup restore. Before writing, the client reads the document. If it names this
-browser's own key with a higher epoch, the keys were restored on another device:
-the client then writes neither this file nor `signer.json`, shows a notice, and
+backup restore and each "Replace my keys"; keys made at first run when the
+document already has a higher epoch for another key take that epoch. Before
+writing, the client reads the document. If its epoch is higher than the one this
+browser holds, the keys were restored (same key) or replaced (another key) on
+another device: the client then writes neither this file nor `signer.json`, shows a notice, and
 reads the epoch again on returning to the foreground and every 15 minutes
 (`e2e.js` `mayPublishKeys`, `key-clone-notice.js`).
 

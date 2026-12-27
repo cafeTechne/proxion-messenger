@@ -28,15 +28,16 @@ clicks from the OS. Fake capture and local peers do not prove these.
 The browser keeps prepared media and decrypted history on the device that
 created them. Account keys can be backed up and restored with a browser key
 backup (format v2, [KEY_BACKUP.md](KEY_BACKUP.md)): a file or an owner-only pod
-copy, opened with a recovery code or a passphrase. A restore brings back the
-identity, contacts' trust, and pod room history; a device that still holds the
-old copy of the keys shows that they were restored elsewhere and stops
-publishing them. A plaintext transcript export exists in the Privacy panel.
+copy, opened with a recovery code or a passphrase, whose code can be changed. A
+restore brings back the identity, contacts' trust, and pod room history; a
+device that still holds the old copy of the keys shows that they were restored
+elsewhere and stops publishing them. "Replace my keys" makes new keys at a
+higher epoch, so a device holding the old ones (also one that restored a stolen
+backup) stops publishing. A plaintext transcript export exists in the Privacy panel.
 
 Still open: DM history kept only in the browser, prepared sends and media are
-not recoverable; DMs a contact sent to the old session before the restored
-browser's first message stay unreadable; the backup code cannot be changed
-without making a new backup; the browser does not read desktop `desktop-agent`
+not recoverable; DMs a contact sent to the old session before the restored or
+replaced browser's first message stay unreadable; the browser does not read desktop `desktop-agent`
 backups; no custody transfer between devices. Linked devices never receive file
 copies.
 

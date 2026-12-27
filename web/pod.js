@@ -976,7 +976,7 @@ export const podRoomKeys = createRoomKeyring({
         const pub = e2e.myPqSignerPubB64u();
         return pub ? { pub, sign: (b, ctx) => e2e.pqSignBytes(b, ctx) } : null;
     },
-    fetchPeerSigner: (root) => _io.podFetchPeerSigner(root),
+    fetchPeerSigner: (root, options) => _io.podFetchPeerSigner(root, options),
     peerPodRoot: peerPodRootFromWebId,
     peerXwing: async (webId) => {
         const e2e = await _e2e();

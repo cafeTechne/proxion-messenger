@@ -289,9 +289,10 @@
         <button type="button" id="conn-retry-btn" class="banner__action" data-i18n="conn.retryNow">Retry now</button>
       </div>
 
-      <!-- This account's keys were restored on another device (key-clone-notice.js). -->
+      <!-- This account's keys were restored or replaced on another device (key-clone-notice.js). -->
       <div id="key-clone-banner" class="banner banner--warning" role="status" aria-live="polite">
-        <span class="banner__text"><strong data-i18n="keyClone.title">Keys were restored on another device.</strong> <span data-i18n="keyClone.body">This browser has stopped publishing its keys. If you did not restore them, someone has your backup and its code: delete the pod copy, then make a new identity or restore again.</span></span>
+        <span class="banner__text"><strong id="key-clone-title" data-i18n="keyClone.title">Keys were restored on another device.</strong> <span id="key-clone-body" data-i18n="keyClone.body">This browser has stopped publishing its keys. If you did not restore them, someone has your backup and its code: delete the pod copy, then replace your keys or restore again.</span></span>
+        <button type="button" id="key-clone-replace" class="banner__action" data-i18n="keyReplace.open">Replace my keys</button>
         <button type="button" id="key-clone-settings" class="banner__action" data-i18n="keyClone.openSettings">Key backup settings</button>
         <button type="button" id="key-clone-dismiss" class="banner__close" aria-label="Dismiss for this session" title="Dismiss for this session" data-i18n-attr="aria-label:keyClone.dismiss;title:keyClone.dismiss"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14" class="icon"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
       </div>
@@ -922,8 +923,13 @@
                 <p class="settings-hint settings-hint--block" data-i18n="keyBackup.tradeoff">Anyone with a copy of the backup and its code can use your keys. Without a backup, clearing this browser's data ends access to them.</p>
                 <div class="settings-actions">
                   <button type="button" id="key-backup-create-btn" class="btn btn--slate" data-i18n="keyBackup.create">Create key backup</button>
+                  <button type="button" id="key-backup-change-btn" class="btn btn--outline" data-i18n="keyBackup.changeCode">Change code</button>
                   <button type="button" id="key-backup-delete-btn" class="btn btn--outline" data-i18n="keyBackup.deletePod">Delete pod copy</button>
                   <button type="button" id="key-restore-btn" class="btn btn--outline" data-i18n="keyRestore.open">Restore keys</button>
+                </div>
+                <p class="settings-hint settings-hint--block" data-i18n="keyReplace.hint">If someone else may have your keys, or a backup and its code, make new keys for this browser.</p>
+                <div class="settings-actions">
+                  <button type="button" id="key-replace-btn" class="btn btn--outline" data-i18n="keyReplace.open">Replace my keys</button>
                 </div>
                 <p id="key-backup-status" class="settings-hint" role="status" aria-live="polite"></p>
               </div>
@@ -1196,6 +1202,7 @@
     <div id="key-backup-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="key-backup-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
         <h3 id="key-backup-title" class="modal__title" data-i18n="keyBackup.create">Create key backup</h3>
+        <p id="key-backup-change-note" class="modal__desc" hidden data-i18n="keyBackup.changeNote">The new code or passphrase replaces the old one for the pod copy, and the old one no longer opens it. Files you downloaded keep opening with their own code.</p>
         <div id="key-backup-code-step">
           <p class="modal__desc" data-i18n="keyBackup.codeExplain">This recovery code opens your key backup. Write it down and keep it somewhere safe. It is shown only once.</p>
           <p class="readout readout--code readout--groups mb-2" id="key-backup-code"></p>

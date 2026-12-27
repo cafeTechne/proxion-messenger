@@ -12,11 +12,13 @@ or storage) and `web/key-backup.test.js`. Argon2id comes from `web/argon2-wasm.j
 the caller.
 
 Status: the format, the pod copy, and the browser settings to create, save,
-download, delete and restore a backup exist (`web/key-backup-ui.js` and
-`web/key-backup-restore.js`; Settings, Backup and recovery). Restore is also
-offered at sign-in. A device that sees its own keys published with a higher
-epoch shows that they were restored on another device and stops publishing
-them (see [Restored on another device](#restored-on-another-device)).
+download, delete, restore a backup and change the code of the pod copy exist
+(`web/key-backup-ui.js` and `web/key-backup-restore.js`; Settings, Backup and
+recovery). Restore is also offered at sign-in. A device that sees its keys
+published with a higher epoch shows that they were restored or replaced on
+another device and stops publishing them (see
+[Restored on another device](#restored-on-another-device)). **Replace my keys**
+makes new keys for the browser (see [Replacing keys](#replacing-keys)).
 
 The desktop gateway writes the same v2 format with a `desktop-agent` section
 (see [Desktop gateway](#desktop-gateway)); its older ProxionBackup v1
@@ -215,10 +217,12 @@ The first write uses `If-None-Match: *` and later ones `If-Match`, so two
 devices do not overwrite each other; a 412 is reported as a conflict and the
 caller re-reads. Background re-encryption is debounced (2 s), retries once
 after re-reading on a conflict, and only updates an existing pod copy: it
-never recreates one that was deleted. Changing the code re-encrypts the pod copy; downloaded
-files keep opening with the code they were made with until the keys inside
-them are rotated. Deleting the backup deletes the pod copy and forgets the
-kept derived key.
+never recreates one that was deleted. Changing the code re-encrypts the pod
+copy under a new code or passphrase (new salt and key, `If-Match` on the etag
+just read, one retry after re-reading on a conflict); the old code no longer
+opens the pod copy. Downloaded files keep opening with the code they were made
+with until the keys inside them are replaced. Deleting the backup deletes the
+pod copy and forgets the kept derived key.
 
 ## In the browser app
 
@@ -240,8 +244,15 @@ app keeps its own recovery kit and does not show this):
   and when a contact is verified, the app compares that hash with the current
   keys and re-encrypts the pod copy only when they differ. Nothing is kept when
   the backup was only downloaded.
+- **Change code** is for an existing pod copy (without one it says so and opens
+  nothing). It opens the create dialog with a new code, or a passphrase, and
+  the contacts choice of this browser's last save; there is no download from
+  it. The dialog says that the old code no longer opens the pod copy and that
+  downloaded files keep their own code. Saving replaces the pod copy with
+  `If-Match` and keeps the new derived key in place of the old one.
 - **Delete pod copy** asks first, deletes the file and forgets the kept key.
-- `epoch` is the key epoch this browser holds: 0 until a restore.
+- **Replace my keys**: see [Replacing keys](#replacing-keys).
+- `epoch` is the key epoch this browser holds: 0 until a restore or a replace.
 
 Restore (`web/key-backup-restore.js`):
 
@@ -291,11 +302,14 @@ Restore (`web/key-backup-restore.js`):
    cached again with their verification marks; a peer whose key the browser
    already knows as a different one keeps that key.
 6. The restoring device publishes `epoch` = max(published epoch, backup epoch)
-   + 1 in `x25519-pub.json`. A device still holding the same keys that sees its
-   key published with a higher epoch shows "Keys were restored on another
-   device" and stops publishing, so it does not take the document back. This
-   keeps one publishing copy of the identity, and it alerts the owner if
-   someone else restored their backup.
+   + 1 in `x25519-pub.json`. A device that sees a higher epoch than it holds
+   shows "Keys were restored on another device" (its own key is published) or
+   "Your keys were replaced on another device" (another key is) and stops
+   publishing, so it does not take the document back. This keeps one
+   publishing copy of the identity, and it alerts the owner if someone else
+   restored their backup. A browser that makes its first keys while the
+   document holds another key at a higher epoch takes that epoch, so it is not
+   counted as behind.
 7. Contacts keep their sessions until the restored device writes. Its first
    message starts a new session (an X-Wing handshake to the same identity, so
    no key change and no lost verification mark). A contact's established
@@ -310,9 +324,11 @@ Restore (`web/key-backup-restore.js`):
 `mayPublishKeys`).
 
 - **Detection.** The browser compares the published `x25519-pub.json` with its
-  own keys: same X25519 key and a higher `epoch` than this browser holds means
-  the keys were restored elsewhere. A different key is not a restore of these
-  keys (someone started fresh) and changes nothing here.
+  own keys. A higher `epoch` than this browser holds means another device now
+  publishes for the account: with the same X25519 key the keys were restored
+  there (`keyEpochStatus().ahead`), with another key they were replaced there
+  (`ahead` and `replaced`). Another key at the same or a lower epoch (a fresh
+  start elsewhere without a restore) changes nothing here.
 - **When it is read.** At start (the read before publishing), when the app
   comes back to the foreground (focus or visibility, at most once per 30 s), and
   every 15 minutes while the page is visible. Each read is one `GET` with
@@ -331,12 +347,75 @@ Restore (`web/key-backup-restore.js`):
 - **The notice.** A banner, not a dialog: "Keys were restored on another
   device." and one line on what that means (this browser stopped publishing; if
   the user did not restore them, someone has the backup and its code: delete the
-  pod copy, then make a new identity or restore again). **Key backup settings**
-  opens Settings, Backup and recovery. Closing it hides it for this browser
+  pod copy, then replace the keys or restore again). For replaced keys it reads
+  "Your keys were replaced on another device." (if the user did not do that,
+  someone else can write to the pod: change the pod password, then replace the
+  keys here). **Replace my keys** starts that flow from the banner, and **Key
+  backup settings** opens Settings, Backup and recovery. Closing it hides it for this browser
   session; only the dismissed epoch is kept in `sessionStorage`, so a later
-  restore at a higher epoch shows it again.
+  restore or replace at a higher epoch shows it again.
 - **Restoring here again** publishes an epoch above the other device's, which
   then sees the notice in turn.
+
+## Replacing keys
+
+`web/key-replace.js`, `newAccountKeys` and `importRecoveredKeys` in `web/e2e.js`.
+Settings, Backup and recovery, Key backup, **Replace my keys** (also on the
+notice above). For a browser whose keys, or a backup and its code, may be in
+someone else's hands.
+
+- **Confirmation.** One dialog, with a check the user has to tick: this browser
+  makes new keys and publishes them; contacts see a key change and the
+  verification marks they have for the user are cleared; key backups made
+  before no longer match; messages sent to the old keys that this browser has
+  not read cannot be read; a device that still has the old keys stops
+  publishing them.
+- **Keys.** New random seeds for Ed25519, X25519, X-Wing and ML-DSA-87, stored
+  as at first run: the Ed25519 seed sealed in the identity store
+  (`storeIdentitySeed`), the X25519 key with a fresh state key and the
+  post-quantum seeds sealed under App Lock in one IndexedDB transaction. The
+  browser's own contacts and their verification marks stay.
+- **Epoch.** The published `x25519-pub.json` is read first (a pod that cannot
+  be read stops the replace); the new keys get `epoch` = max(published, local)
+  + 1. Any other device with the old keys, including one that restored a stolen
+  backup, then sees another key at a higher epoch and stops publishing.
+- **Sessions.** This account's ratchet sessions and queued DM sends are dropped
+  and a kept backup key is forgotten (its code may be the one that leaked), so
+  the pod copy is never re-encrypted under it. The page reloads; the new keys
+  are then published in `x25519-pub.json` and `signer.json`.
+- **After the reload.** If the pod still has a key backup, the app asks whether
+  to delete it (it holds the old keys), then whether to make a key backup of the
+  new keys. Both can be declined. Nothing else is shown about it later.
+- **Rooms.** Room key files in the pod are wrapped to the X-Wing key they were
+  made for. The replaced X-Wing seed is kept, sealed like the current one (at
+  most 8 earlier seeds), only to open those wraps (`openRoomKeyWrap`). Before
+  the new keys are stored, the key files of the user's own rooms are read and
+  verified against the signer still published, and their URL, ETag, SHA-256
+  and signer are listed (sealed under App Lock). Right after the new keys are
+  stored, exactly those files are signed again with the new signer
+  (`If-Match`), so members can verify them against the new `signer.json`. If
+  a file cannot be read before the replace, nothing is replaced and the app
+  says so. If the pod does not take a file afterwards, it stays listed and is
+  signed again at a later start, but only while its bytes and ETag are the
+  ones listed. The replaced signer is never trusted for anything else: a key
+  file signed by it that was not listed, or that changed, is rejected and not
+  signed again, so a key file planted with a stolen backup's signer is
+  refused. A backup made after a replace holds only the
+  current keys: restored elsewhere, it does not open room keys wrapped to the
+  keys from before.
+- **Contacts.** A contact who reads the new `x25519-pub.json` caches the new key
+  (`cachePeerPub`): the verification mark for the old key is cleared and the
+  app says that the contact has new keys. A signed first message from the new
+  keys replaces the contact's session only when the contact's `freshPeerKeyEpoch`
+  read gives a higher epoch than the session started under, and for another
+  key that read is the key change itself, so a session never moves to an
+  unannounced key. Signer documents are read again without the cache when an
+  envelope names another signer than the one read.
+- **Limits.** A contact who writes before the replaced browser does still uses
+  the old session; those messages cannot be read with the new keys, and a
+  device holding the old session state could read them. Room keys wrapped to
+  the old X-Wing key stay readable to whoever has that key until the room's key
+  is rotated (weekly, or when a member leaves).
 
 ## Threat model
 
@@ -361,7 +440,9 @@ They do not get past DMs (no ratchet state in the backup). Mitigations: backups
 are opt-in and can be deleted; rotating keys makes old copies useless; a
 restore elsewhere bumps the epoch, which the user's own devices show when they
 are next online and open. A device that is closed, offline or seized never sees
-it: the notice is an alert, not a revocation.
+it: the notice is an alert, not a revocation. **Replace my keys** is the
+answer: the copied keys stop matching what the account publishes, and the
+device holding them stops publishing.
 
 **Device destruction no longer ends access.** Without a backup, destroying the
 device destroys the keys. With one, the code plus a copy restores them. Users
@@ -388,16 +469,33 @@ sessions and queued sends are dropped, the published epoch, peers and
 verification marks, and that a device whose keys were restored elsewhere stops
 publishing: re-reading the epoch with one GET, a failed read keeping the state,
 waiting for keys still loading, and no write after a reload.
-`web/key-clone-notice.test.js` covers the banner (shown, Settings action,
-dismissed per session and per epoch) and when the epoch is read again;
-`web/key-backup-ui.test.js` that the pod copy is not re-encrypted meanwhile. `web/e2e-pq.test.js` checks that a contact takes a restored
+`web/key-clone-notice.test.js` covers the banner (shown, restored or replaced
+text, Settings action, dismissed per session and per epoch) and when the epoch
+is read again; `web/key-backup-ui.test.js` that the pod copy is not re-encrypted
+meanwhile, and Change code (no pod copy, `If-Match` on the etag read, a retry
+after a conflict, the old code no longer opening it, the kept key replaced).
+`web/key-replace.test.js` covers the replace confirmation, the epoch, failures
+that change nothing, and the two offers after the reload.
+`web/e2e-key-replace.test.js` checks new keys at the next epoch with sessions
+and queued sends dropped and the new keys published, a device with the old keys
+going silent, first keys taking the published epoch, old room key wraps still
+opening, and a contact's key change before its epoch counts;
+`web/room-e2e-keys.test.js` that the files listed at replace time are signed
+again (also later, from the sealed list, while unchanged), that a listed file
+whose bytes changed is rejected, and that a key file planted after the replace
+and signed by the old signer is rejected and never signed again. `web/e2e-pq.test.js` checks that a contact takes a restored
 sender's new session only on a higher key epoch. `web/smoke_key_backup_restore.mjs`
 runs it end to end against a local Community Solid Server: a backup saved on one
 browser profile is restored in a new one, the encrypted room's pod history
 opens, and the DM continues both ways without a key change on either side.
 The first profile stays open: it shows the notice when it comes back to the
 foreground, and after a reload it still shows it and has rewritten neither
-`x25519-pub.json` nor `signer.json` (their ETags do not change).
+`x25519-pub.json` nor `signer.json` (their ETags do not change). The restored
+browser then replaces its keys: epoch 2 is published with a new signer, the old
+pod copy is deleted on request, the old profile shows that the keys were
+replaced and stays silent after a reload, the room's history still opens, and
+Bob sees a key change (verification cleared) while the DM continues both ways
+on the new keys.
 
 `tests/test_key_backup_v2.py` opens the shared fixtures (every valid one with
 each listed form of its secret; every refused one with the uniform error, and

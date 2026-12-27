@@ -53,6 +53,7 @@ let _myXwing = null, _myXwingPubB64u = null, _myMldsa = null;
 function _dropPqKeys() {
     _myXwing?.release(); _myMldsa?.signer?.release();
     _myXwing = _myXwingPubB64u = null; _myMldsa = null;
+    _dropRetiredXwing();
 }
 let _sealer = null, _sealRequired = false;
 // Set while the App Lock is locked; 'reload' when it dropped loaded PQ keys.
@@ -72,6 +73,7 @@ export function e2eSetSealer(sealer, { required = !!sealer } = {}) {
         const loaded = !!(_myXwing || _myMldsa?.signer);
         _myXwing?.release(); _myMldsa?.signer?.release();
         _myXwing = null;
+        _dropRetiredXwing();
         if (_myMldsa) _myMldsa = { signer: null, pub: _myMldsa.pub };
         _pqLockState = loaded || _pqLockState === 'reload' ? 'reload' : 'reset';
         lockPq();
@@ -442,18 +444,23 @@ const _storedEpoch = name => {
     return typeof v === 'string' && /^\d{1,10}$/.test(v) ? _epochOf(Number(v)) : null;
 };
 let _publishedEpoch = null;   // { epoch, ours } last read from this account's x25519-pub.json
+// The WebID whose identity this browser generated at this init and has not yet
+// compared with the published key document.
+let _freshIdentity = undefined;
 
 /** This account's key epoch in this browser (0 until a restore). */
 export function keyEpoch() { _syncRuntime(); return _storedEpoch(e2eScopedKey(_KEY_EPOCH)) ?? 0; }
 
 /**
  * The epoch this browser holds and the one last read from the published key
- * document. `ahead` is true when the published document names this browser's
- * own key with a higher epoch: the keys were restored on another device.
+ * document. `ahead` is true when the published document has a higher epoch:
+ * this browser's own key there means the keys were restored on another device;
+ * another key (`replaced`) means another device replaced them.
  */
 export function keyEpochStatus() {
     const local = keyEpoch(), published = _publishedEpoch;
-    return { local, published: published ? published.epoch : null, ahead: !!published?.ours && published.epoch > local };
+    const ahead = !!published && published.epoch > local;
+    return { local, published: published ? published.epoch : null, ahead, replaced: ahead && !published.ours };
 }
 
 // Notified with keyEpochStatus() whenever `ahead` changes (the restored-elsewhere notice).
@@ -480,10 +487,16 @@ async function _readPublishedEpoch(context) {
         if (got?.ok) doc = await got.json();
     } catch { return; }
     context.assert();
+    const fresh = _freshIdentity === context.webId;
+    if (fresh && (got?.ok || got?.status === 404)) _freshIdentity = undefined;
     if (got?.status === 404) { _setPublishedEpoch(null); return; }
     if (!got?.ok) return;
-    _setPublishedEpoch(doc && typeof doc === 'object' && typeof doc.pub === 'string'
-        ? { epoch: _epochOf(doc.epoch) ?? 0, ours: doc.pub === _myPubB64u } : null);
+    const read = doc && typeof doc === 'object' && typeof doc.pub === 'string'
+        ? { epoch: _epochOf(doc.epoch) ?? 0, ours: doc.pub === _myPubB64u } : null;
+    // Keys made just now take the published epoch, so they are not behind keys
+    // replaced elsewhere earlier (and not ahead of them either).
+    if (fresh && read && !read.ours && read.epoch > keyEpoch()) appStorage.setItem(e2eScopedKey(_KEY_EPOCH), String(read.epoch));
+    _setPublishedEpoch(read);
 }
 // Joins a read under way for the same context; a read for an older one is not
 // trusted (it stops at its own context check without recording anything).
@@ -540,6 +553,60 @@ export async function hasLocalAccountKeys() {
     } catch { return true; }
 }
 
+// ── Retired X-Wing keys ──────────────────────────────────────────────────────
+// After keys are replaced or an older backup is restored, room key files in the
+// pod are still wrapped to the X-Wing key used before. Its seed is kept (sealed
+// like the current one, at most _MAX_RETIRED_XWING) only to open those wraps.
+const _RETIRED_XWING = '::xwing-retired';
+const _MAX_RETIRED_XWING = 8;
+let _retiredXwing = null;   // loaded retired keys ({ decapsulate, release }), or null until needed
+function _dropRetiredXwing() { for (const key of _retiredXwing || []) key.release?.(); _retiredXwing = null; }
+const _sameBytes = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+async function _openSeedRecord(recKey) {
+    const rec = await _idbGetKeys(recKey);
+    if (!rec || !_stateEncKey) return null;
+    const inner = rec.sealed !== undefined ? (_sealer ? await _sealer.open(rec.sealed, 'e2e-seed', recKey) : null) : rec;
+    if (!inner?.iv || !inner?.ct) return null;
+    return new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uDec(inner.iv) }, _stateEncKey, b64uDec(inner.ct)));
+}
+async function _currentXwingSeed(keyId) {
+    const seed = await _openSeedRecord(keyId + '::xwing');
+    return seed?.length === MLKEM1024_P384.seed ? seed : null;
+}
+async function _retiredXwingSeeds(keyId) {
+    const bytes = await _openSeedRecord(keyId + _RETIRED_XWING);
+    if (!bytes || bytes.length % MLKEM1024_P384.seed) return [];
+    const out = [];
+    for (let i = 0; i < bytes.length && out.length < _MAX_RETIRED_XWING; i += MLKEM1024_P384.seed) out.push(bytes.slice(i, i + MLKEM1024_P384.seed));
+    bytes.fill(0);
+    return out;
+}
+async function _loadRetiredXwing(context) {
+    if (_retiredXwing) return _retiredXwing;
+    const keyId = context.webId ? _LEGACY_ID + '::' + context.webId : _LEGACY_ID;
+    const loaded = [];
+    for (const seed of await _retiredXwingSeeds(keyId).catch(() => [])) {
+        try { loaded.push(await _loadPqKey(seed, loadKem, context)); } catch { seed.fill(0); }
+    }
+    if (!context.current()) { for (const key of loaded) key.release?.(); return []; }
+    _retiredXwing = loaded;
+    return loaded;
+}
+
+/**
+ * Fresh account keys for "Replace my keys" (docs/KEY_BACKUP.md): new random
+ * seeds, as at first run, in the shape importRecoveredKeys takes.
+ */
+export function newAccountKeys() {
+    const out = {};
+    for (const name of ['ed25519_seed', 'x25519_priv', 'xwing_seed', 'mldsa87_seed']) {
+        const seed = newSeed();
+        out[name] = b64uEnc(seed);
+        seed.fill(0);
+    }
+    return out;
+}
+
 /**
  * Replaces this account's E2E keys with ones from a key backup: the X25519 DM
  * key and the post-quantum seeds are stored sealed under App Lock, with a new
@@ -560,19 +627,34 @@ export async function importRecoveredKeys(keys, { epoch }) {
     const keyId = _LEGACY_ID + '::' + context.webId;
     const stateRaw = newSeed();
     const records = [];
+    // X-Wing seeds this account used before, kept to open room key files wrapped
+    // to them (see openRoomKeyWrap): the current one joins them when it changes.
+    const retired = await _retiredXwingSeeds(keyId).catch(() => []);
+    const current = await _currentXwingSeed(keyId).catch(() => null);
+    if (current) retired.unshift(current);
     try {
         records.push([keyId, await _sealedIdentityRecord(_sealer, x, stateRaw, keyId)]);
         const stateKey = await aesFromRaw(stateRaw);
-        for (const [recKey, seed] of [[keyId + '::xwing', xw], [keyId + '::mldsa', ml]]) {
+        const keep = [];
+        for (const seed of retired) {
+            if (keep.length < _MAX_RETIRED_XWING && !keep.some(k => _sameBytes(k, seed)) && !_sameBytes(seed, xw)) keep.push(seed);
+        }
+        const retiredBytes = new Uint8Array(keep.length * MLKEM1024_P384.seed);
+        keep.forEach((seed, i) => retiredBytes.set(seed, i * MLKEM1024_P384.seed));
+        const seeds = [[keyId + '::xwing', xw], [keyId + '::mldsa', ml], ...(keep.length ? [[keyId + _RETIRED_XWING, retiredBytes]] : [])];
+        for (const [recKey, seed] of seeds) {
             const iv = crypto.getRandomValues(new Uint8Array(12));
             const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, stateKey, seed));
             records.push([recKey, { v: 2, sealed: await _sealer.seal({ v: 1, iv: b64uEnc(iv), ct: b64uEnc(ct) }, 'e2e-seed', recKey) }]);
         }
-    } finally { x.fill(0); xw.fill(0); ml.fill(0); stateRaw.fill(0); }
+        retiredBytes.fill(0);
+    } finally { x.fill(0); xw.fill(0); ml.fill(0); stateRaw.fill(0); for (const seed of retired) seed.fill(0); }
     context.assert();
     const db = await _openKeyDb();
     await new Promise((resolve, reject) => {
         const tx = db.transaction(_KEY_STORE, 'readwrite'), store = tx.objectStore(_KEY_STORE);
+        // A retired list sealed under the old state key would no longer open.
+        if (!records.some(([recKey]) => recKey === keyId + _RETIRED_XWING)) store.delete(keyId + _RETIRED_XWING);
         for (const [recKey, value] of records) store.put(value, recKey);
         tx.oncomplete = () => resolve();
         tx.onabort = tx.onerror = () => reject(tx.error || Error('Key storage failed'));
@@ -793,11 +875,13 @@ async function _doInit(context) {
             // Account-scoped fallback keys must migrate into IndexedDB too when
             // storage becomes available again; never rotate a returning user.
             const scoped = context.webId ? await _identityFromLsJwk('::' + context.webId) : null;
-            const candidate = scoped || (!context.webId && legacy) || await _genIdentity(keyId);
+            const generated = scoped || (!context.webId && legacy) ? null : await _genIdentity(keyId);
+            const candidate = generated || scoped || legacy;
             context.assert();
             const saved = await _idbEnsureKeys(candidate, keyId, scoped ? null : legacy, context);
             context.assert();
             identity = saved.record;
+            if (generated && identity === generated && context.webId) _freshIdentity = context.webId;
             if (context.webId && saved.claimant === context.webId) {
                 _setLegacyClaimant(context.webId); _migrateLegacyLsCaches(context.webId);
             }
@@ -908,9 +992,10 @@ async function _publishPubToPod(context) {
     const root = typeof podStorageRoot === 'function' ? podStorageRoot() : null;
     if (!root || !solidSession?.info?.isLoggedIn) return;
     const url = root + 'proxion/identity/x25519-pub.json';
-    const epoch = keyEpoch();
     await _readEpochOnce(context);
     context.assert();
+    // Read after the published document: keys made at this init take its epoch.
+    const epoch = keyEpoch();
     // These keys were restored on another device, which published a higher
     // epoch: do not take the document back (docs/KEY_BACKUP.md, rule 6).
     if (keyEpochStatus().ahead) return;
@@ -943,7 +1028,13 @@ export function cachePeerPub(peerId, pubB64u) {
     }
     appStorage.setItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId), pubB64u);
     if (prev !== pubB64u) _peerPubListeners.forEach(fn => { try { fn(peerId); } catch { /* ignore */ } });
+    if (prev && prev !== pubB64u) _peerKeyChangeListeners.forEach(fn => { try { fn(peerId); } catch { /* ignore */ } });
 }
+
+// Notified with the peer id when a contact's known key is replaced by another
+// (not when a key is first learned): the contact-side key change warning.
+const _peerKeyChangeListeners = new Set();
+export function onPeerKeyChanged(fn) { _peerKeyChangeListeners.add(fn); return () => _peerKeyChangeListeners.delete(fn); }
 
 // Notified with the peer id whenever a peer's key is first learned or changes,
 // so an open DM can refresh its encryption badge without being reopened.
@@ -985,11 +1076,18 @@ export async function openSealedDrop(env, to) {
 }
 /** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
 export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
-    _syncRuntime();
+    const context = _cryptoContext();
     await _pqKeysLoaded();
     const key = _myXwing;
     if (!key) return null;
-    return unwrapRoomKey(wrap, { roomId, epoch, device, decapsulate: kem => key.decapsulate(kem) });
+    const opened = await unwrapRoomKey(wrap, { roomId, epoch, device, decapsulate: kem => key.decapsulate(kem) });
+    if (opened || !wrap) return opened;
+    // A key file wrapped before this account's keys were replaced.
+    for (const old of await _loadRetiredXwing(context).catch(() => [])) {
+        const found = await unwrapRoomKey(wrap, { roomId, epoch, device, decapsulate: kem => old.decapsulate(kem) });
+        if (found) return found;
+    }
+    return null;
 }
 
 export function isE2EEnabled(peerId) {
@@ -1074,14 +1172,18 @@ export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null, { fr
 }
 
 /**
- * A contact's key epoch read now from its pod, or null. Null too when the
- * published key is not the one cached here: a restore keeps the same keys, so
- * a different key is a key change, not a restore.
+ * A contact's key epoch read now from its pod, or null. A restore publishes the
+ * same key at a higher epoch. "Replace my keys" publishes a different key at a
+ * higher epoch: that key is cached first (cachePeerPub), which is the key
+ * change (verification mark cleared, onPeerKeyChanged notified), so an epoch is
+ * never returned for a new key the user was not told about.
  */
 export async function freshPeerKeyEpoch(peerId, peerPodRoot) {
     const known = peerId ? _peerPub(peerId) : null;
     if (!known || !(await fetchAndCachePeerPub(peerId, peerPodRoot, null, { fresh: true }))) return null;
-    return _peerPub(peerId) === known ? _peerEpoch(peerId) : null;
+    const now = _peerPub(peerId);
+    if (now !== known && isPeerVerified(peerId)) return null;
+    return _peerEpoch(peerId);
 }
 
 // ── State persistence (pod-first + localStorage cache) ────────────────────────
@@ -1456,7 +1558,7 @@ export async function e2eReseal(from, to) {
         });
         const updates = [];
         for (const recKey of keyNames) {
-            if (typeof recKey !== 'string' || (!recKey.endsWith('::xwing') && !recKey.endsWith('::mldsa'))) continue;
+            if (typeof recKey !== 'string' || !['::xwing', '::mldsa', _RETIRED_XWING].some(end => recKey.endsWith(end))) continue;
             const record = await _idbGetKeys(recKey);
             if (!record) continue;
             let inner = record;
@@ -1969,12 +2071,16 @@ async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, ms
         for (const field of carry) if (before[field] !== undefined) state[field] = before[field];
         return { plain, state };
     }
-    // The contact restored its keys elsewhere (docs/KEY_BACKUP.md): its new device
-    // cannot read this established session, and its signed first message starts
-    // a new one. Adopted only when the contact's pod now publishes a higher key
-    // epoch than this session started under, so replaying an older start cannot
-    // take a session over. The peer queue is held while the epoch is read.
-    if (!unanswered && typeof opts.peerKeyEpoch === 'function') {
+    // The contact restored or replaced its keys elsewhere (docs/KEY_BACKUP.md):
+    // its new device cannot read this session, and its signed first message
+    // starts a new one. Adopted only when the contact's pod now publishes a
+    // higher key epoch than this session started under, so replaying an older
+    // start cannot take a session over; a replaced key reaches here only after
+    // its key change was recorded (freshPeerKeyEpoch). The peer queue is held
+    // while the epoch is read.
+    // An unanswered start of ours that won is replaced too: it went to keys the
+    // contact has since replaced or restored.
+    if (typeof opts.peerKeyEpoch === 'function') {
         let epoch = null;
         try { epoch = await opts.peerKeyEpoch(); } catch { epoch = null; }
         if (_epochOf(epoch) !== null && epoch > (before.peerEpoch || 0)) {
@@ -2003,7 +2109,7 @@ export function _resetForTesting() {
     _initDone = false;
     _initPromise = null;
     e2eSupported = false;
-    _publishedEpoch = null; _epochRead = null; _lastAhead = false;
+    _publishedEpoch = null; _epochRead = null; _lastAhead = false; _freshIdentity = undefined;
     _keyDbPromise?.then(db => db.close(), () => {});
     _keyDbPromise = null;
     for (const k in _stateCache) delete _stateCache[k];

@@ -11,6 +11,13 @@
 //   - the old profile, still open, shows "Keys were restored on another
 //     device" and does not write x25519-pub.json or signer.json again, also
 //     after a reload
+// Then the restored browser replaces its keys ("Replace my keys"):
+//   - new keys are published at epoch 2, the old pod copy is deleted on request
+//   - the old profile now shows "Your keys were replaced on another device" and
+//     stays silent, also after a reload
+//   - the encrypted room's history still opens
+//   - Bob sees a key change (verification cleared) and the DM continues on the
+//     new keys in both directions
 //
 //   node web/smoke_key_backup_restore.mjs
 // Needs Chrome (or PROXION_CHROME), openssl, and npx (for CSS). Self-skips if
@@ -263,7 +270,6 @@ try {
   const dismissed = !(await pageA.evaluate(cloneBanner)).shown;
   if (settingsOpen && dismissed) ok('the notice opens Settings > Key backup and can be dismissed');
   else fail('notice actions: ' + JSON.stringify({ settingsOpen, dismissed }));
-  await ctxA.close();
 
   step = 'room history';
   const listed = await waitFor(pageB, (rid) => !!document.getElementById('nav-' + rid), roomId, 40000);
@@ -290,6 +296,95 @@ try {
   else fail('the restored browser never read dm-4');
   if (!await sendDm(pageB, 'dm-5') || !await drainUntil(pageP, feedHas, 'dm-5')) fail('the DM did not keep going after the reply');
   else ok('the DM keeps going in both directions');
+
+  // ── The restored browser replaces its keys ──
+  step = 'replace';
+  const backupUrl = alice.storageRoot + 'proxion/recovery/key-backup.json';
+  const restored = { ...await keysOf(pageB), signer: (await podJson(pageB, signerUrl))?.signer };
+  if (!await podJson(pageB, backupUrl)) throw Error('the pod copy is gone before the replace');
+  await pageB.evaluate(() => document.getElementById('settings-btn').click());
+  await pageB.evaluate(() => document.getElementById('key-replace-btn').click());
+  if (!await waitFor(pageB, () => getComputedStyle(document.getElementById('confirm-modal')).display !== 'none', null, 10000)) throw Error('no confirmation before replacing keys');
+  const asked = await pageB.evaluate(() => ({ title: document.getElementById('confirm-title').textContent,
+    body: document.getElementById('confirm-msg').textContent, okDisabled: document.getElementById('confirm-ok').disabled,
+    check: !document.getElementById('confirm-check-row').hidden }));
+  if (asked.title === 'Replace your keys?' && asked.okDisabled && asked.check && /key change/.test(asked.body) && /cannot be read/.test(asked.body)) {
+    ok('Replace my keys asks first, explains the key change, and needs the check ticked');
+  } else throw Error('replace confirmation: ' + JSON.stringify(asked));
+  await pageB.click('#confirm-check');
+  await Promise.all([pageB.waitForNavigation({ waitUntil: 'networkidle2', timeout: 60000 }), pageB.click('#confirm-ok')]);
+  if (!await waitFor(pageB, () => typeof window.proxionWebDm === 'object', null, 60000)) throw Error('the app did not start after replacing keys');
+  const answerConfirm = async (title, ok) => {
+    const seen = await waitFor(pageB, (t) => getComputedStyle(document.getElementById('confirm-modal')).display !== 'none'
+      && document.getElementById('confirm-title').textContent === t, title, 30000);
+    if (!seen) return false;
+    await pageB.click(ok ? '#confirm-ok' : '#confirm-cancel');
+    await sleep(500);
+    return true;
+  };
+  const offeredDelete = await answerConfirm('Delete the old key backup?', true);
+  const offeredBackup = await answerConfirm('Back up your new keys?', false);
+  await sleep(1500);
+  const replaced = { ...await keysOf(pageB) };
+  let pubDoc = null, signerDoc = null;
+  for (let i = 0; i < 20; i++) {
+    pubDoc = await podJson(pageB, pubUrl); signerDoc = await podJson(pageB, signerUrl);
+    if (pubDoc?.pub === replaced.pub && signerDoc?.signer && signerDoc.signer !== restored.signer) break;
+    await sleep(500);
+  }
+  if (replaced.pub !== restored.pub && replaced.xwing !== restored.xwing && replaced.epoch === 2
+      && pubDoc?.pub === replaced.pub && pubDoc?.xwing_pub === replaced.xwing && pubDoc?.epoch === 2 && signerDoc?.signer !== restored.signer) {
+    ok('new keys are in use and published at key epoch 2, with a new signer');
+  } else fail('after replace: ' + JSON.stringify({ restored: { epoch: restored.epoch }, replaced: { epoch: replaced.epoch, same: replaced.pub === restored.pub },
+    published: pubDoc && { epoch: pubDoc.epoch, ours: pubDoc.pub === replaced.pub }, signerChanged: signerDoc?.signer !== restored.signer }));
+  if (offeredDelete && offeredBackup && !await podJson(pageB, backupUrl)) ok('after the reload it offers to delete the old pod copy (deleted) and to back up the new keys');
+  else fail('offers after replace: ' + JSON.stringify({ offeredDelete, offeredBackup }));
+
+  step = 'old profile after replace';
+  const tagsReplaced = { pub: await podEtag(pageB, pubUrl), signer: await podEtag(pageB, signerUrl) };
+  await pageA.evaluate(() => { window.dispatchEvent(new Event('focus')); });
+  const replacedShown = await waitFor(pageA, () => getComputedStyle(document.getElementById('key-clone-banner')).display !== 'none'
+    && document.getElementById('key-clone-banner').innerText.includes('Your keys were replaced on another device.'), null, 40000);
+  await pageA.reload({ waitUntil: 'networkidle2', timeout: 30000 });
+  if (!await waitFor(pageA, () => typeof window.proxionWebDm === 'object', null, 30000)) throw Error('the old profile did not start after a reload');
+  const replacedAfterReload = await waitFor(pageA, () => getComputedStyle(document.getElementById('key-clone-banner')).display !== 'none', null, 15000);
+  const oldStatus = await pageA.evaluate(async () => (await import('./e2e.js')).keyEpochStatus());
+  await sleep(4000);
+  const tagsLater = { pub: await podEtag(pageB, pubUrl), signer: await podEtag(pageB, signerUrl) };
+  if (replacedShown && replacedAfterReload && oldStatus.ahead && oldStatus.replaced
+      && tagsLater.pub === tagsReplaced.pub && tagsLater.signer === tagsReplaced.signer) {
+    ok('the old profile shows "Your keys were replaced on another device" and writes neither key document, also after a reload');
+  } else fail('old profile after replace: ' + JSON.stringify({ replacedShown, replacedAfterReload, oldStatus, tagsReplaced, tagsLater }));
+
+  step = 'room after replace';
+  if (!await waitFor(pageB, (rid) => !!document.getElementById('nav-' + rid), roomId, 40000)) throw Error('the room is not in the sidebar after the replace');
+  await pageB.evaluate((rid) => document.getElementById('nav-' + rid).querySelector('.room-item-body').click(), roomId);
+  let roomAfter = false;
+  for (let i = 0; i < 15 && !roomAfter; i++) { await refreshRoom(pageB, roomId); roomAfter = await waitFor(pageB, seesRoomText, roomText, 2000); }
+  if (roomAfter) ok('the encrypted room\'s history still opens after the keys were replaced');
+  else fail('room history after replace');
+
+  step = 'dm after replace';
+  if (!await isVerified(pageP, alice.webId)) throw Error('Bob lost his verification mark before the replace reached him');
+  const warningsBefore = bobWarnings.length;
+  if (!await waitFor(pageB, (w) => !!document.getElementById('nav-' + w), bob.webId, 15000)) await addPeer(pageB, bob.webId);
+  await openThread(pageB, bob.webId);
+  await waitFor(pageB, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
+  if (!await sendDm(pageB, 'dm-6')) throw Error('dm-6 was not delivered');
+  if (await drainUntil(pageP, feedHas, 'dm-6')) ok('Bob reads the first DM sent with the new keys');
+  else fail('Bob never read dm-6');
+  const bobAfter = { verified: await isVerified(pageP, alice.webId), warned: bobWarnings.length > warningsBefore,
+    cached: await pageP.evaluate(async (p) => (await import('./e2e.js')).cachedPeerPub(p), alice.webId),
+    peerEpoch: await pageP.evaluate(async (p) => (await (await import('./e2e.js')).loadRatchetState(p))?.peerEpoch ?? null, alice.webId) };
+  if (!bobAfter.verified && bobAfter.warned && bobAfter.cached === replaced.pub && bobAfter.peerEpoch === 2) {
+    ok('Bob sees a key change: his verification mark is cleared and he took the session at key epoch 2');
+  } else fail('Bob after the replace: ' + JSON.stringify({ ...bobAfter, cached: bobAfter.cached === replaced.pub }));
+  if (!await sendDm(pageP, 'dm-7')) throw Error('dm-7 was not delivered');
+  if (await drainUntil(pageB, feedHas, 'dm-7')) ok('Alice reads Bob\'s reply on the new keys');
+  else fail('the browser with new keys never read dm-7');
+  if (!await sendDm(pageB, 'dm-8') || !await drainUntil(pageP, feedHas, 'dm-8')) fail('the DM did not keep going on the new keys');
+  else ok('the DM keeps going in both directions on the new keys');
+  await ctxA.close();
 
   if (errs.length) fail('page errors:\n    ' + errs.slice(0, 8).join('\n    '));
   else ok('no uncaught page errors');

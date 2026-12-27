@@ -6,7 +6,7 @@ import {
     initE2E, setE2EActivityCheck, e2eSupported, isE2EEnabled, isPeerVerified, markPeerVerified, myX25519PubB64u, cachePeerPub, onPeerPubChanged,
     ratchetEncrypt, ratchetDecrypt, pqHeaderFromEnvelope, pqSignBytes, myPqSignerPubB64u, myXwingPubB64u, DM_SIGNATURE_CONTEXT, finishDmReceive, pendingDmReceives, finishDmSend, releaseDmSendHold, saveDmSendJob, listDmSendJobs, removeDmSendJob, hasPendingDmSend, cachedPeerPub, ratchetIdle, fetchAndCachePeerPub, E2EDecryptError, safetyNumber, hasRatchetSession,
     e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal, exportRecoverableKeys, exportPeerKeys,
-    freshPeerKeyEpoch, keyEpoch, hasLocalAccountKeys, importRecoveredKeys, importPeerKeys,
+    freshPeerKeyEpoch, keyEpoch, hasLocalAccountKeys, importRecoveredKeys, importPeerKeys, newAccountKeys, onPeerKeyChanged,
     keyEpochStatus, refreshKeyEpochStatus, onKeyEpochStatus, mayPublishKeys,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
@@ -35,7 +35,7 @@ import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessage
          podGrantChatParticipants, podPublishSigner, podFetchPeerSigner,
          podSetLongChatSigner, podReadChatDayAt, podRegisterRoomChat,
          podReadJoinedRooms, podWriteJoinedRooms, podReadJoinedRoomsVersion, podWriteJoinedRoomsVersion, podReadRoomMembersAt, podDeleteOwnedRoom,
-         podWriteChatMessageAtResult } from './pod.js';
+         podWriteChatMessageAtResult, podListRegisteredChats } from './pod.js';
 import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig } from './dmsig.js';
 import { pqVerify } from './pq-wasm.js';
 import { verifyDeviceCert } from './device-cert.js';
@@ -158,6 +158,7 @@ import { createRecovery, importErrorKey } from './recovery.js';
 import { createKeyBackupUi, buildAccountSection, KEPT_KEY_NAME } from './key-backup-ui.js';
 import { createKeyBackupPod } from './key-backup-pod.js';
 import { createKeyBackupRestore, applyRestore } from './key-backup-restore.js';
+import { createKeyReplace } from './key-replace.js';
 import { createKeyCloneNotice } from './key-clone-notice.js';
 import { argon2id } from './argon2-wasm.js';
 import { createGifTray, saveFavorite, pushAllGifsToPod, gifSetSealer, gifReseal, gifResealDatabase } from './gifs.js';
@@ -8258,30 +8259,35 @@ import { appStorage } from './sealed-local.js';
         const _keyRestoreSession = () => ({ id: 'key-restore\n' + solidSession.info.webId + '\n' + podStorageRoot(),
             webId: solidSession.info.webId, root: podStorageRoot(), ready: !!solidSession.info.isLoggedIn && tabLock.isLeader() });
         const _keyRestorePod = createKeyBackupPod({ fetch: (url, options) => solidSession.fetch(url, options), getSession: _keyRestoreSession });
+        // This account's published x25519-pub.json, or null. `strict`: a pod that
+        // cannot be read throws instead (only a missing document is null).
+        const _readPublishedKeys = async ({ strict = false } = {}) => {
+            const root = podStorageRoot();
+            if (!root || !solidSession.info.isLoggedIn) { if (strict) throw Error('pod unavailable'); return null; }
+            const res = await solidSession.fetch(root + 'proxion/identity/x25519-pub.json', { cache: 'no-store' });
+            if (!res.ok) { if (strict && res.status !== 404) throw Error('pod unavailable'); return null; }
+            const published = await res.json();
+            return published?.version === 1 && typeof published.pub === 'string' ? published : null;
+        };
+        // Stores account keys from a backup, or new ones ("Replace my keys").
+        const _storeAccountKeys = (result) => applyRestore(result, {
+            storeIdentity: async (seed) => {
+                const did = await storeIdentitySeed({ sealer: _appLock.sealer(), seed, didFromPub: _pubBytesToDid });
+                _identityPrivKey = null;
+                clientDid = did;
+                appStorage.setItem('proxion_identity_did', did);
+            },
+            importKeys: (keys, options) => importRecoveredKeys(keys, options),
+            importPeers: (peers) => importPeerKeys(peers),
+            forgetKeptKey: () => appStorage.removeItem(e2eScopedKey(KEPT_KEY_NAME)),
+        });
         const keyRestore = createKeyBackupRestore({
             argon2: argon2id,
             loadPodCopy: () => _keyRestorePod.load(),
-            readPublished: async () => {
-                const root = podStorageRoot();
-                if (!root || !solidSession.info.isLoggedIn) return null;
-                const res = await solidSession.fetch(root + 'proxion/identity/x25519-pub.json', { cache: 'no-store' });
-                if (!res.ok) return null;
-                const published = await res.json();
-                return published?.version === 1 && typeof published.pub === 'string' ? published : null;
-            },
+            readPublished: () => _readPublishedKeys(),
             webId: () => solidSession.info.webId,
             hasLocalKeys: () => hasLocalAccountKeys(),
-            apply: (result) => applyRestore(result, {
-                storeIdentity: async (seed) => {
-                    const did = await storeIdentitySeed({ sealer: _appLock.sealer(), seed, didFromPub: _pubBytesToDid });
-                    _identityPrivKey = null;
-                    clientDid = did;
-                    appStorage.setItem('proxion_identity_did', did);
-                },
-                importKeys: (keys, options) => importRecoveredKeys(keys, options),
-                importPeers: (peers) => importPeerKeys(peers),
-                forgetKeptKey: () => appStorage.removeItem(e2eScopedKey(KEPT_KEY_NAME)),
-            }),
+            apply: (result) => _storeAccountKeys(result),
             showConfirm,
             enabled: () => transport.supports('key-backup'),
             // From Settings the page reloads, so nothing keeps the replaced keys loaded.
@@ -8401,16 +8407,55 @@ import { appStorage } from './sealed-local.js';
             keyBackup.wire();
             // Keys restored on another device: say so, and keep checking
             // while the app runs (docs/KEY_BACKUP.md, restore rule 6).
+            const _openKeyBackupSettings = (focusId) => {
+                if (document.getElementById('settings-modal')?.style.display !== 'flex') document.getElementById('settings-btn')?.click();
+                _settingsNav.showSection('settings-sec-backup');
+                document.getElementById(focusId)?.focus();
+            };
             if (transport.supports('key-backup')) {
                 createKeyCloneNotice({
                     getStatus: keyEpochStatus, refresh: refreshKeyEpochStatus, subscribe: onKeyEpochStatus,
-                    openSettings: () => {
-                        document.getElementById('settings-btn')?.click();
-                        _settingsNav.showSection('settings-sec-backup');
-                        document.getElementById('key-restore-btn')?.focus();
-                    },
+                    openSettings: () => _openKeyBackupSettings('key-restore-btn'),
                 }).start();
             }
+            // Replace my keys (docs/KEY_BACKUP.md, "Replacing keys"): new keys
+            // for this browser, published one epoch above every other copy.
+            const _ownedRoomContainers = async () => {
+                const root = podStorageRoot();
+                if (!root) return [];
+                const prefix = root + 'proxion/rooms/';
+                const registered = await podListRegisteredChats().catch(() => []);
+                return [...new Set([...[...roomCreatorOf].map(id => chatRootUrl(root, id)),
+                    ...registered.filter(c => typeof c === 'string' && c.startsWith(prefix))])];
+            };
+            const keyReplace = createKeyReplace({
+                newKeys: newAccountKeys,
+                readPublished: () => _readPublishedKeys({ strict: true }),
+                localEpoch: () => keyEpoch(),
+                replace: async (keys, { epoch }) => {
+                    // This account's room key files, verified while the old signer
+                    // is still published, are listed now and signed again with the
+                    // new one; nothing else signed by the old signer is trusted later.
+                    const listed = await podRoomKeys.prepareResign(await _ownedRoomContainers());
+                    if (!listed.ok) throw Error('room keys unavailable: ' + listed.reason);
+                    try { await _storeAccountKeys({ section: { keys }, epoch }); }
+                    catch (err) { await podRoomKeys.cancelResign().catch(() => {}); throw err; }
+                    await generateOrLoadIdentity();
+                    if (_identityPrivKey && clientDid) podSetLongChatSigner({ privKey: _identityPrivKey, signerDid: clientDid });
+                    // What the pod could not take now is retried at the next start.
+                    await podRoomKeys.resignPending().catch(() => null);
+                },
+                // Everything holding the old keys starts again with the new ones.
+                reload: () => setTimeout(() => window.location.reload(), 800),
+                hasPodCopy: async () => { const copy = await _keyRestorePod.load(); return !!copy && !copy.error; },
+                removePodCopy: () => keyBackup.removePodCopy({ ask: false }),
+                openBackup: () => keyBackup.open(),
+                showSettings: () => _openKeyBackupSettings('key-replace-btn'),
+                showConfirm, enabled: () => transport.supports('key-backup'),
+            });
+            keyReplace.wire();
+            if (_keyBackupSession().ready) keyReplace.resume().catch(() => {});
+            podRoomKeys.resignPending().catch(() => {});
             const _refreshKeyBackup = () => { if (_keyBackupSession().ready) keyBackup.keysMayHaveChanged().catch(() => {}); };
             _refreshKeyBackup();
             onPeerPubChanged(_refreshKeyBackup);
@@ -8423,6 +8468,11 @@ import { appStorage } from './sealed-local.js';
             // open (their first reply) must flip it to E2E without a reopen.
             onPeerPubChanged((peerId) => {
                 if (activeView?.peerWebid === peerId) { _updateE2EStatus(peerId); _updateIdentityFingerprint(peerId); }
+            });
+            // A contact's key was replaced by another: their verification mark is
+            // gone (cachePeerPub), and the user is told once.
+            onPeerKeyChanged((peerId) => {
+                showToast(t('keyChange.toast', { name: localDmPeers[peerId]?.display_name || dmFallbackName(peerId) }));
             });
             document.getElementById('e2e-modal-cancel')?.addEventListener('click', () => {
                 document.getElementById('e2e-verify-modal').style.display = 'none';
@@ -8646,7 +8696,7 @@ import { appStorage } from './sealed-local.js';
                         // start a ratchet session (webdm.js).
                         verifySender: createSenderVerifier({
                             verifyDmSig, verifyFanoutSig, verifyDeviceCert,
-                            fetchSigner: (root) => podFetchPeerSigner(root),
+                            fetchSigner: (root, options) => podFetchPeerSigner(root, options),
                             verifyPqSig: (env, key) => verifyEnvelopePqSig(env, key, (pub, bytes, sig) => pqVerify(pub, bytes, sig, DM_SIGNATURE_CONTEXT)),
                             pqSigners: _pqSignerRecord,
                         }),

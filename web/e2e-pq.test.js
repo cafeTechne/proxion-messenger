@@ -25,7 +25,7 @@ vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 import {
     initE2E, _resetForTesting, myX25519PubB64u, myXwingPubB64u, cachePeerPub, cachePeerXwing,
     ratchetEncrypt, ratchetDecrypt, ratchetSessionQuantumSafe, peerXwingPub, E2EDecryptError,
-    loadRatchetState, pqHeaderFromEnvelope,
+    loadRatchetState, pqHeaderFromEnvelope, cachedPeerPub,
 } from './e2e.js';
 
 const parties = {};
@@ -372,6 +372,46 @@ describe('crossed session starts (both sides write first)', () => {
         const next = await ratchetEncrypt('rk', 'one session again', { pq: true });
         await become('rk');
         expect(await open('rl', next)).toBe('one session again');
+    });
+
+    it('adopts a start from a contact who replaced its keys only with a higher epoch, after the key change', async () => {
+        const ann = await become('xa'), ben = await become('xb');
+        cachePeerPub('xa', ann.pub); cachePeerXwing('xa', ann.xwing);
+        const hello = await ratchetEncrypt('xa', 'hello', { pq: true });   // Ben to Ann
+        await become('xa');
+        cachePeerPub('xb', ben.pub); cachePeerXwing('xb', ben.xwing);
+        expect(await open('xb', hello)).toBe('hello');
+        const answer = await ratchetEncrypt('xb', 'answer', { pq: true });
+        await become('xb');
+        expect(await open('xa', answer)).toBe('answer');
+
+        // Ben replaces his keys: a new browser identity, no sessions.
+        parties.xb = { idb: new IDBFactory(), ls: {} };
+        const fresh = await become('xb');
+        expect(fresh.pub).not.toBe(ben.pub);
+        cachePeerPub('xa', ann.pub); cachePeerXwing('xa', ann.xwing);
+        const first = await ratchetEncrypt('xa', 'new keys', { pq: true });
+        const second = await ratchetEncrypt('xa', 'still new keys', { pq: true });
+
+        await become('xa');
+        const was = await loadRatchetState('xb');
+        // Same epoch: read, not adopted, and nothing about Ben's key changes here.
+        expect(await open('xb', first, { peerKeyEpoch: async () => 0 })).toBe('new keys');
+        expect((await loadRatchetState('xb')).theirRatchetPub).toBe(was.theirRatchetPub);
+        // A higher epoch, read from Ben's pod with his new key: the key change is
+        // recorded first (as freshPeerKeyEpoch does), then the session is replaced.
+        const epochAfterKeyChange = async () => { cachePeerPub('xb', fresh.pub); return 1; };
+        expect(await open('xb', second, { peerKeyEpoch: epochAfterKeyChange })).toBe('still new keys');
+        expect(cachedPeerPub('xb')).toBe(fresh.pub);
+        const adopted = await loadRatchetState('xb');
+        expect(adopted.peerEpoch).toBe(1);
+        expect(adopted.theirRatchetPub).toBe(first.ratchetPub);
+        const reply = await ratchetEncrypt('xb', 'got it', { pq: true });
+        await become('xb');
+        expect(await open('xa', reply)).toBe('got it');
+        const next = await ratchetEncrypt('xa', 'one session on the new keys', { pq: true });
+        await become('xa');
+        expect(await open('xb', next)).toBe('one session on the new keys');
     });
 
     it('does not adopt when the epoch cannot be read', async () => {

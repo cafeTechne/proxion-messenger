@@ -78,7 +78,7 @@ function _verifyStatus(v) {
 
 // Build the verifySender used by createWebDm. Dependencies are injected so it is
 // testable without a pod: verifyDmSig/verifyFanoutSig (dmsig.js), fetchSigner
-// (pod.js podFetchPeerSigner, null when unreachable), verifyDeviceCert
+// (pod.js podFetchPeerSigner(root, { fresh }), null when unreachable), verifyDeviceCert
 // (device-cert.js).
 // `verifyPqSig(env, pqSignerB64u)` checks the ML-DSA-65 `pq_sig`. Once a signer's
 // identity document has published a post-quantum key (`pq_signer`), every later
@@ -89,8 +89,12 @@ export function createSenderVerifier({ verifyDmSig, verifyFanoutSig, fetchSigner
         if (!env || !env.from_webid || !env.signer || !env.sig) return 'rejected';
         const sigOk = env.kind === 'fanout' ? await verifyFanoutSig(env) : await verifyDmSig(env);
         if (!sigOk) return 'rejected';
-        const iddoc = await fetchSigner(peerPodRootFromWebId(env.from_webid));
+        const root = peerPodRootFromWebId(env.from_webid);
+        let iddoc = await fetchSigner(root);
         if (!iddoc) return 'unavailable';
+        // A signer other than the one read may be new (the sender replaced its
+        // keys): read the sender's document once more, bypassing any cache.
+        if (env.signer !== iddoc.signer && !env.cert) iddoc = (await fetchSigner(root, { fresh: true })) || iddoc;
         if (verifyPqSig && env.signer === iddoc.signer) {
             const pqKey = typeof iddoc.pq_signer === 'string' ? iddoc.pq_signer : pqSigners?.get(env.signer) || null;
             if (typeof iddoc.pq_signer === 'string') pqSigners?.set(env.signer, iddoc.pq_signer);

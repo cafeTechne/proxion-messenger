@@ -109,7 +109,7 @@ describe('restoring E2E keys from a backup', () => {
         expect(keyEpoch()).toBe(1);
         expect(puts.at(-1)).toMatchObject({ pub: before.pub, xwing_pub: before.xwing, epoch: 1 });
         expect(await loadRatchetState('https://peer.example/card#me')).toBe(null);
-        expect(keyEpochStatus()).toEqual({ local: 1, published: 1, ahead: false });
+        expect(keyEpochStatus()).toEqual({ local: 1, published: 1, ahead: false, replaced: false });
     });
 
     it('drops this account\'s sessions and send jobs when restoring over existing keys', async () => {
@@ -171,9 +171,9 @@ describe('restoring E2E keys from a backup', () => {
         await boot();
         expect(puts).toEqual([]);
         expect(publishedDoc.epoch).toBe(4);
-        expect(keyEpochStatus()).toEqual({ local: 0, published: 4, ahead: true });
-        // Someone else's key (a fresh start elsewhere) is not a restore of ours.
-        publishedDoc = { version: 1, pub: rand(32), epoch: 4 };
+        expect(keyEpochStatus()).toEqual({ local: 0, published: 4, ahead: true, replaced: false });
+        // Someone else's key at the same epoch (a fresh start elsewhere) is not ahead.
+        publishedDoc = { version: 1, pub: rand(32), epoch: 0 };
         await boot();
         expect(puts.at(-1)).toMatchObject({ pub: mine.pub, epoch: 0 });
         expect(keyEpochStatus().ahead).toBe(false);
@@ -188,11 +188,11 @@ describe('restoring E2E keys from a backup', () => {
         try {
             puts.length = 0;
             const before = pubGets();
-            expect(await refreshKeyEpochStatus()).toEqual({ local: 0, published: 0, ahead: false });
+            expect(await refreshKeyEpochStatus()).toEqual({ local: 0, published: 0, ahead: false, replaced: false });
             expect(seen).toEqual([]);
             // Another device restores the same keys.
             publishedDoc = { version: 1, pub: mine.pub, xwing_pub: mine.xwing, epoch: 2 };
-            expect(await refreshKeyEpochStatus()).toEqual({ local: 0, published: 2, ahead: true });
+            expect(await refreshKeyEpochStatus()).toEqual({ local: 0, published: 2, ahead: true, replaced: false });
             expect(seen).toEqual([true]);
             expect(pubGets() - before).toBe(2);
             expect(puts).toEqual([]);
@@ -201,8 +201,8 @@ describe('restoring E2E keys from a backup', () => {
             expect((await refreshKeyEpochStatus()).ahead).toBe(true);
             expect(await mayPublishKeys()).toBe(false);
             getFails = false;
-            // Someone else's key published: not ours, so publishing is allowed again.
-            publishedDoc = { version: 1, pub: rand(32), epoch: 3 };
+            // Someone else's key published at an epoch not above ours: publishing is allowed again.
+            publishedDoc = { version: 1, pub: rand(32), epoch: 0 };
             expect((await refreshKeyEpochStatus()).ahead).toBe(false);
             expect(seen).toEqual([true, false]);
             expect(await mayPublishKeys()).toBe(true);

@@ -2,6 +2,9 @@
 // by a generated recovery code or a passphrase, save it to the pod, download it,
 // or both, and delete the pod copy. Nothing happens unless the user asks.
 //
+// "Change code" re-encrypts the existing pod copy under a new code or passphrase
+// (If-Match): the old one no longer opens it. Downloaded files keep their own.
+//
 // One background task: after this browser saves the pod copy, the derived
 // backup key is kept in sealed storage (App Lock), and the pod copy is
 // re-encrypted under it when the keys or included peers change. Downloaded
@@ -25,6 +28,7 @@ const ID = {
     pass: 'key-backup-passphrase', pass2: 'key-backup-passphrase-repeat', useCode: 'key-backup-use-code',
     peers: 'key-backup-peers', modalStatus: 'key-backup-modal-status', save: 'key-backup-save-btn',
     download: 'key-backup-download-btn', close: 'key-backup-close-btn',
+    change: 'key-backup-change-btn', title: 'key-backup-title', changeNote: 'key-backup-change-note',
 };
 
 export class KeyBackupUnavailableError extends Error {
@@ -95,7 +99,7 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         if (!showConfirm) { resolve(true); return; }
         showConfirm(message, () => resolve(true), () => resolve(false), opts);
     });
-    let state = null;      // the open dialog: { code, mode, derived, envelope, envelopePeers, digest, webId, busy }
+    let state = null;      // the open dialog: { code, mode, change, derived, envelope, envelopePeers, digest, webId, busy }
     let refreshDigest = null;
 
     // ── kept (sealed) derived key ───────────────────────────────────────────
@@ -154,20 +158,41 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         syncButtons();
     }
 
-    function open() {
+    function open({ change = false, peers: includePeers = false } = {}) {
         if (!enabled() || state) return;
-        state = { code: generateRecoveryCode(), mode: 'code', derived: null, envelope: null, envelopePeers: null, busy: false };
+        state = { code: generateRecoveryCode(), mode: 'code', change, derived: null, envelope: null, envelopePeers: null, busy: false };
         const codeEl = $(ID.code);
         if (codeEl) codeEl.textContent = state.code.formatted;
         const cb = $(ID.confirm); if (cb) cb.checked = false;
-        const peers = $(ID.peers); if (peers) peers.checked = false;
+        const peers = $(ID.peers); if (peers) peers.checked = !!includePeers;
         const codeStep = $(ID.codeStep), passStep = $(ID.passStep);
         if (codeStep) codeStep.hidden = false;
         if (passStep) passStep.hidden = true;
+        // Changing the code is for the pod copy only: no file from this dialog.
+        const title = $(ID.title);
+        if (title) { title.setAttribute('data-i18n', change ? 'keyBackup.changeCode' : 'keyBackup.create'); title.textContent = t(change ? 'keyBackup.changeCode' : 'keyBackup.create'); }
+        const note = $(ID.changeNote); if (note) note.hidden = !change;
+        const downloadBtn = $(ID.download); if (downloadBtn) downloadBtn.hidden = change;
         setStatus(ID.modalStatus, null);
         syncButtons();
         const modal = $(ID.modal);
         if (modal) modal.style.display = 'flex';
+    }
+
+    // "Change code": only when the pod holds a copy. The peers choice of the
+    // kept key (this browser's last save) is the default.
+    let checking = false;
+    async function openChange() {
+        if (!enabled() || state || checking) return;
+        checking = true;
+        try {
+            const existing = await pod.load();
+            if (state) return;
+            if (existing === null) { setStatus(ID.status, 'keyBackup.noPodCopy'); return; }
+            if (existing.error) { setStatus(ID.status, 'keyBackup.podUnavailable'); return; }
+            setStatus(ID.status, null);
+            open({ change: true, peers: !!readKept()?.peers });
+        } finally { checking = false; }
     }
 
     function close() {
@@ -178,6 +203,10 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         for (const id of [ID.pass, ID.pass2]) { const el = $(id); if (el) el.value = ''; }
         const p2 = $(ID.pass2); if (p2) setFieldError(p2, '', doc);
         setStatus(ID.modalStatus, null);
+        const title = $(ID.title);
+        if (title) { title.setAttribute('data-i18n', 'keyBackup.create'); title.textContent = t('keyBackup.create'); }
+        const note = $(ID.changeNote); if (note) note.hidden = true;
+        const downloadBtn = $(ID.download); if (downloadBtn) downloadBtn.hidden = false;
         const modal = $(ID.modal);
         if (modal) closeDialog(modal);
     }
@@ -213,11 +242,33 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         } finally { s.busy = false; if (state === s) syncButtons(); }
     }
 
+    // Change code: replace the pod copy that is there now (If-Match on its
+    // current etag; one retry after re-reading if another device wrote first).
+    async function replacePodCopy(s, envelope) {
+        for (let attempt = 0; ; attempt++) {
+            const existing = await pod.load();
+            if (state !== s) return null;
+            if (existing === null) return { ok: false, reason: 'missing' };
+            if (existing.error) return { ok: false, reason: existing.error };
+            const result = await pod.save(envelope, { etag: existing.etag || null });
+            if (result.reason !== 'conflict' || attempt) return result;
+        }
+    }
+
     async function saveToPod() {
         const s = state;
         await run(s, async () => {
             const envelope = await prepare(s);
             setStatus(ID.modalStatus, 'keyBackup.saving');
+            if (s.change) {
+                const result = await replacePodCopy(s, envelope);
+                if (!result || state !== s) return;
+                if (!result.ok) { setStatus(ID.modalStatus, result.reason === 'missing' ? 'keyBackup.noPodCopy' : 'keyBackup.saveFailed'); return; }
+                pod.cancelRefresh?.();
+                if (!(await keep(s.derived, { webId: s.webId, peers: s.envelopePeers, digest: s.digest }))) forgetKept();
+                if (state === s) setStatus(ID.modalStatus, 'keyBackup.codeChanged');
+                return;
+            }
             let result = await pod.save(envelope);
             if (result.reason === 'conflict') {
                 if (!(await confirmAsync(t('keyBackup.replaceBody'), { title: t('keyBackup.replaceTitle'), confirmLabel: t('keyBackup.replaceVerb'), danger: true }))) {
@@ -239,6 +290,7 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
 
     async function downloadFile() {
         const s = state;
+        if (s?.change) return;
         await run(s, async () => {
             const envelope = await prepare(s);
             if (state !== s) return;
@@ -249,10 +301,11 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
 
     // ── delete the pod copy ─────────────────────────────────────────────────
     let removing = false;
-    async function removePodCopy() {
-        if (!enabled() || removing) return;
-        const yes = await confirmAsync(t('keyBackup.deleteBody'), { title: t('keyBackup.deleteTitle'), confirmLabel: t('keyBackup.deleteVerb'), danger: true });
-        if (!yes) return;
+    // `ask: false` when the caller has already asked (after replacing keys).
+    async function removePodCopy({ ask = true } = {}) {
+        if (!enabled() || removing) return null;
+        const yes = !ask || await confirmAsync(t('keyBackup.deleteBody'), { title: t('keyBackup.deleteTitle'), confirmLabel: t('keyBackup.deleteVerb'), danger: true });
+        if (!yes) return null;
         removing = true;
         const btn = $(ID.remove); if (btn) btn.disabled = true;
         try {
@@ -262,6 +315,7 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
                 forgetKept();
                 setStatus(ID.status, result.existed ? 'keyBackup.deleted' : 'keyBackup.noPodCopy');
             } else setStatus(ID.status, 'keyBackup.deleteFailed');
+            return result;
         } finally { removing = false; if (btn) btn.disabled = false; }
     }
 
@@ -298,7 +352,8 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
 
     function wire() {
         if (!enabled() || !doc) return;
-        $(ID.create)?.addEventListener('click', open);
+        $(ID.create)?.addEventListener('click', () => open());
+        $(ID.change)?.addEventListener('click', () => { openChange(); });
         $(ID.remove)?.addEventListener('click', () => { removePodCopy(); });
         $(ID.copy)?.addEventListener('click', () => {
             if (!state) return;
@@ -314,5 +369,5 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         $(ID.close)?.addEventListener('click', close);
     }
 
-    return { wire, open, close, saveToPod, downloadFile, removePodCopy, keysMayHaveChanged, forgetKept, isOpen: () => !!state };
+    return { wire, open, openChange, close, saveToPod, downloadFile, removePodCopy, keysMayHaveChanged, forgetKept, isOpen: () => !!state };
 }

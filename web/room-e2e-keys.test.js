@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createRoomKeyring, ROOM_KEY_ROTATE_MS } from './room-e2e-keys.js';
 import { kem1024KeyPair } from './pq-kem.js';
 import { unwrapRoomKey, ROOM_E2E_PREFIX } from './room-e2e.js';
+import { createRecordSealer } from './applock-vault.js';
 const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function b58encode(bytes) {
     let zeros = 0; while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
@@ -86,6 +87,123 @@ describe('room keyring', () => {
         expect(await owner.open(container, alice, { content, ...message('m1', bob) })).toEqual({ text: 'meet at the usual place', encrypted: true });
         expect(await outsider.open(container, alice, { content, ...message('m1', bob) })).toEqual({ text: null, encrypted: true, locked: true });
         expect(await owner.open(container, alice, { content, ...message('m1', carol) })).toMatchObject({ locked: true });
+    });
+
+    describe('when the owner replaces its keys', () => {
+        const sharedStorage = () => {
+            const map = new Map();
+            return { map, listed: () => [...map.keys()].filter(k => k.startsWith('proxion_room_keys_resign')).length, getItem: key => map.get(key) ?? null, setItem: (key, value) => map.set(key, String(value)), removeItem: key => map.delete(key),
+                get length() { return map.size; }, key: index => [...map.keys()][index] ?? null };
+        };
+        const replaceSigner = async signers => { const old = signers[alice]; signers[alice] = await makeIdentity(); return old; };
+
+        it('signs the key files listed at replace time again, so members verify them against the new signer', async () => {
+            const { keyring, signers, pod } = await setup(), storage = sharedStorage();
+            const owner = keyring(alice, { storage });
+            await owner.create(container, { members: [bob] });
+            await owner.rotate(container, [bob]);
+            const content = await keyring(bob).seal(container, alice, 'm1', 'before the new keys');
+            expect(await owner.prepareResign([container])).toEqual({ ok: true, files: 3 });
+            await replaceSigner(signers);
+            expect(await owner.resignPending()).toEqual({ done: 3, left: 0 });
+            expect(storage.listed()).toBe(0);
+            for (const name of ['current', '0', '1']) expect(pod.files.get(container + 'keys/' + name + '.json').body).toContain(signers[alice].did);
+            const member = keyring(bob);
+            expect((await member.status(container, alice)).ok).toBe(true);
+            expect(await member.open(container, alice, { content, ...message('m1', bob) })).toEqual({ text: 'before the new keys', encrypted: true });
+        });
+
+        it('keeps the list when the pod cannot take the files, and later signs only the unchanged ones', async () => {
+            const { keyring, signers, pod } = await setup(), storage = sharedStorage();
+            const owner = keyring(alice, { storage });
+            await owner.create(container, { members: [bob] });
+            await owner.prepareResign([container]);
+            await replaceSigner(signers);
+            const down = keyring(alice, { storage, fetch: async () => { throw Error('offline'); } });
+            expect(await down.resignPending()).toEqual({ done: 0, left: 2 });
+            expect(storage.listed()).toBe(1);
+            const content = await keyring(bob).seal(container, alice, 'm1', 'x').catch(() => null);
+            expect(content).toBeNull();   // a member cannot verify the old signer meanwhile
+            // A later start: the listed files are byte-for-byte unchanged, so they still read, and are signed again.
+            const later = keyring(alice, { storage });
+            expect((await later.status(container, alice)).ok).toBe(true);
+            expect(await later.resignPending()).toMatchObject({ left: 0 });
+            expect(pod.files.get(container + 'keys/current.json').body).toContain(signers[alice].did);
+            expect((await keyring(bob).status(container, alice)).ok).toBe(true);
+        });
+
+        it('rejects, and does not sign again, a listed file whose content changed since replace', async () => {
+            const { keyring, signers, pod } = await setup(), storage = sharedStorage();
+            const owner = keyring(alice, { storage });
+            await owner.create(container, { members: [bob] });
+            await owner.prepareResign([container]);
+            // Someone holding the old signer rewrites the listed current.json before the pass runs.
+            const old = await replaceSigner(signers);
+            const thief = keyring(alice, { getSigner: () => ({ privKey: old.priv, signerDid: old.did }),
+                fetchPeerSigner: async () => ({ signer: old.did }) });
+            const other = container.replace('room-1', 'room-9'), pointer = container + 'keys/current.json';
+            await thief.create(other, { members: [bob] });
+            // Same ETag as listed (a pod host can keep one), different bytes.
+            const listedEtag = pod.files.get(pointer).etag;
+            pod.files.set(pointer, { body: pod.files.get(other + 'keys/current.json').body.replaceAll(other, container), etag: listedEtag });
+            const later = keyring(alice, { storage });
+            expect((await later.status(container, alice)).ok).toBe(false);
+            const result = await later.resignPending();
+            expect(result.done).toBe(1);   // only keys/0.json, which did not change
+            expect(pod.files.get(pointer).etag).toBe(listedEtag);
+            expect(pod.files.get(pointer).body).not.toContain(signers[alice].did);
+            expect((await keyring(bob).status(container, alice)).ok).toBe(false);
+        });
+
+        it('rejects a key file planted after replace and signed by the old signer, and does not sign it again', async () => {
+            const { keyring, signers, pod } = await setup(), storage = sharedStorage();
+            const owner = keyring(alice, { storage });
+            await owner.create(container, { members: [bob] });
+            await owner.prepareResign([container]);
+            const old = await replaceSigner(signers);
+            expect(await owner.resignPending()).toEqual({ done: 2, left: 0 });
+            // A thief with the old signer seed and Append on keys/ plants a new epoch.
+            const thief = keyring(alice, { getSigner: () => ({ privKey: old.priv, signerDid: old.did }),
+                fetchPeerSigner: async () => ({ signer: old.did }) });
+            const other = container.replace('room-1', 'room-9');
+            await thief.create(other, { members: [bob] });
+            const planted = pod.files.get(other + 'keys/current.json').body.replaceAll(other, container);
+            pod.files.set(container + 'keys/current.json', { body: planted, etag: '"planted"' });
+            const before = pod.files.get(container + 'keys/current.json');
+            const ring = keyring(alice, { storage });
+            expect((await ring.status(container, alice)).ok).toBe(false);
+            expect((await keyring(bob).status(container, alice)).ok).toBe(false);
+            expect(await ring.resignPending()).toEqual({ done: 0, left: 0 });
+            await new Promise(r => setTimeout(r, 20));
+            expect(pod.files.get(container + 'keys/current.json')).toBe(before);
+        });
+
+        it('keeps the list sealed under the app lock, across a change of lock key', async () => {
+            const { keyring, signers, pod } = await setup(), storage = sharedStorage();
+            const first = await createRecordSealer(crypto.getRandomValues(new Uint8Array(32)));
+            const second = await createRecordSealer(crypto.getRandomValues(new Uint8Array(32)));
+            const owner = keyring(alice, { storage });
+            owner.setSealer(first);
+            await owner.create(container, { members: [bob] });
+            await owner.prepareResign([container]);
+            const raw = [...storage.map].find(([k]) => k.startsWith('proxion_room_keys_resign_s:'))[1];
+            expect(raw).not.toContain(container);
+            await owner.reseal(first, second);
+            expect(storage.listed()).toBe(1);
+            await replaceSigner(signers);
+            const later = keyring(alice, { storage });
+            later.setSealer(second);
+            expect(await later.resignPending()).toEqual({ done: 2, left: 0 });
+            expect(pod.files.get(container + 'keys/current.json').body).toContain(signers[alice].did);
+        });
+
+        it('lists nothing and asks to wait when a key file cannot be read', async () => {
+            const { keyring } = await setup(), storage = sharedStorage();
+            await keyring(alice).create(container, { members: [bob] });
+            const down = keyring(alice, { storage, fetch: async () => { throw Error('offline'); } });
+            expect(await down.prepareResign([container])).toMatchObject({ ok: false, reason: 'unavailable' });
+            expect(storage.listed()).toBe(0);
+        });
     });
 
     it('refuses key files not signed by the owner, and never falls back to plain text once encrypted', async () => {

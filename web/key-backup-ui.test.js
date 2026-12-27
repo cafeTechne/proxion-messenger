@@ -354,3 +354,94 @@ describe('background refresh of the pod copy', () => {
         expect(h.storage.getItem(KEPT_KEY_NAME)).toBe(kept);
     });
 });
+
+describe('changing the code of the pod copy', () => {
+    const settleOpen = async (h) => { h.click('key-backup-change-btn'); for (let i = 0; i < 5; i++) await settle(); };
+
+    it('says so and opens nothing when the pod has no copy, or cannot be read', async () => {
+        const h = fixture({ pod: fakePod({ load: vi.fn(async () => null) }) });
+        await settleOpen(h);
+        expect(h.ui.isOpen()).toBe(false);
+        expect(h.el('key-backup-status').textContent).toBe('keyBackup.noPodCopy');
+        const g = fixture({ pod: fakePod({ load: vi.fn(async () => ({ error: 'unavailable' })) }) });
+        await settleOpen(g);
+        expect(g.ui.isOpen()).toBe(false);
+        expect(g.el('key-backup-status').textContent).toBe('keyBackup.podUnavailable');
+    });
+
+    it('re-encrypts the pod copy under a new code with If-Match on its etag, and updates the kept key', async () => {
+        const h = fixture();
+        // A first save from this browser, with contacts: the kept key and its choice.
+        h.click('key-backup-create-btn');
+        const oldCode = h.el('key-backup-code').textContent;
+        h.el('key-backup-peers').checked = true;
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        h.click('key-backup-close-btn');
+        const keptBefore = JSON.parse(h.storage.getItem(KEPT_KEY_NAME));
+        h.pod.save.mockClear(); h.pod.load.mockClear();
+
+        await settleOpen(h);
+        expect(h.ui.isOpen()).toBe(true);
+        expect(h.el('key-backup-title').textContent).toBe('keyBackup.changeCode');
+        expect(h.el('key-backup-change-note').hidden).toBe(false);
+        expect(h.el('key-backup-download-btn').hidden).toBe(true);
+        expect(h.el('key-backup-peers').checked).toBe(true);   // the kept choice
+        const newCode = h.el('key-backup-code').textContent;
+        expect(newCode).not.toBe(oldCode);
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        expect(h.showConfirm).not.toHaveBeenCalled();
+        expect(h.pod.save).toHaveBeenCalledTimes(1);
+        const [envelope, opts] = h.pod.save.mock.calls[0];
+        expect(opts).toEqual({ etag: '"e0"' });
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.codeChanged');
+        // The new code opens it, the old one does not.
+        const opened = await decryptBackup({ envelope, secret: newCode, argon2: fakeArgon2, expectWebId: WEBID });
+        expect(Object.keys(accountSection(opened).peers)).toEqual(['https://bob.example/profile/card#me']);
+        await expect(decryptBackup({ envelope, secret: oldCode, argon2: fakeArgon2 })).rejects.toThrow();
+        const keptAfter = JSON.parse(h.storage.getItem(KEPT_KEY_NAME));
+        expect(keptAfter.key).not.toBe(keptBefore.key);
+        expect(keptAfter.salt).not.toBe(keptBefore.salt);
+        expect(keptAfter.peers).toBe(true);
+        // Downloading is not offered in this mode, and closing restores the create dialog.
+        await h.ui.downloadFile();
+        expect(h.download).not.toHaveBeenCalled();
+        h.click('key-backup-close-btn');
+        expect(h.el('key-backup-title').textContent).toBe('keyBackup.create');
+        expect(h.el('key-backup-download-btn').hidden).toBe(false);
+        expect(h.el('key-backup-change-note').hidden).toBe(true);
+    });
+
+    it('takes a passphrase too, retries once on a conflict, and never creates a pod copy', async () => {
+        const save = vi.fn().mockResolvedValueOnce({ ok: false, reason: 'conflict', status: 412 }).mockResolvedValue({ ok: true, etag: '"e3"' });
+        const load = vi.fn().mockResolvedValueOnce({ envelope: '{}', etag: '"e0"' })
+            .mockResolvedValueOnce({ envelope: '{}', etag: '"e0"' }).mockResolvedValueOnce({ envelope: '{}', etag: '"e2"' });
+        const h = fixture({ pod: fakePod({ save, load }) });
+        await settleOpen(h);
+        h.click('key-backup-use-passphrase');
+        h.el('key-backup-passphrase').value = 'correct horse battery';
+        h.el('key-backup-passphrase-repeat').value = 'correct horse battery';
+        h.el('key-backup-passphrase-repeat').fire('input');
+        await h.ui.saveToPod();
+        expect(save.mock.calls.map((c) => c[1])).toEqual([{ etag: '"e0"' }, { etag: '"e2"' }]);
+        expect(parseEnvelope(save.mock.calls[1][0]).header.secret).toBe('passphrase');
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.codeChanged');
+        expect(JSON.parse(h.storage.getItem(KEPT_KEY_NAME)).secret).toBe('passphrase');
+
+        // Deleted meanwhile: nothing is written and nothing kept.
+        const gone = fixture({ pod: fakePod({ load: vi.fn().mockResolvedValueOnce({ envelope: '{}', etag: '"e0"' }).mockResolvedValue(null) }) });
+        await settleOpen(gone);
+        gone.el('key-backup-confirm').checked = true; gone.el('key-backup-confirm').fire('change');
+        await gone.ui.saveToPod();
+        expect(gone.pod.save).not.toHaveBeenCalled();
+        expect(gone.el('key-backup-modal-status').textContent).toBe('keyBackup.noPodCopy');
+        expect(gone.storage.getItem(KEPT_KEY_NAME)).toBe(null);
+    });
+
+    it('deletes without asking again when the caller already asked', async () => {
+        const h = fixture();
+        expect(await h.ui.removePodCopy({ ask: false })).toEqual({ ok: true, existed: true });
+        expect(h.showConfirm).not.toHaveBeenCalled();
+    });
+});

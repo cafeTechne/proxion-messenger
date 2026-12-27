@@ -19,13 +19,27 @@ export const ROOM_KEY_ROTATE_MS = 7 * 24 * 3600 * 1000;
 const stickyKey = container => 'proxion_room_e2e:' + container;
 const STICKY_PREFIX = 'proxion_room_e2e:';
 const SEALED_STICKY_PREFIX = 'proxion_room_e2e_s:';
+const RESIGN_PREFIX = 'proxion_room_keys_resign:';
+const RESIGN_SEALED_PREFIX = 'proxion_room_keys_resign_s:';
 const fail = (reason, status = 0) => ({ ok: false, reason, status });
+
+async function sha256(text) {
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+    return [...digest].map(byte => byte.toString(16).padStart(2, '0')).join('');
+}
 
 async function fingerprint(pub) {
     const digest = new Uint8Array(await crypto.subtle.digest('SHA-384', new TextEncoder().encode(pub)));
     return [...digest.slice(0, 24)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
+// Replacing keys (docs/KEY_BACKUP.md, "Replacing keys"): before new keys are
+// stored, `prepareResign(containers)` reads and verifies this account's key
+// files against the signer still published, and keeps a sealed list of each
+// file's URL, ETag, SHA-256 and signer. `resignPending()` signs exactly those
+// files again with the new signer (If-Match). Until then a listed file that is
+// byte-for-byte unchanged still reads; any other file signed by a signer that
+// is no longer published is rejected.
 export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = null, fetchPeerSigner, peerPodRoot,
     peerXwing, myXwingPub, openWrap, storage = globalThis.localStorage, now = () => Date.now() }) {
     const keys = new Map(), writes = new Map();
@@ -69,9 +83,119 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
             || !Number.isSafeInteger(record.epoch) || record.epoch < 0) return fail('invalid_keys');
         try { roomE2eSettings({ history: record.history }); } catch { return fail('invalid_keys'); }
         const signer = await verifyRoomKeys(record);
-        const published = signer && await fetchPeerSigner(peerPodRoot(owner)).catch(() => null);
-        if (!signer || published?.signer !== signer) return fail('invalid_keys');
-        return { ok: true, exists: true, record, etag: response.headers?.get?.('etag') || null };
+        if (!signer) return fail('invalid_keys');
+        let published = await fetchPeerSigner(peerPodRoot(owner)).catch(() => null);
+        // The owner may have replaced its keys since a cached copy was read.
+        if (published?.signer !== signer) published = (await fetchPeerSigner(peerPodRoot(owner), { fresh: true }).catch(() => null)) || published;
+        const etag = response.headers?.get?.('etag') || null;
+        const hash = await sha256(text);
+        if (published?.signer !== signer) {
+            // Only a file listed when this account replaced its keys, unchanged since.
+            const listed = owner === getWebId() ? (await loadResign()).find(f => f.url === url(container, name)) : null;
+            if (!listed || !etag || listed.etag !== etag || listed.hash !== hash || listed.signer !== signer) return fail('invalid_keys');
+            resignPending().catch(() => {});
+        }
+        return { ok: true, exists: true, record, etag, hash, signer };
+    }
+
+    // The re-sign list: [{ url, container, name, etag, hash, signer }], sealed
+    // when the app lock is set, one per account.
+    const MAX_RESIGN = 2000;
+    const resignId = () => 'room-keys-resign:' + (getWebId() || '');
+    async function resignStorageKey(sealer = _sealer) {
+        return sealer ? RESIGN_SEALED_PREFIX + await sealer.tag(resignId()) : RESIGN_PREFIX + (getWebId() || '');
+    }
+    async function loadResign() {
+        try {
+            const me = getWebId();
+            if (!me) return [];
+            const key = await resignStorageKey(), raw = storage?.getItem(key);
+            if (!raw) return [];
+            let list;
+            if (_sealer) {
+                const opened = await _sealer.open(raw, 'room-keys-resign', key.slice(RESIGN_SEALED_PREFIX.length));
+                list = opened?.webId === me ? opened.files : null;
+            } else list = JSON.parse(raw);
+            return Array.isArray(list) ? list.filter(f => f && typeof f.url === 'string' && typeof f.etag === 'string'
+                && typeof f.hash === 'string' && typeof f.signer === 'string') : [];
+        } catch { return []; }
+    }
+    async function saveResign(files) {
+        if (_sealRequired && !_sealer) return false;
+        const key = await resignStorageKey();
+        if (!files.length) { storage?.removeItem(key); return true; }
+        const list = files.slice(0, MAX_RESIGN);
+        storage?.setItem(key, _sealer
+            ? await _sealer.seal({ webId: getWebId(), files: list }, 'room-keys-resign', key.slice(RESIGN_SEALED_PREFIX.length))
+            : JSON.stringify(list));
+        return true;
+    }
+
+    /**
+     * Before keys are replaced: list this account's key files in `containers`,
+     * each read and verified against the signer published now. ok:false
+     * (reason 'unavailable') when one cannot be read, so the replace can wait.
+     */
+    async function prepareResign(containers) {
+        const me = getWebId();
+        if (!me) return fail('unavailable');
+        const files = [];
+        const add = (container, name, file) => {
+            if (file.ok && file.exists && file.etag) files.push({ url: url(container, name), container, name, etag: file.etag, hash: file.hash, signer: file.signer });
+        };
+        for (const container of new Set(containers)) {
+            const current = await read(container, me, 'current');
+            if (!current.ok && current.reason === 'unavailable') return current;
+            if (!current.ok || !current.exists) continue;
+            add(container, 'current', current);
+            for (let epoch = 0; epoch <= current.record.epoch && files.length < MAX_RESIGN; epoch++) {
+                const file = await read(container, me, String(epoch));
+                if (!file.ok && file.reason === 'unavailable') return file;
+                add(container, String(epoch), file);
+            }
+        }
+        if (!(await saveResign(files))) return fail('locked');
+        return { ok: true, files: files.length };
+    }
+
+    /** Forgets the re-sign list (the replace did not happen). */
+    async function cancelResign() { await saveResign([]); }
+
+    /**
+     * Signs the listed files again with the current signer, each only while it
+     * is byte-for-byte what was listed. A file that changed is dropped; one the
+     * pod could not take stays listed. Nothing happens while the listed signer
+     * is still the current one. Resolves { done, left }.
+     */
+    let resigning = null;
+    function resignPending() {
+        if (!resigning) resigning = (async () => {
+            const files = await loadResign();
+            const signer = getSigner();
+            if (!files.length || !signer?.signerDid) return { done: 0, left: files.length };
+            const left = [];
+            let done = 0;
+            for (const file of files) {
+                if (file.signer === signer.signerDid) { left.push(file); continue; }
+                let response;
+                try { response = await fetch(file.url, { headers: { Accept: 'application/json' }, cache: 'no-store', redirect: 'error' }); }
+                catch { left.push(file); continue; }
+                if (response.status === 404) continue;
+                if (!response.ok) { left.push(file); continue; }
+                const text = await response.text();
+                if ((response.headers?.get?.('etag') || null) !== file.etag || await sha256(text) !== file.hash) continue;
+                let record;
+                try { record = JSON.parse(text); } catch { continue; }
+                if (await verifyRoomKeys(record) !== file.signer) continue;
+                const { proof: _proof, pq_pub: _pqPub, pq_sig: _pqSig, ...plain } = record;
+                const result = await write(file.container, file.name, plain, file.etag);
+                if (result.ok) done++;
+                else if (result.reason !== 'conflict') left.push(file);
+            }
+            await saveResign(left);
+            return { done, left: left.length };
+        })().finally(() => { resigning = null; });
+        return resigning;
     }
 
     // `etag` undefined creates the file; an existing file must have one so a lost race is detected.
@@ -251,6 +375,26 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
                 items.push({ oldKey: k, container: opened.container });
             }
         }
+        // Re-sign lists ("Replacing keys"), one per account.
+        const lists = [];
+        for (const k of lsKeys) {
+            if (k.startsWith(RESIGN_PREFIX)) {
+                try { lists.push({ oldKey: k, webId: k.slice(RESIGN_PREFIX.length), files: JSON.parse(storage.getItem(k)) }); }
+                catch { storage.removeItem(k); }
+            } else if (k.startsWith(RESIGN_SEALED_PREFIX)) {
+                if (leftovers) continue;
+                if (!from) throw Error('room-e2e-reseal-locked');
+                const opened = await from.open(storage.getItem(k), 'room-keys-resign', k.slice(RESIGN_SEALED_PREFIX.length));
+                if (!opened?.webId || !Array.isArray(opened.files)) throw Error('room-e2e-reseal-unreadable');
+                lists.push({ oldKey: k, webId: opened.webId, files: opened.files });
+            }
+        }
+        for (const { oldKey, webId, files } of lists) {
+            const id = 'room-keys-resign:' + webId;
+            const nextKey = to ? RESIGN_SEALED_PREFIX + await to.tag(id) : RESIGN_PREFIX + webId;
+            storage.setItem(nextKey, to ? await to.seal({ webId, files }, 'room-keys-resign', nextKey.slice(RESIGN_SEALED_PREFIX.length)) : JSON.stringify(files));
+            if (oldKey !== nextKey) storage.removeItem(oldKey);
+        }
         for (const { oldKey, container } of items) {
             if (to) {
                 const tag = await to.tag(container);
@@ -266,5 +410,6 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
         return true;
     }
 
-    return { status, keyFor, seal, open, create, rotate, sync, forget: () => keys.clear(), setSealer, reseal };
+    return { status, keyFor, seal, open, create, rotate, sync, forget: () => keys.clear(), setSealer, reseal,
+        prepareResign, resignPending, cancelResign };
 }

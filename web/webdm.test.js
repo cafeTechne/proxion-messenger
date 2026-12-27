@@ -600,6 +600,21 @@ describe('sender verification with post-quantum signatures', () => {
         const strict = createSenderVerifier({ ...base, fetchSigner: async () => iddoc, verifyPqSig: async (e, key) => !!e.pq_sig && key === 'KEY', pqSigners: remembered });
         expect(await strict({ ...env, pq_sig: undefined })).toBe('rejected');
     });
+    it('reads the signer document again, bypassing caches, when the envelope names another signer', async () => {
+        // The sender replaced its keys: a cached document still names the old signer.
+        const fetchSigner = vi.fn(async (_root, opts = {}) => (opts.fresh ? { signer: 'did:key:zBob' } : { signer: 'did:key:zOld' }));
+        const verify = createSenderVerifier({ ...base, fetchSigner });
+        expect(await verify(env)).toBe('verified');
+        expect(fetchSigner).toHaveBeenCalledTimes(2);
+        expect(fetchSigner.mock.calls[1]).toEqual(['https://pod.example/bob/', { fresh: true }]);
+        // A signer the sender never published stays rejected after the second read.
+        const stale = createSenderVerifier({ ...base, fetchSigner: async () => ({ signer: 'did:key:zOld' }) });
+        expect(await stale(env)).toBe('rejected');
+        // The usual case reads once.
+        const once = vi.fn(async () => ({ signer: 'did:key:zBob' }));
+        expect(await createSenderVerifier({ ...base, fetchSigner: once })(env)).toBe('verified');
+        expect(once).toHaveBeenCalledTimes(1);
+    });
     it('accepts classical-only signers that never published a key', async () => {
         const verify = createSenderVerifier({ ...base, fetchSigner: async () => ({ signer: 'did:key:zBob' }), verifyPqSig: async () => false, pqSigners: new Map() });
         expect(await verify(env)).toBe('verified');
