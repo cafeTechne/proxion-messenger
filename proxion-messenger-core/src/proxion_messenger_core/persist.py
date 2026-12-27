@@ -195,6 +195,9 @@ def _rl_from_dict(d: dict) -> RevocationList:
     return rl
 
 
+E2E_KEY_NAMES = ("dm_x25519", "kem_seed", "mldsa87_seed", "state_key")
+
+
 # ---------------------------------------------------------------------------
 # AgentState
 # ---------------------------------------------------------------------------
@@ -232,6 +235,16 @@ class AgentState:
     # R16: key lifecycle timestamps
     identity_key_created_at: Optional[float] = None
     store_key_created_at: Optional[float] = None
+    # E2E seeds of a client identity (the MCP agent): E2E_KEY_NAMES, 32 bytes
+    # each, sealed with the private keys. None for gateway identities.
+    e2e_keys: Optional[dict] = None
+
+    def ensure_e2e_keys(self) -> bool:
+        """Create the E2E seeds if missing. True means the caller must save."""
+        if self.e2e_keys:
+            return False
+        self.e2e_keys = {name: os.urandom(32) for name in E2E_KEY_NAMES}
+        return True
 
     # ------------------------------------------------------------------
     # Convenience properties
@@ -642,6 +655,11 @@ class AgentState:
             "identity_key_der": base64.b64encode(identity_der).decode("ascii"),
             "store_key_der": base64.b64encode(store_der).decode("ascii"),
         }
+        if self.e2e_keys:
+            key_bundle["e2e_keys"] = {
+                name: base64.b64encode(self.e2e_keys[name]).decode("ascii")
+                for name in E2E_KEY_NAMES
+            }
 
         envelope = encrypt_key_bundle(key_bundle, wrap_key)
         state_kdf = {
@@ -730,6 +748,7 @@ class AgentState:
                 if data.get("version", 0) != 1:
                     raise PersistError(f"unsupported state version: {data.get('version')}")
 
+                e2e_keys = None
                 # New format: scrypt-aes256gcm-v1 or keychain-aes256gcm-v1 key envelope
                 if "state_kdf" in data:
                     kdf = data["state_kdf"]
@@ -759,6 +778,11 @@ class AgentState:
                         )
                         if not isinstance(store_key, X25519PrivateKey):
                             raise PersistError("store key is not X25519")
+                        if "e2e_keys" in bundle:
+                            e2e_keys = {name: base64.b64decode(bundle["e2e_keys"][name])
+                                        for name in E2E_KEY_NAMES}
+                            if any(len(v) != 32 for v in e2e_keys.values()):
+                                raise PersistError("E2E seed has the wrong length")
                     except PersistError:
                         raise
                     except Exception as exc:
@@ -781,6 +805,7 @@ class AgentState:
                 ]
 
                 state = cls(
+                    e2e_keys=e2e_keys,
                     identity_key=identity_key,
                     store_key=store_key,
                     revocation_list=rl,
