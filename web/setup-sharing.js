@@ -5,6 +5,8 @@ export function setupSharing(main) {
     } = main;
     attachListener('#my-address-short', 'click', main.copyMyAddress);
     attachListener('#copy-addr-btn', 'click', main.copyMyAddress);
+    attachListener('#settings-proxion-address', 'click', main.copyMyAddress);
+    attachListener('#settings-copy-address-btn', 'click', main.copyMyAddress);
     attachListener('#share-invite-btn', 'click', main.shareInviteLink);
 
     // R17.1: QR share panel buttons

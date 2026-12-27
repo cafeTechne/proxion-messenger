@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { showConfirm, showPromptModal, cancelDialog, installDialogDismiss, fieldInvalidState } from './dialogs.js';
 
 // i18n's t() returns the key itself when no locale is loaded.
@@ -295,4 +296,48 @@ it('overlay dismissal selects an enabled cancel rather than a disabled first con
     const dialog = el({querySelectorAll:()=>[disabled,enabled]});
     cancelDialog(dialog,()=>true);
     expect(disabled.click).not.toHaveBeenCalled(); expect(enabled.click).toHaveBeenCalledOnce();
+});
+
+describe('modal close chrome and footer wrapping (items 23 and 25)', () => {
+  const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('./style.css', import.meta.url), 'utf8');
+
+  function modalBlock(id) {
+    const start = html.indexOf(`id="${id}"`);
+    expect(start).toBeGreaterThan(-1);
+    const openEnd = html.indexOf('>', start);
+    const nextModal = html.indexOf('role="dialog"', openEnd);
+    return html.slice(start, nextModal === -1 ? html.length : nextModal);
+  }
+
+  it('includes a top-right .modal__close button on dismissible non-persistent modals', () => {
+    const withClose = [
+      'add-peer-modal', 'join-room-modal', 'meme-modal', 'room-create-modal',
+      'disappear-modal', 'room-edit-modal', 'poll-modal', 'recovery-kit-modal',
+      'key-backup-modal', 'e2e-verify-modal',
+    ];
+    for (const id of withClose) {
+      const block = modalBlock(id);
+      expect(block, id).toMatch(/<button[^>]*class="modal__close"[^>]*data-modal-cancel[^>]*data-i18n-attr="aria-label:btn\.close;title:btn\.close"/);
+    }
+  });
+
+  it('omits .modal__close on flow-guarded and persistent modals', () => {
+    const skipped = [
+      'key-restore-modal', 'device-link-modal', 'pair-device-modal', 'call-preview',
+      'confirm-modal', 'deeplink-confirm-modal', 'file-confirm-modal',
+      'web-signin-modal', 'onboarding-modal', 'app-lock-setup-screen', 'app-lock-screen',
+    ];
+    for (const id of skipped) {
+      expect(modalBlock(id), id).not.toContain('class="modal__close"');
+    }
+  });
+
+  it('reserves solid .btn--danger for irreversible confirmation buttons in index.html', () => {
+    expect(html).not.toMatch(/class="[^"]*\bbtn--danger\b[^"]*"/);
+  });
+
+  it('resets .modal__footer > .me-auto on narrow phones inside @layer utilities', () => {
+    expect(css).toMatch(/@media\s*\(max-width:\s*480px\)\s*\{\s*\.modal__footer\s*>\s*\.me-auto\s*\{\s*margin-inline-end:\s*0;\s*\}\s*\}/);
+  });
 });

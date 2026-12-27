@@ -872,6 +872,19 @@ describe('call layout (F3)', () => {
     expect(rule).toMatch(/flex-wrap\s*:\s*wrap/);
     expect(css).toMatch(/\.vw-controls\s*>\s*#vw-quality\s*\{[^}]*flex:\s*1 0 100%/);
   });
+  it('uses outlined danger style and speaker-wave SVG on voice channel chrome without aria-label mismatch', () => {
+    const leaveBtn = html.match(/<button[^>]*id="leave-voice-channel-btn"[^>]*>[\s\S]*?<\/button>/)?.[0] || '';
+    expect(leaveBtn).toContain('class="btn btn-danger btn--sm"');
+    expect(leaveBtn).not.toContain('btn--danger');
+    expect(leaveBtn).not.toContain('aria-label=');
+    expect(leaveBtn).not.toMatch(/&#x1F50A;|🔊/);
+    expect(leaveBtn).toMatch(/<svg[^>]*aria-hidden="true"[^>]*>.*M19\.114 5\.636/);
+    expect(leaveBtn).toMatch(/<span class="btn-label" data-i18n="ui\.leaveChannel">Leave channel<\/span>/);
+
+    const title = html.match(/<span class="vc-panel__title">[\s\S]*?<\/span><\/span>/)?.[0] || '';
+    expect(title).not.toMatch(/&#x1F50A;|🔊/);
+    expect(title).toMatch(/<svg[^>]*aria-hidden="true"[^>]*>.*M19\.114 5\.636/);
+  });
 });
 
 it('stops a camera acquired after its peer connection has been torn down', async () => {

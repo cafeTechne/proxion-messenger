@@ -7950,7 +7950,7 @@ import { appStorage } from './sealed-local.js';
                 const btn = document.getElementById("voice-channel-mute-btn");
                 if (btn) {
                     btn.textContent = voice.state.isMuted ? t('btn.unmute') : t('btn.mute2');
-                    btn.classList.toggle("btn--danger", voice.state.isMuted);
+                    btn.classList.toggle("btn-danger", voice.state.isMuted);
                     btn.classList.toggle("btn--slate", !voice.state.isMuted);
                     btn.setAttribute("aria-pressed", String(voice.state.isMuted));
                 }

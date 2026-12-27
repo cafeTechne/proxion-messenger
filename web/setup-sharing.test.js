@@ -125,3 +125,34 @@ describe('QR scan failure handling', () => {
         expect(els['pair-device-status'].textContent).toBe('');
     });
 });
+
+describe('Settings Proxion address copy wiring (item 24)', () => {
+    it('renders #settings-copy-address-btn next to #settings-proxion-address in index.html', () => {
+        const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+        const rowStart = html.indexOf('id="settings-address-row"');
+        expect(rowStart).toBeGreaterThan(-1);
+        const rowSlice = html.slice(rowStart, html.indexOf('id="settings-install-row"', rowStart));
+        expect(rowSlice).toContain('class="input-row"');
+        expect(rowSlice).toContain('id="settings-proxion-address"');
+        expect(rowSlice).toMatch(/<button[^>]*id="settings-copy-address-btn"[^>]*data-i18n="ui\.copy"/);
+    });
+
+    it('wires #settings-copy-address-btn and #settings-proxion-address to copyMyAddress', () => {
+        const attached = [];
+        const copyMyAddress = vi.fn();
+        setupSharing({
+            attachListener: (sel, ev, fn) => attached.push([sel, ev, fn]),
+            canShareLinks: () => false,
+            isCoarsePointer: () => false,
+            shareLink: vi.fn(),
+            showCopyModal: vi.fn(),
+            showToast: vi.fn(),
+            copyMyAddress,
+            shareInviteLink: vi.fn(),
+            pairing: { startLinking: vi.fn(), approve: vi.fn(), deny: vi.fn(), beginAsNewDevice: vi.fn() },
+            t: (key) => key,
+        });
+        expect(attached).toContainEqual(['#settings-copy-address-btn', 'click', copyMyAddress]);
+        expect(attached).toContainEqual(['#settings-proxion-address', 'click', copyMyAddress]);
+    });
+});

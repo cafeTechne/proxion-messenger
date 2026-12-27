@@ -3004,7 +3004,7 @@ dl.settings-readout dd { margin: 0; color: var(--text-primary); }
     /* No Advanced fold on desktop: the nav already makes every section one click away. */
     #settings-advanced-toggle { display: none; }
     #settings-advanced { display: block !important; }   /* beats the inline display JS flips */
-    .settings-input, .settings-inline, .settings-readout { max-width: 420px; }
+    .settings-input, .settings-inline, .settings-readout, .settings-section .input-row { max-width: 420px; }
     .settings-inline > .settings-input { max-width: none; }
     .settings-toggle { max-width: 560px; }
 }
@@ -3585,6 +3585,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 }
 .vc-panel__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
 .vc-panel__title {
+    display: inline-flex; align-items: center; gap: var(--space-1);
     font-size: var(--text-sm); font-weight: var(--weight-semibold);
     color: var(--color-success-soft); flex-shrink: 0;
 }
@@ -3694,7 +3695,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 /* Fields: label, control, then help or error text. */
 .field-help { margin: 0 0 var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
 .input-row { display: flex; align-items: center; gap: var(--space-2); margin: 0 0 var(--space-2); }
-.input-row > .input, .input-row > .readout { flex: 1; min-width: 0; margin: 0; }
+.input-row > .input, .input-row > .readout, .input-row > .settings-readout { flex: 1; min-width: 0; margin: 0; }
 .input-row > .btn { flex-shrink: 0; }
 .input--mono { font-family: var(--font-mono); }
 .input-wrap {
@@ -3976,6 +3977,11 @@ nav li.has-unread { font-weight: var(--weight-semibold); }
 .my-2 { margin-block: var(--space-2); }
 .ms-auto { margin-inline-start: auto; }
 .me-auto { margin-inline-end: auto; }
+/* On narrow phones, let modal footers wrap without pushing a leading Close
+   button onto an orphan corner away from the primary actions. */
+@media (max-width: 480px) {
+    .modal__footer > .me-auto { margin-inline-end: 0; }
+}
 .grow { flex: 1; }
 .text-center { text-align: center; }
 .text-secondary { color: var(--text-secondary); }

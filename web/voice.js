@@ -305,7 +305,12 @@ export function createVoice(deps) {
             const playButton = document.getElementById('voice-channel-play-btn');
             if (playButton) playButton.hidden = true;
             const muteButton = document.getElementById('voice-channel-mute-btn');
-            if (muteButton) { muteButton.setAttribute('aria-pressed', 'false'); muteButton.textContent = t('btn.mute2'); }
+            if (muteButton) {
+                muteButton.setAttribute('aria-pressed', 'false');
+                muteButton.textContent = t('btn.mute2');
+                muteButton.classList?.remove('btn-danger');
+                muteButton.classList?.add('btn--slate');
+            }
             // Release the microphone — otherwise the OS/browser recording
             // indicator stays lit after leaving the channel.
             if (state.localStream) { state.localStream.getTracks().forEach(tr => tr.stop()); state.localStream = null; }

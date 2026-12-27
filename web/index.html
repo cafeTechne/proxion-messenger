@@ -194,7 +194,10 @@
     <div id="add-peer-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="add-peer-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
         <form id="add-peer-form" novalidate>
-        <h3 id="add-peer-title" class="modal__title" data-i18n="heading.addPeer">Add contact</h3>
+        <div class="modal__header">
+          <h3 id="add-peer-title" class="modal__title" data-i18n="heading.addPeer">Add contact</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <p id="add-peer-contact-hint" class="modal__desc" hidden>This saves the person in your contacts so you can message them. It does not add you to their contacts.</p>
         <label for="add-peer-input" class="field-label" data-i18n="label.peerDidProxionAddress">Peer DID or Proxion address</label>
         <input id="add-peer-input" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" class="input" type="text" required placeholder="Paste an invite link or your friend's address" aria-describedby="add-peer-error" data-i18n-attr="placeholder:ui.pasteInviteLinkFriend">
@@ -243,7 +246,10 @@
     <div id="join-room-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="join-room-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
         <form id="join-room-form" novalidate>
-        <h3 id="join-room-title" class="modal__title" data-i18n="heading.joinRoom">Join room</h3>
+        <div class="modal__header">
+          <h3 id="join-room-title" class="modal__title" data-i18n="heading.joinRoom">Join room</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <label for="join-room-input" class="field-label" data-i18n="label.inviteLinkRoomCode">Invite link or room code</label>
         <input id="join-room-input" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" class="input" type="text" required placeholder="Paste invite link or code" aria-describedby="join-room-error" data-i18n-attr="placeholder:ui.pasteInviteLinkCode">
         <p id="join-room-error" class="field-error" role="alert"></p>
@@ -507,7 +513,7 @@
                 <button id="delete-room-btn" role="menuitem" class="danger" style="display:none;" data-i18n="ui.deleteRoom">Delete room</button>
                 </div>
                 </div>
-                <button class="btn btn--danger btn--sm" id="leave-voice-channel-btn" style="display:none;" title="Leave voice channel" data-i18n-attr="title:ui.leaveVoiceChannel"><span aria-hidden="true">&#x1F50A;</span> <span class="btn-label" data-i18n="ui.leaveChannel">Leave channel</span></button>
+                <button class="btn btn-danger btn--sm" id="leave-voice-channel-btn" style="display:none;" title="Leave voice channel" data-i18n-attr="title:ui.leaveVoiceChannel"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"/></svg> <span class="btn-label" data-i18n="ui.leaveChannel">Leave channel</span></button>
                 <button id="join-voice-btn" style="display:none;" title="Join this room's voice channel" data-i18n-attr="title:ui.joinVoiceTitle"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" d="M12 18.75a6 6 0 0 0 6-6v-1.5m-6 7.5a6 6 0 0 1-6-6v-1.5m6 7.5v3.75m-3.75 0h7.5M12 15.75a3 3 0 0 1-3-3V4.5a3 3 0 1 1 6 0v8.25a3 3 0 0 1-3 3Z"/></svg> <span class="btn-label" data-i18n="ui.joinVoice">Join voice</span> <span id="join-voice-count" class="voice-count" hidden></span></button>
                 <button id="start-call-btn" style="display:none;" title="Voice call" data-i18n-attr="title:ui.voiceCall"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75c0 8.284 6.716 15 15 15h2.25a2.25 2.25 0 0 0 2.25-2.25v-1.372c0-.516-.351-.966-.852-1.091l-4.423-1.106c-.44-.11-.902.055-1.176.42l-.97 1.293c-.282.376-.769.542-1.21.38a12.035 12.035 0 0 1-7.143-7.143c-.162-.441.004-.928.38-1.21l1.293-.97c.363-.271.527-.734.417-1.175l-1.106-4.423a1.125 1.125 0 0 0-1.091-.852H4.5A2.25 2.25 0 0 0 2.25 4.5v2.25Z"/></svg> <span class="btn-label" data-i18n="ui.call">Call</span></button>
                 <button id="start-video-call-btn" style="display:none;" aria-label="Start video call" title="Video call" data-i18n-attr="title:ui.videoCall;aria-label:ui.videoCall"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 10.5l4.72-4.72a.75.75 0 0 1 1.28.53v11.38a.75.75 0 0 1-1.28.53l-4.72-4.72M4.5 18.75h8.25a2.25 2.25 0 0 0 2.25-2.25V7.5a2.25 2.25 0 0 0-2.25-2.25H4.5A2.25 2.25 0 0 0 2.25 7.5v9a2.25 2.25 0 0 0 2.25 2.25Z"/></svg> <span class="btn-label" data-i18n="ui.video">Video</span></button></div>
@@ -515,7 +521,7 @@
             <!-- R34: Voice channel participant panel; R80: group video grid + controls -->
             <div id="voice-channel-panel" class="vc-panel" role="region" aria-label="Voice channel" data-i18n-attr="aria-label:voice.channel" style="display:none;">
               <div class="vc-panel__head">
-                <span class="vc-panel__title"><span aria-hidden="true">&#x1F50A;</span> <span data-i18n="voice.channel">Voice channel</span></span>
+                <span class="vc-panel__title"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="16" height="16" class="icon"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 0 1 0 12.728M16.463 8.288a5.25 5.25 0 0 1 0 7.424M6.75 8.25l4.72-4.72a.75.75 0 0 1 1.28.53v15.88a.75.75 0 0 1-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.009 9.009 0 0 1 2.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75Z"/></svg> <span data-i18n="voice.channel">Voice channel</span></span>
                 <div class="vc-panel__controls">
                 <button id="voice-channel-mute-btn" class="btn btn--slate btn--sm" aria-pressed="false" data-i18n="btn.mute2">Mute</button>
                 <button id="voice-channel-camera-btn" aria-label="Video" title="Camera on / off" aria-pressed="false" class="btn btn--slate btn--sm" data-i18n-attr="title:ui.cameraToggle;aria-label:ui.video" data-i18n="ui.video">Video</button>
@@ -622,7 +628,10 @@
             <!-- R60B: meme editor modal -->
             <div id="meme-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="meme-modal-title" style="display:none;">
               <div class="modal__panel modal__panel--md">
-                <h3 id="meme-modal-title" class="modal__title" data-i18n="heading.memeEditor">Meme editor</h3>
+                <div class="modal__header">
+                  <h3 id="meme-modal-title" class="modal__title" data-i18n="heading.memeEditor">Meme editor</h3>
+                  <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+                </div>
                 <canvas class="meme-canvas" id="meme-canvas"></canvas>
                 <label for="meme-top" class="field-label" data-i18n="meme.topLabel">Top text</label>
                 <input id="meme-top" class="input" type="text" maxlength="120" placeholder="Top text" data-i18n-attr="placeholder:ui.memeTop">
@@ -649,7 +658,10 @@
     <!-- Room create modal -->
     <div id="room-create-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="room-create-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
-        <h3 id="room-create-title" class="modal__title" data-i18n="heading.createRoom">Create a room</h3>
+        <div class="modal__header">
+          <h3 id="room-create-title" class="modal__title" data-i18n="heading.createRoom">Create a room</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <form id="room-create-form" novalidate>
           <label for="room-name-input" class="field-label" data-i18n="label.roomName">Room name</label>
           <input id="room-name-input" enterkeyhint="go" class="input" type="text" placeholder="e.g. general" aria-describedby="room-create-error" data-i18n-attr="placeholder:ui.eGGeneral">
@@ -736,7 +748,10 @@
                 <div class="settings-field-label">
                   <span data-i18n="label.proxionAddress">Your Proxion address</span> <span class="settings-muted" data-i18n="label.proxionAddressHint">(share this with cross-gateway peers)</span>
                 </div>
-                <div id="settings-proxion-address" class="settings-readout settings-readout--small"></div>
+                <div class="input-row">
+                  <div id="settings-proxion-address" class="settings-readout settings-readout--small settings-readout--copy" title="Click to copy" data-i18n-attr="title:ui.clickCopy"></div>
+                  <button type="button" id="settings-copy-address-btn" class="btn btn--slate btn--sm" data-i18n="ui.copy">Copy</button>
+                </div>
               </div>
               <div id="settings-install-row" hidden>
                 <div class="settings-field-label" data-i18n="settings.install.label">Install app</div>
@@ -1118,7 +1133,10 @@
     <div id="disappear-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="disappear-modal-title" style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <form id="disappear-form" novalidate>
-        <h3 id="disappear-modal-title" class="modal__title" data-i18n="ui.disappearingMessages">Disappearing messages</h3>
+        <div class="modal__header">
+          <h3 id="disappear-modal-title" class="modal__title" data-i18n="ui.disappearingMessages">Disappearing messages</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <p class="modal__desc" data-i18n="disappear.explain">New messages are deleted for everyone after this long.</p>
         <label for="disappear-timer-select" class="field-label" data-i18n="disappear.after">Delete after</label>
         <select id="disappear-timer-select" class="input">
@@ -1140,7 +1158,10 @@
     <div id="room-edit-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="room-edit-title" style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <form id="room-edit-form" novalidate>
-        <h3 id="room-edit-title" class="modal__title" data-i18n="roomEdit.title">Room name and topic</h3>
+        <div class="modal__header">
+          <h3 id="room-edit-title" class="modal__title" data-i18n="roomEdit.title">Room name and topic</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <label for="room-edit-name" class="field-label" data-i18n="roomEdit.name">Name</label>
         <input id="room-edit-name" class="input" type="text" maxlength="64" autocomplete="off" required>
         <label for="room-edit-topic" class="field-label" data-i18n="roomEdit.topic">Topic</label>
@@ -1158,7 +1179,10 @@
     <div id="poll-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="poll-modal-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
         <form id="poll-form" novalidate>
-        <h3 id="poll-modal-title" class="modal__title" data-i18n="heading.createPoll">Create a poll</h3>
+        <div class="modal__header">
+          <h3 id="poll-modal-title" class="modal__title" data-i18n="heading.createPoll">Create a poll</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <label for="poll-question" class="field-label" data-i18n="poll.questionLabel">Question</label>
         <input id="poll-question" class="input mb-3" type="text" maxlength="200" placeholder="Ask a question…" data-i18n-attr="placeholder:ui.pollQuestion">
         <fieldset class="field-group">
@@ -1181,7 +1205,10 @@
          downloads the encrypted kit after the user confirms they stored it -->
     <div id="recovery-kit-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="recovery-kit-title" style="display:none;">
       <div class="modal__panel modal__panel--sm">
-        <h3 id="recovery-kit-title" class="modal__title" data-i18n="heading.recoveryCode">Your recovery code</h3>
+        <div class="modal__header">
+          <h3 id="recovery-kit-title" class="modal__title" data-i18n="heading.recoveryCode">Your recovery code</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <p class="modal__desc" data-i18n="recovery.explain">
           This code encrypts your recovery kit. Write it down and keep it somewhere
           safe. You will need it to restore your identity, and it is shown only once.
@@ -1203,7 +1230,10 @@
     <!-- Browser key backup (key-backup-ui.js): recovery code or passphrase, then pod and/or file -->
     <div id="key-backup-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="key-backup-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
-        <h3 id="key-backup-title" class="modal__title" data-i18n="keyBackup.create">Create key backup</h3>
+        <div class="modal__header">
+          <h3 id="key-backup-title" class="modal__title" data-i18n="keyBackup.create">Create key backup</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <p id="key-backup-change-note" class="modal__desc" hidden data-i18n="keyBackup.changeNote">The new code or passphrase replaces the old one for the pod copy, and the old one no longer opens it. Files you downloaded keep opening with their own code.</p>
         <div id="key-backup-code-step">
           <p class="modal__desc" data-i18n="keyBackup.codeExplain">This recovery code opens your key backup. Write it down and keep it somewhere safe. It is shown only once.</p>
@@ -1595,7 +1625,7 @@
       <button id="contact-profile-dm-btn" class="btn btn--accent btn--block" data-i18n="btn.sendDm">Send DM</button>
       <button id="contact-profile-add-friend-btn" class="btn btn--slate btn--block" data-friend-label data-i18n="btn.addFriend">Add friend</button>
       <!-- Fix: remove/revoke a contact (revoke_contact had no UI) -->
-      <button class="btn btn--ghost btn--block btn--danger-text mt-2" id="contact-profile-remove-btn" data-i18n="btn.removeContact">Remove contact</button>
+      <button class="btn btn-danger btn--block mt-2" id="contact-profile-remove-btn" data-i18n="btn.removeContact">Remove contact</button>
     </div>
 
     <!-- R59E: saved-messages panel (mirror of the pin panel) -->
@@ -1623,7 +1653,10 @@
     <!-- E2E identity verification modal -->
     <div id="e2e-verify-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="e2e-verify-title" style="display:none;">
       <div class="modal__panel modal__panel--sm">
-        <h3 id="e2e-verify-title" class="modal__title" data-i18n="heading.verifyContact">Verify contact</h3>
+        <div class="modal__header">
+          <h3 id="e2e-verify-title" class="modal__title" data-i18n="heading.verifyContact">Verify contact</h3>
+          <button type="button" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <p class="modal__desc mb-4" data-i18n="e2e.verifyHint">Compare this number with your contact in person or on a call. If it matches on both screens, mark them as verified. It is the same number shown under the chat header.</p>
         <div class="readout readout--code mb-4" id="e2e-modal-safety-number">— — — —</div>
         <div class="prose-muted prose-muted--xs">
@@ -1672,7 +1705,7 @@
           <p id="app-lock-busy" class="app-lock-busy" role="status" hidden></p>
           <button type="submit" id="app-lock-submit" class="btn btn--accent btn--block" data-i18n="applock.unlockBtn">Unlock</button>
         </form>
-        <button type="button" id="app-lock-wipe-btn" class="btn btn--ghost btn--block btn--danger-text mt-3" data-i18n="applock.wipeBtn">Erase local data</button>
+        <button type="button" id="app-lock-wipe-btn" class="btn btn-danger btn--block mt-3" data-i18n="applock.wipeBtn">Erase local data</button>
       </div>
     </div>
 
