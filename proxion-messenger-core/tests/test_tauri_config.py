@@ -11,7 +11,7 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _ROOT = os.path.normpath(os.path.join(_HERE, "..", ".."))
 _WEB = os.path.join(_ROOT, "web")
 _TAURI = os.path.join(_ROOT, "tauri-app", "src-tauri")
-_MAIN_RS = os.path.join(_TAURI, "src", "main.rs")
+_MAIN_RS = os.path.join(_TAURI, "src", "desktop.rs")
 _CONF = os.path.join(_TAURI, "tauri.conf.json")
 _CAPS = os.path.join(_TAURI, "capabilities")
 
@@ -53,7 +53,7 @@ def _invoked_commands():
 def _registered_commands():
     src = _read(_MAIN_RS)
     m = re.search(r"generate_handler!\[(.*?)\]", src, re.S)
-    assert m, "generate_handler![...] not found in main.rs"
+    assert m, "generate_handler![...] not found in desktop.rs"
     return {c.strip() for c in m.group(1).split(",") if c.strip()}
 
 
@@ -75,7 +75,7 @@ def test_every_invoked_command_is_registered():
     invoked = _invoked_commands()
     assert invoked, "no Tauri invoke() calls found; regex likely stale"
     missing = {c: f for c, f in invoked.items() if c not in registered}
-    assert not missing, f"invoked but not registered in main.rs: {missing}"
+    assert not missing, f"invoked but not registered in desktop.rs: {missing}"
 
 
 def test_every_registered_command_is_used():
@@ -94,13 +94,17 @@ def test_no_pod_credential_readback():
 
 def test_capabilities_are_minimal():
     """The web code may reach only these plugin commands; the app's own
-    commands are checked against web/ above."""
-    assert sorted(os.listdir(_CAPS)) == ["default.json"]
-    cap = json.loads(_read(os.path.join(_CAPS, "default.json")))
-    assert cap["windows"] == ["main"]
-    assert "remote" not in cap, "no remote origin may call into the app"
-    assert cap["permissions"] == [
-        "core:event:default",
+    commands are checked against web/ above. Desktop plugins live in a
+    capability limited to desktop platforms, so a mobile build has none."""
+    assert sorted(os.listdir(_CAPS)) == ["default.json", "desktop.json"]
+    caps = {name: json.loads(_read(os.path.join(_CAPS, name))) for name in ("default.json", "desktop.json")}
+    for cap in caps.values():
+        assert cap["windows"] == ["main"]
+        assert "remote" not in cap, "no remote origin may call into the app"
+    assert "platforms" not in caps["default.json"]
+    assert caps["default.json"]["permissions"] == ["core:event:default"]
+    assert sorted(caps["desktop.json"]["platforms"]) == ["linux", "macOS", "windows"]
+    assert caps["desktop.json"]["permissions"] == [
         "autostart:allow-enable",
         "autostart:allow-disable",
         "autostart:allow-is-enabled",

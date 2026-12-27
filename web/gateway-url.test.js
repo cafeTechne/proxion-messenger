@@ -24,8 +24,8 @@ describe('gatewayHttpBase', () => {
     expect(gatewayHttpBase(loc('https://tauri.localhost/index.html'))).toBe(DESKTOP_GATEWAY_HTTP);
     expect(gatewayUrl('/health', loc('https://tauri.localhost/'))).toBe('http://127.0.0.1:8080/health');
   });
-  it('the desktop port matches what main.rs gives the sidecar', () => {
-    const rs = readFileSync(join(HERE, '..', 'tauri-app', 'src-tauri', 'src', 'main.rs'), 'utf8');
+  it('the desktop port matches what the desktop app gives the sidecar', () => {
+    const rs = readFileSync(join(HERE, '..', 'tauri-app', 'src-tauri', 'src', 'desktop.rs'), 'utf8');
     const m = rs.match(/"PROXION_HTTP_PORT"\.into\(\),\s*"(\d+)"/);
     expect(m).toBeTruthy();
     expect(DESKTOP_GATEWAY_HTTP).toBe(`http://127.0.0.1:${m[1]}`);

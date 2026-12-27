@@ -1,12 +1,12 @@
 """The desktop app's sidecar contract, checked against the real run_gateway.py.
 
-main.rs starts the gateway with a fixed environment and the webview (served from
+desktop.rs starts the gateway with a fixed environment and the webview (served from
 the Tauri asset origin, not the gateway) dials it at fixed loopback URLs. These
-tests launch run_gateway.py with exactly the environment main.rs passes (only
+tests launch run_gateway.py with exactly the environment desktop.rs passes (only
 ports, data dir and home swapped for temp ones) and check the webview can
 actually talk to it.
 
-main.rs starts the sidecar locked (PROXION_REQUIRE_VAULT=1), so SidecarProcess
+desktop.rs starts the sidecar locked (PROXION_REQUIRE_VAULT=1), so SidecarProcess
 plays the app's part of the unlock: on ``PROXION_GATEWAY_LOCKED init <id>`` it
 derives a device2 KEK from an App Lock KEK and a device secret salted with that
 id and sends ``init-kek``; on ``PROXION_GATEWAY_LOCKED`` it reads the id from
@@ -34,7 +34,7 @@ websockets = pytest.importorskip("websockets")
 
 REPO = Path(__file__).resolve().parents[2]
 SRC = REPO / "proxion-messenger-core" / "src"
-MAIN_RS = REPO / "tauri-app" / "src-tauri" / "src" / "main.rs"
+MAIN_RS = REPO / "tauri-app" / "src-tauri" / "src" / "desktop.rs"
 MAIN_JS = REPO / "web" / "main.js"
 TAURI_ORIGIN = "https://tauri.localhost"
 
@@ -57,10 +57,10 @@ def _b64u(raw: bytes) -> str:
 
 
 def tauri_sidecar_env() -> dict:
-    """The literal env.insert("KEY".into(), "VALUE".into()) pairs in main.rs."""
+    """The literal env.insert("KEY".into(), "VALUE".into()) pairs in desktop.rs."""
     src = MAIN_RS.read_text(encoding="utf-8")
     pairs = re.findall(r'env\.insert\(\s*"(\w+)"\.into\(\),\s*"([^"]*)"\.into\(\)\s*\)', src)
-    assert pairs, "no sidecar env found in main.rs; regex likely stale"
+    assert pairs, "no sidecar env found in desktop.rs; regex likely stale"
     return dict(pairs)
 
 
@@ -105,7 +105,7 @@ class SidecarProcess:
             text=True, encoding="utf-8", errors="replace",
         )
         if pod_password is not None and self.proc.stdin is not None:
-            # As main.rs does right after spawn, before any unlock command.
+            # As desktop.rs does right after spawn, before any unlock command.
             self._send("pod-password " + _b64u(pod_password.encode("utf-8")))
         threading.Thread(target=self._pump, daemon=True).start()
 

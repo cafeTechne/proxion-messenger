@@ -10,7 +10,7 @@ import { appStorage } from './sealed-local.js';
 // same-origin. The desktop webview is served from the Tauri asset origin
 // (tauri://localhost, or https://tauri.localhost on Windows), where a relative
 // URL resolves to the bundled files, so it goes to the sidecar's fixed loopback
-// port instead (PROXION_HTTP_PORT in tauri-app/src-tauri/src/main.rs).
+// port instead (PROXION_HTTP_PORT in tauri-app/src-tauri/src/desktop.rs).
 export const DESKTOP_GATEWAY_HTTP = 'http://127.0.0.1:8080';
 
 const _pageLocation = () => globalThis.window?.location || globalThis.location;
