@@ -205,6 +205,7 @@ import { createCallFileEvents } from './events-calls-files.js';
 import { createRoomEvents } from './events-rooms.js';
 import { createContactEvents } from './events-contacts.js';
 import { createPqKeyNotice } from './pq-key-notice.js';
+import { createPeerKeyNotice } from './peer-key-notice.js';
 import { createAccountEvents } from './events-account.js';
 import { createMessageEvents } from './events-messages.js';
 import { setupDelegatedHandlers } from './setup-delegation.js';
@@ -570,6 +571,7 @@ import { appStorage } from './sealed-local.js';
             _resetImageTools();
             _resetGatewayReviews();
             pqKeyNotice.reset();
+            peerKeyNotice.reset();
             _resetConnectivityStatus();
             _resetPairing();
             _resetMessageRequests();
@@ -1397,6 +1399,18 @@ import { appStorage } from './sealed-local.js';
             resolveName: (did) => resolvePeerName(did),
             compareSafetyNumber: (did) => _openVerifyModal(did),
             openPeerDm: (did) => _openPeerDmFromNotice(did),
+        });
+        const peerKeyNotice = createPeerKeyNotice({
+            storage: appStorage,
+            scopeKey: e2eScopedKey,
+            getPeerPub: cachedPeerPub,
+            isVerified: isPeerVerified,
+            getActivePeer: () => (activeView && (activeView.type === "dm" || activeView.type === "local_dm"))
+                ? (activeView.peerWebid || activeView.peerDid || null) : null,
+            resolveName: (peerId) => resolvePeerName(peerId) || localDmPeers[peerId]?.display_name || dmFallbackName(peerId),
+            compareSafetyNumber: (peerId) => _openVerifyModal(peerId),
+            openPeerDm: (peerId) => _openPeerDmFromNotice(peerId),
+            showToast,
         });
         // Solid conversations: cross-app shared chats (SolidOS / POD-CHAT). A
         // distinct plaintext mode, separate from E2E DMs and gateway rooms.
@@ -5692,6 +5706,8 @@ import { appStorage } from './sealed-local.js';
                 ? (activeView.peerWebid || activeView.peerDid || null) : null);
             pqKeyNotice.renderBar((activeView?.type === "dm" || activeView?.type === "local_dm")
                 ? (activeView.peerWebid || activeView.peerDid || null) : null);
+            peerKeyNotice.renderBar((activeView?.type === "dm" || activeView?.type === "local_dm")
+                ? (activeView.peerWebid || activeView.peerDid || null) : null);
             _closeRoomOptionsMenu();
             _syncDisappearOption();
             _syncScheduleBtn();
@@ -5805,6 +5821,7 @@ import { appStorage } from './sealed-local.js';
                 activeView.name = name;
                 const hdr = document.getElementById("chat-header-name");
                 if (hdr) { hdr.textContent = name; hdr.title = name; }
+                peerKeyNotice.renderBar(activeView.peerWebid || activeView.peerDid || null);
                 updatePageTitle();
             }
             if (certId && socket?.readyState === WebSocket.OPEN)
@@ -8457,6 +8474,7 @@ import { appStorage } from './sealed-local.js';
             // safety-number comparison instructions.
             const _markVerified = (peerId) => {
                 if (!peerId || !markPeerVerified(peerId)) return;
+                peerKeyNotice.clear(peerId);
                 _refreshKeyBackup();
                 _updateIdentityFingerprint(peerId);
                 _updateE2EStatus(peerId);
@@ -8578,13 +8596,10 @@ import { appStorage } from './sealed-local.js';
                 if (activeView?.peerWebid === peerId) { _updateE2EStatus(peerId); _updateIdentityFingerprint(peerId); }
             });
             // A contact's key was replaced by another: their verification mark is
-            // gone (cachePeerPub), and the user is told once.
+            // gone (cachePeerPub), a persistent notice is recorded for their DM,
+            // and the user is told once.
             onPeerKeyChanged((peerId) => {
-                showToast(
-                    t('keyChange.toast', { name: localDmPeers[peerId]?.display_name || dmFallbackName(peerId) }),
-                    'warning',
-                    { action: { label: t('dmMedia.openConversation'), onClick: () => _openPeerDmFromNotice(peerId) } },
-                );
+                peerKeyNotice.handleChanged(peerId);
             });
             document.getElementById('e2e-modal-cancel')?.addEventListener('click', () => {
                 document.getElementById('e2e-verify-modal').style.display = 'none';

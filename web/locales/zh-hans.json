@@ -1330,6 +1330,8 @@
   "keyReplace.backupBody": "你的新密钥已在使用。有了密钥备份，即使此浏览器的数据丢失，你也能找回它们。",
   "keyReplace.notNow": "以后再说",
   "keyChange.toast": "{name} 有了新密钥。请再次比对安全码以进行验证。",
+  "keyChange.notice": "{name} 的加密密钥已更改。",
+  "keyChange.detail": "请比对安全码以重新验证。",
   "settings.storage.persisted": "已存储的数据保留在此设备上",
   "settings.storage.mayClear": "此浏览器可能会清除已存储的数据",
   "settings.storage.mayClearHint": "请保留一份密钥备份，以便发生这种情况时恢复你的密钥。",

@@ -1330,6 +1330,8 @@
   "keyReplace.backupBody": "Khóa mới của bạn đang được dùng. Bản sao lưu khóa giúp bạn lấy lại chúng nếu dữ liệu của trình duyệt này bị mất.",
   "keyReplace.notNow": "Để sau",
   "keyChange.toast": "{name} có khóa mới. Hãy so sánh lại mã số an toàn để xác minh.",
+  "keyChange.notice": "Khóa mã hóa của {name} đã thay đổi.",
+  "keyChange.detail": "Hãy so sánh mã an toàn để xác minh lại.",
   "settings.storage.persisted": "Dữ liệu đã lưu được giữ trên thiết bị này",
   "settings.storage.mayClear": "Trình duyệt này có thể xóa dữ liệu đã lưu",
   "settings.storage.mayClearHint": "Hãy giữ một bản sao lưu khóa để bạn có thể khôi phục khóa nếu điều đó xảy ra.",

@@ -1329,6 +1329,8 @@
   "keyReplace.backupBody": "Your new keys are in use. A key backup lets you get them back if this browser's data is lost.",
   "keyReplace.notNow": "Not now",
   "keyChange.toast": "{name} has new keys. Compare the safety number again to verify them.",
+  "keyChange.notice": "{name}'s encryption key changed.",
+  "keyChange.detail": "Compare the safety number to verify them again.",
   "settings.storage.persisted": "Stored data is kept on this device",
   "settings.storage.mayClear": "This browser may clear stored data",
   "settings.storage.mayClearHint": "Keep a key backup so you can restore your keys if that happens.",

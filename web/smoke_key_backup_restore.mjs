@@ -490,6 +490,60 @@ try {
     ok('before his next DM Bob sees the key change (verification cleared) and starts a new session with the X-Wing handshake');
   } else fail('Bob after the replace: ' + JSON.stringify({ ...bobAfter, cached: bobAfter.cached === replaced.pub,
     session: bobAfter.session && { ...bobAfter.session, peerKey: bobAfter.session.peerKey === replaced.pub } }));
+  const peerNotice = await pageP.evaluate(() => {
+    const bar = document.getElementById('peer-key-bar');
+    const compare = bar?.querySelector('[data-action="compare"]');
+    const dismiss = bar?.querySelector('[data-action="dismiss"]');
+    const plainLeak = Object.keys(localStorage).some(k => k.includes('proxion_e2e_key_changed_'));
+    return {
+      visible: !!bar && !bar.hidden && getComputedStyle(bar).display !== 'none',
+      role: bar?.getAttribute('role') || '',
+      text: bar?.innerText || '',
+      compare: compare?.textContent || '',
+      dismiss: dismiss?.textContent || '',
+      plainLeak,
+    };
+  });
+  if (peerNotice.visible && peerNotice.role === 'status' && peerNotice.text.includes('Alice Restore')
+      && peerNotice.compare === 'Compare safety number' && peerNotice.dismiss === 'Dismiss' && !peerNotice.plainLeak) {
+    ok('Bob sees the persistent in-conversation key-change notice (role=status, sealed storage)');
+  } else fail('Bob key-change notice: ' + JSON.stringify(peerNotice));
+  await pageP.evaluate((rid) => document.getElementById('nav-' + rid)?.querySelector('.room-item-body')?.click(), roomId);
+  const hiddenInRoom = await waitFor(pageP, () => {
+    const bar = document.getElementById('peer-key-bar');
+    return !!bar && bar.hidden;
+  }, null, 10000);
+  await openThread(pageP, alice.webId);
+  const shownOnReturn = await waitFor(pageP, () => {
+    const bar = document.getElementById('peer-key-bar');
+    return !!bar && !bar.hidden && getComputedStyle(bar).display !== 'none';
+  }, null, 10000);
+  if (hiddenInRoom && shownOnReturn) ok('the key-change notice hides in other threads and reappears when reopening Alice DM');
+  else fail('key-change notice thread switch: ' + JSON.stringify({ hiddenInRoom, shownOnReturn }));
+  await pageP.evaluate(async () => { await (await import('./sealed-local.js')).appStorage.flush(); });
+  await pageP.reload({ waitUntil: 'networkidle2', timeout: 30000 });
+  if (!await waitFor(pageP, () => typeof window.proxionWebDm === 'object', null, 30000)) throw Error('Bob did not start after reload');
+  if (!await waitFor(pageP, (w) => !!document.getElementById('nav-' + w), alice.webId, 20000)) throw Error('Alice DM missing after reload');
+  await openThread(pageP, alice.webId);
+  const persistedAfterReload = await waitFor(pageP, () => {
+    const bar = document.getElementById('peer-key-bar');
+    return !!bar && !bar.hidden && getComputedStyle(bar).display !== 'none';
+  }, null, 15000);
+  if (persistedAfterReload) ok('the key-change notice persists across reload');
+  else fail('key-change notice did not persist across reload');
+  await pageP.click('#peer-key-bar [data-action="compare"]');
+  const verifyOpened = await waitFor(pageP, () => getComputedStyle(document.getElementById('e2e-verify-modal')).display !== 'none', null, 10000);
+  if (!verifyOpened) fail('Compare safety number did not open verify modal');
+  else {
+    await pageP.click('#e2e-modal-verify');
+    const clearedAfterVerify = await waitFor(pageP, () => {
+      const bar = document.getElementById('peer-key-bar');
+      return !!bar && bar.hidden && getComputedStyle(document.getElementById('e2e-verify-modal')).display === 'none';
+    }, null, 10000);
+    if (clearedAfterVerify && await isVerified(pageP, alice.webId)) ok('marking Alice verified clears the key-change notice');
+    else fail('key-change notice after verify: ' + JSON.stringify({ clearedAfterVerify, verified: await isVerified(pageP, alice.webId) }));
+  }
+  await waitFor(pageP, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
   if (await drainUntil(pageB, feedHas, 'dm-7')) ok('Alice reads the first DM Bob wrote after the replace on the new session');
   else fail('the browser with new keys never read dm-7');
   if (!await sendDm(pageB, 'dm-8')) throw Error('dm-8 was not delivered');

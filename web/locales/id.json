@@ -1330,6 +1330,8 @@
   "keyReplace.backupBody": "Kunci baru Anda sudah digunakan. Cadangan kunci memungkinkan Anda mendapatkannya kembali jika data browser ini hilang.",
   "keyReplace.notNow": "Nanti saja",
   "keyChange.toast": "{name} memiliki kunci baru. Bandingkan lagi nomor keamanan untuk memverifikasinya.",
+  "keyChange.notice": "Kunci enkripsi {name} telah berubah.",
+  "keyChange.detail": "Bandingkan nomor keamanan untuk memverifikasinya lagi.",
   "settings.storage.persisted": "Data tersimpan dipertahankan di perangkat ini",
   "settings.storage.mayClear": "Browser ini dapat menghapus data tersimpan",
   "settings.storage.mayClearHint": "Simpan cadangan kunci agar Anda dapat memulihkan kunci jika itu terjadi.",

@@ -1330,6 +1330,8 @@
   "keyReplace.backupBody": "Yeni anahtarlarınız kullanımda. Bir anahtar yedeği, bu tarayıcının verileri kaybolursa onları geri almanızı sağlar.",
   "keyReplace.notNow": "Şimdi değil",
   "keyChange.toast": "{name} yeni anahtarlara sahip. Doğrulamak için güvenlik numarasını yeniden karşılaştırın.",
+  "keyChange.notice": "{name} adlı kişinin şifreleme anahtarı değişti.",
+  "keyChange.detail": "Yeniden doğrulamak için güvenlik numarasını karşılaştırın.",
   "settings.storage.persisted": "Depolanan veriler bu cihazda tutuluyor",
   "settings.storage.mayClear": "Bu tarayıcı depolanan verileri silebilir",
   "settings.storage.mayClearHint": "Böyle bir durumda anahtarlarınızı geri yükleyebilmek için bir anahtar yedeği saklayın.",

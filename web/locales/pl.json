@@ -1342,6 +1342,8 @@
   "keyReplace.backupBody": "Twoje nowe klucze są już używane. Kopia kluczy pozwala je odzyskać, jeśli dane tej przeglądarki zostaną utracone.",
   "keyReplace.notNow": "Nie teraz",
   "keyChange.toast": "{name} ma nowe klucze. Porównaj ponownie numer bezpieczeństwa, aby je zweryfikować.",
+  "keyChange.notice": "Klucz szyfrowania użytkownika {name} się zmienił.",
+  "keyChange.detail": "Porównaj numer bezpieczeństwa, aby ponownie go zweryfikować.",
   "settings.storage.persisted": "Zapisane dane są przechowywane na tym urządzeniu",
   "settings.storage.mayClear": "Ta przeglądarka może wyczyścić zapisane dane",
   "settings.storage.mayClearHint": "Zachowaj kopię kluczy, aby móc przywrócić swoje klucze, jeśli do tego dojdzie.",

@@ -1340,6 +1340,8 @@
   "keyReplace.backupBody": "Deine neuen Schlüssel sind in Gebrauch. Mit einer Schlüsselsicherung bekommst du sie zurück, wenn die Daten dieses Browsers verloren gehen.",
   "keyReplace.notNow": "Nicht jetzt",
   "keyChange.toast": "{name} hat neue Schlüssel. Vergleiche die Sicherheitsnummer erneut, um sie zu verifizieren.",
+  "keyChange.notice": "Der Verschlüsselungsschlüssel von {name} hat sich geändert.",
+  "keyChange.detail": "Vergleiche die Sicherheitsnummer, um den Kontakt erneut zu verifizieren.",
   "settings.storage.persisted": "Gespeicherte Daten bleiben auf diesem Gerät",
   "settings.storage.mayClear": "Dieser Browser kann gespeicherte Daten löschen",
   "settings.storage.mayClearHint": "Bewahre eine Schlüsselsicherung auf, damit du deine Schlüssel wiederherstellen kannst, falls das passiert.",

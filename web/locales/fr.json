@@ -1340,6 +1340,8 @@
   "keyReplace.backupBody": "Vos nouvelles clés sont en service. Une sauvegarde des clés vous permet de les récupérer si les données de ce navigateur sont perdues.",
   "keyReplace.notNow": "Pas maintenant",
   "keyChange.toast": "{name} a de nouvelles clés. Comparez à nouveau le numéro de sécurité pour les vérifier.",
+  "keyChange.notice": "La clé de chiffrement de {name} a changé.",
+  "keyChange.detail": "Comparez le numéro de sécurité pour effectuer une nouvelle vérification.",
   "settings.storage.persisted": "Les données enregistrées sont conservées sur cet appareil",
   "settings.storage.mayClear": "Ce navigateur peut effacer les données enregistrées",
   "settings.storage.mayClearHint": "Conservez une sauvegarde des clés afin de pouvoir restaurer vos clés si cela arrive.",

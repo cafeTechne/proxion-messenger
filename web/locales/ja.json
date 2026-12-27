@@ -1330,6 +1330,8 @@
   "keyReplace.backupBody": "新しい鍵を使用しています。鍵のバックアップがあれば、このブラウザーのデータが失われても鍵を取り戻せます。",
   "keyReplace.notNow": "今はしない",
   "keyChange.toast": "{name} の鍵が新しくなりました。確認するには、安全番号をもう一度比較してください。",
+  "keyChange.notice": "{name} の暗号鍵が変更されました。",
+  "keyChange.detail": "もう一度確認するには、安全番号を比較してください。",
   "settings.storage.persisted": "保存データはこの端末に保持されます",
   "settings.storage.mayClear": "このブラウザは保存データを消去する場合があります",
   "settings.storage.mayClearHint": "消去されたときに鍵を復元できるよう、鍵のバックアップを保管しておいてください。",

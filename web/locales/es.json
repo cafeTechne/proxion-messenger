@@ -1340,6 +1340,8 @@
   "keyReplace.backupBody": "Tus claves nuevas ya están en uso. Una copia de las claves te permite recuperarlas si se pierden los datos de este navegador.",
   "keyReplace.notNow": "Ahora no",
   "keyChange.toast": "{name} tiene claves nuevas. Vuelve a comparar el número de seguridad para verificarlas.",
+  "keyChange.notice": "La clave de cifrado de {name} cambió.",
+  "keyChange.detail": "Compara el número de seguridad para volver a verificarlo.",
   "settings.storage.persisted": "Los datos guardados se conservan en este dispositivo",
   "settings.storage.mayClear": "Este navegador puede borrar los datos guardados",
   "settings.storage.mayClearHint": "Conserva una copia de las claves para poder restaurarlas si eso ocurre.",

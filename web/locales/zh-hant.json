@@ -1330,6 +1330,8 @@
   "keyReplace.backupBody": "你的新金鑰已在使用。有了金鑰備份，即使此瀏覽器的資料遺失，你也能找回它們。",
   "keyReplace.notNow": "以後再說",
   "keyChange.toast": "{name} 有了新金鑰。請再次比對安全碼以進行驗證。",
+  "keyChange.notice": "{name} 的加密金鑰已變更。",
+  "keyChange.detail": "請比對安全碼以重新驗證。",
   "settings.storage.persisted": "已儲存的資料保留在此裝置上",
   "settings.storage.mayClear": "此瀏覽器可能會清除已儲存的資料",
   "settings.storage.mayClearHint": "請保留一份金鑰備份，以便發生這種情況時還原你的金鑰。",
