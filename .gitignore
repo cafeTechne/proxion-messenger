@@ -31,9 +31,14 @@ tauri-app/src-tauri/sidecar/*
 !tauri-app/src-tauri/sidecar/.gitkeep
 tauri-app/src-tauri/target/
 crates/*/target/
-tauri-app/src-tauri/gen/
+tauri-app/src-tauri/gen/schemas/
+# Android project (tracked): build outputs, local.properties and signing files
+# are ignored by its own .gitignore files; keystores never belong in git.
+tauri-app/src-tauri/gen/android/**/*.jks
+tauri-app/src-tauri/gen/android/**/*.keystore
 # Web-mode bundle for the mobile app (tauri.android.conf.json)
 tauri-app/dist-web/
+tauri-app/dist-web-bundle/
 
 # Runtime storage (pod stash mirror)
 proxion-core/storage/
