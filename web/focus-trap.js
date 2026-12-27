@@ -17,9 +17,17 @@ const FOCUSABLE = [
     '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
-// Matches every modal in the app: role=dialog is the canonical marker; the
-// id suffix catches the handful created without the attribute.
+// Matches every modal and non-modal dialog panel in the app: role=dialog is
+// the canonical marker; the id suffix catches the handful created without it.
 const MODAL_SEL = '[role="dialog"], [id$="-modal"]';
+
+// Dialogs trap focus and make the rest of the app inert. Non-modal panels
+// (slide-over drawers, popovers) carry aria-modal="false": they get focus
+// entry, Escape and focus restoration without trapping Tab.
+export function isModalDialog(el) {
+    if (!el || typeof el.getAttribute !== 'function') return false;
+    return el.getAttribute('aria-modal') !== 'false';
+}
 
 // Whether a control is actually rendered and reachable. Its own computed
 // display is not enough: a checkbox inside a hidden <label> computes to
@@ -118,10 +126,16 @@ export function installFocusTrap() {
     installed = true;
 
     const top = () => (_stack.length ? _stack[_stack.length - 1].modal : null);
+    const topModal = () => {
+        for (let i = _stack.length - 1; i >= 0; i--) {
+            if (isModalDialog(_stack[i].modal)) return _stack[i].modal;
+        }
+        return null;
+    };
 
     function onKeydown(e) {
         const trapped = top();
-        if (e.key !== 'Tab' || !trapped) return;
+        if (e.key !== 'Tab' || !trapped || !isModalDialog(trapped)) return;
         const items = focusableWithin(trapped);
         if (!items.length) { e.preventDefault(); return; }
         const first = items[0];
@@ -148,7 +162,7 @@ export function installFocusTrap() {
         const i = _stack.findIndex(e => e.modal === modal);
         if (i >= 0) _stack.splice(i, 1);
         _stack.push({ modal, opener: document.activeElement });
-        syncBackgroundInert(document.body, modal);
+        syncBackgroundInert(document.body, topModal());
         // Controls may be replaced between the observer and the animation frame.
         requestAnimationFrame(() => {
             if (top() !== modal || !isVisible(modal, undefined, { inert: false })) return;
@@ -171,16 +185,23 @@ export function installFocusTrap() {
             // from inside it, hand that dialog the older opener instead.
             const above = _stack[i];
             if (above && (!above.opener || modal.contains(above.opener))) above.opener = opener;
+            syncBackgroundInert(document.body, topModal());
             return;
         }
         const next = top();
         // Order matters: un-inert first, an inert element cannot take focus.
-        syncBackgroundInert(document.body, next);
+        syncBackgroundInert(document.body, topModal());
+        const active = document.activeElement;
+        // Non-modal panels let focus move elsewhere before closing (clicking into
+        // the composer or jumping to a message). Only restore focus when it is
+        // still inside the closing panel or fell back to body.
+        const shouldRestore = isModalDialog(modal) || !active || active === document.body || modal.contains(active);
+        if (!shouldRestore) return;
         const usable = opener && opener !== document.body && document.contains(opener)
-            && !modal.contains(opener) && (!next || next.contains(opener));
+            && !modal.contains(opener) && (!next || !isModalDialog(next) || next.contains(opener));
         if (usable) _focus(opener);
         else if (next) _focus(focusableWithin(next)[0] || next);
-        else if (modal.contains(document.activeElement)) _focus(document.body);
+        else if (modal.contains(active)) _focus(document.body);
     }
     _release = release;
 

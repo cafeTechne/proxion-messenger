@@ -33,11 +33,15 @@ export function setupDelegatedHandlers(main) {
             case 'poll-vote':    main.votePoll(msgId, el.dataset.emoji); break;
             case 'reply':        setReply(msgId); break;
             case 'pin':          main.pinMsg(msgId); break;
-            case 'profile':
+            case 'profile': {
                 // The popover is the quick look; the side panel (contacts
                 // list) is where a contact is managed. Not both at once.
-                main.showProfileCard(webid, name, e.clientX, e.clientY);
+                // A keyboard click has no pointer position: anchor to the avatar button.
+                const _kb = !e.clientX && !e.clientY;
+                const _br = _kb ? el.getBoundingClientRect() : null;
+                main.showProfileCard(webid, name, _kb ? _br.left : e.clientX, _kb ? _br.bottom : e.clientY);
                 break;
+            }
             case 'scroll-reply': _jumpReply(replyId).catch(() => main.showToast(t('file.unavailable'))); break;
             case 'bookmark':
                 main.savedMsgs.toggleBookmark(main.messageMap[msgId], main.activeView);

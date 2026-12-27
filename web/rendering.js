@@ -773,9 +773,10 @@ export function createRendering({
 
         const avatarBase = msg.from_avatar_b64
             ? `<img src="data:image/png;base64,${b64attr(msg.from_avatar_b64)}" class="avatar avatar--lg" alt="">`
-            : `<div class="avatar placeholder avatar--lg" style="background:${avatarColor}">${escHtml(avatarInitial(name))}</div>`;
-        const presenceDot = `<div class="avatar-presence ${presenceClass}" title="${escHtml(presenceLabel(presenceData.status))}"></div>`;
-        const avatarHtml = `<div class="avatar-wrap is-clickable" data-profile-avatar data-msg-action="profile" data-webid="${escHtml(msg.from_webid || '')}" data-name="${escHtml(name)}">${avatarBase}${presenceDot}</div>`;
+            : `<span class="avatar placeholder avatar--lg" style="background:${avatarColor}" aria-hidden="true">${escHtml(avatarInitial(name))}</span>`;
+        const presenceDot = `<span class="avatar-presence ${presenceClass}" title="${escHtml(presenceLabel(presenceData.status))}" aria-hidden="true"></span>`;
+        const avatarLabel = name ? `${t('sctx.viewProfile')}: ${name}` : t('sctx.viewProfile');
+        const avatarHtml = `<button type="button" class="avatar-wrap is-clickable" data-profile-avatar data-msg-action="profile" data-webid="${escHtml(msg.from_webid || '')}" data-name="${escHtml(name)}" aria-label="${escHtml(avatarLabel)}">${avatarBase}${presenceDot}</button>`;
 
         // Render text with Markdown and mention highlighting
         let rawText = msg.snippet || msg.content || "";

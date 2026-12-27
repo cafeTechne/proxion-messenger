@@ -2561,6 +2561,12 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
             gap: var(--space-3);
             margin-bottom: var(--space-3);
         }
+        .profile-card__close {
+            align-self: flex-start;
+            flex-shrink: 0;
+            margin: calc(-1 * var(--space-1)) 0 0;
+            margin-inline-end: calc(-1 * var(--space-1));
+        }
         .profile-avatar {
             width: 40px;
             height: 40px;
@@ -3074,7 +3080,11 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
    sideways like it does on phones instead of pushing buttons off-screen.
    The block padding leaves room for the focus ring inside the scroller. */
 @container chat-header (max-width: 640px) {
-    #chat-header .btn-label { display: none; }
+    /* Visually hidden, not display:none, so icon-only buttons keep their accessible name. */
+    #chat-header .btn-label {
+        position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+        overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
     .chat-header-title { min-width: 6rem; }
     #chat-header-actions {
         flex-shrink: 1 !important; min-width: 0;   /* beats the inline flex-shrink: 0 */
@@ -3891,6 +3901,10 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 .drawer-note { margin: 0 0 var(--space-3); font-size: var(--text-sm); font-style: italic; color: var(--slate-500); }
 /* Classes for markup built in JS (rendering.js, members.js, view.js, lists). */
 .avatar-wrap { position: relative; display: inline-block; }
+button.avatar-wrap {
+    padding: 0; border: 0; background: none; color: inherit; font: inherit;
+    line-height: 0; border-radius: 50%;
+}
 .avatar-wrap--member { margin-inline-end: var(--space-2); }
 .avatar.placeholder.avatar--md, .avatar.placeholder.avatar--lg { color: var(--avatar-initial); font-weight: var(--weight-bold); text-align: center; }
 .avatar.avatar--md { width: var(--avatar-md); height: var(--avatar-md); line-height: var(--avatar-md); font-size: var(--text-xs); }

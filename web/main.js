@@ -5548,11 +5548,6 @@ import { appStorage } from './sealed-local.js';
                 if (closeTopmostDialog()) return;
                 if (closeSearch({ focusInput: true })) return;
                 if (closeDrawerOnEscape()) return;
-                document.getElementById("pin-panel").style.display = "none";
-                document.getElementById("saved-panel").style.display = "none";
-                const _cp = document.getElementById("contact-profile-panel");
-                if (_cp) _cp.style.display = "none";
-                hideProfileCard();
                 cancelReply();
                 _closeRoomOptionsMenu();
                 const _sp = document.getElementById("schedule-picker");
@@ -7625,7 +7620,8 @@ import { appStorage } from './sealed-local.js';
                 addEmoji(emoji);
             });
 
-            // Profile card: Send DM button
+            // Profile card: Send DM and close buttons
+            attachListener('#profile-card-close', 'click', hideProfileCard);
             attachListener('#profile-dm-btn', 'click', profileCardOpenDM);
             attachListener('#profile-add-friend-btn', 'click', profileCardAddFriend);
             attachListener('#browser-add-friend-btn', 'click', () => _openFriendDialog());

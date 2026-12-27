@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { topmostDialog, closeTopmostDialog, syncBackgroundInert, closeDialog, initialFocusTarget, isVisible } from './focus-trap.js';
+import { topmostDialog, closeTopmostDialog, syncBackgroundInert, closeDialog, initialFocusTarget, isVisible, isModalDialog } from './focus-trap.js';
 
 describe('initialFocusTarget', () => {
   const ctl = (attrs = {}) => ({ hasAttribute: (k) => k in attrs });
@@ -253,4 +253,121 @@ it('skips disabled cancel controls and uses the working one', () => {
     const dialog = withCancelQuery(node({ children: [disabled, enabled] }));
     closeTopmostDialog(root([dialog]), getStyle);
     expect(disabled.click).not.toHaveBeenCalled(); expect(enabled.click).toHaveBeenCalledOnce();
+});
+
+describe('isModalDialog', () => {
+  const dlg = (id, attrs = {}) => ({ id, getAttribute: (k) => (k in attrs ? attrs[k] : null) });
+  it('treats every dialog as modal unless it is marked aria-modal="false"', () => {
+    expect(isModalDialog(dlg('bare', { role: 'dialog' }))).toBe(true);
+    expect(isModalDialog(dlg('settings-modal', { role: 'dialog', 'aria-modal': 'true' }))).toBe(true);
+    expect(isModalDialog(dlg('lightbox', { role: 'dialog', 'aria-modal': 'true' }))).toBe(true);
+    expect(isModalDialog(dlg('custom-modal', { role: 'dialog' }))).toBe(true);
+  });
+  it('treats drawers and popovers marked aria-modal="false" as non-modal', () => {
+    expect(isModalDialog(dlg('pin-panel', { role: 'dialog', 'aria-modal': 'false' }))).toBe(false);
+    expect(isModalDialog(dlg('saved-panel', { role: 'dialog', 'aria-modal': 'false' }))).toBe(false);
+    expect(isModalDialog(dlg('contact-profile-panel', { role: 'dialog', 'aria-modal': 'false' }))).toBe(false);
+    expect(isModalDialog(dlg('profile-card', { role: 'dialog', 'aria-modal': 'false' }))).toBe(false);
+    expect(isModalDialog(dlg('qr-share-panel', { role: 'dialog', 'aria-modal': 'false' }))).toBe(false);
+    expect(isModalDialog(dlg('foo-modal', { role: 'dialog', 'aria-modal': 'false' }))).toBe(false);
+  });
+});
+
+describe('non-modal dialog focus entry and restoration without trapping', () => {
+  it('moves focus into a non-modal panel without inerting the page or trapping Tab, and restores on close', async () => {
+    vi.resetModules();
+    const prevDoc = global.document;
+    const prevMO = global.MutationObserver;
+    const prevRAF = global.requestAnimationFrame;
+    const prevGCS = global.getComputedStyle;
+    try {
+      let observerCb = null;
+      const listeners = {};
+      const mkDom = (id, { attrs = {}, display = 'block', children = [] } = {}) => {
+        const n = {
+          id, nodeType: 1, isConnected: true, hidden: false, inert: false,
+          attrs: { ...attrs }, style: { display, visibility: 'visible' },
+          children, parentElement: null,
+          hasAttribute: (k) => k in n.attrs,
+          getAttribute: (k) => (k in n.attrs ? n.attrs[k] : null),
+          setAttribute: (k, v) => { n.attrs[k] = v; },
+          removeAttribute: (k) => { delete n.attrs[k]; },
+          matches: (sel) => {
+            if (sel.includes('[role="dialog"]') && n.attrs.role === 'dialog') return true;
+            if (sel.includes('[id$="-modal"]') && n.id.endsWith('-modal')) return true;
+            return false;
+          },
+          contains: (t) => t === n || n.children.some(c => c.contains(t)),
+          focus: vi.fn(() => { doc.activeElement = n; }),
+          querySelectorAll: (sel) => {
+            const out = [];
+            const walk = (x) => x.children.forEach((c) => {
+              if (sel.includes('button') && c.attrs._focusable) out.push(c);
+              else if (sel.includes('[role="dialog"]') && c.matches(sel)) out.push(c);
+              else if (sel.startsWith('[') && c.hasAttribute(sel.slice(1, -1))) out.push(c);
+              walk(c);
+            });
+            walk(n);
+            return out;
+          },
+        };
+        children.forEach((c) => { c.parentElement = n; });
+        return n;
+      };
+      const opener = mkDom('pin-panel-btn', { attrs: { _focusable: '1' } });
+      const composer = mkDom('message-input', { attrs: { _focusable: '1' } });
+      const app = mkDom('app', { children: [opener, composer] });
+      const closeBtn = mkDom('pin-panel-close', { attrs: { _focusable: '1', 'data-modal-cancel': '' } });
+      const drawer = mkDom('pin-panel', { attrs: { role: 'dialog', 'aria-modal': 'false' }, display: 'none', children: [closeBtn] });
+      const body = mkDom('body', { children: [app, drawer] });
+      const doc = {
+        body,
+        activeElement: opener,
+        contains: (t) => body.contains(t),
+        addEventListener: (type, fn) => { listeners[type] = fn; },
+        querySelectorAll: (sel) => body.querySelectorAll(sel),
+      };
+      global.document = doc;
+      global.getComputedStyle = (n) => n.style;
+      global.requestAnimationFrame = (cb) => { cb(); return 1; };
+      global.MutationObserver = class {
+        constructor(cb) { observerCb = cb; }
+        observe() {}
+      };
+
+      const { installFocusTrap } = await import('./focus-trap.js');
+      installFocusTrap();
+
+      // Opening the non-modal drawer enters focus without inerting #app.
+      drawer.style.display = 'block';
+      observerCb([{ type: 'attributes', target: drawer }]);
+      expect(app.inert).toBe(false);
+      expect(doc.activeElement).toBe(closeBtn);
+
+      // Tab is NOT trapped inside the non-modal drawer.
+      const tabEv = { key: 'Tab', shiftKey: false, preventDefault: vi.fn() };
+      listeners.keydown(tabEv);
+      expect(tabEv.preventDefault).not.toHaveBeenCalled();
+
+      // Closing while focus is inside restores focus to the opener.
+      drawer.style.display = 'none';
+      doc.activeElement = body;
+      observerCb([{ type: 'attributes', target: drawer }]);
+      expect(doc.activeElement).toBe(opener);
+
+      // Reopen, then move focus outside (to composer) before closing: do not yank focus back.
+      drawer.style.display = 'block';
+      observerCb([{ type: 'attributes', target: drawer }]);
+      expect(doc.activeElement).toBe(closeBtn);
+      doc.activeElement = composer;
+      drawer.style.display = 'none';
+      observerCb([{ type: 'attributes', target: drawer }]);
+      expect(doc.activeElement).toBe(composer);
+    } finally {
+      global.document = prevDoc;
+      global.MutationObserver = prevMO;
+      global.requestAnimationFrame = prevRAF;
+      global.getComputedStyle = prevGCS;
+    }
+  });
 });

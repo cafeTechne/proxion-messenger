@@ -12,11 +12,7 @@ export function setupSharing(main) {
         document.getElementById('qr-share-panel').style.display = 'none';
     };
     attachListener('#qr-close-btn', 'click', _closeQrPanel);
-    // The panel is a popover: Escape or a click outside it closes it.
-    document.addEventListener('keydown', (e) => {
-        const panel = document.getElementById('qr-share-panel');
-        if (e.key === 'Escape' && panel && panel.style.display !== 'none') _closeQrPanel();
-    });
+    // Escape is handled via focus-trap closeTopmostDialog; outside click still closes the popover.
     document.addEventListener('click', (e) => {
         const panel = document.getElementById('qr-share-panel');
         if (!panel || panel.style.display === 'none') return;

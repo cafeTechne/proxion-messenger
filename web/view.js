@@ -243,9 +243,7 @@ export function createView({
         resetDateDivider(); setMessageMap({}); setAllMessages([]);
         setCurrentRoomMembers([]);
         closeMentionDropdown();
-        document.querySelectorAll("nav li").forEach(el => el.classList.remove("active"));
-        const li = document.getElementById(`nav-${id}`);
-        if (li) li.classList.add("active");
+        _setActiveNavRow(document.getElementById(`nav-${id}`));
         unreadCounts[id] = 0;
         updateSidebarBadge(id);
         // History first: it reports the read marker as it was before this open,
@@ -392,8 +390,7 @@ export function createView({
                 if (type === "room" && socket) {
                     socket.send(JSON.stringify({cmd:"get_disappear_timer", room_id:id}));
                 } else { updateDisappearBanner(0); }
-                document.querySelectorAll("nav li").forEach(el => el.classList.remove("active"));
-                li.classList.add("active");
+                _setActiveNavRow(li);
 
                 // Clear unread
                 unreadCounts[id] = 0;

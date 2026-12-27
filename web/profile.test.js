@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createProfile } from './profile.js';
+import { setupDelegatedHandlers } from './setup-delegation.js';
 
 let els;
 function mkEl(over = {}) {
@@ -227,5 +228,36 @@ describe('contact profile request ownership', () => {
     resolve({ ok: true, json: async () => ({ did: 'bob', status: 'offline' }) }); await flush();
     expect(els['contact-profile-status'].innerHTML).toContain('online');
     expect(els['contact-profile-status-msg'].textContent).toBe('Here');
+  });
+});
+
+describe('profile card anchoring via message avatar delegation', () => {
+  it('uses pointer coordinates on mouse click and anchors to the button rect on keyboard activation', () => {
+    const feedListeners = {};
+    const docListeners = [];
+    const feed = { addEventListener: (type, fn) => { feedListeners[type] = fn; } };
+    global.document = {
+      getElementById: (id) => (id === 'message-feed' ? feed : null),
+      addEventListener: (type, fn) => { docListeners.push([type, fn]); },
+    };
+    const showProfileCard = vi.fn();
+    setupDelegatedHandlers({
+      showProfileCard,
+      makeListNavigable() {},
+      t: k => k,
+    });
+    const avatarBtn = {
+      dataset: { msgAction: 'profile', webid: 'did:key:zBob', name: 'Bob' },
+      getBoundingClientRect: () => ({ left: 120, bottom: 240, right: 160, top: 200 }),
+      closest: (sel) => (sel === '[data-msg-action]' ? avatarBtn : null),
+    };
+
+    // Mouse click carries pointer coordinates.
+    feedListeners.click({ target: avatarBtn, clientX: 135, clientY: 215, stopPropagation: vi.fn() });
+    expect(showProfileCard).toHaveBeenLastCalledWith('did:key:zBob', 'Bob', 135, 215);
+
+    // Keyboard activation emits clientX=0, clientY=0: anchor to the avatar button rect.
+    feedListeners.click({ target: avatarBtn, clientX: 0, clientY: 0, stopPropagation: vi.fn() });
+    expect(showProfileCard).toHaveBeenLastCalledWith('did:key:zBob', 'Bob', 120, 240);
   });
 });

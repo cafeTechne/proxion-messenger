@@ -1159,3 +1159,26 @@ describe('reference focus during background history merge', () => {
     } finally { if (focus) MiniEl.prototype.focus = focus; else delete MiniEl.prototype.focus; }
   });
 });
+
+describe('sender avatar button semantics', () => {
+  it('renders the message sender avatar as a real button with an accessible name', () => {
+    els['message-feed'] = mkEl({ scrollHeight: 500, clientHeight: 500 });
+    const created = [];
+    const orig = global.document.createElement;
+    global.document.createElement = () => { const el = mkEl(); created.push(el); return el; };
+    try {
+      make().renderMessage({
+        message_id: 'av1', thread_id: 'room-1', from_webid: 'did:key:zBob',
+        from_display_name: 'Bob', content: 'hi', timestamp: new Date().toISOString(),
+      });
+      const html = created.map(e => e.innerHTML).join('');
+      expect(html).toContain('<button type="button" class="avatar-wrap is-clickable" data-profile-avatar data-msg-action="profile"');
+      expect(html).toContain('aria-label="sctx.viewProfile: Bob"');
+      expect(html).not.toContain('<div class="avatar-wrap');
+      const btnHtml = html.match(/<button[^>]*class="avatar-wrap[\s\S]*?<\/button>/)?.[0] || '';
+      expect(btnHtml).not.toContain('<div');
+    } finally {
+      global.document.createElement = orig;
+    }
+  });
+});

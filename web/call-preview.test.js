@@ -9,7 +9,8 @@ const capture = () => {
 function harness() {
     let scope = 'alice', revision = 0;
     const elements = {};
-    const element = id => elements[id] ||= { style: { display: 'none' }, disabled: false, options: [], focus: vi.fn(), listeners: {},
+    const element = id => elements[id] ||= { style: { display: 'none' }, disabled: false, options: [], attrs: {}, focus: vi.fn(), listeners: {},
+        setAttribute(k, v) { this.attrs[k] = String(v); }, getAttribute(k) { return this.attrs[k] ?? null; },
         addEventListener(type, handler) { this.listeners[type] = handler; },
         click() { if (!this.disabled) this.listeners.click?.({ currentTarget: this }); },
         emit(type, event = {}) { this.listeners[type]?.({ target: this, ...event }); },
@@ -149,4 +150,39 @@ it('explains a blocked or unsupported microphone in the preview instead of the g
     const bare = createCallPreview({ document: h.doc, window: h.host, mediaDevices: undefined, storage: () => h.storage,
         getContext: () => 'x', showToast: h.toast });
     await bare.open(vi.fn()); expect(h.toast).toHaveBeenLastCalledWith(expect.stringContaining('voice.mediaUnsupported'), 'error');
+});
+
+it('throttles aria-valuenow updates on the mic meter and resets it to 0 on close', async () => {
+    const h = harness();
+    let nowMs = 1000, sample = 160, nextTick = null;
+    h.host.performance = { now: () => nowMs };
+    h.host.requestAnimationFrame = vi.fn(cb => { nextTick = cb; return 1; });
+    h.host.AudioContext = class {
+        close() {}
+        createMediaStreamSource() { return { connect() {} }; }
+        createAnalyser() { return { fftSize: 256, getByteTimeDomainData(data) { data.fill(sample); } }; }
+    };
+    const bar = h.element('preview-mic-level');
+    const setAttr = vi.spyOn(bar, 'setAttribute');
+    await h.open(vi.fn());
+    // First frame writes aria-valuenow immediately (80% for sample 160: rms 0.25 * 320 = 80).
+    expect(bar.style.width).toBe('80%');
+    expect(bar.getAttribute('aria-valuenow')).toBe('80');
+    const callsAfterFirst = setAttr.mock.calls.length;
+
+    // Within 250ms: visual width updates, aria-valuenow stays throttled.
+    nowMs = 1100; sample = 144; nextTick();
+    expect(bar.style.width).toBe('40%');
+    expect(bar.getAttribute('aria-valuenow')).toBe('80');
+    expect(setAttr.mock.calls.length).toBe(callsAfterFirst);
+
+    // At 250ms: aria-valuenow catches up to the new level.
+    nowMs = 1250; sample = 144; nextTick();
+    expect(bar.getAttribute('aria-valuenow')).toBe('40');
+    expect(setAttr.mock.calls.length).toBe(callsAfterFirst + 1);
+
+    // Closing resets both visual width and aria-valuenow.
+    h.close();
+    expect(bar.style.width).toBe('0%');
+    expect(bar.getAttribute('aria-valuenow')).toBe('0');
 });

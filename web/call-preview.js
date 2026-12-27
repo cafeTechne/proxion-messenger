@@ -23,7 +23,8 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
         if (meter) { try { meter.close()?.catch(() => {}); } catch { /* Already closed. */ } meter = null; }
         if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
         const video = element('preview-video'); if (video) video.srcObject = null;
-        const bar = element('preview-mic-level'); if (bar) bar.style.width = '0%';
+        const bar = element('preview-mic-level');
+        if (bar) { bar.style.width = '0%'; bar.setAttribute?.('aria-valuenow', '0'); }
     }
     function startMeter(value) {
         try {
@@ -33,9 +34,20 @@ export function createCallPreview({ getContext, showToast, document: doc = globa
             const source = meter.createMediaStreamSource(value), analyser = meter.createAnalyser();
             analyser.fftSize = 256; source.connect(analyser);
             const data = new Uint8Array(analyser.fftSize), bar = element('preview-mic-level');
+            let lastAriaAt = -Infinity, lastAriaPct = null;
+            const now = () => (typeof host.performance?.now === 'function' ? host.performance.now() : Date.now());
             const tick = () => {
                 analyser.getByteTimeDomainData(data);
-                if (bar) bar.style.width = Math.min(100, Math.round(audioLevel(data) * 320)) + '%';
+                if (bar) {
+                    const pct = Math.min(100, Math.round(audioLevel(data) * 320));
+                    bar.style.width = pct + '%';
+                    const tNow = now();
+                    if (tNow - lastAriaAt >= 250 && pct !== lastAriaPct) {
+                        bar.setAttribute?.('aria-valuenow', String(pct));
+                        lastAriaAt = tNow;
+                        lastAriaPct = pct;
+                    }
+                }
                 frame = host.requestAnimationFrame(tick);
             };
             tick();

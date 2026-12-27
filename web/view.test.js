@@ -10,6 +10,7 @@ function mkEl(over = {}) {
     style: {}, dataset: {},
     classList: { _s: new Set(), add(c){this._s.add(c);}, remove(c){this._s.delete(c);}, contains(c){return this._s.has(c);} },
     setAttribute(k, v){ this.dataset[k] = v; },
+    removeAttribute(k){ delete this.dataset[k]; },
     addEventListener() {}, click() { if (this.onclick) this.onclick(); },
     appendChild(c){ this._children.push(c); return c; },
     remove() {},
@@ -111,6 +112,20 @@ describe('openLocalDmThread', () => {
     expect(calls.sendUpdateLastRead || []).toEqual([]);
     expect(calls.loadRoomHistory[0]).toEqual(['dm-1']);
   });
+
+  it('sets aria-current on the opened DM row and clears it from the previous nav row', () => {
+    const prev = mkEl();
+    prev.classList.add('active');
+    prev.setAttribute('aria-current', 'true');
+    const dmLi = mkEl();
+    els['nav-dm-1'] = dmLi;
+    global.document.querySelectorAll = (sel) => (sel === 'nav li' ? [prev, dmLi] : []);
+    make().openLocalDmThread('dm-1', 'Carol', 'did:key:zCarol');
+    expect(prev.classList.contains('active')).toBe(false);
+    expect(prev.dataset['aria-current']).toBeUndefined();
+    expect(dmLi.classList.contains('active')).toBe(true);
+    expect(dmLi.dataset['aria-current']).toBe('true');
+  });
 });
 
 describe('renderContacts', () => {
@@ -174,10 +189,18 @@ describe('populateSidebar + its click', () => {
     const v = make();
     v.populateSidebar('room-list', [{ id: 'r9', name: 'Nine' }], 'room');
     const li = els['room-list']._children[0];
+    const prev = mkEl();
+    prev.classList.add('active');
+    prev.setAttribute('aria-current', 'true');
+    global.document.querySelectorAll = (sel) => (sel === 'nav li' ? [prev, li] : []);
     li.onclick();
     expect(host.activeView).toMatchObject({ type: 'room', id: 'r9', name: 'Nine' });
     expect(sent).toContainEqual({ cmd: 'read_room', room_id: 'r9' });
     expect(calls.updateVoiceChannels[0]).toEqual(['r9']);
+    expect(prev.classList.contains('active')).toBe(false);
+    expect(prev.dataset['aria-current']).toBeUndefined();
+    expect(li.classList.contains('active')).toBe(true);
+    expect(li.dataset['aria-current']).toBe('true');
   });
 
   it('keeps the open room marked when the list is rebuilt under it', () => {
