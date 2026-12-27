@@ -36,7 +36,7 @@ export function callWebIdTarget(cmd) {
 export function createCrossMode({
     send, handleEvent, getClientDid, getDisplayName, signEnvelope,
     verifyDmSig, verifyFanoutSig, verifyDeviceCert, e2e, persistMessage, receipts,
-    isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
+    isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop, onUndecryptableDrop,
     getContacts, getMyPub, fetchAndCachePeerPub, onStateChange = () => {}, getSelfId = () => getClientDid(),
     // Before a DM: read the contact's key document again when the last read is old (e2e.js).
     refreshPeerKeyIfStale = null,
@@ -154,7 +154,9 @@ export function createCrossMode({
         if (!current()) return;
         const dispatch = (ev) => current() ? handleEvent(ev) : false;
         _dm = createWebDm({
-            pod: bridge.io, e2e, notify,
+            pod: bridge.io, notify,
+            // A contact's new key epoch is read from their pod through the bridge.
+            e2e: e2e.peerKeyEpoch ? { ...e2e, peerKeyEpoch: (id, root) => e2e.peerKeyEpoch(id, root, via()) } : e2e,
             handleEvent: dispatch,
             getSelfWebId: () => info.webid,
             getDisplayName,
@@ -165,7 +167,7 @@ export function createCrossMode({
                 fetchSigner: (root) => bridge.io.podFetchPeerSigner(root),
                 verifyPqSig, pqSigners,
             }),
-            isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop,
+            isBlocked, isKnownSender, onMessageRequest, onUnverifiedDrop, onUndecryptableDrop,
             strictSender: true,
         });
         const initialHandlers = typeof getControlHandlers === 'function' ? getControlHandlers() : getControlHandlers;

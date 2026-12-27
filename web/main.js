@@ -2205,12 +2205,13 @@ import { appStorage } from './sealed-local.js';
                         : signDm(env, _identityPrivKey, clientDid, { pqSign: pqSignBytes });
                 },
                 verifyDmSig, verifyFanoutSig, verifyDeviceCert,
-                e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession, markPeerKeyStale },
+                e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession, peerKeyEpoch: freshPeerKeyEpoch, markPeerKeyStale },
                 persistMessage: (m) => dmHistorySave({ ...m, thread_id: m.thread_id }),
                 receipts: _dmReceipts,
                 isBlocked: (w) => blocks.isBlocked(w),
                 isKnownSender: (w) => !!localDmPeers[w],
                 onMessageRequest: (req) => messageRequests.add(req),
+                onUndecryptableDrop: showUndecryptableDrop,
                 onUnverifiedDrop: (info) => {
                     _handleEventAsync({
                         type: 'message',
@@ -3679,6 +3680,17 @@ import { appStorage } from './sealed-local.js';
         // join/presence inbox) rather than the authenticated gateway socket. The send
         // path (isE2EEnabled) trusts this key cache, so only the semi-trusted gateway
         // may seed it; a pod-drop key is honoured only once its envelope is verified.
+        // A verified contact wrote on a session this device does not hold (their
+        // or our keys were replaced): the message shows as unreadable, not missing.
+        function showUndecryptableDrop(info) {
+            _handleEventAsync({
+                type: 'message', thread_id: info.thread_id || info.from_webid, from_webid: info.from_webid,
+                message_id: typeof info.message_id === 'string' && info.message_id ? info.message_id : 'undecryptable-' + Math.random().toString(36).slice(2),
+                content: UNDECRYPTABLE, timestamp: typeof info.timestamp === 'string' && !isNaN(Date.parse(info.timestamp)) ? info.timestamp : new Date().toISOString(),
+                source: 'local_dm', local: true, sender_verified: true,
+            }, true);
+        }
+
         async function _handleEventAsync(event, fromPod = false) {
             // The pod bridge's own replies (gwpod.js) never reach the app dispatch.
             if (!fromPod && _desktopDirect?.bridge.handleEvent(event)) return;
@@ -8844,14 +8856,7 @@ import { appStorage } from './sealed-local.js';
                         isBlocked: (w) => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
                         // A contact wrote on a session from before this browser's keys
                         // were replaced: the message shows as unreadable, not silently missing.
-                        onUndecryptableDrop: (info) => {
-                            _handleEventAsync({
-                                type: 'message', thread_id: info.thread_id || info.from_webid, from_webid: info.from_webid,
-                                message_id: typeof info.message_id === 'string' && info.message_id ? info.message_id : 'undecryptable-' + Math.random().toString(36).slice(2),
-                                content: UNDECRYPTABLE, timestamp: typeof info.timestamp === 'string' && !isNaN(Date.parse(info.timestamp)) ? info.timestamp : new Date().toISOString(),
-                                source: 'local_dm', local: true, sender_verified: true,
-                            }, true);
-                        },
+                        onUndecryptableDrop: showUndecryptableDrop,
                         onUnverifiedDrop: (info) => {
                             _handleEventAsync({
                                 type: 'message',

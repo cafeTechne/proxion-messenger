@@ -1262,9 +1262,10 @@ export async function refreshPeerKeyIfStale(peerId, peerPodRoot, { maxAgeMs = PE
  * change (verification mark cleared, onPeerKeyChanged notified), so an epoch is
  * never returned for a new key the user was not told about.
  */
-export async function freshPeerKeyEpoch(peerId, peerPodRoot) {
+// `via`: read through the gateway's pod bridge (desktop), as fetchAndCachePeerPub does.
+export async function freshPeerKeyEpoch(peerId, peerPodRoot, via = null) {
     const known = peerId ? _peerPub(peerId) : null;
-    if (!known || !(await fetchAndCachePeerPub(peerId, peerPodRoot, null, { fresh: true }))) return null;
+    if (!known || !(await fetchAndCachePeerPub(peerId, peerPodRoot, via, { fresh: true }))) return null;
     const now = _peerPub(peerId);
     if (now !== known && isPeerVerified(peerId)) return null;
     return _peerEpoch(peerId);

@@ -9,7 +9,7 @@ const ROOT = 'https://pod.example/me/';
 const BOB = 'https://pod.example/bob/profile/card#me';
 
 // A fake gateway: answers pod_fetch from a route table, records everything.
-function harness({ routes = {}, prevSigner = null, known = () => true, fetchAndCachePeerPub, refreshPeerKeyIfStale, onEvent, e2eExtras = {}, receipts } = {}) {
+function harness({ routes = {}, prevSigner = null, known = () => true, fetchAndCachePeerPub, refreshPeerKeyIfStale, onEvent, e2eExtras = {}, receipts, onUndecryptableDrop } = {}) {
     const sent = [], events = [];
     let cm = null;
     const answer = (m) => {
@@ -32,7 +32,7 @@ function harness({ routes = {}, prevSigner = null, known = () => true, fetchAndC
         e2e: { cachePeerPub: vi.fn(), ratchetDecrypt: vi.fn(), hasSession: async () => false, ...e2eExtras }, receipts,
         isBlocked: () => false, isKnownSender: (w) => known(w), onMessageRequest: vi.fn(),
         getContacts: () => [BOB, 'did:key:zGatewayContact'],
-        getMyPub: () => 'PUB', fetchAndCachePeerPub, refreshPeerKeyIfStale,
+        getMyPub: () => 'PUB', fetchAndCachePeerPub, refreshPeerKeyIfStale, onUndecryptableDrop,
         onStateChange: () => {},
     });
     return { cm, sent, events, setRoute: (k, v) => { routes[k] = v; } };
@@ -101,6 +101,29 @@ describe('createCrossMode', () => {
         await h.cm.drainOnce();
         expect(finish).toHaveBeenCalledTimes(1);
         expect(h.sent.some(message => message.method === 'DELETE' && message.url === url)).toBe(true);
+        h.cm.onReconnect();
+    });
+
+    it('shows an unreadable DM and reads the contact key epoch through the bridge', async () => {
+        const notices = vi.fn(), epoch = vi.fn(async () => 1);
+        const h = harness({ onUndecryptableDrop: notices, e2eExtras: { peerKeyEpoch: epoch,
+            ratchetDecrypt: async (...args) => {
+                await args[6].peerKeyEpoch();
+                throw Object.assign(Error('stale'), { name: 'E2EStaleSessionError' });
+            } },
+            routes: { 'GET https://pod.example/bob/proxion/identity/signer.json': {
+                status: 200, body: JSON.stringify({ version: 1, signer: 'did:key:zBobDevice', account_did: null }) } },
+        });
+        await ready(h);
+        const inbox = ROOT + 'proxion/dm-inbox/', url = inbox + 'old-session';
+        h.setRoute('GET ' + inbox, { status: 200, body: JSON.stringify({ '@id': inbox, contains: [{ '@id': url }] }) });
+        h.setRoute('GET ' + url, { status: 200, body: JSON.stringify({ from_webid: BOB, message_id: 'old',
+            signer: 'did:key:zBobDevice', sig: 'S', e2e: true, content: 'CT' }) });
+        await h.cm.drainOnce();
+        expect(notices).toHaveBeenCalledWith(expect.objectContaining({ from_webid: BOB, message_id: 'old' }));
+        const [peer, root, via] = epoch.mock.calls[0];
+        expect([peer, root]).toEqual([BOB, 'https://pod.example/bob/']);
+        expect(via.current()).toBe(true);
         h.cm.onReconnect();
     });
 
