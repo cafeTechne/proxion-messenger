@@ -46,6 +46,6 @@ export async function federatedGateway(label, { allowedOrigins } = {}) {
     const stop = async () => { await stopProcess(); await rm(dir, { recursive: true, force: true }); };
     try { await start(); }
     catch (error) { await stop(); throw error; }
-    return { url: `http://127.0.0.1:${httpPort}/`, stop,
+    return { url: `http://127.0.0.1:${httpPort}/`, wsUrl: `ws://127.0.0.1:${wsPort}`, stop,
         restart: async () => { await stopProcess(); await start(); }, log: () => log };
 }

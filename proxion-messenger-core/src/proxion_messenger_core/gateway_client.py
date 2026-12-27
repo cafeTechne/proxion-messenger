@@ -30,6 +30,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from .persist import AgentState
 from .didkey import pub_key_to_did
+from .room_e2e import RoomKeyUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,8 @@ class GatewayClient:
     """
 
     def __init__(self, url: str, agent: AgentState, display_name: str = "Proxion Agent",
-                 cafile: str | None = None, queue_limit: int = EVENT_QUEUE_LIMIT):
+                 cafile: str | None = None, queue_limit: int = EVENT_QUEUE_LIMIT,
+                 rooms=None):
         self._url = url
         self._cafile = cafile
         self._agent = agent
@@ -89,6 +91,11 @@ class GatewayClient:
         self._lock = asyncio.Lock()             # one command in flight at a time
         pub = agent.identity_pub.public_bytes(Encoding.Raw, PublicFormat.Raw)
         self.did = pub_key_to_did(pub)
+        # AgentRooms (agent_e2e.py) for a client that holds E2E keys.
+        self.rooms = rooms
+        self._room_e2e: dict = {}               # room id -> encrypted, fixed at creation
+        if rooms is not None:
+            rooms.attach(self)
 
     # ── connection / handshake ────────────────────────────────────────────────
     async def connect(self, timeout: float = 10.0) -> None:
@@ -99,6 +106,8 @@ class GatewayClient:
             kwargs["ssl"] = gateway_ssl_context(self._cafile)
         self._ws = await websockets.connect(self._url, **kwargs)
         self._events = asyncio.Queue(maxsize=self._queue_limit)
+        if self.rooms is not None:
+            self.rooms.reset()
         self._tasks = [asyncio.ensure_future(self._read_loop(self._ws)),
                        asyncio.ensure_future(self._dispatch_loop(self._events))]
 
@@ -216,7 +225,10 @@ class GatewayClient:
 
     async def list_rooms(self) -> list:
         resp = await self._request("get_rooms", "rooms")
-        return resp.get("rooms", [])
+        rooms = resp.get("rooms", [])
+        if self.rooms is not None:
+            self.rooms.note_rooms(rooms)
+        return rooms
 
     async def list_dms(self) -> list:
         resp = await self._request("get_dms", "dms")
@@ -228,16 +240,41 @@ class GatewayClient:
 
     async def join_room(self, code: str) -> dict:
         resp = await self._request("join_room", "room_joined", code=code)
+        if self.rooms is not None:
+            self.rooms.note_rooms([resp])
+            if resp.get("e2e") is True:
+                await self.rooms.announce(resp["room_id"])
         return {"room_id": resp.get("room_id"), "name": resp.get("name")}
 
-    async def send_room(self, room_id: str, content: str) -> dict:
+    async def _encrypted_room(self, room_id: str) -> bool:
+        """Whether ``room_id`` needs sealing. Without keys (no :attr:`rooms`)
+        an encrypted room is refused rather than written in plain text."""
+        if self.rooms is not None and self.rooms.encrypted(room_id):
+            return True
+        if room_id not in self._room_e2e:
+            listed = await self.list_rooms()
+            found = [r.get("e2e") is True for r in listed if (r.get("id") or r.get("room_id")) == room_id]
+            if found:
+                self._room_e2e[room_id] = found[0]
+        flagged = self._room_e2e.get(room_id, False)
+        if flagged and self.rooms is None:
+            raise GatewayError("this room is encrypted; set PROXION_AGENT_STATE so the agent can hold keys")
+        return flagged
+
+    async def _send_room_content(self, room_id: str, content: str, message_id: str | None = None) -> dict:
         # The sender picks the id (encrypted rooms bind it into the ciphertext),
         # and it tells this echo apart from another member's message.
-        message_id = str(uuid.uuid4())
-        resp = await self._request("send_room", "message", room_id=room_id, content=content,
+        message_id = message_id or str(uuid.uuid4())
+        return await self._request("send_room", "message", room_id=room_id, content=content,
                                    message_id=message_id,
                                    match=lambda ev: ev.get("message_id") == message_id)
-        return {"message_id": resp.get("message_id"), "content": resp.get("content", content)}
+
+    async def send_room(self, room_id: str, content: str) -> dict:
+        message_id, wire = str(uuid.uuid4()), content
+        if await self._encrypted_room(room_id):
+            wire = await self.rooms.seal(room_id, message_id, content)
+        resp = await self._send_room_content(room_id, wire, message_id)
+        return {"message_id": resp.get("message_id"), "content": content}
 
     async def send_dm(self, target_did: str, content: str) -> dict:
         """Send a gateway-local DM to a contact's did:key. Subject to the same
@@ -245,23 +282,48 @@ class GatewayClient:
         resp = await self._request("local_dm", "message", target_webid=target_did, content=content)
         return {"message_id": resp.get("message_id"), "content": resp.get("content", content)}
 
-    async def read_history(self, thread_id: str, limit: int = 50) -> list:
+    async def _history(self, thread_id: str, limit: int) -> list:
         resp = await self._request("get_local_history", "local_history",
                                    thread_id=thread_id, limit=limit)
         return resp.get("messages", [])
 
+    async def read_history(self, thread_id: str, limit: int = 50) -> list:
+        messages = await self._history(thread_id, limit)
+        if self.rooms is None:
+            return messages
+        if self.rooms.encrypted(thread_id):
+            try:
+                await self.rooms.require_key(thread_id)
+            except RoomKeyUnavailable:
+                pass    # shown as locked
+        return self.rooms.open_history(thread_id, messages)
+
     async def search(self, query: str) -> list:
         resp = await self._request("search", "search_results", query=query)
-        return resp.get("results", [])
+        results = resp.get("results", [])
+        if self.rooms is None:
+            return results
+        # The gateway only sees ciphertext for encrypted rooms: search those here.
+        needle = query.casefold()
+        for room in await self.list_rooms():
+            room_id = room.get("id") or room.get("room_id")
+            if room_id and self.rooms.encrypted(room_id):
+                results += [{**m, "thread_id": room_id}
+                            for m in await self.read_history(room_id, 200)
+                            if not m.get("locked") and needle in str(m.get("content", "")).casefold()]
+        return results
 
     async def edit_message(self, thread_id: str, message_id: str, text: str) -> dict:
         """Edit a previously sent message in a room or DM thread. Only the
         original sender may edit their own message; the gateway rejects
         anyone else's attempt."""
+        wire = text
+        if await self._encrypted_room(thread_id):
+            wire = await self.rooms.seal(thread_id, message_id, text, edit=True)
         resp = await self._request("edit_local_message", "message_edited",
-                                   thread_id=thread_id, message_id=message_id, content=text,
+                                   thread_id=thread_id, message_id=message_id, content=wire,
                                    match=lambda ev: ev.get("message_id") == message_id)
-        return {"message_id": resp.get("message_id"), "content": resp.get("new_content", text)}
+        return {"message_id": resp.get("message_id"), "content": text}
 
     async def delete_message(self, thread_id: str, message_id: str) -> dict:
         """Delete a previously sent message in a room or DM thread. Only the

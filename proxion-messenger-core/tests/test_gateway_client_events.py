@@ -20,6 +20,8 @@ async def _stub(pushes: int):
             cmd = json.loads(raw)
             if cmd["cmd"] == "register":
                 await ws.send(json.dumps({"type": "registered"}))
+            elif cmd["cmd"] == "get_rooms":
+                await ws.send(json.dumps({"type": "rooms", "rooms": [{"id": "room"}]}))
             elif cmd["cmd"] == "send_room":
                 for i in range(pushes):
                     await ws.send(json.dumps({"type": "message", "message_id": f"other-{i}", "n": i}))
