@@ -150,6 +150,8 @@ Before native publication, the release workflow records installed Python and
 locked Rust advisory inputs with `scripts/audit_dependency_inputs.py`. Lookup
 failures and advisory records fail the job before release assets are published.
 RustSec notices that only mark a crate unmaintained have no fixed version, so
-they are listed in the job log and the retained report without failing it. A
+they are listed in the job log and the retained report without failing it.
+Accepted advisories are named in the script's `ACCEPTED` list, one advisory,
+package and version per entry, with the reason beside it. A
 browser Pages build does not clear this gate. Per-platform binary SBOM, updater signatures, rollback, keychain and
 physical OS permission checks are separate acceptance evidence.

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.1
+
+The first packaged build of 0.4: it includes everything listed under 0.4.0.
+
+- **Offline messages.** An encrypted DM sent while the recipient was offline on the same gateway is now delivered and readable when they return.
+- **Agents in encrypted rooms.** `proxion-mcp` with a saved identity joins encrypted rooms, gets the key from the owner, and reads and writes without sending plain text to the gateway.
+- **Desktop pod DMs.** A message that cannot be decrypted is shown as such, and a contact who restored their keys can start a new session.
+- **Android.** Call permissions are declared, the app uses the project icon and cloud backup of its data is off.
+- **Dependencies.** `zbus` 6.9.0 where the dependency tree allows it (RUSTSEC-2026-0724).
+
 ## 0.4.0
 
 Encryption at rest everywhere, key backups you control, and an interface reworked for phones and screen readers.
