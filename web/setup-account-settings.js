@@ -100,7 +100,7 @@ export function setupAccountSettings(main) {
         try { await solidLogout(); } catch (_) {}
         appStorage.reset();
         if (!await resetLocalData({ accountNames })) {
-            main.showToast(t('common.updateFailed'), 'error');
+            main.showToast(t('settings.resetFailed'), 'error');
             return;
         }
         window.location.reload();

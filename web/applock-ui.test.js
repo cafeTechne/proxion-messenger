@@ -26,6 +26,7 @@ function makeDom() {
             select() {},
             attrs: {},
             setAttribute(name, value) { this.attrs[name] = String(value); },
+            removeAttribute(name) { delete this.attrs[name]; },
             replaceChildren(...nodes) { this.children = nodes; },
             appendChild(n) { this.children.push(n); },
             addEventListener(type, fn) {
@@ -50,7 +51,8 @@ function makeDom() {
         'app-lock-setup-rule', 'app-lock-setup-error', 'app-lock-setup-submit', 'app-lock-setup-device-btn',
         'applock-on-panel', 'applock-lock-now-btn', 'applock-add-device-btn', 'applock-device-slots',
         'applock-idle-select', 'applock-change-form', 'applock-change-passphrase', 'applock-change-confirm',
-        'applock-change-error', 'app-lock-both-hint', 'app-lock-busy', 'app-lock-setup-busy',
+        'applock-change-rule', 'applock-change-error', 'applock-change-busy', 'applock-change-btn',
+        'app-lock-both-hint', 'app-lock-busy', 'app-lock-setup-busy',
         'applock-both-form', 'applock-both-status', 'applock-both-fields', 'applock-both-passphrase',
         'applock-both-error', 'applock-both-on-btn', 'applock-both-off-btn', 'applock-both-add-btn',
     ];
@@ -336,7 +338,7 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
         expect(setAllSealers).toHaveBeenLastCalledWith(appLock.sealer(), { required: true });
     });
 
-    it('wipes local data behind confirmation on lock screen', async () => {
+    it('wipes local data behind confirmation with checkbox on lock screen', async () => {
         await appLock.enable('pass-word-1 extra');
         appLock.lock();
         const ui = makeUi();
@@ -346,9 +348,36 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
         await dom.el('app-lock-wipe-btn').trigger('click');
         expect(confirmCalls).toHaveLength(1);
         expect(confirmOpts[0]?.aboveLock).toBe(true);
+        expect(confirmOpts[0]?.checkLabel).toBe('applock.wipeCheck');
         await confirmCalls[0]();
         expect(appLock.state().enabled).toBe(false);
         expect(onWiped).toHaveBeenCalledOnce();
+    });
+
+    it('keeps #app-lock-error and #app-lock-busy outside #app-lock-form and disables device unlock while pending', async () => {
+        const html = readFileSync(new URL('./index.html', import.meta.url), 'utf8');
+        const formMatch = html.match(/<form id="app-lock-form">[\s\S]*?<\/form>/);
+        expect(formMatch).toBeTruthy();
+        expect(formMatch[0]).not.toContain('id="app-lock-error"');
+        expect(formMatch[0]).not.toContain('id="app-lock-busy"');
+
+        let finishDevice;
+        appLock.unlockDevice = vi.fn(() => new Promise(res => { finishDevice = res; }));
+        await appLock.enable('pass-word-1 extra');
+        await appLock.addDeviceUnlock();
+        appLock.lock();
+        const ui = makeUi();
+        ui.requireUnlockAtBoot();
+        await Promise.resolve();
+
+        const pending = dom.el('app-lock-device-btn').trigger('click');
+        expect(dom.el('app-lock-device-btn').disabled).toBe(true);
+        expect(dom.el('app-lock-busy').hidden).toBe(false);
+        finishDevice(false);
+        await pending;
+        expect(dom.el('app-lock-device-btn').disabled).toBe(false);
+        expect(dom.el('app-lock-busy').hidden).toBe(true);
+        expect(dom.el('app-lock-error').textContent).toBe('applock.deviceFailed');
     });
 
     it('closes sensitive dialogs before showing the lock screen, and puts lock screens on modal--applock', async () => {
@@ -389,21 +418,51 @@ describe('app lock screen, settings, and idle and visibility relock', () => {
 
         await dom.el('applock-add-device-btn').trigger('click');
         expect(dom.el('applock-device-slots').children).toHaveLength(1);
-        // Passphrase plus device: the device slot can be removed.
-        expect(dom.el('applock-device-slots').children[0].children).toHaveLength(2);
+        // Passphrase plus device: the device slot is numbered, labeled, and confirms before removal.
+        const slotRow = dom.el('applock-device-slots').children[0];
+        expect(slotRow.children).toHaveLength(2);
+        expect(slotRow.children[0].textContent).toBe('applock.deviceSlotLabel:{"n":1}');
+        const removeBtn = slotRow.children[1];
+        expect(removeBtn.attrs['aria-label']).toContain('applock.removeSlotLabel');
+        await removeBtn.trigger('click');
+        expect(confirmCalls).toHaveLength(1);
+        expect(confirmOpts[0]?.danger).toBe(true);
+        // Not removed until confirmed.
+        expect(appLock.state().methods.filter(m => m.kind === 'prf')).toHaveLength(1);
+        confirmCalls[0]();
+        expect(appLock.state().methods.filter(m => m.kind === 'prf')).toHaveLength(0);
 
         dom.el('applock-idle-select').value = '60000';
         await dom.el('applock-idle-select').trigger('change');
         expect(appLock.idleMs()).toBe(60000);
 
+        expect(dom.el('applock-change-rule').textContent).toBe('applock.passphraseRule:{"min":12}');
         dom.el('applock-change-passphrase').value = 'short';
         dom.el('applock-change-confirm').value = 'short';
         await dom.el('applock-change-form').trigger('submit');
         expect(dom.el('applock-change-error').textContent).toBe('applock.passphraseTooShort:{"min":12}');
+        expect(dom.el('applock-change-passphrase').attrs['aria-invalid']).toBe('true');
+        expect(dom.el('applock-change-passphrase').focused).toBe(true);
+        await dom.el('applock-change-passphrase').trigger('input');
+        expect(dom.el('applock-change-error').textContent).toBe('');
+        expect(dom.el('applock-change-passphrase').attrs['aria-invalid']).toBeUndefined();
 
+        let duringChange = null;
+        const origChange = appLock.changePassphrase.bind(appLock);
+        appLock.changePassphrase = async (p) => {
+            duringChange = {
+                disabled: dom.el('applock-change-btn').disabled,
+                busy: dom.el('applock-change-form').attrs['aria-busy'],
+                text: dom.el('applock-change-busy').textContent,
+            };
+            return origChange(p);
+        };
         dom.el('applock-change-passphrase').value = 'pass-word-new';
         dom.el('applock-change-confirm').value = 'pass-word-new';
         await dom.el('applock-change-form').trigger('submit');
+        expect(duringChange).toEqual({ disabled: true, busy: 'true', text: 'applock.changingPassphrase' });
+        expect(dom.el('applock-change-btn').disabled).toBe(false);
+        expect(dom.el('applock-change-busy').hidden).toBe(true);
         expect(showToast).toHaveBeenCalledWith('applock.passphraseChanged');
         appLock.lock();
         expect(await appLock.unlockPassphrase('pass-word-new')).toBe(true);

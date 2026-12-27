@@ -54,9 +54,12 @@ function focusableWithin(modal) {
 
 // Where focus lands when a dialog opens: a visible control marked
 // data-autofocus (a confirm's primary button, so Enter does the expected
-// thing), else the first focusable control.
+// thing), else the first non-close focusable control, else the first control.
 export function initialFocusTarget(items) {
-    return items.find(el => el.hasAttribute('data-autofocus')) || items[0] || null;
+    return items.find(el => el.hasAttribute('data-autofocus'))
+        || items.find(el => !el.classList?.contains('modal__close'))
+        || items[0]
+        || null;
 }
 
 // ---- Inert background ----

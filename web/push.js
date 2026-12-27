@@ -34,7 +34,7 @@ export function isPrivateHost(host) {
 //   'off'           no notification permission, so no push at all.
 //   'on'            a sender exists and permission is granted; registration and
 //                   actual delivery must be checked separately.
-export function closedAppPushStatus({ origin, permission, channel, needsInstall = false } = {}) {
+export function closedAppPushStatus({ origin, permission, channel, needsInstall = false, enabled = true } = {}) {
     if (needsInstall) return "needs-install";
     const o = origin || (typeof location !== "undefined" ? location.origin : "");
     let host;
@@ -42,7 +42,7 @@ export function closedAppPushStatus({ origin, permission, channel, needsInstall 
     if (channel === "pod-webpush") return "pod-supported";
     if (channel === "none") return isPrivateHost(host) ? "in-app-only" : "unavailable";
     const perm = permission || (typeof Notification !== "undefined" ? Notification.permission : "default");
-    if (perm !== "granted") return "off";
+    if (!enabled || perm !== "granted") return "off";
     return isPrivateHost(host) ? "in-app-only" : "on";
 }
 

@@ -620,6 +620,9 @@ async function main() {
       return !!(center && confirm && confirm.contains(center));
     });
     assert(confirmOnTop, 'wipe confirm did not paint above #app-lock-screen');
+    assert(await page.evaluate(() => document.getElementById('confirm-ok')?.disabled === true), 'wipe confirm should require the confirmation checkbox first');
+    await page.click('#confirm-check');
+    await page.waitForFunction(() => document.getElementById('confirm-ok')?.disabled === false, { timeout: 5000 });
     await page.click('#confirm-ok');
     await page.waitForFunction(() => !localStorage.getItem('proxion_applock_vault'), { timeout: 15000 });
 

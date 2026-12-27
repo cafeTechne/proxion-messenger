@@ -2,10 +2,19 @@ import { describe, it, expect, vi } from 'vitest';
 import { topmostDialog, closeTopmostDialog, syncBackgroundInert, closeDialog, initialFocusTarget, isVisible, isModalDialog } from './focus-trap.js';
 
 describe('initialFocusTarget', () => {
-  const ctl = (attrs = {}) => ({ hasAttribute: (k) => k in attrs });
+  const ctl = (attrs = {}, classes = []) => ({
+    hasAttribute: (k) => k in attrs,
+    classList: { contains: (c) => classes.includes(c) },
+  });
   it('prefers a control marked data-autofocus over the first one', () => {
     const first = ctl(), primary = ctl({ 'data-autofocus': '' });
     expect(initialFocusTarget([first, ctl(), primary])).toBe(primary);
+  });
+  it('skips header .modal__close when other focusable controls exist, and falls back when alone', () => {
+    const close = ctl({}, ['modal__close']);
+    const action = ctl();
+    expect(initialFocusTarget([close, action])).toBe(action);
+    expect(initialFocusTarget([close])).toBe(close);
   });
   it('falls back to the first control, or null when there is none', () => {
     const first = ctl();

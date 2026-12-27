@@ -109,17 +109,20 @@ describe('_updateIdentityFingerprint', () => {
 describe('_openVerifyModal', () => {
   function installModalEls() {
     els['e2e-verify-modal'] = mkEl({ style: { display: 'none' } });
+    els['e2e-modal-peer-name'] = mkEl({ hidden: true });
     els['e2e-modal-my-key'] = mkEl();
     els['e2e-modal-their-key'] = mkEl();
     els['e2e-modal-safety-number'] = mkEl();
     els['e2e-modal-current-peer'] = mkEl();
     els['e2e-modal-verify'] = mkEl();
   }
-  it('fills key fields + safety number and enables verification for an unverified contact', async () => {
+  it('fills key fields, contact name + safety number and enables verification for an unverified contact', async () => {
     store['proxion_e2e_peer_pub_did:key:zDan'] = 'THEIRPUBKEYbase64url9999';
     installModalEls();
-    await createE2EStatus()._openVerifyModal('did:key:zDan');
+    await createE2EStatus({ resolveName: () => 'Dan' })._openVerifyModal('did:key:zDan');
     expect(els['e2e-verify-modal'].style.display).toBe('flex');
+    expect(els['e2e-modal-peer-name'].textContent).toBe('Dan');
+    expect(els['e2e-modal-peer-name'].hidden).toBe(false);
     expect(els['e2e-modal-safety-number'].textContent).toBe('12345 67890 11111');
     expect(els['e2e-modal-current-peer'].value).toBe('did:key:zDan');
     expect(els['e2e-modal-verify'].disabled).toBe(false);
@@ -145,10 +148,12 @@ describe('_openVerifyModal', () => {
     expect(els['e2e-modal-verify'].disabled).toBe(false);
     expect(els['e2e-modal-verify'].classList.contains('is-verified')).toBe(false);
   });
-  it('does nothing without the peer public key', async () => {
+  it('shows an error toast and keeps modal closed without the peer public key', async () => {
     els['e2e-verify-modal'] = mkEl({ style: { display: 'none' } });
-    await createE2EStatus()._openVerifyModal('did:key:zNobody');
+    const showToast = vi.fn();
+    await createE2EStatus({ showToast })._openVerifyModal('did:key:zNobody');
     expect(els['e2e-verify-modal'].style.display).toBe('none');
+    expect(showToast).toHaveBeenCalledWith('e2e.noPeerKey', 'error');
   });
 });
 

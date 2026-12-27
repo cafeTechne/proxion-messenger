@@ -115,8 +115,8 @@ export function createPqKeyNotice({ getSocket, showConfirm, showToast, getActive
         const actions = doc.createElement('div');
         actions.className = 'pq-key-bar__actions';
         actions.append(
-            _button(t('pqkey.compare'), 'compare', 'btn btn--outline btn--sm', () => compareSafetyNumber?.(c.peer_did)),
-            _button(t('pqkey.accept'), 'accept', 'btn btn--slate btn--sm', () => accept(c.peer_did)));
+            _button(t('pqkey.compare'), 'compare', 'btn btn--slate btn--sm', () => compareSafetyNumber?.(c.peer_did)),
+            _button(t('pqkey.accept'), 'accept', 'btn btn--outline btn--sm', () => accept(c.peer_did)));
         bar.append(title, row, warn, actions);
         bar.hidden = false;
     }

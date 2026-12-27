@@ -422,30 +422,49 @@ export function setupApkUpdate({
     row.hidden = false;
     let checking = false;
 
+    function makeReleaseLink(href, label) {
+        const link = doc.createElement('a');
+        link.className = 'link';
+        link.href = href;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = label;
+        link.addEventListener?.('click', (e) => {
+            if (typeof win?.__TAURI__?.shell?.open === 'function') {
+                e?.preventDefault?.();
+                Promise.resolve(win.__TAURI__.shell.open(href)).catch(() => {
+                    win?.open?.(href, '_blank', 'noopener');
+                });
+            }
+        });
+        return link;
+    }
+
     async function checkNow() {
         if (checking) return null;
         checking = true;
         btn.disabled = true;
+        status.replaceChildren?.();
         status.textContent = t('update.checking');
         status.hidden = false;
         try {
             const version = await resolveCurrentVersion({ win, doc, currentVersion });
             const targetAbi = typeof abi === 'function' ? abi() : (abi ?? inferAndroidAbi(nav?.userAgent));
             const result = await check({ fetch: fetchFn, currentVersion: version, repo, abi: targetAbi });
+            status.replaceChildren?.();
             if (result?.update) {
                 status.textContent = '';
                 status.appendChild(doc.createTextNode(`${t('update.availableVersion', { version: result.version })} `));
                 if (isSafeHttpsUrl(result.notesUrl)) {
-                    const link = doc.createElement('a');
-                    link.className = 'link';
-                    link.href = result.notesUrl;
-                    link.target = '_blank';
-                    link.rel = 'noopener noreferrer';
-                    link.textContent = t('update.viewRelease');
-                    status.appendChild(link);
+                    status.appendChild(makeReleaseLink(result.notesUrl, t('update.viewRelease')));
                 }
             } else if (result?.error) {
-                status.textContent = t('common.updateFailed');
+                status.textContent = '';
+                status.appendChild(doc.createTextNode(t('update.checkFailed')));
+                if (typeof repo === 'string' && REPO_RE.test(repo) && !repo.includes('..')) {
+                    status.appendChild(doc.createTextNode(' '));
+                    status.appendChild(makeReleaseLink(`https://github.com/${repo}/releases`, t('update.viewReleases')));
+                }
             } else {
                 status.textContent = t('update.upToDate');
             }

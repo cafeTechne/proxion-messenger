@@ -1631,13 +1631,19 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 #pod-storage-banner.visible { display: flex; }
 #pod-storage-banner .banner__text { flex-basis: 100%; overflow-wrap: anywhere; }
 #pod-storage-banner .banner__action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-/* Keys restored on another device (key-clone-notice.js): two sentences, so the
-   text takes the first row and the action and close button wrap below it. */
-#key-clone-banner { display: none; flex-wrap: wrap; }
-#key-clone-banner.visible { display: flex; }
-#key-clone-banner .banner__text { flex-basis: 100%; overflow-wrap: anywhere; }
+/* Keys restored on another device (key-clone-notice.js): text and actions sit
+   in column 1 while the dismiss button stays anchored in column 2. */
+#key-clone-banner {
+    display: none;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: var(--space-2) var(--space-3);
+}
+#key-clone-banner.visible { display: grid; }
+#key-clone-banner .banner__text { grid-column: 1; grid-row: 1; overflow-wrap: anywhere; }
+#key-clone-banner .banner__actions { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; gap: var(--space-2); }
 #key-clone-banner .banner__action { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-#key-clone-banner .banner__close { margin-inline-start: auto; }
+#key-clone-banner .banner__close { grid-column: 2; grid-row: 1 / span 2; align-self: start; }
 
 /* 13.7: Inline image preview */
 .msg-image-preview {
@@ -3388,6 +3394,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 }
 .modal__title { margin: 0 0 var(--space-3); font-size: var(--text-lg); font-weight: var(--weight-semibold); line-height: var(--leading-tight); }
 .modal__header .modal__title { margin: 0; }
+.modal__subject { margin: 0 0 var(--space-2); font-size: var(--text-md); font-weight: var(--weight-semibold); color: var(--text-primary); overflow-wrap: anywhere; }
 .modal__desc { margin: 0 0 var(--space-3); font-size: var(--text-md); color: var(--text-secondary); overflow-wrap: anywhere; }
 .modal__close {
     flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center;
@@ -3592,9 +3599,20 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 .vc-panel__head { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2) var(--space-3); }
 .vc-panel__title {
     display: inline-flex; align-items: center; gap: var(--space-1);
+    min-width: 0; max-width: 100%;
     font-size: var(--text-sm); font-weight: var(--weight-semibold);
-    color: var(--color-success-soft); flex-shrink: 0;
+    color: var(--color-success-soft); flex-shrink: 1;
 }
+.vc-panel__room {
+    color: var(--text-primary);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.vc-panel__room::before {
+    content: "\00B7";
+    margin-inline: var(--space-1);
+    color: var(--text-secondary);
+}
+.vc-panel__room[hidden] { display: none; }
 .vc-panel__controls {
     display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
     margin-inline-start: auto;
@@ -3604,6 +3622,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
     border: 1px solid var(--slate-600); border-radius: var(--radius-sm);
     font-size: var(--text-xs); padding: var(--space-1) var(--space-2);
 }
+.vc-quality[hidden] { display: none; }
 .vc-tiles { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .vc-tiles:empty { display: none; }
 .vc-tile {
@@ -4125,6 +4144,24 @@ h1, h2, h3, h4, .modal__title, .empty-state-title { text-wrap: balance; }
     #pin-list .link-btn,
     #saved-list .link-btn { text-align: start; }
     .picker-item { min-height: var(--touch-target); }
+    .btn,
+    .banner__action,
+    .vc-quality {
+        min-height: var(--touch-target);
+    }
+    .btn:not(.btn--link) {
+        min-width: var(--touch-target);
+    }
+    .banner__action {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+}
+/* Empty dir="auto" fields default to LTR in browsers even inside an RTL document;
+   keep placeholders aligned and ordered in RTL until the user types text. */
+[dir="rtl"] :is(input, textarea)[dir="auto"]:placeholder-shown {
+    direction: rtl;
 }
 } /* components */
 

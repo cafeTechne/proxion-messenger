@@ -48,7 +48,7 @@ export function micFailureMessage(err) {
 
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
-        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
+        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getRoomName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
         canJoinRoomChannel = () => true, joinRoomChannel, onRoomChannelReady, leaveRoomChannel, getScreenStream, useRoomChannel = () => !!joinRoomChannel, openCallSettings } = deps;
     let _cameraEpoch = 0, _lifecycleEpoch = 0, _startupEpoch = 0, _pendingMedia = null, _mediaOwner = null;
     const _peerStarts = new Map();
@@ -121,6 +121,7 @@ export function createVoice(deps) {
     // Re-apply the cap to every active video sender (on count change, camera/screen
     // toggle, or a quality-setting change). No renegotiation.
     async function recapSenders() {
+        _syncChannelControls();
         for (const s of _allVideoSenders()) await _capSender(s);
     }
     // R81 S: poll getStats and surface a call-health level (good/fair/poor). One timer
@@ -222,17 +223,19 @@ export function createVoice(deps) {
             const button = document.getElementById('join-voice-btn');
             if (button) button.disabled = true;
             let stream = null, joined = false;
+            const retryJoin = { action: { label: t('btn.retry'), onClick: () => joinVoice(roomId) } };
             try {
                 state._mediaDenied = false;
                 stream = await getMedia();
                 if (!current()) return;
-                if (!stream) { showToast(t('voice.micRequired'), 'error'); return; }
+                if (!stream) { showToast(t('voice.micRequired'), 'error', retryJoin); return; }
                 if (useRoomChannel()) {
                     const result = await joinRoomChannel(roomId);
                     if (!current()) return;
                     if (!result?.ok) {
-                        showToast(result?.reason === 'full' ? t('voice.roomFull')
-                            : result?.reason === 'owner_setup' ? t('voice.roomOwnerSetup') : t('voice.roomUnavailable'), 'error');
+                        if (result?.reason === 'full') showToast(t('voice.roomFull'), 'error');
+                        else if (result?.reason === 'owner_setup') showToast(t('voice.roomOwnerSetup'), 'error');
+                        else showToast(t('voice.roomUnavailable'), 'error', retryJoin);
                         return;
                     }
                 } else sock.send(JSON.stringify({ cmd: 'join_voice_channel', room_id: roomId }));
@@ -246,7 +249,7 @@ export function createVoice(deps) {
                 _renderChannelPanel();
                 if (state.localStream?.getAudioTracks?.().length) _speaking.attach(SELF, state.localStream);
                 onRoomChannelReady?.();
-            } catch { if (current()) showToast(t('voice.roomUnavailable'), 'error'); }
+            } catch { if (current()) showToast(t('voice.roomUnavailable'), 'error', retryJoin); }
             finally {
                 if (!joined && stream && state.localStream === stream) {
                     stream.getTracks().forEach(track => track.stop()); state.localStream = null;
@@ -295,6 +298,7 @@ export function createVoice(deps) {
             if (state._cameraTrack) { try { state._cameraTrack.stop(); } catch (_) {} state._cameraTrack = null; }
             if (getIsSharing && getIsSharing()) { try { stopScreenShare(); } catch (_) {} }
             state.videoEnabled = false;
+            _renderVideo('vc-local-video', null);
             _renderVideo('vw-local-video', null);
             const vgrid = document.getElementById('voice-channel-videos');
             if (vgrid) vgrid.style.display = 'none';
@@ -311,6 +315,17 @@ export function createVoice(deps) {
                 muteButton.classList?.remove('btn-danger');
                 muteButton.classList?.add('btn--slate');
             }
+            const camButton = document.getElementById('voice-channel-camera-btn');
+            if (camButton) {
+                camButton.setAttribute('aria-pressed', 'false');
+                camButton.classList?.remove('vw-active');
+            }
+            const shareButton = document.getElementById('voice-channel-screenshare-btn');
+            if (shareButton) {
+                shareButton.setAttribute('aria-pressed', 'false');
+                shareButton.classList?.remove('vw-sharing');
+            }
+            _syncChannelControls();
             // Release the microphone — otherwise the OS/browser recording
             // indicator stays lit after leaving the channel.
             if (state.localStream) { state.localStream.getTracks().forEach(tr => tr.stop()); state.localStream = null; }
@@ -646,6 +661,7 @@ export function createVoice(deps) {
                 if (state._inVoiceChannel && grid) grid.style.display = 'flex';
                 track.onended = () => { if (state._cameraTrack === track && state.videoEnabled) toggleCamera(); };
             }
+            _syncPeerTiles();
             _updateCallUI();
             return state.videoEnabled;
         }
@@ -1123,6 +1139,34 @@ export function createVoice(deps) {
             _syncPeerTiles();
         }
 
+        function _syncChannelControls() {
+            const anyRemoteVideo = Object.values(state.peerVideoElements).some(el => {
+                const s = el.srcObject;
+                return !!s && s.getVideoTracks?.().some(tr => tr.readyState === 'live' && !tr.muted);
+            });
+            const hasLocalVideo = !!state._inVoiceChannel && !!state.videoEnabled;
+            const isSharing = !!state._inVoiceChannel && !!(getIsSharing && getIsSharing());
+            const fsBtn = document.getElementById('vc-fullscreen-btn');
+            if (fsBtn) fsBtn.hidden = !(anyRemoteVideo || hasLocalVideo);
+            const qualitySel = document.getElementById('vc-quality');
+            if (qualitySel) qualitySel.hidden = !(anyRemoteVideo || hasLocalVideo || isSharing);
+            const shareBtn = document.getElementById('voice-channel-screenshare-btn');
+            if (shareBtn) {
+                const canShare = typeof navigator !== 'undefined' && typeof navigator.mediaDevices?.getDisplayMedia === 'function';
+                shareBtn.hidden = !canShare;
+            }
+        }
+
+        function _updateChannelTitle() {
+            const roomEl = document.getElementById('voice-channel-room-name');
+            if (!roomEl) return;
+            const roomId = state._inVoiceChannel;
+            const view = getActiveView?.();
+            const name = roomId ? (getRoomName?.(roomId) || (view?.id === roomId ? view?.name : '') || '') : '';
+            roomEl.textContent = name;
+            roomEl.hidden = !name;
+        }
+
         function _syncPeerTiles() {
             const grid = document.getElementById('voice-channel-videos');
             let anyShown = false;
@@ -1133,6 +1177,7 @@ export function createVoice(deps) {
                 if (sending) anyShown = true;
             }
             if (grid) grid.style.display = (anyShown || (state._inVoiceChannel && state.videoEnabled)) ? 'flex' : 'none';
+            _syncChannelControls();
         }
 
         async function resumeChannelAudio() {
@@ -1281,12 +1326,15 @@ export function createVoice(deps) {
         function _showChannelPanel() {
             const p = document.getElementById("voice-channel-panel");
             if (p) p.style.display = "flex";
+            _updateChannelTitle();
+            _syncChannelControls();
         }
 
         function _hideChannelPanel() {
             const p = document.getElementById("voice-channel-panel");
             if (p) p.style.display = "none";
             Object.keys(state._channelParticipants).forEach(k => delete state._channelParticipants[k]);
+            _updateChannelTitle();
         }
 
         async function initWebRTC(certId, sessionId, isCaller = false, sdpOffer = null, withVideo = false) {

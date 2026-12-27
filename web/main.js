@@ -121,6 +121,7 @@ import { createTyping, shortWebId } from './typing.js';
 import { createMembers } from './members.js';
 import { createFriendRequests } from './friend-requests.js';
 import { createE2EStatus } from './e2e-status.js';
+import { isAndroidShell } from './apk-update.js';
 import { createStatusBanners } from './status-banners.js';
 import { createConnection, normalizeGatewayUrl, planThreadCatchUp, createRateRetry, catchUpUnread } from './connection.js';
 import { createTabLock, showTabNotice, hideTabNotice } from './tablock.js';
@@ -838,6 +839,7 @@ import { appStorage } from './sealed-local.js';
             onRoomChannelReady: () => _browserRoomVoice?.ready(),
             leaveRoomChannel: () => _browserRoomVoice?.leave(),
             getContactName: (did) => contactByDid(did)?.display_name || '',
+            getRoomName: (roomId) => _threadNames[roomId] || (activeView?.id === roomId ? activeView.name : '') || '',
             // R79: end-to-end call authentication — our identity key signs the DTLS
             // fingerprint; the peer's known identity verifies it.
             getIdentityPrivKey: () => _identityPrivKey,
@@ -1584,10 +1586,11 @@ import { appStorage } from './sealed-local.js';
                 renderSentRequest, setSentRequests, markSentDelivered, removeSentRequest,
                 hasSentRequest, withdrawFriendRequest, markAcceptancePending } =
             createFriendRequests({ getSocket: () => socket });
-        // E2E status UI (header badge + fingerprint bar + verify modal). No host
-        // deps; owns _fingerprintBarDid in e2eStatus.state (read by the verify
-        // button handler below).
-        const e2eStatus = createE2EStatus();
+        // E2E status UI (header badge + fingerprint bar + verify modal).
+        const e2eStatus = createE2EStatus({
+            resolveName: (did) => resolvePeerName(did) || localDmPeers[did]?.display_name || dmFallbackName(did),
+            showToast,
+        });
         const { _updateE2EStatus, _updateIdentityFingerprint, _openVerifyModal } = e2eStatus;
         // WebSocket connection lifecycle (first core slice). Reassigns socket via
         // setSocket; _handleEventAsync (dispatch) + generateOrLoadIdentity stay in
@@ -2793,44 +2796,69 @@ import { appStorage } from './sealed-local.js';
         const _SVG_DESKTOP_SLASH = icon('desktop-slash', { size: 20 });
         let soundEnabled = appStorage.getItem("soundEnabled") === "true";
         const soundBtn = document.getElementById("sound-toggle");
+        const settingsSoundToggle = document.getElementById("settings-sound-toggle");
         // aria-pressed carries the on/off state the icon shows, like the
         // desktop-notification toggle next to it.
         const _renderSoundBtn = () => {
-            soundBtn.innerHTML = soundEnabled ? _SVG_SOUND_ON : _SVG_SOUND_OFF;
-            soundBtn.setAttribute("aria-pressed", String(soundEnabled));
+            if (soundBtn) {
+                soundBtn.innerHTML = soundEnabled ? _SVG_SOUND_ON : _SVG_SOUND_OFF;
+                soundBtn.setAttribute("aria-pressed", String(soundEnabled));
+            }
+            if (settingsSoundToggle) settingsSoundToggle.checked = soundEnabled;
         };
-        _renderSoundBtn();
-        soundBtn.onclick = () => {
-            soundEnabled = !soundEnabled;
+        const _setSoundEnabled = (next) => {
+            soundEnabled = !!next;
             appStorage.setItem("soundEnabled", soundEnabled);
             _renderSoundBtn();
         };
+        _renderSoundBtn();
+        if (soundBtn) soundBtn.onclick = () => _setSoundEnabled(!soundEnabled);
+        if (settingsSoundToggle) settingsSoundToggle.onchange = () => _setSoundEnabled(settingsSoundToggle.checked);
 
         // Desktop/OS notifications are INDEPENDENT of the sound chime (was
         // conflated: muting the chime also silenced visible/push notifications).
         // Default on so first-run users still see notifications.
         let desktopNotifEnabled = appStorage.getItem("desktopNotifEnabled") !== "false";
         const desktopNotifBtn = document.getElementById("desktop-notif-toggle");
-        if (desktopNotifBtn) {
-            const _renderDesktopBtn = () => {
+        const settingsDesktopNotifToggle = document.getElementById("settings-desktop-notif-toggle");
+        const _renderDesktopBtn = () => {
+            if (desktopNotifBtn) {
                 desktopNotifBtn.innerHTML = desktopNotifEnabled ? _SVG_DESKTOP : _SVG_DESKTOP_SLASH;
                 desktopNotifBtn.setAttribute("aria-pressed", String(desktopNotifEnabled));
-            };
+            }
+            if (settingsDesktopNotifToggle) settingsDesktopNotifToggle.checked = desktopNotifEnabled;
+        };
+        const _revertDesktopNotif = () => {
+            desktopNotifEnabled = false;
+            appStorage.setItem("desktopNotifEnabled", false);
             _renderDesktopBtn();
-            desktopNotifBtn.onclick = () => {
-                desktopNotifEnabled = !desktopNotifEnabled;
-                appStorage.setItem("desktopNotifEnabled", desktopNotifEnabled);
-                _renderDesktopBtn();
-                if (desktopNotifEnabled) {
-                    requestNotifPermission().then((perm) => {
-                        if (perm === "granted") push.enablePush().then(updatePushStatus);
-                        else if (perm === "needs-install") showToast(t('push.iosInstall'));
-                    });
-                } else {
-                    push.disablePush().then(updatePushStatus);
+            updatePushStatus();
+        };
+        const _setDesktopNotif = (next) => {
+            desktopNotifEnabled = !!next;
+            appStorage.setItem("desktopNotifEnabled", desktopNotifEnabled);
+            _renderDesktopBtn();
+            if (desktopNotifEnabled) {
+                if (window.__TAURI__?.core?.invoke) {
+                    updatePushStatus();
+                    return;
                 }
-            };
-        }
+                requestNotifPermission().then((perm) => {
+                    if (!desktopNotifEnabled) return;
+                    if (perm === "granted") push.enablePush().then(updatePushStatus);
+                    else if (perm === "denied") { _revertDesktopNotif(); showToast(t('push.permissionDenied'), 'error'); }
+                    else if (perm === "unsupported") { _revertDesktopNotif(); showToast(t('push.unsupported'), 'error'); }
+                    else if (perm === "needs-install") { _revertDesktopNotif(); showToast(t('push.iosInstall')); }
+                    else { _revertDesktopNotif(); }
+                });
+            } else {
+                updatePushStatus();
+                push.disablePush().then(updatePushStatus);
+            }
+        };
+        _renderDesktopBtn();
+        if (desktopNotifBtn) desktopNotifBtn.onclick = () => _setDesktopNotif(!desktopNotifEnabled);
+        if (settingsDesktopNotifToggle) settingsDesktopNotifToggle.onchange = () => _setDesktopNotif(settingsDesktopNotifToggle.checked);
 
         // Notification permission is asked for once, in context (the first
         // message the user sends), never on connect. The toggle above is the
@@ -3166,6 +3194,7 @@ import { appStorage } from './sealed-local.js';
             document.getElementById("settings-advanced").style.display = "none";
             document.getElementById("settings-advanced-toggle").setAttribute("aria-expanded", "false");
             _settingsNav.reset();
+            updatePushStatus();
             renderStorageRow(document, t).catch(() => {});
             _syncGwApplyBtn();
             _setProfileSaveStatus("");
@@ -3209,7 +3238,7 @@ import { appStorage } from './sealed-local.js';
                 if (_swe) _swe.textContent = appStorage.getItem('proxion_pod_webid') || '';
             }
             // R18.1.3 + R18.3.3: show Tauri-only section when running as desktop app
-            if (window.__TAURI__?.core?.invoke) {
+            if (window.__TAURI__?.core?.invoke && !isAndroidShell()) {
                 const tauriSection = document.getElementById('settings-tauri-section');
                 if (tauriSection) tauriSection.style.display = '';
                 const updatesBtn = document.getElementById('check-updates-btn');
@@ -7605,11 +7634,21 @@ import { appStorage } from './sealed-local.js';
         function updatePushStatus() {
             const el = document.getElementById('settings-push-status');
             if (!el) return;
+            if (!window.__TAURI__?.core?.invoke) {
+                if (typeof Notification !== 'undefined' && Notification.permission === 'denied') {
+                    el.textContent = t('push.permissionDenied');
+                    return;
+                }
+                if (notificationPromptGate() === 'unsupported') {
+                    el.textContent = t('push.unsupported');
+                    return;
+                }
+            }
             const web = transport.mode === 'web';
             const channel = _notifyChannel().get();
             const needsInstall = notificationPromptGate() === 'needs-install';
             const state = web && !channel && !needsInstall ? 'pending'
-                : closedAppPushStatus({ channel: channel || undefined, needsInstall });
+                : closedAppPushStatus({ channel: channel || undefined, needsInstall, enabled: desktopNotifEnabled });
             el.textContent = t(pushStatusKey(state, { web, registered: push.isRegistered() }));
         }
 
@@ -7643,11 +7682,11 @@ import { appStorage } from './sealed-local.js';
                 if (connDiv) connDiv.style.display = 'block';
                 if (discDiv) discDiv.style.display = 'none';
                 if (webidEl) webidEl.textContent = webId; // S5: textContent not innerHTML
-                updatePushStatus();   // R78: honest closed-app push status
             } else {
                 if (connDiv) connDiv.style.display = 'none';
                 if (discDiv) discDiv.style.display = 'block';
             }
+            updatePushStatus();   // R78: honest closed-app push status
         }
 
         // --- Event listener setup for removed inline handlers ---
@@ -7973,6 +8012,7 @@ import { appStorage } from './sealed-local.js';
             attachListener('#delete-room-btn', 'click', deleteRoom);
             attachListener('#leave-room-btn', 'click', leaveRoom);
             attachListener('#leave-voice-channel-btn', 'click', voice.leaveVoiceChannel);
+            attachListener('#voice-channel-leave-btn', 'click', voice.leaveVoiceChannel);
             attachListener('#join-voice-btn', 'click', () => {
                 if (activeView) voice.joinVoice(activeView.id);
             });
@@ -8643,7 +8683,7 @@ import { appStorage } from './sealed-local.js';
                 if (res) { res.style.display = ""; res.style.color = "var(--text-secondary)"; res.textContent = t('update.checking'); }
                 let update;
                 try { update = await _checkUpdate(); }
-                catch (_) { if (res) { res.style.color = "var(--color-danger-soft)"; res.textContent = t('common.updateFailed'); } return; }
+                catch (_) { if (res) { res.style.color = "var(--color-danger-soft)"; res.textContent = t('update.checkFailed'); } return; }
                 if (update) {
                     if (res) { res.style.color = "var(--color-success-soft)"; res.textContent = t('update.available'); }
                     _showUpdateBanner(update);
@@ -8938,8 +8978,13 @@ import { appStorage } from './sealed-local.js';
                         answerPeer: event => voice.handleGroupVoiceAnswer(event),
                         icePeer: event => voice.handleGroupIceCandidate(event),
                         onEnded: reason => {
+                            const prevRoom = voice.state._inVoiceChannel;
                             voice.leaveVoiceChannel();
-                            showToast(reason === 'full' ? t('voice.roomFull') : reason === 'replaced' ? t('voice.roomReplaced') : t('voice.roomDisconnected'), 'error');
+                            if (reason === 'full') showToast(t('voice.roomFull'), 'error');
+                            else if (reason === 'replaced') showToast(t('voice.roomReplaced'), 'error');
+                            else showToast(t('voice.roomDisconnected'), 'error', prevRoom
+                                ? { action: { label: t('btn.retry'), onClick: () => voice.joinVoice(prevRoom) } }
+                                : undefined);
                         },
                     });
                     window.proxionRoomVoice = _browserRoomVoice;

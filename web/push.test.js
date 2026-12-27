@@ -34,6 +34,9 @@ describe('closedAppPushStatus', () => {
     it('is on when granted and served from a public origin', () => {
         expect(closedAppPushStatus({ origin: 'https://proxion.example', permission: 'granted' })).toBe('on');
     });
+    it('is off when the user turned desktop notifications off even with granted permission', () => {
+        expect(closedAppPushStatus({ origin: 'https://proxion.example', permission: 'granted', enabled: false })).toBe('off');
+    });
     it('is off when the origin is unparseable', () => {
         expect(closedAppPushStatus({ origin: 'not a url', permission: 'granted' })).toBe('off');
     });

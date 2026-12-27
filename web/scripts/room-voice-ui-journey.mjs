@@ -80,7 +80,14 @@ export async function roomVoiceUiJourney(page) {
         await page.waitForFunction(before => document.getElementById('voice-channel-mute-btn').getAttribute('aria-pressed') !== before, {}, before);
         assert.equal(await page.evaluate(() => document.activeElement.id), 'voice-channel-mute-btn');
         await page.keyboard.press('Space');
-        for (const id of ['voice-channel-camera-btn', 'voice-channel-screenshare-btn', 'vc-fullscreen-btn', 'vc-quality']) {
+        const audioOnlyState = await page.evaluate(() => ({
+            roomName: document.getElementById('voice-channel-room-name')?.textContent || '',
+            fsHidden: !!document.getElementById('vc-fullscreen-btn')?.hidden,
+            qualityHidden: !!document.getElementById('vc-quality')?.hidden,
+        }));
+        assert(audioOnlyState.roomName.includes('Gaming voice'), 'voice panel shows connected room name');
+        assert(audioOnlyState.fsHidden && audioOnlyState.qualityHidden, 'audio-only voice channel hides fullscreen and video quality controls');
+        for (const id of ['voice-channel-camera-btn', 'voice-channel-screenshare-btn', 'voice-channel-leave-btn']) {
             await page.keyboard.press('Tab');
             assert.equal(await page.evaluate(() => document.activeElement.id), id, 'voice controls have a usable keyboard order');
         }

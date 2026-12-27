@@ -14,7 +14,7 @@ import { escHtml } from './util.js';
 import { isPlaintextOptedIn } from './dmkey.js';
 import { appStorage } from './sealed-local.js';
 
-export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-context') } = {}) {
+export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-context'), resolveName, showToast } = {}) {
     let revision = 0, pqRevision = 0;
     const state = {
         _fingerprintBarDid: null, // R11.2.2: peer whose safety number the bar shows
@@ -97,8 +97,11 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
         const stamp = ++revision, scope = getScope();
         const myPub = myX25519PubB64u();
         let theirPub;
-        try { theirPub = appStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)); } catch { return; }
-        if (!myPub || !theirPub) return;
+        try { theirPub = appStorage.getItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId)); } catch { showToast?.(t('e2e.noPeerKey'), 'error'); return; }
+        if (!myPub || !theirPub) {
+            showToast?.(t('e2e.noPeerKey'), 'error');
+            return;
+        }
 
         let sn;
         try { sn = await safetyNumber(myPub, theirPub); } catch { return; }
@@ -106,11 +109,17 @@ export function createE2EStatus({ getScope = () => e2eScopedKey('fingerprint-con
 
         const shorten = s => s.slice(0, 12) + '…' + s.slice(-4);
         const modal = document.getElementById('e2e-verify-modal');
+        const peerNameEl = document.getElementById('e2e-modal-peer-name');
         const myKeyEl = document.getElementById('e2e-modal-my-key');
         const theirKeyEl = document.getElementById('e2e-modal-their-key');
         const snEl = document.getElementById('e2e-modal-safety-number');
         const peerEl = document.getElementById('e2e-modal-current-peer');
         const verifyBtn = document.getElementById('e2e-modal-verify');
+        if (peerNameEl) {
+            const name = resolveName?.(peerId) || '';
+            peerNameEl.textContent = name;
+            peerNameEl.hidden = !name;
+        }
         if (myKeyEl) myKeyEl.textContent = shorten(myPub);
         if (theirKeyEl) theirKeyEl.textContent = shorten(theirPub);
         if (snEl) snEl.textContent = sn;

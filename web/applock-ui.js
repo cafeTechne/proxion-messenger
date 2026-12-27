@@ -280,11 +280,20 @@ export function createAppLockUi({
         });
 
         devBtn?.addEventListener('click', async () => {
-            const ok = await appLock.unlockDevice();
-            if (ok) {
-                await completeUnlock();
-            } else if (errEl) {
-                errEl.textContent = t('applock.deviceFailed');
+            if (devBtn.disabled) return;
+            if (errEl) errEl.textContent = '';
+            devBtn.disabled = true;
+            setBusyText('app-lock-busy', t('applock.unlocking'));
+            try {
+                const ok = await appLock.unlockDevice();
+                if (ok) {
+                    await completeUnlock();
+                } else if (errEl) {
+                    errEl.textContent = t('applock.deviceFailed');
+                }
+            } finally {
+                devBtn.disabled = false;
+                setBusyText('app-lock-busy', '');
             }
         });
 
@@ -296,6 +305,7 @@ export function createAppLockUi({
             }, null, {
                 title: t('applock.wipeTitle'),
                 confirmLabel: t('applock.wipeConfirm'),
+                checkLabel: t('applock.wipeCheck'),
                 danger: true,
                 aboveLock: true,
             });
@@ -352,6 +362,8 @@ export function createAppLockUi({
         if (addDeviceBtn) addDeviceBtn.hidden = both;
         const changeForm = el('applock-change-form');
         if (changeForm) changeForm.hidden = both;
+        const changeRule = el('applock-change-rule');
+        if (changeRule) changeRule.textContent = t('applock.passphraseRule', { min: MIN_PASSPHRASE_CHARS });
 
         const slotsEl = el('applock-device-slots');
         if (slotsEl) {
@@ -359,19 +371,27 @@ export function createAppLockUi({
             slotsEl.replaceChildren();
             // The last unlock method stays: without one nothing on this device opens.
             const removable = st.methods.length > 1;
-            for (const slot of prfSlots) {
+            for (const [index, slot] of prfSlots.entries()) {
                 const row = doc.createElement('div');
                 row.className = 'settings-actions';
+                const slotLabel = t('applock.deviceSlotLabel', { n: index + 1 });
                 const label = doc.createElement('span');
-                label.textContent = t('applock.deviceSlotLabel');
+                label.textContent = slotLabel;
                 const rm = doc.createElement('button');
                 rm.type = 'button';
                 rm.className = 'btn btn--ghost btn--danger-text';
                 rm.dataset.applockRemoveSlot = slot.id;
                 rm.textContent = t('applock.removeSlot');
+                rm.setAttribute('aria-label', t('applock.removeSlotLabel', { name: slotLabel }));
                 rm.addEventListener('click', () => {
-                    try { appLock.removeMethod(slot.id); renderSettings(); }
-                    catch { showToast(t('common.updateFailed'), 'error'); }
+                    showConfirm(t('applock.removeSlotBody', { name: slotLabel }), () => {
+                        try { appLock.removeMethod(slot.id); renderSettings(); }
+                        catch { showToast(t('common.updateFailed'), 'error'); }
+                    }, null, {
+                        title: t('applock.removeSlotTitle'),
+                        confirmLabel: t('applock.removeSlot'),
+                        danger: true,
+                    });
                 });
                 row.appendChild(label);
                 if (removable) row.appendChild(rm);
@@ -457,22 +477,51 @@ export function createAppLockUi({
         });
 
         const changeForm = el('applock-change-form');
+        const changePass = el('applock-change-passphrase');
+        const changeConfirm = el('applock-change-confirm');
+        const changeBtn = el('applock-change-btn');
         const changeErr = el('applock-change-error');
+        const clearChangeError = () => {
+            if (changeErr) changeErr.textContent = '';
+            changePass?.removeAttribute?.('aria-invalid');
+            changeConfirm?.removeAttribute?.('aria-invalid');
+        };
+        changePass?.addEventListener('input', clearChangeError);
+        changeConfirm?.addEventListener('input', clearChangeError);
         changeForm?.addEventListener('submit', async e => {
             e.preventDefault();
-            if (changeErr) changeErr.textContent = '';
-            const p1 = el('applock-change-passphrase')?.value || '';
-            const p2 = el('applock-change-confirm')?.value || '';
+            clearChangeError();
+            if (changeBtn?.disabled) return;
+            const p1 = changePass?.value || '';
+            const p2 = changeConfirm?.value || '';
             const problem = passphraseProblem(p1);
-            if (problem) { if (changeErr) changeErr.textContent = t(problem, { min: MIN_PASSPHRASE_CHARS }); return; }
-            if (p1 !== p2) { if (changeErr) changeErr.textContent = t('applock.passphraseMismatch'); return; }
+            if (problem) {
+                if (changeErr) changeErr.textContent = t(problem, { min: MIN_PASSPHRASE_CHARS });
+                changePass?.setAttribute?.('aria-invalid', 'true');
+                changePass?.focus?.();
+                return;
+            }
+            if (p1 !== p2) {
+                if (changeErr) changeErr.textContent = t('applock.passphraseMismatch');
+                changeConfirm?.setAttribute?.('aria-invalid', 'true');
+                changeConfirm?.focus?.();
+                return;
+            }
+            if (changeBtn) changeBtn.disabled = true;
+            changeForm.setAttribute?.('aria-busy', 'true');
+            setBusyText('applock-change-busy', t('applock.changingPassphrase'));
+            await paintBusy();
             try {
                 await appLock.changePassphrase(p1);
-                if (el('applock-change-passphrase')) el('applock-change-passphrase').value = '';
-                if (el('applock-change-confirm')) el('applock-change-confirm').value = '';
+                if (changePass) changePass.value = '';
+                if (changeConfirm) changeConfirm.value = '';
                 showToast(t('applock.passphraseChanged'));
             } catch {
                 showToast(t('common.updateFailed'), 'error');
+            } finally {
+                if (changeBtn) changeBtn.disabled = false;
+                changeForm.setAttribute?.('aria-busy', 'false');
+                setBusyText('applock-change-busy', '');
             }
         });
     }

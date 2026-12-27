@@ -86,11 +86,15 @@ describe('post-quantum key change notice', () => {
         expect(toasts).toEqual([]);
     });
 
-    it('compare opens the safety number for that contact', () => {
+    it('compare opens the safety number for that contact and is styled heavier than accept', () => {
         const n = make();
         active = ALICE;
         n.handleChanged(EVENT);
-        button(bar, 'compare').click();
+        const compareBtn = button(bar, 'compare');
+        const acceptBtn = button(bar, 'accept');
+        expect(compareBtn.className).toContain('btn--slate');
+        expect(acceptBtn.className).toContain('btn--outline');
+        compareBtn.click();
         expect(compared).toEqual([ALICE]);
     });
 

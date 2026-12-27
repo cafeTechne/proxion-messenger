@@ -471,6 +471,7 @@ describe('isAndroidShell and setupApkUpdate', () => {
     function fakeDoc() {
         const listeners = {};
         const makeEl = (tag) => {
+            const elListeners = {};
             const el = {
                 tagName: tag.toUpperCase(),
                 hidden: true,
@@ -481,7 +482,12 @@ describe('isAndroidShell and setupApkUpdate', () => {
                 href: '',
                 target: '',
                 rel: '',
-                addEventListener(type, fn) { listeners[type] = fn; },
+                addEventListener(type, fn) {
+                    listeners[type] = fn;
+                    elListeners[type] = fn;
+                },
+                click(ev = {}) { return elListeners.click?.(ev); },
+                replaceChildren() { this.children = []; },
                 appendChild(node) { this.children.push(node); return node; },
             };
             return el;
@@ -547,9 +553,10 @@ describe('isAndroidShell and setupApkUpdate', () => {
         }));
         const t = (key, vars) => (key === 'update.availableVersion' ? `New ${vars.version}` : key);
 
+        const openShell = vi.fn(async () => {});
         const handle = setupApkUpdate({
             doc,
-            win: { __TAURI__: { app: { getVersion: async () => '0.3.2' } } },
+            win: { __TAURI__: { app: { getVersion: async () => '0.3.2' }, shell: { open: openShell } } },
             nav: { userAgent: 'Mozilla/5.0 (Linux; Android 14; arm64-v8a)' },
             t,
             check: checkStub,
@@ -575,10 +582,14 @@ describe('isAndroidShell and setupApkUpdate', () => {
         expect(status.children[1].target).toBe('_blank');
         expect(status.children[1].rel).toBe('noopener noreferrer');
         expect(status.children[1].textContent).toBe('update.viewRelease');
+        const prevented = vi.fn();
+        status.children[1].click({ preventDefault: prevented });
+        expect(prevented).toHaveBeenCalledOnce();
+        expect(openShell).toHaveBeenCalledWith('https://github.com/cafeTechne/proxion-messenger/releases/tag/v0.4.0');
         expect(doc.els['settings-apk-update-btn'].disabled).toBe(false);
     });
 
-    it('renders up-to-date and error states on click', async () => {
+    it('renders up-to-date and error states (with releases link) on click', async () => {
         const doc = fakeDoc();
         let next = { update: false };
         const handle = setupApkUpdate({
@@ -594,7 +605,11 @@ describe('isAndroidShell and setupApkUpdate', () => {
 
         next = { update: false, error: 'http_error' };
         await handle.checkNow();
-        expect(doc.els['settings-apk-update-status'].textContent).toBe('common.updateFailed');
+        const status = doc.els['settings-apk-update-status'];
+        expect(status.children[0].textContent).toBe('update.checkFailed');
+        const link = status.children.find(n => n.tagName === 'A');
+        expect(link.href).toBe('https://github.com/cafeTechne/proxion-messenger/releases');
+        expect(link.textContent).toBe('update.viewReleases');
     });
 });
 

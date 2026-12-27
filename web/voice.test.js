@@ -25,13 +25,25 @@ describe('audioLevel (speaking detection)', () => {
 // (channel panel, leave button) don't throw in the node test env.
 beforeEach(() => {
   const els = {};
-  const mkEl = () => ({ id: '', style: {}, textContent: '', innerHTML: '',
-    dataset: {}, srcObject: null, muted: false,
-    classList: { toggle() {}, add() {}, remove() {} },
-    querySelectorAll: () => [], appendChild() {}, remove() {},
-    setAttribute() {}, removeAttribute() {}, getAttribute() { return null; },
-    play() { return Promise.resolve(); },
-    setProperty() {}, addEventListener() {} });
+  const mkEl = () => {
+    const attrs = {}, classes = new Set();
+    return {
+      id: '', style: {}, textContent: '', innerHTML: '',
+      dataset: {}, srcObject: null, muted: false, hidden: false,
+      classList: {
+        toggle(c, on) { if (on === undefined) { classes.has(c) ? classes.delete(c) : classes.add(c); } else if (on) classes.add(c); else classes.delete(c); },
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+      },
+      querySelectorAll: () => [], appendChild() {}, remove() {},
+      setAttribute(k, v) { attrs[k] = String(v); },
+      removeAttribute(k) { delete attrs[k]; },
+      getAttribute(k) { return k in attrs ? attrs[k] : null; },
+      play() { return Promise.resolve(); },
+      setProperty() {}, addEventListener() {},
+    };
+  };
   global.document = {
     getElementById: (id) => (els[id] ||= mkEl()),
     createElement: () => mkEl(),
@@ -70,6 +82,7 @@ function makeVoice(over = {}) {
     getSelfWebId: () => 'did:key:zSelf', getTurnUrl: () => null, getTurnSecret: () => null,
     getLocalDmPeers: () => over.localDmPeers ?? {}, getCurrentRoomMembers: () => over.members ?? [],
     getContactName: (did) => (over.contacts || {})[did] || '',
+    getRoomName: over.getRoomName,
     getIsSharing: over.getIsSharing || (() => false),
     getScreenStream: over.getScreenStream,
     getExpectedPeerDid: over.getExpectedPeerDid || (() => over.expectedPeerDid ?? ''),
@@ -237,9 +250,23 @@ describe('joinVoice / leaveVoiceChannel', () => {
     expect(voice.state._inVoiceChannel).toBe('room'); expect(ready).toHaveBeenCalledOnce(); expect(sent).toEqual([]);
     voice.leaveVoiceChannel();
   });
-  it('leaveVoiceChannel sends leave, clears channel, closes peers', () => {
-    const { voice, sent } = makeVoice();
+  it('leaveVoiceChannel sends leave, clears channel, closes peers, resets camera/screenshare buttons and hides video controls', () => {
+    const { voice, sent } = makeVoice({ getRoomName: (id) => (id === 'room-1' ? 'General' : '') });
+    const camBtn = document.getElementById('voice-channel-camera-btn');
+    const shareBtn = document.getElementById('voice-channel-screenshare-btn');
+    const fsBtn = document.getElementById('vc-fullscreen-btn');
+    const qualSel = document.getElementById('vc-quality');
+    const roomNameEl = document.getElementById('voice-channel-room-name');
     voice.state._inVoiceChannel = 'room-1';
+    voice._showChannelPanel();
+    expect(roomNameEl.textContent).toBe('General');
+    expect(roomNameEl.hidden).toBe(false);
+    expect(fsBtn.hidden).toBe(true);
+    expect(qualSel.hidden).toBe(true);
+    camBtn.setAttribute('aria-pressed', 'true');
+    camBtn.classList.add('vw-active');
+    shareBtn.setAttribute('aria-pressed', 'true');
+    shareBtn.classList.add('vw-sharing');
     const closed = vi.fn();
     voice.state.peerConnections['did:key:zBob'] = { close: closed };
     voice.leaveVoiceChannel();
@@ -247,6 +274,26 @@ describe('joinVoice / leaveVoiceChannel', () => {
     expect(voice.state._inVoiceChannel).toBe(null);
     expect(closed).toHaveBeenCalled();
     expect(Object.keys(voice.state.peerConnections)).toHaveLength(0);
+    expect(camBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(camBtn.classList.contains('vw-active')).toBe(false);
+    expect(shareBtn.getAttribute('aria-pressed')).toBe('false');
+    expect(shareBtn.classList.contains('vw-sharing')).toBe(false);
+    expect(roomNameEl.textContent).toBe('');
+    expect(roomNameEl.hidden).toBe(true);
+  });
+  it('joinVoice attaches a Retry action when room voice is unavailable', async () => {
+    const toasts = [];
+    const joinRoomChannel = vi.fn(async () => ({ ok: false, reason: 'unavailable' }));
+    const { voice } = makeVoice({
+      joinRoomChannel,
+      showToast: (m, kind, opts) => toasts.push({ m, kind, opts }),
+    });
+    voice.state.localStream = { getTracks: () => [{ stop() {} }] };
+    await voice.joinVoice('room-retry');
+    const hit = toasts.find(entry => entry.m === 'voice.roomUnavailable');
+    expect(hit).toBeTruthy();
+    expect(hit.kind).toBe('error');
+    expect(hit.opts?.action?.label).toBe('btn.retry');
   });
   it('leaveVoiceChannel is a no-op when not in a channel', () => {
     const { voice, sent } = makeVoice();
@@ -872,13 +919,13 @@ describe('call layout (F3)', () => {
     expect(rule).toMatch(/flex-wrap\s*:\s*wrap/);
     expect(css).toMatch(/\.vw-controls\s*>\s*#vw-quality\s*\{[^}]*flex:\s*1 0 100%/);
   });
-  it('uses outlined danger style and speaker-wave SVG on voice channel chrome without aria-label mismatch', () => {
+  it('uses outlined danger style and hangup SVG on leave button and speaker-wave SVG on voice channel title without aria-label mismatch', () => {
     const leaveBtn = html.match(/<button[^>]*id="leave-voice-channel-btn"[^>]*>[\s\S]*?<\/button>/)?.[0] || '';
     expect(leaveBtn).toContain('class="btn btn-danger btn--sm"');
     expect(leaveBtn).not.toContain('btn--danger');
     expect(leaveBtn).not.toContain('aria-label=');
     expect(leaveBtn).not.toMatch(/&#x1F50A;|🔊/);
-    expect(leaveBtn).toMatch(/<svg[^>]*aria-hidden="true"[^>]*>.*M19\.114 5\.636/);
+    expect(leaveBtn).toMatch(/<svg[^>]*aria-hidden="true"[^>]*>.*M15\.75 3\.75 18 6/);
     expect(leaveBtn).toMatch(/<span class="btn-label" data-i18n="ui\.leaveChannel">Leave channel<\/span>/);
 
     const title = html.match(/<span class="vc-panel__title">[\s\S]*?<\/span><\/span>/)?.[0] || '';
