@@ -590,6 +590,7 @@
   "update.checking": "正在检查更新…",
   "update.upToDate": "你使用的是最新版本。",
   "update.packageManaged": "此安装由系统的包管理器更新。",
+  "update.viewRelease": "查看发行版",
   "app.runningTitle": "Proxion 正在运行",
   "app.runningBody": "点击托盘图标以打开它。",
   "common.copied": "已复制！",

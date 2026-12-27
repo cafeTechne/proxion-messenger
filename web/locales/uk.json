@@ -621,6 +621,7 @@
   "update.checking": "Перевірка оновлень…",
   "update.upToDate": "У вас найновіша версія.",
   "update.packageManaged": "Це встановлення оновлюється системним менеджером пакунків.",
+  "update.viewRelease": "Переглянути випуск",
   "app.runningTitle": "Proxion працює",
   "app.runningBody": "Натисніть піктограму в системному треї, щоб відкрити.",
   "common.copied": "Скопійовано!",

@@ -590,6 +590,7 @@
   "update.checking": "Đang kiểm tra cập nhật…",
   "update.upToDate": "Bạn đang dùng phiên bản mới nhất.",
   "update.packageManaged": "Bản cài đặt này được trình quản lý gói của hệ thống cập nhật.",
+  "update.viewRelease": "Xem bản phát hành",
   "app.runningTitle": "Proxion đang chạy",
   "app.runningBody": "Nhấp vào biểu tượng khay để mở nó.",
   "common.copied": "Đã sao chép!",

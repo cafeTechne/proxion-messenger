@@ -1,5 +1,6 @@
 // Settings wiring for pod sign-in and sign-out, identity reset, autostart, export and import, and read receipts. Split out of main.js setupEventListeners.
 import { appStorage } from './sealed-local.js';
+import { setupApkUpdate } from './apk-update.js';
 export function setupAccountSettings(main) {
     const {
         LOCAL_DATABASES, _invalidateWebRoomSession, accountDbName, attachListener, gatewayUrl,
@@ -124,6 +125,7 @@ export function setupAccountSettings(main) {
             window.open(url, '_blank', 'noopener');
         }
     });
+    setupApkUpdate({ t });
     attachListener('#settings-reset-identity-btn', 'click', () => {
         showConfirm(t('confirm.deleteIdentity'),
             () => { _resetIdentity(); }, null, {

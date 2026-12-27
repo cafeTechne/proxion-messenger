@@ -590,6 +590,7 @@
   "update.checking": "업데이트 확인 중…",
   "update.upToDate": "최신 버전을 사용 중입니다.",
   "update.packageManaged": "이 설치는 시스템 패키지 관리자가 업데이트합니다.",
+  "update.viewRelease": "릴리스 보기",
   "app.runningTitle": "Proxion이 실행 중입니다",
   "app.runningBody": "트레이 아이콘을 클릭하여 여세요.",
   "common.copied": "복사했습니다!",

@@ -590,6 +590,7 @@
   "update.checking": "Memeriksa pembaruan…",
   "update.upToDate": "Anda menggunakan versi terbaru.",
   "update.packageManaged": "Instalasi ini diperbarui oleh pengelola paket sistem Anda.",
+  "update.viewRelease": "Lihat rilis",
   "app.runningTitle": "Proxion sedang berjalan",
   "app.runningBody": "Klik ikon baki untuk membukanya.",
   "common.copied": "Disalin!",

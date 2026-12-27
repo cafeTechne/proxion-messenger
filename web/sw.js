@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v517";
+const CACHE = "proxion-shell-v518";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -135,6 +135,7 @@ const SHELL = [
   "seed-keys.js",
   "install-prompt.js",
   "storage-persist.js",
+  "apk-update.js",
   "setup-sharing.js",
   "setup-account-settings.js",
   "setup-delegation.js",

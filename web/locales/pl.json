@@ -594,6 +594,7 @@
   "update.checking": "Sprawdzanie aktualizacji…",
   "update.upToDate": "Masz najnowszą wersję.",
   "update.packageManaged": "Ta instalacja jest aktualizowana przez systemowy menedżer pakietów.",
+  "update.viewRelease": "Zobacz wydanie",
   "app.runningTitle": "Proxion jest uruchomiony",
   "app.runningBody": "Kliknij ikonę w zasobniku, aby go otworzyć.",
   "common.copied": "Skopiowano!",

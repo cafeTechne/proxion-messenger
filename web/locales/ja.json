@@ -590,6 +590,7 @@
   "update.checking": "更新を確認中…",
   "update.upToDate": "最新バージョンを使用しています。",
   "update.packageManaged": "このインストールはシステムのパッケージマネージャーで更新されます。",
+  "update.viewRelease": "リリースを見る",
   "app.runningTitle": "Proxion は実行中です",
   "app.runningBody": "トレイアイコンをクリックして開いてください。",
   "common.copied": "コピーしました！",

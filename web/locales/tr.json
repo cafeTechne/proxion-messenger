@@ -590,6 +590,7 @@
   "update.checking": "Güncellemeler denetleniyor…",
   "update.upToDate": "En son sürümü kullanıyorsunuz.",
   "update.packageManaged": "Bu kurulum sisteminizin paket yöneticisi tarafından güncellenir.",
+  "update.viewRelease": "Sürümü görüntüle",
   "app.runningTitle": "Proxion çalışıyor",
   "app.runningBody": "Açmak için tepsi simgesine tıklayın.",
   "common.copied": "Kopyalandı!",

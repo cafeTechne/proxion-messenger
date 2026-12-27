@@ -603,6 +603,7 @@
   "update.checking": "جارٍ التحقق من التحديثات…",
   "update.upToDate": "أنت على أحدث إصدار.",
   "update.packageManaged": "يتم تحديث هذا التثبيت عبر مدير الحزم في نظامك.",
+  "update.viewRelease": "عرض الإصدار",
   "app.runningTitle": "Proxion قيد التشغيل",
   "app.runningBody": "انقر على أيقونة شريط النظام لفتحه.",
   "common.copied": "تم النسخ!",

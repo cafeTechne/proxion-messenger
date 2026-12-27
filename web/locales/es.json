@@ -574,6 +574,7 @@
   "update.checking": "Buscando actualizaciones…",
   "update.upToDate": "Tienes la última versión.",
   "update.packageManaged": "Esta instalación la actualiza el gestor de paquetes de tu sistema.",
+  "update.viewRelease": "Ver versión",
   "app.runningTitle": "Proxion está en ejecución",
   "app.runningBody": "Haz clic en el icono de la bandeja para abrirlo.",
   "common.copied": "¡Copiado!",

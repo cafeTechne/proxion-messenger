@@ -620,6 +620,7 @@
   "update.checking": "Checking for updates…",
   "update.upToDate": "You are on the latest version.",
   "update.packageManaged": "This install is updated by your system package manager.",
+  "update.viewRelease": "View release",
   "app.runningTitle": "Proxion is running",
   "app.runningBody": "Click the tray icon to open it.",
   "common.copied": "Copied!",
