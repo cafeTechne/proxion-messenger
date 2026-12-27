@@ -59,7 +59,7 @@ async function review(page, label) {
   await page.click('#asset-inventory-next');
   await page.waitForFunction(() => document.querySelectorAll('#asset-inventory-results tbody tr').length === 2, { polling: 100 });
   await page.click('[data-asset-inventory-path="files/"]');
-  await page.waitForFunction(() => document.querySelector('#asset-inventory-results')?.textContent.includes('Legacy voice copy'), { polling: 100 });
+  await page.waitForFunction(() => document.querySelector('#asset-inventory-results')?.textContent.includes('Older voice copy'), { polling: 100 });
   await page.click('[data-asset-inventory-path="files/message/"]');
   await page.waitForFunction(() => document.querySelector('#asset-inventory-results')?.textContent.includes('old.txt'), { polling: 100 });
   assert.match(await page.$eval('#asset-inventory-results', el => el.textContent), /14 bytes/);

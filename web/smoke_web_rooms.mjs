@@ -405,7 +405,7 @@ try {
   await openRoom(pageA, roomId);
   await pageA.evaluate(() => { document.getElementById('members-panel').style.display = 'block'; });
   await pageA.evaluate(webid => document.querySelector(`#members-list .member-item[data-webid="${CSS.escape(webid)}"]`).click(), peerWebId);
-  if (!(await pageA.$eval('#profile-add-friend-btn', el => el.disabled && el.textContent === 'Friends'))) throw Error('Accepted friend still offers Add friend');
+  if (!(await pageA.$eval('#profile-add-friend-btn', el => el.disabled && el.textContent === 'In contacts'))) throw Error('Accepted contact still offers Add contact');
   await pageA.click('#profile-dm-btn');
   await waitFor(pageA, webid => !!document.getElementById('nav-' + webid), peerWebId, 10000);
   const dmText = 'member-dm-' + Date.now();
