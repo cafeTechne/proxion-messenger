@@ -5,7 +5,70 @@ on:
     branches: [main, master]
   pull_request:
 
+# A newer push to the same pull request supersedes the older run. Pushes to
+# main are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    # Decides which areas a change touches so the other jobs can skip. Any
+    # doubt (no usable base, unknown path, workflow edits) turns everything on.
+    name: Detect changed areas
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.areas.outputs.web }}
+      core: ${{ steps.areas.outputs.core }}
+      rust: ${{ steps.areas.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Classify changed paths
+        id: areas
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          web=false; core=false; rust=false
+          all() { web=true; core=true; rust=true; }
+          if [ "$EVENT_NAME" = "pull_request" ]; then base="$PR_BASE"; else base="$PUSH_BEFORE"; fi
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ] \
+             || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "No usable base ($base); running everything."
+            all
+          else
+            files=$(git diff --name-only "$base" HEAD)
+            echo "Changed files:"; echo "$files"
+            while IFS= read -r f; do
+              [ -z "$f" ] && continue
+              case "$f" in
+                docs/*|landing/*|*.md|LICENSE*|.gitguardian.yaml|llms.txt) ;;
+                .github/*) all ;;
+                web/scripts/build-argon2-wasm.mjs|web/scripts/build-pq-wasm.mjs|web/argon2.wasm|web/pq.wasm)
+                  web=true; rust=true ;;
+                web/*) web=true ;;
+                # The Rust cross-check tests compare against these Python modules.
+                proxion-messenger-core/tests/test_rust_core_compat.py|\
+                proxion-messenger-core/src/proxion_messenger_core/gateway_vault.py|\
+                proxion-messenger-core/src/proxion_messenger_core/relay_envelope.py|\
+                proxion-messenger-core/src/proxion_messenger_core/data_seal.py|\
+                proxion-messenger-core/src/proxion_messenger_core/didkey.py|\
+                proxion-messenger-core/src/proxion_messenger_core/pq_kem.py)
+                  core=true; rust=true ;;
+                proxion-messenger-core/*|run_gateway.py|build_sidecar.py|pyproject.toml|requirements*.txt) core=true ;;
+                tauri-app/*|crates/*|Cargo.toml|Cargo.lock) rust=true ;;
+                *) all ;;
+              esac
+            done <<< "$files"
+          fi
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "core=$core" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "web=$web core=$core rust=$rust"
+
   check-solid-sdk:
     name: Solid SDK dependency policy
     runs-on: ubuntu-latest
@@ -28,6 +91,8 @@ jobs:
   web-tests:
     name: Frontend unit tests (vitest)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.core == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -86,6 +151,8 @@ jobs:
   browser-smokes:
     name: Browser smokes (${{ matrix.group }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.core == 'true'
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -124,6 +191,8 @@ jobs:
   pod-room-smokes:
     name: Required pod journeys (${{ matrix.group }})
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.core == 'true'
     timeout-minutes: 40
     strategy:
       fail-fast: false
@@ -182,7 +251,8 @@ jobs:
   test:
     name: Python tests (${{ matrix.os }}, ${{ matrix.python-version }})
     runs-on: ${{ matrix.os }}
-    needs: check-solid-sdk
+    needs: [changes, check-solid-sdk]
+    if: needs.changes.outputs.core == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -225,7 +295,8 @@ jobs:
     # The same suite with every store opened through SQLCipher (see conftest.py).
     name: Python tests (encrypted store)
     runs-on: ubuntu-latest
-    needs: check-solid-sdk
+    needs: [changes, check-solid-sdk]
+    if: needs.changes.outputs.core == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -245,6 +316,8 @@ jobs:
   build-sidecar:
     name: Build sidecar (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.core == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -356,6 +429,8 @@ jobs:
     # `services:` container. Pinned to a known-good version; bump deliberately.
     name: JSS integration
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.core == 'true'
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -405,6 +480,8 @@ jobs:
     # platforms so an AWS-LC build problem (Windows above all) shows up here.
     name: Rust core (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -452,6 +529,8 @@ jobs:
     # committed binary byte for byte.
     name: Argon2 wasm (reproducible build)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     timeout-minutes: 20
     defaults:
       run:
@@ -487,6 +566,8 @@ jobs:
     # matches the committed binary byte for byte.
     name: PQ wasm (reproducible build)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     timeout-minutes: 20
     defaults:
       run:
@@ -521,6 +602,8 @@ jobs:
     # keeps it building. The FIPS module needs CMake (on the runner) and Go.
     name: Rust core (FIPS module, ubuntu-latest)
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     timeout-minutes: 40
     env:
       AWS_LC_FIPS_SYS_USE_SYSTEM: "0"
@@ -565,6 +648,8 @@ jobs:
     # compile error there would only surface when a release is tagged.
     name: Desktop app (Linux compile + unit tests)
     runs-on: ubuntu-22.04   # same base as the release build (see release.yml)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -597,6 +682,8 @@ jobs:
     # bit-for-bit identical; flip to a hard gate once it is. See docs/VERIFYING.md.
     name: Reproducible build check
     runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || needs.changes.outputs.core == 'true'
     continue-on-error: true
     timeout-minutes: 25
     steps:
