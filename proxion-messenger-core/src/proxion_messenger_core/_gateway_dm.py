@@ -446,6 +446,8 @@ class DmHandlerMixin:
         if self._is_blocked_for(target_webid, sender_webid):
             return True
 
+        self._hold_for_offline_primary(data, event, sender_webid, target_webid)
+
         target_sockets = self._sockets_for(target_webid)
         if target_sockets:
             payload = json.dumps(event)
@@ -570,6 +572,22 @@ class DmHandlerMixin:
                 }))
 
         return True
+
+    def _hold_for_offline_primary(self, data: dict, event: dict, sender: str, target: str) -> None:
+        """Keep an encrypted DM for an account on this gateway whose device is
+        offline. History holds only the ciphertext, not the ratchet header, so
+        without this the message could never be read."""
+        if not (self._store and data.get("e2e") and data.get("nonce") and target and target != sender):
+            return
+        if self._device_sockets(target, target) or self._resolve_peer_gateway(target):
+            return
+        if not any(d.get("device_id") == target for d in self._store.list_device_e2e_keys(target)):
+            return  # no key registered here: not a local account
+        try:
+            self._store.enqueue_device_fanout(event["message_id"], sender, target, target,
+                                              {"_local_dm": event}, local_dm=True)
+        except Exception as exc:
+            logger.warning("could not hold a DM for an offline account: %s", exc)
 
     async def _handle_send_dm_fanout(self, websocket, data: dict) -> None:
         """Deliver per-device encrypted DM envelopes in one logical send.
@@ -735,6 +753,8 @@ class DmHandlerMixin:
                 break
             if self._is_blocked_for(owner, row["from_webid"]):
                 continue
+            if '_local_dm' in row['payload']:
+                continue  # delivered once, when the account registers
             if 'native_ref_v' in row['payload'] and not self._native_ref_deliverable(websocket, row['payload']):
                 continue
             await websocket.send(json.dumps(self._fanout_commit_event(row, device)))

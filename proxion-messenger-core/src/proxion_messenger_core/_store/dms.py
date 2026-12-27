@@ -49,7 +49,11 @@ class DmStoreMixin(object):
     MAX_FANOUT_COMMIT_RECEIPTS = 100000
 
     def enqueue_device_fanout(self, message_id: str, sender: str, owner: str,
-                              device: str, payload: dict) -> bool:
+                              device: str, payload: dict, *, local_dm: bool = False) -> bool:
+        # "_local_dm" marks a DM the gateway queued itself; a client's fanout
+        # payload must not be able to claim it.
+        if not local_dm and isinstance(payload, dict) and "_local_dm" in payload:
+            return False
         if (not all(isinstance(value, str) and 0 < len(value) <= 2048
                     for value in (message_id, sender, owner, device))
                 or len(message_id) > 128 or not isinstance(payload, dict)):

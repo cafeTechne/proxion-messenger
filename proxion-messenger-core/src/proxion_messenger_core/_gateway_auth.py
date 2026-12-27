@@ -425,6 +425,10 @@ class AuthHandlerMixin:
                         continue
                     if self._store.is_cert_revoked(f"device:{_dev_id}") or self._client_webids.get(websocket) != identity:
                         break
+                    if '_local_dm' in _env['payload']:
+                        await websocket.send(json.dumps(_env['payload']['_local_dm']))
+                        self._store.remove_device_fanout(identity, _dev_id, _env["queue_id"])
+                        continue
                     if 'native_ref_v' in _env['payload'] and not self._native_ref_deliverable(websocket, _env['payload']):
                         continue  # Legacy/changed-key readers cannot consume typed reference text.
                     if not self._store.has_device_fanout(identity, _dev_id, _env["queue_id"]):

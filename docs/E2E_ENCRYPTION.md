@@ -749,8 +749,11 @@ Fan-out entries for a remote account are relayed one per device with
 `content_type: "dm_fanout"`, a signature scoped to `dm-fanout`, and a transport id
 `<message_id>:<device_id>` (`_relay_dm_fanout_entry`, `_handle_dm_fanout_relay`).
 Undeliverable relays are queued for retry; fan-out envelopes for an offline local
-device are held in memory (at most 100 per device) until it reconnects
-(`_queue_fanout_envelope`).
+device are stored (at most 100 per device) until it reconnects
+(`_queue_fanout_envelope`). A single-device DM to an offline account on the same
+gateway is held the same way, with its ratchet header, because history keeps only
+the ciphertext (`_hold_for_offline_primary`). Deleting or expiring the message
+drops the held copy.
 
 In every relay case, the receiving gateway sees the same metadata as in 8.2 and the
 DM body remains ratchet ciphertext.

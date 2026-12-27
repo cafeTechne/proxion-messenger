@@ -65,6 +65,8 @@ def purge_message_dependents(conn, message_ids) -> None:
         marks = ",".join("?" * len(chunk))
         for table in MESSAGE_DEPENDENT_TABLES:
             conn.execute(f"DELETE FROM {table} WHERE message_id IN ({marks})", chunk)
+        # A deleted or expired message is not delivered to a device that was offline.
+        conn.execute(f"DELETE FROM pending_device_fanout WHERE message_id IN ({marks})", chunk)
 
 
 class MessageStoreMixin(object):
