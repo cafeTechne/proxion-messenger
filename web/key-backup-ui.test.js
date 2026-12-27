@@ -3,7 +3,7 @@
 // with the real Argon2id in key-backup.test.js.
 import { describe, it, expect, vi } from 'vitest';
 import { createKeyBackupUi, buildAccountSection, backupFileName, KeyBackupUnavailableError, KEPT_KEY_NAME } from './key-backup-ui.js';
-import { decryptBackup, accountSection, parseEnvelope, b64u } from './key-backup.js';
+import { decryptBackup, accountSection, retiredXwingSeeds, parseEnvelope, b64u } from './key-backup.js';
 import { ed25519FromSeed, x25519FromSeed } from './seed-keys.js';
 
 const WEBID = 'https://alice.pod.example/profile/card#me';
@@ -70,6 +70,7 @@ function fixture(options = {}) {
     const showConfirm = vi.fn((msg, onOk, onCancel) => (confirmAnswer ? onOk() : onCancel()));
     const collectAccount = vi.fn(options.collectAccount || account);
     const ui = createKeyBackupUi({ doc, pod, argon2: fakeArgon2, collectAccount, storage, showConfirm, download,
+        ...(options.collectRetired ? { collectRetired: options.collectRetired } : {}),
         canKeepKey: options.canKeepKey || (() => true), enabled: options.enabled || (() => true), now: () => new Date(2026, 11, 26),
         ...(options.mayRefresh ? { mayRefresh: options.mayRefresh } : {}) });
     ui.wire();
@@ -319,6 +320,24 @@ describe('background refresh of the pod copy', () => {
         expect(accountSection(opened).keys.xwing_seed).toBe(fixedKeys.xwing_seed);
         expect(JSON.parse(h.storage.getItem(KEPT_KEY_NAME)).digest).not.toBe(JSON.parse(before).digest);
         expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: true, unchanged: true });
+    });
+
+    it('keeps the replaced X-Wing seeds in their own section, and refreshes when they change', async () => {
+        let retired = [rand(32), rand(32)];
+        const h = await savedFixture({ collectRetired: async () => retired });
+        const saved = await decryptBackup({ envelope: h.pod.save.mock.calls[0][0], secret: h.code, argon2: fakeArgon2 });
+        expect(saved.sections.map(s => s.type)).toEqual(['browser-account', 'browser-retired-xwing']);
+        expect(retiredXwingSeeds(saved)).toEqual(retired);
+        expect(await h.ui.keysMayHaveChanged()).toEqual({ ok: true, unchanged: true });
+        retired = [rand(32), ...retired];
+        let envelope;
+        h.pod.scheduleRefresh.mockImplementation(async (producer) => { envelope = await producer(); return { ok: true, etag: '"e2"' }; });
+        expect((await h.ui.keysMayHaveChanged()).ok).toBe(true);
+        expect(retiredXwingSeeds(await decryptBackup({ envelope, secret: h.code, argon2: fakeArgon2 }))).toEqual(retired);
+        // None kept: no section, and the digest is the account section's as before.
+        const plain = await savedFixture({ collectRetired: async () => [] });
+        const opened = await decryptBackup({ envelope: plain.pod.save.mock.calls[0][0], secret: plain.code, argon2: fakeArgon2 });
+        expect(opened.sections.map(s => s.type)).toEqual(['browser-account']);
     });
 
     it('forgets the kept key when the pod copy was deleted elsewhere, and never recreates it', async () => {

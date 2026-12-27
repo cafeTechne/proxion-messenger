@@ -327,7 +327,7 @@ describe('shared fixtures', () => {
     const dir = new URL('../proxion-messenger-core/tests/fixtures/key-backup-v2/', import.meta.url);
     const load = (name) => JSON.parse(readFileSync(fileURLToPath(new URL(name, dir)), 'utf8'));
 
-    for (const name of ['code.json', 'passphrase.json', 'peers-64k.json', 'python-code.json']) {
+    for (const name of ['code.json', 'passphrase.json', 'peers-64k.json', 'python-code.json', 'retired.json']) {
         it(`${name} opens with every form of its secret`, async () => {
             const fx = load(name);
             expect(ctBytes(fx.envelope).length).toBe(fx.bucket + 16);
@@ -336,6 +336,12 @@ describe('shared fixtures', () => {
             }
         });
     }
+
+    it('retired-invalid.json: a malformed browser-retired-xwing section is refused like any bad plaintext', async () => {
+        const cases = load('retired-invalid.json');
+        expect(cases.length).toBe(6);
+        for (const c of cases) await opensNot(open(c.envelope, c.secret));
+    });
 
     it('invalid.json cases fail alike, and only those that need the secret run the KDF', async () => {
         const cases = load('invalid.json');

@@ -127,7 +127,8 @@ The decrypted bytes are UTF-8 JSON:
   bucket plus 16 is refused without decrypting.
 - `sections` holds 1 to 16 objects, each with a string `type`. Exactly one is
   an account section: `browser-account`, or `desktop-agent` for a gateway
-  backup. Sections of other types are kept as they are, for later versions.
+  backup. At most one is `browser-retired-xwing` (below). Sections of other
+  types are kept as they are, for later versions.
 
 `browser-account` has exactly these members (`peers` optional):
 
@@ -143,6 +144,21 @@ The decrypted bytes are UTF-8 JSON:
 `peers` (contacts and verification marks) is off by default. Verification marks
 record that two people compared keys, which usually means they met, so the user
 has to choose to include them.
+
+`browser-retired-xwing` has exactly these members:
+
+| Member | Content |
+| --- | --- |
+| `type` | `"browser-retired-xwing"` |
+| `seeds` | 1 to 8 X-Wing seeds the account used before its keys were replaced or restored, newest first: 32 bytes each, base64url |
+
+A browser writes it only when it keeps such seeds (see
+[Replacing keys](#replacing-keys)), so room key files wrapped to them still
+open after a restore. It is a section of its own, not a member of
+`browser-account`, so a reader that predates it keeps it as it is and still
+restores the account. Both readers refuse a malformed one (no seeds, more than
+8, a seed that is not 32 bytes of canonical base64url, another member, or two
+such sections) with the uniform error.
 
 ## Desktop gateway
 
@@ -178,7 +194,8 @@ with its uniform error; a gateway backup is for a gateway.
 ## What is in a backup and what is not
 
 Included: the account identity and key-agreement seeds above, their public keys
-for checking, and optionally peer keys and verification marks.
+for checking, the X-Wing seeds the account replaced (when there are any), and
+optionally peer keys and verification marks.
 
 Left out, on purpose:
 
@@ -188,7 +205,8 @@ Left out, on purpose:
   a fresh X-Wing handshake to the same identity, which peers do not see as a key
   change.
 - **Solid room keyrings.** Room key files in the pod are wrapped to the account
-  X-Wing key, so restoring `xwing_seed` opens them again from the pod.
+  X-Wing key, so restoring `xwing_seed` (and the retired seeds, for files
+  wrapped before a replace) opens them again from the pod.
 - **Native room epoch keys, DM history and prepared media.** History that lives
   only on the lost device is gone. What can come back: pod room messages,
   pod-archived DMs if that option was on, and a downloaded transcript.
@@ -273,7 +291,9 @@ Restore (`web/key-backup-restore.js`):
   user restores anyway or cancels.
 - After a restore, each contact gets a new session with the next message the
   user sends. Messages a contact sent to the old session before that cannot be
-  read in the restored browser.
+  read in the restored browser; each shows once in the thread as "Could not
+  decrypt this message on this device." and stays in the inbox, where a device
+  that still holds the old session can read it.
 
 ## Restore rules
 
@@ -298,9 +318,11 @@ Restore (`web/key-backup-restore.js`):
    sealed under App Lock, CryptoKeys are imported as non-extractable, and a
    fresh state key is made. This account's ratchet sessions and queued DM sends
    in the browser are dropped, old state blobs in the pod no longer decrypt and
-   are ignored, and a kept backup key is forgotten. Peers in the backup are
-   cached again with their verification marks; a peer whose key the browser
-   already knows as a different one keeps that key.
+   are ignored, and a kept backup key is forgotten. The backup's retired X-Wing
+   seeds are kept with the X-Wing seed the browser used last (at most 8 in all,
+   sealed the same way). Peers in the backup are cached again with their
+   verification marks; a peer whose key the browser already knows as a
+   different one keeps that key.
 6. The restoring device publishes `epoch` = max(published epoch, backup epoch)
    + 1 in `x25519-pub.json`. A device that sees a higher epoch than it holds
    shows "Keys were restored on another device" (its own key is published) or
@@ -400,22 +422,55 @@ someone else's hands.
   ones listed. The replaced signer is never trusted for anything else: a key
   file signed by it that was not listed, or that changed, is rejected and not
   signed again, so a key file planted with a stolen backup's signer is
-  refused. A backup made after a replace holds only the
-  current keys: restored elsewhere, it does not open room keys wrapped to the
-  keys from before.
+  refused. A key backup made after a replace carries the kept X-Wing seeds in
+  its `browser-retired-xwing` section, so restored elsewhere it still opens
+  room keys wrapped to the keys from before.
+- **Room descriptors.** `room.json` is signed with the owner's Ed25519 key
+  (`px:signer`, `px:sig`), but only a gateway checks that signature, when the
+  owner asks it to rehost the room, and it requires the signer to be the
+  requester. Browser members never verify it, so nothing they read breaks after
+  a replace, and the next descriptor the owner writes is signed with the new
+  key. "Replace my keys" exists only in the browser build, which does not
+  rehost rooms on a gateway, so descriptors are not listed for re-signing.
+- **Old room messages.** Message, delete and reaction proofs in a room's day
+  files are checked against the signer the author publishes now; there is no
+  record of which signer was published when. After a replace the user's
+  earlier room messages show without the verified mark, a deletion or
+  reaction they signed before is no longer honoured (a message they deleted
+  shows again, their old reactions are gone), and a room file offer of theirs
+  from before can no longer be downloaded. The old signer is not accepted for
+  these, because whoever holds a stolen backup holds it too.
+- **Call signals.** A call-inbox drop sealed to the replaced X-Wing key (a
+  contact who had not yet read the new keys) is opened with the kept seeds too
+  (`openSealedDrop`).
 - **Contacts.** A contact who reads the new `x25519-pub.json` caches the new key
   (`cachePeerPub`): the verification mark for the old key is cleared and the
-  app says that the contact has new keys. A signed first message from the new
+  app says that the contact has new keys. Before a DM the contact's browser
+  reads the key document again without the cache when its last such read is
+  more than 10 minutes old, or when a DM drop to that contact failed
+  (`refreshPeerKeyIfStale`, `markPeerKeyStale`; no polling in the background).
+  A session records the key it was made with (`peerKey`), and a send to a
+  contact whose cached key is now another starts a new session to the new key,
+  with the X-Wing handshake as at any start. Sealed edits and reactions, which
+  cannot carry the handshake, wait for the next message to start it. A pod that
+  cannot be read leaves the cached key in use and does not hold up the send. A signed first message from the new
   keys replaces the contact's session only when the contact's `freshPeerKeyEpoch`
   read gives a higher epoch than the session started under, and for another
   key that read is the key change itself, so a session never moves to an
   unannounced key. Signer documents are read again without the cache when an
   envelope names another signer than the one read.
-- **Limits.** A contact who writes before the replaced browser does still uses
-  the old session; those messages cannot be read with the new keys, and a
-  device holding the old session state could read them. Room keys wrapped to
-  the old X-Wing key stay readable to whoever has that key until the room's key
-  is rotated (weekly, or when a member leaves).
+- **Unreadable DMs.** A message the browser with new keys cannot read because no
+  session it holds could have produced it (none, or only its own unanswered
+  start) shows once in the thread as "Could not decrypt this message on this
+  device." It is not tried again in that page and stays in the inbox, since a
+  device that restored the same keys may still hold the session.
+- **Limits.** A contact who writes within 10 minutes of their last read of the
+  key document still uses the old session; those messages cannot be read with
+  the new keys, and a device holding the old session state could read them.
+  The browser with new keys cannot ask the contact to start again: its own next
+  message does that. Room keys wrapped to the old X-Wing key stay readable to
+  whoever has that key until the room's key is rotated (weekly, or when a
+  member leaves).
 
 ## Threat model
 
@@ -493,11 +548,20 @@ foreground, and after a reload it still shows it and has rewritten neither
 `x25519-pub.json` nor `signer.json` (their ETags do not change). The restored
 browser then replaces its keys: epoch 2 is published with a new signer, the old
 pod copy is deleted on request, the old profile shows that the keys were
-replaced and stays silent after a reload, the room's history still opens, and
-Bob sees a key change (verification cleared) while the DM continues both ways
-on the new keys.
+replaced and stays silent after a reload, and the room's history still opens.
+Bob then writes first: within 10 minutes of his last read of Alice's key
+document his DM goes to the old session and shows once as "could not decrypt"
+in the new browser; for his next DM (the window passed) he reads the key
+document again, sees the key change (verification cleared) and starts a new
+X-Wing session, which Alice reads, and the DM continues both ways on the new
+keys. `web/e2e-pq.test.js` also covers that restart (handshake present, save
+counter rising, sealed reactions waiting, sessions from before `peerKey`) and
+which failures count as unreadable; `web/e2e-key-replace.test.js` the
+freshness window, call drops sealed to the old key, and the retired seeds
+exported for a backup and kept by a restore.
 
 `tests/test_key_backup_v2.py` opens the shared fixtures (every valid one with
 each listed form of its secret; every refused one with the uniform error, and
-Argon2id runs only for the cases that need the secret), mirrors the parser and
-code checks, and runs the gateway export and restore over HTTP.
+Argon2id runs only for the cases that need the secret; `retired.json` and the
+malformed sections in `retired-invalid.json` are opened by both sides), mirrors
+the parser and code checks, and runs the gateway export and restore over HTTP.

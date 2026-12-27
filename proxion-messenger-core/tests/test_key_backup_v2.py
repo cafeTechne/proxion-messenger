@@ -21,7 +21,7 @@ from proxion_messenger_core import key_backup_v2 as kb
 from proxion_messenger_core.persist import AgentState
 
 FIXTURES = Path(__file__).parent / "fixtures" / "key-backup-v2"
-VALID = ("code.json", "passphrase.json", "peers-64k.json", "python-code.json")
+VALID = ("code.json", "passphrase.json", "peers-64k.json", "python-code.json", "retired.json")
 MESSAGE = "The key backup could not be opened"
 
 
@@ -87,6 +87,22 @@ def test_invalid_fixtures_fail_alike_and_only_a_secret_check_runs_the_kdf(argon2
         argon2_calls.clear()
         _opens_not(case["envelope"], case["secret"])
         assert bool(argon2_calls) == case["kdf_runs"], case["name"]
+
+
+def test_malformed_retired_xwing_sections_are_refused():
+    cases = _load("retired-invalid.json")
+    assert len(cases) == 6
+    for case in cases:
+        _opens_not(case["envelope"], case["secret"])
+
+
+def test_retired_xwing_section_rules():
+    ok = [_account(), {"type": kb.SECTION_RETIRED_XWING, "seeds": [_rand_b64(32) for _ in range(8)]}]
+    assert kb._valid_sections(ok)
+    assert not kb._valid_sections([_account(), {"type": kb.SECTION_RETIRED_XWING, "seeds": [_rand_b64(32)] * 9}])
+    assert not kb._valid_sections([_account(), {"type": kb.SECTION_RETIRED_XWING, "seeds": [_rand_b64(33)]}])
+    # Alone it is no account section.
+    assert not kb._valid_sections([{"type": kb.SECTION_RETIRED_XWING, "seeds": [_rand_b64(32)]}])
 
 
 def test_account_binding_on_a_fixture():

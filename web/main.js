@@ -8,6 +8,7 @@ import {
     e2eScopedKey, peerXwingPub, openRoomKeyWrap, openSealedDrop, e2eSetSealer, e2eReseal, exportRecoverableKeys, exportPeerKeys,
     freshPeerKeyEpoch, keyEpoch, hasLocalAccountKeys, importRecoveredKeys, importPeerKeys, newAccountKeys, onPeerKeyChanged,
     keyEpochStatus, refreshKeyEpochStatus, onKeyEpochStatus, mayPublishKeys,
+    refreshPeerKeyIfStale, markPeerKeyStale, exportRetiredXwingSeeds,
 } from './e2e.js';
 import { podRoomKeys, podWriteMessageWithIndex, podWriteRoomMeta, podReadMessages, podSetContainerAcl,
          ensureProxionContainer, podWriteProfile, podReadProfile, podResolveWebIdName,
@@ -6150,6 +6151,12 @@ import { appStorage } from './sealed-local.js';
         // has not opted this peer in to unencrypted messages. A multi-device peer
         // is reached through per-device fan-out, which needs no account key.
         async function _requireDmKey(peerId, optInId) {
+            // A contact who replaced their keys is found before this DM is
+            // encrypted, so it goes to a new session (e2e.js PEER_KEY_FRESH_MS).
+            if (transport.mode === 'web' && isDmPeerWebId(peerId) && isE2EEnabled(peerId)) {
+                await Promise.race([refreshPeerKeyIfStale(peerId, peerPodRootFromWebId(peerId)).catch(() => false),
+                    new Promise(resolve => setTimeout(resolve, 5000))]);
+            }
             const mode = await resolveDmSendMode(peerId, {
                 hasKey: (id) => isE2EEnabled(id),
                 obtainKey: _obtainPeerKey,
@@ -8414,6 +8421,7 @@ import { appStorage } from './sealed-local.js';
             const keyBackup = createKeyBackupUi({
                 pod: createKeyBackupPod({ fetch: (url, options) => solidSession.fetch(url, options), getSession: _keyBackupSession }),
                 argon2: argon2id,
+                collectRetired: () => exportRetiredXwingSeeds(),
                 collectAccount: async ({ includePeers }) => buildAccountSection({
                     webId: solidSession.info.webId, podRoot: podStorageRoot(), epoch: keyEpoch(),
                     keys: await exportRecoverableKeys(),
@@ -8690,7 +8698,7 @@ import { appStorage } from './sealed-local.js';
                     const webDm = createWebDm({
                         getGeneration: () => authContext().epoch,
                         pod: { podEnsureDmInbox, podDropDm, podReadDmDrops, podDeleteDmDrop, podDmDropExists },
-                        e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession, peerKeyEpoch: freshPeerKeyEpoch },
+                        e2e: { cachePeerPub, ratchetDecrypt, finishDmReceive, pendingDmReceives, hasSession: hasRatchetSession, peerKeyEpoch: freshPeerKeyEpoch, markPeerKeyStale },
                         notify: { watchResource },
                         handleEvent: (ev) => _handleEventAsync(ev, true),
                         getSelfWebId: () => selfWebId,
@@ -8725,6 +8733,16 @@ import { appStorage } from './sealed-local.js';
                         // arrived, without its content, in the claimed sender's thread.
                         // A blocked sender's DMs are dropped unread.
                         isBlocked: (w) => blocks.isBlocked(w) || _webBlockStore.load().includes(w),
+                        // A contact wrote on a session from before this browser's keys
+                        // were replaced: the message shows as unreadable, not silently missing.
+                        onUndecryptableDrop: (info) => {
+                            _handleEventAsync({
+                                type: 'message', thread_id: info.from_webid, from_webid: info.from_webid,
+                                message_id: typeof info.message_id === 'string' && info.message_id ? info.message_id : 'undecryptable-' + Math.random().toString(36).slice(2),
+                                content: UNDECRYPTABLE, timestamp: typeof info.timestamp === 'string' && !isNaN(Date.parse(info.timestamp)) ? info.timestamp : new Date().toISOString(),
+                                source: 'local_dm', local: true, sender_verified: true,
+                            }, true);
+                        },
                         onUnverifiedDrop: (info) => {
                             _handleEventAsync({
                                 type: 'message',

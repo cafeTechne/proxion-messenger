@@ -25,7 +25,7 @@ vi.mock('./pod.js', () => ({ podPublishIdentityAcl: async () => true }));
 import {
     initE2E, _resetForTesting, myX25519PubB64u, myXwingPubB64u, cachePeerPub, cachePeerXwing,
     ratchetEncrypt, ratchetDecrypt, ratchetSessionQuantumSafe, peerXwingPub, E2EDecryptError,
-    loadRatchetState, pqHeaderFromEnvelope, cachedPeerPub,
+    loadRatchetState, pqHeaderFromEnvelope, cachedPeerPub, saveRatchetState, E2EStaleSessionError,
 } from './e2e.js';
 
 const parties = {};
@@ -434,5 +434,108 @@ describe('crossed session starts (both sides write first)', () => {
         const { ver: _w, crossedSeen, ...kept } = await loadRatchetState('eb');
         expect(crossedSeen).toEqual([restart.ratchetPub + ':0']);
         expect(kept).toEqual(was);
+    });
+});
+
+describe('a contact who replaced its keys', () => {
+    // Ann and Ben share a session that has gone both ways; then Ben makes new keys.
+    async function established(a, b) {
+        const A = await become(a), B = await become(b);
+        cachePeerPub(a, A.pub); cachePeerXwing(a, A.xwing);
+        const hello = await ratchetEncrypt(a, 'hello', { pq: true });   // b to a
+        await become(a);
+        cachePeerPub(b, B.pub); cachePeerXwing(b, B.xwing);
+        expect(await open(b, hello)).toBe('hello');
+        const answer = await ratchetEncrypt(b, 'answer', { pq: true });
+        await become(b);
+        expect(await open(a, answer)).toBe('answer');
+        return { A, B };
+    }
+
+    it('gets a new post-quantum session from the next message once the new key is known, and only then', async () => {
+        const { A, B } = await established('na', 'nb');
+        parties.nb = { idb: new IDBFactory(), ls: {} };
+        const fresh = await become('nb');   // Ben replaced his keys: no sessions
+        cachePeerPub('na', A.pub); cachePeerXwing('na', A.xwing);
+
+        await become('na');
+        const before = await loadRatchetState('nb');
+        // Ann has not read Ben's new key yet: the old session goes on, and Ben cannot read it.
+        const unseen = await ratchetEncrypt('nb', 'to the old keys', { pq: true });
+        expect(unseen.kem).toBeUndefined();
+        // Ann reads Ben's published keys (refreshPeerKeyIfStale): a key change.
+        cachePeerPub('nb', fresh.pub); cachePeerXwing('nb', fresh.xwing);
+        // A sealed reaction cannot carry the handshake: it waits for the next message.
+        await expect(ratchetEncrypt('nb', 'reaction')).rejects.toThrow('Peer key changed');
+        expect((await loadRatchetState('nb')).theirRatchetPub).toBe(before.theirRatchetPub);
+        const restart = await ratchetEncrypt('nb', 'to the new keys', { pq: true });
+        expect(restart.kem).toBeTruthy();   // the X-Wing handshake, as at any start
+        expect(restart.pn).toBe(0); expect(restart.msgNum).toBe(0);
+        const after = await loadRatchetState('nb');
+        expect(after.peerKey).toBe(fresh.pub);
+        expect(after.pq).toBe(1);
+        expect(after.ver).toBeGreaterThan(before.ver);   // an older pod copy cannot win on load
+        expect(await ratchetSessionQuantumSafe('nb')).toBe(true);
+        // The next message stays on the new session.
+        const next = await ratchetEncrypt('nb', 'still new', { pq: true });
+        expect(next.ratchetPub).toBe(restart.ratchetPub);
+
+        await become('nb');
+        await expect(open('na', unseen)).rejects.toBeInstanceOf(E2EStaleSessionError);
+        expect(await open('na', restart)).toBe('to the new keys');
+        expect(await open('na', next)).toBe('still new');
+        const reply = await ratchetEncrypt('na', 'got both', { pq: true });
+        expect(reply.kem).toBeUndefined();
+        await become('na');
+        expect(await open('nb', reply)).toBe('got both');
+        expect(B.pub).not.toBe(fresh.pub);
+    });
+
+    it('treats a session from before peerKey was recorded as made with the key before the change', async () => {
+        const { B } = await established('la2', 'lb2');
+        await become('la2');
+        const { peerKey: _k, ...legacy } = await loadRatchetState('lb2');
+        await saveRatchetState('lb2', legacy);
+        // No key change: the session goes on and records the key now cached.
+        const same = await ratchetEncrypt('lb2', 'same keys', { pq: true });
+        expect(same.kem).toBeUndefined();
+        expect((await loadRatchetState('lb2')).peerKey).toBe(B.pub);
+        const { peerKey: _k2, ...legacyAgain } = await loadRatchetState('lb2');
+        await saveRatchetState('lb2', legacyAgain);
+        // A key change recorded since: a new session.
+        parties.lb2 = { idb: new IDBFactory(), ls: {} };
+        const fresh = await become('lb2');
+        await become('la2');
+        cachePeerPub('lb2', fresh.pub); cachePeerXwing('lb2', fresh.xwing);
+        const restart = await ratchetEncrypt('lb2', 'new keys', { pq: true });
+        expect(restart.kem).toBeTruthy();
+        // A send planned for the replaced key is refused rather than sent to it.
+        await expect(ratchetEncrypt('lb2', 'planned earlier', { pq: true, peerPub: B.pub, sendId: 'c'.repeat(64) }))
+            .resolves.toBeTruthy();   // the session is current now, so peerPub is not consulted
+        const { peerKey: _k3, ...stale } = await loadRatchetState('lb2');
+        await saveRatchetState('lb2', { ...stale, peerKey: B.pub });
+        await expect(ratchetEncrypt('lb2', 'planned earlier', { pq: true, peerPub: B.pub, sendId: 'd'.repeat(64) }))
+            .rejects.toThrow('Peer key changed');
+    });
+
+    it('marks only messages no session here can read as stale', async () => {
+        const { A } = await established('sa', 'sb');
+        // Ben writes on the established session; Ann's copy of it is then lost.
+        await become('sb');
+        const onOld = await ratchetEncrypt('sa', 'on the old session', { pq: true });
+        const corrupt = { ...await ratchetEncrypt('sa', 'tampered', { pq: true }) };
+        corrupt.ciphertext = corrupt.ciphertext.slice(0, -2) + (corrupt.ciphertext.endsWith('AA') ? 'BA' : 'AA');
+        await become('sa');
+        // An established session and a tampered message: an ordinary failure.
+        await expect(open('sb', corrupt)).rejects.toSatisfy(err => err instanceof E2EDecryptError && !(err instanceof E2EStaleSessionError));
+        // No session at all (keys replaced here): stale.
+        parties.sa.ls = Object.fromEntries(Object.entries(parties.sa.ls).filter(([k]) => !k.startsWith('proxion_e2e_state_')));
+        await become('sa');
+        await expect(open('sb', onOld)).rejects.toBeInstanceOf(E2EStaleSessionError);
+        // Only an unanswered start of our own: stale too.
+        const start = await ratchetEncrypt('sb', 'a new start', { pq: true });
+        expect(start.kem).toBeTruthy();
+        await expect(open('sb', onOld)).rejects.toBeInstanceOf(E2EStaleSessionError);
+        expect(A.pub).toBeTruthy();
     });
 });

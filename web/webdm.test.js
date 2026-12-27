@@ -206,7 +206,8 @@ describe('createWebDm receive', () => {
         ] });
         await dm.drainOnce();
         expect(e2e.cachePeerPub).toHaveBeenCalledWith('https://bob', 'XP');
-        expect(e2e.ratchetDecrypt).toHaveBeenCalledWith('https://bob', 'CT9', 'N', 0, 'RP', 0, { allowInit: true, pqTransport: true });
+        // The sender's key named by the signed envelope goes with it.
+        expect(e2e.ratchetDecrypt).toHaveBeenCalledWith('https://bob', 'CT9', 'N', 0, 'RP', 0, { allowInit: true, pqTransport: true, peerPub: 'XP' });
         expect(events).toHaveLength(1);
         expect(events[0]).toMatchObject({
             type: 'message', message_id: 'm9', thread_id: 'https://bob',
@@ -618,5 +619,57 @@ describe('sender verification with post-quantum signatures', () => {
     it('accepts classical-only signers that never published a key', async () => {
         const verify = createSenderVerifier({ ...base, fetchSigner: async () => ({ signer: 'did:key:zBob' }), verifyPqSig: async () => false, pqSigners: new Map() });
         expect(await verify(env)).toBe('verified');
+    });
+});
+
+describe('drops written to a session this device does not hold (keys replaced here)', () => {
+    const staleError = () => { const e = new Error('AES-GCM decryption failed for msgNum=3'); e.name = 'E2EStaleSessionError'; return e; };
+    function staleHarness({ verified = true, error = staleError } = {}) {
+        const deleted = [], events = [], notices = [];
+        const drop = { url: 'https://me/proxion/dm-inbox/s1', envelope: {
+            from_webid: 'https://bob', message_id: 'old-session', content: 'CT', e2e: true, nonce: 'N', msg_num: 3, pn: 2,
+            ratchet_pub: 'RP', x25519_pub: 'XP', signer: 'did:key:z', sig: 'S', timestamp: '2026-12-26T10:00:00.000Z' } };
+        const e2e = { cachePeerPub: vi.fn(), ratchetDecrypt: vi.fn(async () => { throw error(); }) };
+        const dm = createWebDm({
+            pod: { podEnsureDmInbox: async () => 'https://me/proxion/dm-inbox/', podDropDm: async () => true,
+                podReadDmDrops: async () => [drop], podDeleteDmDrop: async (url) => { deleted.push(url); return true; } },
+            e2e, notify: { watchResource: () => () => {} }, handleEvent: (e) => events.push(e),
+            getSelfWebId: () => 'https://me/profile/card#me', getMyDeviceId: () => 'dev-me',
+            verifySender: async () => verified, onUndecryptableDrop: (info) => notices.push(info),
+        });
+        return { dm, e2e, deleted, events, notices };
+    }
+
+    it('says once that the message could not be read, leaves the drop and does not try it again', async () => {
+        const { dm, e2e, deleted, events, notices } = staleHarness();
+        await dm.drainOnce();
+        await dm.drainOnce();
+        expect(notices).toEqual([{ from_webid: 'https://bob', message_id: 'old-session', timestamp: '2026-12-26T10:00:00.000Z' }]);
+        expect(e2e.ratchetDecrypt).toHaveBeenCalledTimes(1);
+        expect(deleted).toEqual([]);   // a device that restored the same keys may still read it
+        expect(events).toEqual([]);
+        expect(e2e.cachePeerPub).not.toHaveBeenCalled();
+    });
+
+    it('stays silent for an unverified sender and for other decrypt failures, which are retried', async () => {
+        const unverified = staleHarness({ verified: false });
+        await unverified.dm.drainOnce();
+        expect(unverified.notices).toEqual([]);
+        const other = staleHarness({ error: () => { const e = new Error('E2E state locked'); e.name = 'E2EDecryptError'; return e; } });
+        await other.dm.drainOnce();
+        await other.dm.drainOnce();
+        expect(other.notices).toEqual([]);
+        expect(other.e2e.ratchetDecrypt).toHaveBeenCalledTimes(2);
+        expect(other.deleted).toEqual([]);
+    });
+
+    it('marks the contact\'s keys for a fresh read when a drop to them fails', async () => {
+        const markPeerKeyStale = vi.fn();
+        const dm = createWebDm({
+            pod: { podDropDm: async () => false }, e2e: { markPeerKeyStale }, notify: {},
+            handleEvent: () => {}, getSelfWebId: () => 'https://me/profile/card#me',
+        });
+        expect(await dm.dropDm({ cmd: 'local_dm', target_webid: 'https://pod.example/bob/profile/card#me', message_id: 'm', content: 'CT', e2e: true })).toBe(false);
+        expect(markPeerKeyStale).toHaveBeenCalledWith('https://pod.example/bob/profile/card#me');
     });
 });

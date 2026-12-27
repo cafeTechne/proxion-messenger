@@ -11,13 +11,15 @@
 // files are snapshots and are never touched again.
 //
 // Host pieces are injected: `pod` (createKeyBackupPod), `argon2`,
-// `collectAccount({ includePeers })` -> browser-account section, `storage`
+// `collectAccount({ includePeers })` -> browser-account section,
+// `collectRetired()` -> replaced X-Wing seeds (b64u, for the
+// browser-retired-xwing section), `storage`
 // (sealed appStorage) with `storageName()`, and the toast and confirm dialogs.
 
 import { t } from './i18n.js';
 import { closeDialog } from './focus-trap.js';
 import { setFieldError } from './dialogs.js';
-import { generateRecoveryCode, deriveBackupKey, encryptBackup, b64u, unb64uStrict, SECTION_BROWSER_ACCOUNT } from './key-backup.js';
+import { generateRecoveryCode, deriveBackupKey, encryptBackup, b64u, unb64uStrict, SECTION_BROWSER_ACCOUNT, retiredXwingSection } from './key-backup.js';
 import { ed25519FromSeed, x25519FromSeed } from './seed-keys.js';
 
 export const KEPT_KEY_NAME = 'proxion_key_backup_key';
@@ -75,8 +77,17 @@ export async function buildAccountSection({ webId, podRoot, epoch = 0, keys, pub
     return section;
 }
 
-async function digestOf(section) {
-    const bytes = new TextEncoder().encode(JSON.stringify(section));
+// What a backup holds: the account section, and the retired X-Wing seeds when
+// there are any (a key backup made after "Replace my keys" keeps old rooms readable).
+async function backupSections(collectAccount, collectRetired, includePeers) {
+    const section = await collectAccount({ includePeers });
+    const retired = retiredXwingSection(await collectRetired());
+    return { section, sections: retired ? [section, retired] : [section], retired };
+}
+
+// The digest of the account section alone when there is nothing else, as before.
+async function digestOf(section, retired = null) {
+    const bytes = new TextEncoder().encode(JSON.stringify(retired ? [section, retired] : section));
     try { return b64u(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))); } finally { bytes.fill(0); }
 }
 
@@ -89,7 +100,7 @@ function saveFile(doc, envelope, name) {
     setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, collectAccount, storage, storageName = () => KEPT_KEY_NAME,
+export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, collectAccount, collectRetired = async () => [], storage, storageName = () => KEPT_KEY_NAME,
     canKeepKey = () => true, showToast = () => {}, showConfirm, enabled = () => true, download = saveFile, now = () => new Date(),
     // False while this browser's keys were restored on another device (e2e.js
     // mayPublishKeys): the pod copy is then left as the other device wrote it.
@@ -222,12 +233,12 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
             if (state !== s) { derived.key.fill(0); throw Error('closed'); }
             s.derived = derived;
         }
-        const section = await collectAccount({ includePeers });
+        const { section, sections, retired } = await backupSections(collectAccount, collectRetired, includePeers);
         if (state !== s) throw Error('closed');
-        s.envelope = await encryptBackup({ plaintextObject: { sections: [section] }, derived: s.derived });
+        s.envelope = await encryptBackup({ plaintextObject: { sections }, derived: s.derived });
         s.envelopePeers = includePeers;
         s.webId = section.webId;
-        s.digest = await digestOf(section);
+        s.digest = await digestOf(section, retired);
         return s.envelope;
     }
 
@@ -329,17 +340,17 @@ export function createKeyBackupUi({ doc = globalThis.document, pod, argon2, coll
         if (!enabled()) return null;
         const kept = readKept();
         if (!kept || !(await mayRefresh())) return null;
-        let section;
-        try { section = await collectAccount({ includePeers: kept.peers }); } catch { return null; }
-        if (section.webId !== kept.webId) return null;
-        if ((await digestOf(section)) === kept.digest) return { ok: true, unchanged: true };
+        let collected;
+        try { collected = await backupSections(collectAccount, collectRetired, kept.peers); } catch { return null; }
+        if (collected.section.webId !== kept.webId) return null;
+        if ((await digestOf(collected.section, collected.retired)) === kept.digest) return { ok: true, unchanged: true };
         const result = await pod.scheduleRefresh(async () => {
             if (!(await mayRefresh())) throw new KeyBackupUnavailableError();
-            const latest = await collectAccount({ includePeers: kept.peers });
+            const latest = await backupSections(collectAccount, collectRetired, kept.peers);
             const derived = derivedFrom(kept);
             try {
-                const envelope = await encryptBackup({ plaintextObject: { sections: [latest] }, derived });
-                refreshDigest = await digestOf(latest);
+                const envelope = await encryptBackup({ plaintextObject: { sections: latest.sections }, derived });
+                refreshDigest = await digestOf(latest.section, latest.retired);
                 return envelope;
             } finally { derived.key.fill(0); }
         });

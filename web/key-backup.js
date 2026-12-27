@@ -40,6 +40,11 @@ export const CODE_LENGTH = CODE_GROUPS * CODE_GROUP_LEN;
 export const CODE_BITS = CODE_LENGTH * Math.log2(CODE_ALPHABET.length);
 
 export const SECTION_BROWSER_ACCOUNT = 'browser-account';
+// X-Wing seeds the account used before "Replace my keys" or a restore, newest
+// first, so room key files wrapped to them still open after a restore. Its own
+// section, so readers that do not know it keep it as it is.
+export const SECTION_RETIRED_XWING = 'browser-retired-xwing';
+export const MAX_RETIRED_XWING = 8;
 const MAX_SECTIONS = 16, MAX_PEERS = 2000, MAX_URL = 2048, MAX_PEER_ID = 2048;
 const ACCOUNT_KEYS = Object.freeze({ ed25519_seed: 32, x25519_priv: 32, xwing_seed: 32, mldsa87_seed: 32 });
 const ACCOUNT_PUBS = Object.freeze({ ed25519: 32, x25519: 32, xwing: 1665, mldsa87: 2592 });
@@ -216,16 +221,24 @@ function validAccountSection(s) {
     return true;
 }
 
+function validRetiredSection(s) {
+    return exactKeys(s, ['type', 'seeds']) && Array.isArray(s.seeds) && s.seeds.length >= 1
+        && s.seeds.length <= MAX_RETIRED_XWING && s.seeds.every(seed => !!unb64uStrict(seed, ACCOUNT_KEYS.xwing_seed));
+}
+
 // Sections of other types pass through untouched (later additions); each needs
-// a string `type`, and there is exactly one browser-account section.
+// a string `type`, there is exactly one browser-account section and at most one
+// browser-retired-xwing section.
 function validSections(sections) {
     if (!Array.isArray(sections) || !sections.length || sections.length > MAX_SECTIONS) return false;
-    let accounts = 0;
+    let accounts = 0, retired = 0;
     for (const s of sections) {
         if (!isPlainObject(s) || typeof s.type !== 'string' || !s.type || s.type.length > 64) return false;
         if (s.type === SECTION_BROWSER_ACCOUNT) {
             if (!validAccountSection(s)) return false;
             accounts++;
+        } else if (s.type === SECTION_RETIRED_XWING) {
+            if (!validRetiredSection(s) || ++retired > 1) return false;
         }
     }
     return accounts === 1;
@@ -346,3 +359,12 @@ export async function decryptBackup({ envelope, secret, argon2, expectWebId }) {
 
 /** The browser-account section of an opened backup. */
 export const accountSection = (opened) => opened.sections.find(s => s.type === SECTION_BROWSER_ACCOUNT);
+
+/** The retired X-Wing seeds of an opened backup (b64u), or []. */
+export const retiredXwingSeeds = (opened) => opened.sections.find(s => s.type === SECTION_RETIRED_XWING)?.seeds || [];
+
+/** A browser-retired-xwing section for up to 8 seeds (b64u), or null when there are none. */
+export function retiredXwingSection(seeds) {
+    const kept = [...new Set((Array.isArray(seeds) ? seeds : []).filter(seed => unb64uStrict(seed, ACCOUNT_KEYS.xwing_seed)))].slice(0, MAX_RETIRED_XWING);
+    return kept.length ? { type: SECTION_RETIRED_XWING, seeds: kept } : null;
+}

@@ -54,7 +54,9 @@ import {
     initE2E, _resetForTesting, e2eSetSealer, myX25519PubB64u, myXwingPubB64u, myPqSignerPubB64u, saveRatchetState, loadRatchetState,
     importRecoveredKeys, newAccountKeys, keyEpoch, keyEpochStatus, refreshKeyEpochStatus, mayPublishKeys, openRoomKeyWrap,
     saveDmSendJob, listDmSendJobs, cachePeerPub, markPeerVerified, isPeerVerified, cachedPeerPub, freshPeerKeyEpoch, onPeerKeyChanged,
+    refreshPeerKeyIfStale, markPeerKeyStale, openSealedDrop, exportRetiredXwingSeeds, exportRecoverableKeys,
 } from './e2e.js';
+import { sealDrop } from './sealed-drop.js';
 import { replaceEpoch } from './key-replace.js';
 import { wrapRoomKey, createRoomEpochKey } from './room-e2e.js';
 import { b64u } from './key-backup.js';
@@ -191,4 +193,72 @@ describe('replacing this browser\'s keys', () => {
             expect(await freshPeerKeyEpoch(PEER, PEER_ROOT)).toBe(null);
         } finally { off(); }
     });
+
+    it('reads a contact\'s key document again before a DM only when the last read is older than the window', async () => {
+        await boot();
+        const oldPub = rand(32), newPub = rand(32);
+        peerDoc = { version: 1, pub: oldPub, epoch: 0 };
+        const peerReads = () => session.fetch.mock.calls.filter(([url]) => url === PEER_URL);
+        expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT)).toBe(true);
+        expect(peerReads().at(-1)[1]).toEqual({ cache: 'no-store' });
+        expect(markPeerVerified(PEER)).toBe(true);
+        // Inside the window: no read.
+        expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT)).toBe(false);
+        expect(peerReads()).toHaveLength(1);
+        // The contact replaced its keys; a failed delivery (or the window) brings a read.
+        peerDoc = { version: 1, pub: newPub, xwing_pub: rand(1665), epoch: 1 };
+        const changed = [];
+        const off = onPeerKeyChanged((peer) => changed.push(peer));
+        try {
+            markPeerKeyStale(PEER);
+            expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT)).toBe(true);
+            expect(cachedPeerPub(PEER)).toBe(newPub);
+            expect(isPeerVerified(PEER)).toBe(false);
+            expect(changed).toEqual([PEER]);
+            expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT, { maxAgeMs: 0 })).toBe(true);
+            expect(changed).toEqual([PEER]);   // same key again: no second change
+            // An unreachable pod keeps the cached key and does not hold the send up.
+            peerFails = true;
+            expect(await refreshPeerKeyIfStale(PEER, PEER_ROOT, { maxAgeMs: 0 })).toBe(false);
+            expect(cachedPeerPub(PEER)).toBe(newPub);
+        } finally { off(); }
+    });
+
+    it('opens a call-inbox drop sealed to the X-Wing key it replaced', async () => {
+        const first = await boot();
+        const late = await sealDrop({ type: 'call_offer', n: 1 }, { to: WEBID, xwingPub: first.xwing });
+        await replaceKeys();
+        const second = await boot();
+        expect(await openSealedDrop(late, WEBID)).toEqual({ type: 'call_offer', n: 1 });
+        const current = await sealDrop({ type: 'call_offer', n: 2 }, { to: WEBID, xwingPub: second.xwing });
+        expect(await openSealedDrop(current, WEBID)).toEqual({ type: 'call_offer', n: 2 });
+        const stranger = await sealDrop({ type: 'call_offer', n: 3 }, { to: WEBID, xwingPub: rand(1665) }).catch(() => null);
+        if (stranger) expect(await openSealedDrop(stranger, WEBID)).toBe(null);
+    });
+
+    it('exports the replaced X-Wing seeds for a key backup, and a restore keeps them', async () => {
+        await boot();
+        expect(await exportRetiredXwingSeeds()).toEqual([]);
+        const roomId = ROOT + 'rooms/r2/';
+        const k0 = createRoomEpochKey();
+        const w0 = await wrapRoomKey({ roomId, epoch: 0, key: k0, device: WEBID, xwingPub: myXwingPubB64u() });
+        const firstSeed = (await exportRecoverableKeys()).xwing_seed;
+        await replaceKeys();
+        await boot();
+        const retired = await exportRetiredXwingSeeds();
+        expect(retired).toEqual([firstSeed]);
+        const backupKeys = await exportRecoverableKeys();
+        // A fresh browser restores that backup: the old room key wrap still opens.
+        localStorage.clear();
+        await clearDb('proxion-e2e-keys');
+        await boot();
+        await importRecoveredKeys(backupKeys, { epoch: 5, retiredXwing: [...retired, 'not-a-seed'] });
+        await boot();
+        expect(await openRoomKeyWrap(w0, { roomId, epoch: 0, device: WEBID })).toEqual(k0);
+        const kept = await exportRetiredXwingSeeds();
+        expect(kept).toContain(firstSeed);
+        expect(kept).not.toContain(backupKeys.xwing_seed);
+        expect(kept.length).toBeLessThanOrEqual(8);
+    });
 });
+

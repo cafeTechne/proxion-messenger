@@ -32,6 +32,15 @@ export class E2ENoSessionError extends E2EDecryptError {
     constructor(msg) { super(msg); this.name = 'E2ENoSessionError'; }
 }
 
+// Thrown when a message cannot be read because this device holds no session the
+// sender could be writing on: none at all, or only an unanswered start of its
+// own. The sender is still on a session from before this browser's keys were
+// replaced or restored (docs/KEY_BACKUP.md, "Replacing keys"); trying again
+// cannot help. A subclass, so existing E2EDecryptError handling still applies.
+export class E2EStaleSessionError extends E2EDecryptError {
+    constructor(msg) { super(msg); this.name = 'E2EStaleSessionError'; }
+}
+
 const _ENC = new TextEncoder();
 const _DEC = new TextDecoder();
 // Most message keys one incoming message may make us derive and buffer, per
@@ -437,6 +446,7 @@ export async function exportRecoverableKeys() {
 // elsewhere (it then stops publishing key documents: see mayPublishKeys).
 const _KEY_EPOCH = 'proxion_e2e_key_epoch';
 const _PEER_EPOCH = 'proxion_e2e_peer_epoch_';
+const _PEER_PREV = 'proxion_e2e_peer_prev_';   // a contact's key before its last change
 const _MAX_EPOCH = 2 ** 31;
 const _epochOf = v => (Number.isSafeInteger(v) && v >= 0 && v <= _MAX_EPOCH ? v : null);
 const _storedEpoch = name => {
@@ -535,6 +545,11 @@ export async function mayPublishKeys() {
 const _peerEpoch = peerId => _storedEpoch(e2eScopedKey(_PEER_EPOCH + peerId)) ?? 0;
 // Sessions remember the contact's key epoch when they start (see _crossedInitDecrypt).
 const _withPeerEpoch = (state, peerId) => { const e = _peerEpoch(peerId); if (e) state.peerEpoch = e; return state; };
+// The contact's long-term key a session was made with (`peerKey`). A session
+// from before that field was recorded counts as made with the key cached before
+// the contact's last key change, if there was one, else with the key cached now.
+const _sessionPeerKey = (state, peerId) => typeof state.peerKey === 'string' ? state.peerKey
+    : appStorage.getItem(e2eScopedKey(_PEER_PREV + peerId)) || _peerPub(peerId);
 
 /**
  * True when this browser holds E2E keys for the signed-in account (or cannot
@@ -594,6 +609,23 @@ async function _loadRetiredXwing(context) {
 }
 
 /**
+ * The replaced X-Wing seeds this browser keeps (b64u, newest first, at most 8),
+ * for the `browser-retired-xwing` section of a key backup, so a restore still
+ * opens room key files wrapped to them. Needs App Lock open.
+ */
+export async function exportRetiredXwingSeeds() {
+    if (!_sealer) throw new E2EDecryptError('E2E state locked');
+    const context = _cryptoContext();
+    await _ready(context);
+    const keyId = context.webId ? _LEGACY_ID + '::' + context.webId : _LEGACY_ID;
+    const seeds = await _retiredXwingSeeds(keyId).catch(() => []);
+    context.assert();
+    const out = seeds.map(seed => b64uEnc(seed));
+    for (const seed of seeds) seed.fill(0);
+    return out;
+}
+
+/**
  * Fresh account keys for "Replace my keys" (docs/KEY_BACKUP.md): new random
  * seeds, as at first run, in the shape importRecoveredKeys takes.
  */
@@ -613,9 +645,10 @@ export function newAccountKeys() {
  * state key. Ratchet sessions and DM send jobs of this account are dropped
  * (they were sealed under the old state key, and a backup never carries them),
  * so every contact gets a new session. Old pod state blobs no longer decrypt
- * and are ignored. `epoch` is published at the next init.
+ * and are ignored. `epoch` is published at the next init. `retiredXwing` are
+ * earlier X-Wing seeds from the backup (b64u), kept like this browser's own.
  */
-export async function importRecoveredKeys(keys, { epoch }) {
+export async function importRecoveredKeys(keys, { epoch, retiredXwing = [] }) {
     if (!_sealer) throw new E2EDecryptError('E2E state locked');
     const context = _cryptoContext();
     if (!context.webId) throw new E2EContextError();
@@ -630,6 +663,10 @@ export async function importRecoveredKeys(keys, { epoch }) {
     // X-Wing seeds this account used before, kept to open room key files wrapped
     // to them (see openRoomKeyWrap): the current one joins them when it changes.
     const retired = await _retiredXwingSeeds(keyId).catch(() => []);
+    // The backup's earlier seeds come right after the one this browser used last.
+    const fromBackup = (Array.isArray(retiredXwing) ? retiredXwing : []).slice(0, _MAX_RETIRED_XWING)
+        .map(seed => unb64uStrict(seed, MLKEM1024_P384.seed)).filter(Boolean);
+    retired.unshift(...fromBackup);
     const current = await _currentXwingSeed(keyId).catch(() => null);
     if (current) retired.unshift(current);
     try {
@@ -1024,6 +1061,9 @@ export function cachePeerPub(peerId, pubB64u) {
         // (its safety number), so it must not carry over to the new one, or the
         // verified badge would lie. Clear it; the user re-verifies the new key.
         try { appStorage.removeItem(e2eScopedKey('proxion_e2e_verified_' + peerId)); } catch { /* ignore */ }
+        // A session made before this field existed was made with the key cached
+        // before this change (see _sessionPeerKey): the next send starts afresh.
+        appStorage.setItem(e2eScopedKey(_PEER_PREV + peerId), prev);
         console.warn('[e2e] peer key changed for', peerId, '- verification cleared');
     }
     appStorage.setItem(e2eScopedKey('proxion_e2e_peer_pub_' + peerId), pubB64u);
@@ -1066,13 +1106,24 @@ function _peerRequiresPq(peerId) {
 export function myXwingPubB64u() { _syncRuntime(); return _myXwingPubB64u; }
 /** A peer's published X-Wing key (b64u), as last read from its pod, or null. */
 export function peerXwingPub(peerId) { _syncRuntime(); return peerId ? _peerXwing(peerId) : null; }
-/** Opens a call-inbox drop sealed to this device's X-Wing key (sealed-drop.js). */
+/**
+ * Opens a call-inbox drop sealed to this device's X-Wing key (sealed-drop.js).
+ * A drop sealed by a contact who has not yet read the keys published by "Replace
+ * my keys" is tried with the replaced keys, as openRoomKeyWrap does.
+ */
 export async function openSealedDrop(env, to) {
     _syncRuntime();
+    const context = _cryptoContext();
     await _pqKeysLoaded();
     const key = _myXwing;
     if (!key) return null;
-    return openDrop(env, { to, decapsulate: kem => key.decapsulate(kem) });
+    const opened = await openDrop(env, { to, decapsulate: kem => key.decapsulate(kem) });
+    if (opened || !env) return opened;
+    for (const old of await _loadRetiredXwing(context).catch(() => [])) {
+        const found = await openDrop(env, { to, decapsulate: kem => old.decapsulate(kem) });
+        if (found) return found;
+    }
+    return null;
 }
 /** Opens a room epoch-key wrap addressed to this account; the seed never leaves this module. */
 export async function openRoomKeyWrap(wrap, { roomId, epoch, device }) {
@@ -1165,10 +1216,41 @@ export async function fetchAndCachePeerPub(peerId, peerPodRoot, via = null, { fr
             cachePeerPub(peerId, data.pub);
             if (typeof data.xwing_pub === 'string') cachePeerXwing(peerId, data.xwing_pub);
             appStorage.setItem(e2eScopedKey(_PEER_EPOCH + peerId), String(_epochOf(data.epoch) ?? 0));
+            if (fresh && !via) _peerKeyReadAt.set(e2eScopedKey(peerId), Date.now());
             return true;
         }
     } catch {}
     return false;
+}
+
+/**
+ * How long a contact's key document read without the cache counts as current
+ * before a DM to them reads it again (docs/KEY_BACKUP.md, "Replacing keys").
+ * Ten minutes: an active chat costs at most six small GETs an hour per contact
+ * and none while nobody writes (no background polling), and a contact who
+ * replaced their keys is noticed on the first send at most ten minutes after the
+ * last read. Messages sent inside that window go to the old session; the other
+ * side shows them as unreadable (E2EStaleSessionError).
+ */
+export const PEER_KEY_FRESH_MS = 10 * 60 * 1000;
+const _peerKeyReadAt = new Map();   // scoped peer id -> time of the last no-store read
+
+/** The next DM to this contact reads their key document first (a delivery failed). */
+export function markPeerKeyStale(peerId) { if (peerId) _peerKeyReadAt.delete(e2eScopedKey(peerId)); }
+
+/**
+ * Before a DM: reads the contact's x25519-pub.json again, without the cache,
+ * when the last such read is older than `maxAgeMs`. A changed key is recorded
+ * by cachePeerPub (verification cleared, onPeerKeyChanged), and the next
+ * ratchetEncrypt then starts a new session to it. Resolves true when it read,
+ * false when the copy was fresh enough or the pod could not be read (the cached
+ * key is used then; a send is never held up by an unreachable pod).
+ */
+export async function refreshPeerKeyIfStale(peerId, peerPodRoot, { maxAgeMs = PEER_KEY_FRESH_MS } = {}) {
+    if (!peerId || !peerPodRoot) return false;
+    const at = _peerKeyReadAt.get(e2eScopedKey(peerId));
+    if (at !== undefined && Date.now() - at < maxAgeMs) return false;
+    return fetchAndCachePeerPub(peerId, peerPodRoot, null, { fresh: true });
 }
 
 /**
@@ -1823,6 +1905,23 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
     if (!current()) throw Error('Send context changed');
     let state = await loadRatchetState(peerId);
     if (!current()) throw Error('Send context changed');
+    // The contact's key changed since this session started (they replaced their
+    // keys, or a new browser of theirs made new ones): their new keys cannot read
+    // it, and whoever kept the old ones could. Start a new session to the new key,
+    // with the post-quantum handshake as at any start. Prepared sends of the old
+    // session are dropped with it (their ciphertext is for the old session).
+    let restartFrom = null;
+    const peerNow = _peerPub(peerId);
+    if (state && peerNow && _sessionPeerKey(state, peerId) !== peerNow) {
+        if (opts.peerPub && opts.peerPub !== peerNow) throw new Error('Peer key changed since this send was planned');
+        // A caller whose transport cannot carry the handshake (sealed edits and
+        // reactions) waits for the next message, which starts the session.
+        if (_peerXwing(peerId) && !(opts.pq === true && opts.pqInit !== false && _myXwing)) {
+            throw new Error('Peer key changed: the next message starts a new session');
+        }
+        restartFrom = state;
+        state = null;
+    }
     if (sendId && state?.pendingSends?.[sendId]) {
         // Old preparations without a hold cannot silently acquire one at an
         // already-spent position. A previously released hold replays unchanged.
@@ -1835,6 +1934,7 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
     if (sendId && Object.keys(state?.pendingSends || {}).length >= 64) throw Error('Pending send recovery is full');
     // A failed commit must not advance the live sender session either.
     if (state) state = JSON.parse(JSON.stringify(state));
+    if (state && typeof state.peerKey !== 'string' && peerNow) state.peerKey = peerNow;
 
     if (!state) {
         const peerPubB64u = opts.peerPub || _peerPub(peerId);
@@ -1844,6 +1944,13 @@ async function _ratchetEncryptImpl(peerId, plaintext, opts = {}) {
         const peerXwing = opts.pq === true && opts.pqInit !== false && _myXwing ? (opts.peerXwing || _peerXwing(peerId)) : null;
         const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
         state = _withPeerEpoch(await _initSenderState(peerPubB64u, peerXwing, version), peerId);
+        state.peerKey = peerPubB64u;
+        if (restartFrom) {
+            // Keep the save counter rising, or the old copy in the pod would win on
+            // load; keep decrypted messages still waiting to be saved.
+            if (Number.isSafeInteger(restartFrom.ver)) state.ver = restartFrom.ver;
+            for (const field of ['pendingReceives', 'pendingReceiveData']) if (restartFrom[field] !== undefined) state[field] = restartFrom[field];
+        }
     } else if (state.pendingDhRatchet) {
         state = await _dhRatchetSend(state, opts.pq === true && !!_myXwing);
     }
@@ -1949,12 +2056,14 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             if (opts && opts.allowInit === false) throw new E2ENoSessionError('No session for peer');
             // On a transport that carries the handshake, a peer known to publish an
             // X-Wing key must use it: a missing `kem` is a downgrade, not a fallback.
+            // With no session here, a message without it is one of a session this
+            // device does not hold (see E2EStaleSessionError).
             if (opts.pqTransport === true && !opts.kem && _peerRequiresPq(peerId)) {
-                throw new E2EDecryptError('Post-quantum handshake required');
+                throw new E2EStaleSessionError('Post-quantum handshake required');
             }
             const kem = opts.pqTransport === true ? opts.kem || null : null;
             const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
-            state = _withPeerEpoch(await _initReceiverState(ratchetPubB64u, identityKey, kem, version), peerId);
+            state = _withPeerKey(_withPeerEpoch(await _initReceiverState(ratchetPubB64u, identityKey, kem, version), peerId), peerId, opts);
         } else if (ratchetPubB64u !== state.theirRatchetPub) {
             try {
                 state = await _dhRatchetReceive(state, ratchetPubB64u, pn, opts.pqTransport === true || opts.pqSteps === true ? opts : null);
@@ -1962,7 +2071,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
                 // A crossed handshake's first message is no ratchet step of ours.
                 const crossed = err instanceof E2EDecryptError
                     && await _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn, identityKey, opts);
-                if (!crossed) throw err;
+                if (!crossed) throw _lostSession(before) ? new E2EStaleSessionError(err.message) : err;
                 return _finishDecrypt(peerId, crossed.state, _DEC.decode(crossed.plain), crossed.readOnly ? { ...opts, pqPub: undefined } : opts, current, receiveId);
             }
         }
@@ -1973,7 +2082,7 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
         if (msgNum - state.recvMsgNum > MAX_SKIP) {
             throw new E2EDecryptError('Skip buffer overflow at msgNum=' + msgNum);
         }
-        if (!state.recvChain) throw new E2EDecryptError('no receiving chain');
+        if (!state.recvChain) throw new E2EStaleSessionError('no receiving chain');
         const hash = _stateHash(state);
         while (state.recvMsgNum < msgNum) {
             const { msgKey: sk, nextKey } = await advanceChain(new Uint8Array(state.recvChain), hash);
@@ -1996,7 +2105,10 @@ async function _ratchetDecryptImpl(peerId, ciphertextB64u, nonceB64u, msgNum, ra
             b64uDec(ciphertextB64u));
     } catch {
         const crossed = await _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn, identityKey, opts);
-        if (!crossed) throw new E2EDecryptError('AES-GCM decryption failed for msgNum=' + msgNum);
+        if (!crossed) {
+            const message = 'AES-GCM decryption failed for msgNum=' + msgNum;
+            throw _lostSession(before) ? new E2EStaleSessionError(message) : new E2EDecryptError(message);
+        }
         ({ plain, state } = crossed);
         // A start we did not adopt teaches us no keys.
         if (crossed.readOnly) opts = { ...opts, pqPub: undefined };
@@ -2037,6 +2149,16 @@ async function _finishDecrypt(peerId, state, text, opts, current, receiveId) {
 // messages without adopting it. Only an initiator session that has never
 // received can be replaced, so an established session is never taken over.
 const CROSSED_SEEN_MAX = 64;
+
+// No session the sender could be writing on: none, or only our unanswered start.
+const _lostSession = before => !before || !before.recvChain;
+// A responder session records the sender's long-term key: the one its signed
+// envelope names (`opts.peerPub`, verified senders only), else the cached one.
+function _withPeerKey(state, peerId, opts) {
+    const key = typeof opts.peerPub === 'string' && unb64uStrict(opts.peerPub, 32) ? opts.peerPub : _peerPub(peerId);
+    if (key) state.peerKey = key;
+    return state;
+}
 async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, msgNum, ratchetPubB64u, pn, identityKey, opts) {
     if (!before || opts.allowInit === false || pn !== 0 || ratchetPubB64u === before.theirRatchetPub) return null;
     if (opts.pqTransport === true && !opts.kem && _peerRequiresPq(peerId)) return null;
@@ -2046,7 +2168,7 @@ async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, ms
     const kem = opts.pqTransport === true ? opts.kem || null : null;
     const version = opts.e2eV === RATCHET_V1 ? RATCHET_V1 : RATCHET_V2;
     let started;
-    try { started = await _initReceiverState(ratchetPubB64u, identityKey, kem, version); }
+    try { started = _withPeerKey(await _initReceiverState(ratchetPubB64u, identityKey, kem, version), peerId, opts); }
     catch { return null; }
     const hash = _stateHash(started);
     while (started.recvMsgNum < msgNum) {
@@ -2084,7 +2206,8 @@ async function _crossedInitDecrypt(peerId, before, ciphertextB64u, nonceB64u, ms
         let epoch = null;
         try { epoch = await opts.peerKeyEpoch(); } catch { epoch = null; }
         if (_epochOf(epoch) !== null && epoch > (before.peerEpoch || 0)) {
-            const state = { ...started, peerEpoch: epoch };
+            // The key change, if any, was recorded by the epoch read.
+            const state = { ...started, peerEpoch: epoch, ...(_peerPub(peerId) ? { peerKey: _peerPub(peerId) } : {}) };
             // Keep the save counter rising, or an older copy in the pod would win on load.
             if (Number.isSafeInteger(before.ver)) state.ver = before.ver;
             for (const field of ['pendingReceives', 'pendingReceiveData', 'pqSelf', 'pqSelfPrev']) if (before[field] !== undefined) state[field] = before[field];
@@ -2110,6 +2233,7 @@ export function _resetForTesting() {
     _initPromise = null;
     e2eSupported = false;
     _publishedEpoch = null; _epochRead = null; _lastAhead = false; _freshIdentity = undefined;
+    _peerKeyReadAt.clear();
     _keyDbPromise?.then(db => db.close(), () => {});
     _keyDbPromise = null;
     for (const k in _stateCache) delete _stateCache[k];

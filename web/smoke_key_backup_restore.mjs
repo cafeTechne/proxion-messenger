@@ -16,8 +16,11 @@
 //   - the old profile now shows "Your keys were replaced on another device" and
 //     stays silent, also after a reload
 //   - the encrypted room's history still opens
-//   - Bob sees a key change (verification cleared) and the DM continues on the
-//     new keys in both directions
+//   - Bob writes first: a DM he sends within ten minutes of his last read of
+//     her key document goes to the old session and shows as "could not
+//     decrypt" in the new browser; his next DM after that reads her keys again,
+//     sees a key change (verification cleared), starts a new post-quantum
+//     session, and the DM continues on the new keys in both directions
 //
 //   node web/smoke_key_backup_restore.mjs
 // Needs Chrome (or PROXION_CHROME), openssl, and npx (for CSS). Self-skips if
@@ -365,25 +368,43 @@ try {
   else fail('room history after replace');
 
   step = 'dm after replace';
+  // Bob writes first, before he has read Alice's new keys.
   if (!await isVerified(pageP, alice.webId)) throw Error('Bob lost his verification mark before the replace reached him');
+  const e2eOf = (page, fn, arg) => page.evaluate(async ([f, a]) => { const m = await import('./e2e.js'); return m[f](a); }, [fn, arg]);
+  if (await e2eOf(pageP, 'cachedPeerPub', alice.webId) !== restored.pub) throw Error('Bob read Alice\'s new keys before writing');
   const warningsBefore = bobWarnings.length;
   if (!await waitFor(pageB, (w) => !!document.getElementById('nav-' + w), bob.webId, 15000)) await addPeer(pageB, bob.webId);
   await openThread(pageB, bob.webId);
-  await waitFor(pageB, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
-  if (!await sendDm(pageB, 'dm-6')) throw Error('dm-6 was not delivered');
-  if (await drainUntil(pageP, feedHas, 'dm-6')) ok('Bob reads the first DM sent with the new keys');
-  else fail('Bob never read dm-6');
-  const bobAfter = { verified: await isVerified(pageP, alice.webId), warned: bobWarnings.length > warningsBefore,
-    cached: await pageP.evaluate(async (p) => (await import('./e2e.js')).cachedPeerPub(p), alice.webId),
-    peerEpoch: await pageP.evaluate(async (p) => (await (await import('./e2e.js')).loadRatchetState(p))?.peerEpoch ?? null, alice.webId) };
-  if (!bobAfter.verified && bobAfter.warned && bobAfter.cached === replaced.pub && bobAfter.peerEpoch === 2) {
-    ok('Bob sees a key change: his verification mark is cleared and he took the session at key epoch 2');
-  } else fail('Bob after the replace: ' + JSON.stringify({ ...bobAfter, cached: bobAfter.cached === replaced.pub }));
+  await openThread(pageP, alice.webId);
+  await waitFor(pageP, () => !!document.getElementById('message-input') && !document.getElementById('message-input').disabled, null, 10000);
+  // Within ten minutes of his last read of her key document, Bob's DM goes to the
+  // old session. Alice cannot read it and says so in the thread, once.
+  if (!await sendDm(pageP, 'dm-6')) throw Error('dm-6 was not delivered');
+  const undecryptable = 'Could not decrypt this message on this device.';
+  if (await drainUntil(pageB, feedHas, undecryptable)) ok('a DM Bob wrote to the old session shows as "could not decrypt" with the new keys, not as nothing');
+  else fail('the browser with new keys showed nothing for dm-6: ' + JSON.stringify((await pageB.evaluate(() => document.getElementById('message-feed')?.innerText || '')).slice(-300)));
+  // Ten minutes on (or after a failed delivery) Bob reads her key document again
+  // before his next DM: a key change, and a new post-quantum session.
+  await e2eOf(pageP, 'markPeerKeyStale', alice.webId);
   if (!await sendDm(pageP, 'dm-7')) throw Error('dm-7 was not delivered');
-  if (await drainUntil(pageB, feedHas, 'dm-7')) ok('Alice reads Bob\'s reply on the new keys');
+  const bobAfter = { verified: await isVerified(pageP, alice.webId), warned: bobWarnings.length > warningsBefore,
+    cached: await e2eOf(pageP, 'cachedPeerPub', alice.webId),
+    session: await pageP.evaluate(async (p) => { const s = await (await import('./e2e.js')).loadRatchetState(p); return s && { pq: s.pq, peerKey: s.peerKey, peerEpoch: s.peerEpoch, received: !!s.recvChain }; }, alice.webId) };
+  if (!bobAfter.verified && bobAfter.warned && bobAfter.cached === replaced.pub && bobAfter.session?.pq === 1
+      && bobAfter.session.peerKey === replaced.pub && bobAfter.session.peerEpoch === 2 && !bobAfter.session.received) {
+    ok('before his next DM Bob sees the key change (verification cleared) and starts a new session with the X-Wing handshake');
+  } else fail('Bob after the replace: ' + JSON.stringify({ ...bobAfter, cached: bobAfter.cached === replaced.pub,
+    session: bobAfter.session && { ...bobAfter.session, peerKey: bobAfter.session.peerKey === replaced.pub } }));
+  if (await drainUntil(pageB, feedHas, 'dm-7')) ok('Alice reads the first DM Bob wrote after the replace on the new session');
   else fail('the browser with new keys never read dm-7');
-  if (!await sendDm(pageB, 'dm-8') || !await drainUntil(pageP, feedHas, 'dm-8')) fail('the DM did not keep going on the new keys');
+  if (!await sendDm(pageB, 'dm-8')) throw Error('dm-8 was not delivered');
+  if (await drainUntil(pageP, feedHas, 'dm-8')) ok('Bob reads Alice\'s reply on the new keys');
+  else fail('Bob never read dm-8');
+  if (!await sendDm(pageP, 'dm-9') || !await drainUntil(pageB, feedHas, 'dm-9')) fail('the DM did not keep going on the new keys');
   else ok('the DM keeps going in both directions on the new keys');
+  const notices = await pageB.evaluate((t) => Array.from(document.querySelectorAll('#message-feed [id^="msg-"]')).filter((el) => el.innerText.includes(t)).length, undecryptable);
+  if (notices === 1) ok('the unreadable DM is shown once');
+  else fail('unreadable DM notices: ' + notices);
   await ctxA.close();
 
   if (errs.length) fail('page errors:\n    ' + errs.slice(0, 8).join('\n    '));

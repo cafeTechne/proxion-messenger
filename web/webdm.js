@@ -114,7 +114,7 @@ export function createSenderVerifier({ verifyDmSig, verifyFanoutSig, fetchSigner
 // as a message request (left in the inbox, not decrypted) until the user
 // accepts; strictSender also refuses an unverified unencrypted drop instead of
 // showing it. The browser build passes none of these and behaves as before.
-export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDisplayName, getMyDeviceId, persistMessage, signEnvelope, verifySender, onUnverifiedDrop, isBlocked, isKnownSender, onMessageRequest, strictSender = false, receipts = null, getGeneration = () => 0, reconcileMs = 15000,
+export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDisplayName, getMyDeviceId, persistMessage, signEnvelope, verifySender, onUnverifiedDrop, onUndecryptableDrop, isBlocked, isKnownSender, onMessageRequest, strictSender = false, receipts = null, getGeneration = () => 0, reconcileMs = 15000,
     setTimer = (fn, ms) => setInterval(fn, ms), clearTimer = handle => clearInterval(handle) }) {
     let _unsub = null;
     let _draining = null;
@@ -127,6 +127,12 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
     // Retain failed acknowledgements; evict successful ones first at the cap.
     const _consumed = new Map();
     const MAX_CONSUMED = 1024;
+    // Drops from a verified sender that were written on a session this device
+    // does not hold (e2e.js E2EStaleSessionError): shown once as unreadable and
+    // not tried again here. They stay in the inbox, because another device with
+    // the same keys may still hold that session (a restore elsewhere).
+    const _stale = new Set();
+    const MAX_STALE = 512;
     let reconciliationScope = '', durableCursor = '', memoryCursor = '';
     let durableFirst = false;
     let controlHandlers = null;
@@ -223,7 +229,10 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         if (signEnvelope) { try { const _s = await signEnvelope(env); if (_s) Object.assign(env, _s); } catch { /* deliver unsigned */ } }
         if (requireSigned && (!env.e2e || !env.sig || !env.signer || env.signer !== getMyDeviceId?.())) return false;
         if (!current()) return false;
-        return pod.podDropDm(root, env);
+        const ok = await pod.podDropDm(root, env);
+        // The contact may have new keys (and a new inbox): read them before the next send.
+        if (!ok) e2e.markPeerKeyStale?.(to);
+        return ok;
     }
 
     // Multi-device send: one per-device encrypted entry per recipient device (and
@@ -348,6 +357,7 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
         // R107: is this envelope really signed by from_webid's owner? Checked
         // BEFORE decrypting, because decrypting with no session would create one
         // from the envelope's ratchet_pub.
+        if (_stale.has(context.key)) return;
         const status = await _senderStatus(env);
         if (!context.current()) return;
         const sender_verified = status === 'verified';
@@ -373,6 +383,8 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                 const peerKeyEpoch = sender_verified && e2e.peerKeyEpoch ? { peerKeyEpoch: () => e2e.peerKeyEpoch(from, peerPodRootFromWebId(from)) } : {};
                 content = await e2e.ratchetDecrypt(from, env.content, env.nonce, env.msg_num, env.ratchet_pub, env.pn || 0,
                     { allowInit: sender_verified, pqTransport: true, ...pqHeader(env), ...peerKeyEpoch,
+                        // The sender's key its signed envelope names: a session it starts records it.
+                        ...(sender_verified && typeof env.x25519_pub === 'string' ? { peerPub: env.x25519_pub } : {}),
                         ...(context.recoverable ? { receiveId: context.fingerprint, current: context.current } : {}) });
             }
         } catch (err) {
@@ -382,6 +394,17 @@ export function createWebDm({ pod, e2e, notify, handleEvent, getSelfWebId, getDi
                     return;
                 }
                 await _rejectUnverified(url, env, context);
+                return;
+            }
+            // Written on a session this device does not hold, by a sender who has
+            // not yet seen this browser's new keys: say so in the thread once.
+            if (err && err.name === 'E2EStaleSessionError' && sender_verified) {
+                if (_stale.size >= MAX_STALE) _stale.delete(_stale.values().next().value);
+                _stale.add(context.key);
+                console.warn('[webdm] drop from', from, 'was written to a session this device does not hold');
+                if (onUndecryptableDrop && context.current()) {
+                    try { onUndecryptableDrop({ from_webid: from, message_id: env.message_id, timestamp: env.timestamp }); } catch { /* notice is best effort */ }
+                }
                 return;
             }
             // Leave an undecryptable drop in place for a later retry (bounded by

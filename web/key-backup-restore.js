@@ -15,7 +15,7 @@
 import { t } from './i18n.js';
 import { closeDialog } from './focus-trap.js';
 import {
-    parseEnvelope, decryptBackup, accountSection, b64u, unb64uStrict, KeyBackupError, KeyBackupAccountMismatchError,
+    parseEnvelope, decryptBackup, accountSection, retiredXwingSeeds, b64u, unb64uStrict, KeyBackupError, KeyBackupAccountMismatchError,
 } from './key-backup.js';
 import { ed25519FromSeed, x25519FromSeed } from './seed-keys.js';
 import { kemKeyPair, loadSigner } from './pq-wasm.js';
@@ -65,7 +65,7 @@ export function nextEpoch(section, published) {
 
 /**
  * Opens a backup for the signed-in account and checks it. Returns
- * { section, published: 'none' | 'same' | 'different', epoch }. Throws
+ * { section, published: 'none' | 'same' | 'different', epoch, retiredXwing }. Throws
  * KeyBackupError when it does not open, or when its seeds do not give its
  * public keys; KeyBackupAccountMismatchError when it is another account's.
  */
@@ -74,7 +74,7 @@ export async function openForRestore({ envelope, secret, argon2, webId, publishe
     const section = accountSection(opened);
     const pubs = await derive(section.keys);
     if (['ed25519', 'x25519', 'xwing', 'mldsa87'].some((k) => pubs[k] !== section.pubs[k])) throw new KeyBackupError();
-    return { section, published: comparePublished(section, published), epoch: nextEpoch(section, published) };
+    return { section, published: comparePublished(section, published), epoch: nextEpoch(section, published), retiredXwing: retiredXwingSeeds(opened) };
 }
 
 /**
@@ -82,10 +82,10 @@ export async function openForRestore({ envelope, secret, argon2, webId, publishe
  * (which drops old sessions), then peers if the backup has them, and forgets a
  * kept backup key, which belonged to the keys being replaced.
  */
-export async function applyRestore({ section, epoch }, { storeIdentity, importKeys, importPeers, forgetKeptKey }) {
+export async function applyRestore({ section, epoch, retiredXwing = [] }, { storeIdentity, importKeys, importPeers, forgetKeptKey }) {
     const seed = unb64uStrict(section.keys.ed25519_seed, 32);
     try { await storeIdentity(seed); } finally { seed.fill(0); }
-    await importKeys(section.keys, { epoch });
+    await importKeys(section.keys, { epoch, retiredXwing });
     const peers = section.peers ? importPeers(section.peers) : 0;
     forgetKeptKey?.();
     return { peers };

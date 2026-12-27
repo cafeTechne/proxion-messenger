@@ -76,6 +76,22 @@ describe('opening a backup for restore', () => {
         expect(nextEpoch({ epoch: 0 }, { epoch: 'x' })).toBe(1);
     });
 
+    it('hands the retired X-Wing seeds of a backup to the key import', async () => {
+        const { section } = await backup();
+        const seeds = [rand(32), rand(32)];
+        const code = generateRecoveryCode();
+        const envelope = await encryptBackup({ plaintextObject: { sections: [section, { type: 'browser-retired-xwing', seeds }] },
+            secret: code.normalised, secretKind: 'code', argon2: fakeArgon2 });
+        const opened = await openForRestore({ envelope, secret: code.formatted, argon2: fakeArgon2, webId: WEBID });
+        expect(opened.retiredXwing).toEqual(seeds);
+        const imports = [];
+        await applyRestore(opened, { storeIdentity: async () => {}, importKeys: async (keys, opts) => { imports.push(opts); },
+            importPeers: () => 0 });
+        expect(imports).toEqual([{ epoch: 1, retiredXwing: seeds }]);
+        const plain = await backup();
+        expect((await openForRestore({ envelope: plain.envelope, secret: plain.code, argon2: fakeArgon2, webId: WEBID })).retiredXwing).toEqual([]);
+    });
+
     it('stores the identity, then the keys with the epoch, then peers, and forgets the kept key', async () => {
         const peers = { 'https://bob.example/card#me': { x25519: rand(32), verified: true } };
         const { section } = await backup({ peers });
@@ -86,7 +102,7 @@ describe('opening a backup for restore', () => {
             importPeers: (p) => { calls.push(['peers', Object.keys(p)]); return 1; },
             forgetKeptKey: () => calls.push(['forget']),
         });
-        expect(calls).toEqual([['identity', section.keys.ed25519_seed], ['keys', section.keys.x25519_priv, { epoch: 5 }],
+        expect(calls).toEqual([['identity', section.keys.ed25519_seed], ['keys', section.keys.x25519_priv, { epoch: 5, retiredXwing: [] }],
             ['peers', ['https://bob.example/card#me']], ['forget']]);
         expect(out).toEqual({ peers: 1 });
         const none = [];

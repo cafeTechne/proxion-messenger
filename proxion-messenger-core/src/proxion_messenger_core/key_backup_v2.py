@@ -17,7 +17,8 @@ the same message, so the error says nothing about which check failed.
 
 Account sections: ``browser-account`` (the browser build) and
 ``desktop-agent`` (this gateway, see :func:`desktop_section`). A backup holds
-exactly one of them; sections of other types pass through untouched.
+exactly one of them, and at most one ``browser-retired-xwing`` section (the
+browser's replaced X-Wing seeds); sections of other types pass through untouched.
 """
 from __future__ import annotations
 
@@ -61,6 +62,10 @@ CODE_BITS = CODE_LENGTH * math.log2(len(CODE_ALPHABET))
 
 SECTION_BROWSER_ACCOUNT = "browser-account"
 SECTION_DESKTOP_AGENT = "desktop-agent"
+# X-Wing seeds a browser account used before it replaced or restored its keys,
+# newest first (at most 8), so a restore still opens room key files wrapped to them.
+SECTION_RETIRED_XWING = "browser-retired-xwing"
+MAX_RETIRED_XWING = 8
 ACCOUNT_SECTIONS = (SECTION_BROWSER_ACCOUNT, SECTION_DESKTOP_AGENT)
 MAX_SECTIONS, MAX_PEERS, MAX_URL, MAX_PEER_ID = 16, 2000, 2048, 2048
 ACCOUNT_KEYS = {"ed25519_seed": 32, "x25519_priv": 32, "xwing_seed": 32, "mldsa87_seed": 32}
@@ -346,10 +351,16 @@ def _valid_desktop_agent(s: dict) -> bool:
             and _b64_fields(s["keys"], DESKTOP_KEYS) and _b64_fields(s["pubs"], DESKTOP_PUBS))
 
 
+def _valid_retired_xwing(s: dict) -> bool:
+    seeds = s.get("seeds")
+    return (_exact_keys(s, ("type", "seeds")) and isinstance(seeds, list) and 1 <= len(seeds) <= MAX_RETIRED_XWING
+            and all(unb64u_strict(seed, ACCOUNT_KEYS["xwing_seed"]) is not None for seed in seeds))
+
+
 def _valid_sections(sections: Any) -> bool:
     if not isinstance(sections, list) or not sections or len(sections) > MAX_SECTIONS:
         return False
-    accounts = 0
+    accounts = retired = 0
     for s in sections:
         if not isinstance(s, dict) or not isinstance(s.get("type"), str) or not s["type"] or _js_len(s["type"]) > 64:
             return False
@@ -361,6 +372,10 @@ def _valid_sections(sections: Any) -> bool:
             if not _valid_desktop_agent(s):
                 return False
             accounts += 1
+        elif s["type"] == SECTION_RETIRED_XWING:
+            retired += 1
+            if retired > 1 or not _valid_retired_xwing(s):
+                return False
     return accounts == 1
 
 
