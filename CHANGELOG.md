@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+Encryption at rest everywhere, key backups you control, and an interface reworked for phones and screen readers.
+
+- **App Lock is required.** Every account now has an App Lock, and local history, keys, settings, queues and file bytes are sealed under it in the browser and in the desktop gateway. The desktop gateway keeps its database in SQLCipher and its keys in an encrypted vault, unlocks with the App Lock key plus a keychain device secret, and receives deliveries while locked into a post-quantum sealed spool. App Lock's Argon2id runs as a reproducible wasm module in a throwaway Worker, and a mode that needs both the passphrase and a passkey is available.
+- **Key backups.** A browser can save an encrypted key backup to an owner-only container in its pod or download it as a file, protected by a recovery code or a passphrase of at least 12 characters. Keys can be restored at sign-in or from Settings, and Settings shows whether a pod backup exists. The desktop gateway reads and writes the same v2 format.
+- **Replace my keys.** If a backup or device may be compromised, a browser can change its backup code or make new keys. Contacts start a fresh post-quantum session on their next message, call invites and room keys made for the old keys still open, and your own earlier room deletes, edits, reactions, votes and pins are signed again so other members keep seeing them. An old browser whose keys were restored elsewhere gets a warning and stops publishing.
+- **Post-quantum in the browser.** ML-KEM-1024 and ML-DSA-87 run as wasm in a Worker, cross-checked against the native core. Contacts' post-quantum signing keys are pinned, a changed key shows a banner, and a contact whose E2E key changed now gets a lasting notice in the conversation until you compare safety numbers or dismiss it.
+- **Rust security core.** Vault, seal and envelope formats are implemented in Rust, with an optional build on the AWS-LC FIPS module.
+- **Phones and tablets.** The web app installs to the home screen, asks the browser to keep stored data, lifts the composer above the keyboard, and uses 44px touch targets. A phone and tablet layout smoke runs in CI. Settings shows the real closed-app notification status, and push wake-ups carry no message content or names.
+- **Accessibility and wording.** Icon-only buttons and fields have names, dialogs focus their first control and keep confirmations and the lock screen on top, safety numbers and codes stay left to right in every language, and presence no longer relies on colour alone. The interface uses one name for each thing, errors say what to do next, and every locale is fully translated.
+- **Android groundwork.** The desktop app is split into a library that can also build for Android, and an opt-in update check for a sideloaded APK is in place.
+- **Fixed.** A room deleted during its pod setup stays deleted, relayed DMs and broadcasts stay off unauthenticated sockets, inherited ACP grants are denied outside a resource's audience, and planted signatures in a room can no longer hide a member's real ones.
+- **Changed.** Emoji in the interface are replaced with outline icons, and linked devices that cannot decrypt a copy say so instead of dropping it.
+
 ## 0.3.2
 
 Files and calls without a middleman, and stronger post-quantum keys.
