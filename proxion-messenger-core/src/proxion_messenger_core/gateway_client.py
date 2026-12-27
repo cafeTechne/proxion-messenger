@@ -30,6 +30,7 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from .persist import AgentState
 from .didkey import pub_key_to_did
+from .agent_dm import AgentDMs, NoPeerKey
 from .room_e2e import RoomKeyUnavailable
 
 logger = logging.getLogger(__name__)
@@ -94,8 +95,12 @@ class GatewayClient:
         # AgentRooms (agent_e2e.py) for a client that holds E2E keys.
         self.rooms = rooms
         self._room_e2e: dict = {}               # room id -> encrypted, fixed at creation
+        # AgentDMs (agent_dm.py), with the same keys and sealed store.
+        self.dms = None
         if rooms is not None:
             rooms.attach(self)
+            self.dms = AgentDMs(rooms.store, agent)
+            self.dms.attach(self)
 
     # ── connection / handshake ────────────────────────────────────────────────
     async def connect(self, timeout: float = 10.0) -> None:
@@ -114,6 +119,8 @@ class GatewayClient:
         reg = {"cmd": "register", "did": self.did, "display_name": self._display_name}
         if getattr(self._agent, "webid", None):
             reg["webid"] = self._agent.webid
+        if self.dms is not None:
+            reg["x25519_pub"] = self.dms.pub
         resp = await self._exchange(reg, {"auth_challenge", "registered", "auth_failed"}, timeout)
         if resp.get("type") == "auth_challenge":
             resp = await self._answer_challenge(resp["nonce"], timeout)
@@ -121,6 +128,11 @@ class GatewayClient:
             raise GatewayError(f"auth failed: {resp.get('reason', 'unknown')}")
         if resp.get("type") != "registered":
             raise GatewayError("registration did not complete")
+        if self.dms is not None:
+            # Its answer also follows anything held for us while we were away.
+            await self._request("publish_device_xwing", "device_xwing_published",
+                                **self.dms.device_key_record())
+            await self._settle()
 
     async def _answer_challenge(self, nonce: str, timeout: float) -> dict:
         sig = self._agent.identity_key.sign(nonce.encode())
@@ -194,11 +206,20 @@ class GatewayClient:
     async def _dispatch_loop(self, events: asyncio.Queue) -> None:
         while True:
             ev = await events.get()
-            for handler in self._handlers:
-                try:
-                    await handler(ev)
-                except Exception:
-                    logger.exception("gateway client: handler failed for %r", ev.get("type"))
+            try:
+                for handler in self._handlers:
+                    try:
+                        await handler(ev)
+                    except Exception:
+                        logger.exception("gateway client: handler failed for %r", ev.get("type"))
+            finally:
+                events.task_done()
+
+    async def _settle(self) -> None:
+        """Wait until the events received so far have been handled. Not for use
+        inside a handler."""
+        if self._events is not None and self._handlers:
+            await self._events.join()
 
     async def _exchange(self, payload: dict, types: set, timeout: float, match=None) -> dict:
         """Send ``payload`` and wait for the first later event that fits."""
@@ -232,7 +253,11 @@ class GatewayClient:
 
     async def list_dms(self) -> list:
         resp = await self._request("get_dms", "dms")
-        return resp.get("dms", [])
+        dms = resp.get("dms", [])
+        if self.dms is not None:
+            await self._settle()
+            dms = self.dms.threads(dms)
+        return dms
 
     async def create_room(self, name: str) -> dict:
         resp = await self._request("chat_room_create", "room_created", name=name)
@@ -278,7 +303,13 @@ class GatewayClient:
 
     async def send_dm(self, target_did: str, content: str) -> dict:
         """Send a gateway-local DM to a contact's did:key. Subject to the same
-        contact/consent gating the gateway enforces for any client."""
+        contact/consent gating the gateway enforces for any client. With keys
+        (:attr:`dms`) it is encrypted, or not sent at all."""
+        if self.dms is not None:
+            try:
+                return await self.dms.send(target_did, content)
+            except NoPeerKey as exc:
+                raise GatewayError(str(exc)) from None
         resp = await self._request("local_dm", "message", target_webid=target_did, content=content)
         return {"message_id": resp.get("message_id"), "content": resp.get("content", content)}
 
@@ -288,9 +319,11 @@ class GatewayClient:
         return resp.get("messages", [])
 
     async def read_history(self, thread_id: str, limit: int = 50) -> list:
+        await self._settle()
         messages = await self._history(thread_id, limit)
         if self.rooms is None:
             return messages
+        messages = self.dms.open_history(messages)
         if self.rooms.encrypted(thread_id):
             try:
                 await self.rooms.require_key(thread_id)
@@ -311,12 +344,21 @@ class GatewayClient:
                 results += [{**m, "thread_id": room_id}
                             for m in await self.read_history(room_id, 200)
                             if not m.get("locked") and needle in str(m.get("content", "")).casefold()]
+        for thread in await self.list_dms():
+            thread_id = thread.get("thread_id")
+            if thread_id:
+                results += [{**m, "thread_id": thread_id}
+                            for m in await self.read_history(thread_id, 200)
+                            if m.get("encrypted") and not m.get("locked")
+                            and needle in m["content"].casefold()]
         return results
 
     async def edit_message(self, thread_id: str, message_id: str, text: str) -> dict:
         """Edit a previously sent message in a room or DM thread. Only the
         original sender may edit their own message; the gateway rejects
         anyone else's attempt."""
+        if self.dms is not None and self.dms.knows(message_id) and not self.rooms.encrypted(thread_id):
+            raise GatewayError("editing an encrypted direct message is not supported; delete it and send again")
         wire = text
         if await self._encrypted_room(thread_id):
             wire = await self.rooms.seal(thread_id, message_id, text, edit=True)
@@ -346,6 +388,19 @@ class GatewayClient:
                                    message_id=message_id, emoji=emoji,
                                    match=lambda ev: ev.get("message_id") == message_id)
         return {"message_id": resp.get("message_id"), "emoji": resp.get("emoji")}
+
+    async def e2e_status(self, contact: str) -> dict:
+        """Whether DMs with ``contact`` are encrypted, and the safety number."""
+        if self.dms is None:
+            return {"encrypted": False, "reason": "this agent has no saved identity to hold keys"}
+        await self.dms.peer_keys(contact)
+        return self.dms.status(contact)
+
+    async def verify_contact(self, contact: str, safety_number: str) -> dict:
+        """Mark a contact's key as checked, if the number they read out matches."""
+        if self.dms is None or not self.dms.verify(contact, safety_number):
+            raise GatewayError("the safety number does not match this contact's key")
+        return self.dms.status(contact)
 
     async def get_room_members(self, room_id: str) -> list:
         resp = await self._request("get_room_members", "room_members", room_id=room_id)

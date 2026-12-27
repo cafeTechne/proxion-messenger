@@ -34,6 +34,10 @@ class AgentRooms:
         self._announced: set = set()
         self._ready: dict = {}
 
+    @property
+    def store(self):
+        return self._store
+
     def attach(self, client) -> None:
         self._client = client
         client.add_event_handler(self.on_event)

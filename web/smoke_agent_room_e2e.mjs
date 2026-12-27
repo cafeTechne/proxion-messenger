@@ -1,5 +1,6 @@
-// The MCP client in an encrypted room owned by a real browser: it joins, is
-// given the room key, reads and writes, and the gateway never holds the text.
+// The MCP client with a real browser: it joins the browser's encrypted room, is
+// given the room key, reads and writes; then an encrypted DM goes each way.
+// The gateway never holds any of the text.
 //
 //   node web/smoke_agent_room_e2e.mjs
 import { spawn } from 'node:child_process';
@@ -96,6 +97,38 @@ try {
     const plain = await agent.call('_history', roomId, 100);
     if (plain.some(m => String(m.content).includes(fromOwner) || String(m.content).includes(fromAgent))) throw Error('the gateway holds plain text');
     ok('the gateway holds only ciphertext');
+
+    step = 'dm-from-browser';
+    await owner.evaluate(() => document.getElementById('members-toggle').click());
+    await wait(owner, () => [...document.querySelectorAll('#members-list .member-item')].some(el => el.textContent.includes('Agent')));
+    await owner.evaluate(() => [...document.querySelectorAll('#members-list .member-item')].find(el => el.textContent.includes('Agent')).click());
+    await owner.waitForSelector('#profile-dm-btn', { visible: true });
+    await owner.evaluate(() => document.getElementById('profile-dm-btn').click());
+    await wait(owner, () => (document.getElementById('chat-header-name')?.textContent || '').startsWith('@'));
+    const dm = 'for-your-eyes-' + Date.now();
+    await owner.focus('#message-input'); await owner.type('#message-input', dm); await owner.keyboard.press('Enter');
+    let thread = null;
+    for (let i = 0; i < 40 && !thread; i++) {
+        for (const t of await agent.call('list_dms')) {
+            const found = (await agent.call('read_history', t.thread_id, 20)).find(m => m.content === dm);
+            if (found) thread = { id: t.thread_id, from: found.from_webid, message: found };
+        }
+        if (!thread) await new Promise(r => setTimeout(r, 250));
+    }
+    if (!thread?.message.encrypted) throw Error('the agent did not read an encrypted DM: ' + agent.log().slice(-600));
+    ok('the agent reads an encrypted DM from the browser');
+
+    step = 'dm-from-agent';
+    const reply = 'understood-' + Date.now();
+    const sent = await agent.call('send_dm', thread.from, reply);
+    if (!sent.encrypted) throw Error('the reply was not encrypted');
+    await wait(owner, text => document.getElementById('message-feed')?.innerText.includes(text), reply);
+    const status = await agent.call('e2e_status', thread.from);
+    if (!status.post_quantum) throw Error('the session is not post-quantum: ' + JSON.stringify(status));
+    if (!(await agent.call('verify_contact', thread.from, status.safety_number)).verified) throw Error('verify failed');
+    const stored = await agent.call('_history', thread.id, 50);
+    if (stored.some(m => m.content.includes(dm) || m.content.includes(reply))) throw Error('the gateway holds DM plain text');
+    ok('the browser reads the agent\'s reply over a post-quantum session, and the gateway holds only ciphertext');
 
     if (errors.length) throw Error('page errors: ' + errors.join(' | '));
     console.log('AGENT ROOM E2E SMOKE PASSED');

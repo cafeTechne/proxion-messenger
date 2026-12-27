@@ -182,6 +182,18 @@ def build_server():
         return await (await client()).react(thread_id, message_id, emoji)
 
     @mcp.tool()
+    async def e2e_status(contact_did: str) -> dict:
+        """Whether direct messages with a contact are encrypted, and the safety
+        number to compare with them over another channel."""
+        return await (await client()).e2e_status(contact_did)
+
+    @mcp.tool()
+    async def verify_contact(contact_did: str, safety_number: str) -> dict:
+        """Mark a contact's key as verified. Only call this with a safety number
+        the user obtained from the contact outside this chat."""
+        return await (await client()).verify_contact(contact_did, safety_number)
+
+    @mcp.tool()
     async def get_room_members(room_id: str) -> list:
         """List the members of a room the agent belongs to."""
         return await (await client()).get_room_members(room_id)

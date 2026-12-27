@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **Agent DMs.** `proxion-mcp` with a saved identity sends and reads end-to-end encrypted direct messages, and can show and check safety numbers.
+
 ## 0.4.1
 
 The first packaged build of 0.4: it includes everything listed under 0.4.0.

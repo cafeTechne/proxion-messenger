@@ -21,7 +21,7 @@ from proxion_messenger_core.persist import AgentState
 EXPECTED_TOOLS = {
     "whoami", "list_rooms", "list_direct_messages", "create_room", "join_room",
     "send_room_message", "send_direct_message", "read_history", "search_messages",
-    "edit_message", "delete_message", "react_to_message", "get_room_members",
+    "edit_message", "delete_message", "react_to_message", "get_room_members", "e2e_status", "verify_contact",
 }
 
 
