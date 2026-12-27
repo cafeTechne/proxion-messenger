@@ -1,0 +1,21 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "build": {
+    "beforeBuildCommand": "cd ../web && npm run build && node scripts/build-web.mjs dist ../tauri-app/dist-web",
+    "frontendDist": "../dist-web"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "externalBin": [],
+    "createUpdaterArtifacts": false
+  },
+  "plugins": {
+    "updater": null,
+    "shell": null
+  }
+}

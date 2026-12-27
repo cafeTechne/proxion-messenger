@@ -32,6 +32,8 @@ tauri-app/src-tauri/sidecar/*
 tauri-app/src-tauri/target/
 crates/*/target/
 tauri-app/src-tauri/gen/
+# Web-mode bundle for the mobile app (tauri.android.conf.json)
+tauri-app/dist-web/
 
 # Runtime storage (pod stash mirror)
 proxion-core/storage/

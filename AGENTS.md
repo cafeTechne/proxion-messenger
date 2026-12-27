@@ -36,7 +36,7 @@ Run what matches the change before opening a PR:
 | UI strings | `npm run check:i18n`; follow `web/locales/README.md` |
 | DM, E2E, calls, dialogs, federation | `npm run smoke:ci` (unit tests never cross a gateway) |
 | `proxion-messenger-core/` | `pytest -m "not integration"`, `ruff check src tests` |
-| `tauri-app/` | `cargo test --bin proxion-app` in `tauri-app/src-tauri` (needs a placeholder `sidecar/proxion-gateway-<target-triple>` file, as in CI) |
+| `tauri-app/` | `cargo test --lib` in `tauri-app/src-tauri` (needs a placeholder `sidecar/proxion-gateway-<target-triple>` file, as in CI) |
 
 Browser smokes need Chromium: set `PROXION_CHROME` to its executable.
 

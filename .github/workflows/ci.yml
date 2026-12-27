@@ -674,7 +674,7 @@ jobs:
 
       - name: cargo test
         working-directory: tauri-app/src-tauri
-        run: cargo test --locked --bin proxion-app
+        run: cargo test --locked --lib
 
   reproducible-check:
     # Informational (E4): builds the sidecar twice and reports how reproducible
