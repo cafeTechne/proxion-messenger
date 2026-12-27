@@ -11,9 +11,11 @@ participate in Proxion as a first-class, signed identity. Going through the
 gateway means the agent is subject to the very same consent, contact and
 membership gating a human client is, with no separate code path to keep in sync.
 
-Requests are serialized on a single connection (one command in flight at a
-time); unsolicited pushes that arrive while awaiting a response are buffered
-(bounded) so a later read can still see them.
+One reader task owns the socket. Requests are serialized (one command in flight
+at a time) and wait for a matching response; every other event goes, in arrival
+order, to the registered handlers. The queue is bounded: if handlers fall too
+far behind, the connection is closed so the caller reconnects and resyncs,
+rather than silently losing events.
 """
 
 from __future__ import annotations
@@ -21,12 +23,17 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
-from collections import deque
+import logging
+import uuid
 
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from .persist import AgentState
 from .didkey import pub_key_to_did
+
+logger = logging.getLogger(__name__)
+
+EVENT_QUEUE_LIMIT = 5000
 
 
 def gateway_ssl_context(cafile: str | None = None):
@@ -68,13 +75,17 @@ class GatewayClient:
     """
 
     def __init__(self, url: str, agent: AgentState, display_name: str = "Proxion Agent",
-                 cafile: str | None = None):
+                 cafile: str | None = None, queue_limit: int = EVENT_QUEUE_LIMIT):
         self._url = url
         self._cafile = cafile
         self._agent = agent
         self._display_name = display_name
         self._ws = None
-        self._buf: deque = deque(maxlen=1000)   # unsolicited events awaiting a reader
+        self._handlers: list = []               # async callables taking one event
+        self._queue_limit = queue_limit
+        self._events: asyncio.Queue | None = None
+        self._waiter: tuple | None = None       # (types, match, future)
+        self._tasks: list = []
         self._lock = asyncio.Lock()             # one command in flight at a time
         pub = agent.identity_pub.public_bytes(Encoding.Raw, PublicFormat.Raw)
         self.did = pub_key_to_did(pub)
@@ -87,19 +98,14 @@ class GatewayClient:
         if self._url.startswith("wss://"):
             kwargs["ssl"] = gateway_ssl_context(self._cafile)
         self._ws = await websockets.connect(self._url, **kwargs)
-
-        # The gateway greets every client with a ``config`` event first.
-        first = await self._raw_recv(timeout)
-        if first.get("type") != "config":
-            # Not fatal: buffer it and continue; some deployments may reorder.
-            self._buf.append(first)
+        self._events = asyncio.Queue(maxsize=self._queue_limit)
+        self._tasks = [asyncio.ensure_future(self._read_loop(self._ws)),
+                       asyncio.ensure_future(self._dispatch_loop(self._events))]
 
         reg = {"cmd": "register", "did": self.did, "display_name": self._display_name}
         if getattr(self._agent, "webid", None):
             reg["webid"] = self._agent.webid
-        await self._raw_send(reg)
-
-        resp = await self._await_type({"auth_challenge", "registered", "auth_failed"}, timeout)
+        resp = await self._exchange(reg, {"auth_challenge", "registered", "auth_failed"}, timeout)
         if resp.get("type") == "auth_challenge":
             resp = await self._answer_challenge(resp["nonce"], timeout)
         if resp.get("type") == "auth_failed":
@@ -110,15 +116,30 @@ class GatewayClient:
     async def _answer_challenge(self, nonce: str, timeout: float) -> dict:
         sig = self._agent.identity_key.sign(nonce.encode())
         sig_b64 = base64.urlsafe_b64encode(sig).rstrip(b"=").decode()
-        await self._raw_send({"cmd": "auth_response", "nonce": nonce, "signature": sig_b64})
-        return await self._await_type({"registered", "auth_failed"}, timeout)
+        return await self._exchange(
+            {"cmd": "auth_response", "nonce": nonce, "signature": sig_b64},
+            {"registered", "auth_failed"}, timeout)
+
+    @property
+    def connected(self) -> bool:
+        return self._ws is not None
+
+    def add_event_handler(self, handler) -> None:
+        """Call ``await handler(event)`` for every event that is not the response
+        to a request, one at a time and in arrival order. A handler may issue
+        requests. Register before :meth:`connect` to see the initial snapshot."""
+        self._handlers.append(handler)
 
     async def close(self) -> None:
-        if self._ws is not None:
-            try:
-                await self._ws.close()
-            finally:
-                self._ws = None
+        ws, self._ws = self._ws, None
+        tasks, self._tasks = self._tasks, []
+        current = asyncio.current_task()
+        for task in tasks:
+            if task is not current:
+                task.cancel()
+        self._fail_waiter("connection closed")
+        if ws is not None:
+            await ws.close()
 
     # ── low-level send / receive ──────────────────────────────────────────────
     async def _raw_send(self, payload: dict) -> None:
@@ -126,36 +147,67 @@ class GatewayClient:
             raise GatewayError("not connected")
         await self._ws.send(json.dumps(payload))
 
-    async def _raw_recv(self, timeout: float) -> dict:
-        raw = await asyncio.wait_for(self._ws.recv(), timeout=timeout)
-        return json.loads(raw)
+    def _fail_waiter(self, reason: str) -> None:
+        if self._waiter and not self._waiter[2].done():
+            self._waiter[2].set_exception(GatewayError(reason))
 
-    async def _await_type(self, types: set, timeout: float) -> dict:
-        """Read fresh from the wire until an event whose ``type`` is in ``types``.
+    async def _read_loop(self, ws) -> None:
+        reason = "connection closed"
+        try:
+            async for raw in ws:
+                ev = json.loads(raw)
+                waiter = self._waiter
+                if waiter and not waiter[2].done():
+                    types, match, future = waiter
+                    if ev.get("type") in types and (match is None or match(ev)):
+                        future.set_result(ev)
+                        continue
+                    if ev.get("type") == "error":
+                        future.set_exception(GatewayError(
+                            ev.get("message") or ev.get("reason") or "gateway error"))
+                        continue
+                if self._handlers:
+                    try:
+                        self._events.put_nowait(ev)
+                    except asyncio.QueueFull:
+                        reason = "event queue overflow; reconnect to resync"
+                        logger.warning("gateway client: %s", reason)
+                        break
+                    await asyncio.sleep(0)      # let the dispatcher keep pace
+        except Exception as exc:
+            reason = f"connection lost: {exc}"
+        finally:
+            if self._ws is ws:
+                self._ws = None
+                self._fail_waiter(reason)
+                await ws.close()
 
-        Non-matching events are buffered (bounded), never consulted to satisfy
-        this wait: the gateway pushes an unsolicited room snapshot on register,
-        so a command response must come off the wire after the command is sent,
-        not from a stale earlier push sitting in the buffer.
-        """
-        loop = asyncio.get_event_loop()
-        deadline = loop.time() + timeout
+    async def _dispatch_loop(self, events: asyncio.Queue) -> None:
         while True:
-            remaining = deadline - loop.time()
-            if remaining <= 0:
-                raise GatewayError(f"timed out waiting for {sorted(types)!r}")
-            ev = await self._raw_recv(remaining)
-            if ev.get("type") in types:
-                return ev
-            if ev.get("type") == "error":
-                raise GatewayError(ev.get("message") or ev.get("reason") or "gateway error")
-            self._buf.append(ev)
+            ev = await events.get()
+            for handler in self._handlers:
+                try:
+                    await handler(ev)
+                except Exception:
+                    logger.exception("gateway client: handler failed for %r", ev.get("type"))
 
-    async def _request(self, cmd: str, expect: str, timeout: float = 8.0, **fields) -> dict:
+    async def _exchange(self, payload: dict, types: set, timeout: float, match=None) -> dict:
+        """Send ``payload`` and wait for the first later event that fits."""
+        future = asyncio.get_running_loop().create_future()
+        self._waiter = (types, match, future)
+        try:
+            await self._raw_send(payload)
+            return await asyncio.wait_for(future, timeout)
+        except asyncio.TimeoutError:
+            raise GatewayError(f"timed out waiting for {sorted(types)!r}") from None
+        finally:
+            self._waiter = None
+
+    async def _request(self, cmd: str, expect: str, timeout: float = 8.0,
+                       match=None, **fields) -> dict:
         """Send a command and await the response of the expected type."""
         async with self._lock:
-            await self._raw_send({"cmd": cmd, **fields})
-            return await self._await_type({expect}, timeout)
+            return await self._exchange({"cmd": cmd, **fields}, {expect}, timeout, match)
 
     # ── high-level operations (mapped to MCP tools) ───────────────────────────
     async def whoami(self) -> dict:
@@ -179,7 +231,12 @@ class GatewayClient:
         return {"room_id": resp.get("room_id"), "name": resp.get("name")}
 
     async def send_room(self, room_id: str, content: str) -> dict:
-        resp = await self._request("send_room", "message", room_id=room_id, content=content)
+        # The sender picks the id (encrypted rooms bind it into the ciphertext),
+        # and it tells this echo apart from another member's message.
+        message_id = str(uuid.uuid4())
+        resp = await self._request("send_room", "message", room_id=room_id, content=content,
+                                   message_id=message_id,
+                                   match=lambda ev: ev.get("message_id") == message_id)
         return {"message_id": resp.get("message_id"), "content": resp.get("content", content)}
 
     async def send_dm(self, target_did: str, content: str) -> dict:
@@ -202,14 +259,16 @@ class GatewayClient:
         original sender may edit their own message; the gateway rejects
         anyone else's attempt."""
         resp = await self._request("edit_local_message", "message_edited",
-                                   thread_id=thread_id, message_id=message_id, content=text)
+                                   thread_id=thread_id, message_id=message_id, content=text,
+                                   match=lambda ev: ev.get("message_id") == message_id)
         return {"message_id": resp.get("message_id"), "content": resp.get("new_content", text)}
 
     async def delete_message(self, thread_id: str, message_id: str) -> dict:
         """Delete a previously sent message in a room or DM thread. Only the
         original sender may delete their own message."""
         resp = await self._request("delete_local_message", "message_deleted",
-                                   thread_id=thread_id, message_id=message_id)
+                                   thread_id=thread_id, message_id=message_id,
+                                   match=lambda ev: ev.get("message_id") == message_id)
         return {"message_id": resp.get("message_id"), "thread_id": resp.get("thread_id")}
 
     async def react(self, thread_id: str, message_id: str, emoji: str) -> dict:
@@ -222,7 +281,8 @@ class GatewayClient:
         """
         resp = await self._request("add_reaction", "reaction_added",
                                    room_id=thread_id, cert_id=thread_id,
-                                   message_id=message_id, emoji=emoji)
+                                   message_id=message_id, emoji=emoji,
+                                   match=lambda ev: ev.get("message_id") == message_id)
         return {"message_id": resp.get("message_id"), "emoji": resp.get("emoji")}
 
     async def get_room_members(self, room_id: str) -> list:

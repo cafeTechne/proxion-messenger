@@ -84,7 +84,7 @@ def build_server():
 
     async def client() -> GatewayClient:
         async with _connect_lock:
-            if _state["client"] is None:
+            if _state["client"] is None or not _state["client"].connected:
                 c = GatewayClient(url, agent, display_name=name, cafile=_gateway_cafile())
                 await c.connect()
                 _log(f"connected to {url} as {c.did}")
