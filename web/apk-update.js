@@ -131,14 +131,10 @@ function isRepoAssetUrl(value, repo) {
     }
 }
 
-function isGitHubNotesUrl(value) {
+function isRepoNotesUrl(value, repo) {
     if (!isSafeHttpsUrl(value)) return false;
-    try {
-        const parsed = new URL(value);
-        return parsed.hostname === 'github.com';
-    } catch {
-        return false;
-    }
+    const parsed = new URL(value);
+    return parsed.hostname === 'github.com' && parsed.pathname.startsWith(`/${repo}/releases/`);
 }
 
 function normalizeAbi(abi) {
@@ -323,7 +319,7 @@ export async function checkForApkUpdate({
         const sha256 = sums.get(apk.name);
         if (!sha256) return { update: false, error: 'missing_apk_checksum' };
 
-        const notesUrl = isGitHubNotesUrl(release.html_url)
+        const notesUrl = isRepoNotesUrl(release.html_url, repo)
             ? release.html_url
             : `https://github.com/${repo}/releases/tag/${encodeURIComponent(release.tag_name)}`;
 

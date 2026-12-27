@@ -514,6 +514,8 @@ someone else's hands.
   whoever has that key until the room's key is rotated (weekly, or when a
   member leaves).
 
+Anything signed with the old key before the replace counts as yours and is signed again. Someone who held a stolen backup and could write to a room's pod could have added entries in your name before you replaced your keys, and those are signed again too. Check recent activity in shared rooms after replacing keys because of a theft.
+
 ## Threat model
 
 **Pod host, or someone who seized the pod.** They hold the pod copy and can try
