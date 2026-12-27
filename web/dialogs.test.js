@@ -314,7 +314,7 @@ describe('modal close chrome and footer wrapping (items 23 and 25)', () => {
     const withClose = [
       'add-peer-modal', 'join-room-modal', 'meme-modal', 'room-create-modal',
       'disappear-modal', 'room-edit-modal', 'poll-modal', 'recovery-kit-modal',
-      'key-backup-modal', 'e2e-verify-modal',
+      'key-backup-modal', 'key-restore-modal', 'e2e-verify-modal',
     ];
     for (const id of withClose) {
       const block = modalBlock(id);
@@ -324,7 +324,7 @@ describe('modal close chrome and footer wrapping (items 23 and 25)', () => {
 
   it('omits .modal__close on flow-guarded and persistent modals', () => {
     const skipped = [
-      'key-restore-modal', 'device-link-modal', 'pair-device-modal', 'call-preview',
+      'device-link-modal', 'pair-device-modal', 'call-preview',
       'confirm-modal', 'deeplink-confirm-modal', 'file-confirm-modal',
       'web-signin-modal', 'onboarding-modal', 'app-lock-setup-screen', 'app-lock-screen',
     ];

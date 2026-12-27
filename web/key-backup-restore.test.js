@@ -132,18 +132,19 @@ function makeDoc() {
 }
 const settle = async () => { for (let i = 0; i < 20; i++) await new Promise((r) => setTimeout(r, 0)); };
 
-function fixture({ pod = null, local = false, published = null, confirm = () => true } = {}) {
+function fixture({ pod = null, loadPodCopy = null, local = false, published = null, confirm = () => true } = {}) {
     const doc = makeDoc();
     const apply = vi.fn(async () => ({ peers: 0 }));
     const onRestored = vi.fn();
     const asked = [];
-    const showConfirm = vi.fn((msg, onOk, onCancel, opts) => { asked.push(opts.title); (confirm(opts.title) ? onOk : onCancel)(); });
-    const r = createKeyBackupRestore({ doc, argon2: fakeArgon2, loadPodCopy: async () => pod, readPublished: async () => published,
+    const askedOpts = [];
+    const showConfirm = vi.fn((msg, onOk, onCancel, opts) => { asked.push(opts.title); askedOpts.push({ msg, ...opts }); (confirm(opts.title) ? onOk : onCancel)(); });
+    const r = createKeyBackupRestore({ doc, argon2: fakeArgon2, loadPodCopy: loadPodCopy || (async () => pod), readPublished: async () => published,
         webId: () => WEBID, hasLocalKeys: async () => local, apply, showConfirm, onRestored });
     r.wire();
     const el = (id) => doc.getElementById(id);
     const type = (value) => { el('key-restore-secret').value = value; el('key-restore-secret').fire('input'); };
-    return { r, doc, el, type, apply, onRestored, asked };
+    return { r, doc, el, type, apply, onRestored, asked, askedOpts };
 }
 const file = (text) => ({ size: text.length, text: async () => text });
 
@@ -163,11 +164,28 @@ describe('restore dialog', () => {
         expect(h.el('key-restore-modal').hasAttribute('data-modal-persistent')).toBe(true);
         expect(h.el('key-restore-pod-btn').hidden).toBe(false);
         expect(h.el('key-restore-cancel-btn').textContent).toBe(t('keyRestore.startFresh'));
+        expect(h.el('key-restore-close-btn').hidden).toBe(true);
         expect(h.el('key-restore-intro').textContent).toBe(t('keyRestore.introSignIn'));
         h.el('key-restore-cancel-btn').fire('click');
         expect(await offered).toBe('fresh');
+        expect(h.asked).toEqual([t('keyRestore.startFreshTitle')]);
+        expect(h.askedOpts[0]).toMatchObject({ danger: true, confirmLabel: t('keyRestore.startFreshVerb') });
         expect(h.el('key-restore-modal').hasAttribute('data-modal-persistent')).toBe(false);
         expect(h.apply).not.toHaveBeenCalled();
+    });
+
+    it('keeps the sign-in restore dialog open when Start fresh confirmation is cancelled', async () => {
+        const { envelope } = await backup();
+        const h = fixture({ pod: { envelope }, confirm: () => false });
+        let settled = null;
+        h.r.offerAtSignIn().then((v) => { settled = v; });
+        await settle();
+        h.el('key-restore-cancel-btn').fire('click');
+        await settle();
+        expect(h.asked).toEqual([t('keyRestore.startFreshTitle')]);
+        expect(settled).toBe(null);
+        expect(h.r.isOpen()).toBe(true);
+        expect(h.el('key-restore-modal').style.display).toBe('flex');
     });
 
     it('asks for the secret the header names, says plainly when it is wrong, and restores with the right one', async () => {
@@ -184,8 +202,12 @@ describe('restore dialog', () => {
         h.el('key-restore-submit-btn').fire('click');
         await settle();
         expect(h.el('key-restore-status').textContent).toBe(t('keyRestore.wrongCode'));
+        expect(h.el('key-restore-status').getAttribute('role')).toBe('alert');
+        expect(h.el('key-restore-secret').getAttribute('aria-invalid')).toBe('true');
+        expect(h.el('key-restore-secret').getAttribute('aria-describedby')).toBe('key-restore-status');
         expect(h.apply).not.toHaveBeenCalled();
         h.type(code);
+        expect(h.el('key-restore-secret').getAttribute('aria-invalid')).toBe(null);
         h.el('key-restore-secret').fire('keydown', { key: 'Enter' });
         expect(await offered).toBe('restored');
         expect(h.apply).toHaveBeenCalledTimes(1);
@@ -294,5 +316,32 @@ describe('restore dialog', () => {
         expect(si.r.isOpen()).toBe(false);
         expect(si.el('key-restore-secret').value).toBe('');
         expect(si.el('key-restore-modal').style.display).toBe('none');
+    });
+
+    it('shows pod-unavailable error with Retry in Settings and closes via header close button', async () => {
+        const { envelope } = await backup();
+        const loadPodCopy = vi.fn()
+            .mockResolvedValueOnce({ error: 'unavailable' })
+            .mockResolvedValueOnce({ envelope });
+        const h = fixture({ loadPodCopy });
+        const pending = h.r.openFromSettings();
+        await settle();
+        expect(h.el('key-restore-close-btn').hidden).toBe(false);
+        expect(h.el('key-restore-pod-btn').hidden).toBe(true);
+        expect(h.el('key-restore-status').textContent).toBe(t('keyBackup.podUnavailable'));
+        expect(h.el('key-restore-status').getAttribute('role')).toBe('alert');
+        expect(h.el('key-restore-retry-btn').hidden).toBe(false);
+
+        h.el('key-restore-retry-btn').fire('click');
+        await settle();
+        expect(h.el('key-restore-pod-btn').hidden).toBe(false);
+        expect(h.el('key-restore-retry-btn').hidden).toBe(true);
+        expect(h.el('key-restore-status').textContent).toBe('');
+
+        // From the secret step, header close button still closes the Settings dialog.
+        h.r.fromPod();
+        h.el('key-restore-close-btn').fire('click');
+        expect(await pending).toBe('cancelled');
+        expect(h.r.isOpen()).toBe(false);
     });
 });

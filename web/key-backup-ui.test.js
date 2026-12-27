@@ -66,17 +66,19 @@ function fixture(options = {}) {
     const storage = options.storage || memoryStorage();
     const pod = options.pod || fakePod();
     const download = vi.fn();
+    const showToast = vi.fn();
+    const showCopyModal = options.showCopyModal === undefined ? null : options.showCopyModal;
     const confirmAnswer = options.confirm ?? true;
     const showConfirm = vi.fn((msg, onOk, onCancel) => (confirmAnswer ? onOk() : onCancel()));
     const collectAccount = vi.fn(options.collectAccount || account);
-    const ui = createKeyBackupUi({ doc, pod, argon2: fakeArgon2, collectAccount, storage, showConfirm, download,
+    const ui = createKeyBackupUi({ doc, pod, argon2: fakeArgon2, collectAccount, storage, showToast, showCopyModal, showConfirm, download,
         ...(options.collectRetired ? { collectRetired: options.collectRetired } : {}),
         canKeepKey: options.canKeepKey || (() => true), enabled: options.enabled || (() => true), now: () => new Date(2026, 11, 26),
         ...(options.mayRefresh ? { mayRefresh: options.mayRefresh } : {}) });
     ui.wire();
     const el = (id) => doc.getElementById(id);
     const click = (id) => el(id).fire('click');
-    return { ui, doc, el, click, pod, storage, download, showConfirm, collectAccount };
+    return { ui, doc, el, click, pod, storage, download, showToast, showCopyModal, showConfirm, collectAccount };
 }
 const settle = () => new Promise((r) => setTimeout(r, 0));
 async function untilIdle(h) { for (let i = 0; i < 50 && h.el('key-backup-modal-status').textContent.endsWith('…'); i++) await settle(); }
@@ -486,5 +488,84 @@ describe('changing the code of the pod copy', () => {
         const h = fixture();
         expect(await h.ui.removePodCopy({ ask: false })).toEqual({ ok: true, existed: true });
         expect(h.showConfirm).not.toHaveBeenCalled();
+    });
+
+    it('reports pod presence, retries pod load failures, and checks before confirming delete', async () => {
+        const load = vi.fn()
+            .mockResolvedValueOnce({ error: 'unavailable' })
+            .mockResolvedValueOnce({ envelope: '{}', etag: '"e0"' })
+            .mockResolvedValueOnce(null);
+        const h = fixture({ pod: fakePod({ load }) });
+
+        await h.ui.refreshStatus();
+        expect(h.el('key-backup-presence').textContent).toBe('keyBackup.podUnavailable');
+        expect(h.el('key-backup-presence').getAttribute('role')).toBe('alert');
+        expect(h.el('key-backup-presence-retry').hidden).toBe(false);
+
+        h.click('key-backup-presence-retry');
+        for (let i = 0; i < 5; i++) await settle();
+        expect(h.el('key-backup-presence').textContent).toBe('keyBackup.podPresent');
+        expect(h.el('key-backup-presence').getAttribute('role')).toBe('status');
+        expect(h.el('key-backup-presence-retry').hidden).toBe(true);
+
+        // Delete checks the pod first and does not ask when no pod copy exists.
+        await h.ui.removePodCopy();
+        expect(h.showConfirm).not.toHaveBeenCalled();
+        expect(h.pod.remove).not.toHaveBeenCalled();
+        expect(h.el('key-backup-status').textContent).toBe('keyBackup.noPodCopy');
+        expect(h.el('key-backup-presence').textContent).toBe('keyBackup.podAbsent');
+    });
+
+    it('disables Change code while checking the pod and offers Retry on pod-load error', async () => {
+        let resolveLoad;
+        const load = vi.fn()
+            .mockImplementationOnce(() => new Promise((r) => { resolveLoad = r; }))
+            .mockResolvedValueOnce({ envelope: '{}', etag: '"e0"' });
+        const h = fixture({ pod: fakePod({ load }) });
+        const pending = h.ui.openChange();
+        expect(h.el('key-backup-change-btn').disabled).toBe(true);
+        expect(h.el('key-backup-status').textContent).toBe('keyBackup.checking');
+        resolveLoad({ error: 'unavailable' });
+        await pending;
+        expect(h.el('key-backup-change-btn').disabled).toBe(false);
+        expect(h.el('key-backup-status').textContent).toBe('keyBackup.podUnavailable');
+        expect(h.el('key-backup-status').getAttribute('role')).toBe('alert');
+        expect(h.el('key-backup-retry-btn').hidden).toBe(false);
+
+        h.click('key-backup-retry-btn');
+        for (let i = 0; i < 5; i++) await settle();
+        expect(h.ui.isOpen()).toBe(true);
+        expect(h.el('key-backup-retry-btn').hidden).toBe(true);
+    });
+
+    it('reports change-mode save failure with alert role and focuses Copy code on open', async () => {
+        const h = fixture({ pod: fakePod({ save: vi.fn(async () => ({ ok: false, reason: 'unavailable' })) }) });
+        await h.ui.openChange();
+        expect(h.el('key-backup-copy-btn').focused).toBe(true);
+        h.el('key-backup-confirm').checked = true; h.el('key-backup-confirm').fire('change');
+        await h.ui.saveToPod();
+        expect(h.el('key-backup-modal-status').textContent).toBe('keyBackup.changeSaveFailed');
+        expect(h.el('key-backup-modal-status').getAttribute('role')).toBe('alert');
+    });
+
+    it('falls back to copy modal or error toast when clipboard copy fails', async () => {
+        vi.stubGlobal('navigator', { clipboard: { writeText: vi.fn(async () => { throw Error('denied'); }) } });
+        try {
+            const showCopyModal = vi.fn();
+            const withModal = fixture({ showCopyModal });
+            withModal.click('key-backup-create-btn');
+            const code = withModal.el('key-backup-code').textContent;
+            withModal.click('key-backup-copy-btn');
+            await settle();
+            expect(showCopyModal).toHaveBeenCalledWith(code);
+
+            const withoutModal = fixture();
+            withoutModal.click('key-backup-create-btn');
+            withoutModal.click('key-backup-copy-btn');
+            await settle();
+            expect(withoutModal.showToast).toHaveBeenCalledWith('keyBackup.copyFailed', 'error');
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });

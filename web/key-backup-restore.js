@@ -22,10 +22,11 @@ import { kemKeyPair, loadSigner } from './pq-wasm.js';
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ID = {
-    open: 'key-restore-btn', modal: 'key-restore-modal', intro: 'key-restore-intro', choose: 'key-restore-choose-step',
+    open: 'key-restore-btn', modal: 'key-restore-modal', close: 'key-restore-close-btn', intro: 'key-restore-intro', choose: 'key-restore-choose-step',
     fromPod: 'key-restore-pod-btn', fromFile: 'key-restore-file-btn', file: 'key-restore-file-input',
     secretStep: 'key-restore-secret-step', explain: 'key-restore-secret-explain', label: 'key-restore-secret-label',
-    secret: 'key-restore-secret', status: 'key-restore-status', cancel: 'key-restore-cancel-btn', submit: 'key-restore-submit-btn',
+    secret: 'key-restore-secret', status: 'key-restore-status', retry: 'key-restore-retry-btn',
+    cancel: 'key-restore-cancel-btn', submit: 'key-restore-submit-btn',
 };
 
 /**
@@ -98,10 +99,24 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         if (!showConfirm) { resolve(true); return; }
         showConfirm(message, () => resolve(true), () => resolve(false), opts);
     });
-    // The open dialog: { mode: 'signin' | 'settings', pod, envelope, kind, busy, replace, resolve }
+    // The open dialog: { mode: 'signin' | 'settings', pod, podError, envelope, kind, busy, resolve }
     let state = null;
 
-    const setStatus = (key) => { const el = $(ID.status); if (el) el.textContent = key ? t(key) : ''; };
+    function setStatus(key, { error = false, invalidSecret = false } = {}) {
+        const el = $(ID.status);
+        if (el) {
+            el.textContent = key ? t(key) : '';
+            el.setAttribute?.('role', error ? 'alert' : 'status');
+            if (error) el.removeAttribute?.('aria-live');
+            else el.setAttribute?.('aria-live', 'polite');
+            el.classList?.toggle('field-error', !!error);
+        }
+        const input = $(ID.secret);
+        if (input) {
+            if (invalidSecret) input.setAttribute?.('aria-invalid', 'true');
+            else input.removeAttribute?.('aria-invalid');
+        }
+    }
     function sync() {
         if (!state) return;
         const secretShown = !!state.envelope;
@@ -112,6 +127,10 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         const pod = $(ID.fromPod);
         if (pod) { pod.hidden = !state.pod; pod.disabled = state.busy; }
         const file = $(ID.fromFile); if (file) file.disabled = state.busy;
+        const closeBtn = $(ID.close);
+        if (closeBtn) { closeBtn.hidden = state.mode === 'signin'; closeBtn.disabled = state.busy; }
+        const retryBtn = $(ID.retry);
+        if (retryBtn) { retryBtn.hidden = secretShown || !state.podError; retryBtn.disabled = state.busy; }
         const cancelBtn = $(ID.cancel);
         if (cancelBtn) {
             cancelBtn.disabled = state.busy;
@@ -119,15 +138,20 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         }
     }
 
-    function show(mode, pod) {
-        state = { mode, pod, envelope: null, kind: null, busy: false, resolve: null };
+    function show(mode, pod, { podError = false } = {}) {
+        state = { mode, pod, podError: !!podError, envelope: null, kind: null, busy: false, resolve: null };
         const intro = $(ID.intro);
         if (intro) intro.textContent = t(mode === 'signin' ? 'keyRestore.introSignIn' : 'keyRestore.introSettings');
         const modal = $(ID.modal);
         // At sign-in the choice is required: Escape must not pick one.
         if (modal) { modal.toggleAttribute('data-modal-persistent', mode === 'signin'); modal.style.display = 'flex'; }
-        const input = $(ID.secret); if (input) input.value = '';
-        setStatus(null);
+        const input = $(ID.secret);
+        if (input) {
+            input.value = '';
+            if (!input.getAttribute?.('aria-describedby')) input.setAttribute?.('aria-describedby', ID.status);
+        }
+        if (state.podError) setStatus('keyBackup.podUnavailable', { error: true });
+        else setStatus(null);
         sync();
         ($(pod ? ID.fromPod : ID.fromFile))?.focus?.();
         return new Promise((resolve) => { state.resolve = resolve; });
@@ -138,6 +162,7 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         const { resolve } = state;
         state = null;
         const input = $(ID.secret); if (input) input.value = '';
+        const retryBtn = $(ID.retry); if (retryBtn) retryBtn.hidden = true;
         setStatus(null);
         const modal = $(ID.modal);
         if (modal) { modal.removeAttribute('data-modal-persistent'); closeDialog(modal); }
@@ -146,7 +171,7 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
 
     function useEnvelope(envelope) {
         let header;
-        try { header = parseEnvelope(envelope).header; } catch { setStatus('keyRestore.notBackup'); return; }
+        try { header = parseEnvelope(envelope).header; } catch { setStatus('keyRestore.notBackup', { error: true }); return; }
         state.envelope = envelope;
         state.kind = header.secret;
         const code = header.secret === 'code';
@@ -170,11 +195,11 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
 
     async function fromFile(file) {
         if (!state || state.busy || !file) return;
-        if (file.size > MAX_FILE_BYTES) { setStatus('keyRestore.notBackup'); return; }
+        if (file.size > MAX_FILE_BYTES) { setStatus('keyRestore.notBackup', { error: true }); return; }
         let text = null;
         try { text = await file.text(); } catch { text = null; }
         if (!state) return;
-        if (typeof text !== 'string') { setStatus('keyRestore.notBackup'); return; }
+        if (typeof text !== 'string') { setStatus('keyRestore.notBackup', { error: true }); return; }
         useEnvelope(text);
     }
 
@@ -193,9 +218,11 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
                 result = await openForRestore({ envelope: s.envelope, secret, argon2, webId: webId(), published });
             } catch (err) {
                 if (state !== s) return;
-                if (err instanceof KeyBackupAccountMismatchError) setStatus('keyRestore.otherAccount');
-                else if (err instanceof KeyBackupError) setStatus(s.kind === 'code' ? 'keyRestore.wrongCode' : 'keyRestore.wrongPassphrase');
-                else { console.warn('[Proxion] key restore failed:', err); setStatus('keyRestore.failed'); }
+                if (err instanceof KeyBackupAccountMismatchError) setStatus('keyRestore.otherAccount', { error: true });
+                else if (err instanceof KeyBackupError) {
+                    setStatus(s.kind === 'code' ? 'keyRestore.wrongCode' : 'keyRestore.wrongPassphrase', { error: true, invalidSecret: true });
+                    $(ID.secret)?.focus?.();
+                } else { console.warn('[Proxion] key restore failed:', err); setStatus('keyRestore.failed', { error: true }); }
                 return;
             }
             if (state !== s) return;
@@ -213,7 +240,7 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
             setStatus('keyRestore.restoring');
             try { await apply(result); } catch (err) {
                 console.warn('[Proxion] key restore failed:', err);
-                if (state === s) setStatus('keyRestore.failed');
+                if (state === s) setStatus('keyRestore.failed', { error: true });
                 return;
             }
             if (state !== s) return;
@@ -240,24 +267,87 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         return show('signin', pod);
     }
 
-    /** Settings: restore from the pod copy (if there is one) or a file. */
-    async function openFromSettings() {
-        if (!enabled() || state) return null;
-        const pod = await loadPodCopy().catch(() => null);
-        if (state) return null;
-        return show('settings', pod && !pod.error && typeof pod.envelope === 'string' ? pod : null);
+    async function readPodForSettings() {
+        try {
+            const pod = await loadPodCopy();
+            if (!pod) return { pod: null, podError: false };
+            if (pod.error || typeof pod.envelope !== 'string') return { pod: null, podError: true };
+            return { pod, podError: false };
+        } catch {
+            return { pod: null, podError: true };
+        }
     }
 
-    function cancel() {
-        if (!state || state.busy) return;
-        if (state.envelope) {
+    /** Settings: restore from the pod copy (if there is one) or a file. */
+    let loadingSettings = false;
+    async function openFromSettings() {
+        if (!enabled() || state || loadingSettings) return null;
+        loadingSettings = true;
+        const openBtn = $(ID.open); if (openBtn) openBtn.disabled = true;
+        let res;
+        try { res = await readPodForSettings(); }
+        finally { loadingSettings = false; if (openBtn) openBtn.disabled = false; }
+        if (state) return null;
+        return show('settings', res.pod, { podError: res.podError });
+    }
+
+    async function retryPodLoad() {
+        const s = state;
+        if (!s || s.busy || s.envelope || s.mode !== 'settings') return;
+        s.busy = true;
+        sync();
+        setStatus('keyBackup.checking');
+        let res;
+        try { res = await readPodForSettings(); }
+        finally {
+            s.busy = false;
+            if (state === s) {
+                s.pod = res?.pod || null;
+                s.podError = !res || res.podError;
+                sync();
+            }
+        }
+        if (state !== s) return;
+        if (s.pod) {
+            setStatus(null);
+            $(ID.fromPod)?.focus?.();
+        } else if (s.podError) {
+            setStatus('keyBackup.podUnavailable', { error: true });
+            $(ID.retry)?.focus?.();
+        } else {
+            setStatus('keyBackup.noPodCopy');
+            $(ID.fromFile)?.focus?.();
+        }
+    }
+
+    async function cancel() {
+        const s = state;
+        if (!s || s.busy) return;
+        if (s.envelope) {
             // Back to the choice of source.
-            state.envelope = null; state.kind = null;
+            s.envelope = null; s.kind = null;
             const input = $(ID.secret); if (input) input.value = '';
-            setStatus(null); sync();
+            if (s.podError) setStatus('keyBackup.podUnavailable', { error: true });
+            else setStatus(null);
+            sync();
+            ($(s.pod ? ID.fromPod : ID.fromFile))?.focus?.();
             return;
         }
-        close(state.mode === 'signin' ? 'fresh' : 'cancelled');
+        if (s.mode === 'signin' && s.pod) {
+            s.busy = true; sync();
+            try {
+                const yes = await confirmAsync(t('keyRestore.startFreshBody'), {
+                    title: t('keyRestore.startFreshTitle'),
+                    confirmLabel: t('keyRestore.startFreshVerb'),
+                    danger: true,
+                });
+                if (!yes || state !== s) return;
+            } finally {
+                s.busy = false;
+                if (state === s) sync();
+            }
+        }
+        close(s.mode === 'signin' ? 'fresh' : 'cancelled');
     }
 
     function closeForLock() {
@@ -267,6 +357,7 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
             state.envelope = null; state.kind = null; state.busy = false;
             state = null;
             const input = $(ID.secret); if (input) input.value = '';
+            const retryBtn = $(ID.retry); if (retryBtn) retryBtn.hidden = true;
             setStatus(null);
             const modal = $(ID.modal);
             if (modal) { modal.removeAttribute('data-modal-persistent'); closeDialog(modal); }
@@ -278,14 +369,23 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
     function wire() {
         if (!doc) return;
         $(ID.open)?.addEventListener('click', () => { openFromSettings(); });
+        $(ID.close)?.addEventListener('click', (e) => {
+            e?.stopPropagation?.();
+            if (!state || state.busy || state.mode === 'signin') return;
+            close('cancelled');
+        });
         $(ID.fromPod)?.addEventListener('click', fromPod);
         $(ID.fromFile)?.addEventListener('click', () => { const input = $(ID.file); if (input) { input.value = ''; input.click(); } });
         $(ID.file)?.addEventListener('change', (e) => { fromFile(e.target?.files?.[0]); });
-        $(ID.secret)?.addEventListener('input', sync);
+        $(ID.retry)?.addEventListener('click', () => { retryPodLoad(); });
+        $(ID.secret)?.addEventListener('input', () => {
+            if ($(ID.secret)?.getAttribute?.('aria-invalid') === 'true') setStatus(null);
+            sync();
+        });
         $(ID.secret)?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
         $(ID.submit)?.addEventListener('click', () => { submit(); });
-        $(ID.cancel)?.addEventListener('click', cancel);
+        $(ID.cancel)?.addEventListener('click', () => { cancel(); });
     }
 
-    return { wire, offerAtSignIn, openFromSettings, fromPod, fromFile, useEnvelope, submit, cancel, close: closeForLock, isOpen: () => !!state };
+    return { wire, offerAtSignIn, openFromSettings, retryPodLoad, fromPod, fromFile, useEnvelope, submit, cancel, close: closeForLock, isOpen: () => !!state };
 }

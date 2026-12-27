@@ -3138,6 +3138,7 @@ import { appStorage } from './sealed-local.js';
         }
 
         // Settings modal
+        let _refreshKeyBackupStatus = () => {};
         document.getElementById("settings-btn").onclick = () => {
             const _gwInput = document.getElementById("settings-gw-url");
             _gwInput.value = appStorage.getItem("proxion_gateway_url") || "ws://127.0.0.1:7474";
@@ -3195,6 +3196,7 @@ import { appStorage } from './sealed-local.js';
             document.getElementById("settings-advanced-toggle").setAttribute("aria-expanded", "false");
             _settingsNav.reset();
             updatePushStatus();
+            _refreshKeyBackupStatus();
             renderStorageRow(document, t).catch(() => {});
             _syncGwApplyBtn();
             _setProfileSaveStatus("");
@@ -8492,14 +8494,17 @@ import { appStorage } from './sealed-local.js';
                     peers: includePeers ? exportPeerKeys() : null,
                 }),
                 storage: appStorage, storageName: () => e2eScopedKey(KEPT_KEY_NAME), canKeepKey: () => appStorage.isActive(),
-                showToast, showConfirm, enabled: () => transport.supports('key-backup'), mayRefresh: () => mayPublishKeys(),
+                showToast, showCopyModal, showConfirm, enabled: () => transport.supports('key-backup'), mayRefresh: () => mayPublishKeys(),
             });
             keyBackup.wire();
+            _refreshKeyBackupStatus = () => { if (_keyBackupSession().ready) keyBackup.refreshStatus().catch(() => {}); };
             _sensitiveClosers.add(() => keyBackup.close());
             // Keys restored on another device: say so, and keep checking
             // while the app runs (docs/KEY_BACKUP.md, restore rule 6).
             const _openKeyBackupSettings = (focusId) => {
-                if (document.getElementById('settings-modal')?.style.display !== 'flex') document.getElementById('settings-btn')?.click();
+                const wasOpen = document.getElementById('settings-modal')?.style.display === 'flex';
+                if (!wasOpen) document.getElementById('settings-btn')?.click();
+                else _refreshKeyBackupStatus();
                 _settingsNav.showSection('settings-sec-backup');
                 document.getElementById(focusId)?.focus();
             };

@@ -161,7 +161,7 @@
     </div>
 
     <!-- Round 47: Copy-to-clipboard modal -->
-    <div id="copy-modal" class="modal modal--stacked" data-dismissable role="dialog" aria-modal="true" aria-labelledby="copy-modal-title" style="display:none;">
+    <div id="copy-modal" class="modal modal--confirm" data-dismissable role="dialog" aria-modal="true" aria-labelledby="copy-modal-title" style="display:none;">
       <div class="modal__panel modal__panel--md">
         <div class="modal__header">
           <h3 id="copy-modal-title" class="modal__title" data-i18n="heading.copy">Copy</h3>
@@ -297,11 +297,11 @@
       </div>
 
       <!-- This account's keys were restored or replaced on another device (key-clone-notice.js). -->
-      <div id="key-clone-banner" class="banner banner--warning" role="status" aria-live="polite">
+      <div id="key-clone-banner" class="banner banner--warning" role="alert">
         <span class="banner__text"><strong id="key-clone-title" data-i18n="keyClone.title">Keys were restored on another device.</strong> <span id="key-clone-body" data-i18n="keyClone.body">This browser has stopped publishing its keys. If you did not restore them, someone has your backup and its code: delete the pod copy, then replace your keys or restore again.</span></span>
         <div class="banner__actions">
-          <button type="button" id="key-clone-replace" class="banner__action" data-i18n="keyReplace.open">Replace my keys</button>
           <button type="button" id="key-clone-settings" class="banner__action" data-i18n="keyClone.openSettings">Key backup settings</button>
+          <button type="button" id="key-clone-replace" class="banner__action banner__action--danger" data-i18n="keyReplace.open">Replace my keys</button>
         </div>
         <button type="button" id="key-clone-dismiss" class="banner__close" aria-label="Dismiss for this session" title="Dismiss for this session" data-i18n-attr="aria-label:keyClone.dismiss;title:keyClone.dismiss"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14" class="icon"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
       </div>
@@ -956,17 +956,24 @@
                 <h5 class="settings-subhead" data-i18n="keyBackup.heading">Key backup</h5>
                 <p class="settings-hint settings-hint--block" data-i18n="keyBackup.hint">Your encryption keys live in this browser. A key backup lets you get them back if this browser's data is lost. Rooms and archived DMs in your pod open again with the keys. DM history kept only in this browser does not come back.</p>
                 <p class="settings-hint settings-hint--block" data-i18n="keyBackup.tradeoff">Anyone with a copy of your key backup and its code can use your keys. Without a key backup, clearing this browser's data ends access to them.</p>
+                <div class="settings-status-row">
+                  <p id="key-backup-presence" class="settings-hint" role="status" aria-live="polite"></p>
+                  <button type="button" id="key-backup-presence-retry" hidden class="btn btn--outline btn--sm" data-i18n="conn.retryNow">Retry now</button>
+                </div>
                 <div class="settings-actions">
                   <button type="button" id="key-backup-create-btn" class="btn btn--slate" data-i18n="keyBackup.create">Create key backup</button>
                   <button type="button" id="key-backup-change-btn" class="btn btn--outline" data-i18n="keyBackup.changeCode">Change code</button>
-                  <button type="button" id="key-backup-delete-btn" class="btn btn--outline" data-i18n="keyBackup.deletePod">Delete pod copy</button>
+                  <button type="button" id="key-backup-delete-btn" class="btn btn-danger" data-i18n="keyBackup.deletePod">Delete pod copy</button>
                   <button type="button" id="key-restore-btn" class="btn btn--outline" data-i18n="keyRestore.open">Restore keys</button>
                 </div>
                 <p class="settings-hint settings-hint--block" data-i18n="keyReplace.hint">If someone else may have your keys, or a key backup and its code, make new keys for this browser.</p>
                 <div class="settings-actions">
-                  <button type="button" id="key-replace-btn" class="btn btn--outline" data-i18n="keyReplace.open">Replace my keys</button>
+                  <button type="button" id="key-replace-btn" class="btn btn-danger" data-i18n="keyReplace.open">Replace my keys</button>
                 </div>
-                <p id="key-backup-status" class="settings-hint" role="status" aria-live="polite"></p>
+                <div class="settings-status-row">
+                  <p id="key-backup-status" class="settings-hint" role="status" aria-live="polite"></p>
+                  <button type="button" id="key-backup-retry-btn" hidden class="btn btn--outline btn--sm" data-i18n="conn.retryNow">Retry now</button>
+                </div>
               </div>
               <div id="settings-backup-actions" class="settings-actions">
                 <button id="settings-backup-btn" class="btn btn--slate" data-i18n="btn.downloadRecoveryKit">Download recovery kit</button>
@@ -1262,7 +1269,7 @@
         <div id="key-backup-code-step">
           <p class="modal__desc" data-i18n="keyBackup.codeExplain">This recovery code opens your key backup. Write it down and keep it somewhere safe. It is shown only once.</p>
           <p class="readout readout--code readout--groups mb-2" id="key-backup-code"></p>
-          <button type="button" id="key-backup-copy-btn" class="btn btn--slate btn--sm mb-4" data-i18n="btn.copyCode">Copy code</button>
+          <button type="button" id="key-backup-copy-btn" class="btn btn--slate btn--sm mb-4" data-autofocus data-i18n="btn.copyCode">Copy code</button>
           <label class="check-row">
             <input type="checkbox" id="key-backup-confirm">
             <span data-i18n="recovery.confirmSaved">I have written down my recovery code</span>
@@ -1296,7 +1303,10 @@
     <!-- Key backup restore (key-backup-restore.js): at sign-in on a browser without keys, or from Settings -->
     <div id="key-restore-modal" class="modal modal--stacked" role="dialog" aria-modal="true" aria-labelledby="key-restore-title" style="display:none;">
       <div class="modal__panel modal__panel--sm">
-        <h3 id="key-restore-title" class="modal__title" data-i18n="keyRestore.title">Restore your keys</h3>
+        <div class="modal__header">
+          <h3 id="key-restore-title" class="modal__title" data-i18n="keyRestore.title">Restore your keys</h3>
+          <button type="button" id="key-restore-close-btn" class="modal__close" data-modal-cancel aria-label="Close" title="Close" data-i18n-attr="aria-label:btn.close;title:btn.close"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="18" height="18"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
+        </div>
         <div id="key-restore-choose-step">
           <p id="key-restore-intro" class="modal__desc"></p>
           <div class="btn-stack mb-4">
@@ -1308,9 +1318,12 @@
         <div id="key-restore-secret-step" hidden>
           <p id="key-restore-secret-explain" class="modal__desc"></p>
           <label for="key-restore-secret" id="key-restore-secret-label" class="settings-field-label"></label>
-          <input type="password" id="key-restore-secret" class="settings-input" autocomplete="off" autocorrect="off" spellcheck="false">
+          <input type="password" id="key-restore-secret" class="settings-input" autocomplete="off" autocorrect="off" spellcheck="false" aria-describedby="key-restore-status">
         </div>
-        <p id="key-restore-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
+        <div class="settings-status-row">
+          <p id="key-restore-status" class="settings-hint settings-hint--block" role="status" aria-live="polite"></p>
+          <button type="button" id="key-restore-retry-btn" hidden class="btn btn--outline btn--sm" data-i18n="conn.retryNow">Retry now</button>
+        </div>
         <div class="btn-row modal__footer">
           <button type="button" id="key-restore-cancel-btn" data-modal-cancel class="btn btn--slate btn--lg me-auto" data-i18n="btn.cancel">Cancel</button>
           <button type="button" id="key-restore-submit-btn" hidden disabled class="btn btn--accent btn--lg" data-i18n="keyRestore.submit">Restore</button>

@@ -5,8 +5,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { createKeyReplace, replaceEpoch } from './key-replace.js';
 
 function element(id) {
-    return { id, textContent: '', listeners: {}, addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
-        fire(type) { for (const fn of this.listeners[type] || []) fn({ target: this }); } };
+    const attrs = {};
+    return {
+        id, hidden: false, disabled: false, textContent: '', listeners: {},
+        addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
+        fire(type) { for (const fn of this.listeners[type] || []) fn({ target: this }); },
+        setAttribute(k, v) { attrs[k] = String(v); }, getAttribute(k) { return attrs[k] ?? null; }, removeAttribute(k) { delete attrs[k]; },
+    };
 }
 function makeDoc() { const els = {}; return { els, getElementById: (id) => (els[id] ||= element(id)) }; }
 function memorySession() {
@@ -66,15 +71,20 @@ describe('replacing keys', () => {
         expect(no.readPublished).not.toHaveBeenCalled();
         expect(no.replace).not.toHaveBeenCalled();
         const offline = fixture({ readFails: true });
+        offline.doc.getElementById('key-backup-retry-btn').hidden = false;
         expect(await offline.ui.start()).toBe(false);
         expect(offline.replace).not.toHaveBeenCalled();
         expect(offline.status()).toBe('keyReplace.failed');
+        expect(offline.doc.getElementById('key-backup-status').getAttribute('role')).toBe('alert');
+        expect(offline.doc.getElementById('key-backup-retry-btn').hidden).toBe(true);
+        expect(offline.doc.getElementById('key-replace-btn').disabled).toBe(false);
         vi.spyOn(console, 'warn').mockImplementation(() => {});
         const broken = fixture({ replaceFails: true });
         expect(await broken.ui.start()).toBe(false);
         expect(broken.reload).not.toHaveBeenCalled();
         expect(broken.session.getItem('proxion_keys_replaced')).toBe(null);
         expect(broken.status()).toBe('keyReplace.failed');
+        expect(broken.doc.getElementById('key-backup-status').getAttribute('role')).toBe('alert');
     });
 
     it('starts from Settings and from the notice, which opens Settings first', async () => {

@@ -112,17 +112,20 @@ try {
   if (saved === 'Saved to your pod.' && anon === 401) ok('the backup is saved to the pod and an anonymous read gets 401');
   else fail(`save: status=${JSON.stringify(saved)} anonymous=${anon}`);
   await page.click('#key-backup-close-btn');
-  const deleteAndRead = async () => {
-    await page.evaluate(() => { document.getElementById('key-backup-status').textContent = ''; document.getElementById('key-backup-delete-btn').click(); });
-    await page.waitForSelector('#confirm-ok', { visible: true, timeout: 5000 });
-    await page.click('#confirm-ok');
-    await page.waitForFunction(() => document.getElementById('key-backup-status').textContent !== '', { timeout: 20000 });
-    return page.evaluate(() => document.getElementById('key-backup-status').textContent);
-  };
-  const first = await deleteAndRead();
-  const again = await deleteAndRead();
-  if (first === 'Pod copy deleted.' && again === 'There was no key backup in your pod.') ok('Delete pod copy removes the backup from the pod');
-  else fail(`delete: first=${JSON.stringify(first)} again=${JSON.stringify(again)}`);
+  const waitBackupStatus = () => page.waitForFunction(
+    () => { const t = document.getElementById('key-backup-status').textContent; return t !== '' && !t.endsWith('…'); },
+    { timeout: 20000 },
+  ).then(() => page.evaluate(() => document.getElementById('key-backup-status').textContent));
+  await page.evaluate(() => { document.getElementById('key-backup-status').textContent = ''; document.getElementById('key-backup-delete-btn').click(); });
+  await page.waitForSelector('#confirm-ok', { visible: true, timeout: 5000 });
+  await page.click('#confirm-ok');
+  const first = await waitBackupStatus();
+  // When no pod copy exists, Delete pod copy reports it directly without prompting.
+  await page.evaluate(() => { document.getElementById('key-backup-status').textContent = ''; document.getElementById('key-backup-delete-btn').click(); });
+  const again = await waitBackupStatus();
+  const askedAgain = await page.evaluate(() => getComputedStyle(document.getElementById('confirm-modal')).display !== 'none');
+  if (first === 'Pod copy deleted.' && again === 'There was no key backup in your pod.' && !askedAgain) ok('Delete pod copy removes the backup from the pod');
+  else fail(`delete: first=${JSON.stringify(first)} again=${JSON.stringify(again)} askedAgain=${askedAgain}`);
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => document.getElementById('settings-modal').style.display !== 'flex', { timeout: 5000 }).catch(() => {});
 

@@ -2,6 +2,8 @@
 // shown while the published epoch is ahead, dismissed for the session only,
 // and the published epoch read again on focus, visibility and a slow timer.
 import { describe, it, expect, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createKeyCloneNotice, RECHECK_MS, MIN_GAP_MS } from './key-clone-notice.js';
 
 function target() {
@@ -186,5 +188,17 @@ describe('restored-elsewhere notice', () => {
         h.win.fire('focus');
         await settle();
         expect(h.refresh).not.toHaveBeenCalled();
+    });
+
+    it('uses role="alert" and puts Key backup settings before danger-styled Replace my keys in index.html', () => {
+        const html = readFileSync(fileURLToPath(new URL('./index.html', import.meta.url)), 'utf8');
+        const banner = html.match(/<div id="key-clone-banner"[\s\S]*?id="key-clone-dismiss"[\s\S]*?<\/div>/)?.[0] || '';
+        expect(banner).toContain('role="alert"');
+        expect(banner).not.toContain('role="status"');
+        const settingsIdx = banner.indexOf('id="key-clone-settings"');
+        const replaceIdx = banner.indexOf('id="key-clone-replace"');
+        expect(settingsIdx).toBeGreaterThan(-1);
+        expect(replaceIdx).toBeGreaterThan(settingsIdx);
+        expect(banner).toMatch(/id="key-clone-replace"[^>]*banner__action--danger/);
     });
 });

@@ -20,7 +20,7 @@
 import { t } from './i18n.js';
 
 const FLAG = 'proxion_keys_replaced';
-const ID = { open: 'key-replace-btn', notice: 'key-clone-replace', status: 'key-backup-status' };
+const ID = { open: 'key-replace-btn', notice: 'key-clone-replace', status: 'key-backup-status', retry: 'key-backup-retry-btn' };
 const epochOf = (v) => (Number.isSafeInteger(v) && v >= 0 && v <= 2 ** 31 ? v : null);
 
 /** The epoch new keys are published with: one above the published and the local epoch. */
@@ -36,13 +36,25 @@ export function createKeyReplace({ doc = globalThis.document, newKeys, readPubli
         if (!showConfirm) { resolve(true); return; }
         showConfirm(message, () => resolve(true), () => resolve(false), opts);
     });
-    const setStatus = (key) => { const el = $(ID.status); if (el) el.textContent = key ? t(key) : ''; };
+    const setStatus = (key, { error = false } = {}) => {
+        const el = $(ID.status);
+        if (el) {
+            el.textContent = key ? t(key) : '';
+            el.setAttribute?.('role', error ? 'alert' : 'status');
+            if (error) el.removeAttribute?.('aria-live');
+            else el.setAttribute?.('aria-live', 'polite');
+            el.classList?.toggle('field-error', !!error);
+        }
+        const retryBtn = $(ID.retry);
+        if (retryBtn) retryBtn.hidden = true;
+    };
     let busy = false;
 
     /** Asks once, then makes, stores and (after the reload) publishes new keys. Resolves true when replaced. */
     async function start() {
         if (!enabled() || busy) return false;
         busy = true;
+        const btn = $(ID.open); if (btn) btn.disabled = true;
         try {
             const yes = await confirmAsync(t('keyReplace.confirmBody'), { title: t('keyReplace.confirmTitle'),
                 confirmLabel: t('keyReplace.verb'), checkLabel: t('keyReplace.confirmCheck'), danger: true });
@@ -50,18 +62,18 @@ export function createKeyReplace({ doc = globalThis.document, newKeys, readPubli
             setStatus('keyReplace.working');
             let published;
             // Without the published epoch the new one could be too low to win.
-            try { published = await readPublished(); } catch { setStatus('keyReplace.failed'); return false; }
+            try { published = await readPublished(); } catch { setStatus('keyReplace.failed', { error: true }); return false; }
             const epoch = replaceEpoch(published, localEpoch());
             try { await replace(newKeys(), { epoch }); } catch (err) {
                 console.warn('[Proxion] key replace failed:', err);
-                setStatus('keyReplace.failed');
+                setStatus('keyReplace.failed', { error: true });
                 return false;
             }
             try { session?.setItem(FLAG, '1'); } catch { /* the offers are skipped */ }
             setStatus('keyReplace.reloading');
             reload();
             return true;
-        } finally { busy = false; }
+        } finally { busy = false; if (btn) btn.disabled = false; }
     }
 
     /** After the reload: offer to delete the old pod copy, then to back up the new keys. */
