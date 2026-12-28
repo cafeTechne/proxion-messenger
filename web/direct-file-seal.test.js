@@ -67,4 +67,14 @@ describe('file transfer records at rest', () => {
         db.close();
         await expect(store.outgoingTo(alice, bob.webId)).rejects.toThrow();
     });
+
+    it('deletes connection messages once they expire and keeps the offer', async () => {
+        await lock();
+        const dbApi = new IDBFactory(), store = createDirectFileStore({ dbApi, keyRange: IDBKeyRange }), r = await records();
+        await write(store, r);
+        await store.journal.purgeSignals(Date.now());
+        expect(await store.outgoingTo(alice, bob.webId)).toHaveLength(2);
+        await store.journal.purgeSignals(Date.now() + 121000);
+        expect((await store.outgoingTo(alice, bob.webId)).map(row => row.text)).toEqual([r.offerText]);
+    });
 });

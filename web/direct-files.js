@@ -715,6 +715,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         if (!ctx || !callerCurrent() || !store.journal?.peers || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) return { ok: false, reason: 'context_changed' };
         const current = () => ctx.current() && callerCurrent();
         try {
+            await store.journal.purgeSignals(now(), current);
             const selves = selfPrincipals(ctx), peers = new Set();
             for (const self of selves) for (const peer of await store.journal.peers(self, current)) peers.add(peer);
             for (const peer of peers) {

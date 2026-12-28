@@ -211,5 +211,21 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
             archives.onsuccess = finish; replays.onsuccess = finish;
         }, current);
     }
-    return { compact, usage, recent, lookup, peers, purge };
+    // Connection setup messages carry network addresses and are refused once they
+    // expire (two minutes), so an expired one is only a liability on disk.
+    async function purgeSignals(now = Date.now(), current = () => true) {
+        return run('readwrite', stores => {
+            for (const table of ['controls', 'inbox']) {
+                const request = stores[table].index('scope').openCursor();
+                request.onsuccess = () => {
+                    const cursor = request.result;
+                    if (!cursor) return;
+                    const control = decodeDirectFileControl(cursor.value.text, { now, allowExpired: true });
+                    if (control?.kind.endsWith('signal') && control.expiresAt <= now) cursor.delete();
+                    cursor.continue();
+                };
+            }
+        }, current);
+    }
+    return { compact, usage, recent, lookup, peers, purge, purgeSignals };
 }
