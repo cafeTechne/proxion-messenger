@@ -93,7 +93,7 @@ export function inviteJoinCommand(raw, ownOrigin, mode = 'gateway') {
     return { cmd: "join_remote_room", url: s };
 }
 
-export function createRooms({ getSocket, getActiveView, getRoomCreatorOf, getRoomInviteUrls, showConfirm, showCopyModal, isPodRoom = () => false }) {
+export function createRooms({ getSocket, getActiveView, getRoomCreatorOf, getRoomInviteUrls, showConfirm, showCopyModal, isPodRoom = () => false, isWebBuild = () => false }) {
 
     function requestRoomMembers(roomId) {
         const socket = getSocket();
@@ -115,7 +115,10 @@ export function createRooms({ getSocket, getActiveView, getRoomCreatorOf, getRoo
     function deleteRoom() {
         const activeView = getActiveView();
         if (!activeView || !getRoomCreatorOf().has(activeView.id)) return;
-        showConfirm(t(isPodRoom(activeView) ? 'confirm.deletePodRoom' : 'confirm.deleteRoom'), () => {
+        // The web app erases the room's folder; the desktop app's pod bridge
+        // allows no deletes there, so its rooms are closed and kept.
+        const podMessage = isWebBuild() ? 'confirm.erasePodRoom' : 'confirm.deletePodRoom';
+        showConfirm(t(isPodRoom(activeView) ? podMessage : 'confirm.deleteRoom'), () => {
             getSocket().send(JSON.stringify({ cmd: "delete_room", room_id: activeView.id }));
         }, null, { title: t('confirm.deleteRoom.title'), confirmLabel: t('confirm.deleteRoom.verb'), danger: true });
     }

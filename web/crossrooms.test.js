@@ -84,13 +84,6 @@ function harness({ routes = () => null, register = () => ({ ok: true }), askAppr
 }
 
 const fetches = (h, method) => h.sent.filter((m) => m.cmd === 'pod_fetch' && (!method || m.method === method));
-// The room's descriptor and then its folder were removed.
-const erased = (h, id) => {
-    const urls = fetches(h, 'DELETE').map(m => m.url);
-    const folder = urls.findIndex(u => u.endsWith(`/proxion/rooms/${id}/`));
-    const desc = urls.findIndex(u => u.endsWith(`/proxion/rooms/${id}/room.json`));
-    return desc >= 0 && folder > desc;
-};
 
 describe('room restoration session boundaries', () => {
     const initial = { ready: true, started: true, webid: ME, pod_root: ROOT };
@@ -221,7 +214,8 @@ describe('desktop room deletion', () => {
         h.cr.route({ cmd: 'delete_room', room_id: id });
         expect(await until(() => h.events.some(e => e.type === 'room_deleted'))).toBe(true);
         expect(h.cr.isPodRoom(id)).toBe(false);
-        expect(erased(h, id)).toBe(true);
+        expect(descriptor()).toMatchObject({ closed: true, deletion_complete: true });
+        expect(fetches(h, 'DELETE').filter(m => m.url.endsWith('/room.json'))).toEqual([]);
     });
 
     it('completes deletion when the bridge drops one member-list write and one index write', async () => {
@@ -237,7 +231,7 @@ describe('desktop room deletion', () => {
         expect(failing.size).toBe(0);
         expect(h.events.some(e => e.type === 'error' && e.cmd === 'delete_room')).toBe(false);
         expect(h.cr.isPodRoom(id)).toBe(false);
-        expect(erased(h, id)).toBe(true);
+        expect(descriptor()).toMatchObject({ closed: true, deletion_complete: true });
     });
 
     it('reports a retryable error when the bridge keeps failing a deletion write', async () => {
@@ -253,7 +247,7 @@ describe('desktop room deletion', () => {
         down = false;
         h.cr.route({ cmd: 'delete_room', room_id: id });
         expect(await until(() => h.events.some(e => e.type === 'room_deleted'), 5000)).toBe(true);
-        expect(erased(h, id)).toBe(true);
+        expect(descriptor()).toMatchObject({ closed: true, deletion_complete: true });
     }, 15000);
 
     it('finishes a pending deletion from the descriptor after reload', async () => {
@@ -263,7 +257,7 @@ describe('desktop room deletion', () => {
         expect(await until(() => descriptor().closed)).toBe(true);
         const reloaded = harness({ routes });
         reloaded.cr.onState({ ready: true, started: true, webid: ME, pod_root: ROOT });
-        expect(await until(() => erased(reloaded, id))).toBe(true);
+        expect(await until(() => descriptor().deletion_complete)).toBe(true);
         expect(reloaded.cr.isPodRoom(id)).toBe(false);
         expect(reloaded.rooms).toEqual([]);
     });

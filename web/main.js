@@ -1576,7 +1576,7 @@ import { appStorage } from './sealed-local.js';
             renewRoomInvite, applyRenewedInvite,
         } = createRooms({
             getSocket: () => socket, getActiveView: () => activeView,
-            isPodRoom: view => _isPodRoomView(view),
+            isPodRoom: view => _isPodRoomView(view), isWebBuild: () => transport.mode === 'web',
             getRoomCreatorOf: () => roomCreatorOf, getRoomInviteUrls: () => roomInviteUrls,
             showConfirm, showCopyModal,
         });

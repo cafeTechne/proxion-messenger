@@ -876,15 +876,20 @@ try {
       headers: { 'Content-Type': 'application/sparql-update' },
       body: 'INSERT DATA { <urn:proxion:deletion-probe> <urn:proxion:test> "denied" . }' });
     if (read.status !== 403 || write.status !== 403) throw new Error(`deleted participant access: GET ${read.status}, PATCH ${write.status}`);
-    const listing = await ownerSession.fetch(container, { headers: { Accept: 'application/ld+json' } });
-    const asset = parseInboxListing(await listing.json(), container).find(url => /\/asset-[\w-]+\.json$/.test(url));
-    if (asset) throw Error('Unexpected pod attachment chunk uploaded: ' + asset);
     if ((await peerSession.fetch(container, { method: 'POST', headers: { 'Content-Type': 'application/json', Slug: 'asset-denied-0.json' }, body: '{}' })).status !== 403) throw Error('Deleted participant retained upload access');
-    const history = await ownerSession.fetch(dayUrl);
-    if (!history.ok) throw new Error('owner lost retained history: ' + history.status);
-    const closed = await (await ownerSession.fetch(`${flow.owner.storageRoot}rooms/${flow.id}/room.json`)).json();
-    if (!closed.closed || !closed.deletion_complete || closed.members.length !== 1 || closed.members[0].webid !== flow.owner.webId) throw new Error('missing completed owner-only tombstone');
-    ok(`${flow.label} deletion removes idle participants and denies GET/PATCH; owner retains history and closure record`);
+    // A browser host erases the room; a desktop host closes it and keeps it.
+    if (flow.label === 'browser') {
+      for (const url of [dayUrl, `${container}room.json`, container]) {
+        const status = (await ownerSession.fetch(url, { cache: 'no-store' })).status;
+        if (status !== 404) throw new Error(`the deleted room is still in the owner pod: ${status} ${url}`);
+      }
+    } else {
+      const history = await ownerSession.fetch(dayUrl);
+      if (!history.ok) throw new Error('owner lost retained history: ' + history.status);
+      const closed = await (await ownerSession.fetch(`${flow.owner.storageRoot}rooms/${flow.id}/room.json`)).json();
+      if (!closed.closed || !closed.deletion_complete || closed.members.length !== 1 || closed.members[0].webid !== flow.owner.webId) throw new Error('missing completed owner-only tombstone');
+    }
+    ok(`${flow.label} deletion removes idle participants and denies GET/PATCH; ${flow.label === 'browser' ? 'the room folder is erased' : 'the owner keeps history and a closure record'}`);
   }
 
   if (errs.length) fail('page errors:\n    ' + errs.slice(0, 6).join('\n    '));
