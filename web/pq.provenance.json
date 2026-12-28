@@ -1,10 +1,13 @@
 {
   "schema": 1,
   "esbuild": "0.28.2",
-  "lock_sha256": "3a6dc98a8bd3796f33666630de0452e02e4056c3d273f9cbfc75697076e448c3",
-  "entry_sha256": "03d1457a261f5ff6d7162d1f2a16601c61bf62e5d68839dd0ac48f613d9951ca",
-  "bundle_sha256": "3f5b86bb95b949968243274bdf1a4a8d75611c8df6f471b5ce6e5d06ba9cdb24",
+  "lock_sha256": "330910a9607fd018ad39c03f044e5bb2bff941fc66c2b53b4015c1a94995fa5e",
+  "entry_sha256": "1f5a989d8867fbad90722be916b1f211868704f68ad2051deeed5041b8e454cf",
+  "bundle_sha256": "51e62752e3bb83dc035781711f8bc8515f8378def7092e8b0727b19813692683",
   "inputs": {
+    "node_modules/@noble/ciphers/_polyval.js": "84a1d6aacd7a2c1b0b40b002af197579c9e879a94be38aaa705c12bc003b1380",
+    "node_modules/@noble/ciphers/aes.js": "530a94a357bc40146641ef7e0dc2298ad65a1cd3895d00e2e13a6cd2ed0489c6",
+    "node_modules/@noble/ciphers/utils.js": "2241b5d1811b3ce09ccac0f392cfb71e4962584f035b164e2f1ca5b5d4619fa7",
     "node_modules/@noble/curves/abstract/curve.js": "5061fc109b9f6a6404640f8b4b4cc825cc8141cdd9c4f8b342e09ecaf2fdfb81",
     "node_modules/@noble/curves/abstract/der.js": "473cc43b469e47e8007edfa9be7b8cb5c60d6c9fd75f18cc9d4bdb762abd9ca1",
     "node_modules/@noble/curves/abstract/edwards.js": "1aa0bf092d892e3783aab6c3f394d5ef4123a2a20e5f5a17591d1c354f41765b",
@@ -32,6 +35,6 @@
     "node_modules/@noble/post-quantum/ml-dsa.js": "90239533002e5603c63e7cc8edbccbc10ee3ae4ac34bd51914ca925875c82c9f",
     "node_modules/@noble/post-quantum/ml-kem.js": "b82401f044fa44e4aaf60e912b105bd9246ab2f65cfd5abe1a0c6242be793760",
     "node_modules/@noble/post-quantum/utils.js": "7a95148b589210a334647d28f34a91326e35f9afe1b40ef772ab88fb6da48935",
-    "vendor-src/pq.js": "03d1457a261f5ff6d7162d1f2a16601c61bf62e5d68839dd0ac48f613d9951ca"
+    "vendor-src/pq.js": "1f5a989d8867fbad90722be916b1f211868704f68ad2051deeed5041b8e454cf"
   }
 }

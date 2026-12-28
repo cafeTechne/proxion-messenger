@@ -9,3 +9,8 @@ export { p384 } from '@noble/curves/nist.js';
 export { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 // Argon2id (RFC 9106) for the app-lock passphrase.
 export { argon2idAsync } from '@noble/hashes/argon2.js';
+// AES-256-GCM and HMAC-SHA-384 that run synchronously, for records encrypted
+// inside a database transaction (direct-file-db.js).
+export { gcm } from '@noble/ciphers/aes.js';
+export { hmac } from '@noble/hashes/hmac.js';
+export { sha384 } from '@noble/hashes/sha2.js';

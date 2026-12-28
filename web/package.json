@@ -85,6 +85,7 @@
     "@inrupt/solid-client-notifications": "^3.0.0",
     "@inrupt/vocab-inrupt-core": "^1.0.4",
     "@inrupt/vocab-solid": "^1.0.4",
+    "@noble/ciphers": "2.5.0",
     "@noble/post-quantum": "0.8.0",
     "esbuild": "^0.28.1"
   },

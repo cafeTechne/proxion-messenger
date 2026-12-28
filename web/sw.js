@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v543";
+const CACHE = "proxion-shell-v544";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -111,6 +111,7 @@ const SHELL = [
   "direct-file-sources.js",
   "direct-file-availability.js",
   "direct-file-db.js",
+  "direct-file-seal.js",
   "direct-file-journal.js",
   "direct-file-checkpoints.js",
   "direct-file-rounds.js",

@@ -1,11 +1,12 @@
+import { directRowCodec, directRowKeys, sealStores, sealPlainRows } from './direct-file-seal.js';
+
 // Shared additive schema for sources, protected controls and receive checkpoints.
 export const DIRECT_FILE_DATABASE = 'proxion-direct-files-v1';
 export const DIRECT_FILE_DB_VERSION = 6;
 export const DIRECT_CONTROL_LIMIT = 128;
 export const DIRECT_SOURCE_REPORT_LIMIT = 16;
-export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
-    if (!current() || !dbApi) throw Error('Direct file storage unavailable');
-    const db = await new Promise((resolve, reject) => {
+function openDirectFileDatabase(dbApi) {
+    return new Promise((resolve, reject) => {
         let blocked = false;
         const request = dbApi.open(DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION);
         request.onupgradeneeded = () => {
@@ -41,6 +42,13 @@ export async function directFileTransaction(dbApi, tables, mode, work, current =
         request.onerror = () => reject(request.error);
         request.onblocked = () => { blocked = true; reject(Error('Direct file database blocked')); };
     });
+}
+
+export async function directFileTransaction(dbApi, tables, mode, work, current = () => true) {
+    if (!current() || !dbApi) throw Error('Direct file storage unavailable');
+    const sealer = directFileSealer(), keys = sealer && await unlockRows(dbApi, sealer);
+    const db = await openDirectFileDatabase(dbApi);
+    const codec = keys ? directRowCodec(keys) : null;
     try {
         if (!current()) throw Error('Direct file context changed');
         return await new Promise((resolve, reject) => {
@@ -50,9 +58,37 @@ export async function directFileTransaction(dbApi, tables, mode, work, current =
             const fail = error => { problem = error; try { tx.abort(); } catch { /* Already settled. */ } };
             tx.oncomplete = () => current() ? resolve(result) : reject(Error('Direct file context changed'));
             tx.onerror = tx.onabort = () => reject(problem || tx.error || Error('Direct file storage failed'));
-            try { work(stores, value => { result = value; }, fail, current); } catch (error) { fail(error); }
+            try { work(codec ? sealStores(tables, stores, codec) : stores, value => { result = value; }, fail, current); } catch (error) { fail(error); }
         });
-    } finally { db.close(); }
+    } finally { db.close(); codec?.dispose(); }
+}
+
+// Row keys for the unlocked account. The first use also encrypts any rows that
+// were stored plain.
+const _rows = new Map(); // dbApi -> { keys, ready }
+function unlockRows(dbApi, sealer) {
+    if (!_rows.has(dbApi)) {
+        const entry = {};
+        entry.ready = (async () => {
+            const keys = await directRowKeys(sealer), db = await openDirectFileDatabase(dbApi), codec = directRowCodec(keys);
+            try {
+                await new Promise((resolve, reject) => {
+                    const tables = [...db.objectStoreNames], tx = db.transaction(tables, 'readwrite');
+                    tx.oncomplete = () => resolve(); tx.onerror = tx.onabort = () => reject(tx.error || Error('Direct file storage failed'));
+                    sealPlainRows(tables, Object.fromEntries(tables.map(name => [name, tx.objectStore(name)])), codec);
+                });
+            } finally { db.close(); codec.dispose(); }
+            entry.keys = keys;
+            return keys;
+        })();
+        entry.ready.catch(() => { if (_rows.get(dbApi) === entry) _rows.delete(dbApi); });
+        _rows.set(dbApi, entry);
+    }
+    return _rows.get(dbApi).ready;
+}
+function forgetRowKeys() {
+    for (const { keys } of _rows.values()) { keys?.enc.fill(0); keys?.mac.fill(0); }
+    _rows.clear();
 }
 
 // File bytes kept by the direct-file stores (a source waiting to be sent, the
@@ -65,6 +101,7 @@ const sha256Hex = async bytes => [...new Uint8Array(await crypto.subtle.digest('
 
 let _sealer = null, _required = false;
 export function directFileSetSealer(sealer, { required = !!sealer } = {}) {
+    if ((sealer || null) !== _sealer) forgetRowKeys();
     _sealer = sealer || null;
     _required = !!sealer || !!required;
 }

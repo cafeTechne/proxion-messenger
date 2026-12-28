@@ -350,12 +350,12 @@ try {
     assert.equal(await b.$eval(row(partial.transferId) + ' [data-direct-action="checkpoint"]', el => el.hidden), true);
     await b.evaluate(async value => {
         const { directFileScope } = await import('./direct-file-protocol.js');
-        const { DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION } = await import('./direct-file-db.js');
-        const db = await new Promise(resolve => { const request = indexedDB.open(DIRECT_FILE_DATABASE, DIRECT_FILE_DB_VERSION); request.onsuccess = () => resolve(request.result); });
-        await new Promise((resolve, reject) => {
-            const tx = db.transaction('checkpoints', 'readwrite'), store = tx.objectStore('checkpoints'), request = store.get(JSON.stringify([directFileScope(value.to, value.from), value.transferId]));
-            request.onsuccess = () => store.put({ ...request.result, bytes: -1 }); tx.oncomplete = resolve; tx.onabort = tx.onerror = () => reject(tx.error);
-        }); db.close();
+        // Through the storage layer: rows are encrypted and their keys tagged on disk.
+        const { directFileTransaction } = await import('./direct-file-db.js');
+        await directFileTransaction(indexedDB, 'checkpoints', 'readwrite', store => {
+            const request = store.get(JSON.stringify([directFileScope(value.to, value.from), value.transferId]));
+            request.onsuccess = () => store.put({ ...request.result, bytes: -1 });
+        });
     }, partial);
     await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
     await b.waitForFunction(id => window.proxionDirectFiles.list(document.querySelector('#dm-list li.active').id.slice(4))
@@ -758,6 +758,22 @@ try {
         assert.equal(await saveAndHash(), expected, 'The saved file survives a reload');
     }
     console.log('✓ A file over 2 MiB saves its exact bytes and is still there after a reload');
+
+    step = 'no file name or account is readable in the transfer database';
+    for (const page of pages) {
+        const readable = await page.evaluate(async names => {
+            const db = await new Promise(resolve => { const request = indexedDB.open('proxion-direct-files-v1'); request.onsuccess = () => resolve(request.result); });
+            let text = '';
+            for (const table of db.objectStoreNames) {
+                const rows = await new Promise(resolve => { const request = db.transaction(table).objectStore(table).getAll(); request.onsuccess = () => resolve(request.result); });
+                text += JSON.stringify(rows);
+            }
+            db.close();
+            return names.filter(name => text.includes(name));
+        }, [alice.webId, bob.webId, 'direct-ui.txt', 'large.txt', 'partial.txt', 'webrtc-datachannel']);
+        assert.deepEqual(readable, []);
+    }
+    console.log('✓ No file name, account or connection detail is readable in the transfer database');
 
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);
