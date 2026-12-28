@@ -93,6 +93,25 @@ export function inviteJoinCommand(raw, ownOrigin, mode = 'gateway') {
     return { cmd: "join_remote_room", url: s };
 }
 
+// Rooms asked to be deleted and not yet answered. Erasing a room's folder takes
+// a few seconds, so a status line shows until the answer arrives.
+const deletingRooms = new Map();
+
+/** Start or end the deleting status. No id ends them all. Returns whether one was ended. */
+export function roomDeletion(roomId, active, doc = globalThis.document) {
+    let ended = false;
+    for (const id of roomId ? [roomId] : [...deletingRooms.keys()]) {
+        if (deletingRooms.has(id)) { clearTimeout(deletingRooms.get(id)); deletingRooms.delete(id); ended = true; }
+    }
+    if (active) deletingRooms.set(roomId, setTimeout(() => roomDeletion(roomId, false, doc), 120000));
+    const line = doc?.getElementById('room-delete-status');
+    if (line) {
+        line.textContent = deletingRooms.size ? t('room.deleting') : '';
+        line.hidden = !deletingRooms.size;
+    }
+    return active ? false : ended;
+}
+
 export function createRooms({ getSocket, getActiveView, getRoomCreatorOf, getRoomInviteUrls, showConfirm, showCopyModal, isPodRoom = () => false, isWebBuild = () => false }) {
 
     function requestRoomMembers(roomId) {
@@ -114,11 +133,12 @@ export function createRooms({ getSocket, getActiveView, getRoomCreatorOf, getRoo
 
     function deleteRoom() {
         const activeView = getActiveView();
-        if (!activeView || !getRoomCreatorOf().has(activeView.id)) return;
+        if (!activeView || !getRoomCreatorOf().has(activeView.id) || deletingRooms.has(activeView.id)) return;
         // The web app erases the room's folder; the desktop app's pod bridge
         // allows no deletes there, so its rooms are closed and kept.
         const podMessage = isWebBuild() ? 'confirm.erasePodRoom' : 'confirm.deletePodRoom';
         showConfirm(t(isPodRoom(activeView) ? podMessage : 'confirm.deleteRoom'), () => {
+            roomDeletion(activeView.id, true);
             getSocket().send(JSON.stringify({ cmd: "delete_room", room_id: activeView.id }));
         }, null, { title: t('confirm.deleteRoom.title'), confirmLabel: t('confirm.deleteRoom.verb'), danger: true });
     }

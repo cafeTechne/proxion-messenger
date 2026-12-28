@@ -1,5 +1,6 @@
 // Room events from the gateway: lists, membership, roles, moderation and room settings. Split out of main.js handleEvent.
 import { appStorage } from './sealed-local.js';
+import { roomDeletion } from './rooms.js';
 export function createRoomEvents(main) {
     return function handle(event) {
         const {
@@ -316,12 +317,14 @@ export function createRoomEvents(main) {
                 break;
             }
             case "room_deleted": {
-                roomCreatorOf.delete(event.room_id);
+                // Whoever asked for the deletion is the owner; others are told who did it.
+                const asked = roomDeletion(event.room_id, false);
+                const own = roomCreatorOf.delete(event.room_id) || asked;
                 const delLi = document.getElementById(`nav-${event.room_id}`);
                 if (delLi) delLi.remove();
                 if (main.activeView && main.activeView.id === event.room_id) {
                     main.activeView = null; updatePageTitle();
-                    _showThreadClosed(t('feed.roomDeletedByOwner', { name: event.room_name || "" }));
+                    _showThreadClosed(own ? t('feed.roomDeleted') : t('feed.roomDeletedByOwner'));
                     document.getElementById("members-toggle").style.display = "none";
                     document.getElementById("leave-room-btn").style.display = "none";
                     document.getElementById("delete-room-btn").style.display = "none";

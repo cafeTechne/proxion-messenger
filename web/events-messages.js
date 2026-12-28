@@ -1,4 +1,5 @@
 // Message events from the gateway: messages, edits, pins, reactions, receipts, presence, history, DM device delivery and gateway errors. Split out of main.js handleEvent.
+import { roomDeletion } from './rooms.js';
 import { verifiedRosterXwing } from './device-xwing.js';
 import { cachePeerXwing } from './e2e.js';
 import { appStorage } from './sealed-local.js';
@@ -501,6 +502,7 @@ export function createMessageEvents(main) {
                     _clearUnread(event.thread_id);
                 break;
             case "error": {
+                if (event.cmd === "delete_room") roomDeletion(event.room_id || null, false);
                 scheduledComposer.handleEvent(event);
                 // A read refused by the gateway's rate budget is resent once the
                 // window resets instead of leaving a sidebar or feed empty.

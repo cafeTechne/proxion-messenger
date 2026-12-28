@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createRooms, setButtonBusy, clearButtonBusy, isButtonBusy, inviteJoinCommand } from './rooms.js';
+import { createRooms, roomDeletion, setButtonBusy, clearButtonBusy, isButtonBusy, inviteJoinCommand } from './rooms.js';
 
 let els;
 function mkEl(over = {}) {
@@ -271,5 +271,28 @@ describe('setButtonBusy / clearButtonBusy', () => {
       expect(b.attrs['aria-disabled']).toBeUndefined();
       expect(b.textContent).toBe('Create');
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('deleting status', () => {
+  beforeEach(() => { roomDeletion(null, false); });   // earlier tests leave deletions pending
+  it('shows until the answer and reports whether this device asked', () => {
+    const line = { textContent: '', hidden: true };
+    const doc = { getElementById: () => line };
+    roomDeletion('r1', true, doc);
+    expect(line.hidden).toBe(false);
+    expect(line.textContent).not.toBe('');
+    expect(roomDeletion('other', false, doc)).toBe(false);
+    expect(line.hidden).toBe(false);
+    expect(roomDeletion('r1', false, doc)).toBe(true);
+    expect(line.hidden).toBe(true);
+  });
+
+  it('ends on a failure that names no room', () => {
+    const line = { textContent: '', hidden: true };
+    const doc = { getElementById: () => line };
+    roomDeletion('r2', true, doc);
+    expect(roomDeletion(null, false, doc)).toBe(true);
+    expect(line.hidden).toBe(true);
   });
 });

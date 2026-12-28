@@ -188,6 +188,9 @@ try {
   await fresh.waitForSelector('#confirm-ok', { visible: true });
   if (!await fresh.evaluate(() => /permanently erased/.test(document.getElementById('confirm-modal').textContent))) throw Error('the confirmation does not say the room is erased');
   await fresh.click('#confirm-ok');
+  if (!await fresh.evaluate(() => !document.getElementById('room-delete-status').hidden && /Deleting/.test(document.getElementById('room-delete-status').textContent))) throw Error('nothing says the room is being deleted');
+  if (!await waitFor(fresh, () => document.getElementById('room-delete-status').hidden && /Room deleted\./.test(document.getElementById('message-feed').textContent), null, 60000)) throw Error('the owner is not told the room was deleted: ' + await fresh.evaluate(() => document.getElementById('message-feed').textContent.slice(0, 200)));
+  if (await fresh.evaluate(() => /by its owner/.test(document.getElementById('message-feed').textContent))) throw Error('the owner is told their room was deleted by its owner');
   let left = null;
   for (let i = 0; i < 40; i++) {
     left = [(await podGet(fresh, container)).status, (await podGet(fresh, container + 'room.json')).status, (await podGet(fresh, container + 'keys/current.json')).status];
