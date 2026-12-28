@@ -401,6 +401,22 @@ describe('media load re-sticks a bottom-pinned feed', () => {
     fire('load', { tagName: 'IMG' });
     expect(feed.scrollTop).toBe(200);
   });
+  it('stays at the bottom when the feed shrinks under a pinned reader, and not otherwise', () => {
+    let resized;
+    global.ResizeObserver = class { constructor(fn) { resized = fn; } observe() {} };
+    try {
+      const { feed, fire } = attachWithListeners();
+      feed.scrollTop = 500;
+      fire('scroll', feed);
+      feed.clientHeight = 400; // a warning bar appeared above the feed: no scroll event
+      resized();
+      expect(feed.scrollTop).toBe(1000);
+      feed.scrollTop = 200;
+      fire('scroll', feed);
+      resized();
+      expect(feed.scrollTop).toBe(200);
+    } finally { delete global.ResizeObserver; }
+  });
   it('ignores load events from non-media elements', () => {
     const { feed, fire } = attachWithListeners();
     feed.scrollTop = 500;

@@ -1257,6 +1257,10 @@ export function createRendering({
         };
         _feedEl.addEventListener("load", _restick, true);
         _feedEl.addEventListener("loadedmetadata", _restick, true);
+        // The area itself can shrink too (a warning bar, the keyboard).
+        if (typeof ResizeObserver === "function") {
+            new ResizeObserver(() => { if (state._pinnedToBottom) _feedEl.scrollTop = _feedEl.scrollHeight; }).observe(_feedEl);
+        }
         _feedEl.addEventListener("scroll", (e) => {
             const activeView = getActiveView();
             // Closing a paged conversation changes scroll geometry. Its final
