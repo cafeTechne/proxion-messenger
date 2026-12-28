@@ -4045,6 +4045,7 @@ import { appStorage } from './sealed-local.js';
 
         function _contactEvents(event) {
             _contactEvents.handle ??= createContactEvents({
+                get currentRoomMembers() { return currentRoomMembers; },
                 get _clearUnread() { return _clearUnread; },
                 get _mergeContactsIntoDms() { return _mergeContactsIntoDms; },
                 get _showNatWarning() { return _showNatWarning; },

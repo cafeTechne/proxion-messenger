@@ -104,7 +104,7 @@ try {
     await owner.evaluate(() => [...document.querySelectorAll('#members-list .member-item')].find(el => el.textContent.includes('Agent')).click());
     await owner.waitForSelector('#profile-dm-btn', { visible: true });
     await owner.evaluate(() => document.getElementById('profile-dm-btn').click());
-    await wait(owner, () => (document.getElementById('chat-header-name')?.textContent || '').startsWith('@'));
+    await wait(owner, () => /@ .*Agent/.test(document.getElementById('chat-header-name')?.textContent || ''));
     const dm = 'for-your-eyes-' + Date.now();
     await owner.focus('#message-input'); await owner.type('#message-input', dm); await owner.keyboard.press('Enter');
     let thread = null;

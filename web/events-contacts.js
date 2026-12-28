@@ -34,8 +34,13 @@ export function createContactEvents(main) {
                 const shortLabel = dmFallbackName(peerDid);
                 const navId = dmThreadIdForPeer(peerDid)
                     || "local-" + peerDid.replace(/[^a-zA-Z0-9]/g, "-");
+                // Opened from a room's member list: the name shown there.
+                const memberName = (main.currentRoomMembers || []).find(m => m.webid === peerDid)?.display_name || null;
                 if (!localDmPeers[navId]) {
-                    localDmPeers[navId] = { display_name: null, peer_webid: peerDid };
+                    localDmPeers[navId] = { display_name: memberName, peer_webid: peerDid };
+                    renderDmSidebar();
+                } else if (!localDmPeers[navId].display_name && memberName) {
+                    localDmPeers[navId].display_name = memberName;
                     renderDmSidebar();
                 }
                 if (solidSession.info.isLoggedIn && main.selfWebId) {
@@ -44,7 +49,7 @@ export function createContactEvents(main) {
                         podSetContainerAcl(`rooms/${dmThreadId}/`, main.selfWebId, [event.webid || event.did]).catch(() => {});
                     }
                 }
-                openLocalDmThread(navId, shortLabel, peerDid);
+                openLocalDmThread(navId, localDmPeers[navId].display_name || shortLabel, peerDid);
                 break;
             }
             case "my_address":
