@@ -1012,6 +1012,7 @@
   "conn.podUnreachable": "Impossible de joindre votre pod. Vos messages partiront quand il répondra à nouveau.",
   "send.notSent": "Non envoyé",
   "web.signin.cancelled": "La connexion a été annulée. Reconnectez-vous pour continuer.",
+  "web.signin.ended": "Votre connexion auprès de votre fournisseur de pod a pris fin. Reconnectez-vous pour continuer.",
   "join.desktopRoomInWeb": "Ce salon se trouve sur Proxion de bureau ou une passerelle Proxion. Proxion Web ne peut pas encore le rejoindre. Ouvrez plutôt le lien dans Proxion de bureau.",
   "join.webRoomInDesktop": "Ce salon a été partagé depuis Proxion Web et vit dans un pod Solid. Proxion de bureau ne peut pas encore le rejoindre. Ouvrez le lien dans un navigateur et connectez-vous avec votre pod pour rejoindre.",
   "room.inviteLocalOnly": "Ce lien ne s'ouvre que sur cet ordinateur. Pour inviter quelqu'un ailleurs, utilisez d'abord « Connecter un téléphone » sur votre code QR, puis copiez à nouveau le lien.",

@@ -1038,6 +1038,7 @@
   "conn.podUnreachable": "Không kết nối được tới pod của bạn. Tin nhắn bạn gửi sẽ đi khi pod phản hồi lại.",
   "send.notSent": "Chưa gửi",
   "web.signin.cancelled": "Đăng nhập đã bị hủy. Hãy đăng nhập lại để tiếp tục.",
+  "web.signin.ended": "Phiên đăng nhập tại nhà cung cấp pod của bạn đã kết thúc. Hãy đăng nhập lại để tiếp tục.",
   "join.desktopRoomInWeb": "Phòng này nằm trên Proxion máy tính hoặc cổng Proxion. Proxion Web chưa thể tham gia. Hãy mở liên kết này bằng Proxion máy tính.",
   "join.webRoomInDesktop": "Phòng này được chia sẻ từ Proxion Web và nằm trong pod Solid. Proxion máy tính chưa thể tham gia. Hãy mở liên kết trên trình duyệt và đăng nhập bằng pod để tham gia.",
   "room.inviteLocalOnly": "Liên kết này chỉ mở được trên máy tính này. Để mời người ở nơi khác, trước tiên hãy dùng \"Kết nối một điện thoại\" ở mã QR của bạn, rồi sao chép lại liên kết.",

@@ -25,7 +25,8 @@ export const OWN_STORE_PREFIXES = Object.freeze([
 ]);
 // The Solid sign-in library writes these itself: the PKCE state of a sign-in
 // in progress and a random session id.
-const LIBRARY_PREFIXES = ['oidc.', 'solidClientAuthn:'];
+// signin-storage.js keeps the web app's sign-in records plain for the same reason.
+const LIBRARY_PREFIXES = ['oidc.', 'solidClientAuthn:', 'proxion_signin:'];
 // Settings named before the proxion_ prefix, and the sign-in library's session
 // records, which reach it through this store (auth.js).
 const LEGACY_KEYS = new Set(['soundEnabled', 'desktopNotifEnabled', 'dmHistoryEnabled', 'notifAskedInContext', 'theme']);

@@ -4,17 +4,11 @@ import { detectMode } from './transport.js';
 import { isPrivatePodHost } from './ssrf.js';
 import { podQueueClear } from './podqueue.js';
 import { appStorage } from './sealed-local.js';
+import { createSignInStorage, clearSignInRecords } from './signin-storage.js';
 import { accountDbName, accountDbReady, setAccountWebIdSource } from './sealed-store.js';
 export { accountDbName, accountScopedName } from './sealed-store.js';
 const { Session } = solidAuthn;
 
-// The sign-in library's session records (WebID, issuer, client registration)
-// go through the sealed store; a write is stored before the library redirects.
-const _sealedSessionStorage = {
-    async get(key) { return appStorage.getItem(key) || undefined; },
-    async set(key, value) { appStorage.setItem(key, value); await appStorage.flush(); },
-    async delete(key) { appStorage.removeItem(key); await appStorage.flush(); },
-};
 // Tokens stay in memory only, as the library does by default.
 const _memory = new Map();
 const _memoryStorage = {
@@ -22,7 +16,7 @@ const _memoryStorage = {
     async set(key, value) { _memory.set(key, value); },
     async delete(key) { _memory.delete(key); },
 };
-export const solidSession = new Session({ restorePreviousSession: true, secureStorage: _memoryStorage, insecureStorage: _sealedSessionStorage });
+export const solidSession = new Session({ restorePreviousSession: true, secureStorage: _memoryStorage, insecureStorage: createSignInStorage() });
 let _cachedStorageRoot = null;
 
 const _ROOT_KEY = 'proxion_storage_root_v2';
@@ -127,11 +121,25 @@ function _clearStore(dbName, storeName) {
     });
 }
 
-export async function initSolidAuth() {
-    await solidSession.handleIncomingRedirect({
+// One per page load: a second call would send a refused sign-in to the
+// provider again.
+let _redirect = null;
+function _handleRedirect() {
+    _redirect ||= solidSession.handleIncomingRedirect({
         restorePreviousSession: true,
         url: window.location.href,
-    });
+    }).catch((err) => { _redirect = null; throw err; });
+    return _redirect;
+}
+
+/**
+ * The provider round trip, run before App Lock opens (boot.js). It reads only
+ * the sign-in records; the account's stores are named later by initSolidAuth.
+ */
+export async function resumeSignIn() { await _handleRedirect(); }
+
+export async function initSolidAuth() {
+    await _handleRedirect();
     boundWebId();
     // The account's database names are final before any store opens them.
     await accountDbReady().catch(() => {});
@@ -215,6 +223,7 @@ export async function solidLogout() {
             if (k && _e2ePrefixes.some((p) => k.startsWith(p))) appStorage.removeItem(k);
         }
     } catch { /* ignore */ }
+    clearSignInRecords();
 }
 
 // Is `root` safe to trust as THIS WebID's storage root? Require same origin as the

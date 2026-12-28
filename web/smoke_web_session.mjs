@@ -190,8 +190,22 @@ try {
   const stored = await pageA.evaluate(async () => (await import('./dmhistory.js')).dmHistoryUndelivered().then((r) => r.map((x) => x.content)));
   if (stored.includes('drop-fail-dm')) ok('the failed DM is flagged undelivered in its record');
   else fail(`no undelivered flag on the failed DM: ${JSON.stringify(stored)}`);
+  // Count the page loads that asked for the App Lock passphrase.
+  await pageA.evaluate(() => sessionStorage.removeItem('smoke_unlocks'));
+  const counter = await pageA.evaluateOnNewDocument(() => {
+    const pass = window.__proxionAppLockTestPassphrase;
+    let counted = false;
+    Object.defineProperty(window, '__proxionAppLockTestPassphrase', { configurable: true, get() {
+      if (!counted) { counted = true; sessionStorage.setItem('smoke_unlocks', Number(sessionStorage.getItem('smoke_unlocks') || 0) + 1); }
+      return pass;
+    } });
+  });
   await pageA.reload({ waitUntil: 'networkidle2' });
   await pageA.waitForFunction(() => typeof window.proxionWebDm === 'object', { timeout: 30000 });
+  const unlocks = await pageA.evaluate(() => Number(sessionStorage.getItem('smoke_unlocks')));
+  await pageA.removeScriptToEvaluateOnNewDocument(counter.identifier);
+  if (unlocks === 1) ok('a reload asks for the passphrase once');
+  else fail(`a reload asked for the passphrase ${unlocks} times`);
   if (await bobHas(pageB, alice.webId, 'drop-fail-dm')) ok('after a reload the undelivered DM was resent and reached Bob');
   else {
     fail('the undelivered DM was not resent after a reload');
@@ -271,6 +285,18 @@ try {
   await openNav(pageA, roomId);
   if (await waitFor(pageA, () => (document.getElementById('message-feed')?.innerText || '').includes('se-room-1'), null, 15000)) ok('the room shows the message from the pod');
   else fail('the message sent while signed out is not in the room');
+
+  // ── The provider no longer knows the browser: a reload says so ──
+  step = 'provider-ended';
+  const context = pageA.browserContext();
+  const providerCookies = (await context.cookies()).filter((c) => /^(css-|_)/.test(c.name));
+  if (providerCookies.length) await context.deleteCookie(...providerCookies);
+  await pageA.reload({ waitUntil: 'networkidle2' });
+  if (await waitFor(pageA, () => /has ended/.test(document.getElementById('web-signin-error')?.textContent || ''), null, 30000)) ok('a refused silent sign-in is explained on the sign-in screen');
+  else fail('no explanation after the provider refused: ' + JSON.stringify(await pageA.evaluate(() => ({ url: location.href, err: document.getElementById('web-signin-error')?.textContent }))));
+  const provider = await pageA.$eval('#web-signin-url', (el) => el.value);
+  if (provider.startsWith(css.url.replace(/\/$/, ''))) ok('with the provider already filled in');
+  else fail('the provider field was not filled in: ' + provider);
 
   if (errs.length) fail('page errors:\n    ' + errs.slice(0, 6).join('\n    '));
   else ok('no uncaught page errors');

@@ -1038,6 +1038,7 @@
   "conn.podUnreachable": "无法连接到你的 Pod。你发送的消息会在它恢复响应后发出。",
   "send.notSent": "未发送",
   "web.signin.cancelled": "登录已取消。请重新登录以继续。",
+  "web.signin.ended": "你在 Pod 提供商处的登录已结束。请重新登录以继续。",
   "join.desktopRoomInWeb": "此房间位于 Proxion 桌面端或 Proxion 网关上。Proxion Web 目前还不能加入。请改用 Proxion 桌面端打开此链接。",
   "join.webRoomInDesktop": "此房间由 Proxion Web 分享，存放在 Solid pod 中。Proxion 桌面端目前还不能加入。请在浏览器中打开链接并用你的 pod 登录以加入。",
   "room.inviteLocalOnly": "此链接只能在这台电脑上打开。要邀请其他地方的人，请先在二维码处使用“连接手机”，然后重新复制链接。",

@@ -1038,6 +1038,7 @@
   "conn.podUnreachable": "ポッドに接続できません。送信したメッセージはポッドが再び応答すると送信されます。",
   "send.notSent": "未送信",
   "web.signin.cancelled": "サインインがキャンセルされました。続けるには再度サインインしてください。",
+  "web.signin.ended": "Pod プロバイダーでのサインインが終了しました。続けるにはもう一度サインインしてください。",
   "join.desktopRoomInWeb": "これは Proxion デスクトップまたは Proxion ゲートウェイのルームです。Proxion Web ではまだ参加できません。代わりに Proxion デスクトップでリンクを開いてください。",
   "join.webRoomInDesktop": "このルームは Proxion Web から共有されたもので、Solid ポッドにあります。Proxion デスクトップではまだ参加できません。ブラウザでリンクを開き、ポッドでサインインして参加してください。",
   "room.inviteLocalOnly": "このリンクはこのコンピューターでしか開けません。ほかの場所の人を招待するには、まず QR コードの「スマートフォンを接続」を使い、リンクをもう一度コピーしてください。",

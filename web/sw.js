@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v531";
+const CACHE = "proxion-shell-v532";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -224,6 +224,7 @@ const SHELL = [
   "ssrf.js",
   "dmsig.js",
   "auth.js",
+  "signin-storage.js",
   "auth-context.js",
   "pod.js",
   "podio.js",

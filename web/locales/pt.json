@@ -1038,6 +1038,7 @@
   "conn.podUnreachable": "Não foi possível acessar seu pod. As mensagens que você enviar sairão quando ele responder de novo.",
   "send.notSent": "Não enviada",
   "web.signin.cancelled": "O login foi cancelado. Entre de novo para continuar.",
+  "web.signin.ended": "Seu login no provedor do pod terminou. Entre novamente para continuar.",
   "join.desktopRoomInWeb": "Esta sala está no Proxion desktop ou em um gateway Proxion. O Proxion Web ainda não pode entrar nela. Abra o link no Proxion desktop.",
   "join.webRoomInDesktop": "Esta sala foi compartilhada pelo Proxion Web e fica em um pod Solid. O Proxion desktop ainda não pode entrar nela. Abra o link em um navegador e entre com seu pod para participar.",
   "room.inviteLocalOnly": "Este link só abre neste computador. Para convidar alguém em outro lugar, use primeiro \"Conectar um telefone\" no seu código QR e copie o link de novo.",

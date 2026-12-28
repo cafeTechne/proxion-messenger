@@ -1050,6 +1050,7 @@
   "conn.podUnreachable": "Nie można połączyć się z Twoim podem. Wysłane wiadomości wyjdą, gdy znów odpowie.",
   "send.notSent": "Nie wysłano",
   "web.signin.cancelled": "Logowanie zostało anulowane. Zaloguj się ponownie, aby kontynuować.",
+  "web.signin.ended": "Sesja logowania u dostawcy poda wygasła. Zaloguj się ponownie, aby kontynuować.",
   "join.desktopRoomInWeb": "Ten pokój znajduje się w Proxion na komputer lub na bramie Proxion. Proxion Web nie może jeszcze do niego dołączyć. Otwórz link w Proxion na komputer.",
   "join.webRoomInDesktop": "Ten pokój udostępniono z Proxion Web i znajduje się w podzie Solid. Proxion na komputer nie może jeszcze do niego dołączyć. Otwórz link w przeglądarce i zaloguj się swoim podem, aby dołączyć.",
   "room.inviteLocalOnly": "Ten link otwiera się tylko na tym komputerze. Aby zaprosić kogoś z innego miejsca, najpierw użyj opcji „Połącz telefon” przy kodzie QR, a potem skopiuj link ponownie.",

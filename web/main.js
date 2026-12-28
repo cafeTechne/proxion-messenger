@@ -9240,9 +9240,12 @@ import { appStorage } from './sealed-local.js';
                         // user pressed Cancel on the consent page.
                         const _authErr = takeAuthError();
                         if (_authErr && _err) {
-                            _err.textContent = _authErr.error === 'access_denied'
-                                ? t('web.signin.cancelled') : t('web.signin.failed');
+                            const _ended = ['interaction_required', 'login_required', 'consent_required'].includes(_authErr.error);
+                            _err.textContent = _authErr.error === 'access_denied' ? t('web.signin.cancelled')
+                                : _ended ? t('web.signin.ended') : t('web.signin.failed');
                         }
+                        const _lastIssuer = reauthIssuer(null);
+                        if (_lastIssuer) document.getElementById('web-signin-url').value = _lastIssuer;
                         const _go = () => {
                             let url = (document.getElementById('web-signin-url').value || '').trim();
                             // "solidcommunity.net" means the https site.

@@ -816,6 +816,7 @@
   "web.signin.badUrl": "Enter your pod provider URL (https://…).",
   "web.signin.failed": "Could not start sign-in. Check the provider URL.",
   "web.signin.cancelled": "Sign-in was cancelled. Sign in again to continue.",
+  "web.signin.ended": "Your sign-in at your pod provider has ended. Sign in again to continue.",
   "presence.lastSeen": "last seen {time}",
   "settings.webidShareHint": "Share this WebID so people can message you.",
   "join.approvePrompt": "{who} wants to join {room}. Let them in?",

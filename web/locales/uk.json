@@ -817,6 +817,7 @@
   "web.signin.badUrl": "Введіть URL провайдера поду (https://…).",
   "web.signin.failed": "Не вдалося почати вхід. Перевірте URL провайдера.",
   "web.signin.cancelled": "Вхід скасовано. Увійдіть знову для продовження.",
+  "web.signin.ended": "Ваш вхід у провайдера поду завершився. Увійдіть знову, щоб продовжити.",
   "presence.lastSeen": "востаннє в мережі {time}",
   "settings.webidShareHint": "Поділіться цим WebID, щоб вам могли писати.",
   "join.approvePrompt": "{who} хоче приєднатися до {room}. Дозволити?",

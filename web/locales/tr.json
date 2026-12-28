@@ -1038,6 +1038,7 @@
   "conn.podUnreachable": "Pod'unuza ulaşılamıyor. Gönderdiğiniz mesajlar yeniden yanıt verdiğinde gider.",
   "send.notSent": "Gönderilmedi",
   "web.signin.cancelled": "Oturum açma iptal edildi. Devam etmek için yeniden oturum açın.",
+  "web.signin.ended": "Pod sağlayıcınızdaki oturumunuz sona erdi. Devam etmek için tekrar oturum açın.",
   "join.desktopRoomInWeb": "Bu oda Proxion masaüstünde veya bir Proxion ağ geçidinde. Proxion Web henüz katılamıyor. Bağlantıyı Proxion masaüstünde açın.",
   "join.webRoomInDesktop": "Bu oda Proxion Web'den paylaşıldı ve bir Solid pod'da bulunuyor. Proxion masaüstü henüz katılamıyor. Katılmak için bağlantıyı tarayıcıda açıp pod'unuzla oturum açın.",
   "room.inviteLocalOnly": "Bu bağlantı yalnızca bu bilgisayarda açılır. Başka bir yerdeki birini davet etmek için önce QR kodunuzdaki \"Bir telefon bağla\" seçeneğini kullanın, sonra bağlantıyı yeniden kopyalayın.",

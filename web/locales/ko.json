@@ -1038,6 +1038,7 @@
   "conn.podUnreachable": "Pod에 연결할 수 없습니다. 보낸 메시지는 Pod가 다시 응답하면 전송됩니다.",
   "send.notSent": "전송되지 않음",
   "web.signin.cancelled": "로그인이 취소되었습니다. 계속하려면 다시 로그인하세요.",
+  "web.signin.ended": "Pod 제공자의 로그인이 종료되었습니다. 계속하려면 다시 로그인하세요.",
   "join.desktopRoomInWeb": "Proxion 데스크톱 또는 Proxion 게이트웨이의 방입니다. Proxion Web에서는 아직 참여할 수 없습니다. 대신 Proxion 데스크톱에서 링크를 여세요.",
   "join.webRoomInDesktop": "Proxion Web에서 공유되었으며 Solid pod에 있는 방입니다. Proxion 데스크톱에서는 아직 참여할 수 없습니다. 브라우저에서 링크를 열고 pod로 로그인해 참여하세요.",
   "room.inviteLocalOnly": "이 링크는 이 컴퓨터에서만 열립니다. 다른 곳에 있는 사람을 초대하려면 먼저 QR 코드에서 '휴대폰 연결'을 사용한 다음 링크를 다시 복사하세요.",

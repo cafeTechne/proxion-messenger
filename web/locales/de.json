@@ -1012,6 +1012,7 @@
   "conn.podUnreachable": "Dein Pod ist nicht erreichbar. Deine Nachrichten werden gesendet, sobald er wieder antwortet.",
   "send.notSent": "Nicht gesendet",
   "web.signin.cancelled": "Die Anmeldung wurde abgebrochen. Melde dich erneut an, um fortzufahren.",
+  "web.signin.ended": "Deine Anmeldung beim Pod-Anbieter ist abgelaufen. Melde dich erneut an, um fortzufahren.",
   "join.desktopRoomInWeb": "Dieser Raum liegt auf Proxion Desktop oder einem Proxion-Gateway. Proxion Web kann ihm noch nicht beitreten. Öffne den Link stattdessen in Proxion Desktop.",
   "join.webRoomInDesktop": "Dieser Raum wurde aus Proxion Web geteilt und liegt in einem Solid-Pod. Proxion Desktop kann ihm noch nicht beitreten. Öffne den Link im Browser und melde dich mit deinem Pod an.",
   "room.inviteLocalOnly": "Dieser Link öffnet sich nur auf diesem Computer. Um jemanden anderswo einzuladen, nutze zuerst „Ein Telefon verbinden“ bei deinem QR-Code und kopiere den Link dann erneut.",
