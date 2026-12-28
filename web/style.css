@@ -167,6 +167,7 @@
     --text-md: .875rem;
     --text-base: .9375rem;
     --text-lg: 1.125rem;
+    --text-field-touch: max(16px, 1rem);
     --text-xl: 1.5rem;
     --weight-regular: 400;
     --weight-medium: 500;
@@ -1830,7 +1831,7 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
 }
 #menu-toggle { position: relative; }
 .menu-unread {
-    position: absolute; inset-block-start: -4px; inset-inline-end: 2px;
+    position: absolute; inset-block-start: 2px; inset-inline-end: var(--space-2); pointer-events: none;
     min-width: 18px; padding: 1px var(--space-2); text-align: center; line-height: var(--leading-tight);
     border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: var(--weight-bold);
     background: var(--accent); color: var(--color-on-accent);
@@ -4253,3 +4254,11 @@ h1, h2, h3, h4, .modal__title, .empty-state-title { text-wrap: balance; }
     pre, code { white-space: pre-wrap !important; overflow-wrap: anywhere; }
 }
 } /* overrides */
+
+/* Phone browsers zoom the page into a focused field whose text is under 16px and
+   leave it zoomed, which pushes the header and its unread count off screen. */
+@layer overrides {
+    @media (pointer: coarse) {
+        input, textarea, select { font-size: var(--text-field-touch) !important; }
+    }
+}
