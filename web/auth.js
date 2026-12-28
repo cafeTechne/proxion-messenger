@@ -121,6 +121,18 @@ function _clearStore(dbName, storeName) {
     });
 }
 
+// The library records the session to renew after a reload only when it reports a
+// new login. After a refused silent sign-in it leaves a marker behind that makes
+// the next sign-in report a restore instead, so nothing would be recorded.
+function _recordSession() {
+    const { isLoggedIn, sessionId } = solidSession.info;
+    if (!isLoggedIn || !sessionId) return;
+    try {
+        localStorage.setItem('solidClientAuthn:currentSession', sessionId);
+        localStorage.removeItem('solidClientAuthn:currentUrl');
+    } catch { /* storage off */ }
+}
+
 // One per page load: a second call would send a refused sign-in to the
 // provider again.
 let _redirect = null;
@@ -128,6 +140,9 @@ function _handleRedirect() {
     _redirect ||= solidSession.handleIncomingRedirect({
         restorePreviousSession: true,
         url: window.location.href,
+    }).then((info) => {
+        _recordSession();
+        return info;
     }).catch((err) => { _redirect = null; throw err; });
     return _redirect;
 }

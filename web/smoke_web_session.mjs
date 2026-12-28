@@ -298,6 +298,14 @@ try {
   if (provider.startsWith(css.url.replace(/\/$/, ''))) ok('with the provider already filled in');
   else fail('the provider field was not filled in: ' + provider);
 
+  // ── Signing in by hand after that lasts over a reload ──
+  step = 'signed-in-again';
+  await signIn(pageA, { appOrigin: served.origin, cssUrl: css.url, cookies: alice.cookies, name: 'Alice' });
+  await pageA.reload({ waitUntil: 'networkidle2' });
+  await pageA.waitForFunction(() => !location.search, { timeout: 30000 });
+  if (await waitFor(pageA, () => typeof window.proxionWebDm === 'object', null, 30000)) ok('after signing in again a reload stays signed in');
+  else fail('a reload signed the user out again: ' + JSON.stringify(await pageA.evaluate(() => Object.keys(localStorage).filter((k) => /solidClientAuthn/.test(k)))));
+
   if (errs.length) fail('page errors:\n    ' + errs.slice(0, 6).join('\n    '));
   else ok('no uncaught page errors');
 
