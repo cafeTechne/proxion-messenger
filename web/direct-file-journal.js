@@ -8,7 +8,9 @@ import { repairBinding } from './direct-file-repair-protocol.js';
 export const DIRECT_ARCHIVE_LIMIT = 1024;
 export const DIRECT_REPLAY_LIMIT = 4096;
 export const DIRECT_RECENT_ARCHIVES = 64;
-const ANCHORS = new Set(['offer', 'accept', 'receipt', 'cancel', 'decline']);
+// What a finished transfer keeps: the offer, who took it and how it ended.
+const ANCHORS = new Set(['offer', 'accept', 'receipt', 'cancel', 'decline', 'stream-offer', 'stream-accept', 'stream-resume', 'stream-complete', 'stream-cancel']);
+const isOffer = kind => kind === 'offer' || kind === 'stream-offer';
 export const directJournalKey = (...parts) => JSON.stringify(parts);
 export const directJournalOwner = self => directJournalKey('proxion-direct-file-inbox-v1', self.webId, self.deviceId);
 const peerKey = (self, peer) => directJournalKey(directJournalOwner(self), peer);
@@ -31,14 +33,14 @@ export function directJournalAdmission(stores, { scope, direction, control, text
             if (archive?.forgotten) {
                 // Purged metadata: only the IDs remain, enough to swallow a replay
                 // of this transfer until its offer would have expired anyway.
-                const anchor = control.kind === 'offer' ? control.eventId : control.offerEventId;
+                const anchor = isOffer(control.kind) ? control.eventId : control.offerEventId;
                 if (anchor !== archive.offerEventId || control.conversationId !== archive.conversationId) throw Error('Archived direct file identity changed');
                 if (direction === 'out') throw Error('Direct file transfer is archived');
             } else if (archive) {
                 const offer = decodeDirectFileControl(archive.offerText, { now, allowExpired: true });
                 if (!offer || (archive.protocol === 'repair'
                     ? !repairBinding(offer, control) || control.kind === 'repair-request' && text !== archive.offerText
-                    : control.kind === 'offer' ? text !== archive.offerText : control.offerEventId !== offer.eventId || control.conversationId !== offer.conversationId)) throw Error('Archived direct file identity changed');
+                    : isOffer(control.kind) ? text !== archive.offerText : control.offerEventId !== offer.eventId || control.conversationId !== offer.conversationId)) throw Error('Archived direct file identity changed');
                 if (direction === 'out') throw Error('Direct file transfer is archived');
             }
             done(!!archive);
@@ -82,27 +84,31 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
                 || inventory.repairCheckpoints.some(row => row.key === transfer || row.request === transfer)) continue;
             if (records.some(row => row.state !== (row.direction === 'out' ? 'submitted' : 'applied'))) continue;
             const parsed = records.map(row => ({ row, control: decodeDirectFileControl(row.text, { now: stamp, allowExpired: true }) }));
-            const offers = parsed.filter(item => item.control?.kind === 'offer' || item.control?.kind === 'repair-request');
+            const offers = parsed.filter(item => isOffer(item.control?.kind) || item.control?.kind === 'repair-request');
             if (offers.length !== 1) continue;
             const offer = offers[0].control, repair = offer.kind === 'repair-request', peer = sameFilePrincipal(b.self, offer.from) ? offer.to : offer.from;
             if (!sameFilePrincipal(b.self, offer.from) && !sameFilePrincipal(b.self, offer.to)) continue;
             if (parsed.some(({ row, control: value }) => !value || row.key !== directJournalKey(row.scope, value.eventId) || row.id !== value.eventId
                 || row.kind !== value.kind || row.transferId !== value.transferId || row.scope !== directFileScope(b.self, peer)
-                || value.conversationId !== offer.conversationId || (repair ? !repairBinding(offer, value) : value.kind !== 'offer' && value.offerEventId !== offer.eventId)
+                || value.conversationId !== offer.conversationId || (repair ? !repairBinding(offer, value) : !isOffer(value.kind) && value.offerEventId !== offer.eventId)
                 || !sameFilePrincipal(value.from, row.direction === 'out' ? b.self : peer) || !sameFilePrincipal(value.to, row.direction === 'out' ? peer : b.self))) continue;
-            const accepts = parsed.filter(({ control }) => control.kind === 'accept' && sameFilePrincipal(control.from, offer.to));
-            const ended = !repair && parsed.some(({ control }) => control.kind === 'cancel' || control.kind === 'decline' && sameFilePrincipal(control.from, offer.to)
-                || control.kind === 'receipt' && accepts.length === 1 && sameFilePrincipal(control.from, offer.to)
-                && control.sessionId === accepts[0].control.sessionId && control.digest === offer.file.digest && control.size === offer.file.size);
+            const stream = offer.kind === 'stream-offer';
+            const accepts = parsed.filter(({ control }) => (stream ? ['stream-accept', 'stream-resume'].includes(control.kind) : control.kind === 'accept') && sameFilePrincipal(control.from, offer.to));
+            const session = new Set(accepts.map(item => item.control.sessionId)).size === 1 ? accepts[0].control.sessionId : null;
+            const ended = !repair && parsed.some(({ control }) => control.kind === 'cancel' || control.kind === 'stream-cancel'
+                || control.kind === 'decline' && sameFilePrincipal(control.from, offer.to)
+                || control.kind === (stream ? 'stream-complete' : 'receipt') && session !== null && sameFilePrincipal(control.from, offer.to)
+                && control.sessionId === session && control.size === offer.file.size
+                && (stream ? control.rootDigest === offer.file.rootDigest : control.digest === offer.file.digest));
             if (!ended && offer.expiresAt > stamp) continue;
             const anchor = row => ANCHORS.has(row.kind) || repair && row.kind !== 'repair-signal';
-            const anchors = records.filter(anchor);
+            const anchors = [...new Map(records.filter(anchor).map(row => [row.kind.startsWith('stream-') ? row.direction + row.kind : row.key, row])).values()];
             if (anchors.length > 16) continue;
             result.push({ key: transfer, scope: records[0].scope, owner: b.owner, peer: b.peer, transferId: offer.transferId,
                 offerText: offers[0].row.text, compactedAt: stamp, records: anchors,
                 ...(repair ? { protocol: 'repair', original: directJournalKey(records[0].scope, offer.originalTransferId) } : {}),
                 events: anchors.map(row => directJournalKey(row.scope, row.direction, row.id)),
-                snapshot: JSON.stringify(records), transient: parsed.filter(({ row, control }) => !anchor(row) && control.expiresAt > stamp).map(({ row, control }) => ({ row, expiresAt: control.expiresAt })), all: records });
+                snapshot: JSON.stringify(records), transient: parsed.filter(({ row, control }) => !anchors.some(kept => kept.key === row.key) && control.expiresAt > stamp).map(({ row, control }) => ({ row, expiresAt: control.expiresAt })), all: records });
         }
         return result;
     }
@@ -149,8 +155,11 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
             const result = [], request = stores.archives.index('peerDate').openCursor(keyRange.bound([b.peer, 0], [b.peer, Number.MAX_SAFE_INTEGER]), 'prev');
             request.onsuccess = () => {
                 const cursor = request.result;
-                if (!cursor || result.length === DIRECT_RECENT_ARCHIVES) { done(result); return; }
-                if (cursor.value.protocol !== 'repair' && !cursor.value.forgotten) result.push(cursor.value); cursor.continue();
+                if (!cursor) { done(result); return; }
+                const row = cursor.value;
+                if (row.protocol !== 'repair' && !row.forgotten && (result.length < DIRECT_RECENT_ARCHIVES
+                    || decodeDirectFileControl(row.offerText, { allowExpired: true })?.kind === 'stream-offer')) result.push(row);
+                cursor.continue();
             };
         }, current);
     }
@@ -183,7 +192,7 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
     // `cutoff` lose their file name, size, digest and records. Until the offer
     // expires, a tombstone with only random IDs keeps a re-delivered control from
     // reviving the transfer; after that the decoder refuses it and the row goes.
-    async function purge(self, { cutoff, now = Date.now(), current = () => true } = {}) {
+    async function purge(self, { cutoff, saved = new Set(), now = Date.now(), current = () => true } = {}) {
         self = directFilePrincipal(self);
         if (!self || !Number.isSafeInteger(cutoff)) throw Error('Invalid direct file purge');
         const owner = directJournalOwner(self);
@@ -194,18 +203,22 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
                 if (--left) return;
                 try {
                     if (!active()) throw Error('Direct file context changed');
-                    const removed = [];
+                    const removed = [], dropped = [];
                     for (const row of archives.result) {
                         if (row.forgotten) { if (row.expiresAt <= now) stores.archives.delete(row.key); continue; }
                         const offer = decodeDirectFileControl(row.offerText, { now, allowExpired: true });
+                        const finished = (row.records || []).some(record => record.kind === 'stream-complete');
+                        // A delivered or saved large file is a chat entry: it stays while this device sent it or still holds it.
+                        if (offer?.kind === 'stream-offer' && finished && (sameFilePrincipal(self, offer.from) || saved.has(row.transferId))) continue;
                         if ((offer ? offer.createdAt : row.compactedAt) > cutoff || row.protocol === 'repair' && offer && offer.expiresAt > now) continue;
                         removed.push(row.key);
+                        if (offer?.kind === 'stream-offer' && sameFilePrincipal(self, offer.to)) dropped.push({ offer, self });
                         if (!offer || offer.expiresAt <= now) { stores.archives.delete(row.key); continue; }
                         stores.archives.put({ key: row.key, scope: row.scope, owner: row.owner, peer: row.peer, transferId: row.transferId, compactedAt: row.compactedAt,
                             forgotten: true, offerEventId: offer.eventId, conversationId: offer.conversationId, expiresAt: offer.expiresAt });
                     }
                     for (const row of replays.result) if (row.expiresAt <= now) stores.replays.delete(row.key);
-                    done({ removed });
+                    done({ removed, dropped });
                 } catch (error) { fail(error); }
             };
             archives.onsuccess = finish; replays.onsuccess = finish;

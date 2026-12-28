@@ -232,7 +232,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         const peer = sameFilePrincipal(ctx.self, offer.from) ? offer.to : offer.from, scope = directFileScope(ctx.self, peer);
         const copies = isStream ? { blob: streamSources.get(offer.transferId)?.source || null, retained: false, history: null } : await localCopies(offer, ctx.self, scope, ctx.current);
         let streamCursor = null;
-        if (isStream && !archived && sameFilePrincipal(ctx.self, offer.to) && store.streams) {
+        if (isStream && sameFilePrincipal(ctx.self, offer.to) && store.streams) {
             try { streamCursor = await store.streams.load({ offer, self: ctx.self, current: ctx.current }); } catch { streamCursor = { damaged: true, bytes: 0, completed: false }; }
             // A saved marker whose file was cleared or cut short is dropped, so
             // the card says the file is not on this device instead of offering
@@ -724,9 +724,15 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             }
             const cutoff = now() - maxAgeMs, removed = new Set();
             for (const self of selves) {
-                const result = await store.journal.purge(self, { cutoff, now: now(), current });
+                const saved = new Set(await store.streams?.transferIds({ current }) || []);
+                const result = await store.journal.purge(self, { cutoff, saved, now: now(), current });
                 if (!current()) return { ok: false, reason: 'context_changed' };
                 for (const key of result.removed) removed.add(key);
+                // A large download that was called off leaves a partial file.
+                for (const { offer, self: owner } of result.dropped || []) {
+                    await store.streams?.drop({ offer, self: owner, current }).catch(() => {});
+                    await removeStoredStream(offer).catch(() => {});
+                }
             }
             for (const key of removed) {
                 const [scope, transferId] = JSON.parse(key);

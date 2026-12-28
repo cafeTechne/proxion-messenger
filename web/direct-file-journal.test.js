@@ -174,7 +174,7 @@ describe('self-deleting direct-file metadata', () => {
         const h = await fixture(bob); await h.ended();
         expect(await h.compact()).toMatchObject({ archived: 1 });
         expect(await h.store.journal.peers(bob)).toEqual([]);
-        expect(await h.store.journal.purge(bob, { cutoff: h.value.createdAt - 1, now })).toEqual({ removed: [] });
+        expect(await h.store.journal.purge(bob, { cutoff: h.value.createdAt - 1, now })).toEqual({ removed: [], dropped: [] });
         const result = await h.store.journal.purge(bob, { cutoff: h.value.createdAt, now });
         expect(result.removed).toHaveLength(1);
         expect(await h.store.journal.lookup(bob, alice.webId, h.value.transferId)).toBeNull();
