@@ -4,6 +4,11 @@ Every primitive Proxion uses, where it is used, and its status against a
 quantum-capable adversary and against NSA's CNSA 2.0 suite (ML-KEM-1024,
 ML-DSA-87, AES-256, SHA-384/512). Kept current with each change to a format.
 
+`proxion-mcp` uses the same formats from Python: `room_e2e.py` and
+`agent_e2e.py` for rooms, `dm_ratchet.py` and `agent_dm.py` for DMs. Tests read
+and write each against the web modules. Its stored state (`e2e_store.py`) is
+AES-256-GCM under a key sealed with the agent identity.
+
 Status columns:
 
 - **PQ**: holds against a quantum computer (`yes`), holds only through a hybrid

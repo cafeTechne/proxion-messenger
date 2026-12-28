@@ -71,6 +71,9 @@ messages do (`native-room-keys.js`, `native-room-e2e.js`):
   did:key created the room. It holds the epoch key wrapped to each verified
   member device, at most five to a message, and is signed by that device.
 
+An agent using `proxion-mcp` with a saved identity takes part as a member
+device in the same way (`agent_e2e.py`). It does not yet own encrypted rooms.
+
 The owner wraps only to accounts in the room's member list, so a device the
 gateway invents would have to show up there, where every member sees it. The
 owner rotates the key when someone leaves, is kicked or banned, and every seven
