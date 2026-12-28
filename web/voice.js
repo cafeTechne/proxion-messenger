@@ -519,6 +519,7 @@ export function createVoice(deps) {
             el.style.transform = mirror ? 'scaleX(-1)' : '';
             el.style.display = stream ? '' : 'none';
             if (stream) el.play?.().catch(() => {});
+            if (elId.startsWith('vw-')) _syncCallStage();
         }
 
         // Sign the DTLS fingerprint from our own local SDP so the peer can prove the
@@ -719,6 +720,34 @@ export function createVoice(deps) {
             try { onCallStateChange?.(newState); } catch (_) { /* listener errors stay local */ }
         }
 
+        // Whether a picture is on screen: on a phone the call then takes the screen,
+        // until it is put away with the button that brings the chat back.
+        function _syncCallStage() {
+            const widget = document.getElementById("voice-widget");
+            if (!widget?.classList) return;
+            const shown = id => { const v = document.getElementById(id); return !!v && !!v.srcObject && v.style.display !== 'none'; };
+            const video = state._callState !== CallState.IDLE && (shown('vw-local-video') || shown('vw-remote-video'));
+            widget.classList.toggle('vw--video', video);
+            if (!video) widget.classList.remove('vw--minimized');
+            _labelMinimize(widget);
+        }
+
+        function _labelMinimize(widget = document.getElementById("voice-widget")) {
+            const btn = document.getElementById("vw-minimize-btn");
+            if (!btn?.setAttribute || !widget?.classList) return;
+            const minimized = widget.classList.contains('vw--minimized');
+            const label = t(minimized ? 'voice.showVideo' : 'voice.backToChat');
+            btn.setAttribute('aria-pressed', minimized ? 'true' : 'false');
+            btn.setAttribute('aria-label', label);
+            btn.title = label;
+        }
+
+        function toggleCallStage() {
+            const widget = document.getElementById("voice-widget");
+            widget?.classList.toggle('vw--minimized');
+            _labelMinimize(widget);
+        }
+
         function _updateCallUI() {
             const widget = document.getElementById("voice-widget");
             if (!widget) return;
@@ -727,6 +756,7 @@ export function createVoice(deps) {
                 || state._callState === CallState.CALLING
                 || state._callState === CallState.RINGING;
             widget.style.display = active ? "flex" : "none";
+            widget.classList?.toggle('vw--on', active);
             const ssBtn = document.getElementById("screenshare-btn");
             if (ssBtn) ssBtn.style.display = connected ? "flex" : "none";
             const camBtn = document.getElementById("camera-btn");
@@ -753,11 +783,15 @@ export function createVoice(deps) {
                         : state.videoEnabled ? t('voice.capturingCamera') : "";
             }
             _syncRemoteVideoVisibility();
+            _syncCallStage();
             _updateVerifyBadge();
             const statusEl = document.getElementById("vw-status");
             if (statusEl && !connected) {
                 statusEl.textContent = state._callState === CallState.CALLING ? t('voice.calling') : t('voice.incoming');
             }
+            // Say who is being called before they answer.
+            const nameEl = document.getElementById("vw-peer-name");
+            if (nameEl && state._callState === CallState.CALLING && !nameEl.textContent) nameEl.textContent = getActiveView()?.name || "";
         }
 
         // Show the remote video surface only when a live remote video track is present,
@@ -768,6 +802,7 @@ export function createVoice(deps) {
             const hasVideo = !!(state.remoteStream &&
                 state.remoteStream.getVideoTracks().some(tr => tr.readyState === 'live' && !tr.muted));
             el.style.display = hasVideo ? '' : 'none';
+            _syncCallStage();
         }
 
         function _startCallTimeout() {
@@ -1879,6 +1914,7 @@ export function createVoice(deps) {
         }
 
     return {
+        toggleCallStage,
         state,
         resumeChannelAudio,
         initWebRTC,

@@ -113,7 +113,7 @@ async function reselect(page, id, bytes, name = 'original.bin') {
 }
 async function usage(page, peer, count) {
     await page.waitForFunction(async ({ peer, count }) => (await window.proxionDirectFiles.usage(peer)).count === count, {}, { peer, count });
-    await page.waitForFunction(count => document.getElementById('direct-file-storage')?.textContent.startsWith('Transfer cache: ' + count + ' copies'), {}, count);
+    await page.waitForFunction(count => document.getElementById('direct-file-storage')?.textContent.includes('send again: ' + count + ' ('), {}, count);
 }
 async function delivered(sender, receiver, senderPeer, receiverPeer, id) {
     await pump(async () => (await items(sender, senderPeer)).some(item => item.offer.transferId === id && item.delivered && item.historySaved)

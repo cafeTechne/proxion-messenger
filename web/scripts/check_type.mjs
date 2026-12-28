@@ -15,6 +15,7 @@ import { fileURLToPath } from 'url';
 const ALLOW = [
   ['#chat-header-name', 'font-size', 'print: points are the unit on paper'],
   ['input, textarea, select', 'font-size', 'touch: under 16px the browser zooms into the field'],
+  ['#chat-header-actions > #dm-e2e-status:has(> svg)', 'font-size', 'narrow header: the lock icon alone, words kept for screen readers'],
 ];
 
 const css = readFileSync(fileURLToPath(new URL('../style.css', import.meta.url)), 'utf8')

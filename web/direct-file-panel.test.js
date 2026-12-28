@@ -130,12 +130,19 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         h.peer('bob'); await h.panel.changed(); h.flush(); await h.root.click({ target: h.button('discard-checkpoint') });
         expect(h.service.discardCheckpoint).toHaveBeenCalledWith('one', { current: expect.any(Function) });
     });
-    it('keeps live receive actions separate from restored progress and displays bounded checkpoint usage', async () => {
+    it('keeps live receive actions separate from restored progress and counts unfinished downloads', async () => {
         const h = fixture(); h.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, checkpoints: { count: 2, limit: 8, perScopeLimit: 2 } });
         h.data.bob = [{ ...h.item(), phase: 'waiting-storage', checkpointPresent: true, checkpointComplete: true, liveSession: true }];
         await h.panel.changed(); h.flush(); await Promise.resolve();
         expect(h.button('checkpoint').hidden).toBe(true); expect(h.button('discard-checkpoint').hidden).toBe(true); expect(h.button('retry').hidden).toBe(false);
-        expect(h.storage.textContent).toContain('directFiles.checkpointUsage'); expect(h.storage.textContent).toContain('"limit":8');
+        expect(h.storage.textContent).toContain('directFiles.checkpointUsage'); expect(h.storage.textContent).toContain('"count":2');
+        expect(h.storage.textContent).not.toContain('limit'); expect(h.storage.hidden).toBe(false);
+    });
+    it('shows no storage section when nothing is stored', async () => {
+        const h = fixture(); h.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, journal: { outgoing: 0, incoming: 0 } });
+        h.data.bob = [];
+        await h.panel.changed(); h.flush(); await Promise.resolve();
+        expect(h.storage.hidden).toBe(true);
     });
     it('reports large-file storage on this device only when there is some', async () => {
         const h = fixture(); h.service.usage.mockResolvedValue({ count: 0, bytes: 0, perScopeLimit: 10, largeFiles: { count: 2, bytes: 3 * 1024 * 1024 } });

@@ -2578,6 +2578,23 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
             padding: var(--space-2) var(--space-3); border-radius: 4px; cursor: pointer; font-size: var(--text-md);
             transition: background var(--transition-fast); }
         .state-cta:hover { background: var(--slate-600); }
+        /* Every sidebar action under a list is the same: its own line, the
+           width of the column's text. */
+        #sidebar nav .state-cta { display: block; inline-size: calc(100% - 2 * var(--space-3)); margin: var(--space-2) var(--space-3); }
+        #sidebar nav .sidebar-empty .state-cta { inline-size: 100%; margin-inline: 0; }
+        #sidebar nav :is(.sidebar-empty .state-msg, #browser-friends-status) { font-size: var(--text-md); color: var(--text-secondary); }
+        /* The + buttons, the members button and the DM close share one column
+           at the end of the sidebar, whatever the pointer. */
+        #sidebar nav .row-between > :is(button, .row):last-child { margin-inline-end: 0; }
+        #sidebar nav li:has(> :is(.sidebar-icon-btn, .dm-close-btn)) { padding-inline-end: 0; }
+        #sidebar nav :is(#create-room-btn, #add-peer-btn, #solidchat-new-btn, .sidebar-icon-btn, .dm-close-btn) {
+            flex: 0 0 var(--row-action); inline-size: var(--row-action); min-width: var(--row-action);
+            min-height: var(--row-action); padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+        #sidebar nav { --row-action: 32px; }
+        @media (pointer: coarse) {
+            #sidebar nav { --row-action: var(--touch-target); }
+            #sidebar nav .row-between { min-height: var(--touch-target); }
+        }
 
         /* Connection banner */
         #conn-banner { display: none; }
@@ -3167,6 +3184,24 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
     #chat-header-actions::-webkit-scrollbar { display: none; }
 }
 
+/* A phone-width header: the name gives way first and the buttons close up, so
+   a DM's call and video buttons stay on screen down to 320px. */
+@container chat-header (max-width: 430px) {
+    .chat-header-title, #chat-header-name { min-width: 0; }
+    #chat-header-actions { gap: 0; }
+    #chat-header-actions > :is(#start-call-btn, #start-video-call-btn, #join-voice-btn) { margin: 0; padding-inline: 0; }
+    #chat-header-actions > #dm-e2e-status { margin: 0; padding-inline: var(--space-2); }
+    #dm-e2e-status .e2e-label {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap;
+    }
+}
+
+/* Narrower still: the lock alone, so the name stays readable. The words remain
+   for screen readers. */
+@container chat-header (max-width: 340px) {
+    #chat-header-actions > #dm-e2e-status:has(> svg) { font-size: 0; gap: 0; }
+}
+
 /* iOS Safari does not paint background-attachment: local, so the edge
    shadows above never show there, on exactly the phones that need them.
    Where scroll-driven animations exist (Safari 26), iOS gets the same two
@@ -3369,7 +3404,7 @@ img.avatar { object-fit: cover; aspect-ratio: 1; }
 .direct-file-transfers { display: grid; max-height: min(18rem, 25vh); overflow-y: auto; }
 .direct-file-transfers[hidden] { display: none; }
 .direct-file-storage[hidden] { display: none; }
-.direct-file-storage { margin: 0; padding-inline: var(--space-3); font-size: var(--text-sm); }
+.direct-file-storage { margin: 0 0 var(--space-2); padding-inline: var(--space-3); font-size: var(--text-sm); white-space: pre-line; }
 /* Cache and journal counters are maintenance detail: collapsed by default,
    and gone entirely when no direct conversation is open. */
 .direct-file-maintenance { padding-inline: var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); }
@@ -3905,6 +3940,26 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
 .vw-head__conn { margin-inline-start: auto; flex-shrink: 0; font-size: var(--text-2xs); }
 .vw-head__verified { flex-shrink: 0; }
 .vw-video-area { position: relative; margin-bottom: var(--space-2); }
+/* Video: room for the self-view even before the other picture arrives. */
+#voice-widget.vw--video .vw-video-area { min-height: 180px; }
+#voice-widget.vw--video.vw--minimized .vw-video-area { display: none; }
+#voice-widget:not(.vw--video) #vw-minimize-btn, #vw-minimize-btn .vw-icon-max,
+#voice-widget.vw--minimized #vw-minimize-btn .vw-icon-min { display: none; }
+#voice-widget.vw--minimized #vw-minimize-btn .vw-icon-max { display: block; }
+/* The call is the first thing under the status bar. */
+#voice-widget.vw--on { padding-top: calc(var(--space-2) + env(safe-area-inset-top, 0px)); }
+#voice-widget.vw--on ~ #chat-header { padding-top: var(--space-2); }
+@media (max-width: 768px) {
+    #voice-widget.vw--video:not(.vw--minimized) {
+        position: fixed; inset: 0; z-index: 80;
+        padding-bottom: calc(var(--space-3) + env(safe-area-inset-bottom, 0px));
+    }
+    #voice-widget.vw--video:not(.vw--minimized) .vw-video-area { flex: 1; min-height: 0; }
+    #voice-widget.vw--video:not(.vw--minimized) #vw-remote-video { height: 100%; max-height: none; }
+    #voice-widget.vw--video:not(.vw--minimized) .call-video--pip { width: 30%; max-height: 35%; }
+}
+/* A wide window shows the chat beside the call already. */
+@media (min-width: 769px) { #voice-widget #vw-minimize-btn { display: none; } }
 .vw-capture { margin: 0 0 var(--space-2); font-size: var(--text-2xs); color: var(--color-danger-soft); }
 #voice-channel-videos { gap: var(--space-2); flex-wrap: wrap; align-items: center; }
 

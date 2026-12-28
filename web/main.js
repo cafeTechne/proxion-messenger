@@ -5602,6 +5602,7 @@ import { appStorage } from './sealed-local.js';
                 else el.requestFullscreen?.();
             } catch (_) { /* unsupported */ }
         }
+        document.getElementById("vw-minimize-btn")?.addEventListener("click", () => voice.toggleCallStage());
         document.getElementById("vw-fullscreen-btn")?.addEventListener("click", () =>
             _toggleFullscreen(document.getElementById("vw-video-area")));
         document.getElementById("vc-fullscreen-btn")?.addEventListener("click", () =>

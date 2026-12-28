@@ -110,20 +110,24 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
         'repair-retry': 'directFiles.recoveryRetry', 'repair-save': 'directFiles.recoverySave', 'repair-discard': 'directFiles.recoveryDiscard' };
     function updateUsage(items) {
         if (!storage) return;
-        storage.hidden = !peer; if (!peer) { usageKey = null; return; }
+        if (!peer) { storage.hidden = true; usageKey = null; return; }
         const key = JSON.stringify([peer, service.journalRevision?.(), items.map(item => [item.offer.transferId, item.retainedSource, item.checkpointPresent, item.sourceAvailable])]);
         if (key === usageKey) return;
         usageKey = key; const stamp = version, selected = peer;
-        storage.textContent = t('directFiles.checkingCache');
         service.usage(selected).then(usage => {
             if (destroyed || stamp !== version || getPeer() !== selected || usageKey !== key) return;
-            storage.textContent = t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes), limit: usage.perScopeLimit });
-            if (usage.checkpoints) storage.textContent += ' ' + t('directFiles.checkpointUsage', { count: usage.checkpoints.count, limit: usage.checkpoints.limit, perContact: usage.checkpoints.perScopeLimit });
-            if (usage.journal) storage.textContent += ' ' + t('directFiles.journalUsage', usage.journal);
-            if (usage.largeFiles?.count) storage.textContent += ' ' + t('directFiles.largeFilesUsage', { count: usage.largeFiles.count, size: formatFileSize(usage.largeFiles.bytes) });
-            if (usage.largeFiles?.count && usage.largeFiles.persisted === false) storage.textContent += ' ' + t('directFiles.storageMayBeCleared');
+            const unfinished = usage.checkpoints?.count || 0, large = usage.largeFiles?.count || 0;
+            const past = (usage.journal?.outgoing || 0) + (usage.journal?.incoming || 0);
+            const lines = [t('directFiles.preview'), t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes) })];
+            if (unfinished) lines.push(t('directFiles.checkpointUsage', { count: unfinished }));
+            if (past) lines.push(t('directFiles.journalUsage', { count: past }));
+            if (large) lines.push(t('directFiles.largeFilesUsage', { count: large, size: formatFileSize(usage.largeFiles.bytes) }));
+            if (large && usage.largeFiles.persisted === false) lines.push(t('directFiles.storageMayBeCleared'));
+            storage.textContent = lines.join('\n');
+            // Nothing stored or recorded: nothing to manage, so no section at all.
+            storage.hidden = !(usage.count || unfinished || past || large);
         }).catch(() => {
-            if (!destroyed && stamp === version && usageKey === key) storage.textContent = t('directFiles.cacheUnavailable');
+            if (!destroyed && stamp === version && usageKey === key) { storage.textContent = t('directFiles.cacheUnavailable'); storage.hidden = false; }
         });
     }
     const statuses = { waitingPeer: 'directFiles.waitingPeer', offered: 'directFiles.offered', connecting: 'directFiles.connecting',
@@ -263,8 +267,8 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
     async function changed() {
         const stamp = ++version, selected = getPeer();
         usageKey = null;
-        if (storage) { storage.hidden = !selected; storage.textContent = t('directFiles.checkingCache'); }
-        if (hint) { hint.hidden = !selected; hint.textContent = t(service.newOffersPaused?.() ? 'directFiles.sendsPaused' : 'directFiles.preview'); }
+        if (storage) { storage.hidden = true; storage.textContent = ''; }
+        if (hint) { const paused = !!service.newOffersPaused?.(); hint.hidden = !selected || !paused; hint.textContent = paused ? t('directFiles.sendsPaused') : ''; }
         if (selected !== peer) { peer = selected; rows.clear(); root?.replaceChildren(); if (root) root.hidden = true; }
         if (selected) {
             if (typeof service.ready === 'function' && !service.ready()) {
