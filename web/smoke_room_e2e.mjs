@@ -156,7 +156,7 @@ try {
   // The host signs in on a device with no keys and no backup.
   await host.browserContext().close();
   const fresh = await (await browser.createBrowserContext()).newPage();
-  fresh.on('pageerror', (e) => errs.push(`fresh host: ${e.message}`));
+  fresh.on('pageerror', (e) => errs.push(`fresh host: ${e.stack || e.message}`));
   const signedIn = signIn(fresh, { appOrigin: served.origin, cssUrl: css.url, cookies: accounts.alice.cookies });
   signedIn.catch(() => {});
   if (!await waitFor(fresh, () => getComputedStyle(document.getElementById('key-restore-modal') || document.body).display === 'flex', null, 60000)) throw Error('no warning before replacing the account keys');

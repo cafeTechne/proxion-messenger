@@ -16,4 +16,5 @@ const signedIn = hasPendingSignIn()
 
 // The lock screen's modules go first; the app follows once it is on screen.
 signedIn.then(() => appLockGate().shown).then(() => import('./main.js'))
+    .then(() => { window.proxionLoaded = true; })   // sw-register.js reads this
     .catch(err => { console.error('Proxion failed to load', err); });
