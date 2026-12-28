@@ -30,11 +30,14 @@ const openDm = async page => {
     await page.evaluate(() => document.querySelector('#dm-list li.dm-item').click());
 };
 const send = async (page, text) => {
-    await wait(page, () => document.getElementById('message-input')?.value === '');   // the last send finished
+    const state = what => page.evaluate(() => JSON.stringify({ input: document.getElementById('message-input')?.value,
+        disabled: document.getElementById('message-input')?.disabled, head: document.getElementById('chat-header-name')?.textContent,
+        feed: document.getElementById('message-feed')?.innerText.slice(-300) })).then(v => { throw Error(`${what} "${text}": ${v}`); });
+    await wait(page, () => document.getElementById('message-input')?.value === '').catch(() => state('input still full before'));   // the last send finished
     await page.focus('#message-input');
     await page.keyboard.type(text);
     await page.keyboard.press('Enter');
-    await wait(page, t => document.getElementById('message-feed')?.innerText.includes(t), text);
+    await wait(page, t => document.getElementById('message-feed')?.innerText.includes(t), text).catch(() => state('not shown after sending'));
 };
 const shows = (page, text) => wait(page, t => document.getElementById('message-feed')?.innerText.includes(t), text);
 
@@ -73,6 +76,17 @@ try {
     await send(bob, 'yes I am');
     await shows(alice, 'yes I am');
     ok('both read each other while online');
+
+    step = 'quick';
+    // The second Enter lands while the first message is still being sent.
+    await alice.evaluate(() => {
+        const input = document.getElementById('message-input'), form = document.getElementById('message-form');
+        input.value = 'quick one'; form.requestSubmit();
+        input.value = 'quick two'; form.requestSubmit();
+    });
+    await shows(bob, 'quick one');
+    await shows(bob, 'quick two');
+    ok('a message sent right after another is not dropped');
 
     step = 'offline';
     await bob.close();

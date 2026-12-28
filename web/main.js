@@ -6148,9 +6148,15 @@ import { appStorage } from './sealed-local.js';
         // a new clientMsgId. Snapshot and clear the composer before the first
         // await, and put the text back if the send throws.
         let _sendInFlight = false;
+        // Enter pressed while the last message was still going out: send that
+        // text next, if it is still in the composer of the same conversation.
+        let _sendNext = null;
         document.getElementById("message-form").onsubmit = async (e) => {
             e.preventDefault();
-            if (_sendInFlight) return;
+            if (_sendInFlight) {
+                _sendNext = { view: activeView, scope: _outgoingScope(), text: document.getElementById("message-input").value };
+                return;
+            }
             const input = document.getElementById("message-input");
             const content = input.value.trim();
             if (!socket || !activeView || !content) return;
@@ -6159,6 +6165,8 @@ import { appStorage } from './sealed-local.js';
             // First send is the moment replies start to matter: ask then, inside
             // the user's gesture, not on load.
             _askNotifInContext();
+            _sendNext = null;
+            let sent = false;
             input.value = "";
             input.style.height = "auto";
             // Reader already saw the bottom: the "New messages" line has done its job.
@@ -6167,6 +6175,7 @@ import { appStorage } from './sealed-local.js';
             rendering.scrollToBottom();
             try {
                 await _sendComposed(content);
+                sent = true;
             } catch (err) {
                 if (composeScope !== _outgoingScope()) return;
                 if (!input.value) input.value = draft;
@@ -6178,6 +6187,11 @@ import { appStorage } from './sealed-local.js';
                 }
             } finally {
                 _sendInFlight = false;
+                const next = _sendNext;
+                _sendNext = null;
+                if (sent && next && next.view === activeView && next.scope === _outgoingScope() && input.value === next.text) {
+                    document.getElementById("message-form").requestSubmit();
+                }
             }
         };
 
