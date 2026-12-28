@@ -129,7 +129,8 @@ can read IndexedDB, `localStorage`, OPFS, and Cache Storage directly.
 - **Boot and relock (`web/applock-ui.js`).** At startup `requireUnlockAtBoot()`
   locks all stores before authentication, sockets, or databases open, then shows
   the setup screen (no vault yet) or the lock screen (vault present). Neither can
-  be dismissed. Inactivity or hiding the tab past the configured idle timeout
+  be dismissed. Auto-lock is off unless the user
+  picks a time in Settings; then inactivity or hiding the tab for that long
   zeroes the in-memory data key, clears decrypted message/room caches, and
   re-locks all stores.
 - **Data stored before App Lock (`web/main.js` `_sealAppLockLeftovers`).** After

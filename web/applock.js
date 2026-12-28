@@ -14,7 +14,8 @@ import {
 
 export const APPLOCK_STORAGE_KEY = 'proxion_applock_vault';
 export const APPLOCK_IDLE_KEY = 'proxion_applock_idle_ms';
-export const DEFAULT_IDLE_MS = 5 * 60 * 1000;
+// Off unless chosen: a reload or a reopened app asks again anyway.
+export const DEFAULT_IDLE_MS = 0;
 // After this many wrong passphrases in a row each further try waits longer.
 const FREE_TRIES = 5, MAX_DELAY_MS = 60 * 1000;
 export const MIN_PASSPHRASE_CHARS = 12;
