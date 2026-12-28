@@ -1301,6 +1301,8 @@
   "keyRestore.startFreshTitle": "Mit neuen Schlüsseln neu beginnen?",
   "keyRestore.startFreshBody": "Dieser Browser erstellt neue Schlüssel, statt deine Schlüsselsicherung aus dem Pod wiederherzustellen. Deine Kontakte sehen eine Schlüsseländerung, und deine Pod-Sicherung bleibt später unter Einstellungen > Schlüsselsicherung verfügbar.",
   "keyRestore.startFreshVerb": "Neue Schlüssel erstellen",
+  "keyRestore.introReplace": "Dein Konto verwendet bereits Schlüssel von einem anderen Gerät. Neue Schlüssel hier würden sie ersetzen, und frühere verschlüsselte Nachrichten ließen sich nicht mehr öffnen. Um sie zu behalten, speichere auf dem anderen Gerät eine Schlüsselsicherung in deinem Pod (Einstellungen > Schlüsselsicherung) und versuche es dann erneut.",
+  "keyRestore.replaceAccountBody": "Neue Schlüssel ersetzen die deines anderen Geräts. Frühere verschlüsselte Nachrichten lassen sich hier nicht öffnen, Räume, die du hostest, erhalten beim Öffnen neue Schlüssel, und deine Kontakte sehen einen Schlüsselwechsel.",
   "keyRestore.notBackup": "Das ist keine Proxion-Schlüsselsicherung.",
   "keyRestore.codeExplain": "Gib den Wiederherstellungscode ein, den du beim Erstellen dieser Schlüsselsicherung notiert hast.",
   "keyRestore.passphraseExplain": "Gib die Passphrase ein, die du beim Erstellen dieser Schlüsselsicherung gewählt hast.",

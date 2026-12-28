@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "Começar do zero com chaves novas?",
   "keyRestore.startFreshBody": "Este navegador criará chaves novas em vez de restaurar o backup do seu pod. Seus contatos verão uma alteração de chaves, e o backup no pod continuará disponível depois em Configurações > Backup das chaves.",
   "keyRestore.startFreshVerb": "Criar chaves novas",
+  "keyRestore.introReplace": "Sua conta já usa chaves de outro dispositivo. Chaves novas aqui as substituiriam, e as mensagens criptografadas anteriores deixariam de abrir. Para mantê-las, salve um backup de chaves no seu pod pelo outro dispositivo (Configurações > Backup de chaves) e tente novamente.",
+  "keyRestore.replaceAccountBody": "As chaves novas substituem as do seu outro dispositivo. Mensagens criptografadas anteriores não podem ser abertas aqui, as salas que você hospeda recebem chaves novas quando você as abre e seus contatos veem uma mudança de chave.",
   "keyRestore.notBackup": "Isto não é um backup de chaves do Proxion.",
   "keyRestore.codeExplain": "Digite o código de recuperação que você anotou quando criou este backup das chaves.",
   "keyRestore.passphraseExplain": "Digite a frase secreta que você escolheu quando criou este backup das chaves.",

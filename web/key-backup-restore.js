@@ -1,7 +1,8 @@
 // Restoring a browser key backup (docs/KEY_BACKUP.md, "Restore rules").
 //
 // Offered at sign-in when this browser has no keys for the account and the pod
-// holds a key backup, and in Settings > Key backup (pod copy or a file). The
+// holds a key backup or the account already publishes keys (new ones here would
+// replace those), and in Settings > Key backup (pod copy or a file). The
 // backup is opened with the code or passphrase its header names, must belong to
 // the signed-in WebID, and its seeds must give the public keys it lists. If the
 // account now publishes other keys, the backup is older: the user is told and
@@ -130,7 +131,7 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         const closeBtn = $(ID.close);
         if (closeBtn) { closeBtn.hidden = state.mode === 'signin'; closeBtn.disabled = state.busy; }
         const retryBtn = $(ID.retry);
-        if (retryBtn) { retryBtn.hidden = secretShown || !state.podError; retryBtn.disabled = state.busy; }
+        if (retryBtn) { retryBtn.hidden = secretShown || !(state.podError || state.replacing); retryBtn.disabled = state.busy; }
         const cancelBtn = $(ID.cancel);
         if (cancelBtn) {
             cancelBtn.disabled = state.busy;
@@ -138,10 +139,10 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
         }
     }
 
-    function show(mode, pod, { podError = false } = {}) {
-        state = { mode, pod, podError: !!podError, envelope: null, kind: null, busy: false, resolve: null };
+    function show(mode, pod, { podError = false, replacing = false } = {}) {
+        state = { mode, pod, replacing, podError: !!podError, envelope: null, kind: null, busy: false, resolve: null };
         const intro = $(ID.intro);
-        if (intro) intro.textContent = t(mode === 'signin' ? 'keyRestore.introSignIn' : 'keyRestore.introSettings');
+        if (intro) intro.textContent = t(replacing ? 'keyRestore.introReplace' : mode === 'signin' ? 'keyRestore.introSignIn' : 'keyRestore.introSettings');
         const modal = $(ID.modal);
         // At sign-in the choice is required: Escape must not pick one.
         if (modal) { modal.toggleAttribute('data-modal-persistent', mode === 'signin'); modal.style.display = 'flex'; }
@@ -256,15 +257,18 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
 
     /**
      * At sign-in: offers a restore when this browser has no keys for the
-     * account and the pod has a key backup. Resolves 'restored', 'fresh' (the
+     * account and the pod has a key backup, or the account publishes keys that
+     * new ones would replace. Resolves 'restored', 'fresh' (the
      * user chose new keys) or 'skipped' (nothing to offer).
      */
     async function offerAtSignIn() {
         if (!enabled() || state) return 'skipped';
         if (await hasLocalKeys()) return 'skipped';
         const pod = await loadPodCopy().catch(() => null);
-        if (!pod || pod.error || typeof pod.envelope !== 'string') return 'skipped';
-        return show('signin', pod);
+        if (pod && !pod.error && typeof pod.envelope === 'string') return show('signin', pod);
+        const published = await readPublished().catch(() => null);
+        if (!published || state) return 'skipped';
+        return show('signin', null, { podError: !!pod?.error, replacing: true });
     }
 
     async function readPodForSettings() {
@@ -293,7 +297,7 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
 
     async function retryPodLoad() {
         const s = state;
-        if (!s || s.busy || s.envelope || s.mode !== 'settings') return;
+        if (!s || s.busy || s.envelope || (s.mode !== 'settings' && !s.replacing)) return;
         s.busy = true;
         sync();
         setStatus('keyBackup.checking');
@@ -333,10 +337,10 @@ export function createKeyBackupRestore({ doc = globalThis.document, argon2, load
             ($(s.pod ? ID.fromPod : ID.fromFile))?.focus?.();
             return;
         }
-        if (s.mode === 'signin' && s.pod) {
+        if (s.mode === 'signin' && (s.pod || s.replacing)) {
             s.busy = true; sync();
             try {
-                const yes = await confirmAsync(t('keyRestore.startFreshBody'), {
+                const yes = await confirmAsync(t(s.replacing ? 'keyRestore.replaceAccountBody' : 'keyRestore.startFreshBody'), {
                     title: t('keyRestore.startFreshTitle'),
                     confirmLabel: t('keyRestore.startFreshVerb'),
                     danger: true,

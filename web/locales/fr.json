@@ -1301,6 +1301,8 @@
   "keyRestore.startFreshTitle": "Repartir de zéro avec de nouvelles clés ?",
   "keyRestore.startFreshBody": "Ce navigateur va créer de nouvelles clés au lieu de restaurer la sauvegarde de votre pod. Vos contacts verront un changement de clés, et votre sauvegarde sur le pod restera disponible plus tard dans Paramètres > Sauvegarde des clés.",
   "keyRestore.startFreshVerb": "Créer de nouvelles clés",
+  "keyRestore.introReplace": "Votre compte utilise déjà les clés d'un autre appareil. De nouvelles clés ici les remplaceraient et les anciens messages chiffrés ne s'ouvriraient plus. Pour les conserver, enregistrez une sauvegarde des clés dans votre pod depuis l'autre appareil (Paramètres > Sauvegarde des clés), puis réessayez.",
+  "keyRestore.replaceAccountBody": "Les nouvelles clés remplacent celles de votre autre appareil. Les anciens messages chiffrés ne peuvent pas être ouverts ici, les salons que vous hébergez reçoivent de nouvelles clés à leur ouverture et vos contacts voient un changement de clé.",
   "keyRestore.notBackup": "Ce n’est pas une sauvegarde des clés Proxion.",
   "keyRestore.codeExplain": "Saisissez le code de récupération noté lors de la création de cette sauvegarde des clés.",
   "keyRestore.passphraseExplain": "Saisissez la phrase secrète choisie lors de la création de cette sauvegarde des clés.",

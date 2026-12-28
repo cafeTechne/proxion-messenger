@@ -1301,6 +1301,8 @@
   "keyRestore.startFreshTitle": "¿Empezar de cero con claves nuevas?",
   "keyRestore.startFreshBody": "Este navegador creará claves nuevas en lugar de restaurar la copia de tu pod. Tus contactos verán un cambio de claves y la copia en tu pod seguirá disponible más adelante en Ajustes > Copia de las claves.",
   "keyRestore.startFreshVerb": "Crear claves nuevas",
+  "keyRestore.introReplace": "Tu cuenta ya usa claves de otro dispositivo. Las claves nuevas aquí las reemplazarían y los mensajes cifrados anteriores dejarían de abrirse. Para conservarlas, guarda una copia de seguridad de claves en tu pod desde el otro dispositivo (Ajustes > Copia de seguridad de claves) y vuelve a intentarlo.",
+  "keyRestore.replaceAccountBody": "Las claves nuevas reemplazan las de tu otro dispositivo. Los mensajes cifrados anteriores no se pueden abrir aquí, las salas que alojas reciben claves nuevas cuando las abres y tus contactos ven un cambio de clave.",
   "keyRestore.notBackup": "Esto no es una copia de las claves de Proxion.",
   "keyRestore.codeExplain": "Introduce el código de recuperación que anotaste cuando creaste esta copia de las claves.",
   "keyRestore.passphraseExplain": "Introduce la frase de acceso que elegiste cuando creaste esta copia de las claves.",

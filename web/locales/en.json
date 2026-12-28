@@ -1290,6 +1290,8 @@
   "keyRestore.startFreshTitle": "Start fresh with new keys?",
   "keyRestore.startFreshBody": "This browser will make new keys instead of restoring your pod key backup. Your contacts will see a key change, and your pod key backup stays available later in Settings > Key backup.",
   "keyRestore.startFreshVerb": "Make new keys",
+  "keyRestore.introReplace": "Your account already uses keys from another device. New keys here would replace them, and earlier encrypted messages would stop opening. To keep them, save a key backup to your pod on the other device (Settings > Key backup), then retry.",
+  "keyRestore.replaceAccountBody": "New keys replace the ones your other device uses. Earlier encrypted messages cannot be opened here, rooms you host get new keys when you open them, and your contacts see a key change.",
   "keyRestore.notBackup": "This is not a Proxion key backup.",
   "keyRestore.codeExplain": "Enter the recovery code you wrote down when you created this key backup.",
   "keyRestore.passphraseExplain": "Enter the passphrase you chose when you created this key backup.",

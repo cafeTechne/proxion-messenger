@@ -166,7 +166,14 @@ try {
   const ctx2 = await browser.createBrowserContext();
   const page2 = await ctx2.newPage();
   page2.on('pageerror', (e) => errors.push('device2 pageerror: ' + e.message));
-  const asked2 = await signIn(page2, { appOrigin: served.origin, cssUrl: css.url, cookies: alice.cookies });
+  // This account already publishes keys, so the new device is warned first.
+  const signing2 = signIn(page2, { appOrigin: served.origin, cssUrl: css.url, cookies: alice.cookies });
+  signing2.catch(() => {});
+  await page2.waitForSelector('#key-restore-cancel-btn', { visible: true, timeout: 60000 });
+  await page2.click('#key-restore-cancel-btn');
+  await page2.waitForSelector('#confirm-ok', { visible: true });
+  await page2.click('#confirm-ok');
+  const asked2 = await signing2;
   await sleep(300);
   const h2 = await header(page2);
   if (!asked2 && h2 === 'Alice Smoke') ok('a second device gets the name back from the pod profile and shows it in the header');

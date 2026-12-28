@@ -152,6 +152,36 @@ try {
   if (!locked || carolView.late || !carolView.early) throw Error('after rotation: ' + JSON.stringify({ locked, ...carolView }));
   ok('after the host rotates the key without Carol, she still reads earlier messages but not new ones');
 
+  step = 'start-over';
+  // The host signs in on a device with no keys and no backup.
+  await host.browserContext().close();
+  const fresh = await (await browser.createBrowserContext()).newPage();
+  fresh.on('pageerror', (e) => errs.push(`fresh host: ${e.message}`));
+  const signedIn = signIn(fresh, { appOrigin: served.origin, cssUrl: css.url, cookies: accounts.alice.cookies });
+  signedIn.catch(() => {});
+  if (!await waitFor(fresh, () => getComputedStyle(document.getElementById('key-restore-modal') || document.body).display === 'flex', null, 60000)) throw Error('no warning before replacing the account keys');
+  if (!await fresh.evaluate(() => /another device/.test(document.getElementById('key-restore-intro').textContent))) throw Error('the warning does not mention the other device');
+  await fresh.click('#key-restore-cancel-btn');
+  await fresh.waitForSelector('#confirm-ok', { visible: true });
+  await fresh.click('#confirm-ok');
+  await signedIn;
+  ok('a new device is warned before its keys replace the published ones');
+  await openRoom(fresh, roomId);
+  const after = 'after-secret-' + tag();
+  let rekeyed = false;
+  for (let i = 0; i < 30 && !rekeyed; i++) {
+    const p = await podGet(fresh, container + 'keys/current.json');
+    rekeyed = p.status === 200 && JSON.parse(p.text).epoch === 2;
+    if (!rekeyed) await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!rekeyed) throw Error('the room got no new key');
+  await openRoom(bob, roomId);
+  await send(bob, after);
+  let read = false;
+  for (let i = 0; i < 20 && !read; i++) { await refresh(fresh, roomId); read = await waitFor(fresh, seesText, after, 1500); }
+  if (!read) throw Error('the host could not read a message after starting over');
+  ok('opening the room gives it a new key, and members and the host read each other again');
+
   if (errs.length) throw Error('page errors: ' + errs.join(' | '));
   ok('no uncaught page errors');
   console.log('SMOKE PASSED');

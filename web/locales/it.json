@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "Ricominciare da zero con nuove chiavi?",
   "keyRestore.startFreshBody": "Questo browser creerà nuove chiavi invece di ripristinare il backup nel tuo pod. I tuoi contatti vedranno un cambio di chiavi, e il backup nel pod resterà disponibile più tardi in Impostazioni > Backup delle chiavi.",
   "keyRestore.startFreshVerb": "Crea nuove chiavi",
+  "keyRestore.introReplace": "Il tuo account usa già le chiavi di un altro dispositivo. Le nuove chiavi qui le sostituirebbero e i messaggi cifrati precedenti non si aprirebbero più. Per conservarle, salva un backup delle chiavi nel tuo pod dall'altro dispositivo (Impostazioni > Backup delle chiavi), poi riprova.",
+  "keyRestore.replaceAccountBody": "Le nuove chiavi sostituiscono quelle dell'altro dispositivo. I messaggi cifrati precedenti non possono essere aperti qui, le stanze che ospiti ricevono nuove chiavi quando le apri e i tuoi contatti vedono un cambio di chiave.",
   "keyRestore.notBackup": "Questo non è un backup delle chiavi di Proxion.",
   "keyRestore.codeExplain": "Inserisci il codice di ripristino che hai annotato quando hai creato questo backup delle chiavi.",
   "keyRestore.passphraseExplain": "Inserisci la passphrase che hai scelto quando hai creato questo backup delle chiavi.",

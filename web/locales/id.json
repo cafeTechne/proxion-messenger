@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "Mulai baru dengan kunci baru?",
   "keyRestore.startFreshBody": "Browser ini akan membuat kunci baru alih-alih memulihkan cadangan kunci di pod Anda. Kontak Anda akan melihat perubahan kunci, dan cadangan di pod tetap tersedia nanti di Pengaturan > Cadangan kunci.",
   "keyRestore.startFreshVerb": "Buat kunci baru",
+  "keyRestore.introReplace": "Akun Anda sudah memakai kunci dari perangkat lain. Kunci baru di sini akan menggantikannya, dan pesan terenkripsi sebelumnya tidak bisa dibuka lagi. Untuk menyimpannya, simpan cadangan kunci ke pod Anda dari perangkat lain (Pengaturan > Cadangan kunci), lalu coba lagi.",
+  "keyRestore.replaceAccountBody": "Kunci baru menggantikan kunci di perangkat lain Anda. Pesan terenkripsi sebelumnya tidak bisa dibuka di sini, ruang yang Anda kelola mendapat kunci baru saat dibuka, dan kontak Anda melihat perubahan kunci.",
   "keyRestore.notBackup": "Ini bukan cadangan kunci Proxion.",
   "keyRestore.codeExplain": "Masukkan kode pemulihan yang Anda catat saat membuat cadangan kunci ini.",
   "keyRestore.passphraseExplain": "Masukkan frasa sandi yang Anda pilih saat membuat cadangan kunci ini.",

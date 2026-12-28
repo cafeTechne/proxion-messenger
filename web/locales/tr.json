@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "Yeni anahtarlarla baştan başlansın mı?",
   "keyRestore.startFreshBody": "Bu tarayıcı pod anahtar yedeğinizi geri yüklemek yerine yeni anahtarlar oluşturur. Kişileriniz bir anahtar değişikliği görür ve pod yedeğiniz daha sonra Ayarlar > Anahtar yedeği altında kullanılabilir kalır.",
   "keyRestore.startFreshVerb": "Yeni anahtar oluştur",
+  "keyRestore.introReplace": "Hesabınız zaten başka bir cihazın anahtarlarını kullanıyor. Buradaki yeni anahtarlar onların yerini alır ve önceki şifreli mesajlar artık açılmaz. Korumak için diğer cihazda pod'unuza bir anahtar yedeği kaydedin (Ayarlar > Anahtar yedeği), sonra yeniden deneyin.",
+  "keyRestore.replaceAccountBody": "Yeni anahtarlar diğer cihazınızdakilerin yerini alır. Önceki şifreli mesajlar burada açılamaz, sahibi olduğunuz odalar açtığınızda yeni anahtar alır ve kişileriniz anahtar değişikliği görür.",
   "keyRestore.notBackup": "Bu bir Proxion anahtar yedeği değil.",
   "keyRestore.codeExplain": "Bu anahtar yedeğini oluştururken not ettiğiniz kurtarma kodunu girin.",
   "keyRestore.passphraseExplain": "Bu anahtar yedeğini oluştururken seçtiğiniz parolayı girin.",

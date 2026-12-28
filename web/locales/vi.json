@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "Bắt đầu lại với khóa mới?",
   "keyRestore.startFreshBody": "Trình duyệt này sẽ tạo khóa mới thay vì khôi phục bản sao lưu khóa từ pod. Danh bạ của bạn sẽ thấy thay đổi khóa, và bản sao lưu trên pod vẫn có sẵn sau này trong Cài đặt > Sao lưu khóa.",
   "keyRestore.startFreshVerb": "Tạo khóa mới",
+  "keyRestore.introReplace": "Tài khoản của bạn đang dùng khóa từ một thiết bị khác. Khóa mới ở đây sẽ thay thế chúng và các tin nhắn mã hóa trước đó sẽ không mở được nữa. Để giữ lại, hãy lưu bản sao lưu khóa vào pod từ thiết bị kia (Cài đặt > Sao lưu khóa), rồi thử lại.",
+  "keyRestore.replaceAccountBody": "Khóa mới thay thế khóa trên thiết bị kia. Tin nhắn mã hóa trước đó không mở được ở đây, phòng bạn chủ trì nhận khóa mới khi bạn mở, và liên hệ của bạn thấy khóa đã thay đổi.",
   "keyRestore.notBackup": "Đây không phải bản sao lưu khóa Proxion.",
   "keyRestore.codeExplain": "Nhập mã khôi phục bạn đã ghi lại khi tạo bản sao lưu khóa này.",
   "keyRestore.passphraseExplain": "Nhập cụm mật khẩu bạn đã chọn khi tạo bản sao lưu khóa này.",

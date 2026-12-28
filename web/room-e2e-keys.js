@@ -92,7 +92,12 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
         if (published?.signer !== signer) {
             // Only a file listed when this account replaced its keys, unchanged since.
             const listed = owner === getWebId() ? (await loadResign()).find(f => f.url === url(container, name)) : null;
-            if (!listed || !etag || listed.etag !== etag || listed.hash !== hash || listed.signer !== signer) return fail('invalid_keys');
+            if (!listed || !etag || listed.etag !== etag || listed.hash !== hash || listed.signer !== signer) {
+                // The owner's own file from keys it no longer publishes. Only the
+                // device whose keys are published may start over (see sync).
+                const mine = owner === getWebId() && published?.signer && published.signer === getSigner()?.signerDid;
+                return { ...fail('invalid_keys'), ...(mine ? { replaced: { epoch: record.epoch, history: record.history, etag } } : {}) };
+            }
             resignPending().catch(() => {});
         }
         return { ok: true, exists: true, record, etag, hash, signer };
@@ -294,6 +299,20 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
         return { ok: true, epoch };
     }
 
+    // The owner made new keys without restoring the old ones: nobody accepts the
+    // room's key files any more. A fresh key under the current signer opens the
+    // room again for later messages. Nothing from the old files is reused but
+    // their number and history choice.
+    async function startOver(container, { epoch, history, etag }, members) {
+        let saved;
+        // A rotation that stopped half way may have left the next numbers taken.
+        for (let next = epoch + 1; next <= epoch + 4; next++) {
+            saved = await newEpoch(container, next, history, members, etag);
+            if (saved.ok || saved.reason !== 'conflict') break;
+        }
+        return saved;
+    }
+
     /** Owner: turn encryption on for a new room. */
     function create(container, { history = 'from_join', members = [] } = {}) {
         roomE2eSettings({ history });
@@ -320,6 +339,7 @@ export function createRoomKeyring({ fetch, getWebId, getSigner, getPqSigner = nu
     function sync(container, members) {
         return serial(container, async () => {
             const owner = getWebId(), current = await read(container, owner, 'current');
+            if (current.replaced) return startOver(container, current.replaced, members);
             if (!current.ok || !current.exists) return current.ok ? { ok: true, e2e: false } : current;
             const { epoch, history, updated } = current.record;
             if (now() - Date.parse(updated) > ROOM_KEY_ROTATE_MS) return newEpoch(container, epoch + 1, history, members, current.etag);

@@ -1303,6 +1303,8 @@
   "keyRestore.startFreshTitle": "Zacząć od nowa z nowymi kluczami?",
   "keyRestore.startFreshBody": "Ta przeglądarka utworzy nowe klucze zamiast przywracać kopię z poda. Twoje kontakty zobaczą zmianę kluczy, a kopia w podzie pozostanie dostępna później w Ustawienia > Kopia kluczy.",
   "keyRestore.startFreshVerb": "Utwórz nowe klucze",
+  "keyRestore.introReplace": "Twoje konto używa już kluczy z innego urządzenia. Nowe klucze tutaj by je zastąpiły, a wcześniejszych zaszyfrowanych wiadomości nie dałoby się otworzyć. Aby je zachować, zapisz na drugim urządzeniu kopię kluczy w swoim podzie (Ustawienia > Kopia zapasowa kluczy), a potem spróbuj ponownie.",
+  "keyRestore.replaceAccountBody": "Nowe klucze zastąpią te z drugiego urządzenia. Wcześniejszych zaszyfrowanych wiadomości nie da się tu otworzyć, prowadzone przez ciebie pokoje dostaną nowe klucze po otwarciu, a kontakty zobaczą zmianę klucza.",
   "keyRestore.notBackup": "To nie jest kopia kluczy Proxion.",
   "keyRestore.codeExplain": "Wpisz kod odzyskiwania zapisany podczas tworzenia tej kopii kluczy.",
   "keyRestore.passphraseExplain": "Wpisz hasło wybrane podczas tworzenia tej kopii kluczy.",

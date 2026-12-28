@@ -345,3 +345,17 @@ describe('restore dialog', () => {
         expect(h.r.isOpen()).toBe(false);
     });
 });
+
+describe('signing in where the account already publishes keys', () => {
+    it('warns before new keys replace them, even with no backup', async () => {
+        const h = fixture({ pod: null, published: { version: 1, pub: 'x' } });
+        const offered = h.r.offerAtSignIn();
+        await settle();
+        expect(h.el('key-restore-intro').textContent).toBe(t('keyRestore.introReplace'));
+        expect(h.el('key-restore-pod-btn').hidden).toBe(true);
+        expect(h.el('key-restore-retry-btn').hidden).toBe(false);
+        h.el('key-restore-cancel-btn').fire('click');
+        expect(await offered).toBe('fresh');
+        expect(h.askedOpts[0]).toMatchObject({ danger: true });
+    });
+});

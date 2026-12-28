@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "새 키로 새로 시작할까요?",
   "keyRestore.startFreshBody": "이 브라우저는 pod의 키 백업을 복원하지 않고 새 키를 만듭니다. 연락처에는 키 변경이 표시되며, pod의 키 백업은 나중에 설정 > 키 백업에서 계속 사용할 수 있습니다.",
   "keyRestore.startFreshVerb": "새 키 만들기",
+  "keyRestore.introReplace": "이 계정은 이미 다른 기기의 키를 사용하고 있습니다. 여기서 새 키를 만들면 대체되어 이전의 암호화된 메시지를 열 수 없게 됩니다. 유지하려면 다른 기기에서 키 백업을 Pod에 저장한 뒤(설정 > 키 백업) 다시 시도하세요.",
+  "keyRestore.replaceAccountBody": "새 키는 다른 기기의 키를 대체합니다. 이전의 암호화된 메시지는 여기서 열 수 없고, 내가 호스트하는 방은 열 때 새 키를 받으며, 연락처에는 키 변경이 표시됩니다.",
   "keyRestore.notBackup": "Proxion 키 백업이 아닙니다.",
   "keyRestore.codeExplain": "이 키 백업을 만들 때 적어 둔 복구 코드를 입력하세요.",
   "keyRestore.passphraseExplain": "이 키 백업을 만들 때 설정한 암호 구문을 입력하세요.",

@@ -275,3 +275,23 @@ describe('room keyring', () => {
         expect(await owner.sync(container, [bob])).toEqual({ ok: true, epoch: 1 });
     });
 });
+
+describe('a host that started over with new keys', () => {
+    it('gets a new epoch for the room, from the published device only', async () => {
+        const { keyring, signers } = await setup(), before = keyring(alice);
+        await before.create(container, { members: [bob] });
+        const old = await before.seal(container, alice, 'm1', 'before');
+        const oldSigner = signers[alice];
+        signers[alice] = await makeIdentity();
+        // A device still holding the replaced keys changes nothing.
+        const stale = keyring(alice, { getSigner: () => ({ privKey: oldSigner.priv, signerDid: oldSigner.did }) });
+        expect(await stale.sync(container, [bob])).toMatchObject({ ok: false, reason: 'invalid_keys' });
+
+        const after = keyring(alice), member = keyring(bob);
+        expect(await member.status(container, alice)).toMatchObject({ ok: false });
+        expect(await after.sync(container, [bob])).toMatchObject({ ok: true, epoch: 1 });
+        const fresh = await member.seal(container, alice, 'm2', 'after');
+        expect(await after.open(container, alice, { content: fresh, ...message('m2', bob) })).toEqual({ text: 'after', encrypted: true });
+        expect(await member.open(container, alice, { content: old, ...message('m1', alice) })).toMatchObject({ locked: true });
+    });
+});

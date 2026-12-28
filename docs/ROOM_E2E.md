@@ -34,6 +34,9 @@ text, so they are sealed too. Encrypted rooms write no plain per-message copies.
   read access to the pod. Keys also rotate a week after the last one.
 - A member whose published key changes (a new device) gets a fresh wrap on the
   next sync.
+- A host who starts over with new keys (no backup restored) leaves key files
+  nobody accepts. The next sync of that room, from the device whose keys are
+  published, starts a new epoch. Earlier messages stay closed.
 - A device that has seen a room encrypted keeps treating it as encrypted. If the
   key files go missing or stop verifying, sending fails and waits; it never falls
   back to plain text.

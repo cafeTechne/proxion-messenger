@@ -1291,6 +1291,8 @@
   "keyRestore.startFreshTitle": "要使用新密钥重新开始吗？",
   "keyRestore.startFreshBody": "此浏览器将生成新密钥，而不是恢复 pod 中的密钥备份。你的联系人会看到密钥变更，而 pod 中的密钥备份之后仍可在“设置 > 密钥备份”中使用。",
   "keyRestore.startFreshVerb": "生成新密钥",
+  "keyRestore.introReplace": "你的账户已在使用另一台设备的密钥。在此生成新密钥会替换它们，之前的加密消息将无法打开。若要保留，请在另一台设备上将密钥备份保存到你的 Pod（设置 > 密钥备份），然后重试。",
+  "keyRestore.replaceAccountBody": "新密钥会替换另一台设备上的密钥。之前的加密消息无法在此打开，你主持的房间会在打开时获得新密钥，联系人会看到密钥变更。",
   "keyRestore.notBackup": "这不是 Proxion 密钥备份。",
   "keyRestore.codeExplain": "输入创建此密钥备份时记下的恢复码。",
   "keyRestore.passphraseExplain": "输入创建此密钥备份时设置的密码短语。",
