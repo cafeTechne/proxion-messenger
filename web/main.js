@@ -706,7 +706,7 @@ import { appStorage } from './sealed-local.js';
             },
         });
         let _podDmEngine = null, _assetInventory = null, _podCapacity = null;
-        let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null;
+        let _browserDirectControls = null, _browserDirectFiles = null, _browserDirectPanel = null, _browserRoomDirect = null, _resumeFilesTimer = null;
         // Signers whose identity document published an ML-DSA key; sticky, per account.
         const _pqSignerRecord = {
             read() { try { return JSON.parse(appStorage.getItem(e2eScopedKey('proxion_pq_signers_v1')) || '{}') || {}; } catch { return {}; } },
@@ -8978,6 +8978,9 @@ import { appStorage } from './sealed-local.js';
                         _browserDirectFiles.start().catch(() => {});
                         _browserDirectPanel.changed().catch(() => {});
                         window.proxionDirectFiles = _browserDirectFiles;
+                        _resumeFilesTimer ||= setInterval(() => {
+                            for (const [peer, presence] of Object.entries(userPresence)) if (presence?.status === 'online') _browserDirectFiles?.resumeWaiting?.(peer).catch(() => {});
+                        }, 20000);
                     }
                     _resetDirectControls = () => { _browserRoomDirect?.stop(); _browserRoomDirect = null; _browserDirectFiles?.stop(); _browserDirectPanel?.reset(); _browserDirectControls?.stop(); };
                     _browserDirectControls.start().catch(() => {});

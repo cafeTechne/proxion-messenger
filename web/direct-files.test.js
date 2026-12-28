@@ -266,6 +266,13 @@ describe('application checkpoint recovery', () => {
         await h.incoming(ack); expect(h.sessions.at(-1).options.resume).toMatchObject({ request, ack });
         expect(h.sessions.at(-1).startResume).toHaveBeenCalledTimes(1);
     });
+    it('resumes a stopped download by itself, once, and not again straight away', async () => {
+        const h = await checkpointFixture({ complete: false });
+        expect(await h.service.resumeWaiting(alice.webId)).toBe(1);
+        expect(decodeDirectFileControl(h.sent[0].text)).toMatchObject({ kind: 'resume', sessionId: h.accept.sessionId, attempt: 1 });
+        expect(await h.service.resumeWaiting(alice.webId)).toBe(0);
+        expect(h.sent).toHaveLength(1);
+    });
     it('installs a resumed session only after an authenticated matching acknowledgement and preserves the original transfer identity', async () => {
         const h = await checkpointFixture({ complete: false }); expect((await h.service.action(h.value.transferId, 'resume')).ok).toBe(true);
         const request = decodeDirectFileControl(h.sent[0].text); expect(request).toMatchObject({ kind: 'resume', v: 2, sessionId: h.accept.sessionId });

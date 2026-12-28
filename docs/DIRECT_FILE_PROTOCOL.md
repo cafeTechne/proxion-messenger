@@ -91,7 +91,7 @@ the missing tail of an accepted v1 transfer:
   maximum lifetime, capped by the original offer expiry).
 - `bytes` must align to the 16,372-byte chunk boundary or equal the full file
   size; `prefixDigest` is SHA-256 over that retained prefix.
-- Up to 4 attempts per transfer (`DIRECT_RESUME_ATTEMPTS`). The request event ID
+- Up to 32 attempts per transfer (`DIRECT_RESUME_ATTEMPTS`). The request event ID
   and acknowledgement event ID act as fresh challenges bound into signaling, the
   channel label and the v2 end frame. Consumed attempts cannot be reopened after
   reload.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DIRECT_FILE_PREFIX, DIRECT_RESUME_PREFIX, directFileControl, encodeDirectFileControl, decodeDirectFileControl,
-    directFileResumeRequest, directFileResumePair, directFileResumeResponse } from './direct-file-protocol.js';
+    directFileResumeRequest, directFileResumePair, directFileResumeResponse, DIRECT_RESUME_ATTEMPTS } from './direct-file-protocol.js';
 import { DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd, createDirectFileAssembler } from './direct-file-frames.js';
 import { resumeFixture } from './scripts/direct-file-resume-fixtures.mjs';
 import { alice, bob, now, uuid, control, sdp } from './scripts/direct-file-fixtures.mjs';
@@ -22,7 +22,7 @@ describe('separately versioned reconnect metadata and framing', () => {
         for (const change of [{ resumeEventId: uuid(99) }, { sessionId: uuid(99) }, { attempt: 2 }, { bytes: 0 }, { prefixDigest: 'a'.repeat(64) },
             { from: bob }, { to: alice }, { transferId: uuid(99) }, { offerEventId: uuid(99) }, { expiresAt: request.expiresAt + 1 }])
             expect(directFileResumePair(h.value, request, { ...ack, ...change })).toBe(null);
-        for (const change of [{ attempt: 0 }, { attempt: 5 }, { bytes: -1 }, { bytes: 2 ** 30 }, { expiresAt: now + 120001 }, { data_b64: 'bytes' }, { chunks: [] }])
+        for (const change of [{ attempt: 0 }, { attempt: DIRECT_RESUME_ATTEMPTS + 1 }, { bytes: -1 }, { bytes: 2 ** 30 }, { expiresAt: now + 120001 }, { data_b64: 'bytes' }, { chunks: [] }])
             expect(directFileControl({ ...request, ...change }, { now })).toBe(null);
     });
     it('allows aligned prefixes and an entire file waiting only for its end, never arbitrary gaps', async () => {

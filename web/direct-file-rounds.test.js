@@ -2,7 +2,7 @@ import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { createDirectFileStore } from './direct-file-store.js';
 import { DIRECT_CHUNK_BYTES, encodeDirectFileChunk, encodeDirectFileEnd } from './direct-file-frames.js';
-import { directFileScope, encodeDirectFileControl } from './direct-file-protocol.js';
+import { directFileScope, encodeDirectFileControl, DIRECT_RESUME_ATTEMPTS } from './direct-file-protocol.js';
 import { resumeFixture, inbox } from './scripts/direct-file-resume-fixtures.mjs';
 import { alice, bob, now, uuid, control, sdp } from './scripts/direct-file-fixtures.mjs';
 
@@ -52,15 +52,15 @@ describe('durable monotone reconnect admission', () => {
         for (let i = 0; i < results.length; i++) expect(!!await h.recipient.control(h.recipientScope, requests[i].eventId)).toBe(results[i].status === 'fulfilled');
         expect((await h.recipient.reconnects.inspect(h.base)).rows).toHaveLength(1);
     });
-    it('advances at most four attempts, retaining every previous control and ignoring lower source attempts', async () => {
+    it('advances at most the attempt limit, retaining every previous control and ignoring lower source attempts', async () => {
         const h = await resumeFixture(), first = await h.reserve();
-        for (let attempt = 2; attempt <= 4; attempt++) await h.reserve(await h.request(attempt));
-        const last = await h.request(4), ack = h.response(last);
+        for (let attempt = 2; attempt <= DIRECT_RESUME_ATTEMPTS; attempt++) await h.reserve(await h.request(attempt));
+        const last = await h.request(DIRECT_RESUME_ATTEMPTS), ack = h.response(last);
         expect((await h.source.reconnects.acknowledge({ ...h.sourceBase, request: last, ack })).fresh).toBe(true);
         expect((await h.source.reconnects.acknowledge({ ...h.sourceBase, request: first, ack: h.response(first) })).fresh).toBe(false);
         await expect(h.recipient.reconnects.request({ ...h.base, control: { ...last, eventId: uuid(999) } })).rejects.toMatchObject({ code: 'resume_limit' });
-        expect((await h.recipient.reconnects.inspect(h.base)).rows).toHaveLength(4);
-        expect((await h.recipient.outgoingTo(bob, alice.webId)).map(row => row.kind).filter(kind => kind === 'resume')).toHaveLength(4);
+        expect((await h.recipient.reconnects.inspect(h.base)).rows).toHaveLength(DIRECT_RESUME_ATTEMPTS);
+        expect((await h.recipient.outgoingTo(bob, alice.webId)).map(row => row.kind).filter(kind => kind === 'resume')).toHaveLength(DIRECT_RESUME_ATTEMPTS);
         expect((await h.recipient.control(h.recipientScope, h.accept.eventId)).state).toBe('submitted');
     });
     it('does not reserve metadata or change the prefix fence when the control journal is full', async () => {

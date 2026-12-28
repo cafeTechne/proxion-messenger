@@ -426,7 +426,9 @@ try {
     a.off('request', signerGate); await a.setRequestInterception(false);
     assert.deepEqual((await a.evaluate(() => window.resumeTrace)).indices, [4, 5, 6]);
     assert.equal((await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId).received, false);
-    await reloadTransfer(); await traceChunks(1000, 'proxion-direct-file-v2'); await clickAction(b, resumed.transferId, 'resume');
+    await reloadTransfer(); await traceChunks(1000, 'proxion-direct-file-v2');
+    // Nobody presses Resume this time: the sender showing as online is enough.
+    await pump(async () => (await items(b, alice.webId)).find(item => item.offer.transferId === resumed.transferId)?.received, 120000);
     await delivered(a, b, bob.webId, alice.webId, resumed.transferId); await exactHistory(a, resumed); await exactHistory(b, resumed);
     const remainingTrace = await a.evaluate(() => window.resumeTrace);
     assert.equal(remainingTrace.indices[0], 7); assert.equal(remainingTrace.bytes, resumed.file.size - 7 * 16372);
@@ -440,7 +442,7 @@ try {
     assert.equal(writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/') && JSON.parse(w.body).message_id === resumed.eventId).length, 1);
     assert.equal(await b.$$eval(`[id="msg-${resumed.transferId}"]`, nodes => nodes.length), 1);
     await accessible(b); await release(a, resumed.transferId); await release(b, resumed.transferId); await usage(a, bob.webId, 0); await usage(b, alice.webId, 0);
-    console.log('✓ Two endpoint reloads resume one accepted file from chunks 4 and 7 under fresh connections; only missing bytes travel, with one offer, acceptance, saved message and original-session receipt');
+    console.log('✓ Two endpoint reloads resume one accepted file from chunks 4 and 7 (the second without a click) under fresh connections; only missing bytes travel, with one offer, acceptance, saved message and original-session receipt');
 
     step = 'forward verified bytes with a fresh identity';
     await forward(b, offer.transferId, alice.webId);

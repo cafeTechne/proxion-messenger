@@ -20,6 +20,8 @@ const complete = new Set(['saved', 'delivered', 'declined', 'cancelled', 'expire
 const isStreamSource = value => value instanceof Blob
     || (!!value && typeof value.readSlice === 'function' && Number.isSafeInteger(value.size) && value.size >= 0);
 const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, restore() {}, authorizes: () => false, verifySource: async () => false, refresh: async () => true, action: async () => ({ ok: false, reason: 'unavailable' }), receive: async () => false };
+// Automatic resumes per transfer in one run of the app, and the pause between them.
+const AUTO_RESUMES = 8, AUTO_RESUME_GAP_MS = 150000;
 export function createDirectFiles({ getContext, store, transport, resolvePeer: resolvePeerRaw, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
     openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession,
@@ -583,6 +585,28 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             return copies.blob ? { blob: copies.blob, file: entry.offer.file, current } : null;
         } catch { return null; }
     }
+    // Carry on downloads that stopped when the connection did, while the sender
+    // is online. Attempts are spaced out, and a transfer that failed for a
+    // reason a retry cannot fix (file gone or changed, no space) is left alone.
+    const retried = new Map(), restoredForRetry = new Set();
+    async function resumeWaiting(peerWebId) {
+        const ctx = context(); if (!ctx || !isPeerAllowed(peerWebId)) return 0;
+        if (!restoredForRetry.has(peerWebId) && await restorePeer(peerWebId)) restoredForRetry.add(peerWebId);
+        let started = 0;
+        for (const [id, entry] of entries) {
+            if (!validEntry(entry) || entry.peer.webId !== peerWebId || entry.busy || entry.archived) continue;
+            const item = model(entry);
+            const stopped = item.phase === 'interrupted' || item.phase === 'failed' && ['connection_failed', 'metadata_unconfirmed'].includes(item.reason);
+            if (item.role !== 'recipient' || !item.sessionId || !stopped || item.historySaved || item.received
+                || item.checkpointDamaged || item.reconnectPending || ['resume_limit', 'source_missing', 'prefix_changed'].includes(item.reconnectIssue)) continue;
+            const last = retried.get(id) || { at: -Infinity, count: 0 };
+            if (last.count >= AUTO_RESUMES || now() - last.at < AUTO_RESUME_GAP_MS) continue;
+            retried.set(id, { at: now(), count: last.count + 1 });
+            const result = await action(id, 'resume').catch(() => null);
+            if (result?.ok) started++;
+        }
+        return started;
+    }
     function model(entry) { return { ...entry.state, stream: entry.stream === true, metadataSubmitted: submittedOffer(entry), historySaved: entry.historySaved, sourceAvailable: entry.sourceAvailable,
         newOffersPaused: getContext()?.sendEnabled === false,
         retainedSource: entry.retainedSource, archived: !!entry.archived, journalBusy: maintenance.has(entry.peer.webId), busy: entry.busy || maintenance.has(entry.peer.webId) || entry.repair.snapshot().recoveryBusy, savingHistory: !!entry.savingHistory, removingSource: !!entry.removingSource,
@@ -783,11 +807,11 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     }
     function stop() {
         generation++; unsubscribe?.(); unsubscribe = null; if (timer) clearInterval(timer); timer = null; if (readyTimer) clearInterval(readyTimer); readyTimer = null; wasReady = false;
-        for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); maintenance.clear(); sendingPeers.clear(); receivingPeers.clear(); streamSources.clear(); starting = null; journalRevision++; notify();
+        for (const entry of entries.values()) { entry.repair?.dispose(); entry.availability?.dispose(); entry.reconnect?.dispose(); entry.session?.dispose(); } entries.clear(); restores.clear(); retried.clear(); restoredForRetry.clear(); maintenance.clear(); sendingPeers.clear(); receivingPeers.clear(); streamSources.clear(); starting = null; journalRevision++; notify();
     }
     // The user's file-transfer route (Settings > Calls) applies to every new connection.
     function setRoute(next = {}) { rtcConfiguration = next.rtcConfiguration; allowRelay = next.allowRelay === true; }
-    return { setRoute, start, stop, send, action, resend, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, forgetFinished, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
+    return { setRoute, start, stop, send, action, resend, resumeWaiting, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, forgetFinished, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
             .map(model)
             .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),
