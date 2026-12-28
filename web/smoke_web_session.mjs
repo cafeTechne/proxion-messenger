@@ -249,6 +249,16 @@ try {
   else fail(`the note stayed after the flush: ${JSON.stringify(flushed)}`);
 
   // ── The session ends: banner, queued write, written after signing in again ──
+  // ── A lapsed session is renewed by a reload ──
+  step = 'lapsed-reload';
+  await pageA.evaluate(async () => { (await import('./auth.js')).solidSession.events.emit('sessionExpired'); });
+  await sleep(1000);
+  await pageA.reload({ waitUntil: 'networkidle2' });
+  await pageA.waitForFunction(() => !location.search, { timeout: 30000 });
+  if (await waitFor(pageA, () => typeof window.proxionWebDm === 'object', null, 30000)) ok('a reload after the session lapsed signs back in by itself');
+  else fail('a lapsed session left the reload signed out: ' + JSON.stringify(await pageA.evaluate(() => Object.keys(localStorage).filter((k) => /solidClientAuthn|signin/.test(k)).length)));
+  await openNav(pageA, roomId);
+
   step = 'session-expired';
   await pageA.evaluate(async () => { (await import('./auth.js')).solidSession.events.emit('sessionExpired'); });
   const exp = await waitFor(pageA, () => /sign in again/i.test(document.getElementById('conn-retry-btn')?.textContent || '')

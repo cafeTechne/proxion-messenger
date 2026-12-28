@@ -11,7 +11,7 @@ import { detectMode } from './transport.js';
 export const SIGNIN_PREFIX = 'proxion_signin:';
 
 export function createSignInStorage({
-    mode = detectMode, sealed = appStorage, plain = () => globalThis.localStorage,
+    mode = detectMode, sealed = appStorage, plain = () => globalThis.localStorage, keep = () => false,
 } = {}) {
     const readPlain = key => { try { return plain().getItem(SIGNIN_PREFIX + key); } catch { return null; } };
     const dropPlain = key => { try { plain().removeItem(SIGNIN_PREFIX + key); } catch { /* storage off */ } };
@@ -28,7 +28,10 @@ export function createSignInStorage({
             // The library redirects next: finish storing first.
             await sealed.flush();
         },
-        async delete(key) { dropPlain(key); sealed.removeItem(key); await sealed.flush(); },
+        async delete(key) {
+            if (keep()) return;
+            dropPlain(key); sealed.removeItem(key); await sealed.flush();
+        },
     };
 }
 

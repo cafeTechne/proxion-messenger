@@ -9,6 +9,10 @@ import { accountDbName, accountDbReady, setAccountWebIdSource } from './sealed-s
 export { accountDbName, accountScopedName } from './sealed-store.js';
 const { Session } = solidAuthn;
 
+// A token that cannot be renewed ends the session in memory, and the library
+// would forget the sign-in with it. It is kept, so the next reload asks the
+// provider again. Signing out still removes it.
+let _sessionLapsed = false;
 // Tokens stay in memory only, as the library does by default.
 const _memory = new Map();
 const _memoryStorage = {
@@ -16,7 +20,7 @@ const _memoryStorage = {
     async set(key, value) { _memory.set(key, value); },
     async delete(key) { _memory.delete(key); },
 };
-export const solidSession = new Session({ restorePreviousSession: true, secureStorage: _memoryStorage, insecureStorage: createSignInStorage() });
+export const solidSession = new Session({ restorePreviousSession: true, secureStorage: _memoryStorage, insecureStorage: createSignInStorage({ keep: () => _sessionLapsed }) });
 let _cachedStorageRoot = null;
 
 const _ROOT_KEY = 'proxion_storage_root_v2';
@@ -30,6 +34,15 @@ let _lastAuthError = null;
 if (solidSession.events && typeof solidSession.events.on === 'function') {
     solidSession.events.on('error', (error, description) => {
         _lastAuthError = { error: error || '', description: description || '' };
+    });
+}
+if (solidSession.events && typeof solidSession.events.on === 'function') {
+    // Runs after the library's own listener and before it deletes anything.
+    solidSession.events.on('sessionExpired', () => {
+        _sessionLapsed = true;
+        try {
+            if (solidSession.info.sessionId) localStorage.setItem('solidClientAuthn:currentSession', solidSession.info.sessionId);
+        } catch { /* storage off */ }
     });
 }
 export function takeAuthError() {
@@ -166,6 +179,7 @@ export async function initSolidAuth() {
 
 export async function solidLogin(issuer) {
     try { appStorage.setItem(_ISSUER_KEY, issuer); } catch { /* private mode */ }
+    _sessionLapsed = false;
     // The page navigates away next: store what is waiting to be sealed first.
     await appStorage.flush();
     const opts = {
@@ -190,6 +204,7 @@ export async function solidLogout() {
     const savedDb = accountDbName(_SAVED_DB);
     const gifDb = accountDbName(_GIF_DB);
     const sendQueueDb = accountDbName(_SEND_QUEUE_DB);
+    _sessionLapsed = false;
     // An unreachable issuer must not hold up the local purge below.
     try {
         await Promise.race([
