@@ -87,13 +87,16 @@ export function createOwnerMembership({
         return enqueue(roomId, (owner, session) => updateOnce(roomId, change, owner, false, session));
     }
 
-    function remove(roomId, unlist) {
+    // With `erase`, the descriptor goes with the room; without it, the closed
+    // descriptor stays and is marked complete.
+    function remove(roomId, unlist, erase) {
         return enqueue(roomId, async (owner, session) => {
             const closed = await updateOnce(roomId, d => d.closed ? d : closeRoomDescriptor(d), owner, true, session);
             if (!closed.ok) return closed;
             if (getOwnerId() !== owner || getSessionId() !== session) return failure('account_changed');
             if (!(await unlist())) return failure('unlist_failed');
             if (getOwnerId() !== owner || getSessionId() !== session) return failure('account_changed');
+            if (erase) return (await erase()) ? closed : failure('erase_failed');
             return updateOnce(roomId, d => d.deletion_complete ? d : closeRoomDescriptor(d, true), owner, true, session);
         });
     }

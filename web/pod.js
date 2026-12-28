@@ -1069,9 +1069,8 @@ export function podWriteJoinedRoomsVersion(list, version) { return _io.podWriteJ
 export function podReadRoomMembersAt(containerUrl) { return _rooms.podReadRoomMembersAt(containerUrl); }
 
 /**
- * Delete a room we own from the web build's point of view: drop its type-index
- * registration and legacy index entry after access has been revoked. Retain
- * the closed descriptor and owner-only history for recovery across devices.
+ * Unlist a room we are deleting: drop its type-index registration and legacy
+ * index entry after access has been revoked. podEraseRoom then removes it.
  */
 export async function podDeleteOwnedRoom(roomId) {
     if (!SAFE_ID_RE.test(roomId || '') || !solidSession?.info?.isLoggedIn) return false;
@@ -1086,6 +1085,9 @@ export async function podDeleteOwnedRoom(roomId) {
     await _podUpdateRoomIndex(roomId, false).catch(() => {});
     return true;
 }
+
+/** Erase a closed, unlisted room's folder from our pod. */
+export function podEraseRoom(roomId) { return _rooms.podEraseRoom(roomId); }
 
 /** Read a room descriptor from a specific owner's pod (not our own). */
 export function podReadRoomDescriptorAt(ownerPodRoot, roomId) { return _rooms.podReadRoomDescriptorAt(ownerPodRoot, roomId); }

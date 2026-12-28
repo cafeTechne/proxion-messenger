@@ -290,6 +290,43 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
     }
 
     /** Remove a chat container's registration from the public type index. */
+    // Owner: erase a deleted room's folder and everything in it. The descriptor
+    // goes last, so a run that stops part way is picked up again. Only URLs
+    // inside the room's own folder are ever removed.
+    async function podEraseRoom(roomId) {
+        const root = _root();
+        if (!SAFE_ID_RE.test(roomId || '') || !root || !_loggedIn()) return false;
+        const container = chatRootUrl(root, roomId), descriptor = container + 'room.json';
+        let budget = 20000;
+        const drop = async (url) => {
+            const res = await fetch(url, { method: 'DELETE', redirect: 'error' });
+            return res.ok || res.status === 404 || res.status === 410;
+        };
+        const empty = async (url, depth) => {
+            // A large folder is listed again until nothing is left.
+            for (let pass = 0; pass < 20 && depth < 8; pass++) {
+                const res = await fetch(url, { headers: { Accept: 'application/ld+json' }, cache: 'no-store', redirect: 'error' });
+                if (res.status === 404) return true;
+                if (!res.ok) return false;
+                const children = parseInboxListing(await res.json(), url).filter(child => child !== descriptor
+                    && child !== url && child.startsWith(url) && !/(^|\/)\.\.?(\/|$)|%2e|[?#]/i.test(child.slice(url.length)));
+                if (!children.length) return true;
+                for (const child of children) {
+                    if (--budget < 0) return false;
+                    if (child.endsWith('/') && !(await empty(child, depth + 1))) return false;
+                    if (!(await drop(child))) return false;
+                }
+            }
+            return false;
+        };
+        try {
+            return await empty(container, 0) && await drop(descriptor) && await drop(container);
+        } catch (err) {
+            console.warn('[pod] podEraseRoom failed:', err);
+            return false;
+        }
+    }
+
     async function podDeregisterChat(containerUrl) {
         if (!containerUrl || !_loggedIn()) return false;
         const indexUrl = (await podReadPublicTypeIndexUrlFor(webId())) || (_root() && `${_root()}settings/publicTypeIndex.ttl`);
@@ -857,7 +894,7 @@ export function createPodRoomIo({ fetch, isLoggedIn, storageRoot, webId, getSign
         podReadPinsAt: pins.readPins, podSetPinAt: pins.setPin, podReadPinnedMessageAt: pins.readMessage,
         discoverAccessControl, podRdfPatch,
         podReadPublicTypeIndexUrlFor, podEnsurePublicTypeIndex,
-        podRegisterChat, podDeregisterChat, podListRegisteredChats,
+        podRegisterChat, podDeregisterChat, podListRegisteredChats, podEraseRoom,
         podWriteRoomDescriptor, podReadRoomDescriptor, podReadRoomDescriptorAt,
         podReadRoomDescriptorVersion, podWriteRoomDescriptorVersion,
         podListOwnedRoomDescriptors, podSetContainerAcl,

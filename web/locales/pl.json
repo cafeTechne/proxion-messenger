@@ -1187,7 +1187,7 @@
   "roomMedia.failed": "Nie udało się potwierdzić pliku. Twój szkic jest zapisany w tym pokoju.",
   "roomMedia.load": "Wczytaj załącznik",
   "roomMedia.downloadFailed": "Nie udało się zweryfikować ani pobrać załącznika. Spróbuj ponownie po połączeniu.",
-  "confirm.deletePodRoom": "Zamknąć ten pokój i usunąć dostęp członków? Twoje zapisane wiadomości i pliki pozostaną w Twoim podzie.",
+  "confirm.deletePodRoom": "Usunąć ten pokój? Wszyscy zostaną usunięci, a jego wiadomości i klucze trwale skasowane z twojego poda. Tego nie można cofnąć.",
   "outbox.title": "Oczekujące wiadomości bezpośrednie",
   "outbox.hint": "Przejrzyj zapisane wysyłki z tego urządzenia. Zatrzymanie niewysłanej wiadomości nie cofa wiadomości już dostarczonej.",
   "outbox.refresh": "Odśwież oczekujące wiadomości",

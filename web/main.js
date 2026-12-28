@@ -35,7 +35,7 @@ import { podRoomKeys, podRoomResign, podWriteMessageWithIndex, podWriteRoomMeta,
          podReadPinsAt, podSetPinAt, podReadPinnedMessageAt, podChangeMessageAt, podEditChatMessageAt, podSoftDeleteChatMessageAt, podSetChatSeqAt,
          podGrantChatParticipants, podPublishSigner, podFetchPeerSigner,
          podSetLongChatSigner, podReadChatDayAt, podRegisterRoomChat,
-         podReadJoinedRooms, podWriteJoinedRooms, podReadJoinedRoomsVersion, podWriteJoinedRoomsVersion, podReadRoomMembersAt, podDeleteOwnedRoom,
+         podReadJoinedRooms, podWriteJoinedRooms, podReadJoinedRoomsVersion, podWriteJoinedRoomsVersion, podReadRoomMembersAt, podDeleteOwnedRoom, podEraseRoom,
          podWriteChatMessageAtResult, podListRegisteredChats } from './pod.js';
 import { signDm, verifyDmSig, signFanout, verifyFanoutSig, verifyEnvelopePqSig } from './dmsig.js';
 import { pqVerify } from './pq-wasm.js';
@@ -4879,7 +4879,8 @@ import { appStorage } from './sealed-local.js';
         async function _finishWebRoomDeletion(roomId) {
             if (_browserRoomVoice?.state()?.roomId === roomId) voice.leaveVoiceChannel();
             const root = podStorageRoot();
-            const result = await _ownerMembership.remove(roomId, () => root === podStorageRoot() && podDeleteOwnedRoom(roomId));
+            const result = await _ownerMembership.remove(roomId, () => root === podStorageRoot() && podDeleteOwnedRoom(roomId),
+                () => root === podStorageRoot() && podEraseRoom(roomId));
             if (!result.ok) {
                 console.warn('[Proxion] Room deletion failed:', roomId, result.reason);
                 showToast(t('error.generic'), 'error');

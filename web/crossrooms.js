@@ -349,7 +349,8 @@ export function createCrossRooms({
     async function _finishDeletion(roomId) {
         const root = ownRoot();
         const result = await ownerMembership.remove(roomId, () => root === ownRoot()
-            && io.podDeregisterChat(chatRootUrl(root, roomId)));
+            && io.podDeregisterChat(chatRootUrl(root, roomId)),
+            () => root === ownRoot() && io.podEraseRoom(roomId));
         return result.ok;
     }
 

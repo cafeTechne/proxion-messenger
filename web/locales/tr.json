@@ -1175,7 +1175,7 @@
   "roomMedia.failed": "Dosya doğrulanamadı. Taslağınız bu odada kayıtlı.",
   "roomMedia.load": "Eki yükle",
   "roomMedia.downloadFailed": "Ek doğrulanamadı veya indirilemedi. Bağlanınca yeniden deneyin.",
-  "confirm.deletePodRoom": "Bu oda kapatılsın ve üyelerin erişimi kaldırılsın mı? Kayıtlı iletileriniz ve dosyalarınız pod'unuzda kalır.",
+  "confirm.deletePodRoom": "Bu oda silinsin mi? Herkes çıkarılır, mesajları ve anahtarları pod'unuzdan kalıcı olarak silinir. Bu geri alınamaz.",
   "outbox.title": "Bekleyen doğrudan iletiler",
   "outbox.hint": "Bu cihazın kayıtlı gönderimlerini inceleyin. Gönderilmemiş bir iletiyi durdurmak, teslim edilmiş bir iletiyi geri almaz.",
   "outbox.refresh": "Bekleyen iletileri yenile",

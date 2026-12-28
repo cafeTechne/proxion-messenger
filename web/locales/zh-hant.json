@@ -1175,7 +1175,7 @@
   "roomMedia.failed": "無法確認該檔案。你的草稿已儲存在此房間中。",
   "roomMedia.load": "載入附件",
   "roomMedia.downloadFailed": "無法驗證或下載該附件。連線後請重試。",
-  "confirm.deletePodRoom": "要關閉此房間並移除成員的存取權嗎？你已儲存的訊息和檔案會保留在你的 pod 中。",
+  "confirm.deletePodRoom": "要刪除此房間嗎？所有人都會被移出，其訊息和金鑰將從你的 Pod 中永久刪除。此操作無法復原。",
   "outbox.title": "待傳送的私訊",
   "outbox.hint": "檢視此裝置上已儲存的待傳送內容。停止尚未送出的訊息不會收回已送達的訊息。",
   "outbox.refresh": "重新整理待傳送訊息",

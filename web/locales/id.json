@@ -1175,7 +1175,7 @@
   "roomMedia.failed": "File tidak dapat dikonfirmasi. Draf Anda tersimpan di ruang ini.",
   "roomMedia.load": "Muat lampiran",
   "roomMedia.downloadFailed": "Lampiran tidak dapat diverifikasi atau diunduh. Coba lagi saat terhubung.",
-  "confirm.deletePodRoom": "Tutup ruang ini dan cabut akses anggota? Pesan dan file Anda yang tersimpan akan tetap ada di pod Anda.",
+  "confirm.deletePodRoom": "Hapus ruang ini? Semua orang dikeluarkan, serta pesan dan kuncinya dihapus permanen dari pod Anda. Ini tidak bisa dibatalkan.",
   "outbox.title": "Pesan langsung tertunda",
   "outbox.hint": "Tinjau pengiriman tersimpan di perangkat ini. Menghentikan pesan yang belum terkirim tidak menarik kembali pesan yang sudah terkirim.",
   "outbox.refresh": "Segarkan pesan tertunda",

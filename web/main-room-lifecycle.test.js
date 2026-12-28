@@ -91,6 +91,7 @@ function ownerHarness() {
         _roomVoiceIo: { provision: vi.fn(async () => true) },
         podWriteRoomMembers: vi.fn(async () => true),
         podDeleteOwnedRoom: vi.fn(async () => true),
+        podEraseRoom: vi.fn(async () => true),
         webRoomSync: { untrack: vi.fn() },
         _local_rooms: {},
         window: { proxionWebJoin: { sendApproval: vi.fn(async () => true), sendDecline: vi.fn(async () => true) } },
@@ -126,7 +127,7 @@ describe('browser room owner approval', () => {
         expect(h.deps.showToast).toHaveBeenCalledWith('error.generic', 'error');
         expect(h.deps.webRoomSync.untrack).not.toHaveBeenCalled();
         expect(await h._finishWebRoomDeletion(ROOM)).toBe(true);
-        expect(h.persisted().deletion_complete).toBe(true);
+        expect(h.deps.podEraseRoom).toHaveBeenCalledWith(ROOM);
         expect(h.deps.webRoomSync.untrack).toHaveBeenCalledWith(ROOM);
     });
 

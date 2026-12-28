@@ -182,6 +182,22 @@ try {
   if (!read) throw Error('the host could not read a message after starting over');
   ok('opening the room gives it a new key, and members and the host read each other again');
 
+  step = 'delete';
+  await fresh.click('#chat-header-overflow-btn').catch(() => {});
+  await fresh.evaluate(() => document.getElementById('delete-room-btn').click());
+  await fresh.waitForSelector('#confirm-ok', { visible: true });
+  if (!await fresh.evaluate(() => /permanently erased/.test(document.getElementById('confirm-modal').textContent))) throw Error('the confirmation does not say the room is erased');
+  await fresh.click('#confirm-ok');
+  let left = null;
+  for (let i = 0; i < 40; i++) {
+    left = [(await podGet(fresh, container)).status, (await podGet(fresh, container + 'room.json')).status, (await podGet(fresh, container + 'keys/current.json')).status];
+    if (left.every((s) => s === 404)) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!left.every((s) => s === 404)) throw Error('the room folder is still in the pod: ' + left);
+  if (!await waitFor(bob, (id) => !document.getElementById('nav-' + id), roomId, 40000)) { await bob.reload({ waitUntil: 'networkidle2' }); if (!await waitFor(bob, (id) => typeof window.proxionWebRooms === 'object' && !document.getElementById('nav-' + id), roomId, 40000)) throw Error('a member still has the deleted room'); }
+  ok('deleting the room erases its folder from the pod and members lose it');
+
   if (errs.length) throw Error('page errors: ' + errs.join(' | '));
   ok('no uncaught page errors');
   console.log('SMOKE PASSED');
