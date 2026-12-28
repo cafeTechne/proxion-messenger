@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { createRoomDirectFiles } from './room-direct-files.js';
 import { createDirectFileStore } from './direct-file-store.js';
+import { createRecordSealer } from './applock-vault.js';
+import { encryptedStreamDiskSize } from './direct-file-stream.js';
 import { makeCommitDisk, sameBytes } from './scripts/stream-disk-fixture.mjs';
 import { decodeRoomDirectFileControl, roomDirectFileControl } from './room-direct-file.js';
 import { ed25519PubToDid } from './callsec.js';
@@ -205,6 +207,59 @@ describe('createRoomDirectFiles WebRTC room transfer controller', () => {
         for (let i = 0; i < bytes.length; i++) bytes[i] = (i * 13 + 5) & 0xff;
         return bytes;
     };
+
+    // Origin private storage, as far as the default sink and reads use it.
+    function memoryStorage() {
+        const files = new Map();
+        const handle = name => ({
+            getFile: async () => new Blob([files.get(name)]),
+            async createWritable({ keepExistingData = false } = {}) {
+                let data = keepExistingData ? files.get(name).slice() : new Uint8Array(0), at = 0;
+                return {
+                    async seek(offset) { at = offset; },
+                    async write(bytes) {
+                        const next = new Uint8Array(Math.max(data.length, at + bytes.byteLength));
+                        next.set(data); next.set(bytes, at); data = next; at += bytes.byteLength;
+                    },
+                    async close() { files.set(name, data); },
+                    async abort() {},
+                };
+            },
+        });
+        const root = {
+            async getFileHandle(name, { create = false } = {}) {
+                if (!files.has(name)) {
+                    if (!create) throw Object.assign(Error('missing'), { name: 'NotFoundError' });
+                    files.set(name, new Uint8Array(0));
+                }
+                return handle(name);
+            },
+            async removeEntry(name) { files.delete(name); },
+        };
+        return { files, storage: { getDirectory: async () => root, estimate: async () => ({ quota: 1024 * MiB, usage: 0 }), persisted: async () => true, persist: async () => true } };
+    }
+
+    it('keeps and hands over a saved room file that is encrypted on disk', async () => {
+        const opfs = memoryStorage();
+        vi.stubGlobal('navigator', { storage: opfs.storage });
+        try {
+            const store = createDirectFileStore({ dbApi: new IDBFactory(), keyRange: IDBKeyRange });
+            store.streams.setSealer(await createRecordSealer(new Uint8Array(32).fill(7)));
+            const bytes = bigFile(), world = roomWorld();
+            const aliceNode = world.spawn(alice), carolNode = world.spawn(carol, { streamCursors: store.streams });
+            const { offer } = await aliceNode.offerFile('room-r', new Blob([bytes], { type: 'application/zip' }), { name: 'big.zip', mime: 'application/zip' });
+            expect((await carolNode.requestDownload(offer)).ok).toBe(true);
+            await vi.waitFor(() => expect(carolNode.downloadStatus(offer.transferId)?.phase).toBe('saved'), { timeout: 8000 });
+            expect(opfs.files.get(offer.transferId).length).toBe(encryptedStreamDiskSize(bytes.length));
+
+            const reloaded = world.spawn(carol, { streamCursors: store.streams });
+            await reloaded.receiveControl(world.offerText(), alice);
+            await vi.waitFor(() => expect(reloaded.list('room-r')[0]).toMatchObject({ phase: 'saved', savedOnDevice: true }));
+            const saved = await reloaded.readReceived(offer.transferId);
+            expect(sameBytes(new Uint8Array(await saved.arrayBuffer()), bytes)).toBe(true);
+            expect(opfs.files.has(offer.transferId)).toBe(true);
+        } finally { vi.unstubAllGlobals(); }
+    });
 
     async function interruptAfterTwoBlocks(world, store, disk, bytes) {
         const aliceNode = world.spawn(alice);

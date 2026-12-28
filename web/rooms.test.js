@@ -274,25 +274,35 @@ describe('setButtonBusy / clearButtonBusy', () => {
   });
 });
 
-describe('deleting status', () => {
+describe('deleting dialog', () => {
+  const dialog = () => {
+    const classes = new Set();
+    const box = { style: { display: 'none' }, classList: { add: c => classes.add(c), remove: c => classes.delete(c) } };
+    const title = { textContent: '' };
+    return { box, title, classes, doc: { getElementById: id => (id === 'room-delete-modal' ? box : title) } };
+  };
   beforeEach(() => { roomDeletion(null, false); });   // earlier tests leave deletions pending
-  it('shows until the answer and reports whether this device asked', () => {
-    const line = { textContent: '', hidden: true };
-    const doc = { getElementById: () => line };
-    roomDeletion('r1', true, doc);
-    expect(line.hidden).toBe(false);
-    expect(line.textContent).not.toBe('');
-    expect(roomDeletion('other', false, doc)).toBe(false);
-    expect(line.hidden).toBe(false);
-    expect(roomDeletion('r1', false, doc)).toBe(true);
-    expect(line.hidden).toBe(true);
+
+  it('holds the screen until the answer, shows it is done, then closes', () => {
+    vi.useFakeTimers();
+    const d = dialog();
+    roomDeletion('r1', true, d.doc);
+    expect(d.box.style.display).toBe('flex');
+    expect(roomDeletion('other', false, d.doc)).toBe(false);
+    expect(d.box.style.display).toBe('flex');
+    expect(roomDeletion('r1', false, d.doc, true)).toBe(true);
+    expect(d.classes.has('is-done')).toBe(true);
+    expect(d.box.style.display).toBe('flex');
+    vi.advanceTimersByTime(2000);
+    expect(d.box.style.display).toBe('none');
+    vi.useRealTimers();
   });
 
-  it('ends on a failure that names no room', () => {
-    const line = { textContent: '', hidden: true };
-    const doc = { getElementById: () => line };
-    roomDeletion('r2', true, doc);
-    expect(roomDeletion(null, false, doc)).toBe(true);
-    expect(line.hidden).toBe(true);
+  it('closes at once on a failure that names no room', () => {
+    const d = dialog();
+    roomDeletion('r2', true, d.doc);
+    expect(roomDeletion(null, false, d.doc)).toBe(true);
+    expect(d.box.style.display).toBe('none');
+    expect(d.classes.has('is-done')).toBe(false);
   });
 });

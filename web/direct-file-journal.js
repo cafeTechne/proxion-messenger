@@ -135,8 +135,13 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
     }
     async function usage(self, peer, current) {
         const b = binding(self, peer);
-        return run('readonly', (stores, done, fail) => read(stores, b, rows => done({ outgoing: rows.outgoing.length, incoming: rows.incoming.length,
-            archived: rows.archives.length, archiveLimit: DIRECT_ARCHIVE_LIMIT }), fail), current);
+        return run('readonly', (stores, done, fail) => read(stores, b, rows => {
+            // One file leaves several control records (offer, accept, receipt), so count files.
+            const files = new Set([...rows.outgoing, ...rows.incoming].filter(row => b.range.includes(row.scope)).map(row => row.transferId));
+            for (const row of rows.archives) if (row.peer === b.peer && row.protocol !== 'repair' && !row.forgotten) files.add(row.transferId);
+            done({ outgoing: rows.outgoing.length, incoming: rows.incoming.length, transfers: files.size,
+                archived: rows.archives.length, archiveLimit: DIRECT_ARCHIVE_LIMIT });
+        }, fail), current);
     }
     async function recent(self, peer, current) {
         const b = binding(self, peer);

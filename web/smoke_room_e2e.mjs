@@ -188,8 +188,8 @@ try {
   await fresh.waitForSelector('#confirm-ok', { visible: true });
   if (!await fresh.evaluate(() => /permanently erased/.test(document.getElementById('confirm-modal').textContent))) throw Error('the confirmation does not say the room is erased');
   await fresh.click('#confirm-ok');
-  if (!await fresh.evaluate(() => !document.getElementById('room-delete-status').hidden && /Deleting/.test(document.getElementById('room-delete-status').textContent))) throw Error('nothing says the room is being deleted');
-  if (!await waitFor(fresh, () => document.getElementById('room-delete-status').hidden && /Room deleted\./.test(document.getElementById('message-feed').textContent), null, 60000)) throw Error('the owner is not told the room was deleted: ' + await fresh.evaluate(() => document.getElementById('message-feed').textContent.slice(0, 200)));
+  if (!await fresh.evaluate(() => getComputedStyle(document.getElementById('room-delete-modal')).display === 'flex' && /Deleting/.test(document.getElementById('room-delete-title').textContent))) throw Error('nothing says the room is being deleted');
+  if (!await waitFor(fresh, () => getComputedStyle(document.getElementById('room-delete-modal')).display === 'none' && /Room deleted\./.test(document.getElementById('message-feed').textContent), null, 60000)) throw Error('the owner is not told the room was deleted: ' + await fresh.evaluate(() => document.getElementById('message-feed').textContent.slice(0, 200)));
   if (await fresh.evaluate(() => /by its owner/.test(document.getElementById('message-feed').textContent))) throw Error('the owner is told their room was deleted by its owner');
   let left = null;
   for (let i = 0; i < 40; i++) {
@@ -201,6 +201,7 @@ try {
   if (!await waitFor(bob, (id) => !document.getElementById('nav-' + id), roomId, 40000)) { await bob.reload({ waitUntil: 'networkidle2' }); if (!await waitFor(bob, (id) => typeof window.proxionWebRooms === 'object' && !document.getElementById('nav-' + id), roomId, 40000)) throw Error('a member still has the deleted room'); }
   ok('deleting the room erases its folder from the pod and members lose it');
 
+  if (await fresh.evaluate(() => getComputedStyle(document.getElementById('join-voice-btn')).display !== 'none')) throw Error('the header still offers to join voice in a deleted room');
   if (errs.length) throw Error('page errors: ' + errs.join(' | '));
   ok('no uncaught page errors');
   console.log('SMOKE PASSED');

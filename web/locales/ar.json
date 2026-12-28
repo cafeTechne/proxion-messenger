@@ -945,6 +945,7 @@
   "feed.leftRoomTransferred": "غادرت الغرفة. انتقلت الملكية إلى {name}.",
   "feed.leftRoom": "غادرت الغرفة.",
   "room.deleting": "جارٍ حذف الغرفة…",
+  "room.deletingNote": "أبقِ Proxion مفتوحًا. يستغرق هذا بضع ثوانٍ.",
   "feed.roomDeleted": "تم حذف الغرفة.",
   "feed.roomDeletedByOwner": "حذف مالك هذه الغرفة الغرفةَ.",
   "feed.invitePeople": "ادعُ أشخاصًا لبدء المحادثة.",

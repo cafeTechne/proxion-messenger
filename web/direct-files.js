@@ -2,7 +2,7 @@
 // journals and local file history own presentation after reload.
 import { directFilePrincipal, directFileControl, directFileConversation, directFileScope, directFileManifest, directStreamManifest,
     sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
-import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink, checkStoredStreamFile } from './direct-file-stream.js';
+import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink, checkStoredStreamFile, readStoredStream } from './direct-file-stream.js';
 import { resolveStreamFileName, removeStreamFile } from './opfs-stream-sink.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
 import { createDirectFileSession } from './direct-file-session.js';
@@ -23,7 +23,7 @@ const noopSubcontroller = { snapshot: () => ({}), tick() {}, dispose() {}, resto
 export function createDirectFiles({ getContext, store, transport, resolvePeer: resolvePeerRaw, history, isPeerAllowed = () => true,
     onChange = () => {}, onOffer = () => {}, onMessage = () => {}, now = Date.now, PC = globalThis.RTCPeerConnection, rtcConfiguration, allowRelay = false,
     openStreamSink = null, streamStorage = null, createStreamSink = createDiskStreamSink, sessionFactory = createDirectFileSession,
-    checkStoredStream = async offer => checkStoredStreamFile(await resolveStreamFileName(offer), offer.file.size),
+    checkStoredStream = async (offer, options) => checkStoredStreamFile(await resolveStreamFileName(offer), offer.file.size, options),
     removeStoredStream = offer => removeStreamFile(offer),
     pqPeers = defaultPqPeers }) {
     // Every signer lookup records whether that device seals file channels.
@@ -239,7 +239,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             // a Download that cannot work.
             if (streamCursor?.completed) {
                 let state = 'present';
-                try { state = await checkStoredStream(offer); } catch { /* OPFS unusable now: keep the marker. */ }
+                try { state = await checkStoredStream(offer, { encrypted: !!streamCursor.fileKey }); } catch { /* OPFS unusable now: keep the marker. */ }
                 if (state !== 'present' && ctx.current()) {
                     try {
                         if (state === 'damaged') await removeStoredStream(offer);
@@ -564,9 +564,12 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
                 const dir = await globalThis.navigator?.storage?.getDirectory?.();
                 const handle = dir && await dir.getFileHandle(await resolveStreamFileName(entry.offer));
                 const diskFile = handle && await handle.getFile();
-                if (diskFile && current() && diskFile.size === entry.offer.file.size) {
+                const cursor = diskFile && await store.streams?.load({ offer: entry.offer, self: entry.ctx.self, current });
+                const blob = await readStoredStream(diskFile, { fileKey: cursor?.fileKey, fileId: id,
+                    size: entry.offer.file.size, type: entry.offer.file.mime });
+                if (blob && current()) {
                     entry.sourceAvailable = true;
-                    return { blob: diskFile, file: entry.offer.file, current };
+                    return { blob, file: entry.offer.file, current };
                 }
             } catch { /* File was written to user-selected handle or OPFS unavailable. */ }
             if (current() && sameFilePrincipal(entry.ctx.self, entry.offer.to) && entry.sourceAvailable) { entry.sourceAvailable = false; notify(); }

@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "Odadan ayrıldınız. Sahiplik {name} kişisine geçti.",
   "feed.leftRoom": "Odadan ayrıldınız.",
   "room.deleting": "Oda siliniyor…",
+  "room.deletingNote": "Proxion'u açık tutun. Bu birkaç saniye sürer.",
   "feed.roomDeleted": "Oda silindi.",
   "feed.roomDeletedByOwner": "Bu oda sahibi tarafından silindi.",
   "feed.invitePeople": "Sohbeti başlatmak için kişileri davet edin.",

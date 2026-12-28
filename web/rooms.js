@@ -94,21 +94,40 @@ export function inviteJoinCommand(raw, ownOrigin, mode = 'gateway') {
 }
 
 // Rooms asked to be deleted and not yet answered. Erasing a room's folder takes
-// a few seconds, so a status line shows until the answer arrives.
+// a few seconds, so a dialog holds the screen until the answer arrives.
 const deletingRooms = new Map();
+const DONE_MS = 1400;   // how long the finished state stays up
+let closing = null;
 
-/** Start or end the deleting status. No id ends them all. Returns whether one was ended. */
-export function roomDeletion(roomId, active, doc = globalThis.document) {
+function showDeletion(doc, done) {
+    const box = doc?.getElementById('room-delete-modal'), title = doc?.getElementById('room-delete-title');
+    if (!box || !title) return;
+    clearTimeout(closing);
+    closing = null;
+    if (deletingRooms.size) {
+        box.classList?.remove('is-done');
+        title.textContent = t('room.deleting');
+        box.style.display = 'flex';
+    } else if (done && box.style.display === 'flex') {
+        box.classList?.add('is-done');
+        title.textContent = t('feed.roomDeleted');
+        closing = setTimeout(() => { closing = null; box.style.display = 'none'; }, DONE_MS);
+    } else {
+        box.style.display = 'none';
+    }
+}
+
+/**
+ * Start or end the deleting dialog. No id ends them all; `deleted` shows the
+ * finished state before it closes. Returns whether one was ended.
+ */
+export function roomDeletion(roomId, active, doc = globalThis.document, deleted = false) {
     let ended = false;
     for (const id of roomId ? [roomId] : [...deletingRooms.keys()]) {
         if (deletingRooms.has(id)) { clearTimeout(deletingRooms.get(id)); deletingRooms.delete(id); ended = true; }
     }
     if (active) deletingRooms.set(roomId, setTimeout(() => roomDeletion(roomId, false, doc), 120000));
-    const line = doc?.getElementById('room-delete-status');
-    if (line) {
-        line.textContent = deletingRooms.size ? t('room.deleting') : '';
-        line.hidden = !deletingRooms.size;
-    }
+    if (active || ended) showDeletion(doc, !active && deleted);
     return active ? false : ended;
 }
 

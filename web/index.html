@@ -145,6 +145,19 @@
     <div id="toast-container"></div>
 
     <!-- Round 47: Generic confirm dialog -->
+    <!-- A room being deleted (rooms.js): no buttons, it closes by itself -->
+    <div id="room-delete-modal" class="modal busy-modal" role="alertdialog" aria-modal="true" aria-labelledby="room-delete-title" aria-describedby="room-delete-note" data-modal-persistent style="display:none;">
+      <div class="modal__panel modal__panel--sm busy-card">
+        <svg class="busy-art" viewBox="0 0 72 72" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+          <circle class="busy-track" cx="36" cy="36" r="32" stroke-width="4"/>
+          <circle class="busy-arc" cx="36" cy="36" r="32" stroke-width="4"/>
+          <path class="busy-glyph" stroke-width="2.5" d="M27 30h18M32.5 30v-2.5a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2V30M29.5 30l1 15a2 2 0 0 0 2 1.9h7a2 2 0 0 0 2-1.9l1-15M33.5 35v7M38.5 35v7"/>
+          <path class="busy-check" stroke-width="4" d="m24 37 8.5 8.5L49 28.5"/>
+        </svg>
+        <h3 id="room-delete-title" class="modal__title" role="status"></h3>
+        <p id="room-delete-note" class="modal__desc busy-note" data-i18n="room.deletingNote">Keep Proxion open. This takes a few seconds.</p>
+      </div>
+    </div>
     <div id="confirm-modal" class="modal modal--confirm" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg" style="display:none;">
       <div class="modal__panel modal__panel--sm">
         <h3 id="confirm-title" class="modal__title" data-i18n="confirm.title">Are you sure?</h3>
@@ -555,7 +568,6 @@
             <div id="gateway-change-bar" class="gateway-change-bar" role="alert" hidden></div>
             <!-- A contact's changed post-quantum signing key, for review -->
             <div id="pq-key-bar" class="gateway-change-bar pq-key-bar" role="alert" hidden></div>
-            <p id="room-delete-status" class="app-lock-busy room-delete-status" role="status" hidden></p>
             <!-- A contact's changed E2E encryption key, for review (peer-key-notice.js) -->
             <div id="peer-key-bar" class="banner banner--warning peer-key-bar" role="status" aria-live="polite" hidden></div>
             <!-- Round 65: Disappear timer banner -->

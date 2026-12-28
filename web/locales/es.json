@@ -901,6 +901,7 @@
   "feed.leftRoomTransferred": "Saliste de la sala. La propiedad pasó a {name}.",
   "feed.leftRoom": "Saliste de la sala.",
   "room.deleting": "Eliminando la sala…",
+  "room.deletingNote": "Mantén Proxion abierto. Tarda unos segundos.",
   "feed.roomDeleted": "Sala eliminada.",
   "feed.roomDeletedByOwner": "El propietario eliminó esta sala.",
   "feed.invitePeople": "Invita a personas para empezar la conversación.",

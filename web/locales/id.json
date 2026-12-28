@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "Anda keluar dari ruang. Kepemilikan dialihkan ke {name}.",
   "feed.leftRoom": "Anda keluar dari ruang.",
   "room.deleting": "Menghapus ruang…",
+  "room.deletingNote": "Biarkan Proxion terbuka. Ini perlu beberapa detik.",
   "feed.roomDeleted": "Ruang dihapus.",
   "feed.roomDeletedByOwner": "Ruang ini dihapus oleh pemiliknya.",
   "feed.invitePeople": "Undang orang untuk memulai percakapan.",

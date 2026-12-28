@@ -117,7 +117,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
         service.usage(selected).then(usage => {
             if (destroyed || stamp !== version || getPeer() !== selected || usageKey !== key) return;
             const unfinished = usage.checkpoints?.count || 0, large = usage.largeFiles?.count || 0;
-            const past = (usage.journal?.outgoing || 0) + (usage.journal?.incoming || 0);
+            const past = usage.journal?.transfers || 0;
             const lines = [t('directFiles.preview'), t('directFiles.cacheUsage', { count: usage.count, size: formatFileSize(usage.bytes) })];
             if (unfinished) lines.push(t('directFiles.checkpointUsage', { count: unfinished }));
             if (past) lines.push(t('directFiles.journalUsage', { count: past }));

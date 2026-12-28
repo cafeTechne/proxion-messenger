@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "你已离开房间。所有权已转移给 {name}。",
   "feed.leftRoom": "你已离开房间。",
   "room.deleting": "正在删除房间…",
+  "room.deletingNote": "请保持 Proxion 打开。这需要几秒钟。",
   "feed.roomDeleted": "房间已删除。",
   "feed.roomDeletedByOwner": "此房间已被房主删除。",
   "feed.invitePeople": "邀请其他人来开始对话。",

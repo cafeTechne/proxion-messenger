@@ -901,6 +901,7 @@
   "feed.leftRoomTransferred": "Vous avez quitté le salon. La propriété a été transférée à {name}.",
   "feed.leftRoom": "Vous avez quitté le salon.",
   "room.deleting": "Suppression du salon…",
+  "room.deletingNote": "Gardez Proxion ouvert. Cela prend quelques secondes.",
   "feed.roomDeleted": "Salon supprimé.",
   "feed.roomDeletedByOwner": "Ce salon a été supprimé par son propriétaire.",
   "feed.invitePeople": "Invitez des personnes pour lancer la conversation.",

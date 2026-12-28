@@ -728,6 +728,37 @@ try {
     await a.waitForFunction(async peer => await window.proxionDirectFiles.restorePeer(peer), { timeout: 30000 }, bob.webId);
     console.log('✓ Pausing outgoing creation admits no new file or source, preserves existing downloads and still receives an exact file through the advertised protocol; restoring direct mode requires no local-data reset');
 
+    step = 'a file over 2 MiB can be saved, before and after a reload';
+    {
+        const large = Buffer.alloc(3 * 1024 * 1024 + 4096);
+        for (let i = 0; i < large.length; i++) large[i] = 32 + (i * 13 + (i >> 16)) % 90;
+        const big = await choose(a, 'large.txt', large);
+        await receivedOffer(b, alice.webId, big.transferId); await clickAction(b, big.transferId, 'accept');
+        await pump(async () => (await items(b, alice.webId)).some(item => item.offer.transferId === big.transferId && item.received), 90000);
+        const saveAndHash = async () => {
+            await b.evaluate(() => {
+                window.showSaveFilePicker = undefined; window.savedCopy = null;
+                if (window.copyCapture) return;
+                window.copyCapture = true;
+                // The page's policy refuses fetch() of a blob URL: keep the Blob itself.
+                const create = URL.createObjectURL.bind(URL), blobs = new Map(), click = HTMLAnchorElement.prototype.click;
+                URL.createObjectURL = blob => { const url = create(blob); blobs.set(url, blob); return url; };
+                HTMLAnchorElement.prototype.click = function () {
+                    if (!this.download) return click.call(this);
+                    window.savedCopy = blobs.get(this.href).arrayBuffer();
+                };
+            });
+            await clickAction(b, big.transferId, 'download');
+            await b.waitForFunction(() => !!window.savedCopy);
+            return b.evaluate(async () => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await window.savedCopy))].map(n => n.toString(16).padStart(2, '0')).join(''));
+        };
+        const expected = createHash('sha256').update(large).digest('hex');
+        assert.equal(await saveAndHash(), expected, 'Saved bytes match what was sent');
+        await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
+        assert.equal(await saveAndHash(), expected, 'The saved file survives a reload');
+    }
+    console.log('✓ A file over 2 MiB saves its exact bytes and is still there after a reload');
+
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);
     await historyPreference(b, false); await closePrivacy(b);

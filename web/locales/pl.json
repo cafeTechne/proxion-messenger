@@ -932,6 +932,7 @@
   "feed.leftRoomTransferred": "Opuszczono pokój. Własność przeszła na {name}.",
   "feed.leftRoom": "Opuszczono pokój.",
   "room.deleting": "Usuwanie pokoju…",
+  "room.deletingNote": "Nie zamykaj Proxion. To potrwa kilka sekund.",
   "feed.roomDeleted": "Pokój usunięty.",
   "feed.roomDeletedByOwner": "Właściciel usunął ten pokój.",
   "feed.invitePeople": "Zaproś ludzi, aby rozpocząć rozmowę.",

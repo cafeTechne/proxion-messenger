@@ -991,6 +991,7 @@
   "feed.leftRoomTransferred": "You left the room. Ownership went to {name}.",
   "feed.leftRoom": "You left the room.",
   "room.deleting": "Deleting room…",
+  "room.deletingNote": "Keep Proxion open. This takes a few seconds.",
   "feed.roomDeleted": "Room deleted.",
   "feed.roomDeletedByOwner": "This room was deleted by its owner.",
   "feed.invitePeople": "Invite people to start the conversation.",

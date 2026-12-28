@@ -318,7 +318,7 @@ export function createRoomEvents(main) {
             }
             case "room_deleted": {
                 // Whoever asked for the deletion is the owner; others are told who did it.
-                const asked = roomDeletion(event.room_id, false);
+                const asked = roomDeletion(event.room_id, false, undefined, true);
                 const own = roomCreatorOf.delete(event.room_id) || asked;
                 const delLi = document.getElementById(`nav-${event.room_id}`);
                 if (delLi) delLi.remove();

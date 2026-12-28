@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "Você saiu da sala. A propriedade foi para {name}.",
   "feed.leftRoom": "Você saiu da sala.",
   "room.deleting": "Excluindo a sala…",
+  "room.deletingNote": "Mantenha o Proxion aberto. Leva alguns segundos.",
   "feed.roomDeleted": "Sala excluída.",
   "feed.roomDeletedByOwner": "Esta sala foi excluída pelo proprietário.",
   "feed.invitePeople": "Convide pessoas para começar a conversa.",

@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "ルームから退出しました。オーナー権限は {name} に移りました。",
   "feed.leftRoom": "ルームから退出しました。",
   "room.deleting": "ルームを削除しています…",
+  "room.deletingNote": "Proxion を開いたままにしてください。数秒かかります。",
   "feed.roomDeleted": "ルームを削除しました。",
   "feed.roomDeletedByOwner": "このルームはオーナーによって削除されました。",
   "feed.invitePeople": "人を招待して会話を始めましょう。",

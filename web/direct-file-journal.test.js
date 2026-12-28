@@ -42,7 +42,7 @@ describe('settled direct-file journal retirement', () => {
         expect(JSON.stringify(archive)).not.toContain(sdp); expect(archive.offerText).toBe(encodeDirectFileControl(h.value));
         expect(await (await h.store.source(scope, h.value.transferId)).blob.text()).toBe('direct bytes stay local');
         await h.store.putControl(scope, encodeDirectFileControl(next));
-        expect(await h.store.journal.usage(alice, bob.webId)).toEqual({ outgoing: 1, incoming: 0, archived: 1, archiveLimit: 1024 });
+        expect(await h.store.journal.usage(alice, bob.webId)).toEqual({ outgoing: 1, incoming: 0, transfers: 2, archived: 1, archiveLimit: 1024 });
         expect(await h.compact()).toMatchObject({ archived: 0, removed: 0 });
     });
     it('consumes authenticated replay without recreating incoming controls or permitting changed anchor IDs', async () => {

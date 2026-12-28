@@ -401,6 +401,21 @@ export async function checkStoredStreamFile(fileName, expectedSize, { encrypted 
     return file.size === targetSize ? 'present' : 'damaged';
 }
 
+// The saved copy of a completed stream, as the original bytes. A file sealed at
+// rest is longer on disk and is decrypted in pieces, each handed to the browser
+// as its own Blob. Null when the file on disk is not the size it should be.
+const STORED_READ_BYTES = 4 * 1024 * 1024;
+export async function readStoredStream(diskFile, { fileKey = null, fileId = '', size, type = '' }) {
+    if (!diskFile || diskFile.size !== (fileKey ? encryptedStreamDiskSize(size) : size)) return null;
+    if (!fileKey) return diskFile;
+    const reader = await createEncryptedStreamSink({ committed: async () => diskFile }, { rawKey: fileKey, fileId }).committed();
+    const parts = [];
+    for (let at = 0; at < size; at += STORED_READ_BYTES) {
+        parts.push(new Blob([await reader.readSlice(at, Math.min(STORED_READ_BYTES, size - at))]));
+    }
+    return new Blob(parts, { type });
+}
+
 // Releases a storage reservation exactly once, when the sink finishes in any way.
 function holdReservation(sink, release) {
     let done = false;

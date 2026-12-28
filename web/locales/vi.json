@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "Bạn đã rời phòng. Quyền sở hữu đã chuyển cho {name}.",
   "feed.leftRoom": "Bạn đã rời phòng.",
   "room.deleting": "Đang xóa phòng…",
+  "room.deletingNote": "Hãy để Proxion mở. Việc này mất vài giây.",
   "feed.roomDeleted": "Đã xóa phòng.",
   "feed.roomDeletedByOwner": "Chủ phòng đã xóa phòng này.",
   "feed.invitePeople": "Mời mọi người để bắt đầu cuộc trò chuyện.",

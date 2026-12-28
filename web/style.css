@@ -780,7 +780,22 @@ main { background: var(--surface-0); }
 /* App Lock key derivation status (the spinner shares the sending keyframes). */
 .app-lock-busy { display: flex; align-items: center; gap: var(--space-2); margin: var(--space-2) 0; font-size: var(--text-sm); color: var(--text-secondary); }
 .app-lock-busy[hidden] { display: none; }
-.room-delete-status { margin: 0; padding: var(--space-2) var(--space-4); }
+/* Work that holds the screen: the app behind is blurred, a ring turns, and a
+   tick is drawn when it is done. Reduced motion freezes it (see overrides). */
+.busy-modal { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.busy-card { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-3); padding-block: var(--space-6); }
+.busy-card > * { margin: 0; }
+.busy-art { inline-size: 72px; block-size: 72px; }
+.busy-track { stroke: var(--border); }
+.busy-arc { stroke: var(--accent); stroke-dasharray: 56 145; transform-origin: 36px 36px;
+    animation: msg-sending-spin 0.9s linear infinite; transition: stroke-dasharray 0.4s ease-out, stroke 0.3s; }
+.busy-glyph { stroke: var(--text-secondary); animation: busy-breathe 1.6s ease-in-out infinite; }
+.busy-check { stroke: var(--color-success); stroke-dasharray: 40; opacity: 0; }
+.busy-modal.is-done .busy-arc { stroke: var(--color-success); stroke-dasharray: 202 0; animation: none; }
+.busy-modal.is-done .busy-glyph, .busy-modal.is-done .busy-note { visibility: hidden; }
+.busy-modal.is-done .busy-check { opacity: 1; animation: busy-draw 0.4s ease-out 0.15s both; }
+@keyframes busy-breathe { 50% { opacity: 0.45; } }
+@keyframes busy-draw { from { stroke-dashoffset: 40; } }
 .app-lock-busy::before {
     content: ""; flex-shrink: 0; width: 1em; height: 1em;
     border: 2px solid var(--slate-600); border-top-color: var(--accent);
@@ -1353,6 +1368,8 @@ button {
     }
     nav li:has(> .room-item-body, > .dm-item-body) { min-height: var(--touch-target); }
     #message-input, .state-cta { min-height: var(--touch-target); }
+    /* The taller box needs matching padding, or one line of text sits high. */
+    #message-input { padding-block: calc((var(--touch-target) - 2px - var(--leading-snug) * 1em) / 2); }
     /* On-screen keyboard: viewport.js publishes the covered height; shrink the
        body's content box by it so the composer and latest message stay visible. */
     body { box-sizing: border-box; padding-block-end: var(--keyboard-inset, 0px); }

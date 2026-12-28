@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "Hai lasciato la stanza. La proprietà è passata a {name}.",
   "feed.leftRoom": "Hai lasciato la stanza.",
   "room.deleting": "Eliminazione della stanza…",
+  "room.deletingNote": "Tieni Proxion aperto. Ci vogliono pochi secondi.",
   "feed.roomDeleted": "Stanza eliminata.",
   "feed.roomDeletedByOwner": "Questa stanza è stata eliminata dal proprietario.",
   "feed.invitePeople": "Invita persone per avviare la conversazione.",

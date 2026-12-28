@@ -30,6 +30,7 @@ describe('feed empty states in main.js', () => {
     const fn = src.slice(src.indexOf('function _showThreadClosed('));
     const body = fn.slice(0, fn.indexOf('\n        }\n'));
     expect(body).toContain('feedEmptyState(');
+    expect(body).toContain('"join-voice-btn"');
     expect(body).toContain("t('control.createRoom')");
     expect(body).toContain("t('btn.addContact2')");
     for (const key of ['feed.dmHidden', 'feed.removedFromRoom', 'feed.roomDeletedLastMember',

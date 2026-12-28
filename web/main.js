@@ -3093,7 +3093,7 @@ import { appStorage } from './sealed-local.js';
             if (hdr) { hdr.textContent = t('heading.welcome'); hdr.title = ""; }
             _updateHeaderSubtitle();
             for (const id of ["invite-btn", "members-toggle", "integrations-btn", "leave-room-btn", "delete-room-btn",
-                "start-call-btn", "start-video-call-btn"]) {
+                "start-call-btn", "start-video-call-btn", "join-voice-btn"]) {
                 const b = document.getElementById(id);
                 if (b) b.style.display = "none";
             }

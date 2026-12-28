@@ -151,6 +151,7 @@ export function createView({
         const ownerLeaveOk = !window.proxionTransport || window.proxionTransport.supports("owner-leave");
         show("leave-room-btn", isLocalRoom && (ownerLeaveOk || !getRoomCreatorOf().has(view.id)), "inline-block");
         show("delete-room-btn", isLocalRoom && getRoomCreatorOf().has(view.id), "inline-block");
+        if (!isLocalRoom && view.type !== "room") show("join-voice-btn", false);
         if (!isLocalRoom) {
             const mp = document.getElementById("members-panel");
             if (mp) { mp.style.display = "none"; mp.classList.remove("mobile-open"); }

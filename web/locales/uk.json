@@ -992,6 +992,7 @@
   "feed.leftRoomTransferred": "Ви залишили кімнату. Володіння перейшло до {name}.",
   "feed.leftRoom": "Ви залишили кімнату.",
   "room.deleting": "Видалення кімнати…",
+  "room.deletingNote": "Не закривайте Proxion. Це триває кілька секунд.",
   "feed.roomDeleted": "Кімнату видалено.",
   "feed.roomDeletedByOwner": "Власник видалив цю кімнату.",
   "feed.invitePeople": "Запросіть людей, щоб почати розмову.",

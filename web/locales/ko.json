@@ -924,6 +924,7 @@
   "feed.leftRoomTransferred": "방에서 나갔습니다. 소유권은 {name} 님에게 넘어갔습니다.",
   "feed.leftRoom": "방에서 나갔습니다.",
   "room.deleting": "방을 삭제하는 중…",
+  "room.deletingNote": "Proxion을 열어 두세요. 몇 초 걸립니다.",
   "feed.roomDeleted": "방을 삭제했습니다.",
   "feed.roomDeletedByOwner": "이 방은 소유자가 삭제했습니다.",
   "feed.invitePeople": "사람들을 초대해 대화를 시작하세요.",
