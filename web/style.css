@@ -2558,7 +2558,7 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         .solidchat-item:hover, .solidchat-item:focus-visible { background: var(--slate-800); }
         .solidchat-item-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .solidchat-item-role { font-size: var(--text-2xs); color: var(--text-secondary); flex-shrink: 0; }
-        .solidchat-empty { list-style: none; padding: var(--space-1) var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); text-align: center; overflow-wrap: anywhere; }
+        .solidchat-empty { list-style: none; padding: var(--space-1) var(--space-3) var(--space-3); font-size: var(--text-sm); color: var(--text-secondary); text-align: start; overflow-wrap: anywhere; }
         .solidchat-badge { font-size: var(--text-2xs); text-transform: uppercase; letter-spacing: var(--tracking-caps);
             background: var(--slate-700); color: var(--slate-200);
             padding: 2px var(--space-2); border-radius: 10px; flex-shrink: 0; }
@@ -2570,8 +2570,9 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
         .solidchat-msg.mine .solidchat-body { background: var(--accent); color: var(--color-on-accent); }
 
         /* G3/G4: actionable empty-state CTA in the sidebar lists */
-        .sidebar-empty { list-style: none; padding: var(--space-2) var(--space-1) var(--space-3); text-align: center; }
-        .sidebar-empty .state-msg { padding: var(--space-1) var(--space-2); }
+        .sidebar-empty { list-style: none; padding: var(--space-2) var(--space-3) var(--space-3); text-align: start; }
+        #browser-friends-status { padding-inline: var(--space-3); }
+        .sidebar-empty .state-msg { padding: var(--space-1) 0; text-align: start; }
         .state-cta { background: var(--slate-700); border: none; color: var(--slate-50);
             padding: var(--space-2) var(--space-3); border-radius: 4px; cursor: pointer; font-size: var(--text-md);
             transition: background var(--transition-fast); }
