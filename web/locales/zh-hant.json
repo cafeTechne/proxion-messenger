@@ -991,6 +991,7 @@
   "msg.seenBy": "{names} 已讀",
   "msg.seenByMore": "{names} 等 {count} 人已讀",
   "a11y.newMessageIn": "{name} 在 {thread} 傳來新訊息",
+  "toast.newDm": "來自 {name} 的新訊息",
   "presence.online": "在線上",
   "presence.away": "離開",
   "presence.busy": "忙碌",

@@ -991,6 +991,7 @@
   "msg.seenBy": "{names} が既読",
   "msg.seenByMore": "{names} ほか {count} 人が既読",
   "a11y.newMessageIn": "{thread} に {name} から新しいメッセージ",
+  "toast.newDm": "{name} さんから新しいメッセージ",
   "presence.online": "オンライン",
   "presence.away": "離席中",
   "presence.busy": "取り込み中",

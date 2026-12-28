@@ -991,6 +991,7 @@
   "msg.seenBy": "{names} đã xem",
   "msg.seenByMore": "{names} và {count} người khác đã xem",
   "a11y.newMessageIn": "Tin nhắn mới từ {name} trong {thread}",
+  "toast.newDm": "Tin nhắn mới từ {name}",
   "presence.online": "trực tuyến",
   "presence.away": "vắng mặt",
   "presence.busy": "bận",

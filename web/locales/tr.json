@@ -991,6 +991,7 @@
   "msg.seenBy": "Görenler: {names}",
   "msg.seenByMore": "Görenler: {names} ve {count} kişi daha",
   "a11y.newMessageIn": "{thread} içinde {name} kişisinden yeni mesaj",
+  "toast.newDm": "{name} kişisinden yeni mesaj",
   "presence.online": "çevrimiçi",
   "presence.away": "uzakta",
   "presence.busy": "meşgul",

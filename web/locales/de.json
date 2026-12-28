@@ -968,6 +968,7 @@
   "msg.seenBy": "Gesehen von {names}",
   "msg.seenByMore": "Gesehen von {names} und {count} weiteren",
   "a11y.newMessageIn": "Neue Nachricht von {name} in {thread}",
+  "toast.newDm": "Neue Nachricht von {name}",
   "presence.online": "online",
   "presence.away": "abwesend",
   "presence.busy": "beschäftigt",

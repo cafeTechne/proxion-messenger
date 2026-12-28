@@ -1828,6 +1828,13 @@ svg.icon, svg[aria-hidden="true"] { flex-shrink: 0; vertical-align: -0.125em; }
     border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: var(--weight-bold);
     background: var(--slate-700); color: var(--slate-50);
 }
+#menu-toggle { position: relative; }
+.menu-unread {
+    position: absolute; inset-block-start: -4px; inset-inline-end: 2px;
+    min-width: 18px; padding: 1px var(--space-2); text-align: center; line-height: var(--leading-tight);
+    border-radius: var(--radius-pill); font-size: var(--text-xs); font-weight: var(--weight-bold);
+    background: var(--accent); color: var(--color-on-accent);
+}
 .unread-badge.mention {
     background: var(--accent); color: var(--color-on-accent);
 }

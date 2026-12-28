@@ -5278,8 +5278,40 @@ import { appStorage } from './sealed-local.js';
         // Title names the open conversation; the favicon gets an unread dot
         // only while the tab is in the background.
         let _faviconBadge = null;
+        // The browser build has no server that remembers what was read, so the
+        // counts are kept here across reloads (set once they are loaded back).
+        let _unreadKey = null;
+        function _restoreUnread() {
+            const key = 'proxion_unread:' + selfWebId;
+            let saved = {};
+            try { saved = JSON.parse(appStorage.getItem(key) || '{}') || {}; } catch { /* start from none */ }
+            _unreadKey = key;
+            for (const [id, n] of Object.entries(saved)) { unreadCounts[id] = catchUpUnread(unreadCounts[id], n); updateSidebarBadge(id); }
+            updatePageTitle();
+        }
+
+        // The sidebar is off screen on a phone: the menu button carries the count.
+        function _updateMenuBadge(total) {
+            const toggle = document.getElementById("menu-toggle");
+            if (!toggle) return;
+            let badge = toggle.querySelector(".menu-unread");
+            if (!badge) {
+                if (!total) return;
+                badge = document.createElement("span");
+                badge.className = "menu-unread";
+                badge.setAttribute("aria-hidden", "true");
+                toggle.appendChild(badge);
+            }
+            badge.hidden = !total;
+            badge.textContent = total > 99 ? "99+" : String(total);
+            const label = t('ui.openMenu');
+            toggle.setAttribute("aria-label", total ? label + ", " + tn('sidebar.unreadCount', total) : label);
+        }
+
         function updatePageTitle() {
             const total = Object.values(unreadCounts).reduce((a, b) => a + b, 0);
+            _updateMenuBadge(total);
+            if (_unreadKey === 'proxion_unread:' + selfWebId) appStorage.setItem(_unreadKey, JSON.stringify(unreadCounts));
             document.title = buildPageTitle(total, activeView);
             document.querySelector("main")?.classList.toggle("no-view", !activeView);
             if (!_faviconBadge) {
@@ -9117,6 +9149,7 @@ import { appStorage } from './sealed-local.js';
                     if (_podHealth.state() !== 'ok') _showWebHealth(_podHealth.state());
                     window.proxionPodHealth = _podHealth;   // for smokes
                     _handleEventAsync({ type: 'registered' });
+                    _restoreUnread();
                     _restoreUndeliveredDms().catch(() => {});
                     _restoreReauthDraft();
                     webDm.start().catch(() => {});   // ensure inbox + drain + subscribe

@@ -1042,6 +1042,7 @@
   "msg.seenBy": "⟦Šééñ ḅý {names} áéí⟧",
   "msg.seenByMore": "⟦Šééñ ḅý {names} áñð {count} ɱóŕé áéíóúáé⟧",
   "a11y.newMessageIn": "⟦Ñéŵ ɱéššáǧé ƒŕóɱ {name} íñ {thread} áéíóúáéí⟧",
+  "toast.newDm": "⟦Ñéŵ ɱéššáǧé ƒŕóɱ {name} áéíóúáé⟧",
   "presence.online": "⟦óñĺíñé áé⟧",
   "presence.away": "⟦áŵáý áé⟧",
   "presence.busy": "⟦ḅúšý áé⟧",

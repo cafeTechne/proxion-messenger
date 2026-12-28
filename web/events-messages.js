@@ -149,15 +149,24 @@ export function createMessageEvents(main) {
                     const sender = msg.from_display_name || (msg.from_webid || "").slice(0, 12);
                     if (!mutedThreads.has(id)) {
                         showOsNotification(`${sender}`, previewText(msg, t('e2e.undecryptable')), id);
-                        // Screen readers: announce a message in a thread you're
-                        // not viewing (the open thread is covered by role="log").
-                        // Throttle to one announcement per thread per 10s so a
-                        // burst doesn't flood the SR.
+                        // A DM in a thread you're not viewing gets a visible
+                        // prompt; a room message is announced to screen readers
+                        // only (the open thread is covered by role="log"). One
+                        // per thread per 10s so a burst doesn't pile up.
                         const _now = Date.now();
                         if (_now - (_announceThrottle[id] || 0) > 10000) {
                             _announceThrottle[id] = _now;
                             const _threadName = _threadNames[id] || sender;
-                            announce(t('a11y.newMessageIn', { name: sender, thread: _threadName }));
+                            const isDm = !msg.room_id && (msg.source === "local_dm" || msg.source === "relay");
+                            if (isDm) {
+                                showToast(t('toast.newDm', { name: sender }), 'info', { action: {
+                                    label: t('dmMedia.openConversation'),
+                                    onClick: () => {
+                                        const row = document.getElementById(`nav-${id}`);
+                                        (row?.querySelector("[data-roving-target]") || row)?.click();
+                                    },
+                                } });
+                            } else announce(t('a11y.newMessageIn', { name: sender, thread: _threadName }));
                         }
                     }
                 }

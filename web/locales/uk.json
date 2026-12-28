@@ -1042,6 +1042,7 @@
   "msg.seenBy": "Переглянули: {names}",
   "msg.seenByMore": "Переглянули: {names} та ще {count}",
   "a11y.newMessageIn": "Нове повідомлення від {name} у {thread}",
+  "toast.newDm": "Нове повідомлення від {name}",
   "presence.online": "у мережі",
   "presence.away": "відійшов",
   "presence.busy": "зайнятий",

@@ -991,6 +991,7 @@
   "msg.seenBy": "{names} 已读",
   "msg.seenByMore": "{names} 等 {count} 人已读",
   "a11y.newMessageIn": "{name} 在 {thread} 中发来新消息",
+  "toast.newDm": "来自 {name} 的新消息",
   "presence.online": "在线",
   "presence.away": "离开",
   "presence.busy": "忙碌",

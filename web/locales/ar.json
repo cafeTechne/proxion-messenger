@@ -1020,6 +1020,7 @@
   "msg.seenBy": "شاهدها {names}",
   "msg.seenByMore": "شاهدها {names} و{count} آخرون",
   "a11y.newMessageIn": "رسالة جديدة من {name} في {thread}",
+  "toast.newDm": "رسالة جديدة من {name}",
   "presence.online": "متصل",
   "presence.away": "بعيد",
   "presence.busy": "مشغول",

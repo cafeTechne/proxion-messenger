@@ -991,6 +991,7 @@
   "msg.seenBy": "Dilihat oleh {names}",
   "msg.seenByMore": "Dilihat oleh {names} dan {count} lainnya",
   "a11y.newMessageIn": "Pesan baru dari {name} di {thread}",
+  "toast.newDm": "Pesan baru dari {name}",
   "presence.online": "online",
   "presence.away": "pergi",
   "presence.busy": "sibuk",
