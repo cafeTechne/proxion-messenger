@@ -548,7 +548,7 @@ describe('service worker streamed downloads', () => {
         expect(late.status).toBe(404);
     });
 
-    it('skips SW streaming for iOS standalone apps and uses it for iOS Safari tabs', async () => {
+    it('uses SW streaming in iOS Home Screen apps as well as Safari tabs', async () => {
         const sw = createSW();
         const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:ios');
         const iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
@@ -556,17 +556,11 @@ describe('service worker streamed downloads', () => {
 
         // iPhone Home Screen standalone
         const navIphoneStandalone = { userAgent: iphone, platform: 'iPhone', maxTouchPoints: 5, standalone: true, serviceWorker: { controller: sw.controller } };
-        expect(canStreamDownloadViaSW({ win: createFakeWin({ standalone: false }), nav: navIphoneStandalone })).toBe(false);
-        const file1 = makeLazyFile([new Uint8Array([1])]);
-        const d1 = createFakeDoc();
-        expect(await saveFileCopy(file1, 'ios.bin', { picker: undefined, doc: d1.doc, win: createFakeWin(), nav: navIphoneStandalone }))
-            .toEqual({ ok: true, picked: false });
-        expect(file1.toBlob).toHaveBeenCalledOnce();
-        expect(d1.iframes).toEqual([]);
+        expect(canStreamDownloadViaSW({ win: createFakeWin({ standalone: false }), nav: navIphoneStandalone })).toBe(true);
 
         // iPadOS standalone via display-mode media query
         const navIpadStandalone = { userAgent: ipad, platform: 'MacIntel', maxTouchPoints: 5, serviceWorker: { controller: sw.controller } };
-        expect(canStreamDownloadViaSW({ win: createFakeWin({ standalone: true }), nav: navIpadStandalone })).toBe(false);
+        expect(canStreamDownloadViaSW({ win: createFakeWin({ standalone: true }), nav: navIpadStandalone })).toBe(true);
 
         // iOS Safari tab (not standalone) uses SW streaming
         const navIphoneTab = { userAgent: iphone, platform: 'iPhone', maxTouchPoints: 5, standalone: false, serviceWorker: { controller: sw.controller } };

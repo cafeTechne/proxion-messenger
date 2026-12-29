@@ -1,12 +1,8 @@
 // Stream decrypted lazy files to disk through the controlling service worker
 // over a MessageChannel (one block per pull), avoiding whole-file Blob buffering
 // where showSaveFilePicker is unavailable.
-import { isIos, isStandalone } from './install-prompt.js';
 
-export function canStreamDownloadViaSW({ win = globalThis.window, nav = globalThis.navigator } = {}) {
-    // iOS Home Screen standalone containers can trap or fail on subframe
-    // attachment downloads; stay on the existing Blob fallback there.
-    if (isIos(nav) && isStandalone(win, nav)) return false;
+export function canStreamDownloadViaSW({ nav = globalThis.navigator } = {}) {
     if (typeof MessageChannel !== 'function') return false;
     return Boolean(nav?.serviceWorker?.controller && typeof nav.serviceWorker.controller.postMessage === 'function');
 }
@@ -21,7 +17,7 @@ export async function streamDownloadViaSW(file, name, {
 } = {}) {
     if (!file || typeof file.stream !== 'function' || !Number.isSafeInteger(file.size) || file.size < 0
         || !doc?.body || typeof doc.createElement !== 'function'
-        || !canStreamDownloadViaSW({ win, nav })) {
+        || !canStreamDownloadViaSW({ nav })) {
         return { ok: false, fallback: true };
     }
 
