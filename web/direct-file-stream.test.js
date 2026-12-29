@@ -8,7 +8,7 @@ import {
     encodeStreamFrame, decodeStreamFrame, encodeStreamManifestFrame, packBlockDigests,
     pumpDirectStream, createDirectStreamConsumer, createDirectStreamCursors,
     checkStreamStorageHeadroom, createDiskStreamSink, createStreamReceiver, verifiedStreamPrefix,
-    resumeStreamStart, createStreamCheckpointer, settleStreamSink, DIRECT_STREAM_SEND_MESSAGE_BYTES,
+    resumeStreamStart, createStreamCheckpointer, openStoredStream, createEncryptedStreamSink, readStoredStream, settleStreamSink, DIRECT_STREAM_SEND_MESSAGE_BYTES,
 } from './direct-file-stream.js';
 import { createDirectFileStore } from './direct-file-store.js';
 import { DIRECT_FILE_DATABASE } from './direct-file-db.js';
@@ -483,4 +483,30 @@ describe('stream pump message size', () => {
         const sizes = channel.sent.map(f => typeof f === 'string' ? f.length : f.byteLength);
         expect(Math.max(...sizes)).toBe(DIRECT_STREAM_SEND_MESSAGE_BYTES);
     });
+});
+
+describe('openStoredStream', () => {
+    it('decrypts block by block without building a Blob and matches the Blob route', async () => {
+        const key = crypto.getRandomValues(new Uint8Array(32)), size = 5 * 1024 * 1024 + 123;
+        const plain = new Uint8Array(size).map((_, i) => (i * 31) & 255);
+        let disk = new Uint8Array(0);
+        const inner = {
+            async write(offset, bytes) { if (disk.length < offset + bytes.length) { const g = new Uint8Array(offset + bytes.length); g.set(disk); disk = g; } disk.set(bytes, offset); },
+            async committed() { return { size: disk.length, slice: (a, b) => new Blob([disk.slice(a, b)]) }; },
+        };
+        const sink = createEncryptedStreamSink(inner, { rawKey: key, fileId: 'f', expectedSize: size });
+        await sink.write(0, plain);
+        const file = { size: disk.length, slice: (a, b) => new Blob([disk.slice(a, b)]) };
+        const lazy = await openStoredStream(file, { fileKey: key, fileId: 'f', size, type: 'x/y' });
+        expect(lazy.lazyStored).toBe(true);
+        const reader = lazy.stream().getReader();
+        const sizes = []; let got = new Uint8Array(0);
+        for (;;) { const { done, value } = await reader.read(); if (done) break; sizes.push(value.length); const g = new Uint8Array(got.length + value.length); g.set(got); g.set(value, got.length); got = g; }
+        expect(Math.max(...sizes)).toBeLessThanOrEqual(4 * 1024 * 1024);
+        expect(sizes.length).toBe(2);
+        expect(got).toEqual(plain);
+        const blob = await readStoredStream(file, { fileKey: key, fileId: 'f', size, type: 'x/y' });
+        expect(blob.size).toBe(size);
+        expect(await openStoredStream({ size: 5 }, { fileKey: key, size })).toBeNull();
+    }, 90000);
 });

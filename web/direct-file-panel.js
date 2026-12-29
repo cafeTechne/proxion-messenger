@@ -34,7 +34,8 @@ export async function saveFileCopy(file, name, { picker = globalThis.showSaveFil
             return { ok: true, picked: true };
         }
     }
-    const url = URL.createObjectURL(file), link = doc.createElement('a');
+    const blob = file instanceof Blob ? file : await file.toBlob(); // Lazy stored copy: whole file in memory, only where no save picker exists.
+    const url = URL.createObjectURL(blob), link = doc.createElement('a');
     link.href = url; link.download = name;
     doc.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
@@ -322,7 +323,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
                 if (!result.ok && current()) onError(result.reason); return;
             }
             if (action === 'download') {
-                const source = await service.readSource(id);
+                const source = await service.readSource(id, { lazy: true });
                 if (!source || !current() || !source.current()) { if (current()) onError('source_missing'); return; }
                 const row = rows.get(id);
                 await saveFileCopy(source.blob, source.file.name, { doc, onProgress: progress => { if (row && current()) row.message.textContent = t('directFiles.savingCopy', { progress }); } });

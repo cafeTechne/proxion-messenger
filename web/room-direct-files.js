@@ -13,7 +13,7 @@ import {
 import {
     DIRECT_STREAM_MAX_BYTES, DIRECT_STREAM_BUFFER_BYTES, DIRECT_STREAM_FRAME_HEADER, DIRECT_STREAM_MAX_PAYLOAD,
     hashFileStream, pumpDirectStream, createDirectStreamConsumer, createDiskStreamSink,
-    resumeStreamStart, createStreamCheckpointer, settleStreamSink, checkStoredStreamFile, readStoredStream,
+    resumeStreamStart, createStreamCheckpointer, settleStreamSink, checkStoredStreamFile, readStoredStream, openStoredStream,
 } from './direct-file-stream.js';
 import {
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
@@ -948,14 +948,14 @@ export function createRoomDirectFiles({
     }
 
     // The saved copy of a completed stream download, checked against the offer size.
-    async function readReceived(transferId) {
+    async function readReceived(transferId, { lazy = false } = {}) {
         const held = offers.get(transferId);
         if (!held?.offer || held.offer.mode !== 'stream' || !held.stored?.completed) return null;
         const self = directFilePrincipal(getSelf?.());
         let row = null;
         try { row = self && await streamCursors?.load({ offer: held.offer, self }); } catch { return null; /* Locked: keep the file. */ }
         try {
-            const file = await readStoredStream(await openStoredFile(held.offer), { fileKey: row?.fileKey,
+            const file = await (lazy ? openStoredStream : readStoredStream)(await openStoredFile(held.offer), { fileKey: row?.fileKey,
                 fileId: transferId, size: held.offer.file.size, type: held.offer.file.mime });
             if (file) return file;
         } catch { /* Checked below. */ }

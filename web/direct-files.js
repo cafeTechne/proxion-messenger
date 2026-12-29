@@ -2,7 +2,7 @@
 // journals and local file history own presentation after reload.
 import { directFilePrincipal, directFileControl, directFileConversation, directFileScope, directFileManifest, directStreamManifest,
     sameFilePrincipal, encodeDirectFileControl, decodeDirectFileControl, DIRECT_FILE_BYTES } from './direct-file-protocol.js';
-import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink, checkStoredStreamFile, readStoredStream } from './direct-file-stream.js';
+import { DIRECT_STREAM_MAX_BYTES, hashFileStream, createDiskStreamSink, checkStoredStreamFile, readStoredStream, openStoredStream } from './direct-file-stream.js';
 import { resolveStreamFileName, removeStreamFile } from './opfs-stream-sink.js';
 import { createDirectFileOutbox } from './direct-file-outbox.js';
 import { createDirectFileSession } from './direct-file-session.js';
@@ -556,7 +556,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
         } catch { return { ok: false, reason: 'storage_failed' }; }
         finally { entry.jobs--; entry.busy = entry.jobs > 0; journalRevision++; notify(); }
     }
-    async function readSource(id, { current: callerCurrent = () => true } = {}) {
+    async function readSource(id, { current: callerCurrent = () => true, lazy = false } = {}) {
         const entry = entries.get(id); if (!validEntry(entry)) return null;
         const current = () => validEntry(entry) && callerCurrent();
         if (entry.offer.kind === 'stream-offer') {
@@ -567,7 +567,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
                 const handle = dir && await dir.getFileHandle(await resolveStreamFileName(entry.offer));
                 const diskFile = handle && await handle.getFile();
                 const cursor = diskFile && await store.streams?.load({ offer: entry.offer, self: entry.ctx.self, current });
-                const blob = await readStoredStream(diskFile, { fileKey: cursor?.fileKey, fileId: id,
+                const blob = await (lazy ? openStoredStream : readStoredStream)(diskFile, { fileKey: cursor?.fileKey, fileId: id,
                     size: entry.offer.file.size, type: entry.offer.file.mime });
                 if (blob && current()) {
                     entry.sourceAvailable = true;

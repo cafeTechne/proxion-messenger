@@ -218,7 +218,7 @@ export function createRoomDirectFilePanel({
                 if (onStopServing) await onStopServing(row.item.offer);
                 else service.cancelOffer(id);
             } else if (action === 'save') {
-                const file = await service.readReceived(id);
+                const file = await service.readReceived(id, { lazy: true });
                 if (!file) { onError('source_missing'); return; }
                 await saveFileCopy(file, row.item.offer.file.name, { doc, onProgress: progress => { row.message.textContent = t('directFiles.savingCopy', { progress }); } });
             } else if (action === 'find-source') {

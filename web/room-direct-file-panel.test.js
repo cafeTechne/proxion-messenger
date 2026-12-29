@@ -148,7 +148,7 @@ describe('room-direct-file-panel and rendering presentation', () => {
         expect(button(partial, 'cancel').hidden).toBe(false);
 
         await root.dispatchClick(button(saved, 'save'));
-        expect(service.readReceived).toHaveBeenCalledWith(offer.transferId);
+        expect(service.readReceived).toHaveBeenCalledWith(offer.transferId, { lazy: true });
         expect(clicks).toEqual(['architecture.pdf']);
 
         expect(button(saved, 'remove').hidden).toBe(false);
