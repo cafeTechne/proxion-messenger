@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v547";
+const CACHE = "proxion-shell-v548";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -341,13 +341,31 @@ self.addEventListener("message", (e) => {
   );
 });
 
+// A release replaces the cache while pages of the old version are still open.
+// Their lazy imports (and the hashed chunks of the bundled build) are not in
+// the new cache and are gone from the server, so they would 404 mid-session.
+// The newest previous cache therefore outlives one release; it is only ever
+// read when the current cache and the network both miss (see staleCopy), and
+// the next release deletes it.
+const cacheVersion = (k) => { const m = /^proxion-shell-v(\d+)/.exec(k); return m ? Number(m[1]) : -1; };
+
 self.addEventListener("activate", (e) => {
   e.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then((keys) => {
+      const older = keys.filter((k) => k !== CACHE && cacheVersion(k) >= 0)
+        .sort((a, b) => cacheVersion(b) - cacheVersion(a));
+      const keep = older[0];
+      return Promise.all(keys.filter((k) => k !== CACHE && k !== keep).map((k) => caches.delete(k)));
+    }).then(() => self.clients.claim())
   );
 });
+
+// The current cache only: an older generation must never answer a request the
+// current one can serve, or a new page would get old scripts.
+const inCurrent = (req) => caches.match(req, { cacheName: CACHE });
+
+// What a page of the previous version asked for and the server no longer has.
+const staleCopy = (req) => caches.match(req).catch(() => undefined);
 
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
@@ -375,7 +393,7 @@ self.addEventListener("fetch", (e) => {
           if (!(await matchesShell(r))) markFresh(e.resultingClientId);
           return r;
         })
-        .catch(() => caches.match("index.html"))
+        .catch(() => inCurrent("index.html"))
     );
     return;
   }
@@ -389,10 +407,12 @@ self.addEventListener("fetch", (e) => {
 
   // Cache-first for shell assets
   e.respondWith(
-    caches.match(e.request).then(
+    inCurrent(e.request).then(
       (cached) =>
         cached ||
         fetch(e.request).then((r) => {
+          // A file the server dropped in a release: the old page still needs it.
+          if (!r.ok && STATIC_ASSET.test(url.pathname)) return staleCopy(e.request).then((old) => old || r);
           // Only ever persist same-origin static assets, not arbitrary r.ok
           // responses (which would grow the cache without bound).
           if (r.ok && STATIC_ASSET.test(url.pathname)) {
