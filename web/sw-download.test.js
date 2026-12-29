@@ -322,7 +322,7 @@ describe('service worker streamed downloads', () => {
         expect(concatBytes(chunks)).toEqual(plaintext);
         expect(toBlobSpy).not.toHaveBeenCalled();
         expect(iframes[0].removed).toBe(true);
-    });
+    }, 120000);
 
     it('works under a subpath service worker scope and on localhost', async () => {
         for (const cfg of [

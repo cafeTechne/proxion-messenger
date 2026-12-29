@@ -6,12 +6,12 @@ import { appStorage } from './sealed-local.js';
 
 // STUN tells a device which public address its packets come from, so two devices
 // behind routers can connect directly. The server learns that address and when the
-// device connects. No third-party STUN is used by default: the user's own gateway
-// (PROXION_STUN_PORT, advertised as stun_urls) and the user's own relay answer it.
-// Google's public servers are used only when the user turns them on.
+// device connects. The user's own gateway (PROXION_STUN_PORT, advertised as
+// stun_urls) and relay answer it, and so do two public servers unless the user
+// turns them off: without one, devices on different networks cannot find each other.
 export const PUBLIC_STUN = [
-    'stun:stun.l.google.com:19302',
-    'stun:stun1.l.google.com:19302',
+    'stun:stun.cloudflare.com:3478',
+    'stun:stun.nextcloud.com:443',
 ];
 const PUBLIC_STUN_KEY = 'proxion_public_stun';
 let _gatewayStun = [];
@@ -21,10 +21,10 @@ export function setGatewayStun(urls) {
     _gatewayStun = (Array.isArray(urls) ? urls : []).filter(u => _isStun(u) && u.length <= 256).slice(0, 4);
 }
 export function loadPublicStun(storage = appStorage) {
-    try { return storage?.getItem(PUBLIC_STUN_KEY) === '1'; } catch { return false; }
+    try { return storage?.getItem(PUBLIC_STUN_KEY) !== '0'; } catch { return true; }
 }
 export function savePublicStun(on, storage = appStorage) {
-    try { if (on) storage?.setItem(PUBLIC_STUN_KEY, '1'); else storage?.removeItem(PUBLIC_STUN_KEY); } catch { /* In-memory only. */ }
+    try { if (on) storage?.removeItem(PUBLIC_STUN_KEY); else storage?.setItem(PUBLIC_STUN_KEY, '0'); } catch { /* In-memory only. */ }
 }
 /** A stun: URL for each plain turn: relay URL (TURN servers also answer STUN). */
 export function relayStunUrls(turn) {
@@ -36,7 +36,7 @@ export function relayStunUrls(turn) {
     }
     return out;
 }
-/** The STUN list: the user's gateway and relay, plus public STUN if turned on. */
+/** The STUN list: the user's gateway and relay, plus public STUN unless turned off. */
 export function currentStun({ turn = null, storage = appStorage } = {}) {
     return [...new Set([..._gatewayStun, ...relayStunUrls(turn), ...(loadPublicStun(storage) ? PUBLIC_STUN : [])])];
 }

@@ -1048,9 +1048,9 @@
                 <p class="settings-hint settings-hint--block" data-i18n="conn.relay.defaultHint">Off by default. When on, the third-party relay sees your IP address and call timing while media stays end-to-end encrypted. Add your own relay below for full privacy.</p>
                 <label class="settings-check">
                   <input type="checkbox" id="calls-public-stun-toggle">
-                  <span data-i18n="conn.stun.usePublic">Use Google's public STUN servers to help direct connections through home routers</span>
+                  <span data-i18n="conn.stun.usePublic">Use public STUN servers (Cloudflare and Nextcloud) to connect devices on different networks</span>
                 </label>
-                <p class="settings-hint settings-hint--block" data-i18n="conn.stun.hint">Off by default. When on, Google learns your IP address and when you connect. Your own gateway or relay answers STUN otherwise.</p>
+                <p class="settings-hint settings-hint--block" data-i18n="conn.stun.hint">On by default. Those servers learn your IP address and when you connect, never your files or calls. Turn off to rely only on your own gateway or relay.</p>
                 <p class="settings-hint settings-hint--block" data-i18n="conn.relay.hint">On a restrictive network, calls need a relay (TURN) server to connect. Add one from your provider or self-host; it is used for your next call, no restart needed.</p>
                 <input id="calls-relay-url" inputmode="url" autocapitalize="off" autocorrect="off" class="settings-input" type="text" pattern="(turns?|TURNS?):.+" autocomplete="off" spellcheck="false" placeholder="turns:relay.example.com:5349" aria-label="turns:relay.example.com:5349" data-i18n-attr="placeholder:conn.relay.urlPlaceholder;aria-label:conn.relay.urlPlaceholder">
                 <div class="settings-inline">

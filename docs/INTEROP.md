@@ -93,7 +93,7 @@ See Round 136 (historical: `docs/ROUND_136_CLOSEOUT.md` at `3cfba51`) and [outgo
   one named in the caller's `proxion/identity/signer.json`; any other key reads
   Unverified, or the call is refused once that contact has made a verified call.
   The desktop keeps its gateway's TURN relay; the browser build takes STUN from its user's
-  relay (public STUN only if turned on) and the default or user-added relay. A call to a closed desktop app shows a
+  relay, and public STUN servers unless turned off and the default or user-added relay. A call to a closed desktop app shows a
   missed-call notification on the gateway's minute-scale poll. This is an alert,
   not live ringing. Failed inbox reads, deferred scan batches, and push throttling
   retain notification candidates for a later poll. A missed-call alert takes priority

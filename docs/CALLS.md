@@ -51,7 +51,8 @@ are already encrypted, so the relay sees ciphertext, not your call.
 To connect peer to peer, each device has to discover an address the other can reach.
 On ordinary home networks this works with STUN: a server tells each device the public
 address its packets come from. A STUN server learns that address and when the device
-connects, so Proxion uses no third-party STUN by default. Some networks (symmetric NAT, and many corporate or mobile/CGNAT firewalls)
+connects. Proxion uses the public STUN servers of Cloudflare and Nextcloud by
+default, and Settings > Calls can turn them off. Some networks (symmetric NAT, and many corporate or mobile/CGNAT firewalls)
 allow no direct path at all. There the call needs a TURN relay: a server both sides can
 reach that forwards the encrypted packets between them (the media stays end-to-end
 encrypted, so a relay only ever carries ciphertext).
@@ -62,8 +63,8 @@ Proxion tries, in order:
    built-in first-party TURN relay when enabled (`PROXION_TURN_ENABLED=1`, configured
    with `PROXION_TURN_ADVERTISED_IP`, `PROXION_TURN_PORTS`, `PROXION_TURN_KBPS`,
    `PROXION_TURN_PPS`, and `PROXION_TURN_GLOBAL_KBPS`), and the host of any relay the
-   user added (TURN servers answer STUN too). Google's public STUN servers are used only
-   when the user turns on Settings > Calls > "Use Google's public STUN servers". Without
+   user added (TURN servers answer STUN too). The public STUN
+   servers are on unless turned off in Settings > Calls. Without
    any STUN, devices on the same network or with a public address still connect directly;
    others need a relay.
 2. **A free default public TURN relay** (off by default; users can opt in via Settings >
