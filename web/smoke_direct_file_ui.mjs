@@ -725,8 +725,7 @@ try {
         await b.reload({ waitUntil: 'networkidle2' }); await ready(b); await open(b, alice.webId);
         assert.equal(await saveAndHash(), expected, 'The saved file survives a reload');
         // The clean-up leaves a finished transfer's essentials and nothing else.
-        for (const page of pages) assert.equal((await page.evaluate(() => window.proxionForgetTransfers(604800000))).ok, true);
-        const kinds = await b.evaluate(async id => {
+        const readKinds = () => b.evaluate(async id => {
             const { directFileTransaction } = await import('./direct-file-db.js');
             const out = [];
             await directFileTransaction(indexedDB, ['controls', 'inbox', 'archives'], 'readonly', stores => {
@@ -737,6 +736,13 @@ try {
             });
             return out.sort();
         }, big.transferId);
+        // A contact whose transfer is still settling is skipped and tried again, as the app does.
+        let kinds = [];
+        await pump(async () => {
+            for (const page of pages) assert.equal((await page.evaluate(() => window.proxionForgetTransfers(604800000))).ok, true);
+            kinds = await readKinds();
+            return kinds.every(kind => kind.startsWith('kept '));
+        }, 60000);
         assert.deepEqual(kinds, ['kept stream-accept', 'kept stream-complete', 'kept stream-offer'], 'A finished large transfer keeps no log');
         await Promise.all(pages.map(page => page.reload({ waitUntil: 'networkidle2' })));
         for (const page of pages) await ready(page); await open(a, bob.webId); await open(b, alice.webId);
