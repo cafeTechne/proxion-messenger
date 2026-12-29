@@ -529,3 +529,30 @@ it('does not recreate pending text after peer acceptance or controller teardown'
     expect(engine.pendingRecords('thread')).toEqual([]);
     h.active(false); expect(engine.pendingRecords('thread')).toEqual([]);
 });
+
+describe('outbox while the pod session has ended', () => {
+    const ended = () => Object.assign(Error('Encryption context changed; retry after signing in'), { name: 'E2EContextError' });
+    it('waits quietly: restoring and sending report nothing and resume after sign-in', async () => {
+        vi.useFakeTimers();
+        try {
+            const h = harness(), engine = h.engine(); await engine.queue(input);
+            h.e2e.listDmSendJobs.mockRejectedValue(ended());
+            await engine.start();
+            await vi.advanceTimersByTimeAsync(11000);
+            expect(h.options.onError).not.toHaveBeenCalled();
+            h.e2e.listDmSendJobs.mockReset(); h.e2e.listDmSendJobs.mockImplementation(async () => [...h.disk.values()].map(clone));
+            await vi.advanceTimersByTimeAsync(5000);
+            expect(h.frames).toHaveLength(1);
+            engine.stop();
+        } finally { vi.useRealTimers(); }
+    });
+    it('does not log or count a send that meets the ended session, and a real error still logs', async () => {
+        const h = harness(), engine = h.engine(); await engine.queue(input);
+        h.e2e.ratchetEncrypt.mockRejectedValueOnce(ended());
+        expect(await engine.send(input.id)).toBe(false);
+        expect(h.options.onError).not.toHaveBeenCalled();
+        h.e2e.ratchetEncrypt.mockRejectedValueOnce(Error('disk full'));
+        expect(await engine.send(input.id)).toBe(false);
+        expect(h.options.onError).toHaveBeenCalledTimes(1);
+    });
+});

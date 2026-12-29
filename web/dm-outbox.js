@@ -38,6 +38,11 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
     // (pod DMs), 'steps' for the ratchet step alone (gateway DMs), false for neither.
     pqHandshake = (_job) => false }) {
     const failures = new Set(), headerWaiting = new Set();
+    // The pod session ended (expired or signed out): the encryption layer
+    // refuses to work until the next sign-in. That is a wait, not a failure, so
+    // it is neither logged nor counted; the 5 second restore retries it.
+    const awaitingSignIn = err => err?.name === 'E2EContextError';
+    const report = err => { if (!awaitingSignIn(err)) onError(err); };
     const pqOptions = mode => mode === true ? { pq: true } : mode === 'steps' ? { pq: true, pqInit: false } : {};
     const rememberFailure = (id, err) => {
         if (err?.name === 'E2EHeaderPendingError') headerWaiting.add(id);
@@ -253,7 +258,11 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
                 }
                 await transmitPhase(entry => entry.account !== job.peer);
                 return transmitted;
-            } catch (err) { if (ctx.current()) rememberFailure(id, err); onError(err); return false; }
+            } catch (err) {
+                if (awaitingSignIn(err)) return false;
+                if (ctx.current()) rememberFailure(id, err);
+                onError(err); return false;
+            }
         });
     }
     function evidencedTargets(job, evidence) {
@@ -405,8 +414,8 @@ export function createDmOutbox({ e2e, getScope, getGeneration = () => 0, isActiv
         has: id => jobs.has(id) && jobs.get(id).scope === getScope(),
         record: id => jobs.get(id)?.scope === getScope() ? jobs.get(id).record : null,
         start() {
-            if (!timer) timer = setInterval(() => restore().catch(onError), 5000);
-            return restore({ force: true }).catch(onError);
+            if (!timer) timer = setInterval(() => restore().catch(report), 5000);
+            return restore({ force: true }).catch(report);
         },
         stop() { generation++; if (timer) clearInterval(timer); timer = null; jobs.clear(); intentQueues.clear(); failures.clear(); headerWaiting.clear(); notified.clear(); settled.clear(); attempts.clear(); restoring = null; },
     };

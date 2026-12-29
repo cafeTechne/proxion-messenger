@@ -122,6 +122,10 @@ export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, han
     const account = getSelfWebId(), session = getSessionId();
     let closed = false;
     const current = () => !closed && account === getSelfWebId() && session === getSessionId();
+    // What this device already holds needs no pod session: an expired session
+    // changes the session id but not the account, and the stored history (still
+    // sealed by App Lock) must keep answering. A different account never does.
+    const sameAccount = () => !closed && account === getSelfWebId();
     const handleEvent = event => { if (current()) onEvent(event); };
     // Echo a just-sent DM back so its optimistic render is confirmed (pending
     // cleared). It carries no content: the payload is ciphertext, and the
@@ -160,7 +164,7 @@ export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, han
     }
 
     async function route(cmd) {
-        if (!current()) return;
+        if (!current() && !(cmd?.cmd === 'get_local_history' && sameAccount())) return;
         try {
             // WebRTC call signaling (R105): drop to the callee's pod call-inbox.
             if (cmd && _SIGNAL_CMDS.has(cmd.cmd)) {
@@ -289,7 +293,7 @@ export function createPodSocket({ getSelfWebId, getSessionId = getSelfWebId, han
                     // loading skeleton clears; the pod read fills in the rest.
                     let messages = [];
                     try { messages = (history && await history(cmd.thread_id, cmd.limit)) || []; } catch { messages = []; }
-                    handleEvent({ type: 'local_history', thread_id: cmd.thread_id, messages, last_read_ts: 0 });
+                    if (sameAccount()) onEvent({ type: 'local_history', thread_id: cmd.thread_id, messages, last_read_ts: 0 });
                     break;
                 }
                 case 'block':

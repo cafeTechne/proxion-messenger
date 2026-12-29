@@ -216,6 +216,25 @@ describe('PodSocket', () => {
         expect(events).toEqual([{ type: 'local_history', thread_id: 'r1', last_read_ts: 0, messages: [] }]);
     });
 
+    it('get_local_history still answers after the pod session expired, but not for another account', async () => {
+        const events = [];
+        let session = 's1', account = 'https://me';
+        const sock = createPodSocket({
+            getSelfWebId: () => account, getSessionId: () => session, handleEvent: (e) => events.push(e),
+            pod: { podListOwnedRoomDescriptors: vi.fn() },
+            history: async (tid) => [{ message_id: 'a', thread_id: tid }],
+        });
+        session = 's2'; // expired: same account, new session id
+        await sock._route({ cmd: 'get_local_history', thread_id: 'https://bob' });
+        expect(events).toEqual([{ type: 'local_history', thread_id: 'https://bob', last_read_ts: 0,
+            messages: [{ message_id: 'a', thread_id: 'https://bob' }] }]);
+        await sock._route({ cmd: 'list_blocks' }); // anything else still needs the live session
+        expect(events).toHaveLength(1);
+        account = 'https://other';
+        await sock._route({ cmd: 'get_local_history', thread_id: 'https://bob' });
+        expect(events).toHaveLength(1);
+    });
+
     it('block / unblock / list_blocks keep the block list in the given store', async () => {
         const events = [];
         let saved = ['https://old'];
