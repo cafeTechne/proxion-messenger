@@ -734,7 +734,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     // ones whose offer is older than `maxAgeMs`. Busy contacts are skipped and
     // retried on the next run. The sender's cached copy for Send again goes too;
     // received files saved to chat history are not touched.
-    async function forgetFinished({ maxAgeMs, current: callerCurrent = () => true } = {}) {
+    async function forgetFinished({ maxAgeMs, peerWebId = null, keep, current: callerCurrent = () => true } = {}) {
         const ctx = context();
         if (!ctx || !callerCurrent() || !store.journal?.peers || !Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) return { ok: false, reason: 'context_changed' };
         const current = () => ctx.current() && callerCurrent();
@@ -742,14 +742,14 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             await store.journal.purgeSignals(now(), current);
             const selves = selfPrincipals(ctx), peers = new Set();
             for (const self of selves) for (const peer of await store.journal.peers(self, current)) peers.add(peer);
-            for (const peer of peers) {
+            for (const peer of peerWebId ? [peerWebId] : peers) {
                 if (!current()) return { ok: false, reason: 'context_changed' };
                 await compact(peer, { current });
             }
             const cutoff = now() - maxAgeMs, removed = new Set();
             for (const self of selves) {
                 const saved = new Set(await store.streams?.transferIds({ current }) || []);
-                const result = await store.journal.purge(self, { cutoff, saved, now: now(), current });
+                const result = await store.journal.purge(self, { cutoff, peer: peerWebId, keep, saved, now: now(), current });
                 if (!current()) return { ok: false, reason: 'context_changed' };
                 for (const key of result.removed) removed.add(key);
                 // A large download that was called off leaves a partial file.
@@ -766,6 +766,16 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
             if (removed.size) { journalRevision++; notify(); }
             return { ok: true, forgotten: removed.size };
         } catch { return { ok: false, reason: current() ? 'storage_failed' : 'context_changed' }; }
+    }
+    // The user's own "clear": what is finished with this contact leaves the list
+    // now, unless this device still holds the file.
+    async function clearPast(peerWebId, options) {
+        const trimmed = await compact(peerWebId, options);
+        if (!trimmed.ok) return trimmed;
+        const keep = new Set([...entries].filter(([, entry]) => validEntry(entry) && entry.peer.webId === peerWebId).map(([id, entry]) => [id, model(entry)])
+            .filter(([, item]) => item.retainedSource && ['saved', 'delivered'].includes(item.phase)).map(([id]) => id));
+        const forgotten = await forgetFinished({ maxAgeMs: 0, peerWebId, keep, ...options });
+        return forgotten.ok ? { ok: true, archived: forgotten.forgotten } : forgotten;
     }
     async function resend(id, options) {
         if (getContext()?.sendEnabled === false) return { ok: false, reason: 'file_sends_paused' };
@@ -811,7 +821,7 @@ export function createDirectFiles({ getContext, store, transport, resolvePeer: r
     }
     // The user's file-transfer route (Settings > Calls) applies to every new connection.
     function setRoute(next = {}) { rtcConfiguration = next.rtcConfiguration; allowRelay = next.allowRelay === true; }
-    return { setRoute, start, stop, send, action, resend, resumeWaiting, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, forgetFinished, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
+    return { setRoute, start, stop, send, action, resend, resumeWaiting, clearPast, restorePeer, restoreTransfer, readSource, releaseSource, reselect, discardCheckpoint, usage, compact, forgetFinished, journalRevision: () => journalRevision, drain, ready: () => !!context(), available: capable, newOffersPaused: () => getContext()?.sendEnabled === false, has: id => entries.has(id),
         list: peer => [...entries.values()].filter(entry => validEntry(entry) && entry.peer.webId === peer)
             .map(model)
             .sort((a, b) => a.offer.createdAt - b.offer.createdAt || a.offer.eventId.localeCompare(b.offer.eventId)),

@@ -577,6 +577,8 @@ try {
         assert.equal((await page.evaluate(peer => window.proxionDirectFiles.usage(peer), index ? alice.webId : bob.webId)).journal.archived, 0);
         const pending = (await items(page, index ? alice.webId : bob.webId)).find(item => item.phase === 'waiting-peer');
         assert.ok(pending, 'An unfinished offer must remain outside compaction');
+        // This step is about trimming the log; removing the cards is checked with a large file below.
+        await page.evaluate(() => { window.proxionDirectFiles.clearPast = window.proxionDirectFiles.compact; });
         await page.evaluate(() => {
             const controls = window.proxionDirectFileControls, compact = controls.compact;
             const gate = new Promise(resolve => { window.releaseJournalMaintenance = resolve; });
@@ -795,6 +797,15 @@ try {
     }
     console.log('✓ No file name, account or connection detail is readable in the transfer database');
 
+    step = 'clearing past transfers removes a sent large file and keeps the received one';
+    {
+        const sent = (await items(a, bob.webId)).find(item => item.offer.file.name === 'large.txt').offer.transferId;
+        await open(a, bob.webId); await a.waitForSelector(row(sent));
+        await a.$eval('#direct-file-compact', button => button.click());
+        await a.waitForSelector('#confirm-modal', { visible: true }); await a.click('#confirm-ok');
+        await a.waitForFunction(selector => !document.querySelector(selector), {}, row(sent));
+        assert.ok(await b.$(row(sent)), 'The receiver keeps the card for the file it holds');
+    }
     step = 'local-history preference withdraws capability without an upload fallback';
     await privacy(b);
     await historyPreference(b, false); await closePrivacy(b);

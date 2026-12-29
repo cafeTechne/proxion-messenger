@@ -266,6 +266,15 @@ describe('application checkpoint recovery', () => {
         await h.incoming(ack); expect(h.sessions.at(-1).options.resume).toMatchObject({ request, ack });
         expect(h.sessions.at(-1).startResume).toHaveBeenCalledTimes(1);
     });
+    it('clears a finished transfer on request once this device no longer holds the file', async () => {
+        const h = await fixture(), original = await offer(), scope = directFileScope(alice, bob);
+        for (const event of [original, control(original, 'cancel', { eventId: uuid(901), reason: 'cancelled' })]) {
+            await h.store.putControl(scope, encodeDirectFileControl(event)); await h.store.submitted(scope, event.eventId);
+        }
+        expect(await h.service.restorePeer(bob.webId)).toBe(true); expect(h.service.list(bob.webId)).toHaveLength(1);
+        expect(await h.service.clearPast(bob.webId)).toMatchObject({ ok: true, archived: 1 });
+        expect(h.service.list(bob.webId)).toHaveLength(0);
+    });
     it('resumes a stopped download by itself, once, and not again straight away', async () => {
         const h = await checkpointFixture({ complete: false });
         expect(await h.service.resumeWaiting(alice.webId)).toBe(1);

@@ -192,7 +192,7 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
     // `cutoff` lose their file name, size, digest and records. Until the offer
     // expires, a tombstone with only random IDs keeps a re-delivered control from
     // reviving the transfer; after that the decoder refuses it and the row goes.
-    async function purge(self, { cutoff, saved = new Set(), now = Date.now(), current = () => true } = {}) {
+    async function purge(self, { cutoff, peer = null, keep = new Set(), saved = new Set(), now = Date.now(), current = () => true } = {}) {
         self = directFilePrincipal(self);
         if (!self || !Number.isSafeInteger(cutoff)) throw Error('Invalid direct file purge');
         const owner = directJournalOwner(self);
@@ -208,8 +208,10 @@ export function createDirectFileJournal({ dbApi = globalThis.indexedDB, keyRange
                         if (row.forgotten) { if (row.expiresAt <= now) stores.archives.delete(row.key); continue; }
                         const offer = decodeDirectFileControl(row.offerText, { now, allowExpired: true });
                         const finished = (row.records || []).some(record => record.kind === 'stream-complete');
-                        // A delivered or saved large file is a chat entry: it stays while this device sent it or still holds it.
-                        if (offer?.kind === 'stream-offer' && finished && (sameFilePrincipal(self, offer.from) || saved.has(row.transferId))) continue;
+                        if (peer && (!offer || (sameFilePrincipal(self, offer.from) ? offer.to : offer.from).webId !== peer)) continue;
+                        if (keep.has(row.transferId)) continue;
+                        // The card of a received large file is the way to its only copy.
+                        if (offer?.kind === 'stream-offer' && finished && saved.has(row.transferId)) continue;
                         if ((offer ? offer.createdAt : row.compactedAt) > cutoff || row.protocol === 'repair' && offer && offer.expiresAt > now) continue;
                         removed.push(row.key);
                         if (offer?.kind === 'stream-offer' && sameFilePrincipal(self, offer.to)) dropped.push({ offer, self });

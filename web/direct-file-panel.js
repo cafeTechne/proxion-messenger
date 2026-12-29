@@ -253,7 +253,7 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
         compacting = true; refresh();
         try {
             if (!await confirmCompact() || !current()) return;
-            const result = await service.compact(selected, { current });
+            const result = await service.clearPast(selected, { current });
             if (!current()) return;
             if (result.ok) { usageKey = null; onCompacted(result); }
             else onError(result.reason);

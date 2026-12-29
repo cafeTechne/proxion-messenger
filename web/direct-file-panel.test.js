@@ -22,7 +22,7 @@ function fixture(extra = {}) {
         resend: vi.fn(async () => ({ ok: true })), readSource: vi.fn(),
         releaseSource: vi.fn(async () => ({ ok: true })), reselect: vi.fn(async () => ({ ok: true })), discardCheckpoint: vi.fn(async () => ({ ok: true })),
         usage: vi.fn(async () => ({ count: 0, bytes: 0, perScopeLimit: 10 })) };
-    service.compact = vi.fn(async () => ({ ok: true, archived: 1 }));
+    service.clearPast = vi.fn(async () => ({ ok: true, archived: 1 }));
     vi.stubGlobal('requestAnimationFrame', fn => frames.push(fn));
     const onError = vi.fn(), openHistory = vi.fn(), confirmRelease = vi.fn(async () => true), confirmCheckpointDiscard = vi.fn(async () => true), confirmCompact = vi.fn(async () => true), onCompacted = vi.fn(),
         confirmRecovery = vi.fn(async () => true), confirmRecoveryDiscard = vi.fn(async () => true),
@@ -82,9 +82,9 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
     });
     it('compacts only after explicit confirmation and refreshes journal usage without replacing cards', async () => {
         const h = fixture(); h.data.bob = [h.item()]; await h.panel.changed(); h.flush(); const card = h.root.children[0];
-        await h.compact.click(); h.flush(); expect(h.confirmCompact).toHaveBeenCalledOnce(); expect(h.service.compact).toHaveBeenCalledWith('bob', expect.objectContaining({ current: expect.any(Function) }));
+        await h.compact.click(); h.flush(); expect(h.confirmCompact).toHaveBeenCalledOnce(); expect(h.service.clearPast).toHaveBeenCalledWith('bob', expect.objectContaining({ current: expect.any(Function) }));
         expect(h.onCompacted).toHaveBeenCalledWith({ ok: true, archived: 1 }); expect(h.root.children[0]).toBe(card);
-        h.confirmCompact.mockResolvedValue(false); await h.compact.click(); expect(h.service.compact).toHaveBeenCalledTimes(1);
+        h.confirmCompact.mockResolvedValue(false); await h.compact.click(); expect(h.service.clearPast).toHaveBeenCalledTimes(1);
         h.data.bob[0].journalBusy = true; h.panel.refresh(); h.flush();
         expect(h.button('cancel').disabled).toBe(true); expect(h.button('cancel').getAttribute('aria-disabled')).toBe('true');
     });
@@ -92,12 +92,12 @@ describe('direct-file card ownership and keyboard lifecycle', () => {
         const h = fixture(); await h.panel.changed(); h.flush(); let resolve;
         h.confirmCompact.mockImplementation(() => new Promise(done => { resolve = done; }));
         const clicking = h.compact.click(); h.peer('carol'); await h.panel.changed(); resolve(true); await clicking;
-        expect(h.service.compact).not.toHaveBeenCalled(); expect(h.onCompacted).not.toHaveBeenCalled();
+        expect(h.service.clearPast).not.toHaveBeenCalled(); expect(h.onCompacted).not.toHaveBeenCalled();
         h.panel.destroy(); expect(h.compact.click).toBeUndefined(); expect(h.compact.hidden).toBe(true);
     });
     it('shows cleanup failure without announcing success or hiding saved cards', async () => {
         const h = fixture(); h.data.bob = [{ ...h.item(), archived: true, phase: 'interrupted', sessionId: 'old' }];
-        await h.panel.changed(); h.flush(); h.service.compact.mockResolvedValue({ ok: false, reason: 'archive_full' });
+        await h.panel.changed(); h.flush(); h.service.clearPast.mockResolvedValue({ ok: false, reason: 'archive_full' });
         await h.compact.click(); h.flush(); expect(h.onError).toHaveBeenCalledWith('archive_full'); expect(h.onCompacted).not.toHaveBeenCalled();
         expect(h.button('cancel').hidden).toBe(true); expect(h.button('resume').hidden).toBe(true);
     });
