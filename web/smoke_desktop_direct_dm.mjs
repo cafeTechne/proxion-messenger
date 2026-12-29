@@ -156,15 +156,20 @@ try {
     step = 'forget-finished';
     // Self-deleting metadata: once settled transfers are forgotten (age 0 here,
     // a day by default), neither side's direct-file database holds the name.
-    const dump = page => page.evaluate(() => new Promise((resolve, reject) => {
-        const open = indexedDB.open('proxion-direct-files-v1');
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-            const db = open.result, names = [...db.objectStoreNames], tx = db.transaction(names, 'readonly'), out = {};
-            for (const name of names) { const r = tx.objectStore(name).getAll(); r.onsuccess = () => { out[name] = r.result.map(row => JSON.stringify(row, (k, v) => v instanceof Blob ? '[blob]' : v)); }; }
-            tx.oncomplete = () => { db.close(); resolve(out); }; tx.onerror = () => reject(tx.error);
-        };
-    }));
+    // Read through the app's own layer: rows are sealed on disk.
+    const dump = page => page.evaluate(async () => {
+        const { directFileTransaction } = await import('./direct-file-db.js');
+        const names = await new Promise((resolve, reject) => {
+            const open = indexedDB.open('proxion-direct-files-v1');
+            open.onerror = () => reject(open.error);
+            open.onsuccess = () => { resolve([...open.result.objectStoreNames]); open.result.close(); };
+        });
+        const out = {};
+        await directFileTransaction(indexedDB, names, 'readonly', stores => {
+            for (const name of names) { const r = stores[name].getAll(); r.onsuccess = () => { out[name] = r.result.map(row => JSON.stringify(row, (k, v) => v instanceof Blob ? '[blob]' : v)); }; }
+        });
+        return out;
+    });
     const holds = rows => Object.entries(rows).filter(([, list]) => list.some(text => text.includes('desktop-report.pdf'))).map(([name]) => name);
     if (!holds(await dump(pageB)).length) throw Error('the finished transfer was not recorded before forgetting');
     for (const [page, peer] of [[pageA, bob.webId], [pageB, alice.webId]]) {
