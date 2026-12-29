@@ -24,7 +24,7 @@ function load({ stores, server }) {
             const m = stores.get(name);
             return {
                 match: async (r) => m.get(typeof r === 'string' ? new URL(r, ORIGIN + '/').href : r.url),
-                put: async (r, resp) => { m.set(r.url, resp); },
+                put: async (r, resp) => { if (server.putFails) throw new Error('quota'); m.set(r.url, resp); },
             };
         },
         match: async (r, opts) => {
@@ -38,7 +38,7 @@ function load({ stores, server }) {
         skipWaiting: () => { }, clients: { claim: async () => { }, matchAll: async () => [] },
         registration: { scope: ORIGIN + '/' },
     };
-    const fetchStub = async (req) => server.get(req.url) || { ok: false, status: 404, type: 'basic', clone() { return this; } };
+    const fetchStub = async (req) => { if (server.down) throw new TypeError('Failed to fetch'); return server.get(req.url) || { ok: false, status: 404, type: 'basic', clone() { return this; } }; };
     new Function('self', 'caches', 'fetch', 'URL', 'Request', 'Response', 'Headers', 'indexedDB', SRC)(
         self, caches, fetchStub, URL, Request, class { constructor(b, init) { Object.assign(this, init, { ok: true, type: 'basic' }); this.body = b; } }, Headers, undefined);
     return listeners;
@@ -84,5 +84,30 @@ describe('page of the previous release after a deploy', () => {
         const { listeners } = setup();
         await activate(listeners);
         expect((await get(listeners, 'chunk-never.js')).status).toBe(404);
+    });
+
+    it('serves the old copy when the network is down for a file only it has', async () => {
+        const { listeners, server } = setup();
+        await activate(listeners);
+        server.down = true;
+        expect((await get(listeners, 'chunk-old.js')).tag).toBe('old chunk');
+    });
+
+    it('fails as a network error, once, when nothing has the file offline', async () => {
+        const { listeners, server } = setup();
+        await activate(listeners);
+        server.down = true;
+        await expect(get(listeners, 'chunk-never.js')).rejects.toThrow('Failed to fetch');
+    });
+
+    it('does not leave an unhandled rejection when the cache write fails', async () => {
+        const { listeners, server } = setup();
+        await activate(listeners);
+        const seen = []; const on = (e) => seen.push(e); process.on('unhandledRejection', on);
+        server.putFails = true;
+        expect((await get(listeners, 'chunk-new.js')).tag).toBe('new chunk');
+        await new Promise((r) => setTimeout(r, 20));
+        process.off('unhandledRejection', on);
+        expect(seen).toEqual([]);
     });
 });

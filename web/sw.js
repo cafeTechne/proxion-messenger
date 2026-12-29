@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v549";
+const CACHE = "proxion-shell-v550";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -417,10 +417,14 @@ self.addEventListener("fetch", (e) => {
           // responses (which would grow the cache without bound).
           if (r.ok && STATIC_ASSET.test(url.pathname)) {
             const clone = r.clone();
-            caches.open(CACHE).then((c) => c.put(e.request, clone));
+            // A failed write (quota, eviction) only costs the cache entry. Left
+            // unhandled it logs an uncaught rejection in the worker console.
+            caches.open(CACHE).then((c) => c.put(e.request, clone)).catch(() => {});
           }
           return r;
-        })
+        }, (err) =>
+          // The network is down for a file only an older release has cached.
+          staleCopy(e.request).then((old) => { if (old) return old; throw err; }))
     ).then(revalidate)
   );
 });
