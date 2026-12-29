@@ -187,6 +187,9 @@ try {
             // Steps call proxionForgetTransfers() themselves; the app's own cleanup
             // timer would otherwise fire 60 s after each reload, mid-step.
             window.__proxionNoTransferCleanupTimer = true;
+            // Both browsers are on this machine: no outside STUN server is asked.
+            const Peer = window.RTCPeerConnection;
+            window.RTCPeerConnection = class extends Peer { constructor(config) { super({ ...config, iceServers: [] }); } };
             const encrypt = crypto.subtle.encrypt.bind(crypto.subtle);
             crypto.subtle.encrypt = (algorithm, key, data) => {
                 try {
@@ -842,7 +845,7 @@ try {
     assert.deepEqual(writes.filter(w => /\/proxion\/(?:dm-assets|room-assets|files)\//.test(w.url)), []);
     assert.deepEqual(writes.filter(w => w.body.includes('"data_b64"') || w.body.includes('x'.repeat(200))), [], 'Opting into text archiving must not archive direct attachment bytes');
     const drops = writes.filter(w => w.method === 'POST' && w.url.includes('/dm-inbox/'));
-    assert.ok(drops.length > 20 && drops.length < 220);
+    assert.ok(drops.length > 20 && drops.length < 220, `${drops.length} pod control writes`);
     for (const write of drops) { const envelope = JSON.parse(write.body); assert.equal(envelope.e2e, true); assert.ok(envelope.sig); assert.ok(Buffer.byteLength(write.body) < 32768); }
     for (const page of pages) assert.equal(await page.evaluate(async () => {
         const { solidSession } = await import('./auth.js'), { podFetchPeerSigner } = await import('./pod.js'), { peerPodRootFromWebId } = await import('./webdm.js');
