@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "¿Quitar el desbloqueo del dispositivo?",
   "applock.removeSlotBody": "¿Quitar {name}? Aún podrás desbloquear este dispositivo con tus métodos restantes.",
   "applock.wipeCheck": "Entiendo que esto borra todos los mensajes locales, claves y archivos descargados de este dispositivo",
-  "settings.resetFailed": "No se pudo terminar de borrar los datos locales. Borra los datos del sitio en los ajustes del navegador y recarga."
+  "settings.resetFailed": "No se pudo terminar de borrar los datos locales. Borra los datos del sitio en los ajustes del navegador y recarga.",
+  "podFile.option": "Enviar a través de mi pod. Funciona entre cualquier red, hasta 512 MB.",
+  "podFile.uploading": "Subiendo a tu pod: {progress} %",
+  "podFile.downloading": "Descargando: {progress} %",
+  "podFile.full": "Tu pod no tiene espacio.",
+  "podFile.tooLarge": "Los archivos enviados por un pod pueden tener hasta 512 MB.",
+  "podFile.gone": "Este archivo ya no está disponible. Ya se guardó o ha caducado.",
+  "podFile.noSpace": "Este dispositivo no tiene suficiente espacio libre.",
+  "podFile.sent": "Enviado a través de tu pod"
 }

@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "Geräteentsperrung entfernen?",
   "applock.removeSlotBody": "{name} entfernen? Du kannst dieses Gerät weiterhin mit deinen verbleibenden Entsperrmethoden entsperren.",
   "applock.wipeCheck": "Ich verstehe, dass dadurch alle lokalen Nachrichten, Schlüssel und heruntergeladenen Dateien auf diesem Gerät gelöscht werden",
-  "settings.resetFailed": "Lokale Daten konnten nicht vollständig gelöscht werden. Lösche die Website-Daten in den Browser-Einstellungen und lade neu."
+  "settings.resetFailed": "Lokale Daten konnten nicht vollständig gelöscht werden. Lösche die Website-Daten in den Browser-Einstellungen und lade neu.",
+  "podFile.option": "Über meinen Pod senden. Funktioniert zwischen beliebigen Netzwerken, bis 512 MB.",
+  "podFile.uploading": "Wird in deinen Pod hochgeladen: {progress} %",
+  "podFile.downloading": "Wird heruntergeladen: {progress} %",
+  "podFile.full": "In deinem Pod ist kein Platz mehr.",
+  "podFile.tooLarge": "Über einen Pod gesendete Dateien dürfen höchstens 512 MB groß sein.",
+  "podFile.gone": "Diese Datei ist nicht mehr verfügbar. Sie wurde bereits gespeichert oder ist abgelaufen.",
+  "podFile.noSpace": "Auf diesem Gerät ist nicht genug Speicher frei.",
+  "podFile.sent": "Über deinen Pod gesendet"
 }

@@ -1632,5 +1632,13 @@
   "applock.removeSlotTitle": "Usunąć odblokowanie urządzeniem?",
   "applock.removeSlotBody": "Usunąć {name}? Nadal będziesz móc odblokować to urządzenie pozostałymi metodami.",
   "applock.wipeCheck": "Rozumiem, że usuwa to wszystkie lokalne wiadomości, klucze i pobrane pliki na tym urządzeniu",
-  "settings.resetFailed": "Nie udało się dokończyć czyszczenia danych lokalnych. Wyczyść dane witryny w ustawieniach przeglądarki i przeładuj stronę."
+  "settings.resetFailed": "Nie udało się dokończyć czyszczenia danych lokalnych. Wyczyść dane witryny w ustawieniach przeglądarki i przeładuj stronę.",
+  "podFile.option": "Wyślij przez mój pod. Działa między dowolnymi sieciami, do 512 MB.",
+  "podFile.uploading": "Wysyłanie do twojego poda: {progress}%",
+  "podFile.downloading": "Pobieranie: {progress}%",
+  "podFile.full": "W twoim podzie brakuje miejsca.",
+  "podFile.tooLarge": "Pliki wysyłane przez pod mogą mieć do 512 MB.",
+  "podFile.gone": "Ten plik nie jest już dostępny. Został zapisany lub wygasł.",
+  "podFile.noSpace": "Na tym urządzeniu brakuje wolnego miejsca.",
+  "podFile.sent": "Wysłano przez twój pod"
 }

@@ -1619,5 +1619,13 @@
   "applock.removeSlotTitle": "Remove device unlock?",
   "applock.removeSlotBody": "Remove {name}? You can still unlock this device with your remaining unlock methods.",
   "applock.wipeCheck": "I understand this erases all local messages, keys, and downloaded files on this device",
-  "settings.resetFailed": "Could not finish clearing local data. Clear site data in your browser settings and reload."
+  "settings.resetFailed": "Could not finish clearing local data. Clear site data in your browser settings and reload.",
+  "podFile.option": "Send through my pod. Works between any networks, up to 512 MB.",
+  "podFile.uploading": "Uploading to your pod: {progress}%",
+  "podFile.downloading": "Downloading: {progress}%",
+  "podFile.full": "Your pod is out of space.",
+  "podFile.tooLarge": "Files sent through a pod can be up to 512 MB.",
+  "podFile.gone": "This file is no longer available. It was already saved or has expired.",
+  "podFile.noSpace": "This device does not have enough free space.",
+  "podFile.sent": "Sent through your pod"
 }

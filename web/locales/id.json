@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "Hapus buka kunci perangkat?",
   "applock.removeSlotBody": "Hapus {name}? Anda tetap dapat membuka kunci perangkat ini dengan metode lain yang tersisa.",
   "applock.wipeCheck": "Saya mengerti ini menghapus semua pesan lokal, kunci, dan file yang diunduh di perangkat ini",
-  "settings.resetFailed": "Tidak dapat menyelesaikan penghapusan data lokal. Hapus data situs di pengaturan browser Anda lalu muat ulang."
+  "settings.resetFailed": "Tidak dapat menyelesaikan penghapusan data lokal. Hapus data situs di pengaturan browser Anda lalu muat ulang.",
+  "podFile.option": "Kirim lewat pod saya. Berfungsi di jaringan apa pun, hingga 512 MB.",
+  "podFile.uploading": "Mengunggah ke pod Anda: {progress}%",
+  "podFile.downloading": "Mengunduh: {progress}%",
+  "podFile.full": "Pod Anda kehabisan ruang.",
+  "podFile.tooLarge": "File yang dikirim lewat pod maksimal 512 MB.",
+  "podFile.gone": "File ini tidak lagi tersedia. Sudah disimpan atau kedaluwarsa.",
+  "podFile.noSpace": "Ruang kosong di perangkat ini tidak cukup.",
+  "podFile.sent": "Dikirim lewat pod Anda"
 }

@@ -69,6 +69,8 @@ import { createMedia, captureMediaTarget } from './media.js';
 import { createRoomAttachments, parseRoomAttachment, ROOM_ASSET_PREFIX } from './room-attachments.js';
 import { dropLegacyRoomMediaDrafts } from './room-media.js';
 import { createDmAttachments, parseDmAttachment, DM_ASSET_PREFIX } from './dm-attachments.js';
+import { createPodFiles } from './pod-files-ui.js';
+import { podFileContainer } from './pod-files.js';
 import { dropLegacyDmMediaDrafts, forwardDmMedia } from './dm-media.js';
 import { createDmReceiptStore } from './dm-receipts.js';
 import { createDirectFileStore } from './direct-file-store.js';
@@ -2494,7 +2496,11 @@ import { appStorage } from './sealed-local.js';
             if (!['dm', 'local_dm'].includes(target.type)) {
                 return _sendComposed(payload.text, { id, reply: null, current, onAdmitted });
             }
-            const peer = target.peerWebId, scope = _outgoingScope(), generation = _outgoingGeneration();
+            return _queueDmText(view, target.peerWebId, payload.text, id, current, onAdmitted);
+        }
+        // Queues one encrypted DM to a web contact, outside the composer.
+        async function _queueDmText(view, peer, text, id, current, onAdmitted = () => {}) {
+            const scope = _outgoingScope(), generation = _outgoingGeneration();
             await _requireDmKey(peer, peer);
             const peers = identity.devicesForPeer(peer).filter(device => device.device_id && device.pub_b64u);
             if (!isE2EEnabled(peer) && peers.length < 2) throw Error('Forward destination requires encryption');
@@ -2507,7 +2513,7 @@ import { appStorage } from './sealed-local.js';
             for (const device of own) entries.push({ peerId: selfWebId + '#' + device.device_id,
                 account: selfWebId, device: device.device_id, pub: device.pub_b64u });
             const record = { message_id: id, thread_id: view.id, from_webid: selfWebId,
-                from_display_name: appStorage.getItem('proxion_display_name') || '', content: payload.text,
+                from_display_name: appStorage.getItem('proxion_display_name') || '', content: text,
                 timestamp: new Date().toISOString() };
             await _dmOutbox.queue({ id, actor: selfWebId, peer, device: clientDid, pub: myX25519PubB64u(),
                 podActor: _bridgeActorForSend(peer), mode, entries,
@@ -2515,7 +2521,7 @@ import { appStorage } from './sealed-local.js';
                 record });
             onAdmitted();
             sendStatus.track(id, () => _dmOutbox.send(id));
-            renderMessage({ ...record, local: true, own: true, outbox_id: id, delivery: 'pending' }, { live: true });
+            if (activeView?.id === view.id) renderMessage({ ...record, local: true, own: true, outbox_id: id, delivery: 'pending' }, { live: true });
             await _dmOutbox.send(id);
             return { queued: true };
         }
@@ -6600,6 +6606,18 @@ import { appStorage } from './sealed-local.js';
             if (!result.ok) _directFileError(result.reason);
             return result;
         }
+        const _podFiles = createPodFiles({ showToast: (...args) => showToast(...args) });
+        async function _sendPodFile(file, { spoiler }, target) {
+            const ctx = _dmMediaContext(target);
+            if (!ctx) { _directFileError('context_changed'); return; }
+            // An upload carries on when another conversation is opened.
+            const view = target.view, epoch = authContext().epoch, session = _webRoomSessionId();
+            const current = () => tabLock.isLeader() && epoch === authContext().epoch && session === _webRoomSessionId();
+            const sent = await _podFiles.send({ fetch: ctx.fetch, owner: ctx.actor, reader: ctx.peerWebId, file, name: file.name,
+                mime: (file.type || '').toLowerCase().split(';')[0].trim(), spoiler, current,
+                queue: content => _queueDmText(view, ctx.peerWebId, content, crypto.randomUUID(), current) });
+            if (sent) _podUpdateDmIndex(ctx.peerWebId, true).catch(() => {});
+        }
         // Native (did:key) chats on desktop: files go device to device or not at all.
         // A contact without a published key cannot be reached privately, so files
         // to them are refused rather than sent through the gateway in plaintext.
@@ -6723,6 +6741,17 @@ import { appStorage } from './sealed-local.js';
                 const manifest = parseDmAttachment(content);
                 dmBtn.disabled = true;
                 const senderWebId = message.from_webid === selfWebId ? ctx.actor : message.from_webid;
+                if (manifest.v === 2) {
+                    const container = podFileContainer(senderWebId, manifest.id), own = podFileContainer(ctx.actor, manifest.id);
+                    // The sender already has the file, and saving deletes it.
+                    if (transport.mode === 'web' && message.from_webid !== selfWebId && container && isPeerPodRootAllowed(container, own)) {
+                        const epoch = authContext().epoch, session = _webRoomSessionId();
+                        await _podFiles.save({ fetch: ctx.fetch, sender: senderWebId, manifest,
+                            current: () => epoch === authContext().epoch && session === _webRoomSessionId() });
+                    }
+                    dmBtn.disabled = false;
+                    return;
+                }
                 const result = await createDmAttachments({ fetch: ctx.readFetch, current: ctx.current, getSelfWebId: () => ctx.actor }).download(senderWebId, content);
                 if (!ctx.current() || messageMap[id]?.content !== content || messageMap[id]?.deleted) return;
                 if (result.ok) {
@@ -6801,6 +6830,10 @@ import { appStorage } from './sealed-local.js';
                 await _sendBrowserRoomAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
             }
+            if (opts.pod && transport.mode === 'web' && _isPodDmView(view)) {
+                await _sendPodFile(file, { spoiler: opts.spoiler }, target);
+                return;
+            }
             if (_isPodDmView(view)) {
                 await _sendBrowserDmAttachment(file, { name: file.name, mime: (file.type || 'application/octet-stream').toLowerCase().split(';')[0].trim(), spoiler: opts.spoiler }, target);
                 return;
@@ -6833,9 +6866,14 @@ import { appStorage } from './sealed-local.js';
                 const isImage = (file.type || '').startsWith('image/');
                 if (row) row.style.display = isImage ? '' : 'none';
                 if (cb) cb.checked = false;
+                const podRow = document.getElementById('file-confirm-pod-row');
+                const podCb = document.getElementById('file-confirm-pod');
+                const podOffered = transport.mode === 'web' && !!activeView && !!_isPodDmView(activeView);
+                if (podRow) podRow.style.display = podOffered ? '' : 'none';
+                if (podCb) podCb.checked = false;
                 const done = (ok) => {
                     modal.style.display = 'none';
-                    resolve({ ok, spoiler: !!(isImage && cb?.checked) });
+                    resolve({ ok, spoiler: !!(isImage && cb?.checked), pod: !!(podOffered && podCb?.checked) });
                 };
                 document.getElementById('file-confirm-cancel').onclick = () => done(false);
                 document.getElementById('file-confirm-cancel').setAttribute('data-modal-cancel', '');
@@ -6862,8 +6900,8 @@ import { appStorage } from './sealed-local.js';
             if (!target.current()) { showToast(t('media.conversationChanged'), 'error'); return; }
             const blocked = attachmentBlockReason(file);
             if (blocked) { showToast(t(blocked, { mb: ROOM_FILE_MB })); return; }
-            const { ok, spoiler } = await confirmAttachment(file, batch);
-            if (ok) await sendAttachmentFile(file, { spoiler, target });
+            const { ok, spoiler, pod } = await confirmAttachment(file, batch);
+            if (ok) await sendAttachmentFile(file, { spoiler, target, pod });
         }
 
         // The attach control is a real button (a <label> for a hidden input is
@@ -9175,6 +9213,8 @@ import { appStorage } from './sealed-local.js';
                     _refreshDirectFileCapability();
                     _podDmEngine = webDm;
                     window.proxionWebDm = webDm;      // for smokes / power users
+                    // Uploads nobody collected are deleted after a week.
+                    _podFiles.sweep({ fetch: (url, options) => solidSession.fetch(url, options), owner: selfWebId }).catch(() => {});
                     window.proxionWebCalls = webCalls;
                     window.proxionWebJoin = webJoin;
                     if (!_browserFriendsUi) _browserFriendsUi = createBrowserFriendsUi({

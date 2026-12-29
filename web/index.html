@@ -586,6 +586,7 @@
             </div>
             <button id="scroll-bottom-btn" aria-label="Scroll to latest messages" title="Scroll to latest messages" data-i18n-attr="aria-label:ui.scrollLatestMessages;title:ui.scrollLatestMessages"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="20" height="20"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5"/></svg> <span id="scroll-bottom-count"></span></button>
             <div id="typing-indicator" aria-live="polite"></div>
+            <p id="pod-file-status" class="pod-file-status" role="status" hidden></p>
             <div id="reply-bar">
                 <span class="reply-preview" id="reply-text">Replying to…</span>
                 <button type="button" class="cancel-reply" id="cancel-reply-btn" aria-label="Cancel reply" title="Cancel reply" data-i18n-attr="aria-label:ui.cancelReply;title:ui.cancelReply"><svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" focusable="false" width="14" height="14" class="icon"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12"/></svg></button>
@@ -1148,6 +1149,10 @@
         <label id="file-confirm-spoiler-row" class="check-row check-row--flush">
           <input type="checkbox" id="file-confirm-spoiler">
           <span data-i18n="file.spoilerOption">Mark as spoiler (blurred until revealed)</span>
+        </label>
+        <label id="file-confirm-pod-row" class="check-row check-row--flush" style="display:none;">
+          <input type="checkbox" id="file-confirm-pod">
+          <span data-i18n="podFile.option">Send through my pod. Works between any networks, up to 512 MB.</span>
         </label>
         <div class="btn-row modal__footer">
           <button type="button" id="file-confirm-cancel" data-modal-cancel class="btn btn--slate btn--lg" data-i18n="btn.cancel">Cancel</button>

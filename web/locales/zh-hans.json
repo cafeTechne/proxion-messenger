@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "移除设备解锁？",
   "applock.removeSlotBody": "要移除 {name} 吗？你仍可使用其余解锁方式打开此设备。",
   "applock.wipeCheck": "我了解这将清除此设备上的所有本地消息、密钥和已下载的文件",
-  "settings.resetFailed": "未能完成本地数据清除。请在浏览器设置中清除网站数据后重新加载。"
+  "settings.resetFailed": "未能完成本地数据清除。请在浏览器设置中清除网站数据后重新加载。",
+  "podFile.option": "通过我的 Pod 发送。任意网络之间均可用，最大 512 MB。",
+  "podFile.uploading": "正在上传到你的 Pod：{progress}%",
+  "podFile.downloading": "正在下载：{progress}%",
+  "podFile.full": "你的 Pod 空间不足。",
+  "podFile.tooLarge": "通过 Pod 发送的文件最大 512 MB。",
+  "podFile.gone": "该文件已不可用。它已被保存或已过期。",
+  "podFile.noSpace": "此设备可用空间不足。",
+  "podFile.sent": "已通过你的 Pod 发送"
 }

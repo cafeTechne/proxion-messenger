@@ -813,8 +813,9 @@ export function createRendering({
             && isDmPeerWebId(activeView.peerWebid || activeView.peerDid || activeView.id) ? parseDmAttachment(msg.content) : null;
         const parsedAsset = asset || dmAsset;
         if (parsedAsset) {
-            const prior = msg.file?._podHash === parsedAsset.sha256 ? msg.file : {};
-            msg.file = { ...prior, filename: parsedAsset.name, mime_type: parsedAsset.mime, size: parsedAsset.size, spoiler: parsedAsset.spoiler === true, _podHash: parsedAsset.sha256, kind: parsedAsset.kind, durationMs: parsedAsset.durationMs };
+            const hash = parsedAsset.sha256 || parsedAsset.id;
+            const prior = msg.file?._podHash === hash ? msg.file : {};
+            msg.file = { ...prior, filename: parsedAsset.name, mime_type: parsedAsset.mime, size: parsedAsset.size, spoiler: parsedAsset.spoiler === true, _podHash: hash, kind: parsedAsset.kind, durationMs: parsedAsset.durationMs };
             renderedText = '';
         } else if (roomOffer) {
             const digest = roomOffer.mode === 'stream' ? roomOffer.file.rootDigest : roomOffer.file.digest;
@@ -841,8 +842,9 @@ export function createRendering({
                 if (parsedAsset?.durationMs || msg.file._directDurationMs) msg.duration_ms = parsedAsset?.durationMs || msg.file._directDurationMs;
             } else if (parsedAsset && !hasBytes) {
                 const attr = dmAsset ? `data-dm-asset="${msgIdEsc}"` : `data-room-asset="${msgIdEsc}"`;
-                const canLoad = dmAsset ? (msg.sender_verified || isOwn) : msg.sender_verified;
-                fileHtml = `<div class="attachment"><span class="attachment-name">${escHtml(parsedAsset.name)}</span> <button type="button" class="btn btn--sm" ${attr}${canLoad ? '' : ' disabled'}>${escHtml(t(msg.file.unavailable ? 'btn.retry' : 'roomMedia.load'))}</button></div>`;
+                const viaPod = dmAsset?.v === 2;
+                const canLoad = dmAsset ? (msg.sender_verified || isOwn) && !(viaPod && isOwn) : msg.sender_verified;
+                fileHtml = `<div class="attachment"><span class="attachment-name">${escHtml(parsedAsset.name)}</span> ${viaPod ? `<span class="attachment-size">${escHtml(formatFileSize(parsedAsset.size))}</span> ` : ''}${viaPod && isOwn ? `<span class="attachment-size">${escHtml(t('podFile.sent'))}</span>` : `<button type="button" class="btn btn--sm" ${attr}${canLoad ? '' : ' disabled'}>${escHtml(t(msg.file.unavailable ? 'btn.retry' : viaPod ? 'directFiles.download' : 'roomMedia.load'))}</button>`}</div>`;
             } else if (roomOffer && !hasBytes) {
                 const offerIdEsc = escHtml(roomOffer.transferId);
                 const sizeLabel = formatFileSize(roomOffer.file.size);

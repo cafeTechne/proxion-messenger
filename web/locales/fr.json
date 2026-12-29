@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "Supprimer ce déverrouillage par appareil ?",
   "applock.removeSlotBody": "Supprimer {name} ? Vous pourrez toujours déverrouiller cet appareil avec vos autres méthodes.",
   "applock.wipeCheck": "Je comprends que cela efface tous les messages locaux, les clés et les fichiers téléchargés sur cet appareil",
-  "settings.resetFailed": "Impossible de terminer l'effacement des données locales. Effacez les données du site dans les paramètres du navigateur et rechargez."
+  "settings.resetFailed": "Impossible de terminer l'effacement des données locales. Effacez les données du site dans les paramètres du navigateur et rechargez.",
+  "podFile.option": "Envoyer via mon pod. Fonctionne entre tous les réseaux, jusqu'à 512 Mo.",
+  "podFile.uploading": "Envoi vers votre pod : {progress} %",
+  "podFile.downloading": "Téléchargement : {progress} %",
+  "podFile.full": "Votre pod n'a plus de place.",
+  "podFile.tooLarge": "Les fichiers envoyés via un pod sont limités à 512 Mo.",
+  "podFile.gone": "Ce fichier n'est plus disponible. Il a déjà été enregistré ou a expiré.",
+  "podFile.noSpace": "Cet appareil n'a pas assez d'espace libre.",
+  "podFile.sent": "Envoyé via votre pod"
 }

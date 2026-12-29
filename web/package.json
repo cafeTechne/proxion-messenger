@@ -35,6 +35,7 @@
     "smoke:web-join-link": "node smoke_web_join_link.mjs",
     "smoke:web-dm": "node smoke_web_dm.mjs",
     "smoke:web-friends": "node smoke_web_friends.mjs",
+    "smoke:pod-files": "node smoke_pod_files.mjs",
     "smoke:dm-attachments": "node smoke_dm_attachments.mjs",
     "smoke:room-attachments": "node smoke_room_attachments.mjs",
     "smoke:direct-file-protocol": "node smoke_direct_file_protocol.mjs",

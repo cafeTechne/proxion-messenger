@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "Xóa mở khóa bằng thiết bị?",
   "applock.removeSlotBody": "Xóa {name}? Bạn vẫn có thể mở khóa thiết bị này bằng các phương thức còn lại.",
   "applock.wipeCheck": "Tôi hiểu thao tác này sẽ xóa toàn bộ tin nhắn cục bộ, khóa và tệp đã tải xuống trên thiết bị này",
-  "settings.resetFailed": "Không thể hoàn tất việc xóa dữ liệu cục bộ. Hãy xóa dữ liệu trang web trong cài đặt trình duyệt rồi tải lại."
+  "settings.resetFailed": "Không thể hoàn tất việc xóa dữ liệu cục bộ. Hãy xóa dữ liệu trang web trong cài đặt trình duyệt rồi tải lại.",
+  "podFile.option": "Gửi qua pod của tôi. Hoạt động giữa mọi mạng, tối đa 512 MB.",
+  "podFile.uploading": "Đang tải lên pod của bạn: {progress}%",
+  "podFile.downloading": "Đang tải xuống: {progress}%",
+  "podFile.full": "Pod của bạn đã hết dung lượng.",
+  "podFile.tooLarge": "Tệp gửi qua pod tối đa 512 MB.",
+  "podFile.gone": "Tệp này không còn nữa. Nó đã được lưu hoặc đã hết hạn.",
+  "podFile.noSpace": "Thiết bị này không đủ dung lượng trống.",
+  "podFile.sent": "Đã gửi qua pod của bạn"
 }

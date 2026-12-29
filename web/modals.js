@@ -36,7 +36,9 @@ export function forwardTargets(doc) {
 export function canForwardExisting(message, { view, podDm = false, podRoom = false, own = false } = {}) {
     if (!message || !view || message.thread_id !== view.id || message.deleted || message.e2e === true) return false;
     if (String(message.content || '').startsWith(DM_ASSET_PREFIX)) {
-        return podDm && !!parseDmAttachment(message.content) && (own || message.sender_verified === true);
+        const asset = parseDmAttachment(message.content);
+        // A file sent through a pod is deleted once saved, so it is not forwardable.
+        return podDm && !!asset && asset.v === 1 && (own || message.sender_verified === true);
     }
     return !podDm && !podRoom && !message.file && !String(message.message_id || '').startsWith('native:');
 }

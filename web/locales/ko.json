@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "기기 잠금 해제를 삭제할까요?",
   "applock.removeSlotBody": "{name}을(를) 삭제할까요? 남아 있는 잠금 해제 방법으로 이 기기를 계속 잠금 해제할 수 있습니다.",
   "applock.wipeCheck": "이 기기의 모든 로컬 메시지, 키, 다운로드한 파일이 삭제된다는 점을 이해합니다",
-  "settings.resetFailed": "로컬 데이터 삭제를 완료하지 못했습니다. 브라우저 설정에서 사이트 데이터를 삭제한 다음 새로고침하세요."
+  "settings.resetFailed": "로컬 데이터 삭제를 완료하지 못했습니다. 브라우저 설정에서 사이트 데이터를 삭제한 다음 새로고침하세요.",
+  "podFile.option": "내 포드를 통해 보내기. 어떤 네트워크에서도 작동하며 최대 512MB입니다.",
+  "podFile.uploading": "포드에 업로드 중: {progress}%",
+  "podFile.downloading": "다운로드 중: {progress}%",
+  "podFile.full": "포드에 공간이 없습니다.",
+  "podFile.tooLarge": "포드를 통해 보내는 파일은 최대 512MB입니다.",
+  "podFile.gone": "이 파일은 더 이상 사용할 수 없습니다. 이미 저장되었거나 만료되었습니다.",
+  "podFile.noSpace": "이 기기에 여유 공간이 부족합니다.",
+  "podFile.sent": "포드를 통해 보냄"
 }

@@ -82,6 +82,7 @@ describe('actual private destination send adapter', () => {
             _sendNativeDirectAttachment: vi.fn(async () => ({ ok: true })),
             transport: { mode: 'desktop' },
             ...overrides };
+        deps._queueDmText = extract('_queueDmText', deps);
         return { deps, send: extract('_sendForwardCopy', deps) };
     }
     const request = () => ({ id: 'copy', source: { kind: 'text', ref: 'do-not-copy-source-reference' }, payload: { text: 'copied body' },

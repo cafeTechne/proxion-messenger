@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v559";
+const CACHE = "proxion-shell-v560";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -54,6 +54,8 @@ const SHELL = [
   "web-account.js",
   "webdm.js",
   "dm-attachments.js",
+  "pod-files.js",
+  "pod-files-ui.js",
   "dm-media.js",
   "dm-receipts.js",
   "gateway-dm-receive.js",

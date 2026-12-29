@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "Cihazla kilit açma kaldırılsın mı?",
   "applock.removeSlotBody": "{name} kaldırılsın mı? Bu cihazın kilidini kalan yöntemlerinizle açmaya devam edebilirsiniz.",
   "applock.wipeCheck": "Bunun bu cihazdaki tüm yerel iletileri, anahtarları ve indirilen dosyaları sildiğini anlıyorum",
-  "settings.resetFailed": "Yerel verilerin temizlenmesi tamamlanamadı. Tarayıcı ayarlarından site verilerini temizleyip sayfayı yenileyin."
+  "settings.resetFailed": "Yerel verilerin temizlenmesi tamamlanamadı. Tarayıcı ayarlarından site verilerini temizleyip sayfayı yenileyin.",
+  "podFile.option": "Pod'um üzerinden gönder. Her ağ arasında çalışır, en fazla 512 MB.",
+  "podFile.uploading": "Pod'unuza yükleniyor: %{progress}",
+  "podFile.downloading": "İndiriliyor: %{progress}",
+  "podFile.full": "Pod'unuzda yer kalmadı.",
+  "podFile.tooLarge": "Pod üzerinden gönderilen dosyalar en fazla 512 MB olabilir.",
+  "podFile.gone": "Bu dosya artık kullanılamıyor. Zaten kaydedildi veya süresi doldu.",
+  "podFile.noSpace": "Bu cihazda yeterli boş alan yok.",
+  "podFile.sent": "Pod'unuz üzerinden gönderildi"
 }

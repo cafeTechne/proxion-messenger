@@ -5,6 +5,7 @@ import { isDmPeerWebId, peerPodRootFromWebId } from './webdm.js';
 import { accessControlUrl, detectAclModel } from './acl.js';
 import { u8ToB64, b64ToU8 } from './util.js';
 import { isPeerPodRootAllowed } from './ssrf.js';
+import { podFileManifest } from './pod-files.js';
 
 export const DM_ASSET_MAX = 2 * 1024 * 1024;
 export const DM_ASSET_CHUNK = 32768;
@@ -35,6 +36,7 @@ export function parseDmAttachment(content) {
     if (typeof content !== 'string' || !content.startsWith(DM_ASSET_PREFIX) || encoder.encode(content).length > 4096) return null;
     try {
         const doc = JSON.parse(content.slice(DM_ASSET_PREFIX.length));
+        if (doc?.v === 2) return podFileManifest(doc);
         if (!doc || doc.v !== 1 || typeof doc.id !== 'string' || !ID.test(doc.id)
             || typeof doc.name !== 'string' || doc.name !== sanitizeFilename(doc.name) || !doc.name
             || !FILE_MIMES.has(doc.mime) || !Number.isInteger(doc.size) || doc.size < 0 || doc.size > DM_ASSET_MAX

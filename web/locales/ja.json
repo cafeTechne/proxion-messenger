@@ -1620,5 +1620,13 @@
   "applock.removeSlotTitle": "端末でのロック解除を削除しますか?",
   "applock.removeSlotBody": "{name}を削除しますか? 残りのロック解除方法でこの端末のロックを引き続き解除できます。",
   "applock.wipeCheck": "この端末のローカルメッセージ、鍵、ダウンロード済みファイルがすべて消去されることを理解しました",
-  "settings.resetFailed": "ローカルデータの消去を完了できませんでした。ブラウザの設定でサイトデータを消去して再読み込みしてください。"
+  "settings.resetFailed": "ローカルデータの消去を完了できませんでした。ブラウザの設定でサイトデータを消去して再読み込みしてください。",
+  "podFile.option": "自分のポッド経由で送信。どのネットワーク間でも使えます（512 MB まで）。",
+  "podFile.uploading": "ポッドにアップロード中: {progress}%",
+  "podFile.downloading": "ダウンロード中: {progress}%",
+  "podFile.full": "ポッドの空き容量がありません。",
+  "podFile.tooLarge": "ポッド経由で送れるファイルは 512 MB までです。",
+  "podFile.gone": "このファイルはもう利用できません。保存済みか期限切れです。",
+  "podFile.noSpace": "この端末の空き容量が足りません。",
+  "podFile.sent": "ポッド経由で送信しました"
 }
