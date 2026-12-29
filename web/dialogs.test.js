@@ -334,9 +334,7 @@ describe('modal close chrome and footer wrapping (items 23 and 25)', () => {
   });
 
   it('reserves solid .btn--danger for irreversible confirmation buttons in index.html', () => {
-    // One exception: the contact card's Remove contact, set apart at the bottom.
-    const rest = html.replace('class="btn btn--danger btn--block" id="contact-profile-remove-btn"', '');
-    expect(rest).not.toMatch(/class="[^"]*\bbtn--danger\b[^"]*"/);
+    expect(html).not.toMatch(/class="[^"]*\bbtn--danger\b[^"]*"/);
   });
 
   it('resets .modal__footer > .me-auto on narrow phones inside @layer utilities', () => {

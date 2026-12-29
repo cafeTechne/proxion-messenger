@@ -8,7 +8,7 @@ export function createBrowserFriendsUi({ getController, openMessage, resolveName
     confirmRemove, doc = document }) {
     let latest = { ready: false, rows: [] }, busySession = null;
     const element = id => doc.getElementById(id);
-    const button = (action, label, peer, request = '') => `<button type="button" class="btn btn--sm btn--slate" data-bf-action="${action}" data-peer="${escHtml(peer)}" data-request="${escHtml(request)}">${escHtml(t(label))}</button>`;
+    const button = (action, label, peer, request = '', look = 'btn--sm btn--slate') => `<button type="button" class="btn ${look}" data-bf-action="${action}" data-peer="${escHtml(peer)}" data-request="${escHtml(request)}">${escHtml(t(label))}</button>`;
     function section(id, listId) {
         const el = element(id), list = element(listId);
         if (el) el.style.display = list?.children.length ? '' : 'none';
@@ -26,7 +26,7 @@ export function createBrowserFriendsUi({ getController, openMessage, resolveName
             let list, actions = '', status = '';
             if (state === 'friends') {
                 list = element('browser-friends-list'); count++;
-                actions = button('message', 'btn.sendDm', peer) + button('remove', 'friends.remove', peer);
+                actions = button('message', 'btn.sendDm', peer, '', 'btn--accent fr-card__primary') + button('remove', 'friends.remove', peer, '', 'btn--sm btn-danger');
             } else if (state === 'incoming') {
                 list = element('friend-request-list');
                 actions = button('accept', 'btn.accept', peer, row.theirs.offer.id) + button('decline', 'btn.decline', peer, row.theirs.offer.id);
@@ -49,7 +49,7 @@ export function createBrowserFriendsUi({ getController, openMessage, resolveName
                 + `<div class="fr-card__did">${escHtml(peer)}</div>`
                 + (status ? `<div class="fr-card__status">${escHtml(status)}</div>` : '')
                 + (row.stale ? `<div class="fr-card__status">${escHtml(t('friends.stale'))}</div>` : '')
-                + `<div class="fr-card__actions">${actions}</div>`;
+                + `<div class="fr-card__actions${state === 'friends' ? ' fr-card__actions--stacked' : ''}">${actions}</div>`;
             list.appendChild(li);
         }
         section('friend-requests-section', 'friend-request-list');
