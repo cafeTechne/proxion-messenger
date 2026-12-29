@@ -700,22 +700,25 @@ try {
         const big = await choose(a, 'large.txt', large);
         await receivedOffer(b, alice.webId, big.transferId); await clickAction(b, big.transferId, 'accept');
         await pump(async () => (await items(b, alice.webId)).some(item => item.offer.transferId === big.transferId && item.received), 90000);
+        // No save picker here, so the copy is streamed to disk by the service worker.
+        const downloads = mkdtempSync(join(tmpdir(), 'proxion-smoke-downloads-'));
+        const cdp = await b.createCDPSession();
+        await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads, browserContextId: b.browserContext().id });
         const saveAndHash = async () => {
+            rmSync(join(downloads, 'large.txt'), { force: true });
+            await b.waitForFunction(() => !!navigator.serviceWorker.controller);
             await b.evaluate(() => {
-                window.showSaveFilePicker = undefined; window.savedCopy = null;
-                if (window.copyCapture) return;
-                window.copyCapture = true;
-                // The page's policy refuses fetch() of a blob URL: keep the Blob itself.
-                const create = URL.createObjectURL.bind(URL), blobs = new Map(), click = HTMLAnchorElement.prototype.click;
-                URL.createObjectURL = blob => { const url = create(blob); blobs.set(url, blob); return url; };
-                HTMLAnchorElement.prototype.click = function () {
-                    if (!this.download) return click.call(this);
-                    window.savedCopy = blobs.get(this.href).arrayBuffer();
-                };
+                window.showSaveFilePicker = undefined; window.blobSaves = 0;
+                if (window.blobCapture) return;
+                window.blobCapture = true;
+                const create = URL.createObjectURL.bind(URL);
+                URL.createObjectURL = blob => { window.blobSaves++; return create(blob); };
             });
             await clickAction(b, big.transferId, 'download');
-            await b.waitForFunction(() => !!window.savedCopy);
-            return b.evaluate(async () => [...new Uint8Array(await crypto.subtle.digest('SHA-256', await window.savedCopy))].map(n => n.toString(16).padStart(2, '0')).join(''));
+            await pump(async () => existsSync(join(downloads, 'large.txt')) && readFileSync(join(downloads, 'large.txt')).length === large.length, 60000);
+            assert.equal(await b.evaluate(() => window.blobSaves), 0, 'The whole file was never gathered into a Blob');
+            assert.equal(b.url().includes('__proxion_download__'), false, 'The app window did not navigate');
+            return createHash('sha256').update(readFileSync(join(downloads, 'large.txt'))).digest('hex');
         };
         const expected = createHash('sha256').update(large).digest('hex');
         assert.equal(await saveAndHash(), expected, 'Saved bytes match what was sent');

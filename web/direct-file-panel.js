@@ -1,11 +1,13 @@
 import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
+import { streamDownloadViaSW } from './sw-download.js';
 
 // Large copies are written through a save picker in chunks, with progress,
-// where the browser has one; small files and other browsers use a link.
+// where the browser has one; lazy files without a picker stream through the
+// service worker, falling back to a Blob link when unavailable.
 const PICKER_MIN_BYTES = 2 * 1024 * 1024 + 1;
-export async function saveFileCopy(file, name, { picker = globalThis.showSaveFilePicker, doc = globalThis.document, onProgress = () => {} } = {}) {
+export async function saveFileCopy(file, name, { picker = globalThis.showSaveFilePicker, doc = globalThis.document, win = globalThis.window, nav = globalThis.navigator, onProgress = () => {} } = {}) {
     if (typeof picker === 'function' && file.size >= PICKER_MIN_BYTES && typeof file.stream === 'function') {
         let handle = null;
         try { handle = await picker({ suggestedName: name }); } catch (error) {
@@ -34,7 +36,11 @@ export async function saveFileCopy(file, name, { picker = globalThis.showSaveFil
             return { ok: true, picked: true };
         }
     }
-    const blob = file instanceof Blob ? file : await file.toBlob(); // Lazy stored copy: whole file in memory, only where no save picker exists.
+    if (file?.lazyStored && typeof file.stream === 'function') {
+        const streamed = await streamDownloadViaSW(file, name, { doc, win, nav, onProgress });
+        if (!streamed.fallback) return streamed;
+    }
+    const blob = file instanceof Blob ? file : await file.toBlob(); // Lazy stored copy: whole file in memory when picker and SW streaming are unavailable.
     const url = URL.createObjectURL(blob), link = doc.createElement('a');
     link.href = url; link.download = name;
     doc.body.append(link); link.click(); link.remove();

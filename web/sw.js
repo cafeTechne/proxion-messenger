@@ -1,4 +1,4 @@
-const CACHE = "proxion-shell-v550";
+const CACHE = "proxion-shell-v551";
 // Only the English locale is precached. The page announces its active locale
 // (see the message handler below) and that one file is cached on demand, so a
 // first install does not download the other fifteen.
@@ -247,6 +247,7 @@ const SHELL = [
   "e2e.js",
   "identity.js",
   "connectivity.js",
+  "sw-download.js",
   "sw-register.js",
   "manifest.json",
   "icons/icon-192.svg",
@@ -328,10 +329,271 @@ async function matchesShell(response) {
   }
 }
 
+// In-memory streamed downloads. Plaintext chunks pass straight from the page
+// to the ReadableStream response over a MessageChannel, one chunk per pull,
+// and are never written to Cache Storage, IndexedDB, or OPFS.
+const DOWNLOAD_PREFIX = "__proxion_download__/";
+const DOWNLOAD_TTL_MS = 30000;
+const MAX_DOWNLOADS = 16;
+const DOWNLOADS = new Map();
+const SAFE_MIME = /^[a-z0-9][a-z0-9!#$&^_.+-]{0,63}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,63}$/;
+const ACTIVE_MIME = new Set([
+  "text/html",
+  "application/xhtml+xml",
+  "image/svg+xml",
+  "text/xml",
+  "application/xml",
+]);
+
+function _downloadBase() {
+  const scope = (self.registration && self.registration.scope) || "./";
+  const path = new URL(scope, self.location.href).pathname;
+  return (path.endsWith("/") ? path : path + "/") + DOWNLOAD_PREFIX;
+}
+
+function _randomToken() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  let hex = "";
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, "0");
+  }
+  return hex;
+}
+
+function _encodeRFC5987(str) {
+  const bytes = new TextEncoder().encode(str);
+  let out = "";
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    const ok = (b >= 0x41 && b <= 0x5a) || (b >= 0x61 && b <= 0x7a) ||
+      (b >= 0x30 && b <= 0x39) ||
+      b === 0x21 || b === 0x23 || b === 0x24 || b === 0x26 || b === 0x2b ||
+      b === 0x2d || b === 0x2e || b === 0x5e || b === 0x5f || b === 0x60 ||
+      b === 0x7c || b === 0x7e;
+    out += ok ? String.fromCharCode(b) : "%" + b.toString(16).toUpperCase().padStart(2, "0");
+  }
+  return out;
+}
+
+function _contentDisposition(name) {
+  const raw = typeof name === "string" ? name : "";
+  // eslint-disable-next-line no-control-regex
+  let clean = raw.replace(/[\x00-\x1f\x7f]/g, "").replace(/[\\/]/g, "_").trim().slice(0, 255);
+  if (!clean || clean === "." || clean === "..") clean = "download";
+  let ascii = clean.replace(/[^\x20-\x7e]/g, "_").replace(/["\\;]/g, "_").trim();
+  if (!ascii || /^[._\s]+$/.test(ascii)) ascii = "download";
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${_encodeRFC5987(clean)}`;
+}
+
+function _safeContentType(mime) {
+  if (typeof mime !== "string") return "application/octet-stream";
+  const base = mime.split(";")[0].trim().toLowerCase();
+  if (SAFE_MIME.test(base) && !ACTIVE_MIME.has(base)) return base;
+  return "application/octet-stream";
+}
+
+function _registerDownload(e) {
+  const d = e.data;
+  const port = e.ports && e.ports[0];
+  if (!port) return;
+  if (!d || typeof d.size !== "number" || !Number.isSafeInteger(d.size) || d.size < 0) {
+    try { port.postMessage({ type: "error", reason: "invalid" }); } catch (_) {}
+    try { port.close(); } catch (_) {}
+    return;
+  }
+  if (DOWNLOADS.size >= MAX_DOWNLOADS) {
+    try { port.postMessage({ type: "error", reason: "busy" }); } catch (_) {}
+    try { port.close(); } catch (_) {}
+    return;
+  }
+  const id = _randomToken();
+  const url = new URL(_downloadBase() + id, self.location.origin).href;
+  let finishClaim = () => {};
+  const claimDone = new Promise((resolve) => { finishClaim = resolve; });
+  if (typeof e.waitUntil === "function") e.waitUntil(claimDone);
+  const entry = {
+    id,
+    port,
+    name: d.name,
+    type: d.mime,
+    size: d.size,
+    timer: null,
+    finishClaim,
+  };
+  entry.timer = setTimeout(() => {
+    if (!DOWNLOADS.delete(id)) return;
+    try { port.postMessage({ type: "expired" }); } catch (_) {}
+    try { port.close(); } catch (_) {}
+    finishClaim();
+  }, DOWNLOAD_TTL_MS);
+  port.onmessage = (ev) => {
+    if (ev.data && ev.data.type === "cancel") {
+      if (DOWNLOADS.delete(id)) {
+        clearTimeout(entry.timer);
+        try { port.close(); } catch (_) {}
+        finishClaim();
+      }
+    }
+  };
+  DOWNLOADS.set(id, entry);
+  try { port.postMessage({ type: "ready", url }); } catch (_) {
+    if (DOWNLOADS.delete(id)) {
+      clearTimeout(entry.timer);
+      try { port.close(); } catch (_) {}
+      finishClaim();
+    }
+  }
+}
+
+function _serveDownload(e, id, hasSearch) {
+  if (hasSearch || !DOWNLOADS.has(id)) {
+    e.respondWith(new Response("Not Found", {
+      status: 404,
+      headers: { "Cache-Control": "no-store" },
+    }));
+    return;
+  }
+  const entry = DOWNLOADS.get(id);
+  DOWNLOADS.delete(id);
+  clearTimeout(entry.timer);
+  entry.finishClaim();
+
+  let finishStream = () => {};
+  const streamDone = new Promise((resolve) => { finishStream = resolve; });
+  if (typeof e.waitUntil === "function") e.waitUntil(streamDone);
+
+  let closed = false;
+  let cleaned = false;
+  let sent = 0;
+  let streamController = null;
+  let pendingResolve = null;
+
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    try { entry.port.onmessage = null; } catch (_) {}
+    if (pendingResolve) {
+      const resolvePending = pendingResolve;
+      pendingResolve = null;
+      resolvePending();
+    }
+    try { entry.port.close(); } catch (_) {}
+    finishStream();
+  };
+
+  const fail = (err) => {
+    if (closed) return;
+    closed = true;
+    try {
+      if (streamController) streamController.error(err);
+    } catch (_) {}
+    cleanup();
+  };
+
+  entry.port.onmessage = (ev) => {
+    if (closed) return;
+    const msg = ev.data || {};
+    if (msg.type === "chunk") {
+      let bytes = null;
+      if (msg.chunk instanceof Uint8Array) bytes = msg.chunk;
+      else if (ArrayBuffer.isView(msg.chunk)) {
+        bytes = new Uint8Array(msg.chunk.buffer, msg.chunk.byteOffset, msg.chunk.byteLength);
+      } else if (msg.chunk instanceof ArrayBuffer) {
+        bytes = new Uint8Array(msg.chunk);
+      }
+      if (!bytes) {
+        try { entry.port.postMessage({ type: "cancel" }); } catch (_) {}
+        fail(new Error("Invalid chunk"));
+        return;
+      }
+      if (sent + bytes.byteLength > entry.size) {
+        try { entry.port.postMessage({ type: "cancel" }); } catch (_) {}
+        fail(new Error("Download size exceeded"));
+        return;
+      }
+      sent += bytes.byteLength;
+      try {
+        streamController.enqueue(bytes);
+      } catch (err) {
+        try { entry.port.postMessage({ type: "cancel" }); } catch (_) {}
+        fail(err);
+        return;
+      }
+      if (pendingResolve) {
+        const resolvePending = pendingResolve;
+        pendingResolve = null;
+        resolvePending();
+      }
+      return;
+    }
+    if (msg.type === "end") {
+      if (sent !== entry.size) {
+        fail(new Error("Download truncated"));
+        return;
+      }
+      closed = true;
+      try { streamController.close(); } catch (_) {}
+      try { entry.port.postMessage({ type: "done" }); } catch (_) {}
+      cleanup();
+      return;
+    }
+    if (msg.type === "error") {
+      fail(new Error(typeof msg.message === "string" ? msg.message : "Download failed"));
+      return;
+    }
+    if (msg.type === "cancel") {
+      fail(new Error("Download cancelled"));
+    }
+  };
+
+  const stream = new ReadableStream({
+    start(controller) {
+      streamController = controller;
+      try {
+        entry.port.postMessage({ type: "started" });
+      } catch (_) {
+        fail(new Error("Download channel closed"));
+      }
+    },
+    pull(controller) {
+      streamController = controller;
+      if (closed) return;
+      return new Promise((resolve) => {
+        pendingResolve = resolve;
+        try {
+          entry.port.postMessage({ type: "pull" });
+        } catch (_) {
+          fail(new Error("Download channel closed"));
+        }
+      });
+    },
+    cancel() {
+      if (closed) return;
+      closed = true;
+      try { entry.port.postMessage({ type: "cancel" }); } catch (_) {}
+      cleanup();
+    },
+  }, { highWaterMark: 0 });
+
+  e.respondWith(new Response(stream, {
+    status: 200,
+    headers: {
+      "Content-Disposition": _contentDisposition(entry.name),
+      "Content-Type": _safeContentType(entry.type),
+      "Content-Length": String(entry.size),
+      "Cache-Control": "no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "default-src 'none'; sandbox",
+    },
+  }));
+}
+
 // The page tells the worker which locale it runs in; cache that file so the
 // shell boots offline in it. Anything not in LOCALES is ignored.
 self.addEventListener("message", (e) => {
   const d = e.data;
+  if (d && d.type === "stream-download-register") { _registerDownload(e); return; }
   if (IS_LOCAL || !d || d.type !== "cache-locale" || !LOCALES.includes(d.code)) return;
   const url = "locales/" + d.code + ".json";
   e.waitUntil(
@@ -378,6 +640,13 @@ self.addEventListener("fetch", (e) => {
   // solidSession.fetch) or non-GET methods: caching them would serve stale
   // realtime reads and leak authenticated pod responses into shared storage.
   if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
+
+  // One-time in-memory streamed downloads (also enabled on localhost).
+  const dlBase = _downloadBase();
+  if (url.pathname.startsWith(dlBase)) {
+    _serveDownload(e, url.pathname.slice(dlBase.length), url.search !== "");
+    return;
+  }
 
   // On localhost: always go to the network so code changes are immediate.
   if (IS_LOCAL) return;
