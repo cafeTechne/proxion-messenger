@@ -1481,6 +1481,7 @@
   "directFiles.streamInUse": "Ten plik jest pobierany w innej karcie lub oknie.",
   "directFiles.storageMayBeCleared": "Przeglądarka może usunąć duże pliki, gdy na urządzeniu zabraknie miejsca.",
   "directFiles.savingCopy": "Zapisywanie kopii: {progress}%",
+  "directFiles.tapAgainToSave": "Gotowe. Stuknij ponownie Pobierz, aby zapisać lub udostępnić.",
   "directFiles.updateAvailability": "Zaktualizuj dostępność źródła",
   "directFiles.retryAvailability": "Ponów aktualizację źródła",
   "directFiles.sourceReportedAvailable": "Nadawca niedawno zweryfikował pasującą kopię. Oba urządzenia nadal muszą być online.",

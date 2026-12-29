@@ -1498,6 +1498,7 @@
   "directFiles.streamInUse": "يجري تنزيل هذا الملف في علامة تبويب أو نافذة أخرى.",
   "directFiles.storageMayBeCleared": "قد يحذف المتصفح الملفات الكبيرة إذا قلّت المساحة على هذا الجهاز.",
   "directFiles.savingCopy": "جارٍ حفظ نسخة: {progress}%",
+  "directFiles.tapAgainToSave": "جاهز. اضغط على تنزيل مرة أخرى لحفظه أو مشاركته.",
   "directFiles.updateAvailability": "تحديث توفر المصدر",
   "directFiles.retryAvailability": "إعادة محاولة تحديث المصدر",
   "directFiles.sourceReportedAvailable": "تحقق المرسل مؤخرًا من نسخة مطابقة. ما زال يلزم أن يكون الجهازان متصلين.",

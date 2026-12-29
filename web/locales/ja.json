@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "このファイルは別のタブまたはウィンドウでダウンロード中です。",
   "directFiles.storageMayBeCleared": "この端末の空き容量が少なくなると、ブラウザが大きなファイルを削除することがあります。",
   "directFiles.savingCopy": "コピーを保存中: {progress}%",
+  "directFiles.tapAgainToSave": "準備できました。もう一度ダウンロードをタップして保存または共有してください。",
   "directFiles.updateAvailability": "ソースの可用性を更新",
   "directFiles.retryAvailability": "ソースの更新を再試行",
   "directFiles.sourceReportedAvailable": "送信者が最近、一致するコピーを確認しました。双方の端末がオンラインである必要があります。",

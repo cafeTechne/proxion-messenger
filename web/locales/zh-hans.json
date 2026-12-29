@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "此文件正在另一个标签页或窗口中下载。",
   "directFiles.storageMayBeCleared": "如果此设备空间不足，浏览器可能会删除大文件。",
   "directFiles.savingCopy": "正在保存副本：{progress}%",
+  "directFiles.tapAgainToSave": "已就绪。再次点按“下载”即可保存或分享。",
   "directFiles.updateAvailability": "更新来源可用性",
   "directFiles.retryAvailability": "重试来源更新",
   "directFiles.sourceReportedAvailable": "发送方最近验证过匹配的副本。双方设备仍需在线。",

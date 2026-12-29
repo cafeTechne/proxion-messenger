@@ -2,12 +2,19 @@ import { t } from './i18n.js';
 import { formatFileSize } from './util.js';
 import { canReleaseDirectSource, canReselectDirectSource } from './direct-file-sources.js';
 import { streamDownloadViaSW } from './sw-download.js';
+import { isIos, isStandalone } from './install-prompt.js';
 
 // Large copies are written through a save picker in chunks, with progress,
 // where the browser has one; lazy files without a picker stream through the
 // service worker, falling back to a Blob link when unavailable.
 const PICKER_MIN_BYTES = 2 * 1024 * 1024 + 1;
-export async function saveFileCopy(file, name, { picker = globalThis.showSaveFilePicker, doc = globalThis.document, win = globalThis.window, nav = globalThis.navigator, onProgress = () => {} } = {}) {
+export async function saveFileCopy(file, name, { picker = globalThis.showSaveFilePicker, doc = globalThis.document, win = globalThis.window, nav = globalThis.navigator, onProgress = () => {}, key = null } = {}) {
+    // An iOS Home Screen app has no browser chrome: a download opens a preview
+    // that takes over the window. The share sheet can always be closed.
+    if (isIos(nav) && isStandalone(win, nav) && typeof nav.share === 'function') {
+        const shared = await shareFileCopy(file, name, { nav, key });
+        if (shared) return shared;
+    }
     if (typeof picker === 'function' && file.size >= PICKER_MIN_BYTES && typeof file.stream === 'function') {
         let handle = null;
         try { handle = await picker({ suggestedName: name }); } catch (error) {
@@ -46,6 +53,31 @@ export async function saveFileCopy(file, name, { picker = globalThis.showSaveFil
     doc.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     return { ok: true, picked: false };
+}
+
+// Sharing needs a fresh tap. When preparing the file outlasts the tap, it is
+// held for two minutes so the next tap shares it at once.
+const SHARE_HOLD_MS = 120000;
+let held = null;
+function release() { if (held) clearTimeout(held.timer); held = null; }
+async function shareFileCopy(file, name, { nav, key }) {
+    let ready = key !== null && held?.key === key ? held.file : null;
+    if (!ready) {
+        const blob = file instanceof Blob ? file : await file.toBlob();
+        ready = new File([blob], name, { type: file.type || 'application/octet-stream' });
+    }
+    if (nav.canShare && !nav.canShare({ files: [ready] })) return null;
+    try {
+        await nav.share({ files: [ready] });
+    } catch (error) {
+        if (error?.name === 'AbortError') { release(); return { ok: false, cancelled: true }; }
+        if (error?.name !== 'NotAllowedError' || key === null) return null;
+        release();
+        held = { key, file: ready, timer: setTimeout(release, SHARE_HOLD_MS) };
+        return { ok: false, needsTap: true };
+    }
+    release();
+    return { ok: true, picked: false, shared: true };
 }
 
 const DIRECT_FILE_REASON_KEYS = {
@@ -332,7 +364,8 @@ export function createDirectFilePanel({ service, getPeer, onError = () => {}, on
                 const source = await service.readSource(id, { lazy: true });
                 if (!source || !current() || !source.current()) { if (current()) onError('source_missing'); return; }
                 const row = rows.get(id);
-                await saveFileCopy(source.blob, source.file.name, { doc, onProgress: progress => { if (row && current()) row.message.textContent = t('directFiles.savingCopy', { progress }); } });
+                const saved = await saveFileCopy(source.blob, source.file.name, { doc, key: id, onProgress: progress => { if (row && current()) row.message.textContent = t('directFiles.savingCopy', { progress }); } });
+                if (row && saved?.needsTap && current()) row.message.textContent = t('directFiles.tapAgainToSave');
                 return;
             }
             const result = action === 'resend' ? await service.resend(id, { current })

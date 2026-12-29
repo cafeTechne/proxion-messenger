@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "Bu dosya başka bir sekmede veya pencerede indiriliyor.",
   "directFiles.storageMayBeCleared": "Cihazda yer azalırsa tarayıcı büyük dosyaları silebilir.",
   "directFiles.savingCopy": "Kopya kaydediliyor: %{progress}",
+  "directFiles.tapAgainToSave": "Hazır. Kaydetmek veya paylaşmak için İndir'e tekrar dokunun.",
   "directFiles.updateAvailability": "Kaynak kullanılabilirliğini güncelle",
   "directFiles.retryAvailability": "Kaynak güncellemesini yeniden dene",
   "directFiles.sourceReportedAvailable": "Gönderen yakın zamanda eşleşen bir kopyayı doğruladı. İki cihazın da hâlâ çevrimiçi olması gerekir.",

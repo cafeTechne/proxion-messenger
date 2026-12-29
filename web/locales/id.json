@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "File ini sedang diunduh di tab atau jendela lain.",
   "directFiles.storageMayBeCleared": "Peramban dapat menghapus berkas besar jika ruang di perangkat ini menipis.",
   "directFiles.savingCopy": "Menyimpan salinan: {progress}%",
+  "directFiles.tapAgainToSave": "Siap. Ketuk Unduh lagi untuk menyimpan atau membagikannya.",
   "directFiles.updateAvailability": "Perbarui ketersediaan sumber",
   "directFiles.retryAvailability": "Coba lagi pembaruan sumber",
   "directFiles.sourceReportedAvailable": "Pengirim baru-baru ini memverifikasi salinan yang cocok. Kedua perangkat tetap perlu online.",

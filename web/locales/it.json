@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "Questo file è in download in un'altra scheda o finestra.",
   "directFiles.storageMayBeCleared": "Il browser può eliminare i file grandi se lo spazio su questo dispositivo scarseggia.",
   "directFiles.savingCopy": "Salvataggio di una copia: {progress}%",
+  "directFiles.tapAgainToSave": "Pronto. Tocca di nuovo Scarica per salvarlo o condividerlo.",
   "directFiles.updateAvailability": "Aggiorna disponibilità origine",
   "directFiles.retryAvailability": "Riprova aggiornamento origine",
   "directFiles.sourceReportedAvailable": "Il mittente ha verificato di recente una copia corrispondente. Entrambi i dispositivi devono comunque essere online.",

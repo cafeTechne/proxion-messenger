@@ -1468,6 +1468,7 @@
   "directFiles.streamInUse": "This file is downloading in another tab or window.",
   "directFiles.storageMayBeCleared": "Your browser may delete large files if this device runs low on space.",
   "directFiles.savingCopy": "Saving a copy: {progress}%",
+  "directFiles.tapAgainToSave": "Ready. Tap Download again to save or share it.",
   "directFiles.updateAvailability": "Update source availability",
   "directFiles.retryAvailability": "Retry source update",
   "directFiles.sourceReportedAvailable": "The sender recently verified a matching copy. Both devices still need to be online.",

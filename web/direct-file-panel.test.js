@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDirectFilePanel } from './direct-file-panel.js';
+import { createDirectFilePanel, saveFileCopy } from './direct-file-panel.js';
 vi.mock('./i18n.js', () => ({ t: (key, values) => key + (values ? JSON.stringify(values) : '') }));
 afterEach(() => vi.unstubAllGlobals());
 
@@ -277,5 +277,22 @@ describe('forwarding large files from their card', () => {
         plain.data.bob = [{ ...plain.item(), stream: true, sourceAvailable: true }];
         await plain.panel.changed(); plain.flush();
         expect(plain.button('forward').hidden).toBe(true);
+    });
+});
+
+describe('saving in an iOS Home Screen app', () => {
+    const nav = share => ({ userAgent: 'iPhone', standalone: true, share, canShare: () => true });
+    const lazy = () => ({ size: 3, type: 'application/pdf', lazyStored: true, stream() {}, toBlob: vi.fn(async () => new Blob(['abc'])) });
+    it('uses the share sheet and never a download link', async () => {
+        const share = vi.fn(async () => {}), doc = { createElement: vi.fn() };
+        expect(await saveFileCopy(lazy(), 'a.pdf', { nav: nav(share), doc, key: 'one' })).toMatchObject({ ok: true, shared: true });
+        expect(share.mock.calls[0][0].files[0].name).toBe('a.pdf'); expect(doc.createElement).not.toHaveBeenCalled();
+    });
+    it('keeps the prepared file for a second tap when the first one has expired', async () => {
+        const share = vi.fn().mockRejectedValueOnce(Object.assign(Error('tap'), { name: 'NotAllowedError' })).mockResolvedValue(undefined);
+        const file = lazy();
+        expect(await saveFileCopy(file, 'a.pdf', { nav: nav(share), key: 'two' })).toEqual({ ok: false, needsTap: true });
+        expect(await saveFileCopy(file, 'a.pdf', { nav: nav(share), key: 'two' })).toMatchObject({ ok: true });
+        expect(file.toBlob).toHaveBeenCalledOnce();
     });
 });

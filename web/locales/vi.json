@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "Tệp này đang được tải xuống ở thẻ hoặc cửa sổ khác.",
   "directFiles.storageMayBeCleared": "Trình duyệt có thể xóa tệp lớn nếu thiết bị sắp hết dung lượng.",
   "directFiles.savingCopy": "Đang lưu bản sao: {progress}%",
+  "directFiles.tapAgainToSave": "Đã sẵn sàng. Nhấn Tải xuống lần nữa để lưu hoặc chia sẻ.",
   "directFiles.updateAvailability": "Cập nhật tình trạng nguồn",
   "directFiles.retryAvailability": "Thử cập nhật nguồn lại",
   "directFiles.sourceReportedAvailable": "Người gửi gần đây đã xác minh một bản sao khớp. Cả hai thiết bị vẫn cần trực tuyến.",

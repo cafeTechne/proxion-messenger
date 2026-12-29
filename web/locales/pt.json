@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "Este arquivo está sendo baixado em outra aba ou janela.",
   "directFiles.storageMayBeCleared": "O navegador pode apagar arquivos grandes se faltar espaço neste dispositivo.",
   "directFiles.savingCopy": "Salvando uma cópia: {progress}%",
+  "directFiles.tapAgainToSave": "Pronto. Toque novamente em Transferir para guardar ou partilhar.",
   "directFiles.updateAvailability": "Atualizar disponibilidade da origem",
   "directFiles.retryAvailability": "Tentar atualizar a origem de novo",
   "directFiles.sourceReportedAvailable": "O remetente verificou recentemente uma cópia correspondente. Os dois dispositivos ainda precisam estar online.",

@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "Diese Datei wird in einem anderen Tab oder Fenster heruntergeladen.",
   "directFiles.storageMayBeCleared": "Der Browser kann große Dateien löschen, wenn der Speicher auf diesem Gerät knapp wird.",
   "directFiles.savingCopy": "Kopie wird gespeichert: {progress} %",
+  "directFiles.tapAgainToSave": "Bereit. Tippe erneut auf Herunterladen, um zu speichern oder zu teilen.",
   "directFiles.updateAvailability": "Quellverfügbarkeit aktualisieren",
   "directFiles.retryAvailability": "Quellmeldung erneut senden",
   "directFiles.sourceReportedAvailable": "Der Absender hat kürzlich eine passende Kopie geprüft. Beide Geräte müssen weiterhin online sein.",

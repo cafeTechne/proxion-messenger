@@ -1485,6 +1485,7 @@
   "directFiles.streamInUse": "Цей файл завантажується в іншій вкладці або вікні.",
   "directFiles.storageMayBeCleared": "Браузер може видалити великі файли, якщо на пристрої бракуватиме місця.",
   "directFiles.savingCopy": "Збереження копії: {progress}%",
+  "directFiles.tapAgainToSave": "Готово. Торкніться «Завантажити» ще раз, щоб зберегти або поділитися.",
   "directFiles.updateAvailability": "Оновити доступність джерела",
   "directFiles.retryAvailability": "Повторити оновлення джерела",
   "directFiles.sourceReportedAvailable": "Відправник нещодавно перевірив відповідну копію. Обидва пристрої мають бути в мережі.",

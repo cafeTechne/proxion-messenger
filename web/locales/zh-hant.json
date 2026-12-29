@@ -1469,6 +1469,7 @@
   "directFiles.streamInUse": "此檔案正在另一個分頁或視窗中下載。",
   "directFiles.storageMayBeCleared": "如果此裝置空間不足，瀏覽器可能會刪除大型檔案。",
   "directFiles.savingCopy": "正在儲存副本：{progress}%",
+  "directFiles.tapAgainToSave": "已就緒。再次點按「下載」即可儲存或分享。",
   "directFiles.updateAvailability": "更新來源可用性",
   "directFiles.retryAvailability": "重試來源更新",
   "directFiles.sourceReportedAvailable": "傳送方最近驗證過相符的副本。雙方裝置仍需在線上。",
