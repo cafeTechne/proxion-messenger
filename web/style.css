@@ -197,7 +197,6 @@
     --lightbox-bg: rgba(0, 0, 0, 0.85);
     /* Provider brand fills on the onboarding cards (white text, 4.5:1+ in both themes). */
     --brand-privatedatapod: #1a56db;
-    --brand-inrupt: #0f766e;
     --weight-semibold: 600;
     --weight-bold: 700;
 
@@ -4059,7 +4058,6 @@ main { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: h
     color: var(--color-on-accent);
 }
 .ob-provider-card--privatedatapod { background: var(--brand-privatedatapod); }
-.ob-provider-card--inrupt { background: var(--brand-inrupt); }
 .ob-provider-card--own { background: var(--slate-700); color: var(--slate-50); }
 .ob-provider-card__hint { display: block; margin-top: 2px; font-size: var(--text-sm); font-weight: var(--weight-regular); opacity: 0.85; }
 .ob-status { min-height: 20px; margin-bottom: var(--space-2); font-size: var(--text-sm); }

@@ -10,7 +10,6 @@ export function setupAccountSettings(main) {
     const _settingsLogin = (url) => Promise.resolve(solidLogin(url))
         .catch(() => main.showToast(t('web.signin.failed'), 'error'));
     attachListener('#settings-solid-privatedatapod', 'click', () => _settingsLogin('https://privatedatapod.com'));
-    attachListener('#settings-solid-inrupt', 'click', () => _settingsLogin('https://inrupt.net'));
     attachListener('#settings-solid-custom-btn', 'click', () => {
         const url = (document.getElementById('settings-solid-custom-url')?.value || '').trim();
         if (!url.startsWith('https://')) { main.showToast(t('pod.urlMustHttps'), 'error'); return; }
