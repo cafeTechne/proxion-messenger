@@ -910,7 +910,7 @@
               <div id="settings-pod-disconnected">
                 <p class="settings-status-line" data-i18n="settings.podStatus.notConnected">Not connected</p>
                 <div class="settings-actions">
-                  <button id="settings-solid-solidcommunity" class="btn btn--slate" data-i18n="btn.signSolidcommunityNet">Sign in with solidcommunity.net</button>
+                  <button id="settings-solid-privatedatapod" class="btn btn--slate" data-i18n="btn.signPrivateDataPod">Sign in with privatedatapod.com</button>
                   <button id="settings-solid-inrupt" class="btn btn--slate" data-i18n="btn.signInruptPodspaces">Sign in with Inrupt PodSpaces</button>
                 </div>
                 <label for="settings-solid-custom-url" class="settings-field-label" data-i18n="settings.pod.otherServer">Other pod server</label>
@@ -1481,12 +1481,12 @@
           Have a Solid pod? Enter your provider to sign in.
         </p>
         <label for="web-signin-url" class="field-label" data-i18n="web.signin.provider">Pod provider</label>
-        <input id="web-signin-url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" class="input" type="url" required value="https://solidcommunity.net" autocomplete="url" aria-describedby="web-signin-error">
+        <input id="web-signin-url" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" class="input" type="url" required value="https://privatedatapod.com" autocomplete="url" aria-describedby="web-signin-error">
         <p id="web-signin-error" class="field-error" role="alert"></p>
         <button type="submit" id="web-signin-btn" class="btn btn--accent btn--lg btn--hero btn--block" data-i18n="web.signin.button">Sign in</button>
         <p class="prose-muted prose-muted--sm mt-4 mb-0">
           <span data-i18n="web.signin.noPod">New to Solid? Get a free pod in about a minute at</span>
-          <a class="link" href="https://solidcommunity.net/.account/login/password/register/" target="_blank" rel="noopener">solidcommunity.net</a>.
+          <a class="link" href="https://privatedatapod.com/#signup" target="_blank" rel="noopener">privatedatapod.com</a>.
         </p>
         </form>
       </div>
@@ -1538,9 +1538,9 @@
 
           <!-- Provider selection cards -->
           <div class="btn-stack mb-1" id="ob-pod-providers">
-            <button class="ob-provider-card ob-provider-card--solidcommunity" data-css="https://solidcommunity.net">
-              <strong>solidcommunity.net</strong>
-              <span class="ob-provider-card__hint" data-i18n="onboarding.provider.solidcommunity">Free. Run by the Solid community.</span>
+            <button class="ob-provider-card ob-provider-card--privatedatapod" data-css="https://privatedatapod.com">
+              <strong>privatedatapod.com</strong>
+              <span class="ob-provider-card__hint" data-i18n="onboarding.provider.privatedatapod">Free plan with 1 GB. Allows personal data.</span>
             </button>
             <button class="ob-provider-card ob-provider-card--inrupt" data-css="https://inrupt.net">
               <strong>Inrupt PodSpaces</strong>
@@ -1556,7 +1556,7 @@
           <div class="mt-4" id="ob-pod-cred-form" style="display:none;">
             <div class="prose-muted prose-muted--sm mb-2" id="ob-pod-provider-label"></div>
             <label for="ob-pod-css-url" id="ob-pod-css-url-label" class="field-label" style="display:none;" data-i18n="onboarding.podUrlLabel">Pod server URL</label>
-            <input class="input" id="ob-pod-css-url" autocapitalize="off" autocorrect="off" type="url" placeholder="Pod server URL (e.g. https://solidcommunity.net)"
+            <input class="input" id="ob-pod-css-url" autocapitalize="off" autocorrect="off" type="url" placeholder="Pod server URL (e.g. https://privatedatapod.com)"
                    autocomplete="off" spellcheck="false" style="display:none;" data-i18n-attr="placeholder:ui.podServerUrlE">
             <label for="ob-pod-email" class="field-label" data-i18n="ui.emailAddress">Email address</label>
             <input class="input" id="ob-pod-email" type="email" autocomplete="email">

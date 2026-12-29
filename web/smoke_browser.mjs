@@ -63,7 +63,7 @@ try {
   // if eval aborted early, the button exists but has no behavior. We assert the
   // page object model is intact and report key state.
   const probe = await page.evaluate(() => ({
-    hasSigninBtn: !!document.getElementById('settings-solid-solidcommunity'),
+    hasSigninBtn: !!document.getElementById('settings-solid-privatedatapod'),
     title: document.title,
   }));
 

@@ -9,7 +9,7 @@ export function setupAccountSettings(main) {
     } = main;
     const _settingsLogin = (url) => Promise.resolve(solidLogin(url))
         .catch(() => main.showToast(t('web.signin.failed'), 'error'));
-    attachListener('#settings-solid-solidcommunity', 'click', () => _settingsLogin('https://solidcommunity.net'));
+    attachListener('#settings-solid-privatedatapod', 'click', () => _settingsLogin('https://privatedatapod.com'));
     attachListener('#settings-solid-inrupt', 'click', () => _settingsLogin('https://inrupt.net'));
     attachListener('#settings-solid-custom-btn', 'click', () => {
         const url = (document.getElementById('settings-solid-custom-url')?.value || '').trim();
