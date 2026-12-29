@@ -66,8 +66,10 @@ try {
         await page.waitForSelector('#room-name-input', { visible: true });
         await page.type('#room-name-input', name); await page.click('#room-create-submit');
         await wait(page, name => [...document.querySelectorAll('#room-list li')].some(row => row.textContent.includes(name)), name);
-        rooms.push(await page.evaluate(name => [...document.querySelectorAll('#room-list li')].find(row => row.textContent.includes(name)).id.slice(4), name));
+        const roomId = await page.evaluate(name => [...document.querySelectorAll('#room-list li')].find(row => row.textContent.includes(name)).id.slice(4), name);
+        rooms.push(roomId);
         await page.click('#room-create-done-btn');
+        await wait(page, id => document.getElementById('nav-' + id)?.classList.contains('active'), roomId);
     }
     const intent = await page.evaluate(async id => ({ id: crypto.randomUUID(), thread_id: id, kind: 'message', created_at: Date.now(),
         recipient_tag: await (await import('./notification-navigation.js')).notificationAccountTag((window.proxionAppStorage || localStorage).getItem('proxion_identity_did')) }), rooms[0]);

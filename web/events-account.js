@@ -92,9 +92,9 @@ export function createAccountEvents(main) {
                     // Defer discovery commands 150ms so a flapping connection dies first
                     setTimeout(() => {
                         if (!main.socket || main.socket.readyState !== WebSocket.OPEN) return;
-                        document.getElementById("room-list").innerHTML = "";
-                        // The DM list is not cleared here: the gateway's `dms`
-                        // snapshot is merged into it when it arrives.
+                        // Neither list is cleared ahead of the reply: rooms replaces
+                        // #room-list atomically via populateSidebar, and dms merges
+                        // into #dm-list.
                         main.socket.send(JSON.stringify({cmd: "get_rooms"}));
                         main.socket.send(JSON.stringify({cmd: "get_dms"}));
                         main.socket.send(JSON.stringify({cmd: "get_identity"}));

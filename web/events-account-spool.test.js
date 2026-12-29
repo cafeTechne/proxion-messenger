@@ -56,3 +56,29 @@ describe('pod_auth_error: actionable error toast', () => {
         expect(openSettingsToPod).toHaveBeenCalledOnce();
     });
 });
+
+describe('registered: discovery does not clear room list early', () => {
+    it('leaves #room-list intact when sending get_rooms', () => {
+        vi.useFakeTimers();
+        const prevWebSocket = globalThis.WebSocket;
+        const prevDocument = globalThis.document;
+        const roomList = { innerHTML: '<li id="nav-r1">notification-one</li>' };
+        const sent = [];
+        try {
+            vi.stubGlobal('WebSocket', { OPEN: 1 });
+            vi.stubGlobal('document', { getElementById: (id) => (id === 'room-list' ? roomList : null) });
+            vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+            const socket = { readyState: 1, send: (raw) => sent.push(JSON.parse(raw)) };
+            const main = stubMain({ socket, crossMode: null, desktopNotifEnabled: false });
+            const handle = createAccountEvents(main);
+            handle({ type: 'registered', webid: 'did:key:zMe' });
+            vi.advanceTimersByTime(150);
+            expect(sent.some((cmd) => cmd.cmd === 'get_rooms')).toBe(true);
+            expect(roomList.innerHTML).toBe('<li id="nav-r1">notification-one</li>');
+        } finally {
+            vi.useRealTimers();
+            vi.stubGlobal('WebSocket', prevWebSocket);
+            vi.stubGlobal('document', prevDocument);
+        }
+    });
+});
