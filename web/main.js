@@ -6209,7 +6209,7 @@ import { appStorage } from './sealed-local.js';
             let sent = false;
             input.value = "";
             input.style.height = "auto";
-            _closeComposeTray();
+            if (typeof _closeComposeTray === 'function') _closeComposeTray();
             // Reader already saw the bottom: the "New messages" line has done its job.
             rendering.clearUnreadDivider();
             // Your own message should be visible: jump to the bottom before it renders.
@@ -6813,7 +6813,7 @@ import { appStorage } from './sealed-local.js';
         }
         async function sendAttachmentFile(file, opts = {}) {
             if (!file || !activeView || (transport.mode !== 'web' && !socket)) return;
-            _closeComposeTray();
+            if (typeof _closeComposeTray === 'function') _closeComposeTray();
             const target = opts.target || captureMediaTarget({ getSocket: () => socket, getActiveView: () => activeView,
                 getSessionId: _webRoomSessionId, canSend: () => _conversationSupports('files') });
             const current = () => {
