@@ -1,5 +1,5 @@
 // Sending and saving files that travel through a pod (pod-files.js).
-import { uploadPodFile, downloadPodFile, removePodFile, POD_FILE_MAX } from './pod-files.js';
+import { uploadPodFile, downloadPodFile, removePodFile, podFileContainer, POD_FILE_MAX } from './pod-files.js';
 import { createDiskStreamSink, openStoredStream } from './direct-file-stream.js';
 import { saveFileCopy } from './direct-file-panel.js';
 import { DM_ASSET_PREFIX } from './dm-attachments.js';
@@ -23,6 +23,7 @@ export function createPodFiles({ showToast, storage = appStorage, doc = document
     async function send({ fetch, owner, reader, file, name, mime, spoiler, current, queue }) {
         if (file.size > POD_FILE_MAX) { showToast(t('podFile.tooLarge'), 'error'); return false; }
         line(t('podFile.uploading', { progress: 0 }));
+        sweep({ fetch, owner }).catch(() => {});
         try {
             const result = await uploadPodFile({ fetch, owner, reader, blob: file, name, mime, spoiler, current,
                 onProgress: progress => line(t('podFile.uploading', { progress })) });
@@ -84,10 +85,17 @@ export function createPodFiles({ showToast, storage = appStorage, doc = document
         return job;
     }
 
-    // Deletes uploads nobody collected.
+    // Deletes uploads nobody collected, and the empty folder a recipient leaves
+    // behind after saving (only the owner may remove it).
+    async function collected(fetch, owner, id) {
+        try {
+            const first = await fetch(podFileContainer(owner, id) + 'b-0', { method: 'HEAD', redirect: 'error', cache: 'no-store' });
+            return first.status === 404;
+        } catch { return false; }
+    }
     async function sweep({ fetch, owner }) {
-        const stale = sentBy(owner).filter(row => now() - row.at > POD_FILE_KEEP_MS);
-        for (const row of stale) {
+        for (const row of sentBy(owner)) {
+            if (now() - row.at <= POD_FILE_KEEP_MS && !await collected(fetch, owner, row.id)) continue;
             if (await removePodFile({ fetch, webId: owner, id: row.id, chunks: row.chunks })) remember(owner, sentBy(owner).filter(kept => kept.id !== row.id));
         }
     }

@@ -6209,6 +6209,7 @@ import { appStorage } from './sealed-local.js';
             let sent = false;
             input.value = "";
             input.style.height = "auto";
+            _closeComposeTray();
             // Reader already saw the bottom: the "New messages" line has done its job.
             rendering.clearUnreadDivider();
             // Your own message should be visible: jump to the bottom before it renders.
@@ -6805,8 +6806,14 @@ import { appStorage } from './sealed-local.js';
         // and large DM ones (>512 KB) through the chunked DM-only path.
         // R59B: oversized still images headed to a ROOM are downscaled to fit
         // the room cap (2 MB) instead of being refused outright.
+        // The phone's "+" tray folds away once something has been sent from it.
+        function _closeComposeTray() {
+            const toggle = document.getElementById('compose-more-toggle');
+            if (toggle) toggle.checked = false;
+        }
         async function sendAttachmentFile(file, opts = {}) {
             if (!file || !activeView || (transport.mode !== 'web' && !socket)) return;
+            _closeComposeTray();
             const target = opts.target || captureMediaTarget({ getSocket: () => socket, getActiveView: () => activeView,
                 getSessionId: _webRoomSessionId, canSend: () => _conversationSupports('files') });
             const current = () => {
