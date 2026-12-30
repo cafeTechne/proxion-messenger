@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Send files through your pod.** When two devices cannot connect, a direct message can carry a file through the sender's pod: encrypted, readable only by the recipient, deleted once saved, up to 512 MB.
+- **No built-in public relay.** The free relay the app could opt into no longer exists, so the setting is gone. Calls use a direct connection or a relay you add.
 - **Agent DMs.** `proxion-mcp` with a saved identity sends and reads end-to-end encrypted direct messages, and can show and check safety numbers.
 
 ## 0.4.1

@@ -89,13 +89,6 @@ export function setupCallSettings(main) {
     });
     main._applyFileRoute();
     attachListener('#calls-public-stun-toggle', 'change', (e) => savePublicStun(e.target.checked));
-    attachListener('#calls-default-relay-toggle', 'change', (e) => {
-        try {
-            if (e.target.checked) appStorage.setItem('proxion_default_relay', '1');
-            else appStorage.removeItem('proxion_default_relay');
-        } catch (_) {}
-    });
-
     // G1: Advanced settings progressive disclosure
     attachListener('#settings-advanced-toggle', 'click', () => {
         const adv = document.getElementById('settings-advanced');

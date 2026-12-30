@@ -21,11 +21,18 @@ local gateway can create an identity on your device.
 ### [Try Proxion in your browser](https://cafetechne.github.io/proxion-messenger/app/)
 
 No install. Open the app, sign in with your Solid pod, and start messaging.
+Need a pod? Choose a provider whose terms allow personal data, such as
+[privatedatapod.com](https://privatedatapod.com/#signup).
 
 **Browser MVP:** rooms and join approvals, friend requests, encrypted direct
 messages, attachments, voice/video calls, and drop-in room voice for up to eight
 browser participants. Camera and screen sharing depend on browser support.
-See [Calls](docs/CALLS.md). Conversation types have different
+See [Calls](docs/CALLS.md).
+
+**Connections:** calls and direct file transfers need networks that allow the two
+devices to connect, or a relay you add in Settings. When they can't, a direct
+message can send a file of up to 512 MB through your pod instead: encrypted,
+readable only by the recipient, and deleted once saved. Conversation types have different
 storage and interoperability limits: see the [capability matrix](docs/CAPABILITIES.md).
 Deployment parity and physical iOS/macOS/provider signoff remain open; automated
 remaining work that local tests cannot close is listed in [open gaps](docs/OPEN_GAPS.md).
@@ -67,7 +74,8 @@ Unsigned releases may trigger operating-system prompts. Verify downloads using
 ## What you can do
 
 - **Message and call.** Group rooms and private one-to-one chats, plus peer-to-peer voice
-  and video calls with screen sharing.
+  and video calls with screen sharing where the networks allow a direct connection.
+- **Send files.** Device to device, or through your pod in a direct message.
 - **Keep your history.** Pod rooms use an open format that other tools can read.
   Direct messages also rely on saved device history, with optional pod archives.
   See the [current capability and storage matrix](docs/CAPABILITIES.md).

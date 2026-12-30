@@ -48,7 +48,7 @@ export function micFailureMessage(err) {
 
 export function createVoice(deps) {
     const { showToast, renderMessage, showOsNotification, sendCmd, playNotificationSound, normalizeRelayThreadId, stopScreenShare, getSocket, getActiveView, getSelfWebId, getTurnUrl, getTurnSecret, getLocalDmPeers, getCurrentRoomMembers, getIsSharing, getIdentityPrivKey, getClientDid, getExpectedPeerDid, getDeviceCert,
-        getPeerBindsCalls, onPeerVerified, getUserRelay, getUseDefaultRelay, getContactName, getRoomName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
+        getPeerBindsCalls, onPeerVerified, getUserRelay, getContactName, getRoomName, getOwnWebIds, onCallStateChange, getSessionId = () => '',
         canJoinRoomChannel = () => true, joinRoomChannel, onRoomChannelReady, leaveRoomChannel, getScreenStream, useRoomChannel = () => !!joinRoomChannel, openCallSettings } = deps;
     let _cameraEpoch = 0, _lifecycleEpoch = 0, _startupEpoch = 0, _pendingMedia = null, _mediaOwner = null;
     const _peerStarts = new Map();
@@ -858,7 +858,7 @@ export function createVoice(deps) {
 
         async function _getIceServers(current = () => true) {
             // Multiple STUN (so STUN is not a single point of failure), the free default
-            // public relay unless the user disabled it, plus any relay the user configured
+            // any relay the user configured
             // in-app (R91). Gateway-pushed coturn creds are added below.
             // STUN comes from the user's gateway and relays (and Google only when the
             // user turned public STUN on), so the gateway's answer is read first.
@@ -877,7 +877,6 @@ export function createVoice(deps) {
                 stun: [...new Set([...currentStun({ turn: userRelay }),
                     ...(state._turnIceServer ? relayStunUrls({ raw: [state._turnIceServer] }) : [])])],
                 turn: userRelay,
-                includeDefaultRelay: getUseDefaultRelay ? getUseDefaultRelay() : false,
             });
             if (state._turnIceServer) {
                 iceServers.push(state._turnIceServer);

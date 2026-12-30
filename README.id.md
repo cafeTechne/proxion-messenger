@@ -20,6 +20,8 @@ tanpa perusahaan di tengah.
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[Coba Proxion di peramban](https://cafetechne.github.io/proxion-messenger/app/)** dengan akun Solid. Panggilan memerlukan jaringan yang mengizinkan koneksi langsung, atau relai yang Anda tambahkan. File dikirim langsung antarperangkat; di pesan langsung versi web, Anda juga bisa mengirim hingga 512 MB lewat pod Anda.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion di desktop: percakapan terenkripsi ujung ke ujung, dengan ruang dan kontak di bilah sisi" width="800">
 
 </div>

@@ -8,7 +8,8 @@ All file transfers (WebID DMs, Solid rooms, native gateway DMs and native
 gateway rooms) move bytes device to device over WebRTC data channels. Solid pods
 and gateways carry only bounded control metadata, never file bytes; downloading
 a direct file requires the sender or a room member who already has a copy to be
-online. See [DIRECT_FILE_PROTOCOL.md](DIRECT_FILE_PROTOCOL.md) for the wire
+online. The exception is [sending through your pod](#files-through-your-pod).
+See [DIRECT_FILE_PROTOCOL.md](DIRECT_FILE_PROTOCOL.md) for the wire
 protocol, session bounds, post-quantum channel layer, recovery, retention and
 the `PROXION_DIRECT_FILES=0` / `PROXION_ROOM_DIRECT_FILES=0` outgoing pause
 switches.
@@ -27,6 +28,14 @@ switches.
 | Backup/import/export | Local DM transcript download; gateway backup and account transfer unavailable in browser mode | Readable transcript of retained text and file descriptions; browser key/media recovery remains open | Same local transcript; gateway identity recovery kit and account data transfer are separate operations |
 | Pod capacity and cleanup | Provider-reported usage and quota where exposed; explicit full-storage recovery; conditional removal of selected own room files | Destination storage refusals block automatic writes until explicit retry | Room inventory remains read-only through the gateway bridge; capacity metadata may be unavailable |
 | Notifications | Foreground/in-app | Foreground/in-app in browser mode | Optional closed-app delivery needs an acknowledged subscription, a running reachable gateway and working push/provider services |
+
+### Files through your pod
+
+In a browser direct message, **Send through my pod** works when the two devices
+cannot connect, and the recipient does not need the sender online. The file (up to
+512 MB) is encrypted in 4 MiB blocks, stored under `proxion/files/` in the
+sender's pod with access for the recipient only, and deleted once they save it.
+Uncollected files are removed after a week. Interrupted transfers start over.
 
 ### Large files by browser
 

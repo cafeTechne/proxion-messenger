@@ -19,6 +19,8 @@
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[在浏览器中试用 Proxion](https://cafetechne.github.io/proxion-messenger/app/)**（需要 Solid 账户）。通话需要允许直接连接的网络，或你自己添加的中继。文件在设备间直接传输；在网页版私信中，也可以通过你的 Pod 发送最大 512 MB 的文件。
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion 桌面应用：一段端到端加密的对话，侧边栏是房间和联系人" width="800">
 
 </div>

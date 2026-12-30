@@ -20,6 +20,8 @@ có công ty nào ở giữa.
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[Dùng thử Proxion trên trình duyệt](https://cafetechne.github.io/proxion-messenger/app/)** bằng tài khoản Solid. Cuộc gọi cần mạng cho phép kết nối trực tiếp, hoặc máy chuyển tiếp do bạn thêm. Tệp đi thẳng giữa các thiết bị; trong tin nhắn trực tiếp trên web, bạn cũng có thể gửi tối đa 512 MB qua pod của mình.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion trên máy tính: một cuộc trò chuyện được mã hóa đầu cuối, với các phòng và danh bạ ở thanh bên" width="800">
 
 </div>

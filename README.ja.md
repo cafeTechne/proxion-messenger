@@ -19,6 +19,8 @@
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[ブラウザで Proxion を試す](https://cafetechne.github.io/proxion-messenger/app/)**（Solid アカウントを使用）。通話には直接接続できるネットワーク、または自分で追加した中継サーバーが必要です。ファイルは端末間で直接送られます。ウェブ版のダイレクトメッセージでは、ポッド経由で 512 MB まで送ることもできます。
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion デスクトップアプリ: エンドツーエンドで暗号化された会話。サイドバーにルームと連絡先" width="800">
 
 </div>

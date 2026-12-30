@@ -19,6 +19,8 @@
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[جرّب Proxion في متصفحك](https://cafetechne.github.io/proxion-messenger/app/)** بحساب Solid. تحتاج المكالمات إلى شبكتين تسمحان باتصال مباشر، أو إلى مرحّل تضيفه بنفسك. تنتقل الملفات مباشرة بين الأجهزة، وفي الرسائل المباشرة على الويب يمكنك بدلاً من ذلك إرسال ملف يصل إلى 512 ميغابايت عبر حجرتك.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion على سطح المكتب: محادثة مشفّرة من طرف إلى طرف، مع الغرف وجهات الاتصال في الشريط الجانبي" width="800">
 
 </div>

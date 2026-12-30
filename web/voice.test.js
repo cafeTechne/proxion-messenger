@@ -91,7 +91,6 @@ function makeVoice(over = {}) {
     onPeerVerified: over.onPeerVerified ?? (() => {}),
     getUserRelay: () => over.userRelay ?? null,
     // Default relay is off unless a test opts in.
-    getUseDefaultRelay: () => over.useDefaultRelay ?? false,
     joinRoomChannel: over.joinRoomChannel, leaveRoomChannel: over.leaveRoomChannel,
     onRoomChannelReady: over.onRoomChannelReady,
     openCallSettings: over.openCallSettings,
@@ -370,7 +369,7 @@ describe('ICE-failure handling (silent-drop regressions)', () => {
     const toasts = [];
     const openCallSettings = vi.fn();
     // Disable the default public relay to exercise the genuinely-no-relay path.
-    const { voice } = makeVoice({ showToast: (m, kind, opts) => toasts.push({ m, kind, opts }), useDefaultRelay: false, openCallSettings });
+    const { voice } = makeVoice({ showToast: (m, kind, opts) => toasts.push({ m, kind, opts }), openCallSettings });
     voice.state.localStream = { getTracks: () => [{ stop() {} }] };
 
     await voice.initWebRTC('cert1', 'sess1', true);   // no fetch, no client TURN → STUN only
@@ -394,7 +393,7 @@ describe('ICE-failure handling (silent-drop regressions)', () => {
     installRTC();
     const toasts = [];
     const openCallSettings = vi.fn();
-    const { voice } = makeVoice({ showToast: (m, kind, opts) => toasts.push({ m, kind, opts }), useDefaultRelay: false, openCallSettings });
+    const { voice } = makeVoice({ showToast: (m, kind, opts) => toasts.push({ m, kind, opts }), openCallSettings });
     voice.state._inVoiceChannel = 'room1';
     voice.state.localStream = { getTracks: () => [{ stop() {} }] };
 
@@ -648,7 +647,7 @@ describe('_getIceServers records whether a relay is available', () => {
     const savedFetch = global.fetch;
     global.fetch = undefined;                       // no relay endpoint reachable
     try {
-      const { voice } = makeVoice({ useDefaultRelay: false });   // and no default public relay
+      const { voice } = makeVoice();
       const servers = await voice._getIceServers();
       // No third-party STUN unless the user turned it on.
       expect(servers.some((s) => String(s.urls).includes('google'))).toBe(false);
@@ -662,7 +661,7 @@ describe('_getIceServers records whether a relay is available', () => {
       json: () => Promise.resolve({ urls: ['turn:relay.example:3478'], username: 'u', credential: 'c', stun_urls: ['stun:gw.example:3478'] }),
     });
     try {
-      const { voice } = makeVoice({ useDefaultRelay: false });
+      const { voice } = makeVoice();
       const urls = (await voice._getIceServers()).flatMap((s) => [s.urls].flat());
       expect(urls).toEqual(expect.arrayContaining(['stun:gw.example:3478', 'stun:relay.example:3478', 'turn:relay.example:3478']));
       expect(urls.some((u) => u.includes('google'))).toBe(false);
@@ -680,17 +679,6 @@ describe('_getIceServers records whether a relay is available', () => {
     global.fetch = savedFetch;
   });
 
-  it('the free default relay is off by default and makes _turnConfigured true only when opted in', async () => {
-    const savedFetch = global.fetch;
-    global.fetch = undefined;                        // no gateway/client TURN
-    const { voice: offVoice } = makeVoice();
-    await offVoice._getIceServers();
-    expect(offVoice.state._turnConfigured).toBe(false);
-    const { voice: onVoice } = makeVoice({ useDefaultRelay: true });
-    await onVoice._getIceServers();
-    expect(onVoice.state._turnConfigured).toBe(true);
-    global.fetch = savedFetch;
-  });
 });
 
 describe('_callerDisplayName resolves via injected lookups', () => {

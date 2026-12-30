@@ -20,6 +20,8 @@ pośrodku.
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[Wypróbuj Proxion w przeglądarce](https://cafetechne.github.io/proxion-messenger/app/)** z kontem Solid. Połączenia wymagają sieci pozwalających na bezpośrednie łącze albo dodanego przez ciebie przekaźnika. Pliki trafiają bezpośrednio między urządzeniami; w wiadomościach prywatnych w przeglądarce możesz też wysłać do 512 MB przez swój pod.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion na komputerze: rozmowa szyfrowana end-to-end, z pokojami i kontaktami na pasku bocznym" width="800">
 
 </div>

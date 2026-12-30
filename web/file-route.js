@@ -38,13 +38,13 @@ export function saveTransferRetention(value, storage = appStorage) {
  * configured, transfers refuse to connect rather than reveal the address.
  */
 export function fileTransferIce(route, userRelay) {
-    const relayServers = userRelay ? buildIceServers({ stun: [], turn: userRelay, includeDefaultRelay: false })
+    const relayServers = userRelay ? buildIceServers({ stun: [], turn: userRelay })
         .filter(server => [server.urls].flat().some(url => /^turns?:/i.test(url))) : [];
     if (route === 'relay') {
         return { rtcConfiguration: { iceServers: relayServers, iceTransportPolicy: 'relay' }, allowRelay: true, relayMissing: relayServers.length === 0 };
     }
     if (route === 'fallback' && relayServers.length) {
-        return { rtcConfiguration: { iceServers: [...buildIceServers({ includeDefaultRelay: false }), ...relayServers] }, allowRelay: true, relayMissing: false };
+        return { rtcConfiguration: { iceServers: [...buildIceServers(), ...relayServers] }, allowRelay: true, relayMissing: false };
     }
     return { rtcConfiguration: undefined, allowRelay: false, relayMissing: route === 'fallback' };
 }

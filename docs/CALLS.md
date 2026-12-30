@@ -67,34 +67,13 @@ Proxion tries, in order:
    servers are on unless turned off in Settings > Calls. Without
    any STUN, devices on the same network or with a public address still connect directly;
    others need a relay.
-2. **A free default public TURN relay** (off by default; users can opt in via Settings >
-   Calls when no first-party relay is configured). Proxion does not run this relay; see
-   the runbook below.
-3. **A relay the user added** in Settings > Calls (their provider's TURN, or their own),
+2. **A relay the user added** in Settings > Calls (their provider's TURN, or their own),
    and any relay a self-hosted gateway configures with `TURN_URL` + `TURN_SECRET` (coturn
    shared secret; `docker-compose.full.yml` bundles one, see [SELF_HOSTING.md](SELF_HOSTING.md)).
 
 Settings > Calls also has **Test call connectivity**: it gathers ICE candidates and reports
 whether the network is reachable and whether a relay is available, so a user can diagnose a
 restrictive network before (or after) a call fails, and fix it by adding a relay.
-
-### Maintainer runbook: the default public relay broke
-
-The default public relay in step 2 is a **free, best-effort, third-party service** (like
-the optional public STUN servers). It will eventually change endpoints, rate-limit, or shut down;
-when it does, users behind restrictive NAT stop being able to connect calls.
-
-- **Where it lives:** one constant, `DEFAULT_TURN`, in
-  [`web/connectivity.js`](../web/connectivity.js). That file has the full inline runbook.
-  Nothing else hard-codes a relay; everything reads `DEFAULT_TURN`.
-- **How to tell it is the cause:** on a restrictive network, Settings > Calls > "Test call
-  connectivity" reports "host only" instead of the "relay" verdict, even with the default
-  relay enabled.
-- **How to fix:** replace `DEFAULT_TURN` with another free/paid provider (Cloudflare TURN,
-  Twilio, Xirsys, metered.ca) or a self-hosted coturn, then ship a release. Verify with the
-  self-test (it should report the "relay" verdict on a restrictive network).
-- **Meanwhile,** affected users can add their own relay in Settings > Calls without waiting
-  for a release.
 
 When a call still cannot find any path and no relay is reachable, it does not fail
 silently: the caller is told the network is blocking a direct connection and a relay is

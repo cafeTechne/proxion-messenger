@@ -185,11 +185,10 @@ for the same token and is used when `PROXION_ADMIN_API_TOKEN` is unset.
 
 ## Calls and TURN
 
-Calls try a direct path first, then STUN. The web client also includes the free
-public relay `openrelay.metered.ca` as a last resort for networks with no direct
-path (see `DEFAULT_TURN` in `web/connectivity.js`). Media stays end-to-end
-encrypted (DTLS-SRTP), so a relay forwards ciphertext only. Users can turn that
-default off or enter their own relay in Settings > Calls.
+Calls try a direct path first, using STUN. Networks that block direct
+connections need a TURN relay: your own, or one a user enters in Settings >
+Calls. Media stays end-to-end encrypted (DTLS-SRTP), so a relay forwards
+ciphertext only.
 
 To offer your own coturn to every client of this gateway, set both:
 

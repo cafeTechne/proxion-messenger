@@ -82,7 +82,7 @@ names the file to check when in doubt.
 
 | Variable | Default | Meaning | Read in |
 |---|---|---|---|
-| `TURN_URL`, `TURN_SECRET` | unset | Your coturn and its shared secret. Both set: clients get time-limited TURN credentials. The web client otherwise falls back to `openrelay.metered.ca` unless the user disables it | `gateway.py` |
+| `TURN_URL`, `TURN_SECRET` | unset | Your coturn and its shared secret. Both set: clients get time-limited TURN credentials. | `gateway.py` |
 | `PROXION_VAPID_PUBLIC_KEY`, `PROXION_VAPID_PRIVATE_KEY`, `PROXION_VAPID_SUBJECT` | unset | Web Push keys for notifications to a closed browser | `gateway.py` |
 | `PROXION_LINK_PREVIEWS` | `0` | Server-side link previews | `gateway.py` |
 | `PROXION_EXPIRE_TICK_S` | `30` | How often disappearing messages are swept (0.5 to 300) | `_gateway_rooms.py` |

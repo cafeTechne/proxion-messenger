@@ -20,6 +20,8 @@ Registrierung, kein Unternehmen dazwischen.
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[Proxion im Browser ausprobieren](https://cafetechne.github.io/proxion-messenger/app/)**, mit einem Solid-Konto. Anrufe brauchen Netzwerke, die eine direkte Verbindung zulassen, oder ein eigenes Relay. Dateien gehen direkt von Gerät zu Gerät; in Direktnachrichten im Web kannst du stattdessen bis zu 512 MB über deinen Pod senden.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion auf dem Desktop: ein Ende-zu-Ende-verschlüsseltes Gespräch, mit Räumen und Kontakten in der Seitenleiste" width="800">
 
 </div>

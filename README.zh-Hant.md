@@ -19,6 +19,8 @@
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[在瀏覽器中試用 Proxion](https://cafetechne.github.io/proxion-messenger/app/)**（需要 Solid 帳戶）。通話需要允許直接連線的網路，或你自行新增的中繼。檔案在裝置間直接傳輸；在網頁版私訊中，也可以透過你的 Pod 傳送最大 512 MB 的檔案。
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion 桌面應用程式：一段端對端加密的對話，側邊欄是聊天室與聯絡人" width="800">
 
 </div>

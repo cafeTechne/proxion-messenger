@@ -20,6 +20,8 @@ d'inscription, aucune entreprise au milieu.
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[Essayez Proxion dans votre navigateur](https://cafetechne.github.io/proxion-messenger/app/)** avec un compte Solid. Les appels demandent des réseaux autorisant une connexion directe, ou un relais que vous ajoutez. Les fichiers passent directement entre appareils ; dans les messages privés du web, vous pouvez aussi envoyer jusqu'à 512 Mo via votre pod.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion sur ordinateur : une conversation chiffrée de bout en bout, avec les salons et les contacts dans la barre latérale" width="800">
 
 </div>

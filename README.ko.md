@@ -19,6 +19,8 @@
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[브라우저에서 Proxion 사용해 보기](https://cafetechne.github.io/proxion-messenger/app/)** (Solid 계정 사용). 통화에는 직접 연결이 가능한 네트워크 또는 직접 추가한 중계 서버가 필요합니다. 파일은 기기 간에 바로 전송되며, 웹의 다이렉트 메시지에서는 포드를 통해 최대 512 MB를 보낼 수도 있습니다.
+
 <img src="landing/assets/screenshot-chat.png" alt="Proxion 데스크톱 앱: 종단 간 암호화된 대화, 사이드바에 방과 연락처" width="800">
 
 </div>

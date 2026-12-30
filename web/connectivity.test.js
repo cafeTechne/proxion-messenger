@@ -2,11 +2,10 @@ import { describe, it, expect, vi } from 'vitest';
 import {
     buildIceServers, candidateType, classifyConnectivity, probeIceCandidates,
     buildDirectFileIceConfig, isDirectFileCandidateAllowed, isDirectFileSdpAllowed, inspectSelectedRoute,
-    PUBLIC_STUN, DEFAULT_TURN, currentStun, loadPublicStun, savePublicStun, setGatewayStun, relayStunUrls,
+    PUBLIC_STUN, currentStun, loadPublicStun, savePublicStun, setGatewayStun, relayStunUrls,
 } from './connectivity.js';
 
 // Most cases isolate the STUN/user-relay logic by disabling the free default relay.
-const NO_DEFAULT = { includeDefaultRelay: false };
 
 describe('buildIceServers', () => {
     it('uses public STUN until the user turns it off', () => {
@@ -24,22 +23,17 @@ describe('buildIceServers', () => {
         } finally { setGatewayStun([]); }
     });
 
-    it('omits the free default relay by default, and includes it only when opted in', () => {
-        const defaultOff = buildIceServers();
-        expect(defaultOff.some((x) => /^turns?:/.test(Array.isArray(x.urls) ? x.urls[0] : x.urls))).toBe(false);
-        const withRelay = buildIceServers({ includeDefaultRelay: true });
-        for (const d of DEFAULT_TURN) {
-            expect(withRelay).toContainEqual({ ...d });
-        }
+    it('includes no TURN relay unless one is configured', () => {
+        expect(buildIceServers().some((x) => /^turns?:/.test([x.urls].flat()[0]))).toBe(false);
     });
 
     it('normalizes a long-term credential TURN server', () => {
-        const s = buildIceServers({ stun: [], turn: { url: 'turns:relay.example:5349', username: 'u', password: 'p' }, ...NO_DEFAULT });
+        const s = buildIceServers({ stun: [], turn: { url: 'turns:relay.example:5349', username: 'u', password: 'p' } });
         expect(s).toEqual([{ urls: 'turns:relay.example:5349', username: 'u', credential: 'p' }]);
     });
 
     it('accepts credential as an alias for password', () => {
-        const s = buildIceServers({ stun: [], turn: { url: 'turn:r:3478', username: 'u', credential: 'c' }, ...NO_DEFAULT });
+        const s = buildIceServers({ stun: [], turn: { url: 'turn:r:3478', username: 'u', credential: 'c' } });
         expect(s[0].credential).toBe('c');
     });
 
@@ -49,23 +43,17 @@ describe('buildIceServers', () => {
             { urls: ['turn:t.example:3478', 'turns:t.example:5349'], username: 'u', credential: 'c' },
             { urls: 'https://not-a-relay' },   // dropped
         ];
-        const s = buildIceServers({ stun: [], turn: { raw }, ...NO_DEFAULT });
+        const s = buildIceServers({ stun: [], turn: { raw } });
         expect(s).toHaveLength(2);
         expect(s[1].username).toBe('u');
     });
 
     it('drops a TURN url with a bad scheme', () => {
-        expect(buildIceServers({ stun: [], turn: { url: 'http://relay', username: 'u', password: 'p' }, ...NO_DEFAULT })).toEqual([]);
+        expect(buildIceServers({ stun: [], turn: { url: 'http://relay', username: 'u', password: 'p' } })).toEqual([]);
     });
 
     it('drops non-stun entries from the stun list', () => {
-        expect(buildIceServers({ stun: ['stun:ok:3478', 'ftp:bad'], ...NO_DEFAULT })).toEqual([{ urls: 'stun:ok:3478' }]);
-    });
-
-    it('a user relay is added ALONGSIDE the default relay only when opted in', () => {
-        const s = buildIceServers({ stun: [], turn: { url: 'turns:mine:5349', username: 'u', password: 'p' }, includeDefaultRelay: true });
-        expect(s).toContainEqual({ urls: 'turns:mine:5349', username: 'u', credential: 'p' });
-        expect(s).toContainEqual({ ...DEFAULT_TURN[0] });
+        expect(buildIceServers({ stun: ['stun:ok:3478', 'ftp:bad'] })).toEqual([{ urls: 'stun:ok:3478' }]);
     });
 });
 
@@ -136,7 +124,7 @@ describe('probeIceCandidates', () => {
 it('filters every raw ICE URL without mutating saved configuration', () => {
     const urls = ['turn:relay.example:3478', 'https://invalid.example', 'stun:stun.example:3478'];
     const raw = [{ urls, username: 'u', credential: 'p' }, { urls: 'ftp://bad' }];
-    const result = buildIceServers({ stun: [], includeDefaultRelay: false, turn: { raw } });
+    const result = buildIceServers({ stun: [], turn: { raw } });
     expect(result).toEqual([{ urls: ['turn:relay.example:3478', 'stun:stun.example:3478'], username: 'u', credential: 'p' }]);
     expect(raw[0].urls).toEqual(urls); expect(result[0]).not.toBe(raw[0]);
 });

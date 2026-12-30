@@ -1042,11 +1042,6 @@
                 </div>
                 <p id="calls-test-result" role="status" aria-live="polite" class="settings-result" style="display:none;"></p>
                 <label class="settings-check">
-                  <input type="checkbox" id="calls-default-relay-toggle">
-                  <span data-i18n="conn.relay.useDefault">Use a free public relay so calls connect on restrictive networks</span>
-                </label>
-                <p class="settings-hint settings-hint--block" data-i18n="conn.relay.defaultHint">Off by default. When on, the third-party relay sees your IP address and call timing while media stays end-to-end encrypted. Add your own relay below for full privacy.</p>
-                <label class="settings-check">
                   <input type="checkbox" id="calls-public-stun-toggle">
                   <span data-i18n="conn.stun.usePublic">Use public STUN servers (Cloudflare and Nextcloud) to connect devices on different networks</span>
                 </label>
@@ -1067,7 +1062,7 @@
                   <option value="fallback" data-i18n="files.route.fallback">Direct, then my relay</option>
                   <option value="relay" data-i18n="files.route.relay">Only my relay (hides my IP address)</option>
                 </select>
-                <p class="settings-hint settings-hint--block" data-i18n="files.route.hint">A direct transfer connects your device to the other person's, so each side sees the other's IP address. Through your own relay, the other person sees only the relay. The public relay above is never used for files.</p>
+                <p class="settings-hint settings-hint--block" data-i18n="files.route.hint">A direct transfer connects your device to the other person's, so each side sees the other's IP address. Through your own relay, the other person sees only the relay.</p>
                 <p id="files-route-missing" class="settings-hint settings-hint--block" role="status" hidden data-i18n="files.route.missing">This needs your own relay. Save one above; until then, file transfers will not connect.</p>
                 <label for="files-retention-select" class="settings-field-label" data-i18n="files.retention.label">Forget finished transfers after</label>
                 <select id="files-retention-select" class="settings-input">

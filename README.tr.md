@@ -20,6 +20,8 @@ arada hiçbir şirket yok.
 ![Accessibility](https://img.shields.io/badge/accessibility-keyboard%20%26%20screen%20reader-4ade80)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%C2%B7%20macOS%20%C2%B7%20Linux%20%C2%B7%20PWA-8598ae)
 
+**[Proxion'u tarayıcıda deneyin](https://cafetechne.github.io/proxion-messenger/app/)** (Solid hesabıyla). Aramalar, doğrudan bağlantıya izin veren ağlar veya sizin eklediğiniz bir aktarıcı gerektirir. Dosyalar cihazlar arasında doğrudan gider; web'deki doğrudan mesajlarda pod'unuz üzerinden 512 MB'a kadar da gönderebilirsiniz.
+
 <img src="landing/assets/screenshot-chat.png" alt="Masaüstünde Proxion: uçtan uca şifrelenmiş bir konuşma, kenar çubuğunda odalar ve kişiler" width="800">
 
 </div>

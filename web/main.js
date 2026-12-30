@@ -824,11 +824,6 @@ import { appStorage } from './sealed-local.js';
                 try { const r = appStorage.getItem('proxion_user_relay'); return r ? JSON.parse(r) : null; }
                 catch { return null; }
             },
-            // Default third-party public relay is off unless the user explicitly opts in.
-            getUseDefaultRelay: () => {
-                try { return appStorage.getItem('proxion_default_relay') === '1'; }
-                catch { return false; }
-            },
             getLocalDmPeers: () => localDmPeers, getCurrentRoomMembers: () => currentRoomMembers, getIsSharing: () => media.state.isSharing,
             getScreenStream: () => media.state.screenStream,
             canJoinRoomChannel: () => _conversationSupports('room-voice'),
@@ -3202,8 +3197,6 @@ import { appStorage } from './sealed-local.js';
                 if (_u) _u.value = _r.url || "";
                 if (_un) _un.value = _r.username || "";
                 if (_pw) _pw.value = _r.password || "";
-                const _tog = document.getElementById("calls-default-relay-toggle");
-                if (_tog) _tog.checked = appStorage.getItem("proxion_default_relay") === "1";
                 const _stunTog = document.getElementById("calls-public-stun-toggle");
                 if (_stunTog) _stunTog.checked = loadPublicStun();
                 const _res = document.getElementById("calls-test-result");
